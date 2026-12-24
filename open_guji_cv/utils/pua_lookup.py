@@ -1,5 +1,7 @@
 """待收字：整理本这一位的私用码，出单时按前后文窗口回查源文件（A24 2026-11-05，A31 同意）。
 
+> **已搬 guji-manager**（`guji_manager.review.pua_lookup`，2026-12-07，manager 0.7.106 之后那一版）：manager 新版用自带的那份。cv 这份只为「新 cv＋旧 manager」留着（旧 manager 经 `_cv` 兜底表直接 import 本模块），**下个 MINOR 删**；在此之前只修 bug、不加功能，修了同步改 manager 那份。
+
 背景：`utils/daizhige.fix_pua` 把映不上的僻字码写成 `〓`，下游（align_ref 等）只传字、不传位置，格上看不到码位。
 不动 Step、不改指纹：出单时拿这格整理本前后各几字，回查殆知阁源文件的阅读序字串，找到那个 `〓` 的原码位
 （`daizhige:U+XXXX`，`daizhige.pua_codes` 同一写法）。窗口对得上、且候选的码位唯一才认，否则给 None

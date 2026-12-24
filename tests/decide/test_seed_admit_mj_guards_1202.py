@@ -19,7 +19,7 @@ def _run(tmp_path, monkeypatch, *, cands, guard, params=None):
     write_product(ctx, "align_ref", PAGE, align_ref=PageAlignRef(
         page=PAGE, anchored=True,
         chars=[AlignRec(id=CID, col=COL, slot=SLOT, align_char=cands[0][0], align_op="equal")], coord=[]))
-    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), **(params or {})})
+    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), "admit_rules": {"ref_only_form": "pass"}, **(params or {})})   # 只量通道本身；二期「整理本不能单独证明字形」另见 test_admit_score
     (col,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns
     (r,) = col.chars
     return r
@@ -59,7 +59,7 @@ def _run_ctx(tmp_path, monkeypatch, *, cands, align, ctx_char, params=None, guar
     write_product(ctx, "context_decide", PAGE, context_decision=page_decision(
         PAGE, BOOK, col=COL, recs=[dict(slot=SLOT, char=ctx_char, margin=0.77, source="context",
                                         ranked=[[ctx_char, 0.89]], used_context=True)]))
-    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), **(params or {})})
+    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), "ref_ctx_lib_dissent": False, "admit_rules": {"ref_only_form": "pass"}, **(params or {})})   # 缺省已开（12-21），本文件其余用例要旧行为
     (col,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns
     (r,) = col.chars
     return r
@@ -154,6 +154,11 @@ def test_carved_pairs_parse_and_pure():
 
 def test_carved_pairs_default_off_and_review_gap_default(tmp_path, monkeypatch):
     """缺省空＝旧行为、参数 dump 不变；开表后表内对按表取，表外不动；`ref_ctx_carved_review_gap` 缺省 0.02：lead<0.02 送审。"""
+    # 刻本（seg=None）一册收尾要给各字组算 IDS 指纹（`ids_online.fingerprint`），十次收尾里反复整文件 sha256
+    # 同一批模板库，占了本条九成耗时（约 18 秒）。用例里这些文件不变，按路径记住哈希；断言不受影响。
+    import functools
+    from open_guji_cv.groups import ids_online
+    monkeypatch.setattr(ids_online, "_sha", functools.lru_cache(maxsize=None)(ids_online._sha))
     from open_guji_cv.steps.seed_admit_params import SeedAdmitParams as P
     from open_guji_cv.steps.seed_admit_params import _DUMP_DROP
     d = P().model_dump()
@@ -172,8 +177,10 @@ def test_carved_pairs_default_off_and_review_gap_default(tmp_path, monkeypatch):
         r2 = _run_ctx(tmp_path, monkeypatch, **c2, params={"ref_carved_pairs": _PAIRS})
         assert r2.admit and r2.char == "望"                                                  # 表字＝整理本字：照放
         c3 = dict(cands=[("奥", 0.9532), ("奧", 0.9516)], align="奧", ctx_char="奧", seg=seg)
-        r3 = _run_ctx(tmp_path, monkeypatch, **c3, params={"ref_carved_pairs": _PAIRS})
-        assert r3.admit and r3.char == "奧"                                                  # 表外的对不动
+        r3 = _run_ctx(tmp_path, monkeypatch, **c3, params={"ref_carved_pairs": _PAIRS, "variant_tie_gap": 0.0})
+        assert r3.admit and r3.char == "奧"                                                  # 表外的对不动（关掉 variant_tie 单看字对表）
+        r3b = _run_ctx(tmp_path, monkeypatch, **c3, params={"ref_carved_pairs": _PAIRS})
+        assert not r3b.admit and "variant_tie" in r3b.doubts                                 # 表外的异体对近平分：variant_tie 缺省退待审（CV4 12-22）
         c4 = dict(cands=[("昵", 0.9746), ("眤", 0.9614)], align="眤", ctx_char="眤", seg=seg)  # 领先 .0132：旧 review_gap 放整理本字
         r4 = _run_ctx(tmp_path, monkeypatch, **c4, params={"ref_ctx_carved_gap": 0.02})
         assert not r4.admit and "ref_ctx_variant_form" in r4.doubts
@@ -189,3 +196,21 @@ def test_carved_pairs_any_machine_channel(tmp_path, monkeypatch):
         assert r.admit and r.char == "别" and r.evidence["replaced_form"] == {"from": r0.char, "to": "别", "src": "ref_carved_pairs"}
     else:
         assert r.char == "别"
+
+
+# ── `ref_unsure_min_cov`（北行 髮→鬚、圍→圉：整理本×库首位在库判 unsure、cov 不高时不放，缺省关）──
+def test_ref_unsure_min_cov_default_off(tmp_path, monkeypatch):
+    r = _run(tmp_path, monkeypatch, cands=[("鬚", 0.915), ("髮", 0.90)], guard=None)
+    assert r.channel == "match_ref" and r.char == "鬚"
+
+
+def test_ref_unsure_min_cov_blocks_low(tmp_path, monkeypatch):
+    r = _run(tmp_path, monkeypatch, cands=[("鬚", 0.915), ("髮", 0.90)], guard=None,
+             params={"ref_unsure_min_cov": 0.98})
+    assert not r.admit and "ref_unsure_cov" in r.doubts
+
+
+def test_ref_unsure_min_cov_keeps_high(tmp_path, monkeypatch):
+    r = _run(tmp_path, monkeypatch, cands=[("甲", 0.995), ("申", 0.90)], guard=None,
+             params={"ref_unsure_min_cov": 0.98})
+    assert r.channel == "match_ref"

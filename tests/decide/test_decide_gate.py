@@ -52,7 +52,7 @@ def test_clean_page_passes():
 def test_ref_shift_fails_on_consecutive_shifted_chars():
     # 放行字恰是参校本后一位的字（对位错开一位）：连续 4 格
     recs = [_rec(i + 1, TEXT[i + 1] if 2 <= i + 1 <= 5 else TEXT[i]) for i in range(len(TEXT) - 1)]
-    res = detect_page(PAGE, _page(recs), align=_align(), match=_match(), params=DecideGateParams(check_group=False))
+    res = detect_page(PAGE, _page(recs), align=_align(), match=_match(), params=DecideGateParams())
     shifts = [c for c in res.checks if c.name == "ref_shift"]
     assert len(shifts) == 1 and shifts[0].level == "fail" and shifts[0].unit == "col"
     assert shifts[0].metrics["shift"] == 1 and shifts[0].metrics["run"] == 4
@@ -94,7 +94,7 @@ def test_rare_codepoint_flag():
 
 
 def test_review_cells_are_not_checked():
-    recs = [_rec(1, TEXT[0]), _rec(2, "龘", admit=False, channel=None)]
+    recs = [_rec(1, TEXT[0]), _rec(2, "龘", admit=False, channel=None).model_copy(update={"doubts": ["no_top"]})]
     assert detect_page(PAGE, _page(recs), align=_align(), match=_match()).checks == []
 
 
@@ -117,27 +117,26 @@ def test_step_error_and_human_unbound_and_group():
             _rec(2, TEXT[1])]
     pg = _page(recs)
     pg.columns.append(ColumnAdmit(col=2, ok=False, error="boom"))
-    res = detect_page(PAGE, pg, align=_align(), match=_match(), group_chars="地", params=DecideGateParams(check_group=True))
+    res = detect_page(PAGE, pg, align=_align(), match=_match(), params=DecideGateParams())
     assert ("step_error", "fail") in {(c.name, c.level) for c in res.checks}
     flags = {c.name: c for c in res.checks if c.level == "flag"}
     hc = [c for c in res.checks if c.name == "human_conflict"]
     assert len(hc) == 1 and hc[0].level == "fail" and hc[0].metrics["human"] == "地"          # 绑丢的人裁字与放行字（天）不同
-    assert flags["group_without_4d"].key == f"v:{PAGE}:1:2"          # 放行字「地」在字组里却没有字组证据
     assert not res.passed
     # 切字阶段就没过的列：不重复报 fail，只记 flag col_not_cut
     pg2 = _page([_rec(1, TEXT[0])])
     pg2.columns.append(ColumnAdmit(col=2, ok=False, error="未过交接闸: 页级未过 L1"))
     r2 = detect_page(PAGE, pg2, align=_align(), match=_match())
     assert r2.passed and "col_not_cut" in _names(r2, "flag") and "step_error" not in _names(r2)
-    # 默认不做字组漏判
-    assert "group_without_4d" not in _names(detect_page(PAGE, pg, align=_align(), match=_match(), group_chars="地"))
+    # 字组漏判检测（group_without_4d）2026-12-23 随 check_group 删，不再出
+    assert "group_without_4d" not in _names(detect_page(PAGE, pg, align=_align(), match=_match()))
 
 
 def test_detect_does_not_mutate_inputs():
     recs = [_rec(i + 1, TEXT[i + 1] if 2 <= i + 1 <= 5 else TEXT[i]) for i in range(len(TEXT) - 1)]
     pg, al, mt = _page(recs), _align(), _match()
     before = [copy.deepcopy(x.model_dump()) for x in (pg, al, mt)]
-    detect_page(PAGE, pg, align=al, match=mt, group_chars=TEXT, params=DecideGateParams(check_group=True))
+    detect_page(PAGE, pg, align=al, match=mt, params=DecideGateParams())
     assert [x.model_dump() for x in (pg, al, mt)] == before
 
 
@@ -208,3 +207,54 @@ def test_pending_edge_stat_readonly(monkeypatch):
     monkeypatch.setattr(dg, "_pending_edge_rows", lambda: {})
     nop = detect_page(PAGE, _page(copy.deepcopy(recs)), align=_align(ref), match=_match())
     assert [c.model_dump() for c in plain.checks] == [c.model_dump() for c in nop.checks]   # 检测项不受统计影响
+
+
+INV = DecideGateParams()
+
+
+# ── 不变量（CV4 12-17 复盘：原因码／来源标记／强简体字／格号口径，金标指标量不到的几类）──
+def test_invariant_review_without_reason_and_pending_reason():
+    bare = _rec(1, "天", admit=False, channel=None, provenance="")
+    bare2 = bare.model_copy(update={"doubts": ["x"]})
+    pr = bare.model_copy(update={"pending_reason": "R05"})
+    for rec, want in ((bare, True), (bare2, False), (pr, False)):
+        res = detect_page(PAGE, _page([rec]), params=INV)
+        assert ("review_without_reason" in _names(res)) is want, rec
+
+
+def test_invariant_provenance_consistency():
+    ok_h = _rec(1, "天", channel="human", provenance="human", evidence={"human": True})
+    ok_s = _rec(2, "地", channel="seed", provenance="seed", evidence={"seed": True})
+    bad_h = _rec(3, "玄", channel="human", provenance="seed")                # 种子被标成人裁通道
+    bad_s = _rec(4, "黃", channel="seed", provenance="match")
+    bad_seed_human = _rec(5, "宇", channel="match_ref", provenance="seed", evidence={"human": True})
+    res = detect_page(PAGE, _page([ok_h, ok_s, bad_h, bad_s, bad_seed_human]), params=INV)
+    bad = sorted(c.key for c in res.checks if c.name == "provenance_inconsistent")
+    assert bad == [f"v:{PAGE}:1:{i}" for i in (3, 4, 5)]
+    assert all(c.level == "fail" for c in res.checks if c.name == "provenance_inconsistent")
+    assert not res.passed
+
+
+def test_invariant_simplified_strong_admit_flags_non_human_only():
+    from open_guji_cv.clustering.seeding import simplified_strong
+    ch = sorted(simplified_strong())[0]
+    res = detect_page(PAGE, _page([_rec(1, ch), _rec(2, ch, channel="human", provenance="human", evidence={"human": True})]), params=INV)
+    hit = [c for c in res.checks if c.name == "simplified_strong_admit"]
+    assert [c.key for c in hit] == [f"v:{PAGE}:1:1"] and hit[0].level == "flag"
+    assert not [c for c in res.checks if c.level == "fail" and c.name == "simplified_strong_admit"]     # 只 flag，不拦
+
+
+def test_invariant_slot_key_parse_nested_ok_and_garbage_flagged():
+    ok = [AdmitRec(id=f"v:{PAGE}:1:{t}", slot=5, admit=True, channel="match_ref", char="天", provenance="match",
+                   evidence={}) for t in ("5", "5a", "5b", "5ba", "5bb")]
+    assert "slot_key_unparseable" not in _names(detect_page(PAGE, _page(ok), params=INV))
+    bad = AdmitRec(id=f"v:{PAGE}:1:5x", slot=5, admit=True, channel="match_ref", char="天", provenance="match", evidence={})
+    assert "slot_key_unparseable" in _names(detect_page(PAGE, _page([bad]), params=INV))
+
+
+def test_invariants_always_on_and_retired_keys_gone():
+    """2026-12-23 开关清理：check_invariants（恒开）、check_group（恒关）与四个门槛收成常量；参数里没有这些字段，指纹由 RETIRED 补回。"""
+    bare = _rec(1, "天", admit=False, channel=None, provenance="")
+    assert [c for c in detect_page(PAGE, _page([bare])).checks if c.name == "review_without_reason"]
+    for k in ("check_invariants", "check_group", "shift_run_min", "unanchored_min", "rare_freq_max", "partner_freq_min"):
+        assert k not in DecideGateParams.model_fields and k not in DecideGateParams().model_dump()

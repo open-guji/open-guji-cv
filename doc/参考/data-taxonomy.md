@@ -101,10 +101,10 @@ STEP_MAP.md 记载一致，不需要改动。
 | 文件/目录 | 仓 | 内容 |
 |---|---|---|
 | `output/review_rate_history.jsonl` | open-guji-cv | 人审率台账，按批次追加 |
-| `output/ocr_result.json` / `ocr_summary.md` | open-guji-cv | OCR 引擎评测的一次性结果 |
-| `output/frame_geometry.json` / `gutter_straightness.json` | open-guji-cv | 几何判据的一次性量测结果 |
+| `output/ocr_result.json` / `ocr_summary.md` | open-guji-cv | OCR 引擎评测的一次性结果（已删，2026-12-07 清理，见 git 历史） |
+| `output/frame_geometry.json` / `gutter_straightness.json` | open-guji-cv | 几何判据的一次性量测结果（已删，2026-12-07 清理，见 git 历史；脚本重跑会再生成） |
 | `output/llm_context_evalset/report_*.{json,md}` | open-guji-cv | 大模型接入实验的多引擎对照报告 |
-| `output/crop_exclusion_receipt.jsonl` | open-guji-cv | 排除名单变更的操作留痕（介于 guardrail 变更记录与 statistics 之间，归 statistics：它记录的是"发生了什么"不是"规则本身"） |
+| `output/crop_exclusion_receipt.jsonl` | open-guji-cv | 排除名单变更的操作留痕（介于 guardrail 变更记录与 statistics 之间，归 statistics：它记录的是"发生了什么"不是"规则本身"；仓里那份已删，2026-12-07 清理，见 git 历史，`scripts/apply_crop_exclusions.py` 跑时会再写） |
 | `open-guji-dataset/feedback/events/*.jsonl` | open-guji-dataset | 裁定事件流（只追加） |
 | `open-guji-dataset/feedback/consumed/*.jsonl` | open-guji-dataset | 事件消费记账（幂等） |
 

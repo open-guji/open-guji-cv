@@ -50,3 +50,13 @@ layouts:
       cells: [row_segment_runs]
     notes: |
       坐标：与 grid 相同。分页（一张扫描页两栏）在 Step0 `guji split` 做，管线看到的「原图」已经是逻辑页。
+  plain:
+    title: 无框抄本（无版框、无界行，靠列缝分列）
+    # 2026-12-15 加（HLM 己卯本复原本起，用户定：一般化给后面同类书用）。设计见 doc/design/无框抄本版式plain.md。
+    # 与 print 的差别只在 1b：gap_detect 顶替 line_detect——找的是**空白**不是墨柱：先认正文框与页码，
+    # 再按「列数、列距大致固定」拟等距列缝、分三段细调成折线虚拟界行（列间插入、涂改的小字不会把两列连成一列）。
+    # 产同一种 borders + line_index；2a 起借 print 的 column_crop、row_segment_runs。没有 seals 槽。
+    slots:
+      layout: [gap_detect]
+      columns: [column_crop]
+      cells: [row_segment_runs]

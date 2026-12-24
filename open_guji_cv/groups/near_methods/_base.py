@@ -23,10 +23,10 @@ def resolve_dir(path: str) -> Path:
     p = Path(path).expanduser()
     if p.is_absolute():
         return p
-    from ...core.workspace import data_root
-    droot = data_root()
-    if droot is not None and (droot / p).exists():
-        return droot / p
+    from ...core.book_config import data_roots
+    for droot in data_roots():
+        if (droot / p).exists():
+            return droot / p
     return REPO / p
 
 

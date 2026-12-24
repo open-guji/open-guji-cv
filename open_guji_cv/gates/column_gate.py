@@ -51,6 +51,7 @@ import numpy as np
 
 from pydantic import BaseModel, model_serializer
 
+from ..core.page_kinds import period_tol_applies
 from ..core.spec import GateLevel, GateSpec, StepSpec, column_key
 from ..core.step import RunContext, Step, attach_gate, register_step
 from ..products.kinds.border_detect_gate import BorderDetectGateManifest
@@ -62,6 +63,7 @@ from ..impl.keben.column_pair_merge import has_pair_merged
 
 from ..core.book import _expand_pages
 from ..impl.keben.row_boundaries import estimate_shared_period, row_ink_projection
+from ..seg.profile import trim_dash_ends   # 与 column_geometry 共用（2026-12-07 并掉重复）
 
 #: 半文半表页点名的表格列的拒因前缀（`ColumnGateParams.table_cols`）；下游统计按它把这些列记成表格列
 TABLE_COLUMN_REJECT = "table_column"
@@ -94,46 +96,6 @@ def jiazhu_column_frac(cleaned: np.ndarray, band: tuple[float, float],
     return jiazhu_split.column_frac(patches, ref_w, ink_threshold)
 
 
-def trim_dash_ends(mask: np.ndarray, period: float, run_max_frac: float,
-                   gap_min_frac: float, merge_frac: float) -> tuple[int, int] | None:
-    """行有墨掩码的首尾各剥掉「孤立的虚线残段」，返回剩下的 (首行, 末行)；全无墨 → None。
-
-    列图两端偶尔留着版框内侧那条**虚线**的残段：几行厚的细墨、常成簇（相隔十几行的
-    两三小段），跟正文之间隔着一两格以上的空白。`n_raised_hint` 量的是「首末墨行之间
-    装得下几格」，这簇薄墨把跨度撑大 2 格左右，凭空多出一格抬头（vol03 p28c2：残段在
-    第 19~23 行，首字要到 272 行才起，跨度/period 21.68 → hint=1；剥掉后 19.4）。
-
-    做法：相隔 < `merge_frac×period` 的墨段并成一簇；从端部起，簇的纵向跨度
-    ≤ `run_max_frac×period` **且**到下一簇的空隙 ≥ `gap_min_frac×period` 的簇整簇剥掉，
-    直到碰上第一簇「不像虚线」的墨为止；只剩一簇时不再剥。
-    判据靠**尺寸与孤立度**、不靠墨浓度——实测 vol03 90 个兜底 hint 列：虚线簇跨度
-    ≤29 行、后接空隙 ≥185 行（1.7 格）；真首字簇跨度 ≥147 行或紧贴下一字（空隙 ≤41），
-    两头都有大余量，而残段的峰值墨占比 0.05~0.84 都有（混着满宽版框条残渣），分不开。
-    """
-    idx = np.flatnonzero(mask)
-    if idx.size == 0:
-        return None
-    breaks = np.flatnonzero(np.diff(idx) > 1)
-    starts = np.concatenate(([idx[0]], idx[breaks + 1]))
-    ends = np.concatenate((idx[breaks], [idx[-1]]))
-    merge = merge_frac * period
-    cs, ce = [int(starts[0])], [int(ends[0])]
-    for a, b in zip(starts[1:], ends[1:]):
-        if a - ce[-1] - 1 < merge:
-            ce[-1] = int(b)
-        else:
-            cs.append(int(a))
-            ce.append(int(b))
-    thin_max = run_max_frac * period
-    gap_min = gap_min_frac * period
-    lo, hi = 0, len(cs) - 1
-    while lo < hi and (ce[lo] - cs[lo] + 1) <= thin_max and (cs[lo + 1] - ce[lo] - 1) >= gap_min:
-        lo += 1
-    while hi > lo and (ce[hi] - cs[hi] + 1) <= thin_max and (cs[hi] - ce[hi - 1] - 1) >= gap_min:
-        hi -= 1
-    return cs[lo], ce[hi]
-
-
 CONTRACT = [
     "页级共享量 period / ref_w 用该页的正文列算（剔掉 L1c 宽度异常与 L0c 非正文列），"
     "不按 admitted 筛——L2/L2b 拒掉的列几何仍是正文，照样参与共识",
@@ -142,6 +104,13 @@ CONTRACT = [
     "顶格列（版框平齐但顶端有字墨）top_slack = 0.5×period",
     "n_raised 不给：raised 只是几何标记，由 Step3 参数按版式先验定",
 ]
+
+
+
+def _roster_pages(ctx) -> list[int]:
+    """册配置点名的职名页（`row_segment.roster_pages`，`page_kinds.roster` 翻来的），给 `period_prior_tol_kinds` 认 roster 页型用。"""
+    rp = ((getattr(ctx.book, "params", None) or {}).get("row_segment") or {}).get("roster_pages") or []
+    return list(_expand_pages(list(rp))) if rp else []
 
 
 class ColumnGateParams(BaseModel):
@@ -201,6 +170,15 @@ class ColumnGateParams(BaseModel):
     #: 先验 115），Step3 拿它当格高，抬头格数、格网全乱。0 = 关（只剩上面贴下界那一条）。没配
     #: `period_prior` 的书不受影响。
     period_prior_tol: float = 0.10
+    #: **只对这些页型回落先验**（2026-12-17，CV0 定 period_prior 118 扉页方案：按页型跳、不加例外表；汉书 02:2 扉页自相关估出别的周期，
+    #: 118 的先验把整页拉歪）。缺省 None＝照旧（所有页都过 `period_prior_tol`），关着不进参数 dump、产物逐字节不变；
+    #: 写 `[body]` ＝只对页型 body 的页回拉，封面／表格／职名页（点名 `row_segment.roster_pages` 的页记 roster）照估页级周期。
+    #: 页型取 `border_detect_gate` 产物的 `page_type`。roster 页来自 row_segment 参数，按页进指纹（`engine.period_kind_token`），改 `roster_pages` 只让进出名单的页过期。
+    period_prior_tol_kinds: list[str] | None = None
+    #: 卷首题名页（册配置 `page_kinds.juanshou`，CV0 12-17 定，汉书 02:2）：大字题名＋撰人官衔＋正文，切法同正文，
+    #: `period_prior_tol_kinds` 开着时不做先验回拉。**软参数**（不进 params_hash，只按页进指纹，见 `engine.period_kind_token`），
+    #: 空时不进参数 dump。
+    juanshou_pages: list[int | str] = []
     #: **半文半表页按列标表**（GUJI-772，2026-11-16，史記年表卷首／卷末页一半表一半正文）：`{页: [列号…]}`，列号同
     #: 产物 col（图上右起第几列，从 1 起；产物 quad／box 是右上原点，x 小的列在图右边），写法同页号（`["1-5"]`、`[6, 7]`）。点名的列按版式事实拒收（拒因前缀
     #: `table_column`，同 L0c 版心一路：不参与页级周期与列宽中位，Step3 出 ok=False 不切，对位、定字跳过），
@@ -216,6 +194,10 @@ class ColumnGateParams(BaseModel):
         if isinstance(d, dict):
             if not self.period_prior_pages:
                 d.pop("period_prior_pages", None)
+            if self.period_prior_tol_kinds is None:
+                d.pop("period_prior_tol_kinds", None)
+            if not self.juanshou_pages:
+                d.pop("juanshou_pages", None)
             if not self.expected_cols_pages:
                 d.pop("expected_cols_pages", None)
             if not self.table_cols:
@@ -236,6 +218,7 @@ class ColumnGateStep(Step):
         # `period_prior` 既派生自相关窗口、又是空栏页兜底值；`expected_cols` /
         # `chars_per_line` 是参数为 None 时的取值来源——都影响输出，必须进指纹
         book_deps=("period_prior", "expected_cols", "chars_per_line"),
+        soft_params=("juanshou_pages",),   # 卷首题名页：不进 params_hash，按页进指纹（engine.period_kind_token）
     )
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
@@ -354,7 +337,9 @@ class ColumnGateStep(Step):
                     period = period_est = round(float(estimate_shared_period(
                         projs, borders, dst_ws, period_prior=ctx.book.period_prior)), 2)
                     prior = ctx.book.period_prior
-                    if p.period_prior_tol and prior and abs(period / prior - 1) > p.period_prior_tol:
+                    if (p.period_prior_tol and prior and abs(period / prior - 1) > p.period_prior_tol
+                            and period_tol_applies(p.period_prior_tol_kinds, page_type_gate.page_type,
+                                                   _roster_pages(ctx), page, _expand_pages(p.juanshou_pages))):
                         period = float(prior)
                         period_from_prior = True
                         page_flags.append(

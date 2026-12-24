@@ -23,13 +23,13 @@
 一页一页跑，参照取本页 3a 判 same、离本列首末各 `same_margin` 格以外的格，同字（整字、夹注分开）≥ `same_min_ref` 个才比；
 跨页取参照会让一页的产物依赖别的页，指纹管不住。
 
-`enabled: false`（缺省）＝不跑（`StepSpec.enabled_by`），各书产物不受影响。
+在管线里就跑（2026-12-23 开关清理：`enabled`／`alt_columns`／`cellq`／`p_map`／`same_min_ref`／`same_margin` 已退役成常量，见 `core/retired_params.py`）。
 """
 from __future__ import annotations
 
 import statistics
 
-from pydantic import BaseModel, model_serializer
+from pydantic import BaseModel, Field, model_serializer
 
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
@@ -41,27 +41,41 @@ MODEL = "cell-traits/0"
 MODEL_TOUCH = "cell-traits/0+touch"
 
 
+#: 分带校准表 v1（dataset `cell-traits/gold-random` v1，592 格随机分层金标；ai-team `domain/CV/CV3/3d-calib-random-1209/`）。
+#: 带＝max(cellq 四头分) 的 <0.05／0.05–0.3／0.3–0.7／≥0.7；值＝带内坏格率（defect＝任一类字框坏，foreign＝带入邻字＋框线）。
+P_BANDS_V1 = {"edges": [0.05, 0.3, 0.7], "defect": [0.006, 0.033, 0.071, 0.39], "foreign": [0.006, 0.025, 0.026, 0.19],
+              "src": "gold-random/v1"}
+
+
+#: 开关清理 12-23（CV3）：下面这些原是 `CellTraitsParams` 字段，全库 1,365 册没有一册改过，固定为现值。
+#: 退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
+SAME_MIN_REF = 3   # 本页同字参照至少几个才做同字对照（seg_defect 全册取 5；本页取 3）
+SAME_MARGIN = 2    # 同字参照只取离本列首末各这么多格以外的格（列中格，seg_defect 同）
+# enabled（2026-12-09 起缺省开）、alt_columns（12-21 起缺省开，备选切法列也出特征）、cellq（cut／merged／split 三键取第二步
+# 出口闸字框质量模型的头分；没有 quality_model 的列、不在评分里的格仍用 3d 自己的分）、p_map（每格 `evidence.p_map`，p 未校准前写
+# 原始分、`calibrated=False`）固定为开，分支已去掉。
+
+
 class CellTraitsParams(BaseModel):
-    enabled: bool = False
-    """开不开 3d（书级）。缺省关。"""
-    same_min_ref: int = 3
-    """本页同字参照至少几个才做同字对照（seg_defect 全册取 5；本页取 3）。"""
-    same_margin: int = 2
-    """同字参照只取离本列首末各这么多格以外的格（列中格，seg_defect 同）。"""
-    alt_columns: bool = False
-    """备选切法列（`char_index.alt_columns`）也出特征（2026-11-29）：按备选字块图、备选 cells 量；同字参照与墨量中位沿用主切法那页的。
-    缺省关，**只在开时进参数指纹**，没开的书逐位不变。"""
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：CV4 的 3d 特征口径（降 residue 旗到 0.3），影响放行侧误报／漏报的权衡，须过 CV4 的 cell-traits 金标复核，不由 CV2 单方面缺省开；已交 CV4。**
     residue_touch: bool = False
     """residue 只认贴着字块上／下边的块，不贴边的孤立墨点记进 stain 证据 `speck`，edge_blob 旗降到 0.3（2026-11-29，
     dataset `cell-traits/gold` v1：Sheldon 人裁 residue 误报多是背景污点）。缺省关，**只在开时进参数指纹**。"""
 
+    cellq_keep: float = 0.3
+    """cellq 的 `cut_gate.quality_keep` 兜底值：manifest 列里有 `quality_keep`（CV2 起，非缺省才落）就读它，否则用这里：已评而不在清单的格，三头分记「<它」。须与那本书 cut_gate 的值一致。"""
+
+    p_bands: dict | None = Field(default_factory=lambda: dict(P_BANDS_V1))
+    """分带校准表（2026-12-09，gold-random v1）：{"edges": [0.05, 0.3, 0.7], "defect": [p0,p1,p2,p3], "foreign": [p0,p1,p2,p3], "src": "…"}。
+    `cellq_keep` ≤ edges[0] 时，已评格（scored／below_keep）按 max(cellq 四头分) 落带，`evidence.p_map` 里
+    `defect`（任一类字框坏）、`foreign`（带入邻字＋框线）写带内坏格率，`evidence.calibrated_keys` 记这两个键、`evidence.p_src` 记来源；
+    其余键仍是原始分、`calibrated=False`。未评格或 `cellq_keep` 太大分不出 s0／s1 时不写这两个键。缺省空，**只在开时进参数指纹**。"""
+
     @model_serializer(mode="wrap")
     def _drop_alt_off(self, handler):
         d = handler(self)
-        if isinstance(d, dict):
-            for k in ("alt_columns", "residue_touch"):
-                if not d.get(k):
-                    d.pop(k, None)
+        if isinstance(d, dict) and not d.get("residue_touch"):
+            d.pop("residue_touch", None)
         return d
 
 
@@ -89,6 +103,51 @@ def _top_char(m) -> str | None:
     if m.verdict == "same" and m.char:
         return m.char
     return str(m.candidates[0][0]) if m.candidates else m.char
+
+
+def _cellq_by_col(gm) -> dict[int, dict]:
+    """出口闸 manifest → {列号: {"model", "skipped": {(slot, sub)}, "cells": {(slot, sub): CellQuality}}}；只含有 `quality_model` 的列。"""
+    out: dict[int, dict] = {}
+    for c in (gm.columns if gm is not None else []):
+        if not c.quality_model:
+            continue
+        out[c.col] = {"model": c.quality_model, "keep": getattr(c, "quality_keep", None),
+                      "skipped": {(r.slot, r.sub) for r in c.quality_skipped},
+                      "cells": {(q.slot, q.sub): q for q in c.cells_quality}}
+    return out
+
+
+def apply_cellq(scores: dict, ev: dict, qcol: dict | None, slot: int, sub, keep: float) -> None:
+    """cut／merged／split 取 cellq 头分（trunc／merge／split）。未评的格不动（仍是 3d 自己的 cut／merged），证据记 `src=own`。"""
+    if not qcol or (slot, sub) in qcol["skipped"]:
+        ev["cellq"] = {"src": "own", "state": "unrated"}
+        return
+    q = qcol["cells"].get((slot, sub))
+    own = {"cut": scores.get("cut"), "merged": scores.get("merged")}
+    if q is None:      # 四头都 < keep：具体值不知道，记上界
+        ev["cellq"] = {"src": "cellq", "model": qcol["model"], "state": "below_keep", "keep": keep, "own": own}
+        scores["cut"] = scores["merged"] = scores["split"] = scores["foreign"] = 0.0     # 记 0 表示「<keep」，精确值见 evidence.cellq.keep
+        return
+    ev["cellq"] = {"src": "cellq", "model": qcol["model"], "state": "scored", "own": own,
+                   "foreign": q.foreign, "trunc": q.trunc, "merge": q.merge, "split": q.split, "hold": bool(q.hold)}
+    scores["cut"], scores["merged"], scores["split"] = float(q.trunc), float(q.merge), float(q.split)
+    scores["foreign"] = float(q.foreign)      # 带进邻字／版框线／界行的墨（border、residue 的合并口径，3d 自己的两键照旧）
+
+
+def band_p(ev: dict, bands: dict | None, keep: float) -> dict[str, float]:
+    """cellq 已评格按 max(四头分) 落带，给 {defect, foreign} 的带内坏格率；未评、keep 太大分不出 s0／s1、没表时给 {}。"""
+    q = ev.get("cellq") if bands else None
+    if not q or q.get("src") != "cellq":
+        return {}
+    edges = list(bands["edges"])
+    if q["state"] == "below_keep":
+        if keep > edges[0]:
+            return {}
+        m = 0.0
+    else:
+        m = max(q["foreign"], q["trunc"], q["merge"], q["split"])
+    i = sum(1 for e in edges if m >= e)
+    return {k: float(bands[k][i]) for k in ("defect", "foreign") if k in bands}
 
 
 def _seam_by_slot(cc_cells) -> dict[int, int]:
@@ -121,11 +180,10 @@ class CellTraitsStep(Step):
     spec = StepSpec(
         id="cell_traits", title="3d 字块图其他特征", version="0.1", unit="cell",
         consumes=("char_index", "char_patch", "raw_page"),
-        optional_consumes=("glyph_match", "cells", "seals"),
+        optional_consumes=("glyph_match", "cells", "seals", "row_segment_gate_manifest"),
         produces=("cell_traits",),
         params=CellTraitsParams,
         code_deps=("open_guji_cv.clustering.cell_traits", "open_guji_cv.clustering.extractor"),
-        enabled_by="enabled",
     )
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
@@ -136,6 +194,7 @@ class CellTraitsStep(Step):
         match = _opt(ctx, "glyph_match", page)
         cells = _opt(ctx, "cells", page)
         seals = _opt(ctx, "seals", page)
+        qcols = _cellq_by_col(_opt(ctx, "row_segment_gate_manifest", page))
         seal_list = list(seals.seals) if seals is not None else []
         stain_page = any(s.kind == "stain" for s in seal_list)
         gray = ctx.raw_page(page)
@@ -169,11 +228,11 @@ class CellTraitsStep(Step):
                     lo, hi = min(r.slot for r in rs), max(r.slot for r in rs)
                     for r in rs:
                         m = mrec.get(r.id)
-                        if m is not None and m.verdict == "same" and m.char and lo + p.same_margin <= r.slot <= hi - p.same_margin:
+                        if m is not None and m.verdict == "same" and m.char and lo + SAME_MARGIN <= r.slot <= hi - SAME_MARGIN:
                             pt = patches.get(r.id)
                             sh = shapes[r.id]
                             items.append((m.char, bool(r.sub), sh["h"], int(pt.shape[1]) if pt is not None else 0, sh["w"]))
-                refs = T.same_char_refs(items, p.same_min_ref)
+                refs = T.same_char_refs(items, SAME_MIN_REF)
                 ink_med: dict[bool, float] = {}
                 for sub in (False, True):
                     v = [shapes[r.id]["ink"] for rs in body.values() for r in rs if bool(r.sub) == sub and shapes[r.id]["ink"]]
@@ -209,6 +268,16 @@ class CellTraitsStep(Step):
                         seal_ov=(T.seal_overlap(bp, seal_list) if bp is not None and seal_list else None),
                         page_ink_med=ink_med[bool(r.sub)], conf3a=_conf3a(m), residue_touch=p.residue_touch)
                     ev["cut"]["ref_char"] = tc if ref is not None else None
+                    qc = qcols.get(cc.col)
+                    keep = (qc or {}).get("keep") or p.cellq_keep    # manifest 记了该列的 quality_keep 就用它
+                    apply_cellq(scores, ev, qc, r.slot, r.sub, keep)
+                    ev["p_map"] = {k: round(float(v), 4) for k, v in scores.items()}
+                    ev["calibrated"] = False
+                    bp = band_p(ev, p.p_bands, keep)
+                    if bp:
+                        ev["p_map"].update(bp)
+                        ev["calibrated_keys"] = sorted(bp)
+                        ev["p_src"] = p.p_bands.get("src", "")
                     if r.id in errs:
                         ev["patch_err"] = errs[r.id]
                     out.append(TraitRec(id=r.id, slot=r.slot, sub=r.sub, scores=scores, evidence=ev))
@@ -219,7 +288,7 @@ class CellTraitsStep(Step):
         ccells = {c.col: c for c in (cells.columns if cells else [])}
         cols, shared = measure(chars.columns, mrec, ccells)
         alt: list = []
-        ran = bool(p.alt_columns and chars.alt_columns)
+        ran = bool(chars.alt_columns)
         if ran:
             # 备选列：同号同 id，所以 3a／cells 都换成备选那份（`glyph_match.alt_columns`、`cells.alt_columns`），不读主切法的
             from ..products.alt_id import alt_groups, carry_alt_id

@@ -60,6 +60,42 @@ def test_effective_jobs_caps_by_memory(monkeypatch):
     assert parallel.effective_jobs(step, 8)[0] == 1
 
 
+def test_effective_jobs_mem_env_override(monkeypatch):
+    step = STEPS["row_segment"]
+    monkeypatch.setattr(parallel.os, "cpu_count", lambda: 4)
+    monkeypatch.setattr(parallel, "available_memory_gb", lambda: 10.0)
+    assert parallel.AUDITED["row_segment"].mem_gb == 1.5
+    assert parallel.effective_jobs(step, 4)[0] == 4          # 10//1.5-1=5 → 受核数 4
+    monkeypatch.setenv("GUJI_PARALLEL_MEM_GB_ROW_SEGMENT", "4")
+    assert parallel.effective_jobs(step, 4)[0] == 1          # 大页书调回 4 GB：10//4-1
+    monkeypatch.setenv("GUJI_PARALLEL_MEM_GB_ROW_SEGMENT", "abc")
+    assert parallel.effective_jobs(step, 4)[0] == 4
+
+
+def test_effective_jobs_book_param_wins(monkeypatch):
+    step = STEPS["row_segment"]
+
+    class P:
+        mem_gb = 4.0
+
+    monkeypatch.setattr(parallel.os, "cpu_count", lambda: 4)
+    monkeypatch.setattr(parallel, "available_memory_gb", lambda: 10.0)
+    monkeypatch.setenv("GUJI_PARALLEL_MEM_GB_ROW_SEGMENT", "0.5")
+    assert parallel.effective_jobs(step, 4, P())[0] == 1     # 书层 4 GB 压过环境变量 0.5
+    P.mem_gb = None
+    assert parallel.effective_jobs(step, 4, P())[0] == 4     # 没写书层 → 环境变量
+    monkeypatch.delenv("GUJI_PARALLEL_MEM_GB_ROW_SEGMENT")
+    assert parallel.effective_jobs(step, 4, P())[0] == 4     # 缺省 1.5
+
+
+def test_row_segment_mem_gb_not_in_fingerprint():
+    from open_guji_cv.core.engine import params_hash
+    spec = STEPS["row_segment"].spec
+    a, b = spec.params(), spec.params()
+    object.__setattr__(b, "mem_gb", 4.0)
+    assert params_hash(a, spec.soft_params, spec.path_params) == params_hash(b, spec.soft_params, spec.path_params)
+
+
 def test_worker_threads_split_cores(monkeypatch):
     monkeypatch.setattr(parallel.os, "cpu_count", lambda: 8)
     assert parallel.worker_threads(4) == 2

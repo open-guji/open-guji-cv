@@ -63,7 +63,7 @@ from pydantic import BaseModel
 
 from ..clustering.page_type import UNSUPPORTED_LAYOUT_ERROR, unsupported_layout_columns
 from ..core.spec import GateLevel, GateSpec, StepSpec
-from ..core.step import RunContext, Step, attach_gate, register_step
+from ..core.step import RunContext, Step, register_step
 from ..eval.rulers import _col_profile, classify_boundary
 from ..products.kinds.border_detect_gate import BorderDetectGateManifest
 from ..products.kinds.cells import PageCells
@@ -115,6 +115,10 @@ class RowSegmentGateStep(Step):
             reject: list[str] = []
             flags: list[str] = []
             roster = "roster" in cc.flags      # Step3 职名页分支切的列（overview#450）：字数本就不定
+            if any(str(f).startswith("layout_cuts_stale") for f in cc.flags):
+                # 格位表配了人定格线（cuts）却没套上（列图高变了等）：这列按 DP 重切，抬头字／列首末字可能被切丢
+                # （全唐文 001 p51:5「聖」）。只 flag 不拦：DP 多数仍切得对，要不要退待审由下游看旗定
+                flags.append("layout_cuts_stale：表里人定的格线没套上，这列是 DP 重切的，待人核列首末格")
             if not cc.ok and "table_column" in (cc.error or ""):
                 # 半文半表页册配置点名的表格列（column_gate.table_cols）：版式如此，不是 DP 无解
                 reject.append("table_column：册配置 page_kinds.table_cols 点名本列是表格，不切")

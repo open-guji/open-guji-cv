@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """字形库总账：一本书「收了哪些字形」的只读口径 + 字头维护。
 
+> **已搬 guji-manager**（`guji_manager.clustering.glyph_ledger`，2026-12-08，拆分收尾第三批）：manager 新版用自带的那份。cv 这份只为「新 cv＋旧 manager」留着，**下个 MINOR 删**；在此之前只修 bug、不加功能，修了同步改 manager 那份。
+
 ## 为什么要单列一个模块
 
 `GlyphDB.stats()` 只数表行数。可用户要问的是「这本书收了哪些字」，而库里
@@ -96,9 +98,11 @@ def _book_rows(c: sqlite3.Connection) -> list[tuple]:
 
 
 def _prov_class(p: str | None) -> str:
-    """来路归类：human_stale_* 这类历史标记并回 human。"""
+    """来路归类：human_stale_* 这类历史标记并回 human；human_revoked_*（撤库只改来路、行留着，GM4 12-23）不是人裁，归 revoked。"""
     if not p:
         return "unknown"
+    if p.startswith("human_revoked"):
+        return "revoked"
     return "human" if p.startswith("human") else p
 
 
@@ -728,16 +732,16 @@ def crosscheck(db_path: str | Path, *, book: str | None = None, drift: bool = Fa
             if book and not cell.startswith(f"{book}:"):
                 continue
             n_lib += 1
-            human = (prov or "").startswith("human")
+            human = _prov_class(prov) == "human"
             base = {"instance_id": iid, "cell": cell, "char": ch, "provenance": prov, "admitted_at": at,
                     "v1_guess": iid in v1 and iid not in v1_map}
             x = excl.get(cell)
-            if x and x.get("origin") == "human" and x.get("reason") in ("not_a_char", "damaged", "figure"):
+            if x and x.get("origin") == "human" and x.get("reason") in ("not_a_char", "damaged", "figure", "unrec"):
                 findings.append({**base, "check": "excluded", "why": x.get("reason"),
                                  "evidence": x.get("source_event") or x.get("note")})
             v = conf.get(cell)
             if human and v and (x is None or x.get("origin") != "human"):
-                if v["v"] in ("not_a_char", "damaged", "skip", "figure"):
+                if v["v"] in ("not_a_char", "damaged", "skip", "figure", "unrec"):
                     findings.append({**base, "check": "verdict", "why": f"latest:{v['v']}",
                                      "evidence": v["event"]})
                 elif v["v"] == "confirm" and v["shape"] and v["shape"] != ch and (v["ts"] or "") > (at or ""):
@@ -775,9 +779,9 @@ def crosscheck(db_path: str | Path, *, book: str | None = None, drift: bool = Fa
                 if book and not cell.startswith(f"{book}:"):
                     continue
                 b, pg, col, slot = cell.split(":")
-                sub = slot[-1] if slot[-1:] in ("a", "b") else ""
-                s = slot[:-1] if sub else slot
-                key = resolve_patch_key(b, f"p{int(pg):04d}c{int(col):02d}s{int(s)}{sub}")   # alt_cut 换列
+                from ..utils.cellkey import split_slot
+                s, sub = split_slot(slot)         # 子列 0–2 个字母（嵌套小注 ba／bb）
+                key = resolve_patch_key(b, f"p{int(pg):04d}c{int(col):02d}s{s}{sub}")   # alt_cut 换列
                 path = cache.get(b, "char_patch", key)
                 if path is None:
                     drift_missing += 1

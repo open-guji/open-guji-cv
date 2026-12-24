@@ -260,7 +260,7 @@ def check(root: Path, other: Path | None = None, human: str | None = None, cases
             if not line.strip():
                 continue
             e = json.loads(line)
-            key = umap.get(str(e.get("u"))) or (_norm(e["cell"]) if re.fullmatch(r"\d+:\d+:\d+:\d+[ab]?", str(e.get("cell"))) else None)
+            key = umap.get(str(e.get("u"))) or (_norm(e["cell"]) if re.fullmatch(r"\d+:\d+:\d+:\d+[ab]{0,2}", str(e.get("cell"))) else None)
             r = cells.get(key) if key else None
             if r is None:
                 res.append({"u": e.get("u"), "cell": e.get("cell"), "category": e["category"], "status": "no_cell"})

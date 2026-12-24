@@ -11,7 +11,7 @@ PAGE = 2
 
 def _chain(tmp_path, xs=None):
     gray, borders = synth_page(xs=xs or column_xs(n_cols=9))
-    book = make_book(expected_cols=borders.expected_cols)
+    book = make_book(expected_cols=borders.expected_cols, params={"cut_gate": {"cell_quality": ""}})   # 旧闸不带质量分
     ctx = make_ctx(tmp_path, book, raw={PAGE: gray})
     ctx.store.write(book.id, "border_detect", f"p{PAGE:04d}", {"borders": borders})
     ctx.store.write(book.id, "border_detect_gate", f"p{PAGE:04d}", {"border_detect_gate_manifest": make_gate1(

@@ -15,7 +15,8 @@ import open_guji_cv.steps  # noqa: F401
 from helpers import (make_book, make_ctx, page_align_ref, page_decision,
                      page_match, write_product)
 from open_guji_cv.core.step import STEPS
-from open_guji_cv.steps.seed_admit import SeedAdmitParams, _confusable_char
+from open_guji_cv.steps.seed_admit import SeedAdmitParams
+from open_guji_cv.steps.seed_admit_pick import _confusable_char
 
 BOOK, PAGE, COL, SLOT = "tbook", 1, 1, 7
 
@@ -32,7 +33,7 @@ def _run(tmp_path, monkeypatch, *, cands, verdict="unsure", align=None, params=N
     if align is not None:
         write_product(ctx, "align_ref", PAGE, align_ref=page_align_ref(
             PAGE, BOOK, col=COL, recs=[dict(slot=SLOT, **align)]))
-    ctx.params["char_decide"] = SeedAdmitParams(**(params or {}))
+    ctx.params["char_decide"] = SeedAdmitParams(**{"admit_rules": {"ref_only_form": "pass"}, **(params or {})})   # 只量通道本身；二期「整理本不能单独证明字形」另见 test_admit_score
     (col,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns
     (r,) = col.chars
     return r

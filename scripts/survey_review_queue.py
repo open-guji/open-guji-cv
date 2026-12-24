@@ -35,17 +35,24 @@ FAM = frozenset(c for pair in NEVER_MATCH_FAMILIES for c in pair)
 
 def load_truth(paths: list[Path]) -> dict[str, tuple[str, str]]:
     """用户 confirm 事件 → {字位: (shape, reading)}。后裁的覆盖先裁的。"""
-    out: dict[str, tuple[str, str]] = {}
+    recs: list[dict] = []
     for p in paths:
         for ln in p.read_text(encoding="utf-8").splitlines():
             try:
-                e = json.loads(ln)
+                recs.append(json.loads(ln))
             except json.JSONDecodeError:
                 continue
-            pl = e.get("payload") or {}
-            if e.get("actor") == "user" and e.get("kind") == "confirm" \
-                    and pl.get("v") == "confirm" and pl.get("shape"):
-                out[e["target"]["key"]] = (pl["shape"], pl.get("reading") or pl["shape"])
+    return truth_from_records(recs)
+
+
+def truth_from_records(recs) -> dict[str, tuple[str, str]]:
+    from open_guji_cv.eval.human_truth import is_human_truth   # 按 level 认人裁（CV0 12-22：AI 写成 actor=user 的不算）
+    out: dict[str, tuple[str, str]] = {}
+    for e in recs:
+        pl = e.get("payload") or {}
+        if is_human_truth(e) and e.get("kind") == "confirm" \
+                and pl.get("v") == "confirm" and pl.get("shape"):
+            out[e["target"]["key"]] = (pl["shape"], pl.get("reading") or pl["shape"])
     return out
 
 
@@ -83,9 +90,12 @@ def main() -> int:
     gold = {c.id: c for g in align_book(a.book, pgs, st, a.corpus) if g.anchored for c in g.chars}
 
     from open_guji_cv.feedback.events import EventLog
-    ev_paths = [Path(p) for p in a.events] if a.events else sorted(
-        EventLog().events_dir.glob(f"{a.book}-*.jsonl"))
-    truth = load_truth(ev_paths)
+    if a.events:
+        truth = load_truth([Path(p) for p in a.events])
+    else:   # 工作区 events/ 连 decisions/ 里的单字决定一起读（2026-12-12 起 confirm 搬中心库 text_decision）
+        from open_guji_cv.core.event_files import iter_event_records
+        truth = truth_from_records(e for _f, e in iter_event_records(EventLog().events_dir, gate=False,
+                                                                     pattern=f"{a.book}-*.jsonl"))
 
     n_tot = n_auto = n_excluded = 0
     reasons: Counter = Counter()

@@ -21,6 +21,10 @@ Step 默认值、管线 yaml `params:` 在更下面，由 `core/engine.py` 处�
 `guji db pull` 拉成 `borrowed_root('group-<组>')` 下的只读副本。钉了而副本没有 → 报错，不当成没组。
 `groups:` 只许写在基础配置；组里禁写 `FORBIDDEN_IN_GROUP` 与 `FORBIDDEN_GROUP_PARAMS`。组名、版本号不进指纹，生效值进。
 旧 cv（不认组层）读到 `groups:` 静默忽略，所以入组时书里与组同值的键要等升到认组层的 cv 再删。
+
+组里的 `codepoints:`（2026-12-09，CV0，Book T24）：同一组的几部书共用的码位归一（如 别→別、巻→卷），
+不按一般深合并，而是垫在书级码位最底下：组 < 书的 `config/codepoints.yaml` < 基础配置 < 册 yaml < 运行覆盖，
+逐条覆盖（`group_codepoints`、`core/book.load_book`）。只收「两形几乎分不出、统一用一个码位」的对。
 """
 from __future__ import annotations
 
@@ -38,17 +42,20 @@ VOLUME_ID_KEYS = frozenset({"book_id", "volume", "volume_width", "chapter_width"
 #: 实测的版式先验：换书必须重标，不许写进基础配置（运行覆盖可以，做实验用）
 MEASURED_KEYS = frozenset({"bottom_gap", "period_prior", "frame_height", "col_pitch", "outer_shift",
                            "outer_gap", "preclean", "page_split", "dev_set", "layout_hints", "page_kinds"})
-FORBIDDEN_IN_DEFAULTS = IDENTITY_KEYS | MEASURED_KEYS
+#: 实测先验里许写在书层（基础配置）的：同书各册同图源、同版式时一书标一次（2026-12-17 CV0，WYG 前四史统一 118）。
+#: 仍禁进组——像素单位随图源分辨率变，组的新成员会悄悄继承错值；写了 `column_gate.period_prior_tol` 对全部页生效，按书各自 A/B 后开。
+BOOK_LEVEL_MEASURED = frozenset({"period_prior"})
+FORBIDDEN_IN_DEFAULTS = IDENTITY_KEYS | (MEASURED_KEYS - BOOK_LEVEL_MEASURED)
 FORBIDDEN_IN_OVERRIDE = IDENTITY_KEYS | VOLUME_ID_KEYS | {"groups"}
 
 GROUPS_KEY = "groups"
 #: `groups:` 里认的系统：config 参与合并；其余只登记（各系统仍按自己的钉子取版本）
 GROUP_SYSTEMS = ("config", "glyph", "corpus", "model")
 #: 组配置里不许写的顶层键：身份、图源、实测先验、书的身份与钉子、绑在这部书文字上的数据，以及 manager 直接读的书级键
-FORBIDDEN_IN_GROUP = FORBIDDEN_IN_DEFAULTS | VOLUME_ID_KEYS | frozenset({
+FORBIDDEN_IN_GROUP = FORBIDDEN_IN_DEFAULTS | MEASURED_KEYS | VOLUME_ID_KEYS | frozenset({
     "book_title", "book_edition", "seg_set", "pipeline",
     "corpus", "glyph_pin", "model", "code", "cv_version", "pua_table_pin", "pin",
-    "references", "codepoints", "groups", "src_w", "cos_iou_min"})
+    "references", "groups", "src_w", "cos_iou_min"})
 #: 组配置 `params.<步>.` 下不许写的字段：逐书看图／逐书对照定的数据（字对、码位规则、页钉、卷题正则、版式槽位）
 FORBIDDEN_GROUP_PARAMS = frozenset({
     "follow_ref", "follow_ref_seen", "pua_rules", "page_pins", "coord_title_formula",
@@ -89,7 +96,7 @@ def load_defaults(book_yaml: Path) -> dict:
     bad = sorted(set(d) & FORBIDDEN_IN_DEFAULTS)
     if bad:
         raise BookConfigError(
-            f"{p} 里不许写 {', '.join(bad)}：身份、图源、实测先验只能写在册 yaml（换书要重标，不能共用）")
+            f"{p} 里不许写 {', '.join(bad)}：身份、图源、实测先验只能写在册 yaml（换书要重标，不能共用；period_prior 例外，可写书层）")
     return d
 
 
@@ -143,11 +150,41 @@ def group_config_path(name: str, version: int, root: Path | None = None) -> Path
     return Path(root) / "config" / "group" / f"v{version}.yaml"
 
 
+def group_data_root(ws: Path | None = None) -> Path | None:
+    """本书所属配置组的只读副本根（`borrowed_root('group-<组>')`），没入组或副本没拉下来返回 None。
+
+    组里可以放「模型文件」（如 `config/groups/pair_clf.json`、`book_prompt.json`、`l2model/<组>.json`）：本书数据目录
+    没有同名文件时回落到这里（`data_roots`），让同组几部书共用一份（待办 #38）。不抛错：读不到组就当没有。"""
+    from .workspace import active_branch, borrowed_root, data_root
+    d = data_root(ws)
+    if d is None or not (Path(d) / "config" / "book_defaults.yaml").is_file():
+        return None
+    try:
+        gs = book_groups(load_defaults(Path(d) / "books" / "_.yaml"))
+    except BookConfigError:
+        return None
+    if gs["config"] is None:
+        return None
+    r = borrowed_root(group_ws(gs["config"][0]), active_branch(ws))
+    return r if r.is_dir() else None
+
+
+def data_roots(ws: Path | None = None) -> list[Path]:
+    """相对数据文件的查找根，先本书、后所属组：`[数据目录, 组副本]`（没有的不列）。书里有同名文件就盖过组里的。"""
+    from .workspace import data_root
+    out = [d for d in (data_root(ws), group_data_root(ws)) if d is not None]
+    return out
+
+
 def check_group_layer(d: dict, where: str) -> None:
     """组配置里写了禁写的键就报错。"""
     bad = sorted(set(d) & FORBIDDEN_IN_GROUP)
     if bad:
-        raise BookConfigError(f"{where} 里不许写 {', '.join(bad)}：身份、图源、实测先验、钉子、参校本、码位等是书或册的，不进组")
+        raise BookConfigError(f"{where} 里不许写 {', '.join(bad)}：身份、图源、实测先验、钉子、参校本等是书或册的，不进组")
+    cp = d.get("codepoints")
+    if cp is not None and (not isinstance(cp, dict)
+                           or any(k is None or v is None or not str(k) or not str(v) for k, v in cp.items())):
+        raise BookConfigError(f"{where} 的 codepoints: 要是映射 {{另一码位: 指定码位}}，两边都不许空")
     if d.get("seg_impl") is not None:
         from .seg_set import validate_seg_impl
         try:
@@ -203,6 +240,14 @@ def _group_layers(dflt: dict) -> list[tuple[str, dict]]:
     return [(f"组 {name}@{ver}", load_group(name, ver))]
 
 
+def group_codepoints(book_yaml: Path) -> dict[str, str]:
+    """组配置里的 `codepoints:`（书级码位的最底层，书的 `config/codepoints.yaml` 等逐条覆盖它）；没组或组里没写 → 空。"""
+    out: dict[str, str] = {}
+    for _, layer in _group_layers(load_defaults(Path(book_yaml))):
+        out.update({str(k): str(v) for k, v in (layer.get("codepoints") or {}).items()})
+    return out
+
+
 def run_override() -> dict:
     """本进程的运行覆盖（`GUJI_BOOK_OVERRIDE`，JSON 对象）；没设返回空字典。"""
     raw = os.environ.get(OVERRIDE_ENV)
@@ -232,7 +277,15 @@ def merge_override_env(raw: str) -> str:
     old = run_override()
     out = {**old, **new}
     if isinstance(old.get("params"), dict) and isinstance(new.get("params"), dict):
-        ps = {sid: dict(kv) for sid, kv in old["params"].items()}
+        from .decide_names import fold_admit_params
+        # 收尾步新旧键（seed_admit／char_decide）先各自并成现在生效的名字再叠：否则一边写旧键、一边写新键，
+        # 叠出同一层两个键，下游 `fold_admit_params` 报「同时写了」（QTW 063 号 job 预检，12-17）。同一边自己两个键都写仍报错。
+        o_p, n_p = old["params"], new["params"]
+        from .decide_names import ADMIT_STEPS
+        if {k for k in o_p if k in ADMIT_STEPS} != {k for k in n_p if k in ADMIT_STEPS} and any(k in o_p for k in ADMIT_STEPS) and any(k in n_p for k in ADMIT_STEPS):
+            o_p, n_p = fold_admit_params(o_p), fold_admit_params(n_p)       # 两边用的名字不同才折叠；同名不动（原样保留 seed_admit）
+        ps = {sid: dict(kv) for sid, kv in o_p.items()}
+        new = {**new, "params": n_p}
         for sid, kv in new["params"].items():
             ps[sid] = {**ps.get(sid, {}), **kv} if isinstance(kv, dict) and isinstance(ps.get(sid), dict) else kv
         out["params"] = ps
@@ -270,6 +323,16 @@ def _fold_admit_layer(ly: dict) -> dict:
     return ly
 
 
+def _strip_retired(ly: dict, where: str) -> dict:
+    """退役参数（`core/retired_params.py`）：这层 `params:` 写了登记值就去掉，写了别的值报错。"""
+    from .retired_params import check_layer
+    ps = ly.get("params") if isinstance(ly, dict) else None
+    if not isinstance(ps, dict):
+        return ly
+    new = check_layer(ps, where)
+    return ly if new is ps else {**ly, "params": new}
+
+
 def effective_book_dict(book_yaml: Path, *, apply_override: bool = True) -> dict:
     """册 yaml 合上基础配置与运行覆盖后的生效字典（`load_book` 的入口）。"""
     from .page_kinds import fold_layer, reject_old_syntax
@@ -285,6 +348,9 @@ def effective_book_dict(book_yaml: Path, *, apply_override: bool = True) -> dict
               for n, ly in raw_ls]
     except ValueError as e:
         raise BookConfigError(str(e)) from None
+    ls = [(n, _strip_retired(ly, f"{Path(book_yaml).name}（{n}）")) for n, ly in ls]
+    # 组里的 codepoints 不走一般合并（否则会压过书的 config/codepoints.yaml）：由 load_book 垫在书级码位最底下
+    ls = [(n, {k: v for k, v in ly.items() if k != "codepoints"} if n.startswith("组 ") else ly) for n, ly in ls]
     if len(ls) == 1:
         d = copy.deepcopy(ls[0][1])
     else:

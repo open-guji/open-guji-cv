@@ -989,6 +989,105 @@ def push_bottom_to_bar(binm: np.ndarray, bottom: HLine, verticals: list[VLine],
     return bottom, 0.0
 
 
+#: 下框贴粗黑条上沿重拟倾角（`reslope_bottom_to_bar`，2026-12-20，CV1，全上古文 005:30 等）：粗条（几十 px 厚）上联合搜索的倾角几乎不定
+#: （±0.03 内峰值只差 1%），半高宽评分偏爱极端倾角，线一头切进条里、另一头离条很远。判据：沿线 ±RB_WIN px 内、按 RB_STRIP px 宽的竖条
+#: 取「条上沿」（该条里墨占比 ≥RB_INK 的最上一行，其下 RB_THICK px 内墨占比都 ≥RB_INK），Theil-Sen 拟直线；有效条 ≥RB_MIN_STRIPS 个、
+#: 残差中位 ≤RB_RESID，且倾角与现有线差 ≥RB_MIN_DSLOPE 才换（线放在条上沿 −RB_MARGIN px）。
+RB_WIN = 160
+RB_STRIP = 120
+RB_INK = 0.8
+RB_THICK = 25
+RB_MIN_STRIPS = 8
+RB_RESID = 6.0
+RB_MIN_DSLOPE = 0.008
+RB_MARGIN = 3
+RB_MIN_DY = 12             # 倾角没差、但线落在条里（比条上沿低 ≥ 这么多 px，取页宽中点处）也换：001:123 线在 65px 条的中腰，条上半截落进列内
+
+
+def reslope_bottom_to_bar(binm: np.ndarray, bottom: HLine, verticals: list[VLine],
+                          width: int, height: int) -> tuple[HLine, bool]:
+    """下框线贴粗黑条上沿、倾角按条重拟。返回 (新线, 是否换了)。见 RB_* 常量注释。"""
+    from dataclasses import replace as _replace
+    if len(verticals) < 2:
+        return bottom, False
+    vx = sorted((width - 1) - v.x_at(height * 0.9) for v in verticals)
+    x0, x1 = int(vx[0]), min(int(vx[-1]), binm.shape[1])
+    pts = []
+    for a in range(x0, x1 - RB_STRIP + 1, RB_STRIP):
+        xc = a + RB_STRIP // 2
+        yc = int(round(bottom.y_at((width - 1) - xc)))
+        ylo, yhi = max(0, yc - RB_WIN), min(height - RB_THICK - 1, yc + RB_WIN)
+        if yhi <= ylo:
+            continue
+        frac = binm[ylo:yhi + RB_THICK + 1, a:a + RB_STRIP].mean(1) >= RB_INK
+        n = yhi - ylo
+        for i in range(n):
+            if frac[i:i + RB_THICK].all():
+                pts.append((xc, ylo + i))
+                break
+    if len(pts) < RB_MIN_STRIPS:
+        return bottom, False
+    xs = np.array([p[0] for p in pts], float)
+    ys = np.array([p[1] for p in pts], float)
+    sl = [(ys[j] - ys[i]) / (xs[j] - xs[i]) for i in range(len(xs)) for j in range(i + 1, len(xs)) if xs[j] != xs[i]]
+    b_img = float(np.median(sl))                    # y 随图 x 的斜率（图 x 向右）
+    a_img = float(np.median(ys - b_img * xs))
+    if float(np.median(np.abs(ys - (a_img + b_img * xs)))) > RB_RESID:
+        return bottom, False
+    new_slope = -b_img                              # 新坐标 x 向左递增
+    xm = float(np.median(xs))
+    dy_mid = bottom.y_at((width - 1) - xm) - (a_img + b_img * xm)   # >0＝现有线比条上沿低（在条里）
+    if abs(new_slope - bottom.slope) < RB_MIN_DSLOPE and dy_mid < RB_MIN_DY:
+        return bottom, False
+    # 条上沿未必是直的（009:24 条沿弯，中位截距拟出的线在边列处比条沿高 52px）：线要在所有内点条的上沿之上、又尽量贴它——
+    # 截距取内点（离拟合 ≤3×RB_RESID）里最靠上的那条沿，线不压进条里，也不会比最近的沿高出弯曲量以外
+    inl = np.abs(ys - (a_img + b_img * xs)) <= 3 * RB_RESID
+    a_use = float(np.min((ys - b_img * xs)[inl])) if inl.any() else a_img
+    y_right = a_use + b_img * (width - 1) - RB_MARGIN
+    return _replace(bottom, y_at_right=float(y_right), slope=float(new_slope)), True
+
+
+#: 下框被图截掉（`open_bottom_edge`，2026-12-16，CV2）：界行竖线越过「下框线」一直通到图底 ⇒ 真下框不在图里（图在这页下边截了），
+#: 找到的「下框线」是文字间隙／字密度峰（没有下框条时 find_horizontal_border 只能取带里最强的峰）。
+#: 判据：下框线以下 OPEN_BOTTOM_SKIP px 到图底前 OPEN_BOTTOM_TAIL px 之间至少 OPEN_BOTTOM_MIN_ROWS 行，版心内（最外两条界行
+#: 内缩 OPEN_BOTTOM_INSET px）占墨 ≥ OPEN_BOTTOM_COL_FRAC 的像素列聚成 ≥ OPEN_BOTTOM_MIN_RULES 簇（簇间隔 > OPEN_BOTTOM_GAP px）。
+#: 真有下框的页，框线之下是纸边，没有穿过整段的竖线；新唐书 12 全册 185 页只有 19 页过判据，全是下边截断页
+#: （p30 等，字排到图底，下框认在 2321、图高 2707，每列丢末 2–3 字、格位表整体错位）。
+OPEN_BOTTOM_SKIP = 30
+OPEN_BOTTOM_TAIL = 5
+OPEN_BOTTOM_MIN_ROWS = 80
+OPEN_BOTTOM_INSET = 15
+OPEN_BOTTOM_COL_FRAC = 0.75
+OPEN_BOTTOM_GAP = 8
+OPEN_BOTTOM_MIN_RULES = 3
+OPEN_BOTTOM_AT = 4          # 新下框落在离图底这么多 px 处
+
+
+def open_bottom_edge(binm: np.ndarray, bottom: HLine, verticals: list[VLine],
+                     width: int, height: int) -> tuple[HLine, bool]:
+    """界行竖线越过下框线通到图底，就把下框挪到图底（见 OPEN_BOTTOM_*）。返回 (新线, 挪没挪)。"""
+    from dataclasses import replace as _replace
+    if len(verticals) < 3:
+        return bottom, False
+    vx = sorted((width - 1) - v.x_at(height * 0.9) for v in verticals)
+    x0 = max(0, int(vx[0] + OPEN_BOTTOM_INSET))
+    x1 = min(binm.shape[1], int(vx[-1] - OPEN_BOTTOM_INSET))
+    y0 = int(max(bottom.y_at((width - 1) - (x0 + x1) // 2), 0)) + OPEN_BOTTOM_SKIP
+    y1 = min(height, binm.shape[0]) - OPEN_BOTTOM_TAIL
+    if x1 - x0 < 100 or y1 - y0 < OPEN_BOTTOM_MIN_ROWS:
+        return bottom, False
+    proj = binm[y0:y1, x0:x1].mean(axis=0)
+    n, last = 0, -10 ** 9
+    for x in np.flatnonzero(proj >= OPEN_BOTTOM_COL_FRAC):
+        if x - last > OPEN_BOTTOM_GAP:
+            n += 1
+        last = int(x)
+    if n < OPEN_BOTTOM_MIN_RULES:
+        return bottom, False
+    # 图的下缘是平的：新下框取水平线（原线的倾角是在字密度峰上量的，不是版框倾角）
+    return _replace(bottom, y_at_right=float(height - 1 - OPEN_BOTTOM_AT), slope=0.0), True
+
+
 # ---------------------------------------------------------------- 内框线：线落在外板框上时拉回内板框
 
 #: `pull_inner_line`（2026-11-23，册配置声明 `frame_layers: 2`、参数 `inner_pull` 开时用）。双线版框的书，
@@ -1032,7 +1131,6 @@ def pull_inner_line(binm: np.ndarray, line: HLine, kind: str, verticals: list[VL
             cov[i] = float((binm[yy[ok], xs[ok]] > 0).mean())
     bar = cov >= INNER_BAR_COV
     # 离线（偏移 0）最近的粗条：连续（容 1 行缝）的 ≥INNER_BAR_COV 带
-    z = -lo_o
     cand = None
     i = 0
     while i < len(bar):
@@ -1125,6 +1223,7 @@ SNAP_MIN_DEVIATION = 8.0    # 至少一个横带的证据离现役线 ≥ 这么
 SNAP_RESID = 15.0           # 第一轮拟合后残差超过这个的证据点剔掉再拟一次
 SNAP_MIN_CHANGE = 4.0       # 拟合结果与现役线最大差 < 这个就不换（防抖）
 SNAP_PITCH_LO, SNAP_PITCH_HI = 0.6, 1.4   # 换线后与邻线间距须在列距的这个范围内
+SNAP_REVERT_NEAR = 6.0      # `revert_straight`：被拒的重定位候选离直线处处 ≤ 这么多 px（证据就是直线）⇒ 直接用直线
 
 
 def _rule_offset(binm: np.ndarray, v: VLine, width: int, y0: int, y1: int) -> float | None:
@@ -1185,7 +1284,8 @@ def _gap_target(colp: np.ndarray, xl: int, pitch: float, width: int,
 
 def snap_verticals_to_evidence(binm: np.ndarray, top: HLine, bottom: HLine,
                                verticals: list[VLine], width: int, height: int,
-                               straight: list[VLine] | None = None
+                               straight: list[VLine] | None = None,
+                               revert_straight: bool = False
                                ) -> tuple[list[VLine], int]:
     """界行逐条按横带证据重拟合三段折线。返回 (新线表, 换了几条)。见 SNAP_* 常量注释。
     输入输出都是新坐标系的 VLine；证据在原图坐标里量。
@@ -1197,7 +1297,12 @@ def snap_verticals_to_evidence(binm: np.ndarray, top: HLine, bottom: HLine,
          看不见的横带里会把折点贴到字的竖笔上（vol02 p160 页底 c4~c7 偏 21~37px，而直线
          外推离文字列中心算出的界行 ≤5px）——折点只许在有界行支撑的横带偏离直线。
          没给 `straight` 就退回当前线位。
-    首尾两条外框线只用 1（且只认线就压着的框线）和 3，见 SNAP_* 注释。"""
+    首尾两条外框线只用 1（且只认线就压着的框线）和 3，见 SNAP_* 注释。
+
+    `revert_straight`（缺省关，KX 12-09）：重定位候选被「压界行行数不许比直线少」护栏拒掉、而候选在各横带中心离直线
+    都 ≤`SNAP_REVERT_NEAR`（证据说的就是直线）时，这条线改用直线（三段格式）。那条护栏防的是候选弯 20–70px 斜穿字；
+    候选几乎就是直线时它只因拟合差一两行压线被拒，坏折线反被留下。殿本 v03 p66：相邻三条线在上 1/3 一起被折进字里
+    17–30px（列宽护栏看不出：三条一起弯），另一条折线贴着字的竖笔右缘（压「细墨」行数比直线还多），c5／c7 右行字被裁。"""
     n = len(verticals)
     if n < 4:
         return verticals, 0
@@ -1267,7 +1372,13 @@ def snap_verticals_to_evidence(binm: np.ndarray, top: HLine, bottom: HLine,
         # 某一带被判成「压字」挪去字缝，整条线跟着弯 20–70px 斜穿字（A20 11-03 报 vol84 p101/112、
         # vol21 p68、vol40 p173；11 册沙箱 956 条重定位线里 54 条如此，看图全是斜穿）
         base = straight[vi] if straight and vi < len(straight) else v
-        if _hit_frac(binm, cand.x_at, int(yt), int(yb), width) < _hit_frac(binm, base.x_at, int(yt), int(yb), width):
+        h_base = _hit_frac(binm, base.x_at, int(yt), int(yb), width)
+        if _hit_frac(binm, cand.x_at, int(yt), int(yb), width) < h_base:
+            if (revert_straight and straight and vi < len(straight)
+                    and max(abs(cand.x_at(float(yc)) - base.x_at(float(yc))) for (_, _, yc, _) in bands)
+                    <= SNAP_REVERT_NEAR):
+                s_ = straight[vi]
+                cands[vi] = VLine(s_.x_at_top, s_.slope, s_.slope, s_.slope, ky[1], ky[2])
             continue
         cands[vi] = cand
     # 邻线间距护栏：按邻线的候选量（邻线没候选就按旧线）。整页一起偏的页（p177）
@@ -1736,7 +1847,6 @@ def _trk_line(mask01: np.ndarray, v: VLine, yt: float, yb: float, w: int) -> VLi
         if s80 > TRK_STRAIGHT:
             g = np.linspace(yt + 0.08 * span, yb - 0.08 * span, TRK_KNOT_N)
             dist = np.where(ok, obs, 1e9)
-            segs_cache = {}
             for i in range(len(g)):
                 for j in range(i + 1, len(g)):
                     p, q = float(g[i]), float(g[j])
@@ -1853,7 +1963,7 @@ def _bend_verticals(mask: np.ndarray, binm: np.ndarray, top: HLine, bottom: HLin
                     straight: list[VLine], w: int, h: int, vline_polyline: bool,
                     bend_w80_med: float | None = None, outer_bar: bool = False,
                     outer_side: str | None = None, vline_track: bool = False, gray: np.ndarray | None = None,
-                    single_sides: tuple = ()):
+                    single_sides: tuple = (), snap_revert_straight: bool = False):
     """直线竖线 → 本页最终竖线：弯页整页换三段折线（先量 w80 再决定，直线页原样通过），再按横带证据重定位
     （见 SNAP_*），换了线的页统一成三段格式。要在 top/bottom 之后，折点 y 取自这条线跟上下版框的交点。
     返回 (verticals, segments, w80_med, w80_max, snapped)。`detect_borders` 与列宽重拟合后的
@@ -1861,7 +1971,8 @@ def _bend_verticals(mask: np.ndarray, binm: np.ndarray, top: HLine, bottom: HLin
     verticals, vseg, w80_med, w80_max = fit_vlines_polyline(mask, top, bottom, list(straight), w, h,
                                                             fit=vline_polyline, w80_med_min=bend_w80_med)
     verticals, snapped = snap_verticals_to_evidence(binm, top, bottom, verticals, w, h,
-                                                    straight=list(straight))
+                                                    straight=list(straight),
+                                                    **({"revert_straight": True} if snap_revert_straight else {}))
     if outer_bar:                  # 缺省关不走，与加参数前一模一样
         verticals, n_bar = refit_outer_by_bar(mask, top, bottom, verticals, w, h, outer_side=outer_side,
                                                   skip_sides=single_sides)
@@ -1886,7 +1997,7 @@ def _bend_verticals(mask: np.ndarray, binm: np.ndarray, top: HLine, bottom: HLin
 
 def refit_bends(res, gray: np.ndarray, *, ink_threshold: int = 128, vline_polyline: bool = True,
                 bend_w80_med: float | None = None, outer_bar: bool = False, outer_side: str | None = None,
-                vline_track: bool = False):
+                vline_track: bool = False, snap_revert_straight: bool = False):
     """列宽重拟合（`pitch_rescue`）换了线之后，按新的一串直线**重新拟合折线**。
 
     折线拟合的护栏（相邻对列宽沿高度的变化率、拟合失败的线借邻线位移）看的是相邻线；自由模式探出假线、
@@ -1904,7 +2015,8 @@ def refit_bends(res, gray: np.ndarray, *, ink_threshold: int = 128, vline_polyli
     verticals, vseg, w80_med, w80_max, snapped = _bend_verticals(
         mask, binm, res.top, res.bottom, straight, w, h, vline_polyline, bend_w80_med,
         **({"outer_bar": True, "outer_side": outer_side} if outer_bar else {}),
-        **({"vline_track": True, "gray": gray} if vline_track else {}))
+        **({"vline_track": True, "gray": gray} if vline_track else {}),
+        **({"snap_revert_straight": True} if snap_revert_straight else {}))
     from dataclasses import replace
     return replace(res, verticals=verticals, vline_segments=vseg, bend_w80_med=w80_med,
                    bend_w80_max=w80_max, vlines_snapped=int(snapped))
@@ -1949,6 +2061,9 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
                     head_raise_extend: bool = True,
                     head_raise_scale: float = 1.0,
                     grid_lattice_fallback: bool = False,
+                    grid_half_rules: bool = False,
+                    grid_text_fit: bool = False,
+                    grid_pitch_auto: bool = False,
                     top_weak_ratio: float = TOP_WEAK_RATIO,
                     top_weak_floor: float | None = None,
                     bottom_weak_ratio: float = 0.0,
@@ -1961,13 +2076,19 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
                     bottom_hint: float | None = None,
                     head_raise_notch: bool = False,
                     head_raise_fit: bool = False,
+                    bottom_open_edge: bool = False,
+                    bottom_bar_reslope: bool = False,
                     outer_scale: bool = False,
                     top_snap_bar: bool = False,
-                    head_raise_pretrack: bool = False) -> BorderDetectionResult:
+                    head_raise_pretrack: bool = False,
+                    snap_revert_straight: bool = False,
+                    fat_edge: bool = False) -> BorderDetectionResult:
     """整页边框+界行探测，输出新坐标系约定的结果。
 
+    `fat_edge`：页边粗外条（黑边带）倾角偏离同页细界行中位时改用中位倾角（`seg/lines.refit_fat_edge`）。缺省关，逐位不变。
     `head_raise_notch`：一个抬头框都没认出的页，查主上框是不是认在了抬头框上（`notch_top`）。缺省关。
     `head_raise_fit`：抬头列认下以后校内框高度（`_fit_head_raise`），量上外框时跳过抬头列。缺省关。
+    `bottom_open_edge`：界行竖线越过下框线通到图底（图在下边截断、真下框不在图里）就把下框挪到图底（`open_bottom_edge`）。人给了下框不走。缺省关。
     `outer_scale`：外框探测的像素量按列距缩放（见 `OUTER_REF_PITCH`）。缺省关。
     `head_raise_pretrack`（只在 `vline_track` 开时有意义）：抬头框探测用逐线追墨**之前**的竖线（上下版框以内的追墨线外推到版框上方会偏几 px，
     抬头列的墙线判据对窗口位置很敏感，殿本 03:98 第 7 列因此丢抬头）；其余（外框、下游竖线）仍用追墨后的线。缺省关。
@@ -2000,6 +2121,9 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
     `grid_lattice_fallback`：网格模式选不出版框对时按细界行拟网格反推版框
     （`peak_line_search.lattice_frame_pair`）。缺省关，关着逐位不变；只在网格模式下有意义。
 
+    `grid_half_rules`：每列正中还有一条细界行的书，网格模式选版框对按半列距数支持、两端只取细线
+    （`seg/grid.select_frame_pair` 的 `half_rules`）。缺省关，关着逐位不变；只在网格模式下有意义。
+
     `vline_polyline=False`：界行不做三段折线拟合，只量 w80。理由见
     `fit_vlines_polyline` 的 `fit` 参数。
 
@@ -2027,16 +2151,23 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
     # 册声明左／右＝1（四周單邊）：该侧最外线就是版框，不往里找内框、不按粗条补内框（缺省空，逐位不变）
     _ns = tuple(k for k in ("left", "right") if (frame_layers or {}).get(k) == 1)
 
+    if column_grid and grid_pitch_auto and col_pitch:
+        from ...seg.grid import estimate_col_pitch      # 缺省关不走：col_pitch 当先验、按本页实测列距替换
+        col_pitch = estimate_col_pitch(mask, float(col_pitch))
     if column_grid:
         # 阈值按本书的列距/框高换算；两个先验都不给时 grid_thresholds 原样返回
         # 北行日錄那组标定值，与加这套之前逐位相同。
         vlines_old, filled_old = find_vertical_lines_grid(
             mask, n_lines=expected_cols + 1, col_pitch=col_pitch,
             lattice_fallback=grid_lattice_fallback,
+            **({"half_rules": True} if grid_half_rules else {}),
+            **({"text_fit": True} if grid_text_fit else {}),
+            **({"fat_edge": True} if fat_edge else {}),
             **grid_thresholds(col_pitch, frame_height))
     else:
         vlines_old = find_vertical_lines(mask, expected_count=expected_cols + 1,
-                                         **({"no_snap": _ns} if _ns else {}))
+                                         **({"no_snap": _ns} if _ns else {}),
+                                         **({"fat_edge": True} if fat_edge else {}))
         filled_old = [False] * len(vlines_old)
     # 上下边框曾经各 1.4s、并成 2 线程有收益；分块 BLAS 之后各只剩 0.17s，
     # 线程开销反而更大——跟窗口级线程池一起撤了，理由见 peak_line_search.py 顶部。
@@ -2076,22 +2207,34 @@ def detect_borders(gray: np.ndarray, expected_cols: int,
         bottom, bottom_pushed = push_bottom_to_bar(binm_new, bottom, verticals, w, h)
     else:
         bottom_pushed = 0.0
-    if inner_pull and (frame_layers or {}).get("bottom") == 2 and bottom_hint is None:
-        bottom, _ = pull_inner_line(binm_new, bottom, "bottom", verticals, w, h, (book_outer_gap or {}).get("bottom"))
+    def _bottom_chain(b):
+        if bottom_open_edge and bottom_hint is None:
+            b, _ = open_bottom_edge(binm_new, b, verticals, w, h)
+        if inner_pull and (frame_layers or {}).get("bottom") == 2 and bottom_hint is None:
+            b, _ = pull_inner_line(binm_new, b, "bottom", verticals, w, h, (book_outer_gap or {}).get("bottom"))
+        return b
+    # 追墨／折线拟合用没经 reslope 的下框：reslope 只挪下框、不带动竖线（001 39 页竖线被它带偏 ≤39px，80 页第 5 条贴字）
+    bottom_bend = _bottom_chain(bottom)
+    if bottom_bar_reslope and bottom_hint is None:
+        bottom, _ = reslope_bottom_to_bar(binm_new, bottom, verticals, w, h)
+        bottom = _bottom_chain(bottom)
+    else:
+        bottom = bottom_bend
     if inner_pull and (frame_layers or {}).get("top") == 2 and top_hint is None:
         top, _ = pull_inner_line(binm_new, top, "top", verticals, w, h, (book_outer_gap or {}).get("top"))
     verticals_straight = list(verticals)
     verticals, vseg, w80_med, w80_max, vlines_snapped = _bend_verticals(
-        mask, binm_new, top, bottom, verticals_straight, w, h, vline_polyline, bend_w80_med,
+        mask, binm_new, top, bottom_bend, verticals_straight, w, h, vline_polyline, bend_w80_med,
         **({"outer_bar": True, "outer_side": outer_side} if outer_bar else {}),
         **({"single_sides": _ns} if _ns else {}),
-        **({"vline_track": True, "gray": gray} if vline_track else {}))
+        **({"vline_track": True, "gray": gray} if vline_track else {}),
+        **({"snap_revert_straight": True} if snap_revert_straight else {}))
     fit_kw = {"fit": True} if head_raise_fit else {}
     hr_verticals = verticals
     if head_raise_pretrack and vline_track:
         # 抬头框探测用追墨前的竖线（同 vline_track 关时）；竖线条数与追墨后相同，列号对得上
         hr_verticals = _bend_verticals(
-            mask, binm_new, top, bottom, verticals_straight, w, h, vline_polyline, bend_w80_med,
+            mask, binm_new, top, bottom_bend, verticals_straight, w, h, vline_polyline, bend_w80_med,
             **({"outer_bar": True, "outer_side": outer_side} if outer_bar else {}),
             **({"single_sides": _ns} if _ns else {}))[0]
     head_raise = detect_head_raise(mask, top, hr_verticals, w, extend=head_raise_extend,

@@ -22,10 +22,10 @@ def _h(**k):
 
 
 def test_default_off_not_in_dump_and_hash():
-    assert SeedAdmitParams().handling_read is False
+    assert SeedAdmitParams().handling_read is True     # 缺省开（12-21）：缺省不进 dump／哈希，写 false 才进
     assert "handling_read" not in SeedAdmitParams().model_dump()
     assert "handling_read" not in SeedAdmitParams().model_dump(context={"hash": True})
-    assert SeedAdmitParams(handling_read=True).model_dump()["handling_read"] is True
+    assert SeedAdmitParams(handling_read=False).model_dump()["handling_read"] is False
 
 
 def test_gate_skip_solvers_and_flags():
@@ -122,7 +122,7 @@ def _run(tmp_path, monkeypatch, sa_params, gd_params, handling=None, name="a"):
 
 @pytest.mark.usefixtures("seed_admit_switches_off")
 def test_finale_registry_initial_values_zero_flips(tmp_path, monkeypatch):
-    kw = dict(group_flow=("ry",), fold_groups=("ry",), fold_aspect=(0.85, 1.0), patch_missing="skip")
+    kw = dict(group_flow=("ry",), fold_groups=("ry",), fold_lib_top_in_group=False, fold_aspect=(0.85, 1.0), patch_missing="skip")
     off = _run(tmp_path, monkeypatch, SeedAdmitParams(**kw), gd.GroupDecisionParams(enabled=True), name="off")
     on = _run(tmp_path, monkeypatch, SeedAdmitParams(**kw, handling_read=True), gd.GroupDecisionParams(enabled=True), name="on")
     assert _cells(on) == _cells(off) and (on.n_auto, on.n_review) == (off.n_auto, off.n_review)     # 登记表初值＝现役行为：0 翻转
@@ -131,7 +131,7 @@ def test_finale_registry_initial_values_zero_flips(tmp_path, monkeypatch):
 def test_fold_pass_aspect_gate():
     """折叠组：窄字按宽高判 日（整理本说 曰）；gate 关了 aspect 就不用宽高、退回按整理本放 曰；gate 没提到这组或 aspect 开着不变。"""
     from open_guji_cv.steps.seed_admit_groups import _fold_pass
-    p = SeedAdmitParams(fold_groups=("ry",), fold_aspect=(0.85, 1.0))
+    p = SeedAdmitParams(fold_groups=("ry",), fold_lib_top_in_group=False, fold_aspect=(0.85, 1.0), fold_ruling_first=False)   # fold_ruling_first 缺省已开（12-21），本例的假列对象没有 col
 
     def run(gate):
         r = _cell("a:1:1:1", char="曰", doubts=["review"], evidence={"group": {"id": "ry", "solvers": []}})

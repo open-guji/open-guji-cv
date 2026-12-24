@@ -16,7 +16,7 @@ from ..core.spec import StepSpec, column_key, parse_key
 from ..core.step import RunContext, Step, register_step
 from ..impl.keben.column import trim_ends
 from ..impl.keben.column_triage import triage_column
-from ..products.kinds.columns import BorderTrim, ColumnEndRec, ColumnTriage, PageBands, PageEnds, PageWindows
+from ..products.kinds.columns import BorderTrim, ColumnEndRec, ColumnTriage, PageEnds, PageWindows
 from ..seg.profile import denoise_column
 
 #: `frame_residue` 判据的三个常数。量的是「清理**之后**上下两端还剩不剩版框墨」，
@@ -71,14 +71,14 @@ def frame_residue(cleaned: np.ndarray, band: tuple[int, int],
     return longest(prof[:probe]), longest(prof[-probe:])
 
 
+#: 开关清理 12-23（CV2）：下面这些原是 `ColumnEndParams` 字段，全库没有一册改过，收成代码常量；退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
+INK_THRESHOLD = 128   # 二值门槛：灰度 < 此值算墨（找上下端框线用）
+B_MARGIN = True
+E_FRINGE_MAX = 4
+INSET_CHAR_VETO = True
+
+
 class ColumnEndParams(BaseModel):
-    ink_threshold: int = 128          # 二值门槛：灰度 < 此值算墨（找上下端框线用）
-    #: 上端 e 档「框 → 过渡 → 天头」的过渡行超过这么多行，只切到框末（过渡段是粘着框的首字顶横）。2026-12-04 起缺省 4
-    #: （书层写 null＝不限、旧行为，关着只在算指纹时去键）。朱楓林集 64:6:1「及」（CV2 11-30）。见 impl.keben.column.column_border_trim。
-    e_fringe_max: int | None = 4
-    #: 上端 b 档（框粘着字）削到伸进文字带外边距的满宽段为止，不再只削 3 行。2026-12-03 起缺省开（书层写 false＝旧行为，
-    #: 关着只在算指纹时去键）。朱楓林集 110:4:1「道」、64:8:1「則」首字框带进上框（CV2 11-30）。
-    b_margin: bool = True
 
     strip_layers: dict[str, int] | None = None
     """列端剥框线按几层剥（`{top: 1, bottom: 2}`，只写要改的边）。不填（缺省）＝跟册配置 `frame_layers`。
@@ -87,14 +87,9 @@ class ColumnEndParams(BaseModel):
     组里声明 `frame_layers: {top: 2, bottom: 2}`、这里写 `{top: 1}`，列端与不声明时相同（CV2 2026-11-29）。不填时不进 dump。"""
 
     @model_serializer(mode="wrap")
-    def _drop_off_switches(self, handler, info):
-        """缺省关的开关不进 dump：没开的书 `params_hash` 与加字段之前逐位相同。
-        `b_margin` 12-03 改缺省开：关着时只在算指纹时去键（书层写关＝与改缺省前逐位相同），普通 dump 留关值。"""
+    def _drop_off_switches(self, handler):
+        """缺省关的开关不进 dump：没开的书 `params_hash` 与加字段之前逐位相同。"""
         d = handler(self)
-        if isinstance(d, dict) and not self.b_margin and (info.context or {}).get("hash"):
-            d.pop("b_margin", None)
-        if isinstance(d, dict) and self.e_fringe_max is None and (info.context or {}).get("hash"):
-            d.pop("e_fringe_max", None)
         if isinstance(d, dict) and self.strip_layers is None:
             d.pop("strip_layers", None)
         return d
@@ -138,19 +133,20 @@ class ColumnEndStep(Step):
         if legacy is None:
             banded = ctx.image("column_banded", key)
             band = ctx.product("column_bands", page).column(col).band
-            denoised = denoise_column(raw, ink_threshold=p.ink_threshold)
+            denoised = denoise_column(raw, ink_threshold=INK_THRESHOLD)
         else:
             # 旧包重放（CV4 算法待办 #13）：2b 按拆步前的做法在内存里现算，不写包、不进缓存；文字带用包里记的旧值
             band = legacy
             denoised, banded = ctx.producer("column_bands").legacy_strip(ctx, raw)
         fl, og = ctx.book.frame_layers or {}, ctx.book.outer_gap or {}
         out, diag = trim_ends(
-            denoised, band, banded, p.ink_threshold,
+            denoised, band, banded, INK_THRESHOLD,
             layers=p.layers(fl),
             layer_gap=(og.get("top"), og.get("bottom")),
             inner_bottom=inner_bottom,
-            **({"e_fringe_max": p.e_fringe_max} if p.e_fringe_max is not None else {}),
-            **({"b_margin": True} if p.b_margin else {}))
+            **({"e_fringe_max": E_FRINGE_MAX} if E_FRINGE_MAX is not None else {}),
+            **({"b_margin": True} if B_MARGIN else {}),
+            **({"inset_char_veto": True} if INSET_CHAR_VETO else {}))
         return raw, out, diag, band
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
@@ -160,7 +156,7 @@ class ColumnEndStep(Step):
         for w in wins.columns:
             raw, cleaned, diag, band = self._one(ctx, page, w.col, p, w.border_bottom_in_column)
             ctx.cache.put(ctx.book.id, "column_image", column_key(page, w.col), cleaned)
-            res_t, res_b = frame_residue(cleaned, band, ink_threshold=p.ink_threshold)
+            res_t, res_b = frame_residue(cleaned, band, ink_threshold=INK_THRESHOLD)
             recs.append(ColumnEndRec(
                 col=w.col,
                 trim_top=BorderTrim(px=int(diag["top"]["px"]), case=str(diag["top"]["case"])),

@@ -1,0 +1,4 @@
+# 符号自动放行名单（GUJI-784，2026-12-10；seed_admit 的 symbol_ref_blank／symbol_ref_blank_from／symbol_shape／symbol_shape_from 缺省由此派生，hanzi/symbols.py 读）。
+# 只登记「字块判形成立时可自动放行」的符号；表里没有的符号（□ ◎ ⊙ ● △ 等）一律送审。符号本身登记在 config/charset/symbols.tsv（那份属底库语料，改了要出新底库号，所以这张表单放）。
+# 列：符号｜ref_blank 易混字（库首位落在这些字上时 symbol_ref_blank_from 也认）｜shape 易混字（格放行字／库首位落在这些字上时 symbol_shape_from 也交判形）
+○	口囗□日四	口囗□日曰四〇◯

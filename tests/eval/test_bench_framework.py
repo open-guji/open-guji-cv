@@ -413,6 +413,25 @@ def test_ruled_refs_filters_by_volume(tmp_path):
     assert set(ruled_refs(fb, [7])[7]) == {"events/keyed.jsonl", "events/unknown.jsonl", "notes/1.jsonl", "notes/2.jsonl"}   # 不传 vol 照旧
 
 
+def test_ruled_refs_reads_cell_vol_when_no_book_fields(tmp_path):
+    """ctx_ruling 只带 payload.cell＝「册:页:列:格」、没有 book／vol／key：按 cell 第一段认册（殿本 12-10：44 册裁定误挂 01 册）。"""
+    from open_guji_cv.eval.decide_bench.uid_cover import ruled_refs
+    fb = tmp_path / "feedback"
+    (fb / "rulings").mkdir(parents=True)
+    (fb / "rulings" / "llm.jsonl").write_text(
+        json.dumps({"kind": "ctx_ruling", "payload": {"cell": "44:212:9:12", "u": 34217}}) + "\n", encoding="utf-8")
+    assert ruled_refs(fb, [34217], vol="01") == {}
+    assert ruled_refs(fb, [34217], vol="44") == {34217: ["rulings/llm.jsonl"]}
+    (fb / "rulings" / "ev.jsonl").write_text(      # 事件把册放在 target.book／key（zm-ai-confirm 批）
+        json.dumps({"kind": "confirm", "payload": {"u": 34218}, "target": {"book": "44", "key": "44:212:9:13"}}) + "\n", encoding="utf-8")
+    assert ruled_refs(fb, [34218], vol="01") == {}
+    assert ruled_refs(fb, [34218], vol="44") == {34218: ["rulings/ev.jsonl"]}
+    (fb / "lists").mkdir()      # 待审单 `<册>.items.jsonl`：文件名第一段是册号，别册的整个文件丢掉
+    (fb / "lists" / "44.items.jsonl").write_text(json.dumps({"cell": "212:9:12", "doc": {"u": 34219}}) + "\n", encoding="utf-8")
+    assert ruled_refs(fb, [34219], vol="01") == {}
+    assert ruled_refs(fb, [34219], vol="44") == {34219: ["lists/44.items.jsonl"]}
+
+
 def test_bench_skip_in_run_is_skipped_not_raised(tmp_path):
     """run 抛 BenchSkip（缺一份输入、不是跑崩）：execute 写成 skipped、reason 带原文，不抛。"""
     def run(ctx):

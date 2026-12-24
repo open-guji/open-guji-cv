@@ -99,6 +99,18 @@ def test_model_error_abstains_never_vetoes():
     assert not v.veto and v.reason.startswith("abstain:error")
 
 
+def test_missing_dependency_raises_not_abstains():
+    """缺依赖（pandas／sklearn）不能静默弃权（脉经 2 第 12-17 缺 pandas，整册影子闸没跑、12:6:11 并→井 错放）。"""
+    import pytest
+
+    class NoPandas(_StubModel):
+        def scores(self, rows):
+            raise ModuleNotFoundError("No module named 'pandas'")
+    g = ShadowGate(NoPandas({}), _ctx(), 0.5)
+    with pytest.raises(ImportError):
+        g.judge(S.CellEvidence("v:1:1:1", lib=[("曰", .9)], cur="曰"))
+
+
 def test_low_conf_option_default_off():
     ev = S.CellEvidence("v:1:1:1", lib=[("曰", .9), ("日", .8)], cur="曰")
     even = {"曰": .5, "日": .5}

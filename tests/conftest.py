@@ -33,10 +33,11 @@ fixture 的测试会落到空目录，而不是悄悄读到本机跑批的真产
 **例外：按 sha 钉死的 R2 文件**（用户 2026-11-04 定）。cv 仓的模型、字体、底库语料表搬出 git 以后，
 cv 只带路径 → sha 表（`config/model-registry.json`、`font-registry.json`、`corpus-registry.json`），
 `pytest_sessionstart` 发现缺文件就先从 R2 取回原位（要 `GUJI_DATA_TOKEN` 或 `_READ`）。内容按 sha 钉死，
-和冻结数据一样不会变；取不到的测试照常失败，不悄悄跳过。
+和冻结数据一样不会变；取不到时标 `needs_r2` 的测试跳过、收尾打一行计数（12-12 用户定）；
+设 `GUJI_TEST_STRICT_ENV=1`（发版机）则照常失败。影子模型与本机 scikit-learn 版本不符时 `shadow_model` 同理。
 
 `ws` 给一个隔离的工作区（fixture 册配置 + 冻结原图 + 小语料，可写），
-`keben_book` / `fixture_page` / `gold_root` 是它上面的常用便利层。
+`keben_book` / `fixture_page` 是它上面的常用便利层。
 """
 
 from __future__ import annotations
@@ -88,7 +89,7 @@ def pytest_sessionstart(session):
         try:
             r = mb.fetch_registry(kind)
             print(f"\n[conftest] {kind}：从 R2 取回 {r['placed']} 个文件", flush=True)
-        except (Exception, SystemExit) as e:  # noqa: BLE001 —— 取不到（没令牌时 fetch 抛 SystemExit）：用到它的测试照常失败，标了 needs_r2
+        except (Exception, SystemExit) as e:  # noqa: BLE001 —— 取不到（没令牌时 fetch 抛 SystemExit）：标了 needs_r2 的测试跳过（GUJI_TEST_STRICT_ENV=1 则失败）
             print(f"\n[conftest] ⚠️ 缺 {kind} 文件，从 R2 取回失败：{e}", flush=True)
 
 
@@ -104,11 +105,76 @@ def pytest_report_header(config):
 _E2E_DIR = Path(__file__).resolve().parent / "e2e"
 
 
+#: 设成 1 时，环境类缺件（R2 文件没取回、影子模型与本机 scikit-learn 版本不符）照常失败、不跳过。
+#: 发版机、代合前「环境齐全」的全套要设它，免得缺件被跳过而看不出来（2026-12-12 用户定：平常云端跳过）。
+STRICT_ENV_VAR = "GUJI_TEST_STRICT_ENV"
+
+
+def _missing_r2_files() -> list[str]:
+    """表里登记、本机还缺的 R2 文件（模型／字体／底库语料）。开跑前已尝试取回，这里只看取回后的结果。"""
+    from open_guji_cv.ops import model_blobs as mb
+    out: list[str] = []
+    for kind in ("model", "font", "corpus"):
+        try:
+            out += [str(i.get("path")) for i in mb._registry(kind)[1]]
+        except Exception as e:  # noqa: BLE001 —— 表都读不了，也算缺
+            out.append(f"<{kind} 表读不了：{e}>")
+    return out
+
+
+def _shadow_model_unusable() -> str | None:
+    """影子模型按固定 scikit-learn 版本训练（joblib 反序列化），本机版本对不上就用不了。返回原因，能用返回 None。"""
+    import importlib.util as _u
+    if _u.find_spec("joblib") is None or _u.find_spec("sklearn") is None:
+        return None          # 缺件：相应测试自己 importorskip
+    from open_guji_cv.shadow import model as sm
+    if not Path(sm.DEFAULT_MODEL).exists():
+        return None          # 缺文件：归 needs_r2 那条处理
+    try:
+        sm.load_model()
+    except sm.ShadowModelError as e:
+        return str(e)
+    except Exception as e:  # noqa: BLE001
+        return f"影子模型读不了：{e}"
+    return None
+
+
 def pytest_collection_modifyitems(config, items):
-    """`tests/e2e/` 下的用例自动带 `e2e` 标记（从冻结原图真跑几步，单条几十秒）；快测用 `-m "not e2e"`。"""
+    """`tests/e2e/` 下的用例自动带 `e2e` 标记（从冻结原图真跑几步，单条几十秒）；快测用 `-m "not e2e"`。
+
+    环境类缺件按条件跳过（2026-12-12 用户定「正常云端测试时不再跑」）：
+    - `needs_r2`：表里的 R2 文件开跑前没取回（没令牌、网络不通）→ 跳过；
+    - `shadow_model`：影子模型与本机 scikit-learn 大小版本不符 → 跳过。
+    环境齐全时照常跑；设 `GUJI_TEST_STRICT_ENV=1` 则缺件照常失败（发版机用）。
+    """
+    import os
     for item in items:
         if _E2E_DIR in Path(str(item.fspath)).resolve().parents:
             item.add_marker(pytest.mark.e2e)
+    if os.environ.get(STRICT_ENV_VAR) == "1":
+        return
+    r2_items = [it for it in items if it.get_closest_marker("needs_r2")]
+    missing = _missing_r2_files() if r2_items else []
+    if missing:
+        skip = pytest.mark.skip(reason=f"环境：缺 R2 文件 {len(missing)} 个（如 {missing[0]}；没令牌或取回失败）"
+                                       f"；设 {STRICT_ENV_VAR}=1 改为失败")
+        for it in r2_items:
+            it.add_marker(skip)
+    sh_items = [it for it in items if it.get_closest_marker("shadow_model") and not missing]
+    why = _shadow_model_unusable() if sh_items else None
+    if why:
+        skip = pytest.mark.skip(reason=f"环境：{why}；设 {STRICT_ENV_VAR}=1 改为失败")
+        for it in sh_items:
+            it.add_marker(skip)
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus, config):
+    """收尾打一行：多少条因环境缺件被跳过，免得「全绿」里藏着没跑的。"""
+    n = sum(1 for r in terminalreporter.stats.get("skipped", [])
+            if isinstance(getattr(r, "longrepr", None), tuple) and "环境：" in str(r.longrepr[2]))
+    if n:
+        terminalreporter.write_line(f"⚠️ {n} 条因环境缺件跳过（R2 文件／影子模型版本）；"
+                                    f"环境齐全再跑或设 {STRICT_ENV_VAR}=1 让它们失败", yellow=True)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -211,26 +277,6 @@ def fixture_page(fixture_page_path) -> "object":
     img = cv2.imread(str(fixture_page_path), cv2.IMREAD_GRAYSCALE)
     assert img is not None, f"读不到冻结样页：{fixture_page_path}"
     return img
-
-
-@pytest.fixture
-def gold_root(tmp_path) -> Path:
-    """空的金标根——要哪个分片就在测试里自己写进去（`gold_shard` 便利函数）。"""
-    root = tmp_path / "gold"
-    root.mkdir()
-    return root
-
-
-def write_gold_shard(root: Path, shard: str, items: list[dict]) -> Path:
-    """往金标根里写一个分片，返回分片目录。测试自备金标一律走这里。"""
-    import json
-
-    d = root / shard
-    d.mkdir(parents=True, exist_ok=True)
-    with open(d / "items.jsonl", "w", encoding="utf-8") as f:
-        for it in items:
-            f.write(json.dumps(it, ensure_ascii=False) + "\n")
-    return d
 
 
 @pytest.fixture
@@ -451,3 +497,13 @@ def _sim_default_off(request, monkeypatch):
         return
     from open_guji_cv.steps import glyph_match
     monkeypatch.setattr(glyph_match, "_SIM_DEFAULT_ON", False)
+
+
+@pytest.fixture(autouse=True)
+def _near_universal_off(request, monkeypatch):
+    """`glyph_near.universal` 2026-12-05 起缺省开（79 个通用 flow_shape 组）；合成书的 3b 测试不是在测它，夹具关回去。
+    要测真缺省的打 `@pytest.mark.real_near_universal`。manager `tests/from_cv` 借这份 conftest。"""
+    if request.node.get_closest_marker("real_near_universal"):
+        return
+    from open_guji_cv.steps import glyph_near
+    monkeypatch.setattr(glyph_near, "_UNIVERSAL_ON", False)

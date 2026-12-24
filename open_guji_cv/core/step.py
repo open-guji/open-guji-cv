@@ -95,6 +95,9 @@ def _cpl_page_view(run_page: Callable) -> Callable:
 def register_step(cls: type["Step"]) -> type["Step"]:
     if cls.spec.id in CPL_PAGES_STEPS and not getattr(cls.run_page, "_cpl_page_view", False):
         cls.run_page = _cpl_page_view(cls.run_page)  # type: ignore[method-assign]
+    if not getattr(cls.run_page, "_page_switch_view", False):
+        from .page_switch import page_view      # 页级开关表（core/page_switch.py）：点名页叠参数，不改各步代码
+        cls.run_page = page_view(cls.run_page)  # type: ignore[method-assign]
     inst = cls()
     sid = inst.spec.id
     if sid in STEPS and type(STEPS[sid]) is not cls:
@@ -280,6 +283,25 @@ class StaleRenderError(RuntimeError):
     `column_warp.render`）。宁可报错，不悄悄出一张跟产物坐标不符的图（2026-11-25）。"""
 
 
+def _column_end_inert_keys(ctx: "RunContext", step: "Step", then: dict) -> tuple[str, ...]:
+    """`column_end` 的 `outer_gap` 只在剥层 ≥2 时才进 `trim_ends`（`layer_gap` 只给第二道线用）。产物时与现在的剥层
+    都 <2（`strip_layers` 写了的边用它、否则跟 `frame_layers`；后汉书只写 `frame_declared`、`frame_layers` 空＝1/1）时，
+    给册补写／改 `outer_gap` 不改列图一个像素，别拦（后汉书 2026-12-15：★main 对照包 manifest 记 outer_gap={}，
+    册 yaml 补了 outer_gap 后对照侧冷缓存再生被护栏拒，seg check 把 StaleRenderError 当成「没有列图」）。
+    `frame_layers` 自己变了仍在 diff 里，照拦。"""
+    p = ctx.params_for(step)
+    old = p.layers(then.get("frame_layers"))
+    new = p.layers(ctx.book.frame_layers)
+    return ("outer_gap",) if max(old) < 2 and max(new) < 2 else ()
+
+
+#: 产出缓存图的步里「哪些 book_deps 字段在当前配置下其实不影响图」（`render_book_drift` 放行）。键＝步 id，
+#: 值＝(ctx, step, 产物时 book_deps 取值) → 可忽略的字段名。放在这里而不放步骤类里：不动步骤模块就不动它的代码指纹。
+_RENDER_DRIFT_INERT: dict[str, "Callable[[RunContext, Step, dict], tuple[str, ...]]"] = {
+    "column_end": _column_end_inert_keys,
+}
+
+
 class RunContext:
     """一次运行里 Step 看到的全部环境。Step 通过它读上游产物、拿原图、走图像缓存。"""
 
@@ -365,6 +387,9 @@ class RunContext:
         ——它是用户在书 yaml 里的明确配置，不该被下面几个"按本书 convenience
         默认值"的函数抢先占了"仍是默认值"这个判据的位置（见该函数文档）。
         """
+        held = getattr(self, "_page_params", None)
+        if held and step.spec.id in held:   # 页级开关表点名的页正在跑（core/page_switch.page_view）
+            return held[step.spec.id]
         memo = self._params_memo
         if memo is not None and step.spec.id in memo:
             return memo[step.spec.id]
@@ -466,7 +491,23 @@ class RunContext:
     #: 当前在跑哪一步（引擎设，见上）
     step_id: str | None = None
 
-    def _ink_page(self, page: int, ink) -> np.ndarray:
+    def luma_page(self, page: int) -> np.ndarray:
+        """原样亮度整页（灰度）：写了 `book.ink` 的册上 `raw_page` 给墨层二值图（细浅线成虚线），要看浅灰细线的步骤（2e `frame_detect`）读这个；
+        没写 `ink` 的册就是 `raw_page`。与 `raw_page` 共用 LRU（键带「亮度」标记）。"""
+        ink = getattr(self.book, "ink", None)
+        if ink is None:
+            return self.raw_page(page)
+        key = (page, True)
+        if key in self._raw:
+            self._raw.move_to_end(key)
+            return self._raw[key]
+        img = self._ink_page(page, ink, luma=True)
+        self._raw[key] = img
+        while len(self._raw) > self._RAW_MAX:
+            self._raw.popitem(last=False)
+        return img
+
+    def _ink_page(self, page: int, ink, luma: bool | None = None) -> np.ndarray:
         """`book.ink` 写了时的 `raw_page`：彩色读入 → 墨层（＋二值）；`LUMA_STEPS` 给原样亮度。
         与 `utils.binarized.build_binarized` 共用 `utils.ink.ink_page`，几何看的、二值副本、人审看的是同一张。"""
         import cv2
@@ -475,7 +516,7 @@ class RunContext:
         img = imread(str(path), cv2.IMREAD_COLOR) if path.exists() else None
         if img is None:
             raise FileNotFoundError(f"原图缺失或读不出来: {path}")
-        if self.step_id in self.LUMA_STEPS:
+        if (self.step_id in self.LUMA_STEPS) if luma is None else luma:
             out = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         else:
             out = ink_page(img, ink)
@@ -497,7 +538,41 @@ class RunContext:
         return w, h
 
     # 上游数值产物
+    def _table_chars_on(self) -> bool:
+        """本管线里有表格页适配器（`table_chars` 步）吗。没有（所有缺省管线）＝下面两处读口一律不动，产物与行为逐字节不变。"""
+        return self.pipeline.provides("table_char_index")
+
     def product(self, kind_id: str, page: int) -> Any:
+        if kind_id == "char_index" and self._table_chars_on():
+            return self._merged_char_index(page)
+        return self._product(kind_id, page)
+
+    def _merged_char_index(self, page: int) -> Any:
+        """`char_index`（cell_shrink，正文列）并上 `table_char_index`（表格页适配器，合成列≥100000）。统一读口：
+        下游各步照旧 `ctx.product("char_index", page)`。表格产物缺席或空表＝原样返回正文那份（同一个对象）；
+        没有正文列（整页表）＝只返回表格那份；半文半表＝两边列合并，并写 `col_x`（正文列右沿 x_tr，取字框最小 x0）
+        与表带的 `strip_x`，下游按 `clustering.col_order` 排读序。"""
+        try:
+            body = self._product("char_index", page)
+        except FileNotFoundError:
+            body = None
+        try:
+            tab = self._product("table_char_index", page)
+        except FileNotFoundError:
+            tab = None
+        if tab is None or not tab.columns:
+            if body is None:
+                raise FileNotFoundError(f"上游产物缺失: char_index {page_key(page)}（先跑 cell_shrink）")
+            return body
+        if body is None or not body.columns:
+            return tab
+        col_x = {str(c.col): min(r.bbox_page[0] for r in c.chars if r.bbox_page) for c in body.columns
+                 if any(r.bbox_page for r in c.chars)}
+        return body.model_copy(update={"columns": [*body.columns, *tab.columns], "col_x": col_x,
+                                       "strip_x": dict(tab.strip_x),
+                                       "table_src": tab.table_src})
+
+    def _product(self, kind_id: str, page: int) -> Any:
         step = self.producer(kind_id)
         obj = self.store.read(self.book.id, step.spec.id, page_key(page), kind_id)
         if obj is None:
@@ -524,7 +599,9 @@ class RunContext:
             ent = self.store.manifest(self.book.id, self.producer(kind_id).spec.id).get(m.group(0))
         except Exception:                      # noqa: BLE001 —— 戳只是护栏，取不到不挡出图
             return None
-        return ent.sha256 if ent is not None and ent.status == "ok" and ent.sha256 else None
+        if ent is None or ent.status != "ok" or not ent.sha256:
+            return None
+        return image_stamp(ent.sha256, ent.images, kind_id)
 
     def render_book_drift(self, step: "Step", key: str) -> dict | None:
         """现算图之前的护栏（2026-11-25，CV4→CV0 殿本 frame_layers）：产出它的那一步这一页产物是按哪份
@@ -551,6 +628,13 @@ class RunContext:
         now = _json.loads(_json.dumps(book_dep_values(step, self.book), sort_keys=True))
         then = _json.loads(_json.dumps(ent.book, sort_keys=True))
         diff = {k: (then.get(k), now.get(k)) for k in sorted(set(now) | set(then)) if then.get(k) != now.get(k)}
+        inert = _RENDER_DRIFT_INERT.get(step.spec.id)
+        if diff and inert is not None:
+            try:
+                skip = inert(self, step, then)
+            except Exception:                  # noqa: BLE001 —— 判不了就按漂移拦（保守）
+                skip = ()
+            diff = {k: v for k, v in diff.items() if k not in skip}
         return diff or None
 
     def chain_fingerprint(self, step_id: str, page: int) -> str | None:
@@ -578,7 +662,7 @@ class RunContext:
                 return None
             if ent is None or ent.status != "ok" or not ent.fingerprint:
                 return None
-            parts.append(f"{sid}:{ent.fingerprint}")
+            parts.append(f"{sid}:{ent.fingerprint}" + "".join(f":{k}={v}" for k, v in sorted((ent.images or {}).items())))
         return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
 
     def _page_fetch(self, kind_id: str, key: str, stamp: str | None) -> None:
@@ -607,6 +691,8 @@ class RunContext:
             self.log(f"  （{kind_id} p{page:04d} 没取回：{type(e).__name__}: {str(e)[:120]}，现算）")
 
     def materialize(self, kind_id: str, key: str) -> Path:
+        if kind_id == "char_patch" and _is_table_key(key) and self._table_chars_on():
+            kind_id = "table_char_patch"          # 表格字块（列≥100000）由 table_chars 产、缓存在自己的目录
         step = self.producer(kind_id)
         self._page_fetch(kind_id, key, self.cache_stamp(kind_id, key))
 
@@ -631,6 +717,19 @@ class RunContext:
             return imread(str(path), 0, strict=True)
         except OSError as e:
             raise FileNotFoundError(f"缓存图像读不出来: {kind_id} {key}（{path}）: {e}") from e
+
+
+def image_stamp(sha: str, images: dict[str, str] | None, kind_id: str) -> str:
+    """缓存图的页戳：产物 sha；记了图摘要的再带上（数值没变、图变了时，别的机器上的旧缓存也会被认出来）。"""
+    dg = (images or {}).get(kind_id)
+    return f"{sha}+{dg}" if dg else sha
+
+
+def _is_table_key(key: str) -> bool:
+    """字块键 p0012c110105s3：列号≥100000（表格页合成列，clustering/ids 同口径）。"""
+    import re as _re
+    m = _re.match(r"^p\d{4}c(\d+)s", key)
+    return bool(m) and int(m.group(1)) >= 100000
 
 
 # ── Step 基类 ─────────────────────────────────────────────────────────

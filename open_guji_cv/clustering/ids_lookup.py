@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """IDS 反查：给一个结构描述，Unicode 里有没有这个字。
 
+> **已搬 guji-manager**（`guji_manager.feedback.ids_lookup`，2026-12-08，拆分收尾第二批）：manager 新版用自带的那份。cv 这份只为「新 cv＋旧 manager」留着，**下个 MINOR 删**；在此之前只修 bug、不加功能，修了同步改 manager 那份。
+
 ## 为什么要它（字形库 04 的补件，2026-09-25）
 
 人把刻例标成「最近似码位 / 无码」时要写下它的实际结构（IDS）。很多「Unicode 里

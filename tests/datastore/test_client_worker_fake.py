@@ -288,9 +288,3 @@ def test_blob_cache_ensure_fetches_missing_and_reports_absent(worker, tmp_path, 
     monkeypatch.setenv("GUJI_DATA_MISSING_BLOBS", "error")
     with pytest.raises(C.CentralError):
         cache.ensure(s, [GONE])
-
-
-def test_pg_source_has_no_blobs():
-    with pytest.raises(C.CentralError, match="R2"):
-        C.PgSource(conn=None).fetch_blobs(["x"])
-    assert "Postgres" in C.PgSource(conn=None, branch="exp/a").describe()

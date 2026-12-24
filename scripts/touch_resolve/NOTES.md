@@ -70,7 +70,7 @@
 
 - 目录已 `git mv scripts/touch_resolve → research/touch_resolve`（用户：实验代码入仓、与正式代码区分）。脚本内 `REPO = parents[2]` 深度不变；
   所有 docstring / README / NOTES / .gitignore / artifacts 登记 / overview 卡 / 记忆里的路径已同步改。**以后一律从 `research/touch_resolve/` 起跑。**
-- 08 笔画级归属的后台代理跑完评测后因账号周限额中断（未写报告）。代码 `stroke/`，结果 `out/stroke_eval/summary.md`。要点：
+- 08 笔画级归属的后台代理跑完评测后因账号周限额中断（未写报告）。代码 `stroke/`（2026-12-07 清理时已删，无人引用；从 git 历史找回），结果 `out/stroke_eval/summary.md`。要点：
   抄/本 561→59、辨/統 272→22 修好；曾/公 0→160 弄坏；n=429 上 stroke_vote vs unet 27 胜 26 负；大块错 ≥150 从 3.3% 降到 1.2%。
   更值钱的发现：`unet_raw`（不做连通体多数票）大块错 ≥150 只有 0.9%——多数票在真粘连大连通体上会把整块翻边。
   B 接下来试「多数票只对面积 < N 的小连通体生效」（`train_partition_unet_v2.py --eval-gold --cc-max N`，产出 `out/unet_partition_unet_v2_cc<N>/`）。

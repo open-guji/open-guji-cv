@@ -93,8 +93,10 @@ def test_jys_shipped_rules_are_superset_of_legacy():
             assert new in (old, None)
 
 
-# 第三批形近组（论諭／大太／問間／曾會／遺還）：每条各取一个有代表性的词，防规则被改坏；也要有「两可词必须弃权」的反例。
-@pytest.mark.parametrize("g,left,right,want", [
+# L1 规则表：每条各取一个有代表性的词，防规则被改坏；也要有「两可词必须弃权」的反例。两批并成一张参数表，
+# 批次放第一列（用例 id 以批次开头）：
+# 第三批形近组（论諭／大太／問間／曾會／遺還）起各批。
+_RULES_BATCH3 = [
     ("ly", "孔子", "語二十篇", "論"), ("ly", "欽奉", "旨", "諭"), ("ly", "曉", "天下", "諭"),
     ("ly", "傳", "知之欽此", None), ("ly", "通", "知之欽此", None),                 # 通諭／傳諭：不给字
     ("dt", "易", "極圖說", "太"), ("dt", "主持", "過", None), ("dt", "官至", "常博士", None),   # 太過、太常／大常：不给字
@@ -114,8 +116,26 @@ def test_jys_shipped_rules_are_superset_of_legacy():
     ("fc", "宋", "寅撰", "傅"), ("fc", "書", "會選", None), ("fc", "", "", None),
     ("mb", "毛詩草", "蟲魚疏", "木"), ("mb", "毛詩草", "考", None),
     ("em", "南", "設主于戸内", "面"), ("em", "六十四", "加之", None),
-])
-def test_batch3_groups_rules(g, left, right, want):
+]
+# 日曰（ry）＋日目（rm）A24 2026-10-24 的 L1 规则修订（原 test_groups_ry_verify.py::test_ry_rm_rules_1024）。
+_RULES_RY_RM_1024 = [
+    ("ry", "分十八門又分子", "四百九十有四", None), ("ry", "釐爲子", "以理其緒", None),       # 子目
+    ("ry", "侍孔子坐子", "參先王有至德", "曰"),
+    ("ry", "語見黄氏", "鈔故今之所錄", None), ("ry", "讀易", "鈔", "日"),
+    ("ry", "名字爵號", "月及會之類", None), ("ry", "論語義疏", "本尙有全帙", None),
+    ("ry", "萬厯乙卯", "序言夫子", None), ("ry", "辛巳", "奉", "日"),
+    ("ry", "故", "干祿其例", None),
+    ("ry", "曲禮曰喪事先遠", "註曰葬與練祥", None), ("ry", "曰易", "書曰詩", "曰"),
+    ("rm", "侍孔子坐子", "句下註曰", None), ("rm", "而改題", "五經名實", None), ("rm", "故名", "孔義", None),
+    ("rm", "別標他", "一兩字", None), ("rm", "擬題數", "有單句題", None), ("rm", "分別爲十九", "久無傳本", None),
+    ("rm", "四庫全書總", "", "目"), ("rm", "存", "", "目"), ("rm", "終", "", "日"), ("rm", "", "月之行", "日"),
+    ("rm", "談一", "月令夏小正", None), ("rm", "下曰素", "曰藉", None),
+]
+
+
+@pytest.mark.parametrize("batch,g,left,right,want",
+                         [("batch3", *c) for c in _RULES_BATCH3] + [("ry_rm_1024", *c) for c in _RULES_RY_RM_1024])
+def test_l1_rules_table(batch, g, left, right, want):
     spec = GROUPS[g]
     be = CtxL1Backend(ROOT / spec.config_dir / "rules.yaml", spec.members)
     assert be.decide(left, right)[0] == want

@@ -22,7 +22,9 @@
 **伤害率**（图像首位已对、重排后被换掉）在测试集上约 3–5%，难格约 11%。所以消费方（卡片、manager `cands/1`）
 不要把本步首位当定字，只在图像分接近时拿它排前几个按钮。
 
-缺省关（`enabled`）。填空模型缺失（没装 torch／transformers、权重拉不到）→ 每格 `ran=False, why=no_lm`，不炸。
+缺省关（`enabled`）。**填空模型缺失（没装 torch／transformers、权重拉不到）→ 整页失败（`MissingDependency`），不再悄悄记 `ran=False, why=no_lm`**
+（2026-12-21 CV4：此前只打一条 warning，云端缺 transformers 时汉书／后汉书等 4.4 万条待审候选无上下文排序而无人察觉）。
+起跑前由 `preflight.check_hard` 拦住（`--allow-missing-deps` 也不放行）；书层把 `enabled` 关掉不算缺依赖，本步不跑。
 """
 from __future__ import annotations
 
@@ -30,6 +32,7 @@ from pydantic import BaseModel, model_serializer
 
 from ..clustering import ctx_fill
 from ..core.spec import StepSpec
+from ..errors import MissingDependency
 from ..core.step import RunContext, Step, register_step
 from ..hanzi.slices import BASELINE_FAMILY, family_digest
 from ..products.kinds.decide import ColumnCtx, CtxRec, PageCtx
@@ -76,6 +79,12 @@ def _opt(ctx: RunContext, kind: str, page: int):
         return ctx.product(kind, page)
     except Exception:  # noqa: BLE001 —— 可选上游缺了就当没有
         return None
+
+
+def _late_on(ctx: RunContext) -> bool:
+    from ..core.step import STEPS
+    st = STEPS.get("glyph_candidate_late")
+    return st is not None and bool(getattr(ctx.params_for(st), "enabled", False))
 
 
 def pool_of(match_rec, final_rec) -> list[tuple[str, float]]:
@@ -152,7 +161,7 @@ def rank_cell(pool: list[tuple[str, float]], sem: dict[str, float] | None, w: fl
 class ContextRankStep(Step):
     spec = StepSpec(
         id="context_rank", title="4b 按上下文排序（候选）", version="0.1", unit="cell",
-        consumes=("glyph_match",), optional_consumes=("glyph_analyzer", "context_decision", "align_ref"),
+        consumes=("glyph_match",), optional_consumes=("glyph_analyzer", "context_decision", "align_ref", "glyph_final", "glyph_candidate_late"),
         optional_consumes_when=(("align_ref", "ref_guard"),),      # 只在 ref_guard 开着时读、进指纹；显式写 false 的册与加开关前逐位相同
         produces=("context_rank",),
         params=ContextRankParams,
@@ -164,15 +173,27 @@ class ContextRankStep(Step):
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         p: ContextRankParams = ctx.params_for(self)  # type: ignore[assignment]
         match = ctx.product("glyph_match", page)
-        fin = _opt(ctx, "glyph_analyzer", page)
+        # 按需 3c 的书（2026-12-22）：池读合并后的 glyph_final（它与 glyph_analyzer 同形），没触发 3c 的格不排、记 not_triggered
+        late = _opt(ctx, "glyph_candidate_late", page) if _late_on(ctx) else None     # 没开就不读：免得读到残留旧产物，把格误记成 not_triggered
+        fin = _opt(ctx, "glyph_final", page) if late is not None else None
+        if fin is None:
+            fin = _opt(ctx, "glyph_analyzer", page)
         dec = _opt(ctx, "context_decision", page)
         fin_by = fin.by_id() if fin is not None else {}
         dec_by = ({r.id: r for c in dec.columns for r in c.chars} if dec is not None else {})
         lm = ctx_fill.shared()
+        if lm is None:            # 缺依赖不许悄悄降级成全页 ran=False（CV4 12-21）
+            raise MissingDependency(
+                f"4b 填空模型没加载（{ctx_fill.LM_NAME}）：缺 torch／transformers 或权重拉不到；"
+                "装 `.[torch]`（含 transformers）并 `guji model fetch` 后重跑；书层不想要 4b 就把 context_rank.enabled 关掉")
         refs = _ref_chars(_opt(ctx, "align_ref", page)) if p.ref_guard else {}
 
         seq = page_seq(match, dec_by)
         text = [t for _, _, t in seq]
+        if lm is not None and hasattr(lm, "prefetch"):     # 先把本页要问的前后文成批算好（同长拼批，逐位不变；CV0 12-08）
+            lm.prefetch([("".join(text[:i]), "".join(text[i + 1:])) for i, (_c, r, _t) in enumerate(seq)
+                         if not (r.verdict == "same" and r.char) and len(pool_of(r, fin_by.get(r.id))) >= 2
+                         and (late is None or late.expects(r.id, alt=False))])
         recs: dict[int, list[CtxRec]] = {}
         for i, (col, r, _t) in enumerate(seq):
             rec = CtxRec(id=r.id, slot=r.slot, sub=r.sub, ran=False)
@@ -180,10 +201,10 @@ class ContextRankStep(Step):
                 rec.why = "same"
             else:
                 pool = pool_of(r, fin_by.get(r.id))
-                if len(pool) < 2:
+                if late is not None and not late.expects(r.id, alt=False):
+                    rec.why = "not_triggered"           # 按需 3c 没给这格算候选：不是池不够，别与 pool<2 混
+                elif len(pool) < 2:
                     rec.why = "pool<2"
-                elif lm is None:
-                    rec.why = "no_lm"
                 else:
                     sem = lm.sem("".join(text[:i]), "".join(text[i + 1:]), [c for c, _ in pool])
                     if sem is None:

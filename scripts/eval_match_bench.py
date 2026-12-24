@@ -475,6 +475,8 @@ def build_runtime(db: str, kv: dict | None = None) -> tuple[dict, int]:
     stages = step._stages(full, p) if p.stages else None
     tier = _FontTier.rule(p.font_tier)
     matcher = _FontTier(full, _keben_subset(full), tier) if tier is not None else full
+    from open_guji_cv.eval.physical_cell import widen_self_exclusion
+    widen_self_exclusion(matcher)      # 留一摘自己改按物理格（坐标并集；产线匹配不动）。2026-12-23
     if p.consensus_min_confirmed <= 0:
         confirmed = {}
     elif p.consensus_count == "human":

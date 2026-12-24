@@ -9,6 +9,7 @@ import json
 from types import SimpleNamespace as NS
 
 import numpy as np
+import cv2
 import pytest
 
 from open_guji_cv.groups import near_methods as NM
@@ -16,7 +17,6 @@ from open_guji_cv.groups import pair_clf
 import open_guji_cv.steps  # noqa: F401  —— 注册 glyph_match（方法按它的参数取 norm_stroke／sim_model）
 
 torch = pytest.importorskip("torch")
-cv2 = pytest.importorskip("cv2")
 
 
 @pytest.fixture

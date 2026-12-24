@@ -158,3 +158,14 @@ def test_prior_tol_fallback(tmp_path, monkeypatch):
     _pin_estimate(monkeypatch, 110.0)
     gm = _run(_ctx_params(tmp_path / "b", _body_page(), 115.0))
     assert gm.period == 110.0 and gm.period_from_prior is False
+
+
+def test_tol_kinds_body_only(tmp_path, monkeypatch):
+    """period_prior_tol_kinds=[body]（2026-12-17）：页型 body 照回拉；点名职名页（roster）估值保留。"""
+    _pin_estimate(monkeypatch, 89.0)
+    gm = _run(_ctx_params(tmp_path / "a", _body_page(), 115.0, period_prior_tol_kinds=["body"]))
+    assert gm.period == 115.0 and gm.period_from_prior is True
+    ctx = _ctx_params(tmp_path / "b", _body_page(), 115.0, period_prior_tol_kinds=["body"])
+    ctx.book.params["row_segment"] = {"roster_pages": [PAGE]}
+    gm = _run(ctx)
+    assert gm.period == 89.0 and gm.period_from_prior is False

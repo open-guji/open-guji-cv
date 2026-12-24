@@ -37,35 +37,42 @@ from ._warpmap import ColumnMapper
 SUB = {"jiazhu_a": "a", "jiazhu_b": "b"}
 
 
+#: 开关清理 12-23（CV2）：下面这些原是 `FreeToCellsParams` 字段，全库没有一册改过，收成代码常量；退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
+BG_WIN = 51   # 局部背景中值窗口（px），同 cell_cut
+BREAK_PAD = 6   # ruled 块界栏（横、竖）的墨往外胖这么多再抹白
+EDGE_BAND = 25   # 列上下两端这么高内的长横墨（分栏线、框线）抹白
+EDGE_LINE = 150   # 横墨连续这么长才算线（px）
+INK_RATIO = 0.72   # 灰度／局部背景 < 此比值算墨，同 cell_cut
+PAD = 2   # 列图在左右缝外各留几 px（= `free_cells.straighten` 的 pad）
+
+
 class FreeToCellsParams(BaseModel):
     # 列图清理，缺省与 `cell_cut` 的同名参数相同（两边切字看到的墨要一致；某书改了 cell_cut 的，这里跟着写）
-    bg_win: int = 51               # 局部背景中值窗口（px），同 cell_cut
-    ink_ratio: float = 0.72        # 灰度／局部背景 < 此比值算墨，同 cell_cut
-    break_pad: int = 6             # ruled 块界栏（横、竖）的墨往外胖这么多再抹白
-    edge_band: int = 25            # 列上下两端这么高内的长横墨（分栏线、框线）抹白
-    edge_line: int = 150           # 横墨连续这么长才算线（px）
-    pad: int = 2                   # 列图在左右缝外各留几 px（= `free_cells.straighten` 的 pad）
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只对 free 版式（幼學、字貫）有意义；占位法有已知代价（a/b 格数差≥2 的错位列真字被收窄），无金标，留 ZG 书层。**
+    flat_blank: bool = False       # cell_cut 标的框线（rule_seg=-1）不丢，留在格位里改记 blank：格位界、a/b 配对一点不动，输出里没有这格（缺省关）
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只对 free 版式有意义；两种丢法择优会丢约 9 个真字（字貫 册3／册4 复测），无金标，不能通用开。**
+    pair_best: bool = False        # 夹注 a/b 两线格数不等时：配好再丢线／先丢再配／按行重叠配 三种挑格位界单调、两线行重叠多的（缺省按序号配）；cell_cut.flat_fix／end_line_w 开着时建议开
 
 
 def _clean_mask(gray: np.ndarray, fc: FreeColumns, p: FreeToCellsParams) -> np.ndarray:
     """要抹白的像素（整页 bool）：ruled 块的界栏、长横墨。列端 `edge_band` 的限制在逐列裁时再加。"""
-    ink = ink_mask(gray, p.bg_win, p.ink_ratio)
-    hrules = cv2.dilate(cv2.morphologyEx(ink.astype(np.uint8), cv2.MORPH_OPEN, np.ones((1, p.edge_line), np.uint8)),
+    ink = ink_mask(gray, BG_WIN, INK_RATIO)
+    hrules = cv2.dilate(cv2.morphologyEx(ink.astype(np.uint8), cv2.MORPH_OPEN, np.ones((1, EDGE_LINE), np.uint8)),
                         np.ones((5, 1), np.uint8)) > 0
     rules = np.zeros_like(hrules)
     if any(b.n_source == "ruled" for b in fc.blocks):
-        k = 2 * p.break_pad + 1
-        rules = (cv2.dilate(rule_hlines(gray, p.bg_win), np.ones((k, 1), np.uint8))
-                 | cv2.dilate(rule_vlines(gray, p.bg_win), np.ones((1, k), np.uint8))) > 0
+        k = 2 * BREAK_PAD + 1
+        rules = (cv2.dilate(rule_hlines(gray, BG_WIN), np.ones((k, 1), np.uint8))
+                 | cv2.dilate(rule_vlines(gray, BG_WIN), np.ones((1, k), np.uint8))) > 0
     return hrules, rules
 
 
 def _column_image(gray, col: ColumnRec, W: int, ruled: set, hrules, rules, p: FreeToCellsParams):
     """一列 → (列图, xa, L, wc)。"""
     y0, y1 = int(col.y0), int(col.y1)
-    xa, _xb, L, R, wc = column_rows(col, W, p.pad)
+    xa, _xb, L, R, wc = column_rows(col, W, PAD)
     drop = np.zeros(gray.shape[:2], bool)
-    e = min(p.edge_band, (y1 - y0) // 4)
+    e = min(EDGE_BAND, (y1 - y0) // 4)
     for a, b in ((y0, y0 + e), (y1 - e, y1)):
         drop[a:b] |= hrules[a:b]
     if col.block in ruled:
@@ -83,8 +90,59 @@ def _to_col(c: FreeCellRec, W: int, xa: int, L: np.ndarray, y0: int) -> tuple[fl
     return float(int(round(x0)) - dx), float(cy0), float(int(round(x1)) + 1 - dx), float(cy1)
 
 
+def _index_pairs(a: list[FreeCellRec], b: list[FreeCellRec]) -> list[list[FreeCellRec]]:
+    return [[x for x in (a[i] if i < len(a) else None, b[i] if i < len(b) else None) if x]
+            for i in range(max(len(a), len(b)))]
+
+
+def _pair_score(groups: list[list[FreeCellRec]], boxes: dict[int, tuple]) -> tuple:
+    """配法好坏：格位界单调（孤格不落在别格位的行范围里，否则收框时被收没）、两线行重叠的对数多、孤格少。"""
+    gs = sorted(groups, key=lambda g: min(boxes[id(c)][1] for c in g))
+    sp = [(min(boxes[id(c)][1] for c in g), max(boxes[id(c)][3] for c in g)) for g in gs]
+    bd = [(sp[k][1] + sp[k + 1][0]) / 2 for k in range(len(sp) - 1)]
+    mono = all(bd[k] < bd[k + 1] for k in range(len(bd) - 1)) and all(sp[k][0] < bd[k] < sp[k + 1][1] for k in range(len(bd)))
+    both = [g for g in groups if len(g) == 2]
+    ov = sum(1 for g in both if min(boxes[id(g[0])][3], boxes[id(g[1])][3]) > max(boxes[id(g[0])][1], boxes[id(g[1])][1]))
+    return (mono, ov, -(len(groups) - len(both)))
+
+
+def _pair_rows(a: list[FreeCellRec], b: list[FreeCellRec], boxes: dict[int, tuple]) -> list[list[FreeCellRec]]:
+    """a、b 两线（各自按 y 排序）按行重叠配对；不重叠的各自成格位。"""
+    out: list[list[FreeCellRec]] = []
+    i = j = 0
+    while i < len(a) or j < len(b):
+        if i >= len(a):
+            out.append([b[j]]); j += 1; continue
+        if j >= len(b):
+            out.append([a[i]]); i += 1; continue
+        ya, yb = boxes[id(a[i])], boxes[id(b[j])]
+        if min(ya[3], yb[3]) > max(ya[1], yb[1]):
+            out.append([a[i], b[j]]); i += 1; j += 1
+        elif ya[3] <= yb[1]:
+            out.append([a[i]]); i += 1
+        else:
+            out.append([b[j]]); j += 1
+    return out
+
+
+def _pair_ab(a: list[FreeCellRec], b: list[FreeCellRec], boxes: dict[int, tuple], best: bool = False, blank: bool = False) -> list[list[FreeCellRec]]:
+    """夹注 a/b 两线按序号配格位。有 cell_cut.flat_fix 标出的框顶线（rule_seg=-1）时，两种丢法各配一遍挑配得好的：
+    配好再丢（线有对应的真格，丢线不动其余配对）／先丢再配（线是某一线多出的格，不丢则整线错位一格）。
+    （试过再加「按行重叠配」：把薄格塞进别格位范围，169:6:15b 等真「一」又被收没，弃。）"""
+    if blank:
+        return [g2 for g2 in ([c for c in g if c.rule_seg != -2] for g in _index_pairs(a, b)) if g2]   # -2＝人定「仍当线、配好再丢」
+    after = [g2 for g2 in ([c for c in g if c.rule_seg >= 0] for g in _index_pairs(a, b)) if g2]
+    if not best:
+        return after
+    ka = [c for c in a if c.rule_seg >= 0]
+    kb = [c for c in b if c.rule_seg >= 0]
+    cands = [after, _index_pairs(ka, kb)]
+    cands = [g for g in cands if g]
+    return max(cands, key=lambda g: _pair_score(g, boxes)) if cands else after   # max 同分取先出现的：配好再丢 > 先丢再配 > 按行配
+
+
 def column_cells(col: int, cells: list[FreeCellRec], boxes: dict[int, tuple], mapper: ColumnMapper | None,
-                 wc: int, label: str = "") -> ColumnCells:
+                 wc: int, label: str = "", pair_best: bool = False, flat_blank: bool = False) -> ColumnCells:
     """一列的 free 字格（已按读序）→ `ColumnCells`。`boxes`：id(cell) → 列图框。"""
     groups: list[list[FreeCellRec]] = []          # 每组一个格位
     by_zone: dict[int, list[FreeCellRec]] = {}
@@ -95,12 +153,11 @@ def column_cells(col: int, cells: list[FreeCellRec], boxes: dict[int, tuple], ma
         if any(c.kind in SUB for c in zc):
             a = sorted((c for c in zc if c.kind == "jiazhu_a"), key=lambda c: boxes[id(c)][1])
             b = sorted((c for c in zc if c.kind == "jiazhu_b"), key=lambda c: boxes[id(c)][1])
-            rest = [c for c in zc if c.kind not in SUB]
-            for i in range(max(len(a), len(b))):
-                groups.append([x for x in (a[i] if i < len(a) else None, b[i] if i < len(b) else None) if x])
+            rest = [c for c in zc if c.kind not in SUB and (c.rule_seg >= 0 or (flat_blank and c.rule_seg == -1))]
+            groups.extend(_pair_ab(a, b, boxes, pair_best, flat_blank))
             groups.extend([c] for c in rest)
         else:
-            groups.extend([c] for c in zc)
+            groups.extend([c] for c in zc if c.rule_seg >= 0 or (flat_blank and c.rule_seg == -1))
     groups.sort(key=lambda g: min(boxes[id(c)][1] for c in g))
     flags = ["free"] + ([f"block:{label}"] if label else [])
     if not groups:
@@ -119,7 +176,7 @@ def column_cells(col: int, cells: list[FreeCellRec], boxes: dict[int, tuple], ma
         for c in g:
             x0, y0, x1, y1 = boxes[id(c)]
             out.append(CellRec(
-                slot=pos, pos=pos, y0=y0, y1=y1, x0=x0, x1=x1, kind=c.kind, sub=SUB.get(c.kind),
+                slot=pos, pos=pos, y0=y0, y1=y1, x0=x0, x1=x1, kind="blank" if c.rule_seg < 0 else c.kind, sub=None if c.rule_seg < 0 else SUB.get(c.kind),
                 order=c.order - 1, gap_center=None if gap is None else float(gap),
                 ink_ratio=round(c.ink / max(1.0, (x1 - x0) * (y1 - y0)), 4),
                 quad_page=(None if mapper is None else
@@ -137,7 +194,7 @@ class FreeToCellsStep(Step):
         id="free_to_cells", title="2d′ 自由版式转标准字格", version="1.0", unit="column",
         consumes=("raw_page", "layout_blocks", "free_columns", "free_cells"),
         produces=("cells", "column_windows", "column_image"), params=FreeToCellsParams,
-        code_deps=("open_guji_cv.impl.free.free_map", "open_guji_cv.impl.free.free_cells",
+        code_deps=("open_guji_cv.impl.free.free_map", "open_guji_cv.impl.free.free_cells", "open_guji_cv.impl.free.free_span",
                    "open_guji_cv.impl.free.free_blocks", "open_guji_cv.impl.free.free_rectify",
                    "open_guji_cv.steps._warpmap"),
         parallel_safe=True,
@@ -179,7 +236,7 @@ class FreeToCellsStep(Step):
             mine = sorted((c for c in fcells.cells if c.col == col.col), key=lambda c: c.order)
             boxes = {id(c): _to_col(c, W, xa, L, y0) for c in mine}
             cols.append(column_cells(col.col, mine, boxes, ColumnMapper.of(W, rec), wc,
-                                     label.get(col.block, str(col.block))))
+                                     label.get(col.block, str(col.block)), p.pair_best, p.flat_blank))
         periods = [c.period for c in cols if c.period]
         return {"column_windows": PageWindows(page=page, page_size=(int(W), int(H)), vline_segments=1,
                                               denoised=False, columns=recs),

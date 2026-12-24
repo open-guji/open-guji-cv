@@ -248,6 +248,20 @@ def forced_split_center(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -
     return float(best[0] + best[-1] + 1) / 2.0
 
 
+SPLIT_MIN_MASS = 0.20   # `split_balanced`：缝两侧各自的墨量至少占总墨这个比例
+
+
+def split_balanced(patch: np.ndarray, cx: float, ink_threshold: int = INK_THRESHOLD, min_frac: float = SPLIT_MIN_MASS) -> bool:
+    """在 `cx` 处拆成 a/b 两半，两侧墨量是否都不少于总墨的 `min_frac`。
+    只有一侧有字（另一侧只有零星杂墨）的格拆 a/b 会多出一个空半格，或把整宽字在偏心缝处劈开；真并排两字两侧墨量都近一半。"""
+    cols = _binary(patch, ink_threshold).sum(axis=0).astype(float)
+    tot = cols.sum()
+    if tot <= 0:
+        return False
+    left = cols[:int(round(cx))].sum()
+    return min(left, tot - left) >= min_frac * tot
+
+
 def column_frac(patches: dict[int, np.ndarray], ref_w: float | None = None,
                 ink_threshold: int = INK_THRESHOLD) -> float:
     """整列判据：这一列有多大比例的非空白格**看起来是双列小字**。
@@ -305,6 +319,71 @@ def solo_notes(patches: dict[int, np.ndarray], runs: dict[int, float],
         if int(binary[:, w // 2:].sum()) / total <= SOLO_RIGHT_FRAC:
             continue
         out[pos] = float(x0)
+    return out
+
+
+SNAP_REACH = 3             # 缝吸附看上下几格
+SNAP_MIN_NB = 2            # 至少这么多格量到缝才吸
+
+
+def snap_seams(runs: dict[int, float], measured: dict[int, float], tol: float) -> dict[int, float]:
+    """夹注缝吸附（`row_segment.jiazhu_seam_snap`）：返回要改的 {格号: 新缝中心}，不改 `runs`。
+
+    `runs` 里没在 `measured`（单格判据量到的缝）里的格，缝是别处补的（`forced_split_center` 取墨跨度中点、段尾跟段）；
+    取它上下 `SNAP_REACH` 格里同在段中、量到缝的格的缝中位数，有 ≥`SNAP_MIN_NB` 个可比、且离得超过 `tol`（px）才改。"""
+    out: dict[int, float] = {}
+    for pos in sorted(runs):
+        if pos in measured:
+            continue
+        nb = [measured[q] for q in range(pos - SNAP_REACH, pos + SNAP_REACH + 1)
+              if q != pos and q in measured and q in runs]
+        if len(nb) < SNAP_MIN_NB:
+            continue
+        med = float(np.median(nb))
+        if abs(runs[pos] - med) > tol:
+            out[pos] = med
+    return out
+
+
+RULE_ADJ_REACH = 15        # 段端邻格：在段缝 ± 这么多 px 里找竖线和空缝
+RULE_LINE_H = 0.7          # 竖线：墨占格高这么多以上的列
+RULE_GAP_TOL = 0.03        # 空缝：每列墨 ≤ 格高这么多算白
+RULE_SIDE_INK = 150        # 两侧各至少这么多墨（px）
+
+
+def rule_split_cells(runs: dict[int, float], measured: dict[int, float], patches: dict[int, np.ndarray],
+                     cands: set[int], ink_threshold: int = INK_THRESHOLD) -> dict[int, float]:
+    """夹注缝吸附的第二半：段端紧挨着、量不出缝的格，若段缝附近立着一道书名框竖线（墨高 ≥ `RULE_LINE_H` 格高、挨着就是空缝），
+    抹掉竖线后段缝 ± `RULE_ADJ_REACH` 里有 ≥`GAP_MIN` 列的空缝、两侧墨都够，就并进段（缝＝段缝中位数）。
+    康熙字典 v03 13:5:1「丁｜子」：两小字中间夹着〔〕括线的竖边，单格判据量不出缝，整格当成一个字。返回 {格号: 缝}。"""
+    out: dict[int, float] = {}
+    for pos in sorted(cands):
+        if pos in runs or pos not in patches or not ((pos - 1) in runs or (pos + 1) in runs):
+            continue
+        nb = [measured[q] for q in range(pos - SNAP_REACH, pos + SNAP_REACH + 1) if q in measured and q in runs]
+        if len(nb) < SNAP_MIN_NB:
+            continue
+        med = float(np.median(nb))
+        b = _binary(patches[pos], ink_threshold).astype(bool)
+        h, w = b.shape
+        lo, hi = max(0, int(med) - RULE_ADJ_REACH), min(w, int(med) + RULE_ADJ_REACH + 1)
+        xp = b.sum(axis=0)
+        line = [x for x in range(lo, hi) if xp[x] >= RULE_LINE_H * h]
+        if not line or max(line) - min(line) > 6:
+            continue
+        xp = xp.copy()
+        xp[min(line):max(line) + 1] = 0
+        white = xp[lo:hi] <= RULE_GAP_TOL * h
+        best = run = 0
+        for v in white:
+            run = run + 1 if v else 0
+            best = max(best, run)
+        if best < GAP_MIN + 2 * (max(line) - min(line) + 1):
+            continue
+        ci = int(round(med))
+        if int(b[:, :ci].sum()) < RULE_SIDE_INK or int(b[:, ci:].sum()) < RULE_SIDE_INK:
+            continue
+        out[pos] = med
     return out
 
 
@@ -424,9 +503,37 @@ def suspect_full_width_cells(runs: dict[int, float], patches: dict[int, np.ndarr
             and _straddles_seam(patch, int(round(cx)), ink_threshold)}
 
 
+RULE_MAX_THICK = 0.04   # `strip_edge_rules`：框线行最厚占格高的比例（框线 4–8px，字的粗横画 ≥10px）
+
+
+def strip_edge_rules(binary: np.ndarray) -> np.ndarray:
+    """去掉格上下各 20% 里横贯大半墨宽的框线行（连同上下各 2 行）；返回副本。列末下版框线常断成几截、略斜，
+    会把中缝盖住（全唐文 115:112:9「永｜歛」、115:5:1「賀｜桓」末行并排两字量不出缝）。口径同书级 `has_mid_gap`。"""
+    b = binary.copy()
+    xs = np.flatnonzero(b.sum(axis=0) > 0)
+    if xs.size < 10:
+        return b
+    span = int(xs[-1]) - int(xs[0]) + 1
+    k = max(9, int(0.08 * span))
+    horiz = cv2.morphologyEx(b, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (k, 1)))
+    h = b.shape[0]
+    rows = np.flatnonzero(horiz.sum(axis=1) >= 0.5 * span)
+    rows = rows[(rows < 0.2 * h) | (rows >= 0.8 * h)]
+    if rows.size == 0:
+        return b
+    # 只去薄的：连续的长横行厚度 ≤ `RULE_MAX_THICK`×格高才是框线；更厚的是字的粗横画（工、土、之的横）
+    groups = np.split(rows, np.flatnonzero(np.diff(rows) > 1) + 1)
+    for g in groups:
+        if g.size <= max(6, RULE_MAX_THICK * h):
+            for y in g:
+                b[max(0, y - 2):y + 3] = 0
+    return b
+
+
 def adopt_run_tails(runs: dict[int, float], patches: dict[int, np.ndarray],
                     eligible: set[int] | None = None,
-                    ink_threshold: int = INK_THRESHOLD
+                    ink_threshold: int = INK_THRESHOLD,
+                    strip_rules: bool = False
                     ) -> tuple[dict[int, float], set[int]]:
     """段端收编：夹注段**下一格**是不是这段的末行。
 
@@ -465,6 +572,8 @@ def adopt_run_tails(runs: dict[int, float], patches: dict[int, np.ndarray],
         if cx <= 0 or cx >= pre_t.shape[1]:
             continue
         bin_t = _binary(pre_t, ink_threshold)
+        if strip_rules:
+            bin_t = strip_edge_rules(bin_t)
         ys_t, xs_t = np.nonzero(bin_t)
         if xs_t.size < TAIL_MIN_INK:
             continue
@@ -508,6 +617,10 @@ PAIR_NARROW_L = 0.38
 PAIR_BAND = 0.05       # 半内中段（格高 20%–80%）横向白带≥格高这么多＝上下两个小字
 PAIR_EDGE_CC_H = 0.25  # 碰格顶／格底、高不到格高这么多的连通块＝邻格探进来的笔画，不算
 PAIR_SEAM_LO, PAIR_SEAM_HI = 0.30, 0.70
+PAIR_WIDE_SEAM = (0.38, 0.62)
+PAIR_WIDE_SEAM_LO = 0.28   # 两半都通高时缝的下限
+PAIR_WIDE_FULL_H = 0.80
+PAIR_WIDE_BAND = 0.05   # `wide_aspect`：扁格的缝要在墨宽这个区间里才不当整字
 
 
 def _own_rows(b: np.ndarray, h: int) -> np.ndarray:
@@ -547,10 +660,93 @@ def pair_geometry(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -> dict
     return {"h_min": min(hs), "band_max": max(bands), "seam": (s - L) / max(1, R - L)}
 
 
-def pair_is_whole_char(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -> bool:
-    """这一格的「两半」是不是一个左右结构的整字（True＝整字，不该拆）。"""
+def _ink_aspect(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -> float:
+    """墨框宽÷墨框高（≥2px 的行列才算，滤掉散点）；没墨返回 0。不去框线（去框线会把「往」「土」这类带长横的整字量扁，
+    2026-12-10 090 册回归抽样踩过）；列末斜框线压着的末行宽高比因此偏低，阈值取 1.4 留余量。"""
+    b = strip_edge_rules((patch < ink_threshold).astype(np.uint8))     # 去薄的横贯框线（上下 20% 内、厚 ≤0.04 格高）
+    xs = np.flatnonzero(b.sum(0) >= 2)
+    ys = np.flatnonzero(b.sum(1) >= 2)
+    if xs.size < 5 or ys.size < 5:
+        return 0.0
+    return float(xs[-1] - xs[0] + 1) / float(ys[-1] - ys[0] + 1)
+
+
+PAIR_WIDE_H = 0.60      # 并排两小字墨高占格高 ≥0.8，「二」之类扁字只占 0.3–0.5
+PAIR_WIDE_FILL = 0.80   # 并排两小字几乎占满格宽（实测 0.87–1.0）；单个扁字（冥、八、之、昭）只占 0.45–0.75
+
+
+def _ink_wfrac(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -> float:
+    """格高 20%–80% 中段的墨框宽÷格图块宽（≥2px 的列才算）；没墨返回 0。"""
+    h = patch.shape[0]
+    mid = strip_edge_rules((patch < ink_threshold).astype(np.uint8))[int(0.2 * h):int(np.ceil(0.8 * h))]   # 只看中段：上下的框线不算宽
+    xs = np.flatnonzero(mid.sum(0) >= 2)
+    return float(xs[-1] - xs[0] + 1) / patch.shape[1] if xs.size >= 5 else 0.0
+
+
+def wide_pair_like(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD, aspect: float = 1.4,
+                   min_h: float = PAIR_WIDE_H, min_fill: float = PAIR_WIDE_FILL,
+                   max_waist: float | None = None) -> bool:
+    """扁（墨框宽高比 ≥ `aspect`）且几乎占满格宽（≥ `min_fill`，缺省 `PAIR_WIDE_FILL`）：并排两个小字的形状。
+    `min_h`/`min_fill` 缺省是整格并排两小字的口径；列尾那一格的小字对（汉书「劉｜○」）墨高、墨宽都不到满格，
+    调用方放宽这两项和 `max_waist`（中缝仍要白，缺省 `PAIR_WIDE_WAIST`）。"""
+    ys = np.flatnonzero(strip_edge_rules((patch < ink_threshold).astype(np.uint8)).sum(1) >= 2)
+    if ys.size < 5 or (ys[-1] - ys[0] + 1) < min_h * patch.shape[0]:      # 「一」「二」「三」扁而矮，不是并排两字
+        return False
+    if not (_ink_aspect(patch, ink_threshold) >= aspect and _ink_wfrac(patch, ink_threshold) >= min_fill):
+        return False
+    return _waist_ratio(patch, ink_threshold) <= (PAIR_WIDE_WAIST if max_waist is None else max_waist)
+
+
+PAIR_END_ASPECT = 1.2   # 列尾格小字对（汉书「劉｜○」）：墨框宽高比（比整格并排的 `jiazhu_pair_wide_aspect` 松：小字对不占满格、常带下版框残墨）
+PAIR_END_WAIST = 0.03   # 同上，中缝白度（实测 0–0.026；相连单字「洛」0.037）
+PAIR_WIDE_WAIST = 0.02   # 并排两字中缝要几乎是白的：中段（墨宽 28–72%）最细处墨÷墨高 ≤ 此值。笔画相连的单字「洛」0.037（115:62:7，QTW 12-10 抽看），
+                         # 真并排 355 个并格里除相连的「水歛」0.033 外都 ≤0.010
+
+
+def _waist_ratio(patch: np.ndarray, ink_threshold: int) -> float:
+    b = strip_edge_rules((patch < ink_threshold).astype(np.uint8))
+    xs = np.flatnonzero(b.sum(axis=0) >= 2)
+    ys = np.flatnonzero(b.sum(axis=1) >= 2)
+    if xs.size < 10 or ys.size < 10:
+        return 1.0
+    x0, x1 = int(xs[0]), int(xs[-1])
+    span = x1 - x0 + 1
+    ih = int(ys[-1]) - int(ys[0]) + 1
+    h = b.shape[0]
+    xp = b[int(0.12 * h):int(np.ceil(0.88 * h))].sum(axis=0).astype(float)
+    sm = np.convolve(xp, np.ones(5) / 5.0, mode="same")
+    lo, hi = x0 + int(span * 0.28), x0 + int(np.ceil(span * 0.72))
+    return float(sm[lo:hi + 1].min()) / max(ih, 1)
+
+
+def _ink_left(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -> float:
+    """墨框左缘÷格图块宽（≥2px 的列才算）；没墨返回 1（当作最靠右）。"""
+    xs = np.flatnonzero((patch < ink_threshold).sum(0) >= 2)
+    return float(xs[0]) / patch.shape[1] if xs.size >= 5 else 1.0
+
+
+LEFT_LINE_MAX_RIGHT = 0.6   # 左行单行小注：墨右缘不过格宽这个比例（整宽字、并排两小字都远过它）
+
+
+def left_line_only(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -> bool:
+    """墨全在格的左侧（右缘 ≤ `LEFT_LINE_MAX_RIGHT`×格宽）：左行单行小注的一格，不是整宽字。"""
+    xs = np.flatnonzero((patch < ink_threshold).sum(0) >= 2)
+    return bool(xs.size >= 5 and (xs[-1] + 1) / patch.shape[1] <= LEFT_LINE_MAX_RIGHT)
+
+
+def pair_is_whole_char(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD, wide_aspect: float = 0.0) -> bool:
+    """这一格的「两半」是不是一个左右结构的整字（True＝整字，不该拆）。
+    `wide_aspect`>0：墨框宽高比不小于它的不是整字（左右结构整字近方，宽高比 ≤1.33；全唐文「字｜闕」「一｜其」
+    两个小字并排，墨框宽高比 1.5–2.5，两半各自通格高，几何上像整字，069:20:1:6）。"""
     g = pair_geometry(patch, ink_threshold)
     if g is None or g["band_max"] >= PAIR_BAND:
+        return False
+    # 扁且缝居中（墨宽 0.38–0.62）才是并排两字；缝偏左的是「往」「佳」这类左窄右宽的扁整字（090 册回归抽样踩过）
+    # 两半都通格高（h_min ≥0.80）、中段无横白带（band_max ≤0.05）的，缝可以偏到 0.28（「謝｜叔」左字宽，缝 0.31–0.36，115 册）
+    if wide_aspect > 0 and (PAIR_WIDE_SEAM[0] <= g["seam"] <= PAIR_WIDE_SEAM[1]
+                            or (g["h_min"] >= PAIR_WIDE_FULL_H and g["band_max"] <= PAIR_WIDE_BAND
+                                and PAIR_WIDE_SEAM_LO <= g["seam"] <= PAIR_WIDE_SEAM[1])) \
+            and wide_pair_like(patch, ink_threshold, wide_aspect):
         return False
     if g["h_min"] >= PAIR_FULL_H:
         return True
@@ -575,13 +771,14 @@ def stroke_width(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -> float
 
 
 def whole_char_cells(runs: dict[int, float], tail_a: set[int], patches: dict[int, np.ndarray],
-                     ink_threshold: int = INK_THRESHOLD, body: set[int] | None = None) -> set[int]:
+                     ink_threshold: int = INK_THRESHOLD, body: set[int] | None = None,
+                     wide_aspect: float = 0.0) -> set[int]:
     """段里判成左右结构整字的格号（段尾收编的右半单字不查）。
 
     两道：①格图块几何（`pair_is_whole_char`：两半都通格高、中段无横白带）；②段上下文——笔画宽要接近本列正文大字
     （`body`＝本列不在段里的有字格）。小字刻得细，「脉｜明」左窄、每半上下两字粘连的小字格几何上像整字，笔画宽只有大字的
     0.49–0.79（大字 0.83 起）。本列可比的正文格不到 `PAIR_SW_MIN_N` 格时不摘。"""
-    cand = [p for p in runs if p not in tail_a and p in patches and pair_is_whole_char(patches[p], ink_threshold)]
+    cand = [p for p in runs if p not in tail_a and p in patches and pair_is_whole_char(patches[p], ink_threshold, wide_aspect)]
     if not cand:
         return set()
     ref = []
@@ -764,3 +961,70 @@ def nested_find(ink: np.ndarray):
             c = min(max(h / 2.0, lo), hi - NN_CUT_MARGIN * h)
             cuts[sub] = [0.0, float(max(c, lo)), float(h)]
     return cx, cuts["a"], cuts["b"]
+
+
+def seam_prior_snap(runs: dict[int, float], tail_a: set[int], patches: dict[int, np.ndarray],
+                    ref_w: float, tol: float, ink_threshold: int = INK_THRESHOLD,
+                    max_ink_frac: float = 0.12, min_cur: float = 0.08, gain: float = 0.6) -> dict[int, float]:
+    """缝的列先验（`row_segment.jiazhu_seam_prior`，缺省关；2026-12-22 CV2，三史 JZN 清单）：同一列夹注的缝应落在差不多的位置。
+    某格的缝离本列其余格的缝中位数超过 `tol`×列距、而中位缝附近（±`tol`/2）有一条更干净的缝（墨行占比 ≤ `max_ink_frac`、不到原缝的 `gain` 倍，且原缝本身墨行占比 ≥ `min_cur`〔原缝是干净的就不动：窄字﹣宽字并排的正常宽比〕，
+    两侧墨量不失衡）时，把这格的缝挪过去。典型错：缝落在左右结构字的部首缝里（「於」「應」），字被劈成一宽一窄两格（a/b 宽比 ≈0.4）。
+    只改 `runs` 里 a/b 都发的格（`tail_a` 不动）；本列不足 4 格有缝时不动。返回新的 `{格号: 缝中心}`，没改的格原样。"""
+    cand = [p for p in runs if p not in tail_a and p in patches]
+    if len(cand) < 4 or tol <= 0 or not ref_w:
+        return runs
+    xm = float(np.median([runs[p] for p in cand]))
+    out = dict(runs)
+    for pos in cand:
+        cx = runs[pos]
+        if abs(cx - xm) <= tol * ref_w:
+            continue
+        b = _binary(patches[pos], ink_threshold)
+        h, w = b.shape
+        if h < 10:
+            continue
+        lo = max(1, int(round(xm - tol * ref_w / 2)))
+        hi = min(w - 1, int(round(xm + tol * ref_w / 2)))
+        if hi <= lo:
+            continue
+        rows_ink = lambda x: float(b[:, max(0, x - 1):x + 2].any(axis=1).mean())  # noqa: E731
+        fr = [(rows_ink(x), abs(x - xm), x) for x in range(lo, hi + 1)]
+        best_f, _d, best_x = min(fr)
+        cur_f = rows_ink(int(round(cx)))
+        if cur_f < min_cur or best_f > max_ink_frac or best_f > gain * cur_f:
+            continue
+        if not split_balanced(patches[pos], float(best_x), ink_threshold):
+            continue
+        out[pos] = float(best_x)
+    return out
+
+
+def tail_left_edge(patch: np.ndarray, cx: float, ink_threshold: int = INK_THRESHOLD, strip_rules: bool = True,
+                   max_back: float = 0.0, max_gap: int = 3, min_ink: int = 40) -> int | None:
+    """单字尾（`adopt_run_tails` 收成只发 a 半的格）的 a 半左缘：字的墨可以越过邻格量到的缝往左伸一截
+    （收编只要求 ≥`TAIL_A_FRAC` 的墨在缝右），a 格框按缝切就把左边那截留在框外（丢笔）。
+    从缝起向左数连续有墨的列（列间空 ≤`max_gap` 算连着），最多退 `max_back` px；返回 a 格左缘（格内 x），没有越过的墨返回 None。"""
+    b = _binary(patch, ink_threshold)
+    if strip_rules:
+        b = strip_edge_rules(b)
+    b = b.copy()
+    b[b.mean(axis=1) > 0.55] = 0              # 通宽的横线（版框下沿，几乎每列都有 6–8px 墨）不算字的墨，否则「连着的墨」一路连到格边
+    cols = b.sum(axis=0)
+    c0 = int(round(cx))
+    if c0 <= 0 or c0 >= len(cols) or not cols[c0:].any():
+        return None
+    left = c0
+    gap = 0
+    x = c0 - 1
+    lim = max(0, c0 - int(max_back)) if max_back > 0 else 0
+    while x >= lim:
+        if cols[x] > 0:
+            left, gap = x, 0
+        else:
+            gap += 1
+            if gap > max_gap:
+                break
+        x -= 1
+    if left >= c0 or int(cols[left:c0].sum()) < min_ink:       # 越过缝的墨不到 min_ink px＝点子／污点，不放宽
+        return None
+    return max(0, left - 1)

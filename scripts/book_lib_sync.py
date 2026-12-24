@@ -63,11 +63,8 @@ def _align_chars(ws: Path, books: list[str]) -> dict[str, str]:
 
 
 def _related(a: str, b: str) -> bool:
-    try:
-        from open_guji_cv.clustering.confusable import variant_related  # type: ignore
-        return bool(variant_related(a, b))
-    except Exception:  # noqa: BLE001
-        pass
+    # 曾先试 `clustering.confusable.variant_related`（有 try 兜底），但该函数在本仓从未存在过，
+    # 一直走的就是下面读 variants.json 这条；2026-12-07 清理去掉死 import，行为不变。
     try:
         vj = json.loads((REPO / "config" / "variants" / "variants.json").read_text(encoding="utf-8"))
         P, D = vj.get("pairs", {}), vj.get("directed", {})
@@ -101,12 +98,13 @@ def main(argv=None) -> int:
     incoming: list[Event] = []
     for src in a.import_events:
         p = Path(src).expanduser()
-        files = [p] if p.is_file() else sorted(p.glob("*.jsonl"))
-        for f in files:
-            for line in f.read_text(encoding="utf-8").splitlines():
-                if not line.strip():
-                    continue
-                e = Event.model_validate(json.loads(line))
+        if p.is_file():
+            recs = [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()]
+        else:                                    # 目录：连同级 decisions/ 里的单字决定（12-12 起）
+            from open_guji_cv.core.event_files import iter_event_records
+            recs = [d for _f, d in iter_event_records(p, gate=False)]
+        for d in recs:
+                e = Event.model_validate(d)
                 bk = e.target.book or e.target.key.split(":")[0]
                 if bk in books:
                     incoming.append(e)

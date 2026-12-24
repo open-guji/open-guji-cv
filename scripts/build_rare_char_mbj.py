@@ -96,9 +96,8 @@ def main() -> None:
 
     ev: list[dict] = []
     skipped = collections.Counter()
-    for f in sorted(glob.glob(f"{a.events}/*.jsonl")):
-        for l in open(f, encoding="utf-8"):
-            e = json.loads(l)
+    from open_guji_cv.core.event_files import iter_event_records   # 连 decisions/ 里的单字决定（12-12 起）
+    for _f, e in iter_event_records(Path(a.events), gate=False):
             if e.get("kind") != "confirm":
                 continue
             t, p = e["target"], e["payload"]

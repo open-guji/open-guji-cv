@@ -1,60 +1,32 @@
 # RELEASES
 
-服务器（对外校对平台）只跟 `production` 分支，`main` 是开发线。发布节奏现阶段
-不设限（用户 2026-09-26 定：平台未上线、会更新得很频繁）；`production` 随时可以
-被总管快进到 main 上验过的提交。
-
-每次发布：
-
-```
-guji release check <候选提交> [--against <上一个 cv-* tag>]
-```
-
-它会：静态比对两个提交之间参与各 Step 指纹的文件（不跑管线）列出「哪些步会
-过期」；跑一遍全量测试，把「失败＋跳过的测试 ID 集合」与 `open_guji_cv/ops/
-baseline_tests.json` 比——**这是发布前唯一的硬门槛**：只要不比上一版多失败/多
-跳过就能发，其余（指纹影响清单）只作报告，出问题靠回滚（服务器侧 `guji deploy
-check` 健康检查失败会自动回滚，见下）。通过后把草稿贴进本文件最新一节之上，
-`--write-baseline` 把这次的结果定成下一版基线，然后打 tag、把 `production`
-分支快进到这个提交。
-
-流程与三机分工见 overview
-`进度/图片初步数字化/进度/总览/16-三机分工与发布流程.md` §三；
-`guji deploy check` 是服务器定时器（`guji-deploy.timer`）跑的那一半，拉模式、
-健康检查失败自动回滚，见 `open_guji_cv/ops/deploy_check.py` 模块头。
+本文件只记 **MINOR** 版的 release note（Added／Changed／Fixed／Removed，每条一行，写明哪几步 `code_hash` 变了）；PATCH 只进 [`CHANGELOG.md`](CHANGELOG.md)。
+发版流程按 [`doc/版本号规矩.md`](doc/版本号规矩.md) 第三、四节：PR 投 `dev`，发版时从 dev 切 `rc/vX.Y.Z` 测试，测完用 merge commit 合进 `main`，在 main 的合并提交上打 `vX.Y.Z`，再跑 `python scripts/check_release_tags.py` 核对。
 
 ---
 
-## cv-2026.09.26-base
+## v0.10.0
 
-- 提交：`dc77c84`
-- `production` 分支从这里建出来，只建分支＋打 tag，**未部署**（overview
-  任务书-K-发布与部署.md §一·5）。服务器上线时的运维卡从这个提交开始装。
-- 这是第一版，`open_guji_cv/ops/baseline_tests.json` 还不存在——下面
-  `cv-2026.09.26-2` 是第一次写基线。
+对比 `v0.9.20`。2026-11-29 发，tag 打在 main 的合并提交 `2a67f35`（PR #2211，`rc/v0.10.0`）上。以下据 tag 说明与 CHANGELOG `[0.10.0]` 一节提炼，逐条细节见 CHANGELOG。
 
-## cv-2026.09.26-2
+### Added
+- 写本组共用切分实现 `impl/wenben`（原史記书仓 `code/` 六模块收回 cv），书／组配置写 `seg_impl: wenben` 打开；查找顺序书仓 `code/` ＞ 共用实现 ＞ 缺省。
+- 册配置加组层：生效顺序＝代码缺省 < 组 < 书 < 册 < 运行覆盖；配置键归层登记 `core/config_keys.py`。
+- 新步 `free_to_cells`（2d′ 自由版式转标准字格）；三条链并成唯一默认链 `guji_default`，原三条链成为它的版式 `layout: grid｜free｜print`。
+- 书级开关 `follow_ref_skip_simplified`、`group_flow_review_img_need`（均缺省关）。
 
-- 提交：`ffae613`（对比 `cv-2026.09.26-base`）
+### Changed
+- 4c `cell_state`、4d `group_decision` 缺省改开，`char_decide` 以二者为必需上游。
+- 照录异体细化（`follow_ref_variants`：日本新字体规则、`script: faithful` 参校本 mid 档也照录等）。
+- tag 说明另列 frame_declared，CHANGELOG 未单列此名；其余见 CHANGELOG `[0.10.0]`。
 
-### 改动摘要
+### Fixed
+- 见 CHANGELOG `[0.10.0]`。
 
-- K 道·发布与部署 ①：guji release check / guji deploy check（overview 任务书-K-发布与部署.md §一·1-2）
+### Removed
+- 收尾里只为「4c／4d 没跑」准备的内联现算与参数 `cell_state_read`；其余见 CHANGELOG。
 
-### 影响清单（指纹变了的步，读代码比对，未跑管线，只作报告不作硬门槛）
-
-- 无（本轮改动不影响任何 Step 的指纹）
-
-### 全量测试（唯一硬门槛：不许比上一版多失败/多跳过）
-
-- 首次发布，没有基线——以下是当前失败/跳过，不作硬门槛，已用 `--write-baseline`
-  定为下一版基线（`open_guji_cv/ops/baseline_tests.json`）：11 个失败、19 个
-  跳过，均为环境缺项（`torch`/GPU OCR 未装）与已知的 s2t/字体候选问题，与本轮
-  改动无关——本轮改动前后这两个集合逐字节相同（K 道 done 单有对比记录）。
-
-### 回滚目标
-
-- `cv-2026.09.26-base`
+影响清单（tag 说明）：column_geometry、row_segment、char_decide、cell_state、group_decision、glyph_near、glyph_vis、glyph_analyzer、free_to_cells（新步）、column_gate、row_segment_gate、decide_gate 起过期；出过 v0.1 的册不重跑。
 
 ## v0.9.0
 
@@ -206,8 +178,8 @@ check` 健康检查失败会自动回滚，见下）。通过后把草稿贴进�
 ### Added
 - guji-proof 0.2 审阅字段模块 `open_guji_cv/review/proof_fields.py`。
 - 统一字组接口 `open_guji_cv/groups/` 与统一评测 `open_guji_cv/eval/groups.py`（尚未被任何 Step 引用）。
-- 字组参数守卫 `tests/test_group_params_guard.py`：不许再往 `SeedAdmitParams` 加新的字组参数。
-- 包分层守卫 `tests/test_architecture.py` 与 `doc/参考/module_map.md`。
+- 字组参数守卫 `tests/guards/test_group_params_guard.py`：不许再往 `SeedAdmitParams` 加新的字组参数。
+- 包分层守卫 `tests/guards/test_architecture.py` 与 `doc/参考/module_map.md`。
 
 ### Changed
 - 版本号规矩改为 `vX.Y.Z` tag、按 PR 滚动升版（`doc/版本号规矩.md`）。
@@ -220,3 +192,40 @@ check` 健康检查失败会自动回滚，见下）。通过后把草稿贴进�
 - 死代码：`steps/step6_signals.py`、v1 桥。
 
 Step 的 `code_hash` 相对 `cv-v0.1.0` 无变化（19 步逐位相同）。
+
+---
+
+## 旧版（cv-2026.09.26-*）
+
+> 下面两节是 2026-09 的旧发布流程（`production` 分支、`guji release check`／`guji deploy check`、测试基线文件），该流程已退役，现行流程见文件头。原样保留作历史记录。
+
+### cv-2026.09.26-base
+
+- 提交：`dc77c84`
+- `production` 分支从这里建出来，只建分支＋打 tag，**未部署**（overview
+  任务书-K-发布与部署.md §一·5）。服务器上线时的运维卡从这个提交开始装。
+- 这是第一版，`open_guji_cv/ops/baseline_tests.json` 还不存在——下面
+  `cv-2026.09.26-2` 是第一次写基线。
+
+### cv-2026.09.26-2
+
+- 提交：`ffae613`（对比 `cv-2026.09.26-base`）
+
+#### 改动摘要
+
+- K 道·发布与部署 ①：guji release check / guji deploy check（overview 任务书-K-发布与部署.md §一·1-2）
+
+#### 影响清单（指纹变了的步，读代码比对，未跑管线，只作报告不作硬门槛）
+
+- 无（本轮改动不影响任何 Step 的指纹）
+
+#### 全量测试（唯一硬门槛：不许比上一版多失败/多跳过）
+
+- 首次发布，没有基线——以下是当前失败/跳过，不作硬门槛，已用 `--write-baseline`
+  定为下一版基线（`open_guji_cv/ops/baseline_tests.json`）：11 个失败、19 个
+  跳过，均为环境缺项（`torch`/GPU OCR 未装）与已知的 s2t/字体候选问题，与本轮
+  改动无关——本轮改动前后这两个集合逐字节相同（K 道 done 单有对比记录）。
+
+#### 回滚目标
+
+- `cv-2026.09.26-base`

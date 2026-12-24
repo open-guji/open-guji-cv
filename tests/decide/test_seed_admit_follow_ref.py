@@ -263,8 +263,17 @@ def test_variants_mode_skips_simplified_ref_when_on():
     n, r = _run_v(cells, {}, coord={1: "虽", 2: "隱"}, vm=_VMS(), follow_ref_skip_simplified=True)
     assert r[1].char == "雖" and "follow_ref" not in (r[1].evidence or {})
     assert r[2].char == "隱"
-    n, r = _run_v(cells, {}, coord={1: "虽", 2: "隱"}, vm=_VMS())
-    assert r[1].char == "虽"
+    n, r = _run_v(cells, {}, coord={1: "虽", 2: "隱"}, vm=_VMS(), follow_ref_skip_simplified=False)
+    assert r[1].char == "虽"                     # 缺省已开（12-21）：关才照录
     d = SeedAdmitParams(db_path="x").model_dump()
     assert "follow_ref_skip_simplified" not in d
-    assert SeedAdmitParams(db_path="x", follow_ref_skip_simplified=True).model_dump()["follow_ref_skip_simplified"] is True
+    assert SeedAdmitParams(db_path="x", follow_ref_skip_simplified=False).model_dump()["follow_ref_skip_simplified"] is False
+
+
+def test_variants_mode_keeps_cold_start_seed_form():
+    """冷启动种子（provenance=seed，字形卡上用户点的刻形）不按整理本改异体（CV0 12-23，朱楓林集1 1:59:3:12 徤 被改成 健）。"""
+    n, r = _run_v({1: {"admit": True, "char": "隠", "channel": "seed", "provenance": "seed"},
+                   2: {"admit": True, "char": "隠", "channel": "group_flow"}},
+                  {}, coord={1: "隱", 2: "隱"})
+    assert r[1].char == "隠" and "follow_ref" not in (r[1].evidence or {})
+    assert r[2].char == "隱"

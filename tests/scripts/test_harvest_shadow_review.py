@@ -21,7 +21,8 @@ def test_idempotent_and_mapping(tmp_path):
     fb = tmp_path / "fb"
     (fb / "events").mkdir(parents=True)
     (fb / "events" / "old.jsonl").write_text(json.dumps(
-        {"target": {"book": "vol03", "anchor": {"product_key": {"step": "seed_admit", "key": "p0004",
+        {"id": "evt_old_1", "ts": "2026-12-01T00:00:00Z", "batch": "old", "seq": 1, "kind": "confirm",
+         "target": {"step": "seed_admit", "key": "vol03:p0004:1:2", "book": "vol03", "anchor": {"product_key": {"step": "seed_admit", "key": "p0004",
                                                                 "fingerprint": "abc"}}}}) + "\n")
 
     def page(vs):
@@ -33,8 +34,12 @@ def test_idempotent_and_mapping(tmp_path):
     v = {"vol03:4:1:2": {"v": "b", "t": 1790645246979}, "vol03:5:1:2": {"v": "neither", "t": 1790645247979},
          "vol03:6:1:2": {"v": "idk", "t": 1790645248979}}
     _run(page(v), cards, fb)
-    out = fb / "events" / "t-shadow.jsonl"
-    evs = [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines()]
+    from open_guji_cv.feedback.events import EventLog   # confirm 2026-12-12 起写 decisions/pending/（text_decision），经 EventLog 读
+    log = EventLog(fb)
+
+    def read():
+        return [e.model_dump(mode="json", exclude_none=True) for e in log.read("t-shadow")]
+    evs = read()
     assert [e["target"]["key"] for e in evs] == ["vol03:4:1:2", "vol03:5:1:2"]
     assert evs[0]["payload"]["v"] == "confirm" and evs[0]["payload"]["shape"] == "卽"
     assert evs[0]["target"]["anchor"]["product_key"]["fingerprint"] == "abc"
@@ -44,8 +49,8 @@ def test_idempotent_and_mapping(tmp_path):
     assert (evs[0]["step" if "step" in evs[0] else "kind"], evs[0]["target"]["unit"]) == ("confirm", "cell")
 
     _run(page(v), cards, fb)                       # 原样重跑：不增
-    assert len(out.read_text(encoding="utf-8").splitlines()) == 2
+    assert len(read()) == 2
     v["vol03:7:1:2"] = {"v": "a", "t": 1790645249979}
     _run(page(v), cards, fb)                       # 用户接着裁：只追加新的
-    lines = out.read_text(encoding="utf-8").splitlines()
-    assert len(lines) == 3 and json.loads(lines[2])["payload"]["shape"] == "即"
+    evs = read()
+    assert len(evs) == 3 and evs[2]["payload"]["shape"] == "即"

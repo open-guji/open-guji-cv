@@ -186,6 +186,107 @@ def fix_cropped(res, gray, *, n_cols: int, ink_threshold: int = 128, outer_side:
     return {}
 
 
+#: D：页缘半列。末线（页图左缘一侧）沿线墨连续度 < EH_FAKE_CONT 才认假线；末列宽 ≤ EH_LAST_MAX 倍列距；
+#: 「末列宽＋末线到页图边」落在 [EH_SUM_LO, EH_SUM_HI] 倍列距（被裁的整列，不是版心：版心窄边 0.35–0.5）；
+#: HI 12-21 由 1.05 收到 0.9（layout 金标：汉书 hs02:71、hs26:21 的真末线被挪到页图边、偏 91px，二者 末列＋余白＝0.98／0.91 倍；原动因页 12:20/22/28/36 为 0.77–0.88）；页图边到末线至少 EH_GAP_MIN 倍列距
+EH_FAKE_CONT, EH_LAST_MAX, EH_SUM_LO, EH_SUM_HI, EH_GAP_MIN = 0.6, 0.8, 0.7, 0.9, 0.1
+
+
+def fix_edge_half(res, gray, *, n_cols: int, ink_threshold: int = 128) -> dict:
+    """D 页缘半列（v0.12 ⑥，汉书 12:20/22/28/36）：最左列被页图裁成半列，列距救援按 `expected_cols` 凑线，
+    末线落在这列字身中间（沿线墨不连续）、真边线是页图边。只把末线挪到页图边，其余线不动；
+    形态不符（末线墨连续＝真框线、末列＋余白不到 0.7 倍列距＝版心窄边）一律原样返回 {}。
+    返回 {"edge_half": 页图边到原末线的 px}。坐标同 `fix_cropped`。"""
+    v = list(res.verticals)
+    if len(v) != n_cols + 1 or n_cols < 4:
+        return {}
+    H, W = gray.shape[:2]
+    top_y = float(res.top.y_at(0.0)) if res.top is not None else 0.0
+    bot_y = float(res.bottom.y_at(0.0)) if res.bottom is not None else float(H - 1)
+    y_mid = (top_y + bot_y) / 2.0
+    xs = [float(line.x_at(y_mid)) for line in v]
+    if xs != sorted(xs):
+        return {}
+    widths = [xs[i + 1] - xs[i] for i in range(n_cols)]
+    med = float(np.median(widths[:-1]))
+    if med <= 0:
+        return {}
+    last, gap = widths[-1], (W - 1) - xs[-1]
+    if gap < EH_GAP_MIN * med or last > EH_LAST_MAX * med or not (EH_SUM_LO * med <= last + gap <= EH_SUM_HI * med):
+        return {}
+    ink = gray < ink_threshold
+    cy0, cy1 = top_y + 0.1 * (bot_y - top_y), bot_y - 0.1 * (bot_y - top_y)
+    if _continuity(v[-1], ink, cy0, cy1) >= EH_FAKE_CONT:
+        return {}
+    edge_x = float(W - 1)
+    straight = list(res.verticals_straight) if len(res.verticals_straight) == len(v) else None
+    filled = list(res.vline_filled) if len(res.vline_filled) == len(v) else [False] * len(v)
+    v[-1] = _shift(v[-1], edge_x, y_mid)
+    if straight:
+        straight[-1] = _shift(straight[-1], edge_x, y_mid)
+        res.verticals_straight = straight
+    filled[-1] = True
+    res.verticals, res.vline_filled = v, filled
+    return {"edge_half": round(gap)}
+
+
+#: 右缘半列：首列（页图右侧）被页图裁成半列；首线到页图右边的余白、版心侧末列宽各占 [LO, HI] 倍列距，余白条里要有字墨
+EF1_GAP_LO, EF1_GAP_HI, EF1_LAST_LO, EF1_LAST_HI, EF1_INK, EF1_FRAME = 0.55, 1.0, 0.7, 1.35, 0.03, 0.45
+
+
+def fix_edge_half_first(res, gray, *, n_cols: int, ink_threshold: int = 128) -> dict:
+    """E 右缘半列（12-19，三国志 12:47、13:179 等「整页错一列」页，T5）：页图右缘把首列（读序第一列）裁成半列，
+    探到的 `n_cols` 列实际是「7 个整列＋版心侧一条（版心或邻叶残列）」，首列没有格网、版心被当成末列正文，
+    下游整页的列与整理本行错开一位。形态符合时在页图右边补一条线（x=0，新坐标 x 小＝页图右侧）、
+    末列标版心：返回 {"edge_half_first": 页图右边到原首线的 px, "banxin": 末列号(1 起)}；
+    不符（余白条没墨＝真页边距、末列宽不在带内、其余列宽不匀）一律原样返回 {}。线数必须恰为 `n_cols`+1。
+    坐标同 `fix_cropped`；改 `verticals`／`verticals_straight`／`vline_filled`／`head_raise` 的列号。"""
+    v = list(res.verticals)
+    if len(v) != n_cols + 1 or n_cols < 4:
+        return {}
+    H, W = gray.shape[:2]
+    top_y = float(res.top.y_at(0.0)) if res.top is not None else 0.0
+    bot_y = float(res.bottom.y_at(0.0)) if res.bottom is not None else float(H - 1)
+    y_mid = (top_y + bot_y) / 2.0
+    xs = [float(line.x_at(y_mid)) for line in v]
+    if xs != sorted(xs):
+        return {}
+    widths = [xs[i + 1] - xs[i] for i in range(n_cols)]
+    rest = widths[:-1]
+    med = float(np.median(rest))
+    if med <= 0 or not _uniform(rest):
+        return {}
+    gap, last = xs[0], widths[-1]
+    if not (EF1_GAP_LO * med <= gap <= EF1_GAP_HI * med and EF1_LAST_LO * med <= last <= EF1_LAST_HI * med):
+        return {}
+    # 余白条（页图右侧，离图边 6px 与首线之间、版框内 10%–90% 高）要有字墨
+    c1, c0 = (W - 1) - 6, int(round((W - 1) - gap)) + 6
+    r0, r1 = int(top_y + 0.1 * (bot_y - top_y)), int(bot_y - 0.1 * (bot_y - top_y))
+    if c1 - c0 < 0.3 * med or r1 <= r0:
+        return {}
+    strip = gray[r0:r1, max(c0, 0):max(c1, 0)] < ink_threshold
+    if strip.size == 0:
+        return {}
+    colf = strip.mean(axis=0)                              # 去掉粗外框竖线（占条高 ≥0.45 的像素列，外扩 4px 去毛边），余下才算字墨
+    bad = colf >= EF1_FRAME
+    if bad.any():
+        k = np.ones(9, dtype=bool)
+        bad = np.convolve(bad.astype(np.uint8), k.astype(np.uint8), mode="same") > 0
+    strip = strip[:, ~bad]
+    if strip.size == 0 or float(strip.mean()) < EF1_INK:
+        return {}
+    straight = list(res.verticals_straight) if len(res.verticals_straight) == len(v) else None
+    filled = list(res.vline_filled) if len(res.vline_filled) == len(v) else [False] * len(v)
+    v.insert(0, _shift(v[0], 0.0, y_mid))
+    if straight:
+        straight.insert(0, _shift(straight[0], 0.0, y_mid))
+        res.verticals_straight = straight
+    filled.insert(0, True)
+    res.verticals, res.vline_filled = v, filled
+    _renumber_head_raise(res, added_front=True)
+    return {"edge_half_first": round(gap), "banxin": n_cols + 1}
+
+
 def _renumber_head_raise(res, *, removed_line=None, added_front=False, inserted_col=None) -> None:
     """抬头框按列号记（col 1 起）。并掉第 removed_line 条线 = 列 removed_line、removed_line+1 并成一列；
     最右补列 = 全体 +1；在 inserted_col 处劈列 = 之后的列号 +1（劈出的新列不带抬头框）。"""

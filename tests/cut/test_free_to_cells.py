@@ -36,7 +36,7 @@ def test_free_layout_runs_skeleton_tail():
     steps = load_pipeline("guji_default", layout="free").steps
     assert steps[steps.index("cell_cut") + 1] == "free_to_cells"
     assert steps[steps.index("free_to_cells") + 1] == "cell_shrink"
-    assert steps[-1] == "char_decide"
+    assert steps[-1] == "context_rank" and steps.index("char_decide") < steps.index("glyph_final")  # 2026-12-22 按需 3c 之后
     assert "free_to_cells" not in load_pipeline("guji_default", layout="grid").steps
 
 
@@ -153,3 +153,66 @@ def test_empty_column_has_no_content_x():
     cc = column_cells(3, [], {}, None, 40, "1a")
     assert cc.ok and cc.n_body_slots == 0 and cc.content_x is None and cc.period is None
     assert cc.flags == ["free", "block:1a", "empty"]
+
+
+def test_flat_cells_dropped_after_pairing_ab():
+    """rule_seg=-1 的框顶线先参与 a/b 按序号配格位，配完再丢，同列其余格位的配对不错位。"""
+    from open_guji_cv.products.kinds.free_layout import FreeCellRec
+    from open_guji_cv.steps.free_to_cells import column_cells
+
+    def cell(order, kind, y0, y1, seg=0):
+        return FreeCellRec(col=1, order=order, kind=kind, zone=1, rule_seg=seg, box=(0, y0, 9, y1), ink=50)
+    cs = [cell(1, "jiazhu_a", 0, 90), cell(2, "jiazhu_a", 100, 110, -1), cell(3, "jiazhu_a", 120, 210),
+          cell(4, "jiazhu_b", 0, 90), cell(5, "jiazhu_b", 100, 190), cell(6, "jiazhu_b", 200, 290)]
+    boxes = {id(c): tuple(map(float, c.box)) for c in cs}
+    cc = column_cells(1, cs, boxes, None, 40)
+    assert [(c.slot, c.sub) for c in cc.cells] == [(1, "a"), (1, "b"), (2, "b"), (3, "a"), (3, "b")]
+
+
+def test_flat_line_pairing_picks_best_of_drop_after_or_before():
+    """lane b 开头多出一条框顶线（rule_seg=-1）：配好再丢会让 b 线整线错位一格，先丢再配才对得上 a 线。"""
+    from open_guji_cv.products.kinds.free_layout import FreeCellRec
+    from open_guji_cv.steps.free_to_cells import column_cells
+
+    def cell(order, kind, y0, y1, seg=0):
+        return FreeCellRec(col=1, order=order, kind=kind, zone=1, rule_seg=seg, box=(0, y0, 9, y1), ink=50)
+    cs = [cell(1, "jiazhu_a", 100, 190), cell(2, "jiazhu_a", 200, 290), cell(3, "jiazhu_a", 300, 390),
+          cell(4, "jiazhu_b", 0, 10, -1), cell(5, "jiazhu_b", 100, 190), cell(6, "jiazhu_b", 200, 290), cell(7, "jiazhu_b", 300, 390)]
+    boxes = {id(c): tuple(map(float, c.box)) for c in cs}
+    cc = column_cells(1, cs, boxes, None, 40, pair_best=True)
+    assert [(c.slot, c.sub) for c in cc.cells] == [(1, "a"), (1, "b"), (2, "a"), (2, "b"), (3, "a"), (3, "b")]
+
+
+def test_flat_blank_keeps_line_in_slot_as_blank():
+    """flat_blank：rule_seg=-1 的线不丢，留在格位里记 blank；a/b 配对、格位数不变。"""
+    from open_guji_cv.products.kinds.free_layout import FreeCellRec
+    from open_guji_cv.steps.free_to_cells import column_cells
+
+    def cell(order, kind, y0, y1, seg=0):
+        return FreeCellRec(col=1, order=order, kind=kind, zone=1, rule_seg=seg, box=(0, y0, 9, y1), ink=50)
+    cs = [cell(1, "jiazhu_a", 0, 90), cell(2, "jiazhu_a", 100, 190), cell(3, "jiazhu_b", 0, 90), cell(4, "jiazhu_b", 100, 110, -1)]
+    boxes = {id(c): tuple(map(float, c.box)) for c in cs}
+    cc = column_cells(1, cs, boxes, None, 40, flat_blank=True)
+    assert sorted((c.slot, c.kind) for c in cc.cells) == [(1, "jiazhu_a"), (1, "jiazhu_b"), (2, "blank"), (2, "jiazhu_a")]
+
+
+def test_flat_blank_pinned_drop_is_dropped_after_pairing():
+    """rule_seg=-2（cell_cut.flat_keep 带 drop）：flat_blank 开着也按旧法配好再丢，不留空位；-1 的照留。"""
+    from open_guji_cv.products.kinds.free_layout import FreeCellRec
+    from open_guji_cv.steps.free_to_cells import column_cells
+
+    def cell(order, kind, y0, y1, seg=0):
+        return FreeCellRec(col=1, order=order, kind=kind, zone=1, rule_seg=seg, box=(0, y0, 9, y1), ink=50)
+    cs = [cell(1, "jiazhu_a", 0, 90), cell(2, "jiazhu_a", 100, 190), cell(3, "jiazhu_b", 0, 90), cell(4, "jiazhu_b", 100, 110, -2)]
+    boxes = {id(c): tuple(map(float, c.box)) for c in cs}
+    cc = column_cells(1, cs, boxes, None, 40, flat_blank=True)
+    assert sorted((c.slot, c.kind) for c in cc.cells) == [(1, "jiazhu_a"), (1, "jiazhu_b"), (2, "jiazhu_a")]
+
+
+def test_cell_cut_flat_pin_matches_page_col_and_y():
+    from open_guji_cv.steps.cell_cut import _flat_pin
+    pins = [{"page": 5, "col": 2, "y": 100}, {"page": 5, "col": 3, "drop": True}]
+    assert _flat_pin(pins, 5, 2, 90, 120) is pins[0]
+    assert _flat_pin(pins, 5, 2, 110, 130) is None
+    assert _flat_pin(pins, 6, 2, 90, 120) is None
+    assert _flat_pin(pins, 5, 3, 0, 9) is pins[1]          # y 省略＝整列

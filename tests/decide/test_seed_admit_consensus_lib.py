@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import pytest
 
+pytest.importorskip("joblib")                          # seed_admit 读影子模型，[shadow] extra；缺件跳过
+
 import open_guji_cv.steps  # noqa: F401
 from helpers import make_book, make_ctx, page_align_ref, page_decision, page_match, write_product
 from open_guji_cv.core.engine import params_hash
@@ -48,12 +50,14 @@ def test_params_off_is_invisible(tmp_path):
 
 
 @pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
+@pytest.mark.shadow_model   # 影子模型按固定 scikit-learn 版本训练，本机版本对不上就跳过（见 conftest）
 def test_off_leaves_cell_in_review(tmp_path, monkeypatch):
     r = _run(tmp_path, monkeypatch, params=BASE, **CONS)
     assert not r.admit and "consensus_lib" not in r.evidence
 
 
 @pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
+@pytest.mark.shadow_model   # 影子模型按固定 scikit-learn 版本训练，本机版本对不上就跳过（见 conftest）
 def test_on_admits_lib_char(tmp_path, monkeypatch):
     r = _run(tmp_path, monkeypatch, params=ON, **CONS)
     assert r.admit and r.channel == "consensus_lib" and r.char == "𥳑" and r.doubts == []
@@ -62,6 +66,7 @@ def test_on_admits_lib_char(tmp_path, monkeypatch):
 
 
 @pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
+@pytest.mark.shadow_model   # 影子模型按固定 scikit-learn 版本训练，本机版本对不上就跳过（见 conftest）
 @pytest.mark.parametrize("kw", [
     dict(cands=(("𥳑", 0.965), ("蘭", 0.90)), verdict="same", via="consensus:111"),   # 不到门槛
     dict(cands=(("𥳑", 0.975), ("蘭", 0.90)), verdict="unsure", via=None),            # 普通 unsure：同门槛错率 35%
@@ -74,6 +79,7 @@ def test_on_keeps_review(tmp_path, monkeypatch, kw):
 
 
 @pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
+@pytest.mark.shadow_model   # 影子模型按固定 scikit-learn 版本训练，本机版本对不上就跳过（见 conftest）
 def test_on_admits_without_ref_and_records_ref(tmp_path, monkeypatch):
     # 无整理本对位、整理本是别字（f4：剌/刺）都放库字，evidence 留整理本字
     r = _run(tmp_path, monkeypatch, params=ON, ref=None, **CONS)

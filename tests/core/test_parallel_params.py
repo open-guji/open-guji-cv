@@ -169,3 +169,44 @@ def test_forked_worker_pins_openmp_to_one_even_with_spare_cores():
             "assert omp and all(n == 1 for n in omp), omp\n")
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+class NumK(BaseModel):
+    page: int
+    pid: int
+
+
+if "t_park" not in KINDS:
+    register_kind(ProductKindSpec(id="t_park", title="被杀并行", storage="numeric", unit="page",
+                                  schema=NumK))
+
+_PARENT_PID = None
+
+if "t_step_park" not in STEPS:
+    @register_step
+    class StepParK(Step):
+        spec = StepSpec(id="t_step_park", title="合成被杀并行步", version="1", unit="page",
+                        consumes=("raw_page",), produces=("t_park",), params=ParamsP, parallel_safe=True)
+
+        def run_page(self, ctx, page):
+            import os
+            if page == 3 and os.getpid() != _PARENT_PID:
+                os._exit(9)                     # 模拟 worker 被 OOM 杀
+            return {"t_park": NumK(page=page, pid=os.getpid())}
+
+
+def test_broken_pool_retries_with_fewer_jobs_then_serial(world):
+    """worker 被杀（BrokenProcessPool）不让整单作废：已落盘的页留着，剩下的减半进程数重跑，到 1 在主进程补完（2026-12-22）。"""
+    import os
+    global _PARENT_PID
+    _PARENT_PID = os.getpid()
+    book, _, tmp = world
+    pl = Pipeline(id="t_park_pl", title="t", steps=["t_step_park"])
+    pl.validate()
+    logs: list[str] = []
+    eng = Engine(book, pl, store=ProductStore(tmp / "k" / "products"), cache=ImageCache(tmp / "k" / "cache"),
+                 log=logs.append)
+    rep = eng.run(pages=[1, 2, 3, 4], jobs=2)
+    assert sorted(o.page for o in rep.outcomes if o.status == "ok") == [1, 2, 3, 4], rep.outcomes
+    assert eng.ctx.product("t_park", 3).pid == os.getpid()      # 被杀的那页最后在主进程补跑
+    assert any("worker 进程被杀" in s for s in logs)

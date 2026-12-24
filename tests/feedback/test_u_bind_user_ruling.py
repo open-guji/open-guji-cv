@@ -12,7 +12,9 @@ from types import SimpleNamespace as NS
 
 import open_guji_cv.feedback.bindings as B
 import open_guji_cv.feedback.events as E
+import open_guji_cv.core.voters as V
 from open_guji_cv.feedback.events import EventLog, EventTarget, is_user_ruling, make_event
+from helpers import make_event_h as make_event
 from open_guji_cv.feedback.lookup import human_chars
 
 
@@ -68,13 +70,13 @@ def test_anon_by_not_human_unless_allowlisted(monkeypatch):
     e = _ev("2:1:1:1", {"v": "confirm", "shape": "甲", "level": "human", "by": "anon:SJ-anontest-1202",
                         "channel": "web_vote"}, batch="SJ-anontest-1202-01")
     assert not is_user_ruling(e)
-    monkeypatch.setattr(E, "U_BIND_ANON_ALLOW", ("anon:SJ-anontest-1202",))
+    monkeypatch.setattr(V, "U_BIND_ANON_ALLOW", ("anon:SJ-anontest-1202",))
     assert is_user_ruling(e)
 
 
-def test_allowlist_12_02():
+def test_allowlist_12_02(monkeypatch):
     """12-02 白名单（CV0 定三项）：anon:sheldon（殿本 H-newchar-1201-f8）、SJ-3a-1130、SJ-unrec-1130 是用户本人票（认）；其余 SJ anon 批不认。"""
-    assert E.U_BIND_ANON_ALLOW == ("anon:sheldon", "anon:SJ-3a-1130", "anon:SJ-unrec-1130", "anon:010088dcf43c462b")
+    assert E.U_BIND_ANON_ALLOW == ("anon:sheldon", "anon:SJ-3a-1130", "anon:SJ-unrec-1130") and len(E.OWNER_ANON_SHA256) == 1
 
     def ev(by, batch):
         return _ev("01:1:1:1", {"v": "confirm", "shape": "甲", "level": "human", "by": by, "channel": "web_vote"},
@@ -83,8 +85,12 @@ def test_allowlist_12_02():
     assert is_user_ruling(ev("anon:SJ-unrec-1130", "SJ-unrec-1130-07"))
     assert is_user_ruling(ev("anon:sheldon", "H-newchar-1201-f8"))
     # 12-05：网站匿名投票号（用户本人，CV0 转）；别的匿名网站号照旧不认
-    assert is_user_ruling(ev("anon:010088dcf43c462b", "H-web-15-2026-12-04-1332"))
-    assert not is_user_ruling(ev("anon:573b7b69a2b5ffa4", "H-web-013-2026-12-04-2218"))
+    import hashlib
+    fake = "anon:aaaaaaaaaaaaaaaa"     # 假号：真号只存哈希，测试里不出现
+    monkeypatch.setattr(V, "OWNER_ANON_SHA256", (hashlib.sha256(("guji-owner-voter:" + fake).encode()).hexdigest(),))
+    assert is_user_ruling(ev(fake, "H-web-15-2026-12-04-1332"))
+    assert E.is_owner_anon(fake) and not E.is_owner_anon("anon:bbbbbbbbbbbbbbbb") and not E.is_owner_anon("anon:aaaa") and not E.is_owner_anon(None)
+    assert not is_user_ruling(ev("anon:0000000000000000", "H-web-013-2026-12-04-2218"))
     for by, batch in (("anon:SJ-cmp-1201", "SJ-cmp-1201-01"), ("anon:SJ-wiki-1130", "SJ-wiki-1130-22"),
                       ("anon:SJ-ref2-1130", "SJ-ref2-1130-0"), ("anon:SJ-ref2b-1130", "SJ-ref2b-1130-02"),
                       ("anon:SJ-tail-1201", "SJ-tail-1201-41"), ("anon:SJ-lac-1129-AI", "SJ-lac-1129-24"),
@@ -113,11 +119,34 @@ _AI = {"v": "confirm", "shape": "鼠", "level": "ai", "source": "MJ 看图"}
 _SKIP = {"v": "skip", "source": "char_review", "level": "human", "by": "sheldon", "channel": "console"}
 
 
-def test_ai_u_only_event_not_bound_by_u(monkeypatch):
-    """2:26:12:18 回归：只带 u 的 AI 裁定不借 u 绑现格（走老路径：现行切分晚于事件 → 不采信）。"""
+def test_ai_u_only_pin_bound_by_u_location_only(monkeypatch):
+    """CV0 2026-12-16（改 12-02 口径）：只带 u 的 AI 钉按 u 找现格（u 只管「在哪」），记 `u_who="pin"`；
+    谁说了算仍归 `human_chars`（见 `test_mj_2_26_12_18_skip_beats_earlier_ai`、`test_ai_u_pin_bound_then_later_skip_wins`）。"""
     ai = _ev("2:26:12:18", _AI, actor="model", batch="MJ-ai-1201-look", seq=6, ts="2026-12-01T23:20:00Z", u=6278)
     r = _bind(monkeypatch, [ai], {"2:26:12:18": 6278})[ai.id]
-    assert r["anchor"] != "u" and r["bound"] is None
+    assert (r["anchor"], r["status"], r["bound"], r["u_who"]) == ("u", "valid", "2:26:12:18", "pin")
+
+
+def test_ai_u_only_pin_follows_recut(monkeypatch):
+    """WYG v0.11.15 例：整册重切（现行切分晚于 AI 钉）、格号顺移 → 按 u 改绑到新格，不再判 unanchored 丢掉。"""
+    ai = _ev("2:26:12:18", _AI, actor="model", ts="2026-12-01T23:20:00Z", u=6278)
+    r = _bind(monkeypatch, [ai], {"2:26:12:19": 6278})[ai.id]
+    assert (r["anchor"], r["status"], r["bound"]) == ("u", "rebound", "2:26:12:19")
+
+
+def test_ai_u_only_pin_u_not_in_ledger_keeps_old_path(monkeypatch):
+    """账里没有这个 u（格被并掉／删掉）：照旧走老路径（裁于现行切分之前 → 不采信）。"""
+    ai = _ev("2:26:12:18", _AI, actor="model", ts="2026-12-01T23:20:00Z", u=6278)
+    r = _bind(monkeypatch, [ai], {"2:26:12:18": 9999})[ai.id]
+    assert r["anchor"] != "u" and r["bound"] is None and r["status"] == "unanchored"
+
+
+def test_vision_check_u_only_not_bound(monkeypatch):
+    """不当钉的事件（看图结论 source=vision）不借 u 绑。"""
+    v = _ev("2:26:12:18", {"v": "confirm", "shape": "鼠", "level": "ai", "source": "vision"}, actor="model",
+            ts="2026-12-01T23:20:00Z", u=6278)
+    r = _bind(monkeypatch, [v], {"2:26:12:18": 6278})[v.id]
+    assert r["anchor"] != "u"
 
 
 def test_user_skip_u_only_event_bound_by_u(monkeypatch):
@@ -126,12 +155,12 @@ def test_user_skip_u_only_event_bound_by_u(monkeypatch):
     assert (r["anchor"], r["status"], r["bound"]) == ("u", "valid", "2:26:12:18")
 
 
-def test_ai_event_with_box_keeps_box_and_no_u_warn(monkeypatch):
-    """AI 钉带框：照 human_by_u 关时按框绑，不按 u 改绑、也不挂 rebound_u_mismatch。"""
+def test_ai_event_with_box_keeps_box_but_warns_u_mismatch(monkeypatch):
+    """AI 钉带框：仍按框绑、不按 u 改绑；框与 u 格不同只挂 rebound_u_mismatch（2026-12-23 起 AI 钉也报）。"""
     ai = _ev("2:26:12:19", _AI, actor="model", u=6278)
     ai.target.anchor = {"u": 6278, "bbox": [0, 100, 100, 200]}
     r = _bind(monkeypatch, [ai], {"2:26:12:18": 6278})[ai.id]
-    assert r["bound"] == "2:26:12:19" and r["anchor"] != "u" and "warn" not in r
+    assert r["bound"] == "2:26:12:19" and r["anchor"] != "u" and r["warn"] == "rebound_u_mismatch" and r["u_bound"] == "2:26:12:18"
 
 
 def test_human_event_with_box_prefers_u(monkeypatch):
@@ -323,3 +352,90 @@ def test_human_nochar_renders_as_figure_slot():
     rec2 = AdmitRec(id="22:83:7:10", slot=10, sub=None, admit=False, channel=None, char=None, provenance="",
                     doubts=["excluded"], evidence={"excluded": "human:not_a_char"})
     assert _to_slot("22", 83, 7, rec2, None).excluded
+
+
+def test_ai_u_pin_bound_then_later_skip_wins(tmp_path, monkeypatch):
+    """AI 钉按 u 绑到重切后的新格（CV0 12-16），同一现格更晚的人跳过照样盖过它（脉经 2:26:12:18 口径不退）。"""
+    import open_guji_cv.feedback.bindings as BB
+    ai = _ev("2:26:12:18", _AI, actor="model", ts="2026-12-01T23:20:00Z", u=6278)
+    sk = _ev("2:26:12:19", _SKIP, seq=2, ts="2026-12-02T00:11:28Z", u=6278)
+    rows = {ai.id: {"event": ai.id, "key": "2:26:12:18", "bound": "2:26:12:19", "status": "rebound", "anchor": "u", "u_who": "pin"},
+            sk.id: {"event": sk.id, "key": "2:26:12:19", "bound": "2:26:12:19", "status": "valid", "anchor": "u"}}
+    monkeypatch.setattr(BB, "book_bindings", lambda *a, **k: rows)
+    log = EventLog(tmp_path)
+    log.append([ai, sk])
+    skipped: dict = {}
+    got = human_chars("2", log, stale={}, bind=True, by_u="prefer", skipped=skipped)
+    assert got == {} and skipped["2:26:12:19"]["prev"] == "鼠"
+    # 没有人跳过时，AI 钉落在新格上（不再掉绑）
+    monkeypatch.setattr(BB, "book_bindings", lambda *a, **k: {ai.id: rows[ai.id]})
+    log2 = EventLog(tmp_path / "b")
+    log2.append([ai])
+    assert human_chars("2", log2, stale={}, bind=True, by_u="prefer") == {"2:26:12:19": "鼠"}
+
+
+# ── 网站票只带 u（CV0 2026-12-23，脉经 2:10:7:15b／2:10:11:16／2:10:12:1a）──────────────
+
+def _web(key, *, confirmed=1, by="anon:0123456789abcdef", u=6278, value="之", confirmed_by="member:EDITOR01"):
+    from open_guji_cv.core.decision_rows import row_to_event_dict
+    from open_guji_cv.feedback.events import Event
+    row = {"id": f"cr:i:ws:pi_x:{by[5:]}~1~mv", "ts": "2026-12-19T00:00:00Z", "book": key.split(":")[0], "unit": "cell",
+           "u": u, "cell_key": key, "kind": "confirm", "value": value, "level": "reader", "submitted_by": by,
+           "source": "web_ballot", "batch": "web-ballot", "confirmed": confirmed, "confirmed_by": confirmed_by, "extra": None}
+    return Event.model_validate(row_to_event_dict(row))
+
+
+def test_confirmed_anon_web_vote_bound_by_u(monkeypatch):
+    """编辑已确认的匿名读者票（读口记 level=human，不在白名单所以不是 `is_user_ruling`）：只带 u、没有框，按 u 找格，不再 unanchored。"""
+    w = _web("2:26:12:18")
+    assert w.target.step == "web" and not is_user_ruling(w) and E.event_level(w) == "human"
+    r = _bind(monkeypatch, [w], {"2:26:12:18": 6278}, prefer=False)[w.id]
+    assert (r["anchor"], r["status"], r["bound"], r["u_who"]) == ("u", "valid", "2:26:12:18", "web")
+
+
+def test_web_vote_follows_recut(monkeypatch):
+    w = _web("2:26:12:18")
+    r = _bind(monkeypatch, [w], {"2:26:12:19": 6278}, prefer=False)[w.id]
+    assert (r["anchor"], r["status"], r["bound"]) == ("u", "rebound", "2:26:12:19")
+
+
+def test_web_vote_dead_u_not_force_bound(monkeypatch):
+    """账里没有这个 u（格并掉／删掉）：不按 u 强配，照旧走老路径（时间戳／格号，裁于现行切分之后才认原格号）。"""
+    w = _web("2:26:12:18")
+    r = _bind(monkeypatch, [w], {"2:26:12:18": 999}, prefer=False)[w.id]
+    assert r.get("anchor") != "u" and "u_who" not in r
+
+
+def test_unconfirmed_reader_vote_not_a_pin_not_bound(monkeypatch):
+    """未确认读者票（level=reader）不是钉：不因按 u 绑而升级。"""
+    w = _web("2:26:12:18", confirmed=0)
+    assert E.event_level(w) is None
+    rows = _bind(monkeypatch, [w], {"2:26:12:18": 6278}, prefer=False)
+    assert w.id not in rows or rows[w.id].get("anchor") != "u"
+
+
+def test_web_vote_level_unchanged_by_binding(monkeypatch):
+    """绑格不改票的级别：AI 不压它的规则、人跳过盖它的规则照旧由 human_chars 按级别管。"""
+    w = _web("2:26:12:18")
+    assert w.payload["level"] == "human" and w.payload["by"].startswith("anon:")
+
+
+def test_anon_self_confirmed_vote_stays_reader(monkeypatch):
+    """CV0 2026-12-23：匿名号自己确认自己的票、不在白名单 → 不算确认，仍是读者票（不是钉、不按 u 绑、不放行）。"""
+    for cb in ("anon:0123456789abcdef", "0123456789abcd"):
+        w = _web("2:26:12:18", confirmed_by=cb)
+        assert w.payload["level"] == "reader" and E.event_level(w) is None
+        rows = _bind(monkeypatch, [w], {"2:26:12:18": 6278}, prefer=False)
+        assert w.id not in rows or rows[w.id].get("anchor") != "u"
+
+
+def test_member_self_confirmed_still_human():
+    """会员票（用户 12-06：会员票一律算人裁）不受自确认规则影响。"""
+    w = _web("2:26:12:18", by="member:AAAA1111", confirmed_by="member:AAAA1111")
+    assert w.payload["level"] == "human"
+
+
+def test_owner_anon_self_confirmed_still_human(monkeypatch):
+    monkeypatch.setattr(V, "is_owner_anon", lambda by: by == "anon:0123456789abcdef")
+    w = _web("2:26:12:18", confirmed_by="anon:0123456789abcdef")
+    assert w.payload["level"] == "human"

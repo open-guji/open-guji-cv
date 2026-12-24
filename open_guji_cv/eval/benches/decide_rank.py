@@ -27,6 +27,20 @@ def _shard(ctx: BenchCtx) -> Path:
     return Path(ctx.res["dataset"]) / "decide-bench" / "context-rank"
 
 
+def plan(gold: Path, book: str, vols: list) -> dict:
+    """册清单（manager 按它建钉版字形库、取语料；不给就取不到语料而崩，GM2 12-14）。
+    只有史記有金标；别的书给空清单（run 里报 no_gold，不崩）。读不到 bench.yaml 也给空。"""
+    if book != BOOK:
+        return {}
+    f = Path(gold) / "bench.yaml"
+    if not f.exists():
+        f = Path(gold).parent / "context-rank" / "bench.yaml"
+    if not f.exists():
+        return {}
+    b = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
+    return {str(x["vol"]): None for x in b.get("books", []) if not vols or str(x["vol"]) in vols}
+
+
 def run(ctx: BenchCtx) -> Path:
     shard = _shard(ctx)
     if ctx.book != BOOK:
@@ -105,5 +119,5 @@ register(BenchSpec(
     steps=("context_rank",), owner="CV4", gold={BOOK: "decide-bench/context-rank"},
     needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus", "torch"), primary="b4_rank_top1", run=run, score=score, cost="heavy",
     guards=(Guard("b4_rank_missing", "max", 10), Guard("b4_rank_harm", "max", 0.05),), suites=("decide",),
-    item_key="id", item_ok="ok",
+    item_key="id", item_ok="ok", plan=plan,
     args={"limit": "每册只跑前 N 页（冒烟；其余页的金标格记 missing）", "jobs": "并行 exp 进程数（缺省 4；每进程单线程，约 20 秒/页，史記三册 480 页 4 路约 40 分钟）"}))

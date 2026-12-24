@@ -1,0 +1,304 @@
+"""表格页格内切字（impl/table/table_cut.py）：合成页单测。"""
+from __future__ import annotations
+
+import cv2
+import numpy as np
+
+from open_guji_cv.impl.table.table_cut import TableCutParams, cut_table_page, reading_order
+
+W, H = 1788, 1200
+
+
+def _page():
+    g = np.full((H, W), 255, np.uint8)
+    return g
+
+
+def _glyph(g, x, y, s=70):
+    """一个「田」字样的粗笔画字（左上角 x,y）。"""
+    cv2.rectangle(g, (x, y), (x + s, y + s), 0, 8)
+    cv2.line(g, (x + s // 2, y), (x + s // 2, y + s), 0, 8)
+    cv2.line(g, (x, y + s // 2), (x + s, y + s // 2), 0, 8)
+
+
+def _grid(cells):
+    """cells：[(x0,y0,x1,y1)] 左上原点 → table_grid（右上原点 quad）。"""
+    out = []
+    for r, (x0, y0, x1, y1) in enumerate(cells):
+        pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        out.append({"kind": "cell", "r": r, "quad": [[W - 1 - x, y] for x, y in pts], "weak": False})
+    return {"v": 1, "strips": [{"i": 0, "kind": "table", "cells": out}]}
+
+
+def test_empty_cell_no_chars_and_rule_not_char():
+    g = _page()
+    cells = [(1000, 100, 1500, 400), (1000, 400, 1500, 700)]
+    for x0, y0, x1, y1 in cells:
+        cv2.rectangle(g, (x0, y0), (x1, y1), 0, 3)           # 表格线
+    _glyph(g, 1200, 200)                                       # 只第一格有字
+    res = cut_table_page(g, _grid(cells))
+    assert len(res[0].chars) == 1 and res[0].row == 1
+    assert res[1].chars == [] and res[1].row == 0               # 空格无字，格线不成「一」
+
+
+def test_reading_order_columns_right_to_left():
+    g = _page()
+    cells = [(1000, 100, 1500, 500)]
+    _glyph(g, 1350, 150)          # 右列 上
+    _glyph(g, 1350, 300)          # 右列 下
+    _glyph(g, 1100, 150)          # 左列
+    res = cut_table_page(g, _grid(cells))
+    ch = res[0].chars
+    assert [c.key for c in ch] == ["t0.1-1.1", "t0.1-1.2", "t0.1-2.1"]
+    assert ch[0].box[1] < ch[1].box[1]
+    assert [(c.col_id, c.slot_id) for c in ch] == [(100101, 1), (100101, 2), (100102, 1)]
+    assert ch[0].box[0] < ch[2].box[0]                          # 右上原点：x 越小越靠右
+
+
+def test_box_origin_is_top_right():
+    g = _page()
+    cells = [(1000, 100, 1500, 400)]
+    _glyph(g, 1200, 200, 70)
+    res = cut_table_page(g, _grid(cells))
+    x0, y0, x1, y1 = res[0].chars[0].box
+    # 左上原点字框约 [1196,1278)；右上原点 = W - x
+    assert abs(x0 - (W - 1278)) <= 8 and abs(x1 - (W - 1196)) <= 8
+    assert 190 <= y0 <= 205
+
+
+def test_long_rule_inside_cell_removed():
+    g = _page()
+    cells = [(1000, 100, 1600, 500)]
+    cv2.line(g, (1020, 300), (1580, 300), 0, 3)                 # 漏检的横线
+    _glyph(g, 1100, 150)
+    _glyph(g, 1400, 350)
+    res = cut_table_page(g, _grid(cells))
+    assert len(res[0].chars) == 2
+
+
+def test_cross_line_character_rejoined():
+    g = _page()
+    cells = [(1000, 100, 1500, 300), (1000, 300, 1500, 500)]
+    _glyph(g, 1200, 245, 110)                                    # 字压在格线 y=300 上
+    for x0, y0, x1, y1 in cells:
+        cv2.rectangle(g, (x0, y0), (x1, y1), 0, 3)
+    res = cut_table_page(g, _grid(cells))
+    n = sum(len(c.chars) for c in res)
+    assert n == 1
+
+
+def test_reading_order_helper():
+    boxes = [(10, 0, 40, 30), (100, 0, 130, 30), (100, 40, 130, 70)]
+    assert reading_order(boxes) == [[1, 2], [0]]
+
+
+def test_params_scale_with_width():
+    """半宽页：同样的字（半尺寸）也能切出（像素阈值随宽缩放）。"""
+    g = np.full((H // 2, W // 2), 255, np.uint8)
+    cv2.rectangle(g, (600, 100), (635, 135), 0, 4)
+    cv2.line(g, (617, 100), (617, 135), 0, 4)
+    cells = [(500, 50, 750, 250)]
+    out = []
+    for x0, y0, x1, y1 in cells:
+        pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        out.append({"kind": "cell", "r": 0, "quad": [[W // 2 - 1 - x, y] for x, y in pts], "weak": False})
+    grid = {"v": 1, "strips": [{"i": 0, "kind": "table", "cells": out}]}
+    res = cut_table_page(g, grid, TableCutParams())
+    assert len(res[0].chars) == 1
+
+
+def test_table_col_id_overflow_and_no_clash():
+    import pytest
+    from open_guji_cv.impl.table.table_cut import TABLE_COL_BASE, table_col_id
+    assert table_col_id(0, 1, 1) > TABLE_COL_BASE
+    assert table_col_id(1, 1, 1) != table_col_id(0, 99, 99) and table_col_id(0, 99, 99) < table_col_id(1, 1, 1)
+    with pytest.raises(ValueError):
+        table_col_id(0, 100, 1)
+
+
+def test_dashed_rule_segments_are_not_chars():
+    g = _page()
+    cells = [(1000, 100, 1700, 500)]
+    for x in range(1020, 1680, 90):                              # 虚线：一段 55px、厚 4px、间隔 35px
+        cv2.line(g, (x, 300), (x + 55, 300), 0, 4)
+    _glyph(g, 1300, 150)
+    res = cut_table_page(g, _grid(cells))
+    assert len(res[0].chars) == 1
+
+
+def _bar(g, x, y, w=80, t=11):
+    cv2.rectangle(g, (x, y), (x + w, y + t), 0, -1)
+
+
+def test_numeral_bars_kept_and_merged():
+    """年数「一」「二」「三」：横画厚 11、宽 80，不当虚线删；叠在一起的并成一字。"""
+    g = _page()
+    cells = [(1000, 100, 1500, 700)]
+    _bar(g, 1100, 150)                                   # 一
+    _bar(g, 1100, 300); _bar(g, 1100, 336)               # 二
+    _bar(g, 1100, 450); _bar(g, 1100, 486); _bar(g, 1100, 522)   # 三
+    res = cut_table_page(g, _grid(cells))
+    assert len(res[0].chars) == 3
+    assert not res[0].dropped
+    hs = sorted(c.box[3] - c.box[1] for c in res[0].chars)
+    assert hs[0] <= 14 and hs[1] >= 40 and hs[2] >= 70   # 一、二、三 各一个字框，高度递增
+
+
+def test_dash_drop_recorded():
+    g = _page()
+    cells = [(1000, 100, 1700, 500)]
+    for x in range(1020, 1680, 90):
+        cv2.line(g, (x, 300), (x + 55, 300), 0, 4)
+    _glyph(g, 1300, 150)
+    res = cut_table_page(g, _grid(cells))
+    assert len(res[0].chars) == 1 and len(res[0].dropped) >= 3
+
+
+def test_missed_vline_stubs_dropped():
+    """CV1 漏检的竖线（厚 12、断成几段）切成一串细竖条：不当字。"""
+    g = _page()
+    cells = [(1000, 100, 1700, 800)]
+    for y in range(150, 700, 90):
+        cv2.line(g, (1350, y), (1350, y + 60), 0, 12)
+    _glyph(g, 1100, 300)
+    _glyph(g, 1500, 300)
+    res = cut_table_page(g, _grid(cells))
+    assert len(res[0].chars) == 2
+    assert any(w == "vline" for w, _ in res[0].dropped)
+
+
+def test_merge_lr_joins_radicals_not_neighbours():
+    from open_guji_cv.impl.table.table_cut import TableCutParams, _merge_lr
+    p = TableCutParams()
+    em = 60.0
+    # 左右偏旁：两块各约半字宽、间隙 4px、竖向重叠 → 并成一字
+    assert _merge_lr([(0, 0, 28, 58), (32, 2, 60, 60)], em, p) == [(0, 0, 60, 60)]
+    # 并排两个整字：并后宽 ≈ 2 字身 → 不并
+    two = [(0, 0, 58, 58), (66, 0, 124, 58)]
+    assert sorted(_merge_lr(two, em, p)) == two
+    # 上下叠的两块（横向重叠、竖向不重叠）不归本函数管
+    st = [(0, 0, 58, 28), (0, 34, 58, 60)]
+    assert sorted(_merge_lr(st, em, p)) == st
+
+
+def test_merge_halves_joins_split_big_char_not_neighbours():
+    from open_guji_cv.impl.table.table_cut import TableCutParams, _merge_halves
+    p = TableCutParams(halves=True)
+    # 新＝亲＋斤：两块都是窄长偏旁、间隙小、并后近方 → 并
+    assert _merge_halves([(0, 0, 56, 72), (60, 2, 100, 74)], p) == [(0, 0, 100, 74)]
+    # 邑＝口＋巴：小块压在大块宽度之内 → 上下并
+    assert _merge_halves([(10, 0, 40, 26), (0, 28, 56, 70)], p) == [(0, 0, 56, 70)]
+    # 并排两个整字（各近方、无横向重叠）→ 不并
+    two = [(0, 0, 58, 58), (62, 0, 120, 58)]
+    assert sorted(_merge_halves(two, p)) == two
+
+
+def test_stack_merges_two_rings_not_ring_plus_cross():
+    """呂＝口＋口（两块都有大封闭孔）并回；四／十（一环一十字）不并。"""
+    from open_guji_cv.impl.table.table_cut import TableCutParams, _merge_halves
+    p = TableCutParams()
+    sub = np.zeros((140, 100), np.uint8)
+    cv2.rectangle(sub, (5, 5), (90, 55), 1, 12)           # 上口
+    cv2.rectangle(sub, (5, 70), (90, 125), 1, 12)         # 下口
+    boxes = [(5, 0, 95, 60), (5, 66, 95, 130)]
+    assert _merge_halves(boxes, p, sub) == [(5, 0, 95, 130)]
+    sub2 = sub.copy()
+    sub2[66:140] = 0
+    cv2.line(sub2, (5, 100), (90, 100), 1, 12)
+    cv2.line(sub2, (48, 70), (48, 130), 1, 12)            # 下块改成十字
+    assert sorted(_merge_halves(boxes, p, sub2)) == sorted(boxes)
+    assert sorted(_merge_halves(boxes, p)) == sorted(boxes)   # 没有墨图不并
+
+
+def test_merge_nested_drops_fragment_inside_bigger_box():
+    from open_guji_cv.impl.table.table_cut import _merge_nested
+    assert _merge_nested([(0, 0, 100, 60), (30, 20, 60, 30)], 0.8) == [(0, 0, 100, 60)]
+    two = [(0, 0, 50, 60), (60, 0, 110, 60)]
+    assert _merge_nested(two, 0.8) == two
+    assert _merge_nested([(0, 0, 100, 60), (30, 20, 60, 30)], 0) == [(0, 0, 100, 60), (30, 20, 60, 30)]
+
+
+def test_half_signals_present_and_readonly():
+    """sig 只读：开关不改框；孤零零一个字 gap／hr 为 None，四边无墨。"""
+    g = _page()
+    _glyph(g, 300, 300)
+    res_on = cut_table_page(g, _grid([(200, 200, 600, 600)]), TableCutParams(signals=True))
+    res_off = cut_table_page(g, _grid([(200, 200, 600, 600)]), TableCutParams(signals=False))
+    assert [c.box for c in res_on[0].chars] == [c.box for c in res_off[0].chars]
+    sig = res_on[0].chars[0].sig
+    assert sig["gap_h"] is None and sig["gap_v"] is None and sig["hr_row"] is None
+    assert sig["out"] == 0.0 and len(sig["edge"]) == 4
+    assert res_off[0].chars[0].sig is None
+
+
+def test_fp_is_page_normalized_top_right():
+    """fp＝字块中心相对整页的归一化坐标，右上原点（x_tr 小＝靠页面右侧）。"""
+    import numpy as np
+    from open_guji_cv.impl.table.table_cut import cut_table_page
+    W, H = 1788, 400
+    g = np.full((H, W), 255, np.uint8)
+    g[100:160, 1600:1660] = 0                      # 靠页面右侧一块墨（左上原点 x≈1630）
+    quad = [[W - 1 - 1700, 50], [W - 1 - 1500, 50], [W - 1 - 1500, 250], [W - 1 - 1700, 250]]
+    grid = {"strips": [{"i": 0, "kind": "table", "cells": [{"kind": "cell", "r": 0, "quad": quad}]}]}
+    chs = [ch for c in cut_table_page(g, grid) for ch in c.chars]
+    assert len(chs) == 1
+    fx, fy = chs[0].fp
+    assert abs(fx - ((W - 1660 + W - 1600) / 2) / W) < 1e-3 and fx < 0.1     # 靠右 → x_tr 小
+    assert abs(fy - 130 / H) < 0.01
+
+
+def test_erase_hl_skips_interp():
+    import numpy as np
+    from open_guji_cv.impl.table.table_cut import TableCutParams, _erase_hl
+    W = 1788
+    ink = np.zeros((200, W), bool)
+    ink[100:104, 200:1500] = True
+    st = {"hl": [{"a": 101.0, "b": 0.0, "xc": 0.0, "xr": [W - 1500, W - 200], "w": 4, "occ": [], "interp": True}]}
+    assert _erase_hl(ink, st, W, TableCutParams()) == 0 and ink.any()
+    st["hl"][0]["interp"] = False
+    st["hl"][0]["weak"] = True                      # CV1 降级的弱线（可能是字的笔画）也不抹
+    assert _erase_hl(ink, st, W, TableCutParams()) == 0 and ink.any()
+    st["hl"][0]["weak"] = False
+    assert _erase_hl(ink, st, W, TableCutParams()) == 1 and not ink.any()
+
+
+def test_hl_dense_strip_not_erased():
+    """band 带里 hl 间距中位数小于一个字身（密排字列里的假横线）整带不抹；间距够大的真行线照抹；hl_min_gap=0 回到旧行为。"""
+    from open_guji_cv.impl.table.table_cut import _hl_dense
+    W = 1788
+
+    def strip(step):
+        return {"kind": "band", "hl": [{"a": 100.0 + step * i, "b": 0.0, "xr": [0, 500]} for i in range(8)]}
+    assert _hl_dense(strip(20), W, TableCutParams())
+    assert not _hl_dense(strip(100), W, TableCutParams())
+    assert not _hl_dense(strip(20), W, TableCutParams(hl_min_gap=0))
+    assert not _hl_dense({"hl": strip(20)["hl"][:3]}, W, TableCutParams())      # 线太少不判
+
+
+def test_merged_height_signal_for_stacked_halves():
+    """mh：与同列上／下紧邻框合并后的高÷同列中位高。上下两个扁块合起来≈整字高。"""
+    g = _page()
+    for y in (300, 372, 460, 540):                  # 一列四个同大小的田
+        _glyph(g, 300, y, s=60)
+    res = cut_table_page(g, _grid([(250, 250, 420, 640)]), TableCutParams())
+    chs = res[0].chars
+    top = min(chs, key=lambda c: c.box[1]).sig
+    assert top["mh"][0] is None and top["mh"][1] is not None and top["mw"] == [None, None]
+    assert all("mh" in c.sig and "mw" in c.sig for c in chs)
+
+
+def test_table_cells_of_reads_grid_and_skips_when_absent():
+    """table_cells_of：读 border_detect_gate 的 table_grid 出页级 table_cells；没有／线检失败就返回 None（整页跳过，不静默出 0 字）。"""
+    import numpy as np
+    from open_guji_cv.impl.table.table_cut import table_cells_of
+    W, H = 1788, 400
+    g = np.full((H, W), 255, np.uint8)
+    g[100:160, 1600:1660] = 0
+    quad = [[W - 1 - 1700, 50], [W - 1 - 1500, 50], [W - 1 - 1500, 250], [W - 1 - 1700, 250]]
+    grid = {"strips": [{"i": 0, "kind": "table", "cells": [{"kind": "cell", "r": 0, "quad": quad}]}]}
+    t = table_cells_of(g, grid)
+    assert t["v"] == 1 and t["image_size"] == [W, H]
+    ch = t["cells"][0]["chars"]
+    assert len(ch) == 1 and ch[0]["key"] == "t0.1-1.1" and ch[0]["col_id"] == 100000 + 0 * 10000 + 1 * 100 + 1 and ch[0]["slot_id"] == 1
+    assert table_cells_of(g, None) is None
+    assert table_cells_of(g, {"error": "no_grid", "strips": []}) is None

@@ -17,7 +17,7 @@
 评测口径(Mila 10-11):trim 与 double **互通**(任一都算对),"人眼难分"不当缺陷;glued ≈「框与首字零间隙」,规则按内框线补削(Xi)是对的。
 
 ## 怎么用
-- `tests/test_colend_fixture.py`:只钉**完整性**和**行为**(冻结整列 → 现行 `clean_column` → 每端 `(档位, 削行数)` 与 `frozen_*` 一致)。
+- `tests/cut/test_colend_fixture.py`:只钉**完整性**和**行为**(冻结整列 → 现行 `clean_column` → 每端 `(档位, 削行数)` 与 `frozen_*` 一致)。
   它变红 = 列端行为变了:预期的就更新 `frozen_*`(重跑 `research/colend_eval/build_fixture.py`)并在 PR 写清哪些端变了、为什么;否则是回归。
 - `research/colend_eval/eval_fixture.py`:质量口径的评测(矩阵、deep_cut 预警);**不进测试**(对真书数据的质量断言归评测)。
 - 重建:`python3 -I research/colend_eval/build_fixture.py <dataset>/char-segmentation/column-end-class/items.jsonl tests/fixtures/colend`

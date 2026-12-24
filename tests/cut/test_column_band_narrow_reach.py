@@ -15,8 +15,8 @@ def _col() -> np.ndarray:
 
 
 def _stroke_left(**kw) -> int:
-    p = ColumnBandParams(stroke_guard=0.35, stroke_guard_rows=0.5, **kw)
-    _, _, out = cb.band_strip(_col(), p.ink_threshold, **bar_kwargs(p))
+    p = ColumnBandParams(stroke_guard=0.35, stroke_guard_rows=0.5, inner_bar_span=False, **kw)   # inner_bar_span 12-06 起缺省开，这里只测 reach
+    _, _, out = cb.band_strip(_col(), 128, **bar_kwargs(p))   # ink_threshold 12-23 起是代码常量 column_band.INK_THRESHOLD
     return int((out[1210:1235, 40:49] < 128).sum())
 
 

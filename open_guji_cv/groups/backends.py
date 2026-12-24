@@ -1,5 +1,7 @@
 """判别后端适配器：**包住**现有判别函数，不改其算法、不重定义弃权语义。
 
+> **已搬 guji-manager**（`guji_manager.eval.groups_backends`，2026-12-07，manager 0.7.106 之后那一版）：manager 新版用自带的那份。cv 这份只为「新 cv＋旧 manager」留着（旧 manager 经 `_cv` 兜底表直接 import 本模块），**下个 MINOR 删**；在此之前只修 bug、不加功能，修了同步改 manager 那份。
+
 | 适配器 | 包住 | 说明 |
 |---|---|---|
 | `JysRuleBackend` | `utils.ji_yi_si_clf.classify` | 己已巳规则路（前后各 30 字搭配），纯函数，无指纹 |

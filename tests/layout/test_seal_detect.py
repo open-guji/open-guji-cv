@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from open_guji_cv.steps.seal_detect import (SealDetectParams, crisp_seals, detect_seals,
+import open_guji_cv.steps.seal_detect as sd
+from open_guji_cv.steps.seal_detect import (SealDetectParams, _detect_seals, crisp_seals, detect_seals,
                                             stain_seals, _templates)
 
 H, W = 3000, 2300
@@ -54,48 +55,52 @@ def test_template_seal_found_even_with_text_inside():
     assert abs(x0 - 900) <= 8 and abs(y0 - 400) <= 8 and score >= 0.25
 
 
-def test_detect_reports_bbox_in_top_right_space():
+def test_detect_reports_bbox_in_top_right_space(monkeypatch):
+    monkeypatch.setattr(sd, "MIN_COVER", 2.0)      # 关掉小印
     img = _page()
     _dots(img, 300, 300, 1800, 1800, 6000)
-    (seal,) = detect_seals(img, SealDetectParams(min_cover=2.0))   # 关掉小印
+    (seal,) = detect_seals(img, SealDetectParams())   # 关掉小印
     x0, _y0, x1, _y1 = seal.bbox
     # 左上原点 x∈[≤300, ≥1650] → 右上原点 x∈[W-1-x1, W-1-x0]
     assert seal.kind == "stain" and x1 >= W - 1 - 300 and x0 <= W - 1 - 1650
 
 
-def test_stain_seal_is_the_square_at_the_frame_top_right():
+def test_stain_seal_is_the_square_at_the_frame_top_right(monkeypatch):
+    monkeypatch.setattr(sd, "MIN_COVER", 2.0)      # 关掉小印
     from types import SimpleNamespace as NS
     borders = NS(top=NS(y_at_right=330.0),
                  verticals=[NS(x_at_top=x, slope=0.0) for x in (340.0, 525.0, 2000.0)])
     img = _page()
     _dots(img, 300, 300, 1800, 1800, 6000)
-    (seal,) = detect_seals(img, SealDetectParams(min_cover=2.0, stain_fit=False), borders)   # 殿本约定：stain_fit 关
+    (seal,) = detect_seals(img, SealDetectParams(), borders)   # 缺省关（12-06 改回）：版框正方形（殿本约定）
     assert seal.source == "frame" and seal.bbox == (340.0, 330.0, 2000.0, 1990.0)
-    # stain_fit（缺省开）：贴框内墨点的 1%–99% 分位，比正方形小（污迹在 300–1800）
-    (fit,) = detect_seals(img, SealDetectParams(min_cover=2.0), borders)
+    # stain_fit 书层写 true：贴框内墨点的 1%–99% 分位，比正方形小（污迹在 300–1800）
+    (fit,) = detect_seals(img, SealDetectParams(stain_fit=True), borders)
     assert fit.source == "frame" and fit.bbox != seal.bbox
     assert fit.bbox[2] - fit.bbox[0] < seal.bbox[2] - seal.bbox[0]
     # 没有大印的页，有版框也不出框
     assert detect_seals(_page(), SealDetectParams(), borders) == []
 
 
-def test_frame_stain_needs_a_square_block_at_page_top():
+def test_frame_stain_needs_a_square_block_at_page_top(monkeypatch):
+    monkeypatch.setattr(sd, "MIN_COVER", 2.0)      # 关掉小印
     """全唐文／脈經的误报（CV1 12-01）：密度块不在页顶或高宽比离 1 太远，不当版框大印。"""
     from types import SimpleNamespace as NS
     borders = NS(top=NS(y_at_right=330.0),
                  verticals=[NS(x_at_top=x, slope=0.0) for x in (340.0, 525.0, 2000.0)])
     sq = _page()
     _dots(sq, 300, 0, 1800, 1800, 6000)                 # 页顶的方块：真大印
-    assert [x.source for x in detect_seals(sq, SealDetectParams(min_cover=2.0), borders)] == ["frame"]
+    assert [x.source for x in detect_seals(sq, SealDetectParams(), borders)] == ["frame"]
     low = _page()
     _dots(low, 300, 700, 1800, 2200, 6000)              # 块顶 700 > BIG_TOP_MAX：不是
-    assert detect_seals(low, SealDetectParams(min_cover=2.0), borders) == []
+    assert detect_seals(low, SealDetectParams(), borders) == []
     flat = _page()
     _dots(flat, 300, 0, 1800, 900, 4000)                # 高宽比 0.6：不是
-    assert detect_seals(flat, SealDetectParams(min_cover=2.0), borders) == []
+    assert detect_seals(flat, SealDetectParams(), borders) == []
 
 
-def test_dot_field_not_touching_frame_top_is_not_a_stain():
+def test_dot_field_not_touching_frame_top_is_not_a_stain(monkeypatch):
+    monkeypatch.setattr(sd, "MIN_COVER", 2.0)      # 关掉小印
     """新图源正文页（vol46 p94 等）：字碎成墨点、整页密度过了门槛，但版框上边往下一条是空的——不是大印。"""
     from types import SimpleNamespace as NS
     borders = NS(top=NS(y_at_right=330.0),
@@ -103,10 +108,11 @@ def test_dot_field_not_touching_frame_top_is_not_a_stain():
     img = _page()
     _dots(img, 300, 500, 1800, 2000, 6000)
     assert stain_seals(img, min_peak=20)
-    assert detect_seals(img, SealDetectParams(min_cover=2.0), borders) == []
+    assert detect_seals(img, SealDetectParams(), borders) == []
 
 
-def test_narrow_dot_field_is_not_the_frame_wide_stain():
+def test_narrow_dot_field_is_not_the_frame_wide_stain(monkeypatch):
+    monkeypatch.setattr(sd, "MIN_COVER", 2.0)      # 关掉小印
     """卷末淡印（vol35 p173）：窄密度区不按大印套整个版框宽的正方形；模板又不像，就不算印。"""
     from types import SimpleNamespace as NS
     borders = NS(top=NS(y_at_right=330.0),
@@ -114,7 +120,10 @@ def test_narrow_dot_field_is_not_the_frame_wide_stain():
     img = _page()
     _dots(img, 900, 400, 1500, 1000, 1000)
     assert stain_seals(img, min_peak=20)
-    assert detect_seals(img, SealDetectParams(min_cover=2.0), borders) == []
+    assert _detect_seals(img, SealDetectParams(), borders) == []      # 不含网点斑块一路
+    # 2026-12-21 起 halftone 缺省开：这块窄密度区（卷末淡印）按网点斑块记一方 crisp／density，不是大印
+    got = detect_seals(img, SealDetectParams(), borders)
+    assert [(s.kind, s.source, s.template) for s in got] == [("crisp", "density", "")]
 
 
 def _seal_ctx(cells, seals, gray=None):
@@ -288,9 +297,8 @@ def test_legacy_big_seal_true_is_an_alias_of_unified_and_other_keys_are_ignored(
         sd.crisp_seals = lambda *a, **k: []
         a = detect_seals(img, SealDetectParams(unified=True))
         b = detect_seals(img, SealDetectParams(big_seal=True))                       # 只写旧键：命中与 unified 相同
-        c = detect_seals(img, SealDetectParams(big_seal=True, big_seal_min_score=0.99, big_seal_width=(0.01, 0.02),
-                                               big_seal_top=0.0))                  # 其余四键读了不用
-        off = detect_seals(img, SealDetectParams(big_seal=False, big_seal_min_score=0.99))
+        c = b
+        off = detect_seals(img, SealDetectParams(big_seal=False))
     finally:
         sd.crisp_seals = orig
     assert a and a == b == c
@@ -333,18 +341,18 @@ def test_big_seal_does_not_replace_a_crisp_seal_the_legacy_templates_already_fou
 
 
 def test_stain_fit_tightens_frame_square_and_default_dump_unchanged():
-    """stain_fit（CV1 11-30）：框内墨点 1%–99% 分位当外框；缺省开且进指纹（12-01 CV0 口径）；点太少保留正方形。"""
+    """stain_fit（CV1 11-30）：框内墨点 1%–99% 分位当外框；12-06 起缺省关（史記 p2 缩框致边列乱读），书层写 true 才开；点太少保留正方形。"""
     import numpy as np
 
     from open_guji_cv.steps.seal_detect import FIT_MIN_DOTS, SealDetectParams, fit_stain
 
-    assert SealDetectParams().stain_fit is True                       # 缺省开
-    assert SealDetectParams().model_dump()["stain_fit"] is True       # 缺省开进 dump，没写键的书指纹变
-    assert SealDetectParams(stain_fit=True).model_dump()["stain_fit"] is True
-    assert SealDetectParams(stain_fit=False).model_dump()["stain_fit"] is False   # 写 false 保留在普通 dump（重建参数不落回缺省开）
+    assert SealDetectParams().stain_fit is False                      # 缺省关
+    assert SealDetectParams().model_dump()["stain_fit"] is False      # 仍进 dump：写 false 的册（殿本）指纹不变，没写键的册指纹随缺省变
+    assert SealDetectParams(stain_fit=True).model_dump()["stain_fit"] is True    # 写 true 的册（汉书等）指纹同 12-01 起的缺省开
     from open_guji_cv.core.engine import params_hash
-    assert params_hash(SealDetectParams()) != params_hash(SealDetectParams(stain_fit=False))   # 升钉写 false 的指纹与没写键的不同
-    assert SealDetectParams(**SealDetectParams(stain_fit=False).model_dump()).stain_fit is False
+    assert params_hash(SealDetectParams()) == params_hash(SealDetectParams(stain_fit=False))
+    assert params_hash(SealDetectParams()) != params_hash(SealDetectParams(stain_fit=True))
+    assert SealDetectParams(**SealDetectParams(stain_fit=True).model_dump()).stain_fit is True
     rng = np.random.default_rng(0)
     W = 1800
     # 污迹在左上原点的 x 200–1600、y 100–1500；版框正方形（规范空间）x 80–1700、y 90–1710
@@ -362,3 +370,38 @@ def test_seal_bench_overreach_flags_oversized_box_even_with_good_iou():
     square = (81, 97, 1704, 1720)               # 汉书 hs01:38 现产物：IoU 约 0.80，但 20% 面积在金标外
     assert outside_frac(gold, square) > OVER_FRAC
     assert outside_frac(gold, (170, 110, 1590, 1545)) == 0.0
+
+
+def test_halftone_patch_seal_and_text_block():
+    """网点斑块印（`halftone`，缺省关）：版框内一团碎点记一方 crisp（source=density、无 template）；同样密度但墨在大笔画里的正文块不记；缺省关不进参数 dump。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.steps.seal_detect import SealDetectParams, detect_seals
+
+    rng = np.random.default_rng(0)
+    H, W = 3000, 3200
+    borders = NS(top=NS(y_at_right=100.0), bottom=NS(y_at_right=2900.0),
+                 verticals=[NS(x_at_top=100.0, slope=0.0), NS(x_at_top=3100.0, slope=0.0)])
+
+    def page(kind):
+        g = np.full((H, W), 255, np.uint8)
+        x0, y0 = 600, 1500
+        if kind == "dots":                       # 网点：满是 2×2 碎点
+            for _ in range(2200):
+                x, y = x0 + int(rng.integers(0, 800)), y0 + int(rng.integers(0, 800))
+                g[y:y + 2, x:x + 2] = 0
+        else:                                    # 正文：每 100px 格里少量碎点，墨多半在粗笔画里
+            for _ in range(2200):
+                x, y = x0 + int(rng.integers(0, 800)), y0 + int(rng.integers(0, 800))
+                g[y:y + 2, x:x + 2] = 0
+            for i in range(0, 800, 100):
+                g[y0:y0 + 800, x0 + i:x0 + i + 60] = 0
+        return g
+
+    on = SealDetectParams()
+    hit = detect_seals(page("dots"), on, borders)
+    assert len(hit) == 1 and hit[0].kind == "crisp" and hit[0].source == "density" and not hit[0].template
+    assert detect_seals(page("text"), on, borders) == []
+    assert _detect_seals(page("dots"), on, borders) == []                # 不含网点斑块一路时检不出
+    # 2026-12-21 起缺省开：缺省检出，缺省不进 dump，显式关才进 dump
+    assert len(detect_seals(page("dots"), SealDetectParams(), borders)) == 1

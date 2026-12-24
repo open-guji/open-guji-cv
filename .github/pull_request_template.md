@@ -12,6 +12,7 @@
 
 ## 验证
 
+- [ ] `python scripts/premerge_check.py`（依赖、目标分支、指纹、守卫、全套一条命令；输出贴这里）
 - [ ] 全量测试（装 torch 的环境）
 - [ ] `python scripts/check_rc_target.py <目标分支>` 返回 0
 - [ ] `guji-manager iterate freeze check --file <ai-team>/domain/CV/质检/迭代降人审框架/冻结日历.yaml --books … --steps …` 没撞冻结（只冻 S 轮）

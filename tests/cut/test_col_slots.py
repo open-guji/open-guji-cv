@@ -78,6 +78,7 @@ def _run_with_table(tmp_path, monkeypatch, row):
     return run(), col.col, run(col_slots=str(t))
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_col_slots_sets_body_slots_and_flag(tmp_path, monkeypatch):
     """表里的列按表的格数切、打 col_slots 旗；表里没有的列逐格不变。"""
     from open_guji_cv.steps.row_segment import COL_SLOTS_FLAG
@@ -87,6 +88,7 @@ def test_col_slots_sets_body_slots_and_flag(tmp_path, monkeypatch):
     assert [c.model_dump() for c in got.columns if c.col != col] == [c.model_dump() for c in base.columns if c.col != col]
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_col_slots_unfit_falls_back(tmp_path, monkeypatch):
     """表的格数 DP 切不出来：退回册的格数，格与不开表时相同，只多一面旗（不能让表把一列切丢）。"""
     from open_guji_cv.steps.row_segment import COL_SLOTS_UNFIT_FLAG
@@ -97,6 +99,7 @@ def test_col_slots_unfit_falls_back(tmp_path, monkeypatch):
     assert any(f.startswith(COL_SLOTS_UNFIT_FLAG) for f in g.flags)
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_col_slots_rejected_without_stacked_cell(tmp_path, monkeypatch):
     """20 个等高字的列，表说 21 格、点名第 10 格并了两字：那格附近没有高出一截的墨，不套——格与不开表时相同，只多一面旗。"""
     from open_guji_cv.steps.row_segment import COL_SLOTS_REJECT_FLAG

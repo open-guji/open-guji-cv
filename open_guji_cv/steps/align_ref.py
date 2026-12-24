@@ -151,11 +151,12 @@ from pydantic import BaseModel, model_serializer
 
 from ..clustering.align_eval import GRAM, WINDOW_PAD
 from ..core.spec import StepSpec
+from ..core.table_cols import is_table_col
 from ..core.step import RunContext, Step, register_step
 from ..core.workspace import corpus_path
 from ..products.alt_id import alt_by_col, alt_id_of, alt_groups
 from ..products.kinds.recog import AltDraft, AltMore, AlignRec, PageAlignRef, PageMatch, PageOcr, RefFillRec
-from .decide import agree_unsure
+from .decide import _opt, agree_unsure   # _opt：可选上游取产物，与 decide 同一份（2026-12-07 并掉重复）
 from ..utils.jiazhu_order import sort_by_reading
 
 # ⚠️ 走 `core.workspace.corpus_path`，不要再写死 "corpus/xxx.txt" 这种相对
@@ -177,7 +178,8 @@ def book_corpus(book: str) -> str:
         from ..core.book import load_book
         refs = load_book(book).references
         if refs and refs[0].get("file"):
-            p = corpus_path(str(refs[0]["file"]))
+            from ..utils.ref_script import reference_path   # 简体整理本统一转繁（占比自动判，繁体本原路径不变）
+            p = reference_path(refs[0])
             if Path(p).exists():
                 return str(p)
     except Exception:
@@ -255,7 +257,7 @@ def slots_from_decision(dec, match=None, ocr=None
     src = match if match is not None else dec
     dmap = {r.id: r for cc in dec.columns for r in cc.chars} if dec else {}
     for cc in sorted(src.columns, key=lambda c: c.col):
-        if not cc.ok:
+        if not cc.ok or is_table_col(cc.col):      # 表格列（≥100000）无整理本行可对，不进对位
             continue
         # ⚠️ **按阅读顺序**，不是 (slot, sub)（2026-09-06 修，同 context_decide）。
         # 夹注 a/b 是两行小字，(slot, sub) 排出来交错成「兩採淮進鹽本政」，
@@ -361,7 +363,9 @@ def carrier_fn(match, ocr, rare: dict[str, list[str]] | None = None):
 
     def _best(rid: str) -> str | None:
         m = mmap.get(rid)
-        if m and m.verdict == "same" and m.char:
+        # 5a 共识升档的 same（via="consensus:<n>"）不当锚定载体的 same：按候选首位走（2026-12-22 CV4，GUJI-800；
+        # 殿本 vol02 全册／全唐文 005 与史記 01 各 14 页关掉共识升档，4a 产物逐页相同）。attach_coord 的 `same` 早就这样过滤。
+        if m and m.verdict == "same" and m.char and not str(getattr(m, "via", None) or "").startswith("consensus"):
             return m.char
         ch, conf = None, -1.0
         if m and m.candidates:
@@ -397,7 +401,7 @@ def slots_from_evidence(match, ocr, rare: dict[str, list[str]] | None = None
     if src is None:
         return slots
     for cc in sorted(src.columns, key=lambda c: c.col):
-        if not cc.ok:
+        if not cc.ok or is_table_col(cc.col):      # 表格列（≥100000）无整理本行可对，不进对位
             continue
         # ⚠️ **按阅读顺序**，不是 (slot, sub)（2026-09-06 修，同 context_decide）。
         # 夹注 a/b 是两行小字，(slot, sub) 排出来交错成「兩採淮進鹽本政」，
@@ -483,7 +487,8 @@ class AlignRefParams(BaseModel):
     只对 `witness_strategy == "legacy"` 生效；多证人路径另有自己的失败报告，
     不叠加这条（保持两条路径互不纠缠，同 `witness_strategy` 模块头的原则）。
     默认关，不改变现有行为。
-    """
+    
+    【暂缺省关·待补证据·适用范围（12-21 开关扫描，CV4）】对位放宽类：翻转格要人点／补证据（殿本01 审→放；史記03/全唐文书层已开同类）。CV0 12-21 定：需第二种版式册上审→放≥30 格看图零错，并先定掉 殿本 01:112:3:21 漸→逐，才改缺省开"""
     uncontested_min_votes: int = 1
     """低票兜底生效的最低票数——低于它（即真的一票命中都没有）不兜底，
     防止把候选太少/语料未命中的页也拉进来（那类页应该继续报「候选太少」/
@@ -493,6 +498,93 @@ class AlignRefParams(BaseModel):
     低票页命中率落在 0.58~0.82；门槛设在明显低于这个区间的 0.5，留安全边界。
     未观测到假阳性样本落进 [0.5, 0.58) 这一段，样本量不大，口径偏保守。"""
 
+    anchor_neighbor: int = 0
+    """未锚定页借邻页外推（2026-12-09，CV4，全上古文 SGW 请求：整页 8-gram 0～4 票、凑不够 5 票的页，004 册 41/123 页）。
+    **0＝关（缺省，不进参数哈希）**；N>0＝向前后各最多找 N 页、用已按常规 8-gram 锚上的邻页定位。
+
+    做法：本页常规锚定、`uncontested_relax` 都没救回来、又没有页钉位时，取前后最近的已锚邻页（8-gram 常规判据过线的），
+    按页序把中间各页的载体串字数累加，外推出本页在整理本里的起点（前后都有邻页则两头各推一个，相差超过
+    `neighbor_max_spread` 就弃权）；再在预测点上下几十字里按 difflib 命中数搜最佳起点，命中率不到 `neighbor_min_frac`、
+    或载体串不足 `neighbor_min_len` 字（近空白叶）都不收。收下后字符级仍走 `label_page` 同一套采信闸
+    （equal 全收，等长 replace 要被 equal 夹住）与库证据闸，**没有放松任何单字采信**；放行与否仍由后面的库证据／上下文定。
+    004 册实测：预测与实际起点相差中位 2.7 字；真页命中率 ≥0.47（中位 0.68），把预测点随机挪 200～6000 字的对照命中率 ≤0.17。
+    只对 `witness_strategy == "legacy"` 生效。邻页的 glyph_match 不进本页指纹（同 `coord_neighbor`）。"""
+    neighbor_min_frac: float = 0.35
+    """`anchor_neighbor` 的命中率门槛：外推起点上 difflib 命中字数／载体串字数。真页下限 0.47，随机对照上限 0.17。"""
+    neighbor_min_len: int = 100
+    """`anchor_neighbor` 的载体串最短字数（近空白叶、卷末残页读字太少，命中率不可信）。"""
+    neighbor_max_spread: int = 40
+    """前后两个邻页各自外推的起点相差超过这么多字就弃权（页间缺叶、插页、卷界文本不连续的迹象）。"""
+
+    edge_noref: bool = True
+    """卷首尾无参照页自动认定。
+    **缺省开（写 false 关；缺省不进参数 dump）**。2026-12-21，CV4，用户令「每个修复对所有书生效」：全上古文 001 p1–43 敘／凡例／職名／總目／目錄 4,730 格被记成 S01／S02 切分类。本页 8-gram 锚定失败且**一个 n-gram 都没命中**（`n_votes==0`，或候选太少的近空叶）、
+    没有任何对位字／坐标字，并且整册读得到的页里**本页一侧一页也锚不上、另一侧有页锚得上**（本页落在参校本覆盖范围之外：
+    卷首的序跋凡例職名目录、卷末的跋／版权页），就按「参校本不含这页」处理：`ref_kind="none"`、note「本页无参照（卷首尾，参校本不含）」，
+    下游（cv 待审原因、manager）与册配置声明 `reference_profile: none` 同口径——不再记成对位／切分出了事（S01／S02／R02），落 `ref_none_solo`。
+    只改标注，**不动任何放行**（`ref_kind` 只有待审原因读）；范围内的页（两侧都有锚得上的页）一票没中仍照旧报锚定失败。
+    册配置显式声明的页（`reference_profile`）不受影响。"""
+
+    gap_hint: bool = True
+    """等长缺口区按位置给参校字提示（2026-12-22，CV4，全上古文 001 S01 的「读字太差、对位缺口」类；做法见 `align_ref_fuzzy.gap_hints`）。
+    difflib 两段 ≥`gap_anchor_min` 字的 equal 之间，载体格数＝参校窗口字数的缺口区，格与参校字按位置一一对应，写 `ref_hint`（点校候选）＋`cell_ref_kind=gap`（待审原因按「参校有字、没对进链」落 ref_gap，不报 S01／S02，见 `char_decide_reasons.Cell.gap_fill`）。
+    **只作候选**：不写 `chars`／`coord`（位置推断不是读字证据，match_ref／witness3 等跟整理本的通道读不到它）；`ref_hint_dissent` 只在有整理本字的通道放行时读它，
+    缺口格没有整理本字，放行集合不变。已有对位字／参校提示的格不动。**缺省开（2026-12-22，CV4）**：没写或写 true 的册参数哈希不变，写 false 才进 dump。
+    验证：全上古文 001（38 页 9643 格）新增 258 条提示、放行／字 0 变，看图约 88–93% 是参校本此位字；脉经 4（86 页 15796 格）新增 88 条、放行／字 0 变（待审提示多为异体／异文，候选用）；后汉书 05（103 页，坐标对位）0 条。"""
+    gap_noref: bool = True
+    """参校本没有这段文字的整列标无参照（2026-12-22，CV4，全上古文 001 署名行；做法见 `align_ref_fuzzy.noref_cols`）：缺口区（两侧 ≥`gap_anchor_min` 字 equal 锚）
+    载体格数 ≥4、参校窗口字数 ≤ 格数／`gap_noref_ratio`，且这一列至少 3/4 的格落在这样的缺口区里 → 列号并进 `none_cols`（与册配置列级 none 同口径，manager／cv 待审原因按设计无参照，
+    落 `ref_none_solo` 而不是 S01／S02）。**只改待审原因**：不动 `chars`／`coord`／`ref_hint`，放行集合不变（seed_admit 不读 `none_cols`）。
+    缺省开：没写或写 true 的册参数哈希不变，写 false 才进 dump。依赖 `gap_hint` 同一套锚；`gap_hint` 关时本项仍独立生效。"""
+    gap_noref_ratio: int = 3
+    """`gap_noref`：参校窗口字数 ≤ 载体格数／该值才算参校没有这段。"""
+    fixed_lines: bool = False
+    """卷首固定署名行当对位参照（2026-12-22，CV4，全上古文每卷首的「烏程嚴可均校輯」，001 约 4 行、002 4 行、004 7 行，参校本没有这行、读字又差——烏被读成鳥／焉／馬、輯读成輻／韓）：
+    `config/dicts/fixed_lines.txt` 列了固定文字；某列列首 len(句) 个正文格读字与它按位置对上 ≥`fixed_line_min_same`、且这几格一个对位字都没有 → 这几格的对位字写成固定文字该位的字
+    （op 对上＝equal、对不上＝replace，`src=fixed_line`），跟整理本的通道照常过库形验证，读字错的格因 replace 留审、不放。不是「无整理本」：不转 ref_none_solo，不多放文意通道。
+    **缺省关**（CV0 12-22 定：属放宽——001/002/004 14 行 98 格 84 格审→放、12 格改字，单列一批；96 格核对页用户全部点过、零错后再定开不开）：关时不进参数 dump，写 true 才进。没有表里文字的册逐字节不变。"""
+    fixed_line_min_same: int = 4
+    """`fixed_lines`：列首读字与固定文字按位置至少对上几个。"""
+    gap_anchor_min: int = 4
+    """`gap_hint`：缺口区两侧贴身 equal 至少几字才信位置对应。"""
+    gap_max_len: int = 80
+    """`gap_hint`：缺口区载体侧最长几格（再长多半是整页错位，不给）。"""
+
+    page_fill: int = 0
+    """页级补位（2026-12-10，CV4，全唐文 044–120 无参校格；做法见 `align_ref_fill` 模块头）。**0＝关（缺省，不进参数哈希）**；1＝开。
+    文本对位与坐标对位都没给字的格所在的列，在本页半叶（页钉位或常规 8-gram 偏移）前后几行里按整列 difflib 挑最像的一行补字，
+    补回的字写进 `chars`（`src=page_fill`）并出 `cell_ref_kind`；采信闸同 `label_page`；不单独构成放行。
+    2＝整半叶文字流对位（2026-12-17，GUJI-794，CV2 原型 → CV0）：不按列挑行，把本页全部格按阅读顺序连成一串、
+    半叶逐列本连成一条文字流做全局对齐，整理本分行与书影不一致（一列跨两行、差一格）也配得上；
+    邻格严格相同 ≥ `flow_min_same` 格才收、整半叶严格相同格数不到参校字数一半整页不认，输出口径同 1（等字进 `chars`，`src=page_flow`；其余只记 `ref_hint`／`cell_ref_kind`）。
+    3＝补缺本文字流（2026-12-17，KX 第 3 册 ref_gap；做法见 `align_ref_fill.fill_witness`）：只用册配置里 `use: fill` 的补缺本
+    （形态 text，不分行），对本页没有参校字的格按补缺本读法补字：等字进 `chars`（`src=page_fill:<补缺本 label>`），不等的只记 `ref_hint`／`cell_ref_kind`；
+    邻格门槛同 2（`flow_min_same`／`flow_window`）；补缺本读到私用码／缺字占位的位不补。没配补缺本时什么也不做。"""
+    fill_second_opinion: bool = False
+    """`page_fill: 3` 的子开关（2026-12-20，GUJI-797，KX 第 3 册）。**False＝关（缺省，不进参数哈希）**。开着时，主参校本**有字**的格，补缺本读法
+    字面不同（采信闸同 `page_fill: 3` 对不等读法的口径）就写进 `ref_fill`（`PageAlignRef.ref_fill`，点校候选）。只作候选：不动 `chars`／`coord`／`ref_hint`／
+    `cell_ref_kind`，准入不读 `ref_fill`，放行集合不变（不用 `ref_hint`：`ref_hint_dissent` 会拦正文格放行）。做法见 `align_ref_fill.second_opinion`。
+    【不缺省开·适用范围（12-21 开关扫描，CV4）】page_fill:3 的子开关（page_fill 缺省 0，KX 康熙字典书级）；page_fill 不开它就无意义"""
+    flow_min_same: int = 3
+    """`page_fill: 2｜3`：格前后各 `flow_window` 格里机器字＝参校字（严格相同）至少几格，这一格的对位才认（CV2 原型口径）。"""
+    flow_window: int = 3
+    """`page_fill: 2｜3`：算邻格一致度时前后各看几格。"""
+    fill_min_ratio: float = 0.6
+    """`page_fill`：整列与参校行的 difflib 相似度下限。"""
+    fill_margin: float = 0.08
+    """`page_fill`／`title_whole_match`：第一名领先第二名的最小差。"""
+    fill_prior: float = 0.03
+    """`page_fill`：按列序预期的那一行相似度加分（逐列本第 c 列通常是半叶第 c 行）。"""
+    fill_line_pad: int = 1
+    """`page_fill`：半叶前后各多看几行。"""
+    fill_min_gap: int = 1
+    """`page_fill`：一列里至少几格缺参校字才补。"""
+    title_whole_match: int = 0
+    """目录／篇题页整串匹配（2026-12-10）：只对册配置声明 `none` 的页，整列载体串在整个语料里找行。**0＝关（缺省，不进参数哈希）**。"""
+    title_min_len: int = 4
+    title_min_ratio: float = 0.85
+    title_max_hits: int = 20
+
     rare_topk: int = 0
     """5-b 生僻字候选并入锚定载体（2026-09-28，D 道 overview#126）：取 `rare_candidates`
     前几名。**0 = 关（缺省）**——不读 5-b、不进指纹（`optional_consumes_when`）、
@@ -501,7 +593,8 @@ class AlignRefParams(BaseModel):
 
     read_3c: bool = False
     """`rare_topk > 0` 时「按图前几名」改读 3c `glyph_candidate`（余弦名次）而不是 5-b `rare_candidates`（A7，2026-11-28）。
-    **缺省关、关时不进参数 dump**，产物逐字节同。开时 5-b 不再进指纹，3c 进。"""
+    **缺省关、关时不进参数 dump**，产物逐字节同。开时 5-b 不再进指纹，3c 进。
+    【不缺省开·适用范围（12-21 开关扫描，CV4）】改读 3c 候选（余弦）而非 5-b：3c 余弦跨书差 0.03，阈值要按书重标（CV3 11-28）；是读口迁移不是修复，等 3c 全书落地与 QTW lead_5b 重标"""
 
     @property
     def rare_5b_on(self) -> bool:
@@ -512,6 +605,11 @@ class AlignRefParams(BaseModel):
     def cand_3c_on(self) -> bool:
         """给 `optional_consumes_when` 用：读 3c 的开关。"""
         return bool(self.rare_topk) and self.read_3c
+
+    @property
+    def fuzzy_3c_on(self) -> bool:
+        """给 `optional_consumes_when` 用：`fuzzy_replace` 开着就读 3c 前 `fuzzy_topk` 名当配对候选（`_fuzzy_fill`），要进指纹、要排在 3c 之后。"""
+        return bool(self.fuzzy_replace)
 
     coord: str = "auto"
     """按坐标对位（2026-09-28，D 道 overview#195；见 `steps/align_ref_coord` 模块头）。
@@ -583,19 +681,38 @@ class AlignRefParams(BaseModel):
     且要库证据佐证（`edge_corroborate`：库字＝参照字、异体、同字组、字对表，或参照字在库候选里），挡掉位置错配。
     只多给整理本字，放行照旧要 `lib_gate`／收尾的证据。"""
 
+    fuzzy_replace: bool = False
+    """近形模糊配对（2026-12-19，KX 康熙字典第 4 册 ref_gap；做法与数字见 `align_ref_fuzzy` 模块头）。缺省关（关时不进参数哈希）。
+    difflib 的非 equal 缺口区里，参校有字却因不等长／没被 equal 夹住／段长 >3 整段被丢，这里按格自己的候选
+    （库＋OCR 前 `fuzzy_topk`）、异体、形近字组逐字再配；相似度 ≥`fuzzy_chars_sim` 的进 `chars`
+    （`align_op=replace`、`src=fuzzy`，照常过 `lib_gate`），其余只记 `ref_hint`（点校候选，不进放行链）。
+    只对 legacy 整页 8-gram 对位页生效，已有对位字的格不动。各套书通用。
+    【暂缺省关·待补证据·适用范围（12-21 开关扫描，CV4）】对位放宽类：翻转格要人点／补证据（殿本01 审→放；史記03/全唐文书层已开同类）。CV0 12-21 定：需第二种版式册上审→放≥30 格看图零错，并先定掉 殿本 01:112:3:21 漸→逐，才改缺省开"""
+
+    fuzzy_max_len: int = 8
+    """`fuzzy_replace`：缺口区载体侧长度上限（格数）。"""
+    fuzzy_topk: int = 5
+    """`fuzzy_replace`：每格候选看前几名。"""
+    fuzzy_min_sim: float = 0.7
+    """`fuzzy_replace`：配对相似度下限（0.9 候选命中、0.85 异体、0.7 形近字组／look_alike）。"""
+    fuzzy_chars_sim: float = 0.9
+    """`fuzzy_replace`：相似度 ≥ 它的写进 `chars`，低于它的只记 `ref_hint`。"""
+
     lib_gate_near: bool = False
     """库证据闸不丢字组内的对。2026-12-04 CV0 接 CV4 半成品，通用，缺省关：库认的字与整理本字**同属一个注册字组**
     （`groups.registry.groups_of`）时不丢参照字；组外照丢。全唐文 031–060 库证据闸丢的 466 格里同组的约 330 格，
-    几乎全是 干/千、己/已（纯文意组），丢了参照字收尾的字组就没法按文意判。只多给整理本字，放行照旧要收尾证据。"""
+    几乎全是 干/千、己/已（纯文意组），丢了参照字收尾的字组就没法按文意判。只多给整理本字，放行照旧要收尾证据。
+    【暂缺省关·待补证据·适用范围（12-21 开关扫描，CV4）】对位放宽类：翻转格要人点／补证据（殿本01 审→放；史記03/全唐文书层已开同类）。CV0 12-21 定：需第二种版式册上审→放≥30 格看图零错，并先定掉 殿本 01:112:3:21 漸→逐，才改缺省开"""
 
     coord_relaxed: bool = False
     """坐标对位的三条补路（2026-10-31，史記文淵閣本册 01–03；见 `align_ref_coord._coord_relaxed`）：
     圈号「○」格不占整理本字位、几何拟不上时按 Step3 格号配、职名分支切的列格数等于字数时按次序配。
     起因：册 01–03 坐标对位退回的 411 列里，158 列是考證／注文的「○」把其后字位挤错一格（与现役对位冲突），
     180 列是目录、卷端题列、职名页字距不匀，几何行号拟不上；这些格因此没有整理本字，只能人审。
-    配上的列照旧过 `_coord_conflict` 与错位闸。False＝关（缺省，不进参数哈希）。"""
+    配上的列照旧过 `_coord_conflict` 与错位闸。False＝关（缺省，不进参数哈希）。
+    【暂缺省关·待补证据·适用范围（12-21 开关扫描，CV4）】对位放宽类：翻转格要人点／补证据（殿本01 审→放；史記03/全唐文书层已开同类）。CV0 12-21 定：需第二种版式册上审→放≥30 格看图零错，并先定掉 殿本 01:112:3:21 漸→逐，才改缺省开"""
 
-    coord_ref_hint: bool = False
+    coord_ref_hint: bool = True
     """`coord_dp`／`coord_dp_flat` 的只读提示（2026-11-12，GUJI-767；通用：任何书都可开）：对位得出、但没有字形证据
     （载体字≠整理本字，整理本字也不在这一格候选前 5 名）所以不进 `coord` 的整理本字，记进 `PageAlignRef.ref_hint`
     {格 id → 整理本字}，供点校当候选。**不是放行证据**：`coord`、放行、待审结果都不变。False＝关（缺省，不进参数哈希）。"""
@@ -605,12 +722,14 @@ class AlignRefParams(BaseModel):
     史記 r41 有 56 列因 ○ 对位错开。四处补口：①圈号认定放宽到字形库前 3 名（`_is_circle(ext)`）；
     ②夹注 a/b 都是圈号的整格也算圈号格；③`coord_dp`／`coord_dp_flat` 保底对位把圈号格当可跳单元（不配字，
     记空格位，让 `symbol_ref_blank` 能放行）；④有圈号而几何拟不上时按格号配（格号差计入前面的圈号格数）。
-    False＝关（缺省，不进参数哈希）。"""
+    False＝关（缺省，不进参数哈希）。
+    【暂缺省关·待补证据·适用范围（12-21 开关扫描，CV4）】对位放宽类：翻转格要人点／补证据（殿本01 审→放；史記03/全唐文书层已开同类）。CV0 12-21 定：需第二种版式册上审→放≥30 格看图零错，并先定掉 殿本 01:112:3:21 漸→逐，才改缺省开"""
 
     coord_dp: bool = False
     """坐标对位的载体字保底（2026-11-02，史記文淵閣本；见 `align_ref_coord.coord_dp`）：几何配不上
     （格数对不上／有歧义／错位）或被「与现役对位冲突」整列退回的列，改用格序列与整理本单元序列的单调对齐，
-    载体字吻合够多才认，只给配上的格字。False＝关（缺省，不进参数哈希）。"""
+    载体字吻合够多才认，只给配上的格字。False＝关（缺省，不进参数哈希）。
+    【暂缺省关·待补证据·适用范围（12-21 开关扫描，CV4）】对位放宽类：翻转格要人点／补证据（殿本01 审→放；史記03/全唐文书层已开同类）。CV0 12-21 定：需第二种版式册上审→放≥30 格看图零错，并先定掉 殿本 01:112:3:21 漸→逐，才改缺省开"""
 
     coord_dp_skip_cost: float = 0.0
     """`coord_dp` 每跳过一个格或整理本单元扣的分（2026-11-13，史記 r53，A22）：0＝不扣（缺省，不进参数哈希）。
@@ -624,14 +743,15 @@ class AlignRefParams(BaseModel):
     """载体字按逐字字序对齐（2026-11-03，史記文淵閣本；见 `align_ref_coord.coord_dp_flat`，要 `coord_dp` 开着）：
     `coord_dp` 也配不上的列再试一次——夹注段拆成先右行后左行的逐字序列，可多跳几格（印泥假格、夹注右行多写一两字），
     载体字相同够多才认，只给有字形证据的格。起因：卷首叶题署行（大印压着、字距拉开）与夹注右行字数与整理本「|」
-    不同的列整列没有整理本字（第 4 轮 S／D 类约 150 格）。False＝关（缺省，不进参数哈希）。"""
+    不同的列整列没有整理本字（第 4 轮 S／D 类约 150 格）。False＝关（缺省，不进参数哈希）。
+    【暂缺省关·待补证据·适用范围（12-21 开关扫描，CV4）】对位放宽类：翻转格要人点／补证据（殿本01 审→放；史記03/全唐文书层已开同类）。CV0 12-21 定：需第二种版式册上审→放≥30 格看图零错，并先定掉 殿本 01:112:3:21 漸→逐，才改缺省开"""
 
     alt_select: str = "align"
     """row_segment `alt_cut` 的备选列在哪一步定（2026-11-04，史记第 9 轮，A22 评审过）：
     "align"＝本步按坐标对位吻合数挑（现行，缺省，不进参数哈希）；"admit"＝本步只出候选列（`alt_cand`）与
     备选那份坐标对位（`alt_draft`），seed_admit 两套都准入后按列定（见 `products.alt_view`）。"""
 
-    alt_more: bool = False
+    alt_more: bool = True
     """一列多份备选（row_segment `alt_k`）时，a2 起的备选也各出候选列与备选对位草稿（`PageAlignRef.alt_more`，只在 `alt_select="admit"`
     时有效）；第四步 seed_admit `alt_pick_k` 挑路读它（跨板块接口第二节，CV4 2026-12-01）。False＝关（缺省，不进参数哈希）。"""
 
@@ -645,27 +765,31 @@ class AlignRefParams(BaseModel):
     （格数相等才会到这里）→ 不因「与现役对位冲突」退回整列，强冲突也不退（仍拦「空格位上库认出了字」）。
     起因：卷端页大印把题列字形认成乱码，现役 difflib 在乱码载体里把「全／書」对到错的格，「欽定四庫全書」整列被退回、
     六格没有默认字。题列整串合固定式、格数＝字数，位置不可能错。冲突格仍记进 `coord_conflict_ids`。
-    False＝关（缺省，不进参数哈希）。"""
+    False＝关（缺省，不进参数哈希）。
+    【暂缺省关·待补证据·适用范围（12-21 开关扫描，CV4）】对位放宽类：翻转格要人点／补证据（殿本01 审→放；史記03/全唐文书层已开同类）。CV0 12-21 定：需第二种版式册上审→放≥30 格看图零错，并先定掉 殿本 01:112:3:21 漸→逐，才改缺省开"""
 
     coord_shift_needs_pair: bool = False
     """邻格错位要两格互证（2026-11-04，全唐文 r10 册 006 p81 列 3）：孤立弱冲突的「非邻格错位」一条，原来只要现役字等于
     邻格的坐标字就算整列错一位、判强冲突、整列退回。真的整列错一位，邻格本身的现役 equal 也会跟着错开；邻格没有现役
     equal（或现役 equal 与它自己的坐标字相同）时，这一格只是现役 difflib 把形近字（紛／綸）单字孤立对错了。开了这条，
     这种单边「邻格错位」照孤立弱冲突算（仍要整列只此一格、同列至少 `COORD_WEAK_MIN_AGREE` 格全同）。
-    False＝关（缺省，不进参数哈希）。"""
+    False＝关（缺省，不进参数哈希）。
+    【暂缺省关·待补证据·适用范围（12-21 开关扫描，CV4）】对位放宽类：翻转格要人点／补证据（殿本01 审→放；史記03/全唐文书层已开同类）。CV0 12-21 定：需第二种版式册上审→放≥30 格看图零错，并先定掉 殿本 01:112:3:21 漸→逐，才改缺省开"""
 
     coord_pair_no_sub: bool = False
     """`coord_shift_needs_pair` 不管夹注半格（2026-11-05，全唐文 r11 册 007 p47 列 3）：冲突格或那个邻格是夹注半格
     （sub a／b）时不走两格互证，照原「邻格错位」判。夹注右行／左行的格序与整理本单元序可以差一格（「其闕／六」坐标按行序给成
     其／闕／六），现役在半格上又多半没有 equal，两格互证在这里会把真错位当孤立认错放过。只在 `coord_shift_needs_pair` 开时起作用。
-    False＝关（缺省，不进参数哈希）。"""
+    False＝关（缺省，不进参数哈希）。
+    【暂缺省关·待补证据·适用范围（12-21 开关扫描，CV4）】对位放宽类：翻转格要人点／补证据（殿本01 审→放；史記03/全唐文书层已开同类）。CV0 12-21 定：需第二种版式册上审→放≥30 格看图零错，并先定掉 殿本 01:112:3:21 漸→逐，才改缺省开"""
 
     coord_conflict_pair_only: bool = False
     """坐标对位与现役对位冲突只退冲突的那一格（2026-11-06，A32 D02 深挖，A31 裁定）：原来整列退回（vol01 p1 列 9、
     vol16 p1 列 9、vol35 p67 列 8 等 20 格，大印遮住的格因此没有整理本字、落 D02）。开了以后，「与现役对位冲突」的列若
     冲突格不多于 `COORD_PAIR_MAX`（2）、两个冲突格不相邻、冲突格的现役字不是邻格的坐标字（没有整列错一位的迹象）、
     同列现役 equal 与坐标全同的格至少 `COORD_PAIR_MIN_AGREE`（3），列照用，冲突格不给整理本字（仍记进 coord_conflict_ids，
-    seed_admit 不放 match_ref）。「空格位上库认出了字」那条不在此列。False＝关（缺省，不进参数哈希）。"""
+    seed_admit 不放 match_ref）。「空格位上库认出了字」那条不在此列。False＝关（缺省，不进参数哈希）。
+    【暂缺省关·待补证据·适用范围（12-21 开关扫描，CV4）】对位放宽类：翻转格要人点／补证据（殿本01 审→放；史記03/全唐文书层已开同类）。CV0 12-21 定：需第二种版式册上审→放≥30 格看图零错，并先定掉 殿本 01:112:3:21 漸→逐，才改缺省开"""
 
     coord_conflict_drop_bad: bool = False
     """「与现役对位冲突」只丢冲突格、不整列退回，比 `coord_conflict_pair_only` 宽（2026-11-13，ZM 殿本 vol05 p1 列 4／p101 2:19／
@@ -676,7 +800,8 @@ class AlignRefParams(BaseModel):
     现役对位里这一格的字改成坐标字、op 记 replace，参校字显示坐标字，不再显示现役配错的字）。坐标判空的冲突格仍整列退回。
     稀疏列例外（vol05 p1 列 4，字形库重学后印章下首格首选变了）：同列现役 equal 只有这一个冲突格、没有任何全同格、
     且它的现役字不是邻格坐标字时，也只丢这一格（此时全同格 ≥3 的要求不适用）。
-    与 `coord_conflict_pair_only` 同开时先试 pair_only 的严口径，不成再试这一条。False＝关（缺省，不进参数哈希）。"""
+    与 `coord_conflict_pair_only` 同开时先试 pair_only 的严口径，不成再试这一条。False＝关（缺省，不进参数哈希）。
+    【暂缺省关·待补证据·适用范围（12-21 开关扫描，CV4）】对位放宽类：翻转格要人点／补证据（殿本01 审→放；史記03/全唐文书层已开同类）。CV0 12-21 定：需第二种版式册上审→放≥30 格看图零错，并先定掉 殿本 01:112:3:21 漸→逐，才改缺省开"""
 
     coord_legacy_line_guard: bool = False
     """现役跨行借字不算冲突（2026-11-13，史記 r60 37:2:6–7，A22；通用：任何逐列本都可开）：参校本某列缺字（卷端题署
@@ -685,7 +810,8 @@ class AlignRefParams(BaseModel):
     坐标对位本来配对了这一列，却因「与现役对位冲突」整列退回。开了以后，坐标对位定了列↔行的列里，现役 equal 字
     **不在本列整理本行里**的格（跨行借来的字）不当现役证据：冲突闸、冲突格清单都不算它；本列坐标对位给了这一格字的，
     现役字改成坐标字、op 记 replace（同 `coord_conflict_drop_bad` 的改法）；坐标没给字的格现役字不动。
-    False＝关（缺省，不进参数哈希）。"""
+    False＝关（缺省，不进参数哈希）。
+    【暂缺省关·待补证据·适用范围（12-21 开关扫描，CV4）】对位放宽类：翻转格要人点／补证据（殿本01 审→放；史記03/全唐文书层已开同类）。CV0 12-21 定：需第二种版式册上审→放≥30 格看图零错，并先定掉 殿本 01:112:3:21 漸→逐，才改缺省开"""
 
     coord_blank_ink: bool = False
     """整理本空格位上有墨的列照样按格位配（2026-11-06，A22 S02 深挖，Sheldon 定「这几列没有必要完全挡住」）：
@@ -693,17 +819,12 @@ class AlignRefParams(BaseModel):
     （`align_ref_coord._gap_column`）；②「空格位上库认出了字」不再整列退回，只把那几格记进 `coord_conflict_ids`——
     要同列其余格的字与坐标字大多一致（`COORD_BLANK_HIT_*`），否则照旧整列退回。空格位上的格记 `ref_char=""`，
     由 seed_admit `blank_ink_nonchar` 判非字或留审。起因：vol19 p155–158 满文页整列退回（S02 11 格＋S01 31 格）、
-    vol10 p86 大印漏认的印文格。False＝关（缺省，不进参数哈希）。"""
+    vol10 p86 大印漏认的印文格。False＝关（缺省，不进参数哈希）。
+    【暂缺省关·待补证据·适用范围（12-21 开关扫描，CV4）】对位放宽类：翻转格要人点／补证据（殿本01 审→放；史記03/全唐文书层已开同类）。CV0 12-21 定：需第二种版式册上审→放≥30 格看图零错，并先定掉 殿本 01:112:3:21 漸→逐，才改缺省开"""
 
     agree_as_unsure: bool = True
     """3a 一致度升档的 same（`via="agree:<一致度>"`）按升档前的 unsure 用：锚定、坐标对位都不当库 same（2026-12-01，CV4；缺省开）。
     缺省值 true 不进参数 dump，写 false 才进。"""
-
-    coord_consensus_not_same: bool = False
-    """坐标对位的冲突闸不把 5a 共识升档的 same（`via="consensus:<n>"`）当库 same（2026-11-07，A23；缺省关、关时不进参数 dump）。
-    共识只看库、不看版面，「○」这类空格位上的圈点也会被升成 same，触发「空格位上库认出了字」整列退回——史記 r18
-    09:183（`consensus:2`）、04:139 对位丢字。开了以后这类格按升档前的 unsure 看；真 same 照旧。配 context_decide
-    `consensus_as_unsure`、seed_admit `consensus_fallback`。"""
 
     @model_serializer(mode="wrap")
     def _drop_off_rare(self, handler):
@@ -719,17 +840,57 @@ class AlignRefParams(BaseModel):
                 d.pop(k, None)
         if isinstance(d, dict) and not self.anchor_merge_gap:
             d.pop("anchor_merge_gap", None)
+        if isinstance(d, dict) and not self.anchor_neighbor:
+            for k in ("anchor_neighbor", "neighbor_min_frac", "neighbor_min_len", "neighbor_max_spread"):
+                d.pop(k, None)
+        if isinstance(d, dict) and self.edge_noref:
+            d.pop("edge_noref", None)
+        if isinstance(d, dict) and self.gap_noref:
+            d.pop("gap_noref", None)
+            if d.get("gap_noref_ratio") == 3:
+                d.pop("gap_noref_ratio", None)
+        elif isinstance(d, dict):
+            d.pop("gap_noref_ratio", None)
+        if isinstance(d, dict) and not self.fixed_lines:        # 缺省关（CV0 12-22 定：单列一批，核对页用户点完零错再开）：关时不进 dump
+            d.pop("fixed_lines", None)
+            d.pop("fixed_line_min_same", None)
+        elif isinstance(d, dict) and d.get("fixed_line_min_same") == 4:
+            d.pop("fixed_line_min_same", None)
+        if isinstance(d, dict) and self.gap_hint:
+            d.pop("gap_hint", None)
+            for k, dv in (("gap_anchor_min", 4), ("gap_max_len", 80)):
+                if d.get(k) == dv:
+                    d.pop(k, None)
+        elif isinstance(d, dict):
+            for k in ("gap_anchor_min", "gap_max_len"):
+                d.pop(k, None)
+        if isinstance(d, dict) and not self.page_fill:
+            for k in ("page_fill", "fill_min_ratio", "fill_prior", "fill_line_pad", "fill_min_gap"):
+                d.pop(k, None)
+        if isinstance(d, dict) and self.page_fill not in (2, 3):
+            for k in ("flow_min_same", "flow_window"):
+                d.pop(k, None)
+        if isinstance(d, dict) and not (self.page_fill == 3 and self.fill_second_opinion):
+            d.pop("fill_second_opinion", None)
+        if isinstance(d, dict) and not self.title_whole_match:
+            for k in ("title_whole_match", "title_min_len", "title_min_ratio", "title_max_hits"):
+                d.pop(k, None)
+        if isinstance(d, dict) and not (self.page_fill or self.title_whole_match):
+            d.pop("fill_margin", None)
         if isinstance(d, dict) and self.replace_max_len == 3:
             d.pop("replace_max_len", None)
         if isinstance(d, dict) and not self.replace_edge_relax:
             d.pop("replace_edge_relax", None)
         if isinstance(d, dict) and not self.lib_gate_near:
             d.pop("lib_gate_near", None)
+        if isinstance(d, dict) and not self.fuzzy_replace:
+            for k in ("fuzzy_replace", "fuzzy_max_len", "fuzzy_topk", "fuzzy_min_sim", "fuzzy_chars_sim"):
+                d.pop(k, None)
         if isinstance(d, dict) and not self.coord_relaxed:
             d.pop("coord_relaxed", None)
         if isinstance(d, dict) and not self.coord_circle_ext:
             d.pop("coord_circle_ext", None)
-        if isinstance(d, dict) and not self.coord_ref_hint:
+        if isinstance(d, dict) and self.coord_ref_hint:      # 缺省开（12-21）：缺省不进 dump，关写 coord_ref_hint: false
             d.pop("coord_ref_hint", None)
         if isinstance(d, dict) and not self.coord_dp:
             d.pop("coord_dp", None)
@@ -747,8 +908,6 @@ class AlignRefParams(BaseModel):
             d.pop("coord_conflict_pair_only", None)
         if isinstance(d, dict) and not self.coord_conflict_drop_bad:
             d.pop("coord_conflict_drop_bad", None)
-        if isinstance(d, dict) and not self.coord_consensus_not_same:
-            d.pop("coord_consensus_not_same", None)
         if isinstance(d, dict) and self.agree_as_unsure:
             d.pop("agree_as_unsure", None)
         if isinstance(d, dict) and not self.coord_blank_ink:
@@ -761,7 +920,7 @@ class AlignRefParams(BaseModel):
             d.pop("alt_select", None)
         if isinstance(d, dict) and self.alt_text_count_slack < 0:
             d.pop("alt_text_count_slack", None)
-        if isinstance(d, dict) and not self.alt_more:
+        if isinstance(d, dict) and self.alt_more:      # 缺省开（12-21）：缺省不进 dump，关写 alt_more: false
             d.pop("alt_more", None)
         if isinstance(d, dict) and d.get("variant_graph_fingerprint", "") in ("", VARIANT_GRAPH_BASELINE):
             d.pop("variant_graph_fingerprint", None)
@@ -814,27 +973,50 @@ def _corpus_index(path: str):
     return build_ngram_index(_corpus_text(path))
 
 
+@lru_cache(maxsize=4)
+def _conv_mask(path: str) -> str:
+    """转繁副本 → 与 `_corpus_text(path)` 逐位对齐的 '0'/'1' 串（'1'＝这位被转繁转过）；不是转繁副本给空串。
+    转繁是 1:1（`utils.ref_script.to_trad`），两份文本都只留汉字、长度相同；对不上长度（读坏了）也给空串、当没转。"""
+    from ..utils.ref_script import source_of
+    src = source_of(path)
+    if src is None or not src.exists():
+        return ""
+    a, b = _corpus_text(str(src)), _corpus_text(path)
+    return "".join("1" if x != y else "0" for x, y in zip(a, b)) if len(a) == len(b) else ""
+
+
 def _pin_file(name: str) -> Path:
     return Path(corpus_path(name))
 
 
 @lru_cache(maxsize=4)
-def _page_pin_heads(name: str) -> dict[tuple[str, int], str]:
-    """`page_pins` 文件 → {(册 id, 页号): 半叶头文字}。读不到、坏行一律当没有（不炸）。"""
+def _page_pin_rows(name: str) -> dict[tuple[str, int], tuple[str, int]]:
+    """`page_pins` 文件 → {(册 id, 页号): (半叶头文字, row_offset)}。读不到、坏行一律当没有（不炸）。
+    `row_offset` 缺省或不是整数＝0（老钉位表逐字节不变）。"""
     p = _pin_file(name)
     if not p.exists():
         return {}
-    out: dict[tuple[str, int], str] = {}
+    out: dict[tuple[str, int], tuple[str, int]] = {}
     for ln in p.read_text(encoding="utf-8").splitlines():
         ln = ln.strip()
         if not ln:
             continue
         try:
             r = json.loads(ln)
-            out[(str(r["book"]), int(r["page"]))] = str(r["head"]).strip()
+            off = r.get("row_offset", 0)
+            out[(str(r["book"]), int(r["page"]))] = (str(r["head"]).strip(),
+                                                      off if isinstance(off, int) and not isinstance(off, bool) else 0)
         except (ValueError, KeyError, TypeError):
             continue
     return out
+
+
+def _page_pin_heads(name: str) -> dict[tuple[str, int], str]:
+    """`page_pins` 文件 → {(册 id, 页号): 半叶头文字}（不含 row_offset，见 `_page_pin_rows`）。"""
+    return {k: v[0] for k, v in _page_pin_rows(name).items()}
+
+
+_page_pin_heads.cache_clear = _page_pin_rows.cache_clear      # 老测试／调用方清缓存的入口不变
 
 
 @lru_cache(maxsize=4)
@@ -857,16 +1039,46 @@ def _head_index(corpus: str) -> tuple[dict[str, int], dict[str, int]]:
     return line_of, off_of
 
 
+@lru_cache(maxsize=4)
+def _line_offsets(corpus: str) -> list[int]:
+    """逐列本每一行（`parse_lines` 的行表下标）在 `_corpus_text` 里的字偏移，尺子同 `_head_index`。
+    只给 `row_offset≠0` 的钉位用（要从半叶头往前后挪若干行）。"""
+    from ..utils.cjk_compat import fold_compat
+    offs: list[int] = []
+    n = 0
+    for raw in Path(corpus).read_text(encoding="utf-8").splitlines():
+        if raw.startswith("#"):
+            continue
+        offs.append(n)
+        n += len(_NON_HAN_RE.sub("", fold_compat(raw)))
+    return offs
+
+
+def page_pin_row_offset(p: "AlignRefParams", book: str, page: int) -> int:
+    """这一页钉位的 `row_offset`（有效钉位才算；没钉、头找不到＝0）。"""
+    pin = page_pin(p, book, page)
+    return _page_pin_rows(p.page_pins)[(book, page)][1] if pin else 0
+
+
 def page_pin(p: "AlignRefParams", book: str, page: int) -> tuple[str, int, int] | None:
-    """这一页的钉位 → (半叶头, 行表下标, 字偏移)；没配、没钉、头在整理本里找不到 → None。"""
+    """这一页的钉位 → (半叶头, 行表下标, 字偏移)；没配、没钉、头在整理本里找不到 → None。
+
+    `row_offset`（钉位行可选整数，缺省 0）：识别第 c 列对整理本「半叶头后第 c−1+row_offset 行」，
+    即整理本这半叶的行界与书上的页差几行（汉书23 p5/p6/p7 偏 1／2／1 行）。≠0 时第三项（字偏移）
+    是挪过之后那一行的起点，对位窗口随之挪；第二项仍是半叶头所在行（半叶边界以它为准）。"""
     if not p.page_pins:
         return None
-    head = _page_pin_heads(p.page_pins).get((book, page))
-    if not head:
+    hit = _page_pin_rows(p.page_pins).get((book, page))
+    if not hit or not hit[0]:
         return None
+    head, k = hit
     line_of, off_of = _head_index(p.corpus)
     if head not in line_of or head not in off_of:
         return None
+    if k:
+        offs = _line_offsets(p.corpus)
+        if offs:
+            return head, line_of[head], offs[min(max(line_of[head] + k, 0), len(offs) - 1)]
     return head, line_of[head], off_of[head]
 
 
@@ -913,7 +1125,8 @@ class AlignRefStep(Step):
     spec = StepSpec(
         id="align_ref", title="4a 整理本对位", version="2.9", unit="cell",   # 参校本属性 reference_profile（B 块 2026-11-08，未声明的册逐字节不变、不升号）：none 页不读语料不对位、note「本页无参照（配置）」＋ref_kind，text 页不做坐标对位、不当借位邻页；2.9：逐列本全角「？」（录不出的字）按 〓 占一个字位（原先当标点丢掉、其后整列错一格，vol20 p133 列 5）；书级 coord_blank_ink 空格位有墨的列照样按格位配（缺省关、关时不进参数 dump；A22 S02 深挖 11-06，vol19 满文页）；2.8：对位字流与坐标偏移保留扩展 A、B–J 汉字（原先只留 U+4E00–9FFF，㣲 𮅕 𮪍 被删、对位断段；A23 诊断、A24 11-06）；2.7：逐列本小注里的全角空格占一个字位（两条小注并成一段时中间空一格，「無卷數　江西|廵撫採進本」此前右行后半整体上移一位，配不上退回旧对位、a/b 配错；A22 11-05）；2.6：row_segment 钉页 dzg:null 的页不做坐标对位（A22 11-04，殿本 vol56 p75–78 错收他书页）；2.5：按半叶头定位时，过了整理本半叶末行的列退回原因记 COORD_PAST_LEAF（A32 11-01，卷末印页）；2.4：页钉位 page_pins（GUJI-750 史记文渊阁，手写本冷启动锚不上）；2.3：卷首题列不因孤立弱冲突退回 coord_title_formula；2.2：印章页定不了位置时借邻页定位 coord_neighbor（A32）；2.1：按坐标对位 coord（overview#195）
         consumes=("glyph_match",), optional_consumes=("rare_candidates", "glyph_candidate", "cells"),
-        optional_consumes_when=(("rare_candidates", "rare_5b_on"), ("glyph_candidate", "cand_3c_on")),
+        optional_consumes_when=(("rare_candidates", "rare_5b_on"), ("glyph_candidate", "cand_3c_on"),
+                                ("glyph_candidate", "fuzzy_3c_on")),     # fuzzy_replace 的候选里有 3c 一路（12-22 CV4：原先是不声明的隐藏依赖）
         produces=("align_ref",),
         params=AlignRefParams,
         needs=("corpus",),
@@ -930,7 +1143,17 @@ class AlignRefStep(Step):
                    # 2026-12-01 补登记（#2345 agree_as_unsure 起 import agree_unsure）。指纹靠 code_equiv.SPLITS 不变
                    "open_guji_cv.steps.decide",
                    # 2026-12-04 补登记（lib_gate_near 起 import groups.registry 判同字组）。指纹靠 code_equiv.SPLITS 不变
-                   "open_guji_cv.groups.registry"),
+                   "open_guji_cv.groups.registry",
+                   # 2026-12-16 补登记（CV3，_same_group 并认形近字组登记表）。指纹靠 code_equiv.SPLITS 不变
+                   "open_guji_cv.groups.near_registry",
+                   # 2026-12-22 补登记（CV4，lib_gate_near 排除文意组：_same_group_near import groups.wenyi）。关时产物逐字节不变；指纹变更已在 CHANGELOG 写明
+                   "open_guji_cv.groups.wenyi",
+                   # 2026-12-11 补登记（CV0，v0.10.60 rc；page_fill 起懒加载 align_ref_fill，manager test_code_deps_coverage 拦）。本版 align_ref 本就过期
+                   "open_guji_cv.steps.align_ref_fill",
+                   # 2026-12-19 补登记（KX，fuzzy_replace 起懒加载 align_ref_fuzzy；缺省关，关时产物逐字节不变）
+                   "open_guji_cv.steps.align_ref_fuzzy",
+                   # 2026-12-12 补登记（CV0，v0.10.66 rc；a49ee128 起 import utils.gap.is_ref_missing）。本版 align_ref 本就过期
+                   "open_guji_cv.utils.gap"),
         # `corpus` 缺省是仓内绝对路径（2026-09-29 K238），内容由 `corpus_fingerprint` 把关。
         path_params=("corpus",),
         # 参校本属性（册配置 reference_profile，B 块 2026-11-08）：声明了 none／text 的页按页进指纹，见 `_ref_kind`
@@ -972,10 +1195,210 @@ class AlignRefStep(Step):
         if nc and "align_ref" in out:
             _strip_none_cols(out["align_ref"], nc)
         p = ctx.params_for(self)
+        if (p.page_fill or p.title_whole_match) and "align_ref" in out:
+            self._page_fill(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
+        if p.fuzzy_replace and "align_ref" in out:
+            self._fuzzy_fill(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
+        if p.fixed_lines and "align_ref" in out:
+            self._fixed_lines(ctx, p, page, out["align_ref"])
+        if (p.gap_hint or p.gap_noref) and "align_ref" in out:
+            self._gap_hint(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
         if getattr(p, "fill_fingerprint", "") and "align_ref" in out and out["align_ref"].coord:
-            fills = [(src, *_fill_text(str(corpus_path(f)))) for src, f in fill_refs(ctx.book)]
+            from ..utils.ref_script import reference_path
+            fills = [(src, *_fill_text(str(reference_path(f)))) for src, f in fill_refs(ctx.book)]
             attach_ref_fill(out["align_ref"], [x for x in fills if x[1]])
         return out
+
+    def _fixed_lines(self, ctx: RunContext, p: "AlignRefParams", page: int, ar: PageAlignRef) -> None:
+        """`fixed_lines`：卷首固定署名行（`align_ref_fuzzy.fixed_line_cells`）→ 追加对位字。"""
+        from . import align_ref_fuzzy as Z
+        lines = Z.fixed_lines_table()
+        if not lines:
+            return
+        match: PageMatch | None = _opt(ctx, "glyph_match", page)
+        if match is None:
+            return
+        slots = slots_from_evidence(match, None, None)
+        have = {c.id for c in ar.chars} | {c.id for c in ar.coord}
+        got = Z.fixed_line_cells(slots, have, ctx.book.id, page, lines, min_same=p.fixed_line_min_same)
+        got = [g for g in got if int(g[0].split(":")[2]) not in set(ar.none_cols)]       # 册配置声明无参照的列照旧（人写的优先）
+        if not got:
+            return
+        new = [AlignRec(id=cid, col=int(cid.split(":")[2]), slot=int(cid.split(":")[3]), sub=None, align_char=rc,
+                        align_op="equal" if rc == mc else "replace", ref_run=len(got), src="fixed_line") for cid, rc, mc in got]
+        ar.chars = sorted([*ar.chars, *new], key=lambda c: (c.col, c.slot, c.sub or ""))
+
+    def _gap_hint(self, ctx: RunContext, p: "AlignRefParams", page: int, ar: PageAlignRef) -> None:
+        """`gap_hint`：等长缺口区按位置给参校字提示（`align_ref_fuzzy.gap_hints`）。只写 `ref_hint`／`cell_ref_kind`，不写 `chars`。"""
+        from ..clustering.align_label import align_ops
+        from . import align_ref_fuzzy as Z
+        if p.witness_strategy != "legacy" or not p.corpus or not ar.anchored or ar.anchor_via not in ("ngram", "pin"):
+            return
+        if _ref_kind(ctx.book, page) != "text" and ar.coord:
+            return
+        match: PageMatch | None = _opt(ctx, "glyph_match", page)
+        if p.agree_as_unsure:
+            match = agree_unsure(match)
+        if match is None:
+            return
+        rare = topk_src_map(ctx, page, p.rare_topk, p.read_3c) if p.rare_topk else None
+        slots = slots_from_evidence(match, None, rare)       # 载体串与 `_run_legacy` 逐位相同
+        if len(slots) < 12:
+            return
+        pin = page_pin(p, ctx.book.id, page)
+        res = align_ops(slots, _corpus_text(p.corpus), _corpus_index(p.corpus), offset=pin[2] if pin else None)
+        if res is None:
+            return
+        norm, window, ops = res
+        if p.gap_noref:
+            nc = Z.noref_cols(norm, window, ops, anchor_min=p.gap_anchor_min, ratio=p.gap_noref_ratio)
+            if nc:
+                ar.none_cols = sorted(set(ar.none_cols) | set(nc))
+        if not p.gap_hint:
+            return
+        have = {c.id for c in ar.chars} | {c.id for c in ar.coord} | set(ar.ref_hint)
+        got = Z.gap_hints(norm, window, ops, ctx.book.id, str(page), have, anchor_min=p.gap_anchor_min, max_len=p.gap_max_len)
+        if not got:
+            return
+        ar.ref_hint = {**ar.ref_hint, **{cid: rc for cid, rc, _ in got}}
+        kinds = dict(ar.cell_ref_kind)
+        for cid, _rc, _h in got:
+            kinds.setdefault(cid, "gap")
+        ar.cell_ref_kind = kinds
+
+    def _fuzzy_fill(self, ctx: RunContext, p: "AlignRefParams", page: int, ar: PageAlignRef) -> None:
+        """`fuzzy_replace`：缺口区近形模糊配对（`align_ref_fuzzy` 模块头）。已有对位字／坐标对位字／参校提示的格一个不动。"""
+        from ..clustering.align_label import AlignedLabel, align_ops
+        from . import align_ref_fuzzy as Z
+        if p.witness_strategy != "legacy" or not p.corpus or not ar.anchored or ar.anchor_via not in ("ngram", "pin"):
+            return
+        if _ref_kind(ctx.book, page) != "text" and ar.coord:
+            return
+        match: PageMatch | None = _opt(ctx, "glyph_match", page)
+        if p.agree_as_unsure:
+            match = agree_unsure(match)
+        if match is None:
+            return
+        # 载体串必须与 `_run_legacy` 逐位相同（OCR 一路恒缺席），否则缺口区对不上已出的对位字
+        rare = topk_src_map(ctx, page, p.rare_topk, p.read_3c) if p.rare_topk else None
+        slots = slots_from_evidence(match, None, rare)
+        if len(slots) < 12:
+            return
+        pin = page_pin(p, ctx.book.id, page)
+        text = _corpus_text(p.corpus)
+        res = align_ops(slots, text, _corpus_index(p.corpus), offset=pin[2] if pin else None)
+        if res is None:
+            return
+        norm, window, ops = res
+        # 每格候选（首位在前）：库匹配 → 3f 外部 OCR → 3c 按图候选；只做相似度的证据，不改载体
+        cands: dict[str, list[str]] = {}
+        for cc in match.columns:
+            for r in cc.chars:
+                cands[r.id] = [c[0] for c in (r.candidates or [])]
+        extra = []
+        g3f = _opt(ctx, "glyph_ocr", page)
+        if g3f is not None:
+            extra.append({r.id: [c[0] for c in (getattr(r, "cands", None) or getattr(r, "topk", None) or [])]
+                          for cc in g3f.columns for r in cc.chars})
+        g3c = _opt(ctx, "glyph_candidate", page)
+        if g3c is not None:
+            if getattr(g3c, "trigger", None) is not None:       # 按需 3c（只算触发格，CV3 12-21 约定）：这一路要全格，稀疏的不能当「没候选」
+                raise ValueError(f"align_ref p{page}：fuzzy_replace 读 3c 候选，但 glyph_candidate 是按需稀疏产物（trigger 不为空）；"
+                                 "要么关 glyph_candidate 的按需触发，要么关 fuzzy_replace")
+            extra.append(cand_topk_map(g3c, p.fuzzy_topk))
+        for mp in extra:
+            for k, v in mp.items():
+                cur = cands.setdefault(k, [])
+                cur += [x for x in v if x not in cur]
+        have = {c.id for c in ar.chars} | {c.id for c in ar.coord}
+        got = Z.fuzzy_labels(norm, window, ops, cands, ctx.book.id, str(page), have,
+                             max_len=p.fuzzy_max_len, topk=p.fuzzy_topk, min_sim=p.fuzzy_min_sim)
+        if not got:
+            return
+        strong = [AlignedLabel(cid, str(page), rc, hyp, "replace", run) for cid, rc, hyp, s, run in got
+                  if s >= p.fuzzy_chars_sim]
+        weak = {cid: rc for cid, rc, hyp, s, run in got if s < p.fuzzy_chars_sim}
+        if p.lib_gate and strong:
+            strong, _ = lib_gate(strong, match, p.lib_cov_min, near=p.lib_gate_near)
+        kinds = dict(ar.cell_ref_kind)
+        if strong:
+            ar.chars = list(ar.chars) + [
+                AlignRec(id=lab.instance_id, col=_col_of(lab.instance_id), slot=_slot_of(lab.instance_id),
+                         sub=_sub_of(lab.instance_id), align_char=lab.char, align_op="replace",
+                         ref_run=lab.op_run, src="fuzzy") for lab in strong]
+            for lab in strong:
+                kinds[lab.instance_id] = "diff"
+                ar.ref_hint.pop(lab.instance_id, None)     # 补缺本的提示让位给主参校本的配对
+        if weak:
+            ar.ref_hint = {**ar.ref_hint, **{k: v for k, v in weak.items() if k not in ar.ref_hint}}
+            for k in weak:
+                kinds[k] = "diff"
+        ar.cell_ref_kind = kinds
+
+    def _page_fill(self, ctx: RunContext, p: "AlignRefParams", page: int, ar: PageAlignRef) -> None:
+        """`page_fill`／`title_whole_match`：补缺参校字的格（`align_ref_fill` 模块头）；已有对位字的格一个不动。"""
+        from . import align_ref_fill as F
+        if p.witness_strategy != "legacy" or not p.corpus:
+            return
+        none_page = _ref_kind(ctx.book, page) == "none"
+        if p.page_fill == 3 and none_page:
+            return
+        match: PageMatch | None = _opt(ctx, "glyph_match", page)
+        if p.agree_as_unsure:
+            match = agree_unsure(match)
+        if match is None:
+            return
+        rare = topk_src_map(ctx, page, p.rare_topk, p.read_3c) if p.rare_topk else None
+        slots = slots_from_evidence(match, None, rare)
+        if not slots:
+            return
+        new: list = []
+        kinds: dict[str, str] = {}
+        if none_page:
+            if not p.title_whole_match:
+                return
+            new, kinds = F.fill_titles(ar, ctx.book.id, page, slots, p)
+            if any(c.align_op != "replace" for c in new):
+                ar.anchored, ar.anchor_via = True, "title_whole"
+        elif p.page_fill == 3:
+            wits = fill_witnesses(ctx.book)
+            if not wits:
+                return
+            new, kinds = F.fill_witness(ar, ctx.book.id, page, slots, p, wits)
+            if p.fill_second_opinion:      # GUJI-797：主参校本有字的格，补缺本不同读法进 ref_fill（只作候选，先于下面 chars 追加，免得读到本补缺本自己补的字）
+                for cid, (ch, src, m, n) in F.second_opinion(ar, ctx.book.id, page, slots, p, wits).items():
+                    if cid not in ar.ref_fill:
+                        ar.ref_fill[cid] = RefFillRec(char=ch, src=src, match=m, ctx=n)
+        else:
+            if not p.page_fill:
+                return
+            pin = page_pin(p, ctx.book.id, page)
+            query = "".join(t[-1] for t in _norm_slots(slots))
+            box = F.locate_leaf(p, ctx.book.id, page, pin, query, _corpus_index(p.corpus))
+            fill = F.fill_flow if p.page_fill == 2 else F.fill_columns
+            new, kinds = fill(ar, ctx.book.id, page, slots, p, lo_hi=box)
+        # 全唐文 044–120 回放（12-11）：补回字与人裁一致——等字（参校＝机器）7/7，机器≠参校（replace）只 4/11（袷祫、為爲等异体、参校本归一）。
+        # 机器≠参校的补回字不进 chars（不进放行链，守 12-10「机器字≠参校字不得盲读」），只记 ref_hint（点校候选）＋ cell_ref_kind=diff。
+        if new:
+            hint = {c.id: c.align_char for c in new if c.align_op == "replace"}
+            new = [c for c in new if c.align_op != "replace"]
+            if hint:
+                ar.ref_hint = {**ar.ref_hint, **{k: v for k, v in hint.items() if k not in ar.ref_hint}}
+                for k in hint:
+                    kinds[k] = "diff"
+            ar.chars = list(ar.chars) + new
+        have = {c.id for c in ar.chars} | {c.id for c in ar.coord} | set(ar.ref_hint)
+        for c in ar.chars:
+            if c.align_op == "replace":
+                kinds.setdefault(c.id, "diff")
+        for c in ar.coord:
+            if c.ref_char in F.PLACEHOLDERS:
+                kinds.setdefault(c.id, "blank")
+        for col, sl, sub, ch in slots:
+            cid = f"{ctx.book.id}:{page}:{col}:{sl}{sub or ''}"
+            if cid not in have and cid not in kinds:
+                kinds[cid] = "none"
+        ar.cell_ref_kind = kinds
 
     def _run_page_kind(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         p: AlignRefParams = ctx.params_for(self)  # type: ignore[assignment]
@@ -992,6 +1415,11 @@ class AlignRefStep(Step):
         rare = (topk_src_map(ctx, page, p.rare_topk, p.read_3c)
                 if p.rare_topk else None)
         out = self._run_legacy(ctx, p, page, match, ocr, rare)
+        if not kind and p.edge_noref and _edge_noref(ctx, p, page, out["align_ref"]):
+            ar0 = out["align_ref"]
+            ar0.ref_kind = "none"
+            ar0.note = REF_EDGE_NOTE + ("；" + ar0.note if ar0.note else "")
+            return out
         if kind == "text":
             out["align_ref"].ref_kind = "text"
             if _coord_enabled(p, ctx.book) and match is not None:
@@ -1022,6 +1450,7 @@ class AlignRefStep(Step):
                          neighbors=neighbors if p.coord_neighbor else None,
                          title_formula=p.coord_title_formula,
                          pin_line=(page_pin(p, ctx.book.id, page) or (None, None))[1],
+                         pin_row_offset=page_pin_row_offset(p, ctx.book.id, page),
                          relaxed=p.coord_relaxed, dp=p.coord_dp, title_trust=p.coord_title_trust,
                          dp_flat=p.coord_dp_flat,
                          **({"circle_ext": True} if p.coord_circle_ext else {}),
@@ -1031,7 +1460,7 @@ class AlignRefStep(Step):
                          **({"pair_only": True} if p.coord_conflict_pair_only else {}),
                          **({"drop_bad": True} if p.coord_conflict_drop_bad else {}),
                          **({"blank_ink": True} if p.coord_blank_ink else {}),
-                         **({"consensus_not_same": True} if p.coord_consensus_not_same else {}),
+                         consensus_not_same=True,   # 2026-12-22 删开关 coord_consensus_not_same，固化为默认
                          **({"dp_skip_cost": p.coord_dp_skip_cost} if p.coord_dp_skip_cost else {}),
                          **({"line_guard": True} if p.coord_legacy_line_guard else {}))
             cells = _opt(ctx, "cells", page)
@@ -1064,7 +1493,7 @@ class AlignRefStep(Step):
         if not text:
             return {"align_ref": PageAlignRef(
                 page=page, anchored=False, corpus_fingerprint=p.corpus_fingerprint,
-                note="整理本读不到")}
+                note="整理本读不到", ref_unreadable=True)}
         slots = slots_from_evidence(match, ocr, rare)
         if len(slots) < 12:
             return {"align_ref": PageAlignRef(
@@ -1080,7 +1509,7 @@ class AlignRefStep(Step):
                               _corpus_index(p.corpus),
                               offset=pin[2] if pin else None,
                               max_replace_len=p.replace_max_len,
-                              edge_relax=p.replace_edge_relax)
+                              edge_relax=p.replace_edge_relax, conv_mask=_conv_mask(p.corpus) or None)
         anchor_via = "pin" if pin else "ngram"
         if not ok and not pin and p.anchor_merge_gap > 0:
             off = merged_anchor(slots, _corpus_index(p.corpus), p.anchor_merge_gap)
@@ -1088,7 +1517,7 @@ class AlignRefStep(Step):
                 labs, ok = label_page(str(page), slots, ctx.book.id, text,
                                       _corpus_index(p.corpus), offset=off,
                                       max_replace_len=p.replace_max_len,
-                                      edge_relax=p.replace_edge_relax)
+                                      edge_relax=p.replace_edge_relax, conv_mask=_conv_mask(p.corpus) or None)
                 anchor_via = "merged"
         if pin and not _pin_holds(labs, slots, p):
             return {"align_ref": PageAlignRef(
@@ -1099,6 +1528,10 @@ class AlignRefStep(Step):
                                         _corpus_index(p.corpus), p)
             if alt:
                 labs, ok, anchor_via = alt, True, "uncontested"
+        if not ok and not pin and p.anchor_neighbor > 0:
+            alt = _neighbor_fallback(ctx, p, page, slots, text, _corpus_index(p.corpus))
+            if alt:
+                labs, ok, anchor_via = alt, True, "neighbor"
         if not ok:
             # label_page 内部已经跑过一次 anchor_page，这里为了拿判据明细
             # 重算一次 anchor_page_diag——多一次 8-gram 投票，索引已缓存，
@@ -1120,7 +1553,7 @@ class AlignRefStep(Step):
             labs, n_dropped = lib_gate(labs, match, p.lib_cov_min, near=p.lib_gate_near)
         chars = [AlignRec(id=lab.instance_id, col=_col_of(lab.instance_id),
                           slot=_slot_of(lab.instance_id), sub=_sub_of(lab.instance_id),
-                          align_char=lab.char, align_op=lab.op, ref_run=lab.op_run)
+                          align_char=lab.char, align_op=lab.op, ref_run=lab.op_run, conv=lab.conv)
                  for lab in labs]
         return {"align_ref": PageAlignRef(
             page=page, anchored=True, corpus_fingerprint=p.corpus_fingerprint,
@@ -1234,6 +1667,69 @@ def _uncontested_fallback(book: str, page: int, slots: list[tuple], corpus: str,
     return labs or None
 
 
+def _neighbor_fallback(ctx, p: "AlignRefParams", page: int, slots: list[tuple], corpus: str,
+                       index: dict[str, list[int]]) -> list | None:
+    """`AlignRefParams.anchor_neighbor` 的兜底路径（参数注释里有做法与实测）。
+    返回 `label_page` 的标签列表；弃权返回 `None`（调用方照旧报原有的锚定失败）。"""
+    import difflib
+
+    from ..clustering.align_eval import anchor_page
+    from ..clustering.align_label import label_page
+
+    def query_of(nb: int) -> str | None:
+        if _ref_kind(ctx.book, nb) == "none":    # 只有无参照的邻页不能推；整篇文本（text）的页照样按字序外推
+            return None
+        m = _opt(ctx, "glyph_match", nb)
+        if p.agree_as_unsure:
+            m = agree_unsure(m)
+        if m is None:
+            return None
+        rare = topk_src_map(ctx, nb, p.rare_topk, p.read_3c) if p.rare_topk else None
+        sl = slots_from_evidence(m, None, rare)
+        return "".join(t[-1] for t in _norm_slots(sl))
+
+    query = "".join(t[-1] for t in _norm_slots(slots))
+    if len(query) < p.neighbor_min_len:
+        return None
+    est: list[float] = []
+    for sign in (-1, 1):                     # 前一侧、后一侧各取最近的已锚页
+        acc = 0
+        for d in range(1, p.anchor_neighbor + 1):
+            nb = page + sign * d
+            q = query_of(nb)
+            if q is None:
+                break                         # 中间有读不到的页：长度不明，这一侧不推
+            off = anchor_page(q, index)
+            if off is not None:
+                if sign < 0:                  # 前页起点 + 前页起 ~ 本页前一页的载体串字数
+                    est.append(off + acc + len(q))
+                else:                         # 后页起点 − 本页字数 − 中间页字数
+                    est.append(off - acc - len(query))
+                break
+            acc += len(q)
+    if not est:
+        return None
+    if len(est) == 2 and abs(est[0] - est[1]) > p.neighbor_max_spread:
+        return None
+    exp = int(round(sum(est) / len(est)))
+    reach = int(abs(est[0] - est[-1]) / 2) + 30
+    best_eq, best_off = -1, None
+    for off in sorted(range(exp - reach, exp + reach + 1), key=lambda o: abs(o - exp)):
+        if off < 0 or off >= len(corpus):
+            continue
+        win = corpus[off:off + len(query) + 20].replace("\n", "")
+        sm = difflib.SequenceMatcher(None, query, win, autojunk=False)
+        eq = sum(b.size for b in sm.get_matching_blocks())
+        if eq > best_eq:                       # 并列取离预测点近的（按距离排好了序）
+            best_eq, best_off = eq, off
+    if best_off is None or best_eq / len(query) < p.neighbor_min_frac:
+        return None
+    labs, ok = label_page(str(page), slots, ctx.book.id, corpus, index, offset=best_off,
+                          max_replace_len=p.replace_max_len, edge_relax=p.replace_edge_relax,
+                          conv_mask=_conv_mask(p.corpus) or None)
+    return labs if ok and labs else None
+
+
 def _refs_key(refs: list[dict]) -> tuple:
     """`book.references`（`list[dict]`，不可哈希）→ 按内容去重的可哈希键，
     供 `_witnesses_for_book` 缓存——同 `_corpus_text`/`_corpus_index` 的道理，
@@ -1253,7 +1749,8 @@ def _refs_key(refs: list[dict]) -> tuple:
     for r in (refs or []):
         item = dict(r)
         if item.get("file"):
-            item["file"] = str(corpus_path(item["file"]))
+            from ..utils.ref_script import reference_path
+            item["file"] = str(reference_path(item))   # 简体本换成转繁副本的路径（繁体本不变）
         resolved.append(tuple(sorted(item.items())))
     return tuple(resolved)
 
@@ -1392,6 +1889,54 @@ def _majority_vote_labels(book: str, page: int, norm: list[tuple], query: str,
 
 #: 册配置 `reference_profile` 声明无参照的页，`PageAlignRef.note`（A31 定的措辞；机器认 `ref_kind`）
 REF_NONE_NOTE = "本页无参照（配置）"
+#: `AlignRefParams.edge_noref` 认定的卷首尾无参照页（参校本不含这页）的 note 前缀；机器认 `ref_kind="none"`
+REF_EDGE_NOTE = "本页无参照（卷首尾，参校本不含）"
+
+
+def _edge_noref(ctx, p: "AlignRefParams", page: int, ar) -> bool:
+    """`AlignRefParams.edge_noref`：本页是否落在参校本覆盖范围之外（卷首序跋凡例目录／卷末跋）。
+
+    只在本页「一个 n-gram 都没命中、没有任何对位字／坐标字」时才查；查法：按常规 8-gram 判据（`anchor_page`）逐页看别的页能否锚上
+    （结果按页缓存在 ctx 上，同一册只算一次），本页一侧一页也锚不上而另一侧有页锚得上，才算范围之外。
+    整册一页都锚不上（语料根本没配好）不认，保持原来的报错口径。"""
+    if ar.anchored or ar.chars or ar.coord or ar.ref_kind or ar.ref_unreadable:
+        return False
+    note = str(ar.note or "")
+    if not (note.startswith("8-gram 锚定失败") or note.startswith("候选太少")):
+        return False
+    if ar.n_votes:
+        return False
+    memo = getattr(ctx, "_edge_anchor_memo", None)
+    if memo is None:
+        memo = ctx._edge_anchor_memo = {}
+    try:
+        pages = sorted(int(k[1:]) for k in ctx.store.keys(ctx.book.id, "glyph_match"))
+    except Exception:
+        return False
+    corpus_index = _corpus_index(p.corpus)
+
+    def anchorable(nb: int) -> bool:
+        if nb in memo:
+            return memo[nb]
+        from ..clustering.align_eval import anchor_page
+        m = _opt(ctx, "glyph_match", nb)
+        if p.agree_as_unsure:
+            m = agree_unsure(m)
+        ok = False
+        if m is not None:
+            rare = topk_src_map(ctx, nb, p.rare_topk, p.read_3c) if p.rare_topk else None
+            q = "".join(t[-1] for t in _norm_slots(slots_from_evidence(m, None, rare)))
+            ok = bool(q) and anchor_page(q, corpus_index) is not None
+        memo[nb] = ok
+        return ok
+
+    before = [k for k in pages if k < page]
+    after = [k for k in pages if k > page]
+    if not any(anchorable(k) for k in after):
+        return bool(before) and any(anchorable(k) for k in reversed(before))
+    return not any(anchorable(k) for k in before)
+
+
 #: 声明为不分行全文（text）的页不做坐标对位时的 `coord_note`
 REF_TEXT_COORD_NOTE = "参照不分列（配置），不做坐标对位"
 
@@ -1413,6 +1958,7 @@ def _strip_none_cols(ar, cols: frozenset) -> None:
     ar.coord_cols = [c for c in ar.coord_cols if int(c) not in cols]
     ar.coord_conflict_ids = [i for i in ar.coord_conflict_ids if _id_col(i) not in cols]
     ar.ref_hint = {k: v for k, v in ar.ref_hint.items() if _id_col(k) not in cols}
+    ar.col_ref_len = {k: v for k, v in ar.col_ref_len.items() if int(k) not in cols}
     if ar.alt_draft is not None:
         ar.alt_draft.chars = [c for c in ar.alt_draft.chars if keep(c)]
         ar.alt_draft.coord = [c for c in ar.alt_draft.coord if keep(c)]
@@ -1492,7 +2038,7 @@ def _run_multi_witness(ctx: RunContext, p: AlignRefParams, page: int,
         labs, n_dropped = lib_gate(labs, match, p.lib_cov_min, near=p.lib_gate_near)
     chars = [AlignRec(id=lab.instance_id, col=_col_of(lab.instance_id),
                       slot=_slot_of(lab.instance_id), sub=_sub_of(lab.instance_id),
-                      align_char=lab.char, align_op=lab.op, ref_run=lab.op_run)
+                      align_char=lab.char, align_op=lab.op, ref_run=lab.op_run, conv=lab.conv)
              for lab in labs]
     return PageAlignRef(
         page=page, anchored=True, corpus_fingerprint=p.witness_fingerprint,
@@ -1513,6 +2059,22 @@ def _same_group(a: str, b: str) -> bool:
     """a、b 同属某个注册字组（异体或形近）。"""
     from ..groups.registry import groups_of
     return bool({g.id for g in groups_of(a)} & {g.id for g in groups_of(b)})
+
+
+def _same_group_near(a: str, b: str) -> bool:
+    """`_same_group` ＋ 形近字组登记表（near_registry，含 p: 单立字对如 主／王）。`lib_gate_near` 用：库 cov 饱和时两个形近字抢首位，
+    不算库与整理本在这一位「真的不同」（CV3 2026-12-16，三国志 06 王／主）。"""
+    from ..groups import wenyi as _wy
+    if any(a in cs and b in cs for cs in _wy.groups().values()):
+        return False          # 文意组（千干、日曰、未末…）按上下文判，不当「库首位饱和噪声」放过（CV3 12-22 文意判 16:107:2:9 千→干 放错）；先于 _same_group：千干也在 zy 组里
+    # 12-22（CV3 全唐文 063 小测）：只认形近（near）类，异体对（眞真、歲嵗、𠕋冊…）不算——异体是同字异形，库认哪一形就是哪一形，
+    # 不能当「库首位饱和噪声」放过去让整理本字顶替（刻形丢了）。注册表里 kind=="variant" 的组与登记表 type=="variant" 的组都排除。
+    from ..groups.registry import groups_of
+    if {g.id for g in groups_of(a) if g.kind != "variant"} & {g.id for g in groups_of(b) if g.kind != "variant"}:
+        return True
+    from ..groups import near_registry as _nr
+    reg = _nr.load()
+    return bool({g.id for g in reg.groups_of(a, types="near")} & {g.id for g in reg.groups_of(b, types="near")})
 
 
 def edge_corroborate(labs: list, match: PageMatch | None) -> list:
@@ -1554,19 +2116,11 @@ def lib_gate(labs: list, match: PageMatch, cov_min: float, near: bool = False) -
             m = mrec.get(lab.instance_id)
             x = lib_char_of(m)
             if m is not None and x and m.cov >= cov_min and x != lab.char \
-                    and not are_variants(x, lab.char) and not (near and _same_group(x, lab.char)):
+                    and not are_variants(x, lab.char) and not (near and _same_group_near(x, lab.char)):
                 dropped += 1
                 continue
         out.append(lab)
     return out, dropped
-
-
-def _opt(ctx: RunContext, kind: str, page: int):
-    """可选上游：缺了就 None，不炸——OCR 要引擎、上下文要语料，都可能没有。"""
-    try:
-        return ctx.product(kind, page)
-    except Exception:
-        return None
 
 
 def _col_of(instance_id: str) -> int:
@@ -1574,15 +2128,13 @@ def _col_of(instance_id: str) -> int:
 
 
 def _slot_of(instance_id: str) -> int:
-    tail = instance_id.split(":")[3]
-    sub = tail[-1] if tail[-1:] in ("a", "b") else ""
-    return int(tail[:-1] if sub else tail)
+    from .align_ref_coord import cell_slot_sub        # 子列 0–2 个字母（嵌套小注 `18aa`），不要再写单字母口径
+    return cell_slot_sub(instance_id)[0]
 
 
 def _sub_of(instance_id: str) -> str | None:
-    tail = instance_id.split(":")[3]
-    sub = tail[-1] if tail[-1:] in ("a", "b") else ""
-    return sub or None
+    from .align_ref_coord import cell_slot_sub
+    return cell_slot_sub(instance_id)[1] or None
 
 
 def align_ref_summary(book_id: str, pages: list[int] | None = None,
@@ -1654,7 +2206,7 @@ def _corpus_line_is_column(path: str, cap: int) -> bool:
 
 def _page_carriers(match, ocr, rare):
     carrier = carrier_fn(match, ocr, rare)
-    cols = [cc for cc in sorted(match.columns, key=lambda c: c.col) if cc.ok and cc.chars]
+    cols = [cc for cc in sorted(match.columns, key=lambda c: c.col) if cc.ok and cc.chars and not is_table_col(cc.col)]
     return carrier, cols, [(cc.col, "".join(carrier(r.id) or "" for r in sort_by_reading(cc.chars)))
                            for cc in cols]
 
@@ -1674,15 +2226,18 @@ def _locate(carriers, lines, starts, text: str, corpus: str, grid: bool):
     return (pm, "") if pm.base is not None else (None, pm.note)
 
 
-def _pin_map(carriers, lines, base: int):
-    """页钉位 → `PageMap`：第 c 列对半叶头后第 c−1 行（逐列本空列也留一行），不出本半叶。
+def _pin_map(carriers, lines, base: int, row_offset: int = 0):
+    """页钉位 → `PageMap`：第 c 列对半叶头后第 c−1+`row_offset` 行（逐列本空列也留一行），不出本半叶
+    （`row_offset≠0` 时半叶的行区间随之整体挪 `row_offset` 行，可跨到邻半叶）。
     每列仍过 `map_columns` 同一道保险：这一列明显更像别的行就不认。"""
     from . import align_ref_coord as C
     heads = [i for i, ln in enumerate(lines) if ln.leaf_start]
-    nxt = next((h for h in heads if h > base), len(lines))
-    out = C.PageMap(base, note=f"页钉位（半叶头第 {base} 行）")
+    nxt = next((h for h in heads if h > base), len(lines)) + row_offset
+    out = C.PageMap(base, note=f"页钉位（半叶头第 {base} 行" + (f"，行偏移 {row_offset:+d}" if row_offset else "") + "）")
     for col, c in carriers:
-        li = base + col - 1
+        li = base + col - 1 + row_offset
+        if li < 0:
+            continue
         if li >= nxt:
             out.past_leaf.append(col)
             continue
@@ -1800,6 +2355,7 @@ def _choose_alt(res: PageAlignRef, book: str, page: int, match, ocr, rare, cells
     attach_coord(draft, book, page, match.with_alt(cols, alt_id), ocr, rare_alt, cells.with_alt(cols, alt_id),
                  p.corpus, title_formula=p.coord_title_formula,
                  pin_line=(page_pin(p, book, page) or (None, None))[1],
+                 pin_row_offset=page_pin_row_offset(p, book, page),
                  relaxed=p.coord_relaxed, dp=p.coord_dp, title_trust=p.coord_title_trust,
                  dp_flat=p.coord_dp_flat,
                  **({"circle_ext": True} if p.coord_circle_ext else {}),
@@ -1809,7 +2365,7 @@ def _choose_alt(res: PageAlignRef, book: str, page: int, match, ocr, rare, cells
                          **({"pair_only": True} if p.coord_conflict_pair_only else {}),
                          **({"drop_bad": True} if p.coord_conflict_drop_bad else {}),
                          **({"blank_ink": True} if p.coord_blank_ink else {}),
-                         **({"consensus_not_same": True} if p.coord_consensus_not_same else {}),
+                         consensus_not_same=True,   # 2026-12-22 删开关 coord_consensus_not_same，固化为默认
                          **({"dp_skip_cost": p.coord_dp_skip_cost} if p.coord_dp_skip_cost else {}),
                          **({"line_guard": True} if p.coord_legacy_line_guard else {}))
     alt_match = match.with_alt(cols, alt_id)
@@ -1883,12 +2439,13 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
                  shift_needs_pair: bool = False, pair_no_sub: bool = False,
                  pair_only: bool = False, drop_bad: bool = False, blank_ink: bool = False, consensus_not_same: bool = False,
                  circle_ext: bool = False, ref_hint: bool = False, dp_skip_cost: float = 0.0,
-                 line_guard: bool = False) -> None:
+                 line_guard: bool = False, pin_row_offset: int = 0) -> None:
     """在 `res`（现役对位的产物）上补坐标对位：`coord` / `coord_cols` /
     `coord_fallback` / `coord_note`。现役 `chars` 一个字不动。
 
     `neighbors()`（`coord_neighbor`）→ 迭代 (页差, 邻页 glyph_match, 邻页 rare)：本页定不了位置时借邻页定位。
-    `pin_line`（`page_pins`）：这一页钉死的半叶头所在行，直接用，不定位、不借邻页。"""
+    `pin_line`（`page_pins`）：这一页钉死的半叶头所在行，直接用，不定位、不借邻页。
+    `pin_row_offset`（钉位行的 `row_offset`）：第 c 列对半叶头后第 c−1+offset 行。"""
     from . import align_ref_coord as C
     if cells is None:
         res.coord_note = "没有 Step3 字格产物（cells）"
@@ -1901,7 +2458,7 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
     carrier, cols, carriers = _page_carriers(match, ocr, rare)
     grid = bool(lines) and any(ln.leaf_start for ln in lines[:50])
     if pin_line is not None and grid:
-        pm, why = _pin_map(carriers, lines, pin_line), ""
+        pm, why = _pin_map(carriers, lines, pin_line, pin_row_offset), ""
         res.coord_note = pm.note
     else:
         pm, why = _locate(carriers, lines, starts, text, corpus, grid)
@@ -1913,6 +2470,13 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
     if pm is None:
         res.coord_note = why
         return
+    if grid and pm.base is not None and lines[pm.base].leaf_start and not pin_row_offset:
+        shift, nv = C.leaf_col_shift(carriers, lines, pm.base)
+        if shift:                 # 整页错一列（多半拆页偏移）：不按错位硬配，整页退回并记专门原因
+            pm.col_line.clear()
+            pm.col_shift = shift
+            res.coord_note = ((res.coord_note + "；") if res.coord_note else "") + (
+                f"整页错一列：{nv} 列要对整理本第 c{shift:+d} 行才对得上，疑拆页偏移（有一列不在本页图上）")
     from ..products.kinds.recog import CoordRec
     legacy = {c.id: c for c in res.chars} if res.anchored else {}
     borrowed = _borrowed_legacy(legacy, pm.col_line, lines) if line_guard else []
@@ -1926,6 +2490,7 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
         li = pm.col_line.get(cc.col)
         if li is None:
             res.coord_fallback[str(cc.col)] = (C.COORD_PAST_LEAF if cc.col in pm.past_leaf
+                                               else C.COORD_COL_SHIFT if pm.col_shift
                                                else "列行对应不成立")
             continue
         ccells = cells.column(cc.col)
@@ -1935,9 +2500,13 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
             continue
         if relaxed and ccells is not None and "roster" in ccells.flags:
             roster_cols.add(cc.col)          # 职名分支切的列：`coord_relaxed` 可按次序配
-        work.append((cc, units, lines[li], C.coord_column(units, lines[li], relaxed=relaxed,
-                                                          order_ok=cc.col in roster_cols, gap=blank_ink,
-                                                          circle_ext=circle_ext)))
+        ln = lines[li]
+        spans = C.left_solo_spans(getattr(ccells, "flags", None)) if ccells is not None else []
+        if spans:        # 左行单行小注段（列旗 jiazhu_left_solo）：整理本对应的夹注压平成逐字的 b 单元再配（没有旗不动）
+            ln = C.left_solo_line(ln, C.left_solo_lens(units, spans))
+        work.append((cc, units, ln, C.coord_column(units, ln, relaxed=relaxed,
+                                                   order_ok=cc.col in roster_cols, gap=blank_ink,
+                                                   circle_ext=circle_ext)))
     # 逐列本的格位是绝对值：几何上只有一种配法的列量出页级「格位 → 行号」偏移，
     # 拿它去分有歧义的列（印章假格与字格混在一起时常见）。光盘版没有格位，不做。
     title_re = re.compile(title_formula) if title_formula else None
@@ -2037,6 +2606,86 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
         res.coord_note = f"{res.coord_note}；dp 配列 {','.join(map(str, sorted(dp_cols)))}".lstrip("；")
     if gap_cols:
         res.coord_note = f"{res.coord_note}；空格位有墨列 {','.join(map(str, sorted(gap_cols)))}".lstrip("；")
+    if hasattr(res, "col_ref_len"):
+        _fill_col_ref_len(res, cols, pm, lines, grid, cells, book, page, carrier,
+                          {c: "coord_dp" for c in dp_cols} | {c: "coord_pair" for c in pair_cols},
+                          relaxed, circle_ext, getattr(match, "columns", None) or [])
+
+
+def _fill_col_ref_len(res, cols, pm, lines, grid: bool, cells, book: str, page: int, carrier,
+                      src_of: dict, relaxed: bool, circle_ext: bool, all_cols=()) -> None:
+    """`PageAlignRef.col_ref_len`：整理本每列的字数，给 GM2 换包拦截（列尾字被削时看出整理本该有几个字）。
+
+    只给走了坐标对位（`res.coord_cols`）的列写整数 n；其余写 n=None 加原因。None 就是不知道，绝不写 0。
+    唯一的例外 `src="col_short"`：列因「格数少于整理本字数」退回（列尾被削的典型），整理本行由页级列→行对应定、不靠本列的
+    配位，n 照写，让下游看出「这列整理本该有 n 个、格只有这么多」。
+    也写 None：本列有圈号格（刻本有、整理本不录，整理本字数会比格数少，n 偏小会让下游误放）、
+    左行单行小注段（整理本 a/b 是压平后配的）只给总数 n，n_a/n_b 为 None。"""
+    from . import align_ref_coord as C
+    from ..products.kinds.recog import ColRefLen
+    done = set(res.coord_cols)
+    for cc in cols:
+        k = str(cc.col)
+        li = pm.col_line.get(cc.col)
+        why = res.coord_fallback.get(k) or ("列行对应不成立" if li is None else "没走坐标对位")
+        short = (cc.col not in done and li is not None and why.startswith(C.COORD_COL_SHORT))
+        if (cc.col not in done and not short) or li is None:
+            res.col_ref_len[k] = ColRefLen(src=why)
+            continue
+        ccells = cells.column(cc.col)
+        units = C.column_units(book, page, cc.col, cc, ccells, carrier)
+        if not units:
+            res.col_ref_len[k] = ColRefLen(src="缺几何（cells 查不到这一列的格）")
+            continue
+        if any(C._is_circle(r, True) or carrier(r.id) in C.CIRCLE_CHARS for r in cc.chars):
+            res.col_ref_len[k] = ColRefLen(src="本列有圈号格（整理本不录圈号，字数会比格数少）")
+            continue
+        v = C.ref_line_len(lines[li], grid)
+        if C.left_solo_spans(getattr(ccells, "flags", None)):
+            v["n_a"] = v["n_b"] = None
+        res.col_ref_len[k] = ColRefLen(src="col_short" if short else src_of.get(cc.col, "coord"), line=li, **v)
+    _fill_empty_cols(res, cols, pm, lines, grid, all_cols)
+    prev = None
+    for k in sorted(res.col_ref_len, key=int):
+        e = res.col_ref_len[k]
+        if e.line is None:
+            prev = None
+            continue
+        if prev is not None and e.line > prev:
+            e.skip_before = sum(lines[j].n for j in range(prev + 1, e.line))
+        prev = e.line
+
+
+def _fill_empty_cols(res, cols, pm, lines, grid: bool, all_cols) -> None:
+    """一格都没有的列（Step3 整列没认出字／整列漏切，`glyph_match` 里 chars 为空）：整理本那一行有几个字也写进 `col_ref_len`
+    （`src="col_empty"`），让下游看出「整理本这一列有 n 个字、页上这一列一格也没有」。
+
+    列→行对应沿用页级对应：逐列本半叶里第 c 列对第 `off+c−1` 行（`off` 是第 1 列的行）；只在页级已对上的各列
+    都满足同一个 `off`（至少两列）、且不出本半叶时才认，否则不写（没键＝判不出）。整理本这一行是空列（n=0）写 None
+    （src 写明）——None 就是不知道，绝不写 0。"""
+    if not grid or pm.base is None or not lines[pm.base].leaf_start or pm.col_shift:
+        return
+    mapped = {c: li for c, li in pm.col_line.items()}
+    offs = {li - (c - 1) for c, li in mapped.items()}
+    if len(mapped) < 2 or len(offs) != 1:
+        return
+    off = next(iter(offs))
+    heads = [i for i, ln in enumerate(lines) if ln.leaf_start]
+    nxt = next((h for h in heads if h > pm.base), len(lines)) + (off - pm.base)
+    have = {c.col for c in cols}
+    from ..products.kinds.recog import ColRefLen
+    from . import align_ref_coord as C
+    for col in all_cols:
+        if col.col in have or getattr(col, "chars", None) or is_table_col(col.col):
+            continue
+        li = off + col.col - 1
+        if li < 0 or li >= nxt or li >= len(lines):
+            continue
+        n = lines[li].n
+        if n == 0:
+            res.col_ref_len[str(col.col)] = ColRefLen(line=li, src="整理本这一列是空列（n=0）")
+            continue
+        res.col_ref_len[str(col.col)] = ColRefLen(src="col_empty", line=li, **C.ref_line_len(lines[li], grid))
 
 
 def _borrowed_legacy(legacy: dict, col_line: dict, lines) -> list[str]:
@@ -2279,10 +2928,23 @@ def fill_refs(book) -> list[tuple[str, str]]:
     return out
 
 
+@lru_cache(maxsize=4)
+def _fill_witness_cached(key: tuple) -> tuple:
+    from ..report.witness import load_witness
+    return tuple(load_witness(f, label, "mid", False, True) for label, f in key)
+
+
+def fill_witnesses(book) -> list:
+    """册配置里 `use: fill` 的补缺本 → 装好的证人（`page_fill: 3` 用；带 8-gram 索引，按文件缓存）。没配 → 空表。"""
+    from ..utils.ref_script import reference_path
+    key = tuple((label, str(reference_path(f))) for label, f in fill_refs(book))
+    return list(_fill_witness_cached(key)) if key else []
+
+
 def _is_lacuna(ch: str) -> bool:
     """主参校本这位是缺字占位：〓、▣、□（阙字）或私用码（`char_decide_reasons.ref_missing` 再加 □）。"""
-    return bool(ch) and (ch in ("〓", "▣", "□") or any(
-        0x1000 <= ord(c) <= 0x109F or 0xE000 <= ord(c) <= 0xF8FF or ord(c) >= 0xF0000 for c in ch))
+    from ..utils.gap import is_ref_missing        # 唯一判据（utils/gap.py）
+    return is_ref_missing(ch)
 
 
 @lru_cache(maxsize=1)

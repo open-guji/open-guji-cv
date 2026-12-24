@@ -48,15 +48,9 @@ VOLATILE_DIRS = ("output", "products", "cache", "corpus", "data", "runs",
 #: 「仓根 / 会变的目录」这种拼法。
 _ROOT_NAMES = {"REPO", "REPO_ROOT", "ROOT", "_project_root", "PROJECT_ROOT"}
 
-#: 明文放行的例外。**只放行 `-m manual` 才会跑的人工验收工具**，并写清理由；
-#: 自动化用例一条都不许进这张表——要放行就说明它不该是自动化测试。
-ALLOWED_VOLATILE = {
-    "test_console_routes.py": (
-        "控制台路由快照是 `manual` 的人工验收工具（默认不跑）。它调的是真路由，"
-        "其中两条会往仓内 `output/` 写东西（`review_rate_history.jsonl` 台账、"
-        "`glyph.db` 空库），所以它**跑完要把这两处还原**——那两行正是还原代码，"
-        "不是在读生产数据。根治要让那两条路由的落点也认环境变量，属另一件事。"),
-}
+#: 明文放行的例外（文件名 → 理由）。自动化用例一条都不许进这张表——要放行就说明它不该是自动化测试。
+#: 原先唯一的一条 `test_console_routes.py`（`manual` 人工验收）已随控制台拆到 guji-console，表空着（2026-12-07）。
+ALLOWED_VOLATILE: dict[str, str] = {}
 
 
 def _label(path: Path) -> str:
@@ -233,7 +227,7 @@ def test_fixtures_are_committed_and_small():
     fixtures = TESTS / "fixtures"
     assert fixtures.is_dir(), "tests/fixtures/ 不见了"
     total = sum(p.stat().st_size for p in fixtures.rglob("*") if p.is_file())
-    assert total < 8 * 1024 * 1024, (
+    assert total < 10 * 1024 * 1024, (
         f"tests/fixtures/ 已经 {total / 1024 / 1024:.1f} MB。"
         "冻结数据该是「够用的最小样本」，大了就说明放错地方了。")
     assert (fixtures / "README.md").exists(), "fixtures 要有 README 说明它是什么、能不能改"

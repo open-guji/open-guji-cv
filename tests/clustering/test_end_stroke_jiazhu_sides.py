@@ -64,9 +64,9 @@ def test_jiazhu_sides_tail_whole_keeps_glued_glyph_on_right():
 
 def test_jiazhu_tail_whole_off_by_default_not_in_dump():
     from open_guji_cv.steps.cell_shrink import CellShrinkParams
-    assert CellShrinkParams().jiazhu_tail_whole is False
+    assert CellShrinkParams().jiazhu_tail_whole is True               # 2026-12-21 起缺省开：开着不进 dump，写 false 才进
     assert "jiazhu_tail_whole" not in CellShrinkParams().model_dump()
-    assert CellShrinkParams(jiazhu_tail_whole=True).model_dump()["jiazhu_tail_whole"] is True
+    assert CellShrinkParams(jiazhu_tail_whole=False).model_dump()["jiazhu_tail_whole"] is False
 
 
 def test_jiazhu_sides_tail_whole_b_goes_left():
@@ -76,3 +76,10 @@ def test_jiazhu_sides_tail_whole_b_goes_left():
     pre[5:15, 10:50] = 0
     whole = _jiazhu_sides(pre, 30, tail_whole="b")
     assert not whole[10, 10:50].any()
+
+
+def test_jiazhu_empty_half_off_by_default_not_in_dump():
+    from open_guji_cv.steps.cell_shrink import CellShrinkParams
+    assert CellShrinkParams().jiazhu_empty_half is True               # 2026-12-21 起缺省开：开着不进 dump，写 false 才进
+    assert "jiazhu_empty_half" not in CellShrinkParams().model_dump()
+    assert CellShrinkParams(jiazhu_empty_half=False).model_dump()["jiazhu_empty_half"] is False

@@ -20,7 +20,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from open_guji_cv.groups.context import WIDTH, ctx_key
-from open_guji_cv.groups.ctx_l2 import DRIFT_CORE, _split_key, ctx_drift
+from open_guji_cv.groups.ctx_l3 import DRIFT_CORE, _split_key, ctx_drift  # ctx_l2 已改名 ctx_l3（2026-12-07 修断 import）
 from open_guji_cv.steps.seed_admit import _clf_ctx
 from open_guji_cv.utils.jiazhu_order import sort_by_reading
 

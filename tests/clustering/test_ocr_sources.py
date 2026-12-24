@@ -101,7 +101,6 @@ def test_fusion_prefers_agreement():
 
 def test_traditional_variants():
     """简→繁扩展：刻本不可能有简体，OCR 简体输出应扩展为繁体候选。"""
-    pytest.importorskip("opencc")
     from open_guji_cv.clustering.candidates import traditional_variants as tv
     assert tv("内") == ["內"]
     assert tv("为") == ["爲"]        # 刻本用"爲"而非"為"
@@ -112,7 +111,6 @@ def test_traditional_variants():
 
 def test_rapidocr_s2t_expansion(monkeypatch):
     """OCR 输出简体时，繁体候选权重高于原简体输出。"""
-    pytest.importorskip("opencc")
     src = RapidOcrSource(s2t=True)
     src._engine = object()   # 跳过真实加载
     monkeypatch.setattr(src, "rec_topk", lambda patch: [("内", 0.9)])
@@ -152,7 +150,6 @@ def test_traditional_variants_keeps_self_valid_forms():
     opencc 表里 "卷→卷 捲" 这类条目，简体字本身也是通行繁体字形，
     替换会引入错误（book9 实测："十二卷"曾被误转成"十二捲"）。
     """
-    pytest.importorskip("opencc")
     from open_guji_cv.clustering.candidates import traditional_variants as tv
     for ch in ["卷", "万", "丑", "余", "党", "后", "里"]:
         assert tv(ch) == [], f"{ch} 自身是合法繁体，不应替换"
@@ -195,7 +192,6 @@ def test_generator_reports_source_failures(synth_book, capsys):
 
 def test_traditional_candidates_grading():
     """三档分级：非简体原样 / 纯简体转繁 / 自身合法繁体给平级多候选。"""
-    pytest.importorskip("opencc")
     from open_guji_cv.clustering.candidates import traditional_candidates as tc
 
     assert tc("書") == [("書", 1.0)]                 # 非简体：原样
@@ -220,7 +216,6 @@ def test_residual_simplified_ignores_self_valid_forms():
     人工看图发现是"云/干/里/范/游/于/斗/卷"等古籍本字（子云、干支、
     里巷、范姓、游覽、于姓、星斗、十二卷）——假警报。
     """
-    pytest.importorskip("opencc")
     from open_guji_cv.clustering.candidates import residual_simplified
     # 古籍本字 + 纯繁体：不该报
     assert residual_simplified("云干里范游于斗卷萬書之") == {}

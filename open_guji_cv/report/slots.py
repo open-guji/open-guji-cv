@@ -207,7 +207,7 @@ def _to_slot(book: str, page: int, col: int, rec: AdmitRec, cell: CellRec | None
     # 图片格（GUJI-740）：人判「是图形，不是字」→ 名单理由 `figure`。字位占住，`char` 写 □（不是阙文），
     # 导出时这格写 char `fig`＋fig.json。名单上判了图就是图，压过 Step7 挂的 `human_char`（那可能是判图之前
     # 进字形库的旧字）；要撤图，照名单的规矩撤条目（`crop_exclusions_retired.jsonl`）。
-    figure = on_list and reason == "figure"
+    figure = on_list and reason in ("figure", "unrec")   # unrec＝无法识别字（12-06 拆出；名单现仍写 figure）
     if figure:
         human_char, defect = None, False
     excluded = on_list and not defect and not figure

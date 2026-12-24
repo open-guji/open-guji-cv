@@ -51,9 +51,11 @@ def test_leaves_alone():
     assert n == 0 and not any(x.admit for k, x in r.items() if k != 6)
 
 
-def test_off_by_default_and_not_in_dump():
-    assert "symbol_ref_blank" not in SeedAdmitParams(db_path="x").model_dump()
-    assert SeedAdmitParams(db_path="x", symbol_ref_blank="○").model_dump()["symbol_ref_blank_cov"] == 0.97
+def test_on_by_default_off_when_emptied():
+    d = SeedAdmitParams(db_path="x").model_dump()          # 2026-12-08 Sheldon 定：缺省开，所有书默认放 ○
+    assert d["symbol_ref_blank"] == "○" and d["symbol_ref_blank_from"] == "口囗□日四" and d["symbol_ref_blank_cov"] == 0.97
+    off = SeedAdmitParams(db_path="x", symbol_ref_blank="").model_dump()      # 设空串＝关，不进 dump
+    assert "symbol_ref_blank" not in off and "symbol_ref_blank_from" not in off
 
 
 # —— symbol_ref_blank_from（GUJI-777，史記 17/40/41 册 ○ 被判口）——
@@ -65,9 +67,10 @@ def test_from_admits_circle_misread_as_kou():
     assert r[1].evidence["lane"]["from"] == "口"
 
 
-def test_from_default_off_and_guards():
+def test_from_default_on_and_guards():
     cells, lib = {1: {"char": "口"}}, {1: [("口", 0.975), ("○", 0.970)]}
-    assert _run(cells, lib, {1: ""})[0] == 0                                          # 缺省关
+    assert _run(cells, lib, {1: ""})[0] == 1                                          # 缺省开
+    assert _run(cells, lib, {1: ""}, symbol_ref_blank_from="")[0] == 0                # 设空＝关
     kw = dict(symbol_ref_blank_from="口囗□日四")
     assert _run(cells, lib, {1: "口"}, **kw)[0] == 0                                  # 整理本此位有字
     assert _run(cells, {1: [("口", 0.975), ("日", 0.9), ("四", 0.89), ("○", 0.97)]}, {1: ""}, **kw)[0] == 0   # ○ 不在前三

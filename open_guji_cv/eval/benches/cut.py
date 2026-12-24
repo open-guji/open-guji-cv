@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+from ..linkcopy import CUT_READONLY_SUFFIXES, copytree_readonly, copytree_ws
 import subprocess
 import sys
 from argparse import Namespace
@@ -28,12 +29,28 @@ GOLD = {"988g3f0wsu": "char-segmentation/cut-bench/shiji",
         "96mid1ogzk": "char-segmentation/cut-bench/dianben",
         "99k3i35yww": "char-segmentation/cut-bench/maijing",
         "988g89tszv": "char-segmentation/cut-bench/hanshu",
-        "98y6h42f41": "char-segmentation/cut-bench/mbj"}
+        "98y6h42f41": "char-segmentation/cut-bench/mbj",
+        "988g44mdch": "char-segmentation/cut-bench/sanguozhi",   # 12-11 用户整列人核（level=human），冻结包待登记
+        "988g25ri0x": "char-segmentation/cut-bench/houhanshu"}
 
 
 def plan(gold: Path, book: str, vols: list) -> dict:
     meta = json.loads((Path(gold) / "bench.json").read_text(encoding="utf-8"))["vols"]
     return {v: [int(p) for p in x["pages"]] for v, x in meta.items() if not vols or v in vols}
+
+
+def parse_pages_arg(txt) -> set | None:
+    """`--arg pages=1-60,70` → {1..60, 70}；空／没写＝None（不限）。用于把整册单拆成页段、定位失联（GM2 12-21）。"""
+    if not txt:
+        return None
+    out: set = set()
+    for part in str(txt).split(","):
+        part = part.strip()
+        if not part:
+            continue
+        lo, _, hi = part.partition("-")
+        out |= set(range(int(lo), int(hi or lo) + 1))
+    return out
 
 
 def _vols(ctx: BenchCtx) -> dict:
@@ -75,7 +92,10 @@ def is_skipped(ctx: BenchCtx, vol, page) -> bool:
 def run_env(pred: Path) -> dict:
     """在冻结出的工作区里跑 cv 的环境（切字大步、事后读产物的体检都用）：不在线问大模型，代码漂移只警告。"""
     env = {k: v for k, v in os.environ.items() if k not in ("GUJI_ANTHROPIC_API_KEY", "GUJI_LLM_ONLINE")}
+    # 列图等图片缓存也钉在冻结工作区里：执行机给每张单设了共用的 GUJI_CACHE_DIR（manager jobs runner，12-09），
+    # 不钉的话管线把列图写进那里，事后读 pred/ws/cache 的打分（cut-lattice-cover）找不到列图，还会串用别的单的旧缓存（CV0 12-14）
     env.update(GUJI_WORKSPACE=str(pred / "ws"), GUJI_PRODUCTS_DIR=str(pred / "ws" / "products"),
+               GUJI_CACHE_DIR=str(pred / "ws" / "cache"),
                GUJI_CODE_DRIFT="warn", GUJI_DATA_HOME=str(pred / "datahome"), PYTHONIOENCODING="utf-8")
     return env
 
@@ -90,7 +110,12 @@ def run(ctx: BenchCtx) -> Path:
         ctx.env["layout_from"] = "frozen"
     todo: dict = {}
     for vol, v in _vols(ctx).items():
-        pages = split_frozen(ctx, vol, (ctx.pages or {}).get(vol) or v["pages"])
+        pages = (ctx.pages or {}).get(vol) or v["pages"]
+        sel = parse_pages_arg(ctx.args.get("pages"))
+        if sel is not None:                       # --arg pages=起-止：只跑这些页的金标列（页段结果不发布、不当基线）
+            pages = [p for p in pages if int(p) in sel]
+            ctx.env["pages_arg"] = str(ctx.args.get("pages"))
+        pages = split_frozen(ctx, vol, pages)
         if not pages:
             continue
         todo[vol] = pages
@@ -99,25 +124,38 @@ def run(ctx: BenchCtx) -> Path:
                             layout_from=str(fl) if fl is not None else None))
     if not todo:
         raise RuntimeError(f"冻结包里没有一页可跑（全部缺 {FROZEN_MUST}）：{ctx.env.get('skipped_pages')}")
+    print(f"[进度] 冻结完 {sum(len(p) for p in todo.values())} 页，开始拷贝工作区", flush=True)
     pred = ctx.work / "pred"
     if pred.exists():
         shutil.rmtree(pred)
-    shutil.copytree(bench_root / short, pred / "ws", ignore=shutil.ignore_patterns("gold", "ref_products"))
+    copytree_ws(bench_root / short, pred / "ws", ignore=shutil.ignore_patterns("gold", "ref_products"), link_suffixes=CUT_READONLY_SUFFIXES)
     dh = pred / "datahome"
     if ctx.res.get("data_home") and (Path(ctx.res["data_home"]) / "main" / ".borrowed").exists():
-        shutil.copytree(Path(ctx.res["data_home"]) / "main" / ".borrowed", dh / "main" / ".borrowed")
+        copytree_readonly(Path(ctx.res["data_home"]) / "main" / ".borrowed", dh / "main" / ".borrowed")
+    print("[进度] 拷贝完，开始分批切字", flush=True)
     env = run_env(pred)
+    jobs = CB._safe_jobs()
+    batch = int(os.environ.get("GUJI_CUTBENCH_BATCH", "30") or 30)
     for vol, pages in todo.items():
-        cmd = [sys.executable, "-m", "open_guji_cv", "pipeline", ctx.args.get("pipeline", "guji_default"), vol,
-               "-w", str(pred / "ws"), "--from", "cut", "--to", "cut", "--pages", ",".join(map(str, pages)), "--force",
-               "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "bench cut-2d"]
-        if ctx.params:
-            cmd += ["--params", json.dumps(ctx.params, ensure_ascii=False)]
-        r = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
-        (ctx.work / f"run-{vol}.log").write_text(r.stdout + "\n" + r.stderr, encoding="utf-8")
-        if r.returncode:
-            raise RuntimeError(f"{vol} 切字跑失败（日志 {ctx.work}/run-{vol}.log）：{r.stderr[-500:]}")
-        check_products(ctx, pred, vol, pages, r.stdout + "\n" + r.stderr)
+        # 一册页分批交 pipeline（每批做完落盘再下一批）、进程数封顶、输出写文件不留内存（12-22 整册大书 bench 断机；页间独立，产物不变）
+        logs = []
+        for i in range(0, len(pages), batch):
+            part = pages[i:i + batch]
+            cmd = [sys.executable, "-m", "open_guji_cv", "pipeline", ctx.args.get("pipeline", "guji_default"), vol,
+                   "-w", str(pred / "ws"), "--from", "cut", "--to", "cut", "--pages", ",".join(map(str, part)), "--force",
+                   "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "bench cut-2d", "--jobs", str(jobs)]
+            if ctx.params:
+                cmd += ["--params", json.dumps(ctx.params, ensure_ascii=False)]
+            lf = ctx.work / f"run-{vol}-{i // batch:03d}.log"
+            print(f"[进度] 册 {vol} 第 {i // batch + 1}/{(len(pages) + batch - 1) // batch} 批开始（{len(part)} 页）", flush=True)
+            with open(lf, "w", encoding="utf-8") as fh:
+                r = subprocess.run(cmd, env=env, stdout=fh, stderr=subprocess.STDOUT, check=False)
+            text = lf.read_text(encoding="utf-8", errors="replace")
+            logs.append("\n".join(l for l in text.splitlines() if ": 失败 " in l))
+            if r.returncode:
+                raise RuntimeError(f"{vol} 切字跑失败（日志 {lf}）：{text[-500:]}")
+        (ctx.work / f"run-{vol}.log").write_text("\n".join(logs), encoding="utf-8")
+        check_products(ctx, pred, vol, pages, "\n".join(logs))
     return pred
 
 
@@ -185,10 +223,13 @@ def by_pinned(bp: dict) -> dict:
 SCORING = "v2"
 
 
-def score(ctx: BenchCtx, pred: Path) -> BenchResult:
-    from .. import cut_bench as CB
-    short = Path(ctx.res["gold"]).name
-    r = CB.score_dir(ctx.work / "bench" / short, pred / "ws" / "products", pinned=pinned(ctx))
+#: 页段结果合并要的原始计数（写进 `metrics.parts`）；逐列明细在 result 的 items 里
+PARTS_KEYS = ("columns", "L1_count_ok", "L1_kinds_ok", "L2_col_exact", "L2_col_exact_strict", "gold_cells", "pred_cells", "tp", "split",
+              "lost_cols", "lost_list", "coarse_cols", "coarse_edges_ok", "edges", "ink_cut_pred", "ink_cut_gold", "pages_missing",
+              "missing_cols", "by_origin", "by_set", "by_pinned", "by_actor", "x_iou_raw", "edge_dy_raw")
+
+
+def _metrics(r: dict) -> dict:
     n = r["columns"] or 1
     m = {"col_exact": round(r["L2_col_exact"] / n, 4), "col_exact_strict": round(r["L2_col_exact_strict"] / n, 4),
          "x_iou_mean": r["x_iou_mean"], "scoring": SCORING, "count_ok": round(r["L1_count_ok"] / n, 4),
@@ -196,7 +237,16 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "split": r["split"], "lost_cols": r["lost_cols"], "lost_list": r["lost_list"], "coarse_col_ok": round(r["coarse_cols"] / n, 4), "edge_dy_px": r["edge_dy_px"],
          "columns": r["columns"], "by_vol": by_vol(r["cols"], r["lost_list"]), "by_set": r["by_set"], "by_pinned": by_pinned(r["by_pinned"]),
          "pinned_columns": r["by_pinned"]["pinned"]["columns"],
-         "missing": r["missing_cols"], "pages_missing": len(r["pages_missing"]), "pages_missing_list": r["pages_missing"][:20]}
+         "missing": r["missing_cols"], "pages_missing": len(r["pages_missing"]), "pages_missing_list": r["pages_missing"][:20],
+         "parts": {k: r[k] for k in PARTS_KEYS if k in r}}
+    return m
+
+
+def score(ctx: BenchCtx, pred: Path) -> BenchResult:
+    from .. import cut_bench as CB
+    short = Path(ctx.res["gold"]).name
+    r = CB.score_dir(ctx.work / "bench" / short, pred / "ws" / "products", pinned=pinned(ctx))
+    m = _metrics(r)
     items = [{"id": k, "ok": bool(v["exact"]), **{a: v[a] for a in ("exact_strict", "set", "origin", "n_gold", "n_pred", "count_ok", "split", "missing")},
               **({"pinned": v["pinned"], "cmp_skip": True} if v.get("pinned") else {})}       # 人定切分的列不进翻转清单
              for k, v in sorted(r["cols"].items())]
@@ -206,8 +256,8 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
 register(BenchSpec(
     id="cut-2d", title="第二步切字整步（列全对〔只比 y，小注粗档〕、字数全对、格 F1）", steps=("column_warp", "column_band", "column_end",
                                                                     "row_segment", "cell_shrink"),
-    owner="CV2", gold=GOLD, needs=("gold", "config", "code", "raw", "products", "models"), primary="col_exact",
-    run=run, score=score, guards=(Guard("flip_worse", "max", 0), Guard("lost_cols", "max", 0)), suites=("cut",),
+    owner="CV2", gold=GOLD, needs=("gold", "config", "code", "raw", "products", "models"), primary="col_exact", primary_dir="min",
+    run=run, score=score, guards=(Guard("flip_worse", "max", 0), Guard("lost_cols", "max", 0)), suites=("cut", "layout-change"),
     # 整列跟丢列数的上限＝当前基线（CV0 2026-12-01）：缺省 0；有基线的书写在这里（全唐文 4：046:87:2 名下小字卷次、053:28:5、053:128:3、058:115:1，
     # 后三列是格位表与书影不合；其余书待基线 GM2 跑后补）
     # 脉经 4（册 1，出处 #21853 cv v0.10.25，负责 CV2，12-02 CV2 看图确认都是真跟丢；≤现值，修好一列降一）：
@@ -221,4 +271,76 @@ register(BenchSpec(
     #   史記、殿本、汉书、朱楓林集同次为 0（#21851／#21852／#21854／#21855），用缺省 0。
     # 按册写：`{"by_vol": {"册": {"lost_cols": N}}}`（`bench.apply_guards`）：总门＝各册门之和，各册的门写进 `metrics.by_vol[册].guards`；没写的册用缺省 0
     guard_overrides={"995ejelvk0": {"lost_cols": 4}, "99k3i35yww": {"by_vol": {"1": {"lost_cols": 4}}}},
-    args={"pipeline": "管线（缺省 guji_default）"}, plan=plan))
+    args={"pipeline": "管线（缺省 guji_default）", "pages": "只跑这些页，如 1-60,70（页段单，定位失联用；不当基线）"}, plan=plan))
+
+
+def merge_results(result_dirs: list, out: Path | None = None) -> BenchResult:
+    """把 cut-2d 页段结果（`--arg pages=…` 各段的 result 目录）合成一条整册结果（GM2 12-21：脉經册 1 整册单撑不住）。
+    只吃带 `metrics.parts`（本版起写）的结果；各段页不许重叠（同一列出现两次＝报错）。
+    合并后重算 col_exact、cell_F1、x_iou_mean、edge_dy_px、by_vol 等；逐列明细取各段 items。
+    基线仍应整册一次过后再标：合并结果的 env 记 `merged_from`，发布时由 manager 决定是否标基线。"""
+    from .. import cut_bench as CB
+    from ..bench import write_result
+    docs = []
+    for d in result_dirs:
+        d = Path(d)
+        res = json.loads((d / "result.json").read_text(encoding="utf-8"))
+        items = [json.loads(l) for l in (d / "items.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+        parts = (res.get("metrics") or {}).get("parts")
+        if not parts:
+            raise ValueError(f"{d} 的 result.json 没有 metrics.parts（要本版起跑的页段结果）")
+        docs.append((res, items, parts))
+    books = {x[0]["book"] for x in docs}
+    if len(books) != 1:
+        raise ValueError(f"各段不是同一本书：{sorted(books)}")
+    seen: set = set()
+    for _, items, _ in docs:
+        for it in items:
+            if it["id"] in seen:
+                raise ValueError(f"列 {it['id']} 在多段结果里重复（页段重叠）")
+            seen.add(it["id"])
+    r: dict = {"x_iou": [], "edge_dy": [], "by_origin": {}, "by_set": {}, "cols": {}, "lost_list": [], "pages_missing": [],
+               "by_pinned": {k: {"columns": 0, "L1_count_ok": 0, "L2_col_exact": 0} for k in ("free", "pinned")},
+               "by_actor": {"ai": {"columns": 0, "L1_count_ok": 0, "L2_col_exact": 0}}}
+    for k in ("columns", "L1_count_ok", "L1_kinds_ok", "L2_col_exact", "L2_col_exact_strict", "gold_cells", "pred_cells", "tp", "split",
+              "lost_cols", "coarse_cols", "coarse_edges_ok", "edges", "ink_cut_pred", "ink_cut_gold", "missing_cols"):
+        r[k] = 0
+
+    def add(dst: dict, src: dict):
+        for kk, vv in src.items():
+            if isinstance(vv, dict):
+                add(dst.setdefault(kk, {}), vv)
+            elif isinstance(vv, (int, float)) and not isinstance(vv, bool):
+                dst[kk] = dst.get(kk, 0) + vv
+
+    for _, items, p in docs:
+        for k in ("columns", "L1_count_ok", "L1_kinds_ok", "L2_col_exact", "L2_col_exact_strict", "gold_cells", "pred_cells", "tp", "split",
+                  "lost_cols", "coarse_cols", "coarse_edges_ok", "edges", "ink_cut_pred", "ink_cut_gold", "missing_cols"):
+            r[k] += p.get(k, 0)
+        r["lost_list"] += p.get("lost_list", [])
+        r["pages_missing"] += p.get("pages_missing", [])
+        r["x_iou"] += p.get("x_iou_raw", [])
+        r["edge_dy"] += p.get("edge_dy_raw", [])
+        for k in ("by_origin", "by_set", "by_pinned", "by_actor"):
+            add(r[k], p.get(k, {}))
+        for it in items:
+            r["cols"][it["id"]] = {"exact": it["ok"], **({"pinned": it["pinned"]} if it.get("pinned") else {})}
+    CB.finalize_score(r)
+    m = _metrics(r)
+    items = sorted((it for _, its, _ in docs for it in its), key=lambda x: x["id"])
+    res = BenchResult("cut-2d", docs[0][0]["book"], sorted({v for d in docs for v in d[0].get("vols", [])}), m, "col_exact",
+                      items=items, n=r["columns"], env={"merged_from": [str(d) for d in result_dirs], "score_rev": docs[0][0].get("env", {}).get("score_rev")})
+    if out is not None:
+        write_result(Path(out), res)
+    return res
+
+
+if __name__ == "__main__":                       # python -m open_guji_cv.eval.benches.cut merge <段结果目录…> --out <目录>
+    import argparse
+    ap = argparse.ArgumentParser(description="cut-2d 页段结果合并")
+    ap.add_argument("cmd", choices=["merge"])
+    ap.add_argument("dirs", nargs="+")
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+    rr = merge_results(a.dirs, Path(a.out))
+    print(json.dumps({"col_exact": rr.metrics["col_exact"], "n": rr.n, "cell_F1": rr.metrics["cell_F1"], "out": a.out}, ensure_ascii=False))

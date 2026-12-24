@@ -42,7 +42,7 @@ from pathlib import Path
 
 import yaml
 
-from .events import Event, EventLog, EventTarget, make_event, replay_key
+from .events import EventLog, EventTarget, make_event, replay_key
 
 KIND = "ctx_ruling"
 SOURCE = "llm"

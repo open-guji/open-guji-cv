@@ -4,9 +4,9 @@
 from __future__ import annotations
 
 import numpy as np
+import cv2
 import pytest
 
-cv2 = pytest.importorskip("cv2")
 
 
 def _canvas():

@@ -12,9 +12,9 @@ import os
 import shutil
 
 import numpy as np
+import cv2
 import pytest
 
-cv2 = pytest.importorskip("cv2")
 
 from open_guji_cv.clustering import glyph_db as glyph_db_mod
 from open_guji_cv.clustering.audit import evict_instance

@@ -6,9 +6,6 @@
 真实位置 x=1243，正好差 (W-1)-1557。
 """
 import numpy as np
-import pytest
-
-cv2 = pytest.importorskip("cv2")
 
 from open_guji_cv.utils.binarized import binarize_page
 

@@ -30,7 +30,7 @@ def run(ctx: BenchCtx) -> Path:
     for v in D._vols(ctx):
         runs += ["--run", f"{D.dws(ctx.book)}/{v}={ctx.work / 'exp' / f'bench-{D.dws(ctx.book)}-{v}' / 'A' / v}"]
     cmd = [sys.executable, str(here / "gate_bench.py")] + runs + [
-        "--baseline", str(pred), "--out", str(ctx.work / "gate.json"), "--tsv", str(ctx.work / "gate-cells.tsv")]
+        "--ws", f"{D.dws(ctx.book)}={ctx.res['ws']}", "--baseline", str(pred), "--out", str(ctx.work / "gate.json"), "--tsv", str(ctx.work / "gate-cells.tsv")]
     D._call(cmd, ctx, "gate.log")
     return ctx.work / "gate.json"
 
@@ -71,11 +71,32 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
             fail = any(x.startswith("fail:") for x in checks.split(","))
             items.append({"id": k, "cls": cls, "ok": fail if cls == "wrong" else not fail, "checks": checks})
 
-    return BenchResult("decide-gate", ctx.book, D._vols(ctx), m, "detect_rate", items=items, n=w + r)
+    # 12-22 CV4：放错字格的格键，分「检出／漏检」（≤100，总数在 metrics.*_total；列表放 result.extra，按 CV0 10:16Z）；来源取 decide 冻结层逐格结果的 label_origin
+    org = {x["id"]: x.get("origin") for x in _rows if x.get("id")} if ba.exists() else {}
+    _wr = [i for i in items if i["cls"] == "wrong"]
+    _det, _mis = [i for i in _wr if i["ok"]], [i for i in _wr if not i["ok"]]
+    m["detected_wrong_list_total"], m["missed_wrong_list_total"] = len(_det), len(_mis)
+    # 12-22 CV0 10:45Z：去掉「模型写的」金标格后的检出率（gold_origin.classify；名单没读到／行里没 src＝未区分→None，不当 0）
+    srcm = {x["id"]: x.get("src") for x in _rows if x.get("id")} if ba.exists() else {}
+    _known = bool(_wr) and all(srcm.get(i["id"]) in ("model", "pending", "human", "unknown") for i in _wr)
+    _dn = [i for i in _det if srcm.get(i["id"]) != "model"]
+    _mn = [i for i in _mis if srcm.get(i["id"]) != "model"]
+    m["gate_wrong_model_total"] = sum(1 for i in _wr if srcm.get(i["id"]) == "model") if _known or not _wr else None
+    m["detected_nomodel_total"] = len(_dn) if (_known or not _wr) else None
+    m["missed_nomodel_total"] = len(_mn) if (_known or not _wr) else None
+    m["detect_rate_nomodel"] = round(len(_dn) / (len(_dn) + len(_mn)), 4) if ((_known or not _wr) and (_dn or _mn)) else None
+    _ok2 = lambda i: srcm.get(i["id"]) not in ("model", "pending")      # 去掉模型＋待查（CV0 11:08Z）                  # noqa: E731
+    _dp, _mp = [i for i in _det if _ok2(i)], [i for i in _mis if _ok2(i)]
+    m["detected_nomodelpending_total"] = len(_dp) if (_known or not _wr) else None
+    m["missed_nomodelpending_total"] = len(_mp) if (_known or not _wr) else None
+    m["detect_rate_nomodelpending"] = round(len(_dp) / (len(_dp) + len(_mp)), 4) if ((_known or not _wr) and (_dp or _mp)) else None
+    extra = {"detected_wrong_list": [i["id"] for i in _det[:100]], "missed_wrong_list": [i["id"] for i in _mis[:100]],
+             "wrong_cells_detail": {i["id"]: [i["checks"], org.get(i["id"]), srcm.get(i["id"])] for i in (_det + _mis)[:200]}}
+    return BenchResult("decide-gate", ctx.book, D._vols(ctx), m, "detect_rate", items=items, n=w + r, extra=extra)
 
 
 register(BenchSpec(
-    score_rev=6,  # 6：缺页的金标格记 missing 并入缺样本率，char_decide 缺／空不再退读快照 seed_admit（CV0 12-02，不可与旧值直比）；2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）；4：gate_bench 改读本次 char_decide（之前读到快照带进来的旧 seed_admit）并按备选列换格号（CV4 12-02）；5：异体只认生产图（12-02）
+    score_rev=7,  # 7：金标字与产物字按本书码位表规范化再比（CV4 12-14，不可与旧值直比）；6：缺页的金标格记 missing 并入缺样本率，char_decide 缺／空不再退读快照 seed_admit（CV0 12-02，不可与旧值直比）；2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）；4：gate_bench 改读本次 char_decide（之前读到快照带进来的旧 seed_admit）并按备选列换格号（CV4 12-02）；5：异体只认生产图（12-02）
     id="decide-gate", title="decide_gate 检测（放错字检出率、放对误报率）",
     steps=("decide_gate",), owner="CV4", gold=dict(D.GOLD),
     needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"), primary="detect_rate", run=run, score=score,

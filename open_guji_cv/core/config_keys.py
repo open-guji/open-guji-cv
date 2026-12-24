@@ -46,15 +46,17 @@ KEY_RULES: dict[str, KeyRule] = {
     **{k: _r("册", "册", _VOL_NOTE) for k in ("id", "title", "raw_dir", "raw_pattern", "pages", "sets",
                                             "freeze", "gaps", "volume")},
     # 实测先验
-    **{k: _r("册 运行", "册", _MEASURED_NOTE) for k in ("bottom_gap", "period_prior", "frame_height", "col_pitch",
+    **{k: _r("册 运行", "册", _MEASURED_NOTE) for k in ("bottom_gap", "frame_height", "col_pitch",
                                                      "outer_shift", "outer_gap", "preclean", "page_split",
                                                      "dev_set", "layout_hints", "page_kinds")},
+    "page_switches": _r("组 书 册 运行", "书", "页级开关表（corpus 下相对路径，检测器生成；core/page_switch.py，12-17）"),
+    "period_prior": _r("书 册 运行", "册", "实测字格高先验（像素）；同书各册同图源可写书层（12-17），组里不许"),
     # 钉子
     "corpus": _r("书 册 运行", "册", "语料总号每册各编；写书层靠 unresolved_pins 兜底"),
     **{k: _r("书 册 运行", "书 册", _PIN_NOTE) for k in ("glyph_pin", "model", "code", "pua_table_pin",
                                                     "cv_version", "pin")},
     "references": _r("书 册 运行", "书 册", "参校本；个别册另写可以"),
-    "codepoints": _r("书 册 运行", "册 运行", "书级码位写 config/codepoints.yaml，别写进 book_defaults"),
+    "codepoints": _r("组 书 册 运行", "组 册 运行", "几部书共用的写组；一书独有的写 config/codepoints.yaml，别写进 book_defaults；书压组"),
     "src_w": _r("书 册", "书", "书影宽"),
     "cos_iou_min": _r("书 册", "书", "书影墨迹 IoU 线"),
     "seg_impl": _r("组 书 册 运行", "组", "切分共用实现（如文渊阁写本 wenben）；同组的书共用，推荐进组"),
@@ -75,7 +77,7 @@ PARAM_RULES: dict[str, KeyRule] = {
     "row_segment.roster_title_anchor": _r("书 册 运行", "书", "卷题书名随书"),
     # 对位：同版式通用，推荐进组（史記 42 册逐册抄过）
     **{f"align_ref.{k}": _r("组 书 册 运行", "组 书", "对位开关；推荐进组")
-       for k in ("alt_select", "coord_circle_ext", "coord_consensus_not_same", "coord_dp", "coord_dp_flat",
+       for k in ("alt_select", "coord_circle_ext", "coord_dp", "coord_dp_flat",
                  "coord_dp_skip_cost", "coord_legacy_line_guard", "coord_ref_hint", "coord_relaxed",
                  "coord_title_trust")},
     # 5a：CV3 11-28，不改全局缺省，写进组

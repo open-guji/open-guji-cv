@@ -57,7 +57,7 @@ def test_unusable_and_sha_for_unknown_net():
 def test_params_dump_off_by_default_and_sha_when_on():
     """缺省关：相关键都不进参数 dump（指纹同加参数前）；开了进 dump，另带权重 sha；拦截头取缺省值时不进 dump。"""
     from open_guji_cv.gates.cut_gate import CutGateParams
-    d = CutGateParams().model_dump()
+    d = CutGateParams(cell_quality="").model_dump()
     assert not [k for k in d if k.startswith("quality_") or k.startswith("cell_quality")]
     d = CutGateParams(cell_quality="cellq_v1").model_dump()
     assert "quality_hold_heads" not in d
@@ -82,18 +82,20 @@ def test_cells_quality_dump_omitted_when_empty():
     assert RowSegmentGateColumn.model_validate(c.model_dump(mode="json")).col_score == 0.412
 
 
-def _fake_gate(monkeypatch, scores, wrong=None, **params):
+def _fake_gate(monkeypatch, scores, wrong=None, seal=(), **params):
     from open_guji_cv.gates import cut_gate
     from open_guji_cv.products.kinds.row_segment_gate import RowSegmentGateColumn
     g = _page()
     W = g.shape[1]
     chars = [SimpleNamespace(slot=i + 1, sub=None, cell_type="char", id=f"v:1:1:{i}",
-                             bbox_page=[W - b[2], b[1], W - b[0], b[3]]) for i, b in enumerate(BOXES)]
+                             bbox_page=[W - b[2], b[1], W - b[0], b[3]],
+                             flags=["seal_region"] if i + 1 in seal else []) for i, b in enumerate(BOXES)]
     ctx = SimpleNamespace(product=lambda kind, page: SimpleNamespace(columns=[SimpleNamespace(col=1, chars=chars)]),
                           raw_page=lambda page: g)
     man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True)])
     cells = SimpleNamespace(columns=[SimpleNamespace(col=1, period=120.0)])
     sc = [np.asarray(scores, np.float32)]
+    monkeypatch.setattr(cut_gate.cellq, "unusable", lambda name: None)      # 打分被 fake：别因本机缺 torch／权重走降级
     monkeypatch.setattr(cut_gate.cellq, "load_calib", lambda net, calib: None if wrong is None else {"fake": True})
     monkeypatch.setattr(cut_gate.cellq, "score_page",
                         lambda net, gray, cols, calib=None: sc if calib is None else (sc, [wrong]))
@@ -163,11 +165,11 @@ def test_col_feats_and_wrong_p():
     assert cq.load_calib("cellq_no_such_v0", "keben") is None and cq.load_calib("cellq_v1", "") is None
 
 
+@pytest.mark.needs_r2   # 要 R2 钉死的 models/cellq_v1/col_keben.json
 def test_repo_calib_matches_code():
-    """仓里带的系数表（取回了才测）特征表与代码一版；分数类特征系数非负，所以高分格越多切错概率越高。"""
+    """仓里带的系数表（R2 钉死件，conftest 开跑前取回）特征表与代码一版；分数类特征系数非负，所以高分格越多切错概率越高。"""
     c = cq.load_calib("cellq_v1", "keben")
-    if c is None:
-        pytest.skip("没取回 cellq_v1 系数表")
+    assert c is not None, "缺 models/cellq_v1/col_keben.json"
     S = np.tile(np.array([[1.0, 1, 0, 0, 0, 1]], np.float32), (20, 1))
 
     def p(k, v):
@@ -180,8 +182,8 @@ def test_repo_calib_matches_code():
     assert all(w >= 0 for f, w in zip(c["feats"], c["w"]) if f not in ("ln_n", "ln_sub", "hp_min"))
 
 
-@pytest.mark.skipif(importlib.util.find_spec("torch") is None or not cq.model_path("cellq_v1").is_file(),
-                    reason="要 torch 与 cellq_v1 权重")
+@pytest.mark.needs_r2   # 要 R2 钉死的 models/cellq_v1/model.pt（缺了失败）
+@pytest.mark.skipif(importlib.util.find_spec("torch") is None, reason="要 torch")
 def test_score_page_shape_and_range():
     cols = [{"boxes": BOXES, "subs": [False, False, False], "period": 120.0}, {"boxes": [], "subs": [], "period": None}]
     out = cq.score_page("cellq_v1", _page(), cols)
@@ -230,6 +232,8 @@ def test_manual_cells_are_not_scored(monkeypatch):
     cut_gate.quality_flags(ctx, 1, man, cells, cut_gate.CutGateParams(cell_quality="cellq_v1"))
     assert seen["skip"][0] == [True] * len(BOXES)
     assert seen["skip"][1] == [False, True] + [False] * (len(BOXES) - 2)
+    assert [(r.slot, r.sub) for r in man.columns[0].quality_skipped] == [(i + 1, None) for i in range(len(BOXES))]
+    assert [(r.slot, r.sub) for r in man.columns[1].quality_skipped] == [(2, None)]
 
 
 def test_page_inputs_masks_only_change_masked_cell():
@@ -251,3 +255,265 @@ def test_page_inputs_masks_only_change_masked_cell():
     assert np.array_equal(X[rest], X0[rest]) and np.array_equal(S[rest], S0[rest])
     masks[1] = np.zeros((3, 3), bool)                                   # 形状对不上的掩码不用
     assert np.array_equal(cq.page_inputs(g, [dict(cols[0], masks=masks)])[0], X0)
+
+
+def test_quality_keep_lowers_record_floor_and_model_tag(monkeypatch):
+    """quality_keep 调低只多记低分格；quality_sum、旗不变；每列记 quality_model；缺省值不进参数 dump。"""
+    from open_guji_cv.gates import cut_gate
+    sc = [[0.95, 0.0, 0.9, 0.0], [0.1, 0.35, 0.0, 0.0], [0.0, 0.08, 0.0, 0.0]]
+    base = _fake_gate(monkeypatch, sc, quality_keep=0.3)
+    low = _fake_gate(monkeypatch, sc, quality_keep=0.05)
+    assert [q.slot for q in base.cells_quality] == [1, 2] and [q.slot for q in low.cells_quality] == [1, 2, 3]
+    assert low.quality_sum == base.quality_sum and low.flags == base.flags
+    assert base.quality_model and base.quality_model.startswith("cellq_v1")
+    assert not base.quality_skipped
+    p = cut_gate.CutGateParams(cell_quality="cellq_v1")
+    assert "quality_keep" not in p.model_dump(mode="json")      # 缺省 0.05 不进 dump
+    assert cut_gate.CutGateParams(cell_quality="cellq_v1", quality_keep=0.3).model_dump(mode="json")["quality_keep"] == 0.3
+    assert low.quality_keep == 0.05 and base.quality_keep == 0.3      # 每列 manifest 记打分时的 keep
+
+
+def test_quality_model_and_skipped_dump_omitted_when_empty():
+    from open_guji_cv.products.kinds.row_segment_gate import CellRef, RowSegmentGateColumn
+    c = RowSegmentGateColumn(col=3, admitted=True)
+    assert "quality_model" not in c.model_dump(mode="json") and "quality_skipped" not in c.model_dump(mode="json")
+    c.quality_model = "cellq_v2:ab12cd34"
+    c.quality_skipped = [CellRef(slot=4, sub="a")]
+    d = RowSegmentGateColumn.model_validate(c.model_dump(mode="json"))
+    assert d.quality_model == "cellq_v2:ab12cd34" and d.quality_skipped[0].slot == 4
+
+
+def _alt_gate(monkeypatch, main_scores, alt_scores, **params):
+    """主切法一列＋备选一列（alt_id a1），备选框与主切法同号不同框；返回 man。"""
+    from open_guji_cv.gates import cut_gate
+    from open_guji_cv.products.kinds.row_segment_gate import RowSegmentGateColumn
+    g = _page()
+    W = g.shape[1]
+    mk = lambda tag: [SimpleNamespace(slot=i + 1, sub=None, cell_type="char", id=f"v:1:1:{i + 1}",
+                                      bbox_page=[W - b[2], b[1], W - b[0], b[3]]) for i, b in enumerate(BOXES)]
+    chars = SimpleNamespace(columns=[SimpleNamespace(col=1, chars=mk("m"))],
+                            alt_columns=[SimpleNamespace(col=1, alt_id="a1", chars=mk("a"))])
+    ctx = SimpleNamespace(product=lambda kind, page: chars, raw_page=lambda page: g)
+    man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True)], alt_quality=[])
+    cells = SimpleNamespace(columns=[SimpleNamespace(col=1, period=120.0)],
+                            alt_of=lambda col, alt_id=None: SimpleNamespace(col=col, period=118.0, cells=[]))
+    seq = [[np.asarray(main_scores, np.float32)], [np.asarray(alt_scores, np.float32)]]
+    monkeypatch.setattr(cut_gate.cellq, "load_calib", lambda net, calib: None)
+    monkeypatch.setattr(cut_gate.cellq, "score_page", lambda net, gray, cols, calib=None: seq.pop(0))
+    cut_gate.quality_flags(ctx, 1, man, cells, cut_gate.CutGateParams(cell_quality="cellq_v1", **params))
+    return man
+
+
+def test_quality_hold_alt_scores_alt_boxes_and_records_holds(monkeypatch):
+    """备选列另量：主切法框上第 1 格高分、备选框上第 2 格（trunc）高分、第 3 格只有 split 高（不拦）；只有开 quality_hold_alt 才记。"""
+    main = [[0.95, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+    alt = [[0, 0, 0, 0], [0, 0.97, 0, 0], [0, 0, 0, 0.99]]
+    man = _alt_gate(monkeypatch, main, alt, quality_hold_alt=True)
+    assert [(a.col, a.alt_id, [q.slot for q in a.cells_quality], [f.hold for f in a.cells_foreign]) for a in man.alt_quality] \
+        == [(1, "a1", [2], [True])]
+    assert [q.slot for q in man.columns[0].cells_quality] == [1]                        # 主切法记录不变
+    man = _alt_gate(monkeypatch, main, alt, quality_hold_alt=False)
+    assert man.alt_quality == []                                                       # 写 false：不量备选（缺省开，2026-12-21）
+
+
+def test_quality_hold_alt_params_and_manifest_dump():
+    from open_guji_cv.gates.cut_gate import CutGateParams
+    from open_guji_cv.products.kinds.row_segment_gate import AltQualityCol, RowSegmentGateManifest
+    assert "quality_hold_alt" not in CutGateParams(cell_quality="cellq_v1").model_dump(mode="json")        # 缺省开：不进 dump
+    assert CutGateParams(cell_quality="cellq_v1", quality_hold_alt=False).model_dump(mode="json")["quality_hold_alt"] is False
+    assert "quality_hold_alt" not in CutGateParams(cell_quality="", quality_hold_alt=True).model_dump(mode="json")      # 模型关着没意义
+    m = RowSegmentGateManifest(page=1, admitted=True)
+    assert "alt_quality" not in m.model_dump(mode="json")
+    m.alt_quality = [AltQualityCol(col=2, alt_id="a1")]
+    assert RowSegmentGateManifest.model_validate(m.model_dump(mode="json")).alt_quality[0].col == 2
+
+
+def test_foreign_holds_read_alt_records_for_alt_cols():
+    """备选那一遍（ctx.alt_cols 钉住的列）读 alt_quality 里按 (列, alt_id) 对上的拦截；主切法的列照旧读主记录。"""
+    from open_guji_cv.products.kinds.row_segment_gate import (AltQualityCol, CellForeign, CellQuality,
+                                                              RowSegmentGateColumn, RowSegmentGateManifest)
+    from open_guji_cv.steps.seed_admit_cell_state import foreign_holds, quality_hold_heads
+    mk = lambda cid, **kw: dict(slot=1, char_id=cid, nb=0.0, out=0.0, hl_rows=0, hold=True, **kw)
+    col1 = RowSegmentGateColumn(col=1, admitted=True, cells_foreign=[CellForeign(**mk("v:1:1:9"))])
+    col2 = RowSegmentGateColumn(col=2, admitted=True, cells_foreign=[CellForeign(**mk("v:1:2:9"))])
+    alt = [AltQualityCol(col=2, alt_id="a1", cells_foreign=[CellForeign(**mk("v:1:2:5"))],
+                         cells_quality=[CellQuality(slot=1, char_id="v:1:2:5", foreign=0.1, trunc=0.95, merge=0.0, split=0.0, hold=True)]),
+           AltQualityCol(col=2, alt_id="a2", cells_foreign=[CellForeign(**mk("v:1:2:6"))])]
+    man = RowSegmentGateManifest(page=1, admitted=True, columns=[col1, col2], alt_quality=alt)
+    mkctx = lambda cols, aid=None: SimpleNamespace(has_product=lambda k, p: True, product=lambda k, p: man,
+                                                    alt_cols=lambda p: frozenset(cols), alt_id=lambda p: aid)
+    assert set(foreign_holds(mkctx([]), 1)) == {"v:1:1:9", "v:1:2:9"}                    # 主遍：只读主记录
+    assert set(foreign_holds(mkctx([2]), 1)) == {"v:1:1:9", "v:1:2:5"}                    # 备选遍：列 2 换读 a1 的备选记录
+    assert set(foreign_holds(mkctx([2], {2: "a2"}), 1)) == {"v:1:1:9", "v:1:2:6"}        # 钉了 a2 就读 a2
+    assert quality_hold_heads(mkctx([2]), 1) == {"v:1:2:5": "trunc"}
+
+
+def test_alt_hold_defer_and_pass(monkeypatch):
+    """选列遍（ALT_HOLD_DEFER）不读备选记录；选定后 alt_hold_pass 只降选中 (列, alt_id) 上被拦且已放行的格，人裁不动。"""
+    from open_guji_cv.products.kinds.row_segment_gate import (AltQualityCol, CellForeign, CellQuality,
+                                                              RowSegmentGateManifest)
+    from open_guji_cv.steps.seed_admit_cell_state import ALT_HOLD_DEFER, _alt_quality_cols, alt_hold_pass
+    cf = lambda cid: CellForeign(slot=1, char_id=cid, nb=0.0, out=0.0, hl_rows=0, hold=True)
+    cq = lambda cid: CellQuality(slot=1, char_id=cid, foreign=0.9, trunc=0.0, merge=0.0, split=0.0, hold=True)
+    man = RowSegmentGateManifest(page=1, admitted=True, alt_quality=[
+        AltQualityCol(col=2, alt_id="a1", cells_foreign=[cf("v:1:2:5")], cells_quality=[cq("v:1:2:5")]),
+        AltQualityCol(col=3, alt_id="a1", cells_foreign=[cf("v:1:3:5")], cells_quality=[cq("v:1:3:5")])])
+    ctx = SimpleNamespace(has_product=lambda k, p: True, product=lambda k, p: man, log=lambda s: None,
+                          alt_cols=lambda p: frozenset({2}), alt_id=lambda p: None)
+    assert len(_alt_quality_cols(ctx, 1, man, frozenset({2}))) == 1
+    tok = ALT_HOLD_DEFER.set(True)
+    try:
+        assert _alt_quality_cols(ctx, 1, man, frozenset({2})) == []
+    finally:
+        ALT_HOLD_DEFER.reset(tok)
+    mk = lambda cid, **kw: SimpleNamespace(id=cid, admit=True, channel="match", provenance="match", char="之", doubts=[],
+                                           evidence=None, **kw)
+    recs = [mk("v:1:2:5"), mk("v:1:3:5"), mk("v:1:2:6")]
+    recs[2].provenance = "human"
+    res = SimpleNamespace(columns=[SimpleNamespace(col=2, chars=recs[:1] + recs[2:]), SimpleNamespace(col=3, chars=recs[1:2])])
+    import open_guji_cv.steps.seed_admit_cell_state as m
+    monkeypatch.setattr(m, "_demote", lambda rec, why: None)
+    assert alt_hold_pass(ctx, 1, res, {2: "a1"}, True) == 1
+    assert [r.admit for r in recs] == [False, True, True]            # 只降列 2 的被拦格；列 3 没选备选、人裁不动
+    assert recs[0].evidence["seg_kind"] == "cut_quality:foreign"
+
+
+def test_default_on_cellq_v2_scores_without_holding():
+    """2026-12-09 缺省开 cellq_v2＋seam_mask＋quality_keep 0.05；没写 cell_quality 的书拦截档为 0（只打分不拦），写了的仍缺省 0.9。"""
+    from open_guji_cv.gates.cut_gate import CutGateParams
+    p = CutGateParams.model_validate({})
+    assert p.cell_quality == "cellq_v2" and p.seam_mask and p.quality_keep == 0.05 and p.quality_hold_cell == 0.0
+    assert CutGateParams.model_validate({"cell_quality": "cellq_v2"}).quality_hold_cell == 0.9
+    assert CutGateParams.model_validate({"quality_hold_cell": 0.8}).quality_hold_cell == 0.8
+    assert CutGateParams.model_validate({"cell_quality": ""}).cell_quality == ""
+
+
+def test_score_only_degrades_to_unrated_without_model(monkeypatch):
+    """只打分不拦（缺省开）的配置：没 torch／权重时记未评（不落 quality_model、不拦、不抛）；会拦的配置照旧抛错。"""
+    import pytest
+    from open_guji_cv.gates import cut_gate
+    from open_guji_cv.products.kinds.row_segment_gate import RowSegmentGateColumn
+    monkeypatch.setattr(cut_gate.cellq, "unusable", lambda name: "没装 torch")
+    man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True)])
+    cut_gate.quality_flags(None, 1, man, None, cut_gate.CutGateParams.model_validate({}))      # ctx=None：降级须在读任何产物前返回
+    c = man.columns[0]
+    assert c.quality_model is None and not c.cells_quality and c.quality_keep is None
+    with pytest.raises(Exception):
+        cut_gate.quality_flags(None, 1, man, None, cut_gate.CutGateParams.model_validate({"cell_quality": "cellq_v2"}))
+
+
+def test_quality_hold_ring_min_needs_connected_ring_ink(monkeypatch):
+    """quality_hold_ring_min：质量分拦下的格，框外一圈没有与框内笔画连通的墨就不拦（邻字／栏线只是挨着）；笔画穿出框边的仍拦。缺省 0 不动、不进 dump。"""
+    import sys
+    g = _page()
+    g[110:140, 162:165] = 0          # 字 1 右边隔一道白缝的墨（不连通）；ring=2px 看得到 161 列，缝在 160 列
+    g[240:252, 160:175] = 0          # 字 2 的横笔穿出框右边（连通）
+    monkeypatch.setattr(sys.modules[__name__], "_page", lambda: g)
+    sc = [[0.95, 0, 0, 0], [0.95, 0, 0, 0], [0, 0, 0, 0]]
+    rc = _fake_gate(monkeypatch, sc)
+    assert [f.slot for f in rc.cells_foreign if f.hold] == [1, 2]                       # 缺省：两格都拦
+    rc = _fake_gate(monkeypatch, sc, quality_hold_ring_min=0.5)
+    assert [f.slot for f in rc.cells_foreign if f.hold] == [2]
+    assert [(q.slot, q.hold) for q in rc.cells_quality] == [(1, False), (2, True)]      # 分照记，hold 只留连通的
+    from open_guji_cv.gates.cut_gate import CutGateParams
+    assert "quality_hold_ring_min" not in CutGateParams(cell_quality="cellq_v1").model_dump()
+    assert CutGateParams(cell_quality="cellq_v1", quality_hold_ring_min=0.5).model_dump()["quality_hold_ring_min"] == 0.5
+
+
+def test_seal_no_hold_skips_seal_region_cells(monkeypatch):
+    """seal_no_hold（缺省关）：带 seal_region 旗的格不记质量拦截（分照记，hold false），别的格照拦；关时不进 dump。2026-12-16 后汉书题名页印泥碎墨。"""
+    sc = [[0.95, 0, 0, 0], [0.95, 0, 0, 0], [0, 0, 0, 0]]
+    rc = _fake_gate(monkeypatch, sc, seal=(1,))
+    assert [f.slot for f in rc.cells_foreign if f.hold] == [1, 2]                       # 缺省：印区格也拦
+    rc = _fake_gate(monkeypatch, sc, seal=(1,), seal_no_hold=True)
+    assert [f.slot for f in rc.cells_foreign if f.hold] == [2]
+    assert [(q.slot, q.hold) for q in rc.cells_quality] == [(1, False), (2, True)]
+    from open_guji_cv.gates.cut_gate import CutGateParams
+    assert "seal_no_hold" not in CutGateParams(cell_quality="cellq_v1").model_dump()
+    assert CutGateParams(cell_quality="cellq_v1", seal_no_hold=True).model_dump()["seal_no_hold"] is True
+
+
+def test_clean_page_cv2_matches_ndimage_reference():
+    """2026-12-15 提速：clean_page 改 cv2 连通域＋十字膨胀，必须与原 ndimage 写法逐像素相同。"""
+    import cv2
+    from scipy import ndimage
+    from open_guji_cv.gates.cell_quality import SPECK_AREA, clean_page
+
+    def ref(gray, thr, paper, min_area=SPECK_AREA):
+        b = gray < thr
+        lab, n = ndimage.label(b, np.ones((3, 3), bool))
+        if n == 0:
+            return gray
+        areas = np.bincount(lab.ravel(), minlength=n + 1)
+        small = areas < min_area
+        small[0] = False
+        m = small[lab]
+        if not m.any():
+            return gray
+        m = ndimage.binary_dilation(m, iterations=1) & ~(b & ~m)
+        out = gray.copy()
+        out[m] = int(paper)
+        return out
+
+    rng = np.random.default_rng(3)
+    for H, W in ((300, 200), (257, 391)):
+        g = np.full((H, W), 230, np.uint8)
+        for _ in range(400):
+            y, x = int(rng.integers(0, H - 1)), int(rng.integers(0, W - 1))
+            g[y:y + int(rng.integers(1, 25)), x:x + int(rng.integers(1, 25))] = int(rng.integers(0, 140))
+        g = cv2.GaussianBlur(g, (3, 3), 0)
+        g[rng.random((H, W)) < 0.004] = 15
+        g[0, :5] = 10                      # 贴边小墨点：膨胀界外当 0
+        for thr in (100, 128, 160):
+            assert np.array_equal(clean_page(g, thr, 230.0), ref(g, thr, 230.0))
+    blank = np.full((50, 50), 240, np.uint8)
+    assert clean_page(blank, 128, 240.0) is blank
+
+
+# ── 文渊阁列级判官 COL_FEATS_W（CV2 2026-12-22） ─────────────────────────────
+
+def test_col_feats_w_values():
+    P = np.array([[0.95, 0.1, 0.9, 0.2], [0.1, 0.6, 0, 0.7], [0, 0, 0, 0]], np.float32)
+    f = dict(zip(cq.COL_FEATS_W, cq.col_feats_w(P, np.zeros((3, 6), np.float32), np.array([0.9, 0.2, 0.7]), np.array([0.01, 0.08, 0.03]))))
+    assert f["top1"] == pytest.approx(0.95) and f["t_max"] == pytest.approx(0.6) and f["s_max"] == pytest.approx(0.7)
+    assert f["bn_min"] == pytest.approx(0.2) and f["bn_low5"] == pytest.approx(1 / 3) and f["ink_mean"] == pytest.approx(0.04)
+    g = dict(zip(cq.COL_FEATS_W, cq.col_feats_w(P, np.zeros((3, 6), np.float32), np.zeros(0), np.zeros(0))))
+    assert g["bn_min"] == 1.0 and g["bn_low5"] == 0.0 and g["ink_mean"] == 0.0          # 没有字间线：记「线都好」
+
+
+def test_w_calib_is_recognized_and_col_wrong_p_refuses_it():
+    n = len(cq.COL_FEATS_W)
+    calib = {"feats": list(cq.COL_FEATS_W), "mu": [0.0] * n, "sd": [1.0] * n, "w": [1.0] * n, "b": 0.0}
+    assert cq.is_w_calib(calib) and not cq.is_w_calib(None)
+    assert not cq.is_w_calib({"feats": list(cq.COL_FEATS)})
+    with pytest.raises(RuntimeError, match="score_cols_w"):
+        cq.col_wrong_p(calib, np.zeros((1, 4), np.float32), np.zeros((1, 6), np.float32))
+
+
+@pytest.mark.needs_r2   # 要 R2 钉死的 models/cellq_v2/col_wenyuange.json
+def test_repo_col_wenyuange_matches_code():
+    c = cq.load_calib("cellq_v2", "wenyuange")
+    assert c is not None, "缺 models/cellq_v2/col_wenyuange.json"
+    assert cq.is_w_calib(c) and c["quad_boxes"] is True
+    assert len(c["mu"]) == len(c["sd"]) == len(c["w"]) == len(cq.COL_FEATS_W)
+    w = dict(zip(c["feats"], c["w"]))
+    assert w["top1"] > 0 and w["t_max"] > 0 and w["s_max"] > 0 and w["bn_min"] < 0      # 分越高、字间线判官分越低，越像切错
+    assert cq.calib_sha("cellq_v2", "wenyuange")                                          # 登记进模型表
+
+
+def test_w_line_inputs_without_net_for_single_cell_or_sub_lines():
+    g = _page()
+    bn, ink = cq.w_line_inputs(g, [BOXES[0]], [False], 120.0, "boundary_net_no_such")
+    assert len(bn) == 0 and len(ink) == 0                                                  # 一格没有字间线
+    bn, ink = cq.w_line_inputs(g, BOXES[:2], [False, True], 120.0, "boundary_net_no_such")
+    assert len(bn) == 0                                                                    # 夹注参与的线不算（也就不会去取判官）
+
+
+@pytest.mark.needs_r2   # 要 R2 钉死的 cellq_v2 权重、字间线判官权重和 col_wenyuange.json
+@pytest.mark.skipif(importlib.util.find_spec("torch") is None, reason="要 torch")
+def test_score_cols_w_runs_and_skips_empty_columns():
+    calib = cq.load_calib("cellq_v2", "wenyuange")
+    cols = [{"boxes": BOXES, "subs": [False, False, False], "period": 120.0}, {"boxes": [], "subs": [], "period": None},
+            {"boxes": BOXES[:2], "subs": [False, False], "period": 120.0, "skip": [True, True]}]
+    out = cq.score_cols_w("cellq_v2", _page(), cols, calib)
+    assert out[1] is None and out[2] is None and 0.0 <= out[0] <= 1.0                     # 空列、整列人钉列不出分

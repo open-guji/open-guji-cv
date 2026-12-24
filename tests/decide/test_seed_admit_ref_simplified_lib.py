@@ -20,7 +20,7 @@ def _run(tmp_path, monkeypatch, *, cands, align_char, params=None, verdict="unsu
     write_product(ctx, "align_ref", PAGE, align_ref=PageAlignRef(
         page=PAGE, anchored=True,
         chars=[AlignRec(id=CID, col=COL, slot=SLOT, align_char=align_char, align_op="replace")], coord=[]))
-    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), **(params or {})})
+    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), "admit_rules": {"ref_only_form": "pass"}, **(params or {})})   # 只量通道本身；二期「整理本不能单独证明字形」另见 test_admit_score
     (col,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns
     (r,) = col.chars
     return r
@@ -29,12 +29,13 @@ def _run(tmp_path, monkeypatch, *, cands, align_char, params=None, verdict="unsu
 def test_margin_channel_swaps_to_library_form_when_on(tmp_path, monkeypatch):
     """脉经 2:9:1:5b：库只有一个候选「數」cov 0.9465（<0.95 走 match_margin），整理本「数」。"""
     kw = dict(cands=[("數", 0.9465)], align_char="数")
-    r = _run(tmp_path, monkeypatch, **kw)
+    OFF = {"ref_simplified_veto": False}                                       # 12-17 简体字闸缺省开，这些用例测的是「闸关」时的旧行为
+    r = _run(tmp_path, monkeypatch, **kw, params=OFF)
     assert r.admit and r.channel == "match_margin" and r.char == "数"          # 缺省关：老行为不变
-    r = _run(tmp_path, monkeypatch, **kw, params={"ref_simplified_lib": True})
+    r = _run(tmp_path, monkeypatch, **kw, params={"ref_simplified_lib": True, **OFF})
     assert r.admit and r.channel == "match_margin" and r.char == "數"
     assert r.evidence["replaced_form"] == {"from": "数", "to": "數", "src": "simplified_refs"}
-    assert "replaced_form" not in _run(tmp_path, monkeypatch, **kw).evidence                 # 缺省关：不记
+    assert "replaced_form" not in _run(tmp_path, monkeypatch, **kw, params=OFF).evidence                 # 缺省关：不记
 
 
 def test_mj_vol2_six_cells(tmp_path, monkeypatch):
@@ -44,7 +45,7 @@ def test_mj_vol2_six_cells(tmp_path, monkeypatch):
     for cid, top, ref, cov in cells:
         r = _run(tmp_path, monkeypatch, cands=[(top, cov)], align_char=ref, params={"ref_simplified_lib": True})
         assert r.admit and r.channel == "match_margin" and r.char == top, (cid, r.channel, r.char)
-        assert _run(tmp_path, monkeypatch, cands=[(top, cov)], align_char=ref).char == ref, cid
+        assert _run(tmp_path, monkeypatch, cands=[(top, cov)], align_char=ref, params={"ref_simplified_veto": False}).char == ref, cid
 
 
 def test_replace_channel_and_other_listed_chars(tmp_path, monkeypatch):
@@ -54,7 +55,7 @@ def test_replace_channel_and_other_listed_chars(tmp_path, monkeypatch):
 
 
 def test_counterexamples_untouched(tmp_path, monkeypatch):
-    on = {"ref_simplified_lib": True}
+    on = {"ref_simplified_lib": True, "ref_simplified_veto": False}
     # 底本真刻简俗写：库首位就是简体本身，不动
     r = _run(tmp_path, monkeypatch, cands=[("数", 0.9465), ("數", 0.90)], align_char="数", params=on)
     assert r.char == "数"

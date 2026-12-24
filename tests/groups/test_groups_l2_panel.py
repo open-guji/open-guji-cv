@@ -2,12 +2,17 @@
 """文意 L2 表的强模型复核 `research/m7/ctx/l2_panel.panel_merge`：自造数据。"""
 from __future__ import annotations
 
-from open_guji_cv.groups.context import ctx_key
-import sys
+import importlib.util
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "research" / "m7" / "ctx"))   # l2_panel 是研究工具（2026-11-28 从 groups/ 挪来）
-from l2_panel import panel_merge  # noqa: E402
+from open_guji_cv.groups.context import ctx_key
+
+#: l2_panel 是研究工具（2026-11-28 从 groups/ 挪来），被测的就是它本身：按路径加载，不改 sys.path。
+_spec = importlib.util.spec_from_file_location(
+    "_research_l2_panel", Path(__file__).resolve().parents[2] / "research" / "m7" / "ctx" / "l2_panel.py")
+_l2 = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_l2)
+panel_merge = _l2.panel_merge
 
 M = "己已巳"
 

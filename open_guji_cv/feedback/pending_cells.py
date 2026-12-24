@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 """产物 → 待审格（纯函数入口，给 guji-manager 的 pipeline 收尾调；GM4 换包按条目对账细则 2026-11-24）。
 
+> **已搬 guji-manager**（`guji_manager.feedback.pending_cells`，2026-12-07，manager 0.7.106 之后那一版）：manager 新版用自带的那份。cv 这份只为「新 cv＋旧 manager」留着（旧 manager 经 `_cv` 兜底表直接 import 本模块），**下个 MINOR 删**；在此之前只修 bug、不加功能，修了同步改 manager 那份。
+
 边界（sheldon 11-23 定）：cv 只出产物；对账、推库、传图、发站、book-text 都归 guji-manager。本模块只**读**本机产物
 （`<产物根>/<册>/seed_admit/p*.json`）和字块图缓存，**不碰**中心库、R2、网站、book-text、事件，也不需要单子的 rev。
 
 给出的东西就是 `review/pending_items.reconcile` 要的输入：
 
-- `cells`：产物里没放行的格（口径同 `scripts/zhengli/pending_list.py`：排除名单上人已定过的不算），每格
+- `cells`：产物里没放行的格（口径同 guji-manager `tools/zhengli/pending_list.py`：排除名单上人已定过的不算），每格
   `{"cell": "页:列:格[ab]", "review": "pending"}`；`extra=` 给的复审格等也并进来（现行切分里没有的列进 `missing`）。
 - `fps`：格号 → 图块指纹（字块图 `char_patch` 缓存文件的 sha1，同人裁锚 `content_sha`、同 republish `cell_fingerprints`）。
 - 不再出单格字块图（2026-12-04 起网站用整页图＋坐标截取，不用单格图）；`images`／`out_dir`／`max_side` 形参只为兼容旧调用，忽略。
@@ -23,10 +25,11 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from ..core.decide_names import ADMIT_STEP_ACTIVE, ADMIT_STEPS, final_dir, final_page_dict
+from ..utils.cellkey import SUB_RE
 
 SCHEMA = "guji-pending-cells/0.1"
 PATCH_KIND = "char_patch"
-_CELL = re.compile(r"(\d+):(\d+):(-?\d+)([ab]?)")
+_CELL = re.compile(r"(\d+):(\d+):(-?\d+)(" + SUB_RE + ")")
 
 
 def _human_settled_excluded(ch: dict) -> bool:

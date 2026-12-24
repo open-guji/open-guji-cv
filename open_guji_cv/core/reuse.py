@@ -65,6 +65,14 @@ def cell_reuse(ctx, step, page: int, own_kind: str, upstream_kind: str = "char_i
             or (entry.invalidated and entry.recheck is None)
             or entry.self_hash != self_hash(step, ctx.book, ctx.params_for(step))):
         return {}
+    from .page_switch import token as _ps_token
+    if entry.page_switch != _ps_token(ctx.book, sid, page):     # 页级开关表这页变了：本步自己变了，不复用
+        return {}
+    # 上游只改了图、格框没变（core/image_sha.py）：旧记录是对着旧字块算的，不复用
+    for kind, dg in (entry.upstream_images or {}).items():
+        up = ctx.store.manifest(book, ctx.producer(kind).spec.id).get(key)
+        if up is not None and up.images and kind in up.images and up.images[kind] != dg:
+            return {}
     recheck = set(entry.recheck or []) if entry.invalidated else set()
     # 盘上这份旧产物得是 manifest 说的那份（别人手改过就不认）
     if entry.sha256 and ctx.store.sha(book, sid, key) != entry.sha256:

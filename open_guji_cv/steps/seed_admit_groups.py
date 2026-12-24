@@ -6,6 +6,7 @@ CV4 整理 P1a（2026-11-28）从 seed_admit.py **原样搬来，不改行为**�
 from __future__ import annotations
 
 from . import seed_admit_common as _C
+from ..utils import cellkey as _cellkey
 from ..utils.gap import GAP_CHARS
 from .decide import _opt, coord_refs
 from .seed_admit_common import PatchUnavailable
@@ -122,6 +123,12 @@ def gated_shape_pass(gate, method: str, out: list, run, veto: bool = False) -> i
     return (d or 0) - fix if d is not None else d
 
 
+def _id_sub(cid: str | None) -> str | None:
+    """格 id 末段的子列（`a`／`b`／嵌套小注 `ba`…），正文格 None；口径同 utils/cellkey。"""
+    sn = _cellkey.split_slot((cid or "").rsplit(":", 1)[-1])
+    return (sn[1] or None) if sn else ((cid or "")[-1:] if (cid or "")[-1:] in ("a", "b") else None)
+
+
 def _group_members(gid) -> frozenset:
     from ..groups.registry import FLOW_GROUPS
     spec = FLOW_GROUPS.get(gid) if gid else None
@@ -171,6 +178,32 @@ def _is_alt_col_id(cid: str, cols) -> bool:
         return False
 
 
+from pathlib import Path  # noqa: E402
+from ..clustering.col_order import sort_cols  # noqa: E402
+
+
+class _Layered:
+    """相对路径在几个根里依次找：`/` 往下接、`.exists()` 任一根有就算有、`str()` 给第一个有的（都没有给第一个根）。
+    给 `_resolve_group_flow_paths` 里一串 `cfg / "x.json"` 用，让本书没有的模型文件回落到所属配置组副本（待办 #38）。"""
+
+    def __init__(self, roots, rel: Path):
+        self.roots, self.rel = list(roots), Path(rel)
+
+    def __truediv__(self, o):
+        return _Layered(self.roots, self.rel / o)
+
+    def _hit(self) -> Path:
+        return next((r / self.rel for r in self.roots if (r / self.rel).exists()), self.roots[0] / self.rel)
+
+    def exists(self) -> bool:
+        return any((r / self.rel).exists() for r in self.roots)
+
+    def __str__(self) -> str:
+        return str(self._hit())
+
+    __fspath__ = __str__
+
+
 def _resolve_group_flow_paths(p) -> None:
     """`group_flow` 的表路径：相对路径按工作区解释；没给时找工作区约定位置
     （字频 `config/groups/freq.json`、文意 L2 表 `config/groups/l2/<组>.json`），找不到就空着（该解法弃权）。
@@ -179,7 +212,8 @@ def _resolve_group_flow_paths(p) -> None:
     from ..core.workspace import REPO_ROOT, data_root, workspace_root
     from ..groups.registry import FLOW_GROUPS as GROUPS
     base = workspace_root() or REPO_ROOT
-    cfg = (data_root() or REPO_ROOT) / "config" / "groups"     # 迁到中心库后在数据目录（GUJI-608）
+    from ..core.book_config import data_roots
+    cfg = _Layered([*data_roots(), *([] if data_roots() else [REPO_ROOT])], Path("config") / "groups")   # 迁到中心库后在数据目录（GUJI-608），本书没有的回落到所属组副本（#38）
 
     def _abs(v: str) -> str:
         q = Path(v).expanduser()
@@ -216,18 +250,16 @@ def _resolve_group_flow_paths(p) -> None:
     object.__setattr__(p, "group_flow_hou_shape", hs)
     if p.group_flow_part_shape:                  # 相对路径先找数据目录（config/groups/part_shape.json，随中心库走），再找工作区
         _q = Path(p.group_flow_part_shape).expanduser()
-        _dr = data_root()
-        object.__setattr__(p, "group_flow_part_shape",
-                           str(_dr / _q) if not _q.is_absolute() and _dr is not None and (_dr / _q).exists() else _abs(p.group_flow_part_shape))
+        _hit = next((r / _q for r in data_roots() if not _q.is_absolute() and (r / _q).exists()), None)
+        object.__setattr__(p, "group_flow_part_shape", str(_hit) if _hit is not None else _abs(p.group_flow_part_shape))
     if p.group_flow_pair_shape:
         object.__setattr__(p, "group_flow_pair_shape", _abs(p.group_flow_pair_shape))
     if p.group_flow_pair_shapes:                 # 相对路径先找数据目录（模型随中心库走：config/groups/pair_shape_<组>.json），再找工作区
-        droot = data_root()
-
         def _abs_data(v: str) -> str:
             q = Path(v).expanduser()
-            if not q.is_absolute() and droot is not None and (droot / q).exists():
-                return str(droot / q)
+            for droot in data_roots():
+                if not q.is_absolute() and (droot / q).exists():
+                    return str(droot / q)
             return _abs(v)
         object.__setattr__(p, "group_flow_pair_shapes", {k: _abs_data(v) for k, v in p.group_flow_pair_shapes.items()})
     bk = {g: _abs(v) for g, v in p.group_flow_book_knn.items()}
@@ -417,7 +449,7 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
     from ..groups.context import WIDTH
     from ..utils.jiazhu_order import sort_by_reading
     store = store if store is not None else _vis_cache().store_
-    seq = [r for c in sorted(out, key=lambda c: c.col) for r in sort_by_reading(c.chars)
+    seq = [r for c in sort_cols(out) for r in sort_by_reading(c.chars)
            if not (r.doubts and "excluded" in r.doubts)]
     todo, adm = [], []
     for i, r in enumerate(seq):
@@ -529,7 +561,9 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
             _m = (mmap or {}).get(r.id)
             _cands = list(getattr(_m, "candidates", None) or [])
             _machine = (_cands[0][0] if _cands else None) or r.char or ""
-            _why = _rg.release_gate(v["char"], _machine, ref_ or "", v, same=same, carve=_rg.carve_pairs(getattr(p, "ruling_carve_pairs", "")))
+            _why = _rg.release_gate(v["char"], _machine, ref_ or "", v, same=same, carve=_rg.carve_pairs(getattr(p, "ruling_carve_pairs", "")),
+                                    diff_hold=getattr(p, "ref_diff_blind_hold", True),
+                                    ref_tier=getattr(p, "ref_quality_tier", "very_high"))
             if _why:
                 r.evidence = {**(r.evidence or {}), "release_gate_hold": {"char": v["char"], "why": _why, "ver": vt}}
                 continue
@@ -582,6 +616,11 @@ def _wenyi_stable(align_page, match_page) -> tuple:
     return wy.stable_maps(align_page, match_page)
 
 
+def _is_seed_rec(r) -> bool:
+    """这一格的现字是不是冷启动种子（第四步 char_decide 标 `provenance="seed"`，或 `evidence.seed`）。"""
+    return r.provenance == "seed" or bool((r.evidence or {}).get("seed"))
+
+
 def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None, stable: tuple | None = None) -> int:
     """文意缓存读口（`SeedAdmitParams.wenyi_read`，缺省关；cv 跨板块接口第八节路径①）。→ 放行格净增数。
     条件见 `wenyi_read` 字段说明。键的上下文用**上游稳定字**（`wenyi.CTX_SRC`＝`ref_or_3a`：整理本对位字，没有用 3a 首位候选；
@@ -595,14 +634,15 @@ def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None, 
     gs = {g: set(cs) for g, cs in wg.groups().items() if g in set(p.wenyi_groups)}
     if not gs:
         return 0
-    cols = [{"col": c.col, "chars": [{"id": r.id, "slot": r.slot, "sub": (r.id or "")[-1:] if (r.id or "")[-1:] in ("a", "b") else None,
+    cols = [{"col": c.col, "chars": [{"id": r.id, "slot": r.slot, "sub": _id_sub(r.id),
                                       "char": None} for r in c.chars]} for c in out]     # 只定读序；字由 char_of 取
     char_of = wy.stable_char_of(*(stable or ({}, {})))
     todo = []
     for c in out:
         for r in c.chars:
-            if r.admit or r.provenance == "human" or r.channel == "human":
-                continue
+            seed = _is_seed_rec(r)
+            if not seed and (r.admit or r.provenance == "human" or r.channel == "human"):
+                continue                                 # 种子格（冷启动字卡）不算人裁：照读缓存，但只记证据（见下）
             if (r.id or "")[-1:] in ("a", "b"):
                 continue                                 # 夹注半格一律留人审
             if _WENYI_BLOCK & {d for d in (r.doubts or []) if isinstance(d, str)} or (r.evidence or {}).get("occluded"):
@@ -615,6 +655,7 @@ def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None, 
     n = 0
     ovr = p.ruling_override_groups
     for r, sha in todo:
+        seed = _is_seed_rec(r)
         ref_ = (amap.get(r.id) or (None,))[0]
         # 同格多套（模型, 提示）并存：按 `wenyi_models`×`wenyi_prompt_shas` 的书写顺序取第一条命中的当主记录（它没定就不放，不往后找）；
         # 后面命中的记录里有 settled 而字不同的 → 两套模型打架，不放
@@ -629,6 +670,16 @@ def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None, 
         st = rec.get("state")
         if st in ("variant", "blank"):
             r.evidence = {**(r.evidence or {}), "wenyi_seen": {"state": st, "u": umap[r.id]}}   # 只记，不改放行
+            continue
+        if seed:
+            # 种子格（冷启动字卡，不算对该格上下文的人裁；GM3 口径 A，12-14）：只记缓存的判断，不改字、不改放行；
+            # 判字≠种子字（第四步 char_decide 据 evidence.wenyi_vs_seed 决定挂待审）
+            if st == "settled" and not rec.get("low_conf"):
+                vs = wy.votes(rec)
+                c0 = rec.get("char")
+                r.evidence = {**(r.evidence or {}), "wenyi_vs_seed": {
+                    "char": c0, "seed_char": r.char, "agree": c0 == r.char, "n": vs.get(c0, 0) if c0 else 0,
+                    "model": rec.get("model"), "prompt_sha": rec.get("prompt_sha"), "u": umap[r.id], "ctx_sha": sha}}
             continue
         if st != "settled" or rec.get("low_conf"):
             continue
@@ -648,6 +699,28 @@ def _wenyi_cache_pass(p, out: list, amap: dict, umap: dict | None, wstore=None, 
                       "lifted_from": {"char": r.char, "doubts": ds}}
         r.char, r.admit, r.channel, r.provenance, r.doubts = ch, True, "vis_ruling", "match", []
         n += 1
+    return n
+
+
+def _seed_wenyi_pass(out: list, min_votes: int = 2) -> int:
+    """种子格 × 文意缓存（CV4 2026-12-14，GM3 口径 A）。→ 被降回待审的格数。
+
+    `_wenyi_cache_pass` 对种子格（`provenance="seed"`）只记 `evidence.wenyi_vs_seed`。这里：AI 文意**高置信**
+    （缓存 settled 且非 low_conf、采样同字票数 ≥ `min_votes`）判的字≠种子字 → 种子格退回待审（doubt `seed_wenyi_conflict`，
+    保持 AI 分析、不放行、不改字），其余种子格不动（一致或没缓存都照种子字放行）。"""
+    n = 0
+    for c in out:
+        for r in c.chars:
+            if not r.admit or r.provenance != "seed":
+                continue
+            v = (r.evidence or {}).get("wenyi_vs_seed")
+            if not v or v.get("agree") or not v.get("char") or int(v.get("n") or 0) < min_votes:
+                continue
+            _demote(r, "seed_wenyi_conflict")
+            r.evidence = {**(r.evidence or {}), "seed_wenyi_conflict": {k: v.get(k) for k in ("char", "seed_char", "n", "model")}}
+            r.admit, r.channel = False, None
+            r.doubts = list(dict.fromkeys(list(r.doubts or []) + ["seed_wenyi_conflict"]))
+            n += 1
     return n
 
 
@@ -679,7 +752,7 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
     if p.fold_ruling_first or no_ref:
         from ..groups.context import WIDTH
         from ..utils.jiazhu_order import sort_by_reading
-        seq = [r for c in sorted(out, key=lambda c: c.col) for r in sort_by_reading(c.chars)
+        seq = [r for c in sort_cols(out) for r in sort_by_reading(c.chars)
                if not (r.doubts and "excluded" in r.doubts)]
         wins = {r.id: (_clf_ctx(seq, amap, i, -1, WIDTH), _clf_ctx(seq, amap, i, 1, WIDTH)) for i, r in enumerate(seq)}
         store = store if store is not None else _vis_cache().store_
@@ -800,7 +873,9 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
                         _m = (mmap or {}).get(r.id)
                         _cands = list(getattr(_m, "candidates", None) or [])
                         _why = _rg.ctx_release_gate(ch, (_cands[0][0] if _cands else None) or r.char or "", ref or "",
-                                                    strong=bool(t.get("strong")), same=same, carve=_rg_carve(p))
+                                                    strong=bool(t.get("strong")), same=same, carve=_rg_carve(p),
+                                                    diff_hold=getattr(p, "ref_diff_blind_hold", True),
+                                    ref_tier=getattr(p, "ref_quality_tier", "very_high"))
                         if _why:
                             r.evidence = {**(r.evidence or {}), "release_gate_hold": {"char": ch, "why": _why, "via": "fold_ctx"}}
                             ch, via, extra = None, None, {}
@@ -827,9 +902,10 @@ def _resolve_data_path(v: str) -> str:
     q = Path(v).expanduser()
     if q.is_absolute():
         return str(q)
-    droot = data_root()
-    if droot is not None and (droot / q).exists():
-        return str(droot / q)
+    from ..core.book_config import data_roots
+    for droot in data_roots():
+        if (droot / q).exists():
+            return str(droot / q)
     return str((workspace_root() or REPO_ROOT) / q)
 
 
@@ -973,7 +1049,7 @@ def _flow_config(p, ctx=None, page: int = 0, gate=None):
                      shape_ref_ok=p._rt_shape_ref_ok(),
                      l3_online=_l3_online(p), l3_model=p.group_flow_llm_model, l3_effort=p.group_flow_llm_effort,
                      l3_skip_half=p.group_flow_llm_skip_half, ruling_first=frozenset(p.group_flow_ruling_first), l3_panel=tuple(p.group_flow_llm_panel), l3_panel_groups=tuple(p.group_flow_llm_panel_groups),
-                     ctx_release_gate=getattr(p, "ctx_release_gate", True), ctx_carve=_rg_carve(p),
+                     ctx_release_gate=getattr(p, "ctx_release_gate", True), ctx_carve=_rg_carve(p), ctx_diff_hold=getattr(p, "ref_diff_blind_hold", True), ctx_ref_tier=getattr(p, "ref_quality_tier", "very_high"),
                      vis_model=(p.group_flow_llm_model if p.group_flow_vis and p.group_flow_llm_model else None),
                      vis_cache=_vis_cache(),
                      vis3_agree=p.group_flow_vis3_agree, vis3_support=p.group_flow_vis3_agree_support, vis3_conf=p.group_flow_vis3_agree_conf,
@@ -991,12 +1067,11 @@ def _group_flow_pass(p, out: list, amap: dict, mmap: dict, ctx=None, page: int =
                      patch_missing: dict | None = None, gate=None) -> int:
     """字组统一流程（`SeedAdmitParams.group_flow`）：见 `groups/flow.py`。→ 放行数净增（补放减降级）。"""
     from ..groups.context import WIDTH
-    from ..groups.flow import FlowConfig, group_flow_pass
-    from ..groups.freq import load as _load_freq, load_vols as _load_vols
+    from ..groups.flow import group_flow_pass
     from ..groups.registry import FLOW_GROUPS as GROUPS
     from ..utils.jiazhu_order import sort_by_reading
     # 读序展平，剔除排除名单格（与建 L2 表的 `research/m7/ctx/l2_make_book.py` 同一取法，表键才对得上）
-    seq = [r for c in sorted(out, key=lambda c: c.col) for r in sort_by_reading(c.chars)
+    seq = [r for c in sort_cols(out) for r in sort_by_reading(c.chars)
            if not (r.doubts and "excluded" in r.doubts)]
     # 2026-10-31（A24 查 ctx_l2 没挂上）：本进程记一次文意各层的挂载情况（L2 小头、L3 在线、密钥有无），
     # 日志里一眼看得出 L2 小头／L3 在线有没有进来
@@ -1107,6 +1182,239 @@ def _human_relabeled_at(db_path: str) -> dict[str, str]:
             via = None
         if via == "glyph_audit" and at:
             out[iid[3:]] = str(at)
+    return out
+
+
+def _lib_key_parts(key: str):
+    """`册:页:列:格[子列]` → (册, 页, 列, 格, 子列)；认不出 None（子列口径走 utils.cellkey）。"""
+    head, _, tail = key.rpartition(":")
+    parts = head.split(":")
+    sp = _cellkey.split_slot(tail)
+    if sp is None or len(parts) < 3 or not (parts[-1].lstrip("-").isdigit() and parts[-2].isdigit()):
+        return None
+    return ":".join(parts[:-2]), int(parts[-2]), int(parts[-1]), sp[0], sp[1]
+
+
+def _lib_cell_sims(ctx, page: int, db_path: str, shapes: dict, origin: dict) -> dict[str, float]:
+    """字形库人裁刻例 vs 现格：本页每个库人裁位，库里存的那张图 与 现格字块 的 elastic 相似度。`{现格号: sim}`。
+
+    （CV4 2026-12-22，殿本01:87:5:2 閶／八、史記03 164/39/94 页 9 格）库里按「格号」存的人裁刻例，重切后格号可能指到别的字——
+    库里还是旧图旧标，却被当成这一格的人裁一票定案。判「是不是同一格」要拿图比：库里那张图（instances.patch_png）
+    对现格字块（char_patch）。任一侧读不到图（缺字块、库里没图、格号不合形）就不报，调用方当「查不了、照旧」。
+    相似度口径同 `feedback.bindings._similar`（normalize_patch ＋ verify_pair_elastic.f1）。"""
+    import sqlite3
+
+    import cv2
+    import numpy as np
+
+    from ..clustering.normalize import normalize_patch
+    from ..clustering.verify import verify_pair_elastic
+    _SC = _C
+
+    todo: list[tuple[str, str, int, str, str]] = []
+    for nk in shapes:
+        kp = _lib_key_parts(nk)
+        if kp is None or kp[1] != page or kp[0] != str(ctx.book.id):
+            continue                         # 别册的刻例（借库、同工作区别的册）本册不用，不核
+        todo.append((nk, origin.get(nk, nk), kp[2], kp[3], kp[4]))
+    if not todo:
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    out: dict[str, float] = {}
+    try:
+        for nk, ok_, col, slot, sub in todo:
+            try:
+                row = conn.execute("SELECT patch_png FROM instances WHERE instance_id IN (?, ?)", (f"v2:{ok_}", ok_)).fetchone()
+            except sqlite3.Error:
+                return out
+            if not row or not row[0]:
+                continue
+            try:
+                cur = _SC._page_patch(ctx, page, col, slot, sub)
+            except Exception:                        # noqa: BLE001 —— 缺字块／读不出：查不了
+                continue
+            old = cv2.imdecode(np.frombuffer(row[0], np.uint8), cv2.IMREAD_GRAYSCALE)
+            if old is None or cur is None:
+                continue
+            if cur.ndim == 3:
+                cur = cv2.cvtColor(cur, cv2.COLOR_BGR2GRAY)
+            try:
+                out[nk] = float(verify_pair_elastic(normalize_patch(cur), normalize_patch(old)).f1)
+            except Exception:                        # noqa: BLE001
+                continue
+    finally:
+        conn.close()
+    return out
+
+
+#: 库人裁刻例的来路批次名前缀：机器规则改标（`selfcheck-1128:auto_rule` 等）事后被回填成 level=human，并不是人逐条点的；不算「同格再裁一次」
+_MACHINE_LIB_BATCHES = ("selfcheck-", "H-auto-")
+
+
+@lru_cache(maxsize=4)
+def _human_machine_rule_ids(db_path: str) -> frozenset[str]:
+    """字形库 provenance=human 的刻例里，来路是机器规则改标（admissions.evidence.batch 以 `selfcheck-`／`H-auto-` 开头）的 → {裸 id}（去 v2:）。
+    （CV4 2026-12-22，全唐文104:50:1:21：用户 11-17 看图改标 訏→訝 是真人裁；`selfcheck-1128:auto_rule` 那批是机器规则、只是回填成 human。）"""
+    import json
+    import sqlite3
+    from pathlib import Path
+    if not Path(db_path).exists():
+        return frozenset()
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return frozenset()
+    out: set[str] = set()
+    try:
+        for iid, ev in conn.execute("SELECT instance_id, evidence FROM admissions WHERE provenance='human' AND evidence LIKE '%batch%'"):
+            try:
+                b = str((json.loads(ev) or {}).get("batch") or "")
+            except (ValueError, TypeError):
+                continue
+            if b.startswith(_MACHINE_LIB_BATCHES):
+                out.add(iid[3:] if iid.startswith("v2:") else iid)
+    except sqlite3.Error:
+        return frozenset()
+    finally:
+        conn.close()
+    return frozenset(out)
+
+
+@lru_cache(maxsize=4)
+def _human_lib_events(db_path: str) -> dict[str, str]:
+    """字形库 provenance=human 刻例是哪条事件写进来的：`{裸 id: 事件 id}`（admissions.evidence.event；没记的不出现）。
+    给「事件已作废／钉已删，库里的 human 刻例却还在」那一类用（CV0 12-22，康熙 03：KX 撤了 12-10 的 AI 确认，u_void 写了，
+    库刻例没撤，`_human_shapes` 照旧当人裁，56 格 provenance 仍是 human）。"""
+    import json
+    import sqlite3
+    from pathlib import Path
+    if not Path(db_path).exists():
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    out: dict[str, str] = {}
+    try:
+        for iid, ev in conn.execute("SELECT instance_id, evidence FROM admissions WHERE provenance='human' AND evidence LIKE '%event%'"):
+            try:
+                eid = str((json.loads(ev) or {}).get("event") or "")
+            except (ValueError, TypeError, AttributeError):
+                continue
+            if eid:
+                out[iid[3:] if iid.startswith("v2:") else iid] = eid
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+    return out
+
+
+def drop_revoked_library(human_shapes: dict, lib_events: dict, revoked) -> tuple[dict, list[str]]:
+    """库人裁刻例里，写它的事件已作废（u_void）或钉已删（pins removed）的去掉：`(留下的, 去掉的裸 id)`。
+    撤销只记了事件、没撤库刻例时，库这一路不能再当人裁一票定案；同格之后另有人裁的，由事件那一路（`human_chars`）照常采信。"""
+    if not revoked or not lib_events:
+        return human_shapes, []
+    gone = [k for k in human_shapes if lib_events.get(k) in revoked]
+    if not gone:
+        return human_shapes, []
+    g = set(gone)
+    return {k: v for k, v in human_shapes.items() if k not in g}, gone
+
+
+@lru_cache(maxsize=4)
+def revoked_lib_cells(db_path: str, revoked: frozenset) -> dict[str, dict]:
+    """来源事件已作废／钉已删的库刻例格 → `{裸 id: {"char", "event", "revoked": True}}`（CV0 12-22）。
+    认 `provenance` 为 human 或 human_*（撤库只改来路、行留着的，如 human_revoked_<日期>），按 admissions.evidence.event ∈ `revoked` 认，
+    不看来路是否仍是 human——撤库后这道「来源被撤→待审」闸照样认得出。行整条删掉的由 `revoked_event_cells` 按事件兜底。"""
+    import json
+    import sqlite3
+    from pathlib import Path
+    if not revoked or not Path(db_path).exists():
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    out: dict[str, dict] = {}
+    try:
+        for iid, ch, ev in conn.execute("SELECT instance_id, char, evidence FROM admissions "
+                                        "WHERE provenance LIKE 'human%' AND evidence LIKE '%event%'"):
+            try:
+                eid = str((json.loads(ev) or {}).get("event") or "")
+            except (ValueError, TypeError, AttributeError):
+                continue
+            if eid and eid in revoked:
+                out[iid[3:] if iid.startswith("v2:") else iid] = {"char": ch, "event": eid, "revoked": True}
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+    return out
+
+
+_REV_EV_MEMO: dict = {}
+
+
+def revoked_event_cells(book: str, revoked, log=None) -> dict[str, dict]:
+    """已作废／钉已删的 **AI 级**定字事件（event_level=ai）所指的格 → `{格号: {"char", "event", "revoked": True}}`（CV0 12-22）。
+    库刻例被整行撤掉后，靠这张表仍认得出「这格来源被撤过」。只收 AI 级：页表 rev 不符等作废的人裁另有补锚，不在这里退审。"""
+    if not revoked:
+        return {}
+    mk = (book, frozenset(revoked)) if log is None else None
+    if mk is not None and mk in _REV_EV_MEMO:
+        return _REV_EV_MEMO[mk]
+    from ..feedback.events import EventLog, event_level, iter_events_readonly
+    try:
+        evs = iter_events_readonly(log or EventLog())
+    except FileNotFoundError:
+        return {}
+    pre = f"{book}:"
+    out: dict[str, dict] = {}
+    for e in evs:
+        if e.id not in revoked or event_level(e) != "ai":
+            continue
+        key = str(getattr(e.target, "key", "") or "")
+        ch = (e.payload or {}).get("char")
+        if key.startswith(pre) and ch:
+            out[key] = {"char": ch, "event": e.id, "revoked": True}
+    if mk is not None:
+        _REV_EV_MEMO.clear()
+        _REV_EV_MEMO[mk] = out
+    return out
+
+
+@lru_cache(maxsize=4)
+def _human_lib_ts(db_path: str) -> dict[str, str]:
+    """字形库 provenance=human 刻例的「人裁时刻」：`{裸 id: 'YYYY-MM-DDTHH:MM:SS'}`。取 admissions.evidence.ts（点选／事件时刻），没有就取 admitted_at（入库时刻；批量回库时只是回库时刻，
+    调用方只在「真人批次」上用它定先后）。"""
+    import json
+    import sqlite3
+    from pathlib import Path
+    if not Path(db_path).exists():
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    out: dict[str, str] = {}
+    try:
+        for iid, ev, at in conn.execute("SELECT instance_id, evidence, admitted_at FROM admissions WHERE provenance='human'"):
+            ts = ""
+            try:
+                ts = str((json.loads(ev) or {}).get("ts") or "") if ev else ""
+            except (ValueError, TypeError):
+                ts = ""
+            ts = (ts or str(at or ""))[:19]
+            if ts:
+                out[iid[3:] if iid.startswith("v2:") else iid] = ts
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
     return out
 
 

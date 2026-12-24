@@ -64,6 +64,9 @@ class ColumnWindowRec(BaseModel):
     # 列图怎么矫正的（column_warp `ruled_warp`）：True＝竖向线性、横向逐行插值，False＝射影。下游 `ColumnMapper.of` 按它反算。
     # 只在 True 时进产物（老产物、没开的书逐字节不变）。
     ruled: bool = False  # True＝竖向线性、横向逐行插值矫正，False＝射影（ColumnMapper.of 按它反算）
+    # 列图拉直后重新二值了（column_warp `rebinarize`，CV2 12-08）：列图像素在缓存里、不进产物 sha，开关一拨产物不变、下游判「新鲜」跳过重算
+    # （KX 实测）。把它记进产物，开／关产物 sha 就变，下游自然过期。只在 True 时进产物（没开的书逐字节不变）。
+    rebinarized: bool = False
     # 自由版式列（2d `free_to_cells` 产，2026-11-28）：列图是弯缝之间逐行平移拉直的，不是两条直线之间的射影，
     # 逆映射照这里：{"xa": 列图左沿在拉正后的页上的 x（左上原点）, "y0": 列图顶行在页上的 y, "h": 行数,
     # "rows": 逐行起点相对 xa 的游程 [[行, 值], …], "warp": `layout_blocks.warp`（None＝页没拉正）}。
@@ -75,6 +78,8 @@ class ColumnWindowRec(BaseModel):
         d = handler(self)
         if isinstance(d, dict) and not self.ruled:
             d.pop("ruled", None)
+        if isinstance(d, dict) and not self.rebinarized:
+            d.pop("rebinarized", None)
         for k in ("band", "trim_top", "trim_bottom", "free_map"):   # 刻本链 2a 不写这三项
             if isinstance(d, dict) and d.get(k) is None:
                 d.pop(k, None)

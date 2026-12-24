@@ -26,11 +26,11 @@ def _glyph(kind: str, k: int = 0) -> np.ndarray:
     return g
 
 
-def _bank3(n=8):
+def _bank3(n=8, size=32):
     cells = [(f, _glyph(kind, k % 3 - 1), f"vol{k % 4 + 1:02d}", f"{f}{k}")
              for f, kind in (("山", "v"), ("由", "h"), ("出", "d")) for k in range(n)]
-    d = W.build("sy", cells, 32)
-    return d, {k: [O._dec(s, 32) for s in v] for k, v in d["templates"].items()}
+    d = W.build("sy", cells, size)
+    return d, {k: [O._dec(s, size) for s in v] for k, v in d["templates"].items()}
 
 
 def test_multiclass_ridge_picks_class_and_margin_is_gap():
@@ -48,10 +48,14 @@ def test_multiclass_judge_and_leave_one_book_out():
     # 组外字进库：判成它 → 弃权（abstain:slot），不硬判进组
     bank["曲"] = bank["山"]
     assert O.judge_with("sy", _glyph("v"), {**bank, "山": bank["由"]}, SPEC3).char is None
+    # 按册留一：每格各拟合一次（24 次），32 号字块 HOG 432 维时单条十几秒；同一批造字改用 24 号（192 维）库，
+    # 格数、册数与断言不变，只是特征维数小（2026-12-07）。
+    import dataclasses
+    d24, _ = _bank3(size=24)
     saved = O.SPECS.get("sy")
-    O.SPECS["sy"] = SPEC3
+    O.SPECS["sy"] = dataclasses.replace(SPEC3, size=24)
     try:
-        r = W.evaluate("sy", d, margins=(0.0,))
+        r = W.evaluate("sy", d24, margins=(0.0,))
     finally:
         O.SPECS["sy"] = saved
     assert r["cells"] == 24 and r["by_margin"][0.0]["wrong"] == 0

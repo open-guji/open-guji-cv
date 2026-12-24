@@ -37,16 +37,24 @@ class CellForeign(BaseModel):
     own_h: float | None = None
     """扣掉外来墨后本字墨的行跨度÷框高（CV0 11-30）；「一二三」这类扁字的框被撑高、罩进邻字末笔时很小。旧产物没有。"""
     hits: list[str] = Field(default_factory=list)
-    """过了阈值的旗名（cell_foreign_ink／cell_frame_ink／cell_frame_line／cell_nonchar_ink／cell_side_clip）。"""
+    """过了阈值的旗名（cell_foreign_ink／cell_frame_ink／cell_frame_line／cell_nonchar_ink／cell_side_clip／cell_end_frame）。"""
     thick: float | None = None
     """框里粗笔占比（`cell_foreign.thick_ratio`）；只在报了 cell_nonchar_ink 的格上记。None 不落盘。"""
     side: float | None = None
     """框左／右沿外侧与压沿笔画连着的墨÷框内墨，取大的一侧（`cell_foreign.side_clip`）；只在报了 cell_side_clip 的格上记。None 不落盘。"""
+    ring: float | None = None
+    """框外一圈（宽 `aspect_ring_pct`% 页宽）墨点占环面积的比例（`cell_foreign.ring_ink`）；只在报了 cell_ring_high 的格上记。None 不落盘。"""
     nb_blob: float | None = None
     """按字块归属量的邻字墨比例（`cell_foreign.blob_foreign`，`CutGateParams.foreign_blob` 开时才有；影子量，不进拦截）。
     hits 里只有 cell_foreign_blob 的格＝矩形量没过阈值、按字块量过了。None 不落盘。"""
     nb_rect: float | None = None
     """照矩形框量的邻字墨比例（`CutGateParams.seam_mask` 开、且这格带折线时才有；这时 `nb` 是按折线抹墨后的值）。None 不落盘。"""
+    end_hold: bool = False
+    """拦截档是列端带框（`CutGateParams.end_frame_hold_rows`）促成的（`hold` 同时为 True；邻字墨档已拦的不记）：定字收尾细分写 frame_residue。False 不落盘。"""
+    wide_hold: bool = False
+    """拦截档是并格（`CutGateParams.wide_pair_hold`，报了 cell_wide_pair）促成的（`hold` 同时为 True）：定字收尾细分写 merged。False 不落盘。"""
+    end_rows: int | None = None
+    """列首／尾字框里从列端边连进来的版框线行数（`CutGateParams.end_frame_rows`，报了 cell_end_frame 的格才有）。None 不落盘。"""
     hold: bool = False
     """高置信拦截（`CutGateParams.foreign_hold_nb`）：定字收尾把这格降回待审（seg_defect／bleed）。False 时不落盘。"""
 
@@ -58,13 +66,27 @@ class CellForeign(BaseModel):
                 d.pop("hold", None)
             if d.get("nb_blob") is None:
                 d.pop("nb_blob", None)
+            if not d.get("end_hold"):
+                d.pop("end_hold", None)
+            if not d.get("wide_hold"):
+                d.pop("wide_hold", None)
+            if d.get("end_rows") is None:
+                d.pop("end_rows", None)
             if d.get("nb_rect") is None:
                 d.pop("nb_rect", None)
             if d.get("thick") is None:
                 d.pop("thick", None)
             if d.get("side") is None:
                 d.pop("side", None)
+            if d.get("ring") is None:
+                d.pop("ring", None)
         return d
+
+
+class CellRef(BaseModel):
+    """一格的键（槽号＋小注子位）。"""
+    slot: int
+    sub: str | None = None
 
 
 class CellQuality(BaseModel):
@@ -91,6 +113,16 @@ class CellQuality(BaseModel):
         if isinstance(d, dict) and not d.get("hold"):
             d.pop("hold", None)
         return d
+
+
+class AltQualityCol(BaseModel):
+    """备选切法列（`PageChars.alt_columns`）的字框质量拦截记录（`CutGateParams.quality_hold_alt`，CV2 2026-12-09）。
+    主切法的 `cells_quality`／`cells_foreign` 是在主切法的框上量的，列改用备选切法后框不同、格号虽同，不能压过去；
+    所以备选列另量一遍，只记过了拦截档（`hold`）的格。定字收尾在备选那一遍按 (col, alt_id) 读它。"""
+    col: int
+    alt_id: str | None = None
+    cells_quality: list[CellQuality] = Field(default_factory=list)
+    cells_foreign: list[CellForeign] = Field(default_factory=list)
 
 
 class RowSegmentGateColumn(BaseModel):
@@ -122,8 +154,17 @@ class RowSegmentGateColumn(BaseModel):
 
     cells_quality: list[CellQuality] = Field(default_factory=list)
     """cut_gate 字框质量模型：最大分 ≥ 0.3 的格。开关关着（缺省）或没有这样的格时不落盘。"""
+    cells_ring: list[list] = Field(default_factory=list)
+    """每格框外环墨 `[[slot, sub|None, ring_ink], …]`（页图，`CutGateParams.ring_flag_min`>0 时每个量过的格一条，GUJI-787）；没开为空、不落盘。"""
     quality_sum: float | None = None
     """本列 `cells_quality` 各格最大分之和；没算（开关关着）为 None、不落盘。"""
+    quality_model: str | None = None
+    """打分用的字框质量模型 `<models 目录名>:<权重 sha 前 8 位>`（如 `cellq_v2:ab12cd34`）；开关关着为 None、不落盘。
+    有它而 `cells_quality` 没有某格＝该格四头分都低于 `CutGateParams.quality_keep`（缺省 0.05），除非它在 `quality_skipped` 里。"""
+    quality_keep: float | None = None
+    """打分时 `cut_gate.quality_keep`（进 `cells_quality` 的最低分）：有 `quality_model` 才有；下游（3d）读它，不必另配一份。"""
+    quality_skipped: list[CellRef] = Field(default_factory=list)
+    """没打分的格：人钉的格（整列人定框或带 `manual` 旗）。下游按「未评」处理；空时不落盘。"""
     col_score: float | None = None
     """cut_gate 列级判官估的「本列切对」的概率（0–1，按组校准；只用第二步内的特征）。影子键：下游先只读不用。
     没算（字框质量模型关着、或没有这组的系数表、或本列没有字）为 None、不落盘。"""
@@ -136,6 +177,14 @@ class RowSegmentGateColumn(BaseModel):
                 d.pop("cells_foreign", None)
             if not d.get("cells_quality"):
                 d.pop("cells_quality", None)
+            if not d.get("cells_ring"):
+                d.pop("cells_ring", None)
+            if d.get("quality_model") is None:
+                d.pop("quality_model", None)
+            if d.get("quality_keep") is None:
+                d.pop("quality_keep", None)
+            if not d.get("quality_skipped"):
+                d.pop("quality_skipped", None)
             if d.get("quality_sum") is None:
                 d.pop("quality_sum", None)
             if d.get("col_score") is None:
@@ -157,6 +206,15 @@ class RowSegmentGateManifest(BaseModel):
     """
     n_unsupported_columns: int = 0
     """本页「弹性 DP 无解」的列数（判据的原始计数，供复核）。"""
+    alt_quality: list[AltQualityCol] = Field(default_factory=list)
+    """备选切法列上过了质量分拦截档的格（`CutGateParams.quality_hold_alt` 开才有）。空时不落盘，产物与加字段前相同。"""
+
+    @model_serializer(mode="wrap")
+    def _drop_empty_alt_quality(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and not d.get("alt_quality"):
+            d.pop("alt_quality", None)
+        return d
 
     def admitted_columns(self) -> list[RowSegmentGateColumn]:
         return [c for c in self.columns if c.admitted] if self.admitted else []

@@ -525,9 +525,9 @@ def _col_img(items, wc=130, h=900):
 
 def test_segment_mixed_finds_big_between_notes():
     from open_guji_cv.impl.free.free_cells import segment_mixed
-    items = [(35, 20, 60)]                                     # 居中大字
-    items += [(x, y, 40) for y in (100, 150) for x in (80, 15)]  # 两对小注（右、左）
-    items += [(35, 210, 60)]
+    items = [(20, 20, 90)]                                     # 居中大字（宽 0.69 列宽：过 wmin 0.5、不被当正文列）
+    items += [(x, y, 40) for y in (130, 180) for x in (80, 15)]  # 两对小注（右、左）
+    items += [(20, 240, 90)]
     kinds = [c.kind for c in segment_mixed(_col_img(items))]
     assert kinds == ["char", "jiazhu_a", "jiazhu_a", "jiazhu_b", "jiazhu_b", "char"]
 
@@ -547,7 +547,7 @@ def test_segment_ocr_uses_lines_for_offset_big_and_counts():
 def test_segment_ocr_horizontal_pair_and_missed_ink_fall_back_to_rules():
     """一对小注被横着读成「右左」一行 → 小注区；识别漏掉的大字留给规则。"""
     from open_guji_cv.impl.free.free_cells import segment_ocr
-    items = [(82, 20, 40), (12, 20, 40), (35, 120, 60)]
+    items = [(82, 20, 40), (12, 20, 40), (20, 120, 90)]
     cells = segment_ocr(_col_img(items), [(8, 15, 126, 64, "右左", 0.95)])
     assert [c.kind for c in cells] == ["jiazhu_a", "jiazhu_b", "char"]
 
@@ -573,3 +573,157 @@ def test_segment_plain_uses_hinted_char_height():
     img = _col_img([(30, 10, 64), (30, 80, 64)], wc=130, h=200)
     assert len(segment_plain(img, col_w=120)) == 1
     assert [c.kind for c in segment_plain(img, col_w=120, em_hint=66)] == ["char", "char"]
+
+
+def test_segment_mixed_text_column_and_2x2_note_block_are_not_heads():
+    """单行正文列（字与字头一般大，一条线）不认大字头；两线各两字粘成的 2×2 小注块中央有纵向空带，也不是一字。"""
+    from open_guji_cv.impl.free.free_cells import segment_mixed
+    text = [(35, 20 + 70 * k, 60) for k in range(8)]           # 一列 8 个单行正文字，宽 0.46 列宽
+    assert all(c.kind != "char" for c in segment_mixed(_col_img(text)))
+    u = np.zeros((300, 130), bool)                              # 两条竖线（两线小注）顶上粘连：2×2 小注块的样子，宽 0.73 列宽（走拼字路径）
+    u[40:140, 4:40] = True
+    u[40:140, 64:99] = True
+    u[40:44, 4:99] = True
+    assert not [c for c in segment_mixed(u) if c.kind == "char"]
+
+
+def test_flat_fix_flags_frame_top_line_and_merges_split_strokes():
+    """小注线上的扁条：紧贴下一个正常字上方＝书名框顶边线，标 flat；下一格也是扁的、合起来不超一字＝「三」被切开的笔画，并。"""
+    from open_guji_cv.impl.free.free_cells import MixedParams, _flat_fix
+    prm = MixedParams(flat_fix=True)
+    em = 90.0
+    assert _flat_fix([(10, 25), (28, 118), (140, 230)], em, prm) == [(10, 25, True), (28, 118, False), (140, 230, False)]
+    assert _flat_fix([(168, 188), (192, 238)], em, prm) == [(168, 238, False)]                    # 一横＋二横 → 三
+    assert _flat_fix([(10, 25), (70, 160)], em, prm) == [(10, 25, False), (70, 160, False)]       # 离得远是独立的「一」，不动
+
+
+def test_end_lines_flags_wide_flat_first_and_last_cells_only():
+    """小注线首／尾格又宽又扁（≥0.45 列宽、高≤0.55 字身）＝版框顶／底线，标 flat；窄的真「一」、中间的格不动。"""
+    from open_guji_cv.impl.free.free_cells import MixedParams, _end_lines
+    img = np.zeros((300, 242), bool)
+    img[5:15, 40:160] = True          # 顶线：宽 120 > 0.45*242
+    img[100:110, 70:150] = True       # 中间的一横（宽 80，也不是首尾）
+    img[250:260, 70:150] = True       # 尾部真「一」宽 80 < 109
+    segs = [(0, 20, False), (95, 115, False), (245, 265, False)]
+    got = _end_lines(segs, img, 90.0, 242, MixedParams(end_line_w=0.45))
+    assert [s[2] for s in got] == [True, False, False]
+
+
+def test_pitch_ac_finds_char_pitch_when_ink_width_overestimates():
+    """em_ac：行墨量自相关的峰＝字距（墨宽×1.08 估偏大时纠回）；线太短或无周期时退回原估计。"""
+    import numpy as np
+    from open_guji_cv.impl.free.free_cells import MixedParams, _pitch_ac
+    prof = np.zeros(1200)
+    for k in range(10):
+        prof[k * 110 + 5:k * 110 + 95] = 40 + (k % 3) * 5
+    prm = MixedParams(em_ac=True)
+    assert abs(_pitch_ac(prof, 130.0, prm) - 110) <= 3
+    assert _pitch_ac(prof[:250], 130.0, prm) == 130.0                      # 不到 3 字
+    assert _pitch_ac(np.ones(1200), 130.0, prm) == 130.0                   # 无周期
+
+
+def test_seam_note_block_tells_two_line_note_block_from_a_big_head():
+    """seam_vr：中缝很空、区又高（≥ seam_hw × 列宽）＝两线 2×2/2×3 小注块；单个大字（中缝有墨）不是。"""
+    import numpy as np
+    from open_guji_cv.impl.free.free_cells import MixedParams, _seam_note_block
+    prm = MixedParams(seam_vr=0.22)
+    wc = 240
+    block = np.zeros((330, wc), bool)
+    for y0 in (10, 120, 230):                       # 两线各 3 字，中缝 100–140 空
+        block[y0:y0 + 90, 20:100] = True
+        block[y0:y0 + 90, 140:220] = True
+    assert _seam_note_block(block, prm)
+    head = np.zeros((330, wc), bool)
+    head[10:320, 30:210] = True                     # 一整块大墨团：中缝有墨
+    assert not _seam_note_block(head, prm)
+    assert not _seam_note_block(block[:150], prm)   # 太矮（< 1.1 列宽）不判
+
+
+def test_snap_cuts_to_gaps_moves_inner_cuts_into_the_emptiest_gap():
+    """grid_snap_gap：内部切线挪到 ± reach 列距内最空的缝；两端不动；挪不了（会挤到邻线 0.75 列距内）就不动。"""
+    import numpy as np
+    from open_guji_cv.impl.free.free_columns import _snap_cuts_to_gaps
+    prof = np.ones(1000) * 10.0
+    prof[290:310] = 0.0                        # x=300 一条空缝
+    prof[590:610] = 0.0
+    got = _snap_cuts_to_gaps(prof, [0, 330, 640, 999], 300.0, 0.2)
+    assert got[0] == 0 and got[-1] == 999
+    assert abs(got[1] - 300) <= 12 and abs(got[2] - 600) <= 45     # 640 超出 0.2×300=60 内的缝 600，取到缝内
+
+
+def test_column_trace_grid_snap_gap_only_in_dump_when_set():
+    """缺省关时 params dump 里没有 grid_snap_gap（params_hash 与加字段之前逐位相同，column_trace 不白过期）；给了值才进 dump。"""
+    from open_guji_cv.steps.column_trace import ColumnTraceParams
+    assert "grid_snap_gap" not in ColumnTraceParams().model_dump()
+    assert ColumnTraceParams(grid_snap_gap=0.2).model_dump()["grid_snap_gap"] == 0.2
+
+
+def test_grp_done_keeps_a_complete_head_from_swallowing_neighbouring_note_chars():
+    """整字大的头（近方、宽高 ≥ 0.7 列宽）紧挨上下小注字（间隙 ≤ 0.06 列宽）：缺省照旧拼成一块（外框含小字），
+    grp_done 开了头只认头自己；小字不挡着的头照旧认。"""
+    from open_guji_cv.impl.free.free_cells import MixedParams, big_spans
+    wc = 250
+    img = np.zeros((600, wc), np.uint8)
+    img[300:500, 10:240] = 1                      # 头：230×200
+    img[250:290, 80:170] = 1                      # 上方小字（40 高，间隙 10）
+    img[510:550, 80:170] = 1                      # 下方小字
+    old = big_spans(img, MixedParams())
+    assert len(old) == 1 and old[0][1] - old[0][0] >= 300          # 笔画连块外扩 1px，下同
+    new = big_spans(img, MixedParams(grp_done=0.7))
+    assert len(new) == 1 and 200 <= new[0][1] - new[0][0] <= 204 and new[0][0] >= 297
+    lone = np.zeros((600, wc), np.uint8)
+    lone[300:500, 10:240] = 1
+    assert big_spans(lone, MixedParams(grp_done=0.7)) == big_spans(lone, MixedParams())
+
+
+def test_grp_done_off_is_not_in_the_params_dump():
+    from open_guji_cv.steps.cell_cut import CellCutParams
+    assert "grp_done" not in CellCutParams().model_dump()
+    assert CellCutParams(grp_done=0.7).model_dump()["grp_done"] == 0.7
+
+
+def test_ocr_ruled_off_is_not_in_the_params_dump():
+    from open_guji_cv.steps.cell_cut import CellCutParams
+    assert "ocr_ruled" not in CellCutParams().model_dump()
+    assert CellCutParams(ocr_ruled=True).model_dump()["ocr_ruled"] is True
+
+
+def _banxin_profiles(W=3000, left=100, right=2300, true_x=360, decoy_x=140, line=0.03, decoy=0.09):
+    prof = np.zeros(W, np.float32)
+    prof[decoy_x] = decoy        # 框内侧的外框双线：离框边近、比版心线强
+    prof[true_x] = line          # 淡的版心线
+    ink = np.full(W, 0.2, np.float32)
+    ink[left:true_x - 3] = 0.05  # 版心条里字少
+    ink[true_x - 3:true_x + 4] = 0.0
+    return prof, ink
+
+
+def test_banxin_grid_picks_the_line_that_makes_the_body_one_grid_wide():
+    from open_guji_cv.impl.free.free_blocks import find_banxin, find_banxin_grid
+    prof, ink = _banxin_profiles(true_x=364)                 # 框 100..2300，正文 8×242＝1936 → 版心线在 364
+    assert find_banxin(prof, 100, 2300, ["left"], lo=20, hi=320)[1] == 140.0          # 旧办法：取最强的框内侧线
+    assert find_banxin_grid(prof, ink, 100, 2300, ["left"], 8 * 242, 242) == ("left", 364.0)
+
+
+def test_banxin_grid_falls_back_to_the_emptiest_gap_when_the_line_is_too_faint():
+    from open_guji_cv.impl.free.free_blocks import find_banxin_grid
+    prof, ink = _banxin_profiles(true_x=364, line=0.0)
+    assert 361 <= find_banxin_grid(prof, ink, 100, 2300, ["left"], 8 * 242, 242)[1] <= 367
+
+
+def test_banxin_grid_leaves_a_frame_that_is_already_body_wide_and_gives_up_off_grid():
+    from open_guji_cv.impl.free.free_blocks import find_banxin_grid
+    prof, ink = _banxin_profiles()
+    assert find_banxin_grid(prof, ink, 100, 100 + 8 * 242, ["left"], 8 * 242, 242) == ("left", None)
+    assert find_banxin_grid(prof, ink, 100, 2300, ["left"], 20 * 242, 242) is None     # 窗落在框外
+
+
+def test_banxin_pick_kept_and_default_hash_unchanged():
+    """开关清理 12-23：block_detect 21 个字段退役成常量；banxin_pick 仍是参数（字貫册1 整册开 grid）。"""
+    from open_guji_cv.core.engine import params_hash
+    from open_guji_cv.core.retired_params import check_layer
+    from open_guji_cv.steps.block_detect import BlockDetectParams
+    assert "banxin_pick" in BlockDetectParams.model_fields
+    assert check_layer({"block_detect": {"banxin_pick": "grid", "bg_win": 51}}, "测试") == {"block_detect": {"banxin_pick": "grid"}}
+    assert params_hash(BlockDetectParams()) == "6a71af30d39103a0"
+    assert params_hash(BlockDetectParams(banxin_pick="grid", banxin="odd_right", banxin_max=320)) == "56543a2c4ac78fc7"

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from open_guji_cv.steps.row_segment import (RowSegmentParams, _despeckle, _despeckled_ok, _ref_count,
-                                            _seal_rim_residue)
+                                            _seal_rim_residue, _sealed_title_trial)
 
 
 def _it(x0, y0, x1, y1):
@@ -96,3 +96,21 @@ def test_despeckle_near_off_by_default_not_in_dump():
     assert "roster_seal_despeckle_near" not in RowSegmentParams().model_dump()
     p = RowSegmentParams(roster_seal_despeckle=6, roster_seal_despeckle_near={2: {3: 0.3}})
     assert p.model_dump()["roster_seal_despeckle_near"] == {2: {3: 0.3}}
+
+
+def _col(col, n_char, n_blank=0):
+    cells = [SimpleNamespace(kind="char")] * n_char + [SimpleNamespace(kind="blank")] * n_blank
+    return SimpleNamespace(col=col, cells=cells)
+
+
+def test_sealed_title_trial_only_miscounted_columns():
+    """题名 DP 开着、压印的题名列：格网切格数≠整理本字数的才试去印点重切（汉书 p2 20 字注行切成 18／19 格）；
+    格数本来＝字数的列、没整理本行的列、整理本带标签的列都不动，没压印的列不归这里管。"""
+    pc = SimpleNamespace(columns=[_col(1, 6), _col(2, 8, 1), _col(4, 19, 2), _col(5, 20), _col(6, 18), _col(7, 18)])
+    refs = {1: "前漢書卷", 2: "x" * 9, 4: "唐正議大夫行祕書少監琅邪縣開國子顔師古注",
+            5: "唐正議大夫行祕書少監琅邪縣開國子顔師古注", 6: "史<note>記</note>"}
+    assert _sealed_title_trial(pc, {1, 2, 4, 5, 6, 7}, refs) == {1, 2, 4}      # 1：6≠4；2：8≠9；4：19≠20
+    assert _sealed_title_trial(pc, {4}, refs) == {4}
+    assert _sealed_title_trial(pc, set(), refs) == set()
+    assert _sealed_title_trial(pc, {5}, refs) == set()
+    assert _sealed_title_trial(pc, {4}, {}) == set()

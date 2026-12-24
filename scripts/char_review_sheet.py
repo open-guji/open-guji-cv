@@ -47,7 +47,7 @@ def load(prod: Path):
 
 def patch_name(cid: str) -> str:
     _b, page, col, slot = cid.split(":")
-    m = re.fullmatch(r"(-?\d+)([ab]?)", slot)
+    m = re.fullmatch(r"(-?\d+)([ab]{0,2})", slot)
     return f"p{int(page):04d}c{int(col):02d}s{m.group(1)}{m.group(2)}.png"
 
 

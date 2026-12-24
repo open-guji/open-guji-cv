@@ -94,7 +94,7 @@ def main() -> int:
         cands = []
         for c in range(int(col) - 1, int(col) + 2):
             for f in cdir.glob(f"p{int(pg):04d}c{c:02d}s*.png"):
-                m = re.fullmatch(r"p\d{4}c\d{2}s(\d+)([ab]?)", f.stem)   # 跳过 _below0 之类附图
+                m = re.fullmatch(r"p\d{4}c\d{2}s(\d+)([ab]{0,2})", f.stem)   # 跳过 _below0 之类附图
                 if not m or abs(int(m.group(1)) - int(slot.rstrip("ab"))) > 4:
                     continue
                 s = m.group(1) + m.group(2)

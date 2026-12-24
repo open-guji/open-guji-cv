@@ -180,6 +180,23 @@ def corpus_fingerprint(paths: list[str]) -> str:
     return hashlib.sha256("|".join(sorted(parts)).encode()).hexdigest()[:16]
 
 
+#: 上下文至少几个已定字才算「有上下文」（同列前文）。空＝0 个。
+MIN_CONTEXT = 1
+#: 产物里 `abstain` 的取值：上下文为空 → 不凭先验冒充上下文放行。
+ABSTAIN_EMPTY_CONTEXT = "ctx_empty"
+
+
+def empty_context_abstain(res, context, strategy: str = "gated_ngram") -> str | None:
+    """这一格的「上下文」判字是否该弃权：`gated_ngram` 策略下前文不足 `MIN_CONTEXT` 个字、
+    或决策没用上上下文（`used_context` 假）＝margin 只是先验，返回 `ctx_empty`；否则 None。
+    答案表策略（`oracle_llm`）与基线 `prior` 不走这条（它们本来就不靠 n-gram 上下文）。"""
+    if strategy != "gated_ngram":
+        return None
+    if len(context or ()) < MIN_CONTEXT or not getattr(getattr(res, "decision", None), "used_context", False):
+        return ABSTAIN_EMPTY_CONTEXT
+    return None
+
+
 class ContextDecideParams(BaseModel):
     #: 整理本语料文件路径；路径不进指纹，内容由 `corpus_fingerprint` 把关。
     corpus: str = DEFAULT_CORPUS
@@ -195,6 +212,7 @@ class ContextDecideParams(BaseModel):
 
     # ── 线上外部大模型（见模块头【2026-09-10】），默认关闭 ──────────────
     enable_online_llm: bool = False   # 要花钱的线上调用，必须显式开
+    """【不缺省开·适用范围（12-21 开关扫描，CV4）】在线调大模型 API，项目规矩「不在线调 API」，只读裁定缓存"""
     llm_provider: str = "qwen"        # qwen | glm；qwen-plus 离线评测最优
     llm_model: str = ""               # 空 = provider 默认档（见 llm_context.ENDPOINTS）
     llm_context_chars: int = 10       # 上/下文各取多少字，同评测集口径
@@ -218,38 +236,19 @@ class ContextDecideParams(BaseModel):
     只**扩候选集**、按名次给先验（`rare_priors`），`same` 档继承、门槛化、字形层
     不可改写这三条铁律都不动——5-b 的字进了候选池，才轮得到 LM 在它们之间选。"""
     read_3c: bool = False
-    """`rare_topk > 0` 时「按图前几名」改读 3c `glyph_candidate` 而不是 5-b（A7，2026-11-28）。缺省关、关时不进 dump，产物逐字节同。"""
+    """`rare_topk > 0` 时「按图前几名」改读 3c `glyph_candidate` 而不是 5-b（A7，2026-11-28）。缺省关、关时不进 dump，产物逐字节同。
+    【不缺省开·适用范围（12-21 开关扫描，CV4）】改读 3c 候选（余弦）而非 5-b：3c 余弦跨书差 0.03，阈值要按书重标（CV3 11-28）；是读口迁移不是修复，等 3c 全书落地与 QTW lead_5b 重标"""
     rare_weight: float = 1.5
     """5-b 这一路在 `fuse_priors` 里的总权重（按名次 1/r 归一后乘它）。缺省与 OCR
     一路同权（`OCR_WEIGHT`=1.5，库一路是 3.0×cov）：只扩池、不喧宾夺主。只在
     `rare_topk > 0` 时进参数哈希。"""
 
-    alt_columns: bool = False
+    alt_columns: bool = True
     """row_segment 备选切法的列（`glyph_match.alt_columns`）也做上下文裁决，记进产物 `alt_columns`（2026-11-20 脉经，GUJI-774；
     缺省关、关时不进参数 dump，产物逐字节不变）。原先备选列只有库匹配、没有本步（`products/alt_view.DROP_KINDS`），
     seed_admit 按列比两遍准入时备选那遍少了 context 通道，没有参照文字的页（脉经序页）备选格线明明切对了也比不过主切法
     （01 7:7 备选 20 字全认对、待审 10，主切法切错、待审 8）。备选列的格 id 与主切法同号，所以 5-b 生僻字候选与词典+AI 证据
     （按 id 取）不并进备选列。"""
-
-    consensus_as_unsure: bool = False
-    """5a 共识升档的 same（`via="consensus:<n>"`）按升档前的 unsure 裁决，不当 db_same 直接继承
-    （A23，全唐文 r15 回退，第 7 轮；缺省关、关时不进参数 dump）。共识升档用的是同一份候选，
-    开了以后这些格的裁决与没开共识时逐字节相同；配 seed_admit `consensus_fallback` 一起开——准入那边
-    库字≠整理本字的共识 same 退回 unsure 走 context 等原通道，要的就是这里的上下文裁决。"""
-
-    agree_as_unsure: bool = True
-    """3a 一致度升档的 same（`via="agree:<一致度>"`）按升档前的 unsure 裁决，不当 db_same 继承（2026-12-01，CV4；缺省开，影子期不放行）。
-    与 seed_admit `agree_as_unsure` 同步开关；缺省值 true 不进参数 dump，写 false 才进。"""
-
-    open_set_ref: bool = False
-    """guard=open_set 的格（3a 库外字拒识降档）给邻格当上下文时用整理本字、没有当未知（CV4 12-01，CV0 定）；缺省关、关时不进参数 dump，
-    关着时这类格对邻格一律当未知（不用 3a 原字）。开了才读 align_ref（`optional_consumes_when`），align_ref 改了会判本步过期。
-    CV3 为某本书开 `glyph_match.open_set.enforce` 时，这本书的 context_decide 同时开它。"""
-
-    @property
-    def open_set_ref_on(self) -> bool:
-        """给 `optional_consumes_when` 用：读 align_ref 整理本字当 open_set 格的邻格上下文。"""
-        return self.open_set_ref
 
     @property
     def rare_5b_on(self) -> bool:
@@ -270,19 +269,13 @@ class ContextDecideParams(BaseModel):
         if isinstance(d, dict) and not self.ai_evidence:
             d.pop("ai_evidence", None)
             d.pop("ai_evidence_fingerprint", None)
-        if isinstance(d, dict) and not self.consensus_as_unsure:
-            d.pop("consensus_as_unsure", None)
-        if isinstance(d, dict) and self.agree_as_unsure:
-            d.pop("agree_as_unsure", None)
-        if isinstance(d, dict) and not self.alt_columns:
+        if isinstance(d, dict) and self.alt_columns:      # 缺省开（12-21）：缺省不进 dump，关写 alt_columns: false
             d.pop("alt_columns", None)
         if isinstance(d, dict) and not self.rare_topk:
             d.pop("rare_topk", None)
             d.pop("rare_weight", None)
         if isinstance(d, dict) and not self.read_3c:
             d.pop("read_3c", None)
-        if isinstance(d, dict) and not self.open_set_ref:
-            d.pop("open_set_ref", None)
         return d
 
     def _corpus_paths(self) -> list[str]:
@@ -328,7 +321,7 @@ class ContextDecideStep(Step):
     spec = StepSpec(
         id="context_decide", title="4b 上下文裁决", version="1.0", unit="cell",
         consumes=("glyph_match",), optional_consumes=("rare_candidates", "glyph_candidate", "align_ref"),
-        optional_consumes_when=(("rare_candidates", "rare_5b_on"), ("glyph_candidate", "cand_3c_on"), ("align_ref", "open_set_ref_on")),
+        optional_consumes_when=(("rare_candidates", "rare_5b_on"), ("glyph_candidate", "cand_3c_on")),
         produces=("context_decision",),
         params=ContextDecideParams,
         needs=("corpus",),
@@ -455,8 +448,7 @@ class ContextDecideStep(Step):
         # 「人」比「入」常见，于是每个「入」都判成「人」（见 `book_corpus` docstring）。
         p = _with_book_corpus(p, ctx)
         match: PageMatch = ctx.product("glyph_match", page)
-        if p.agree_as_unsure:
-            match = agree_unsure(match)
+        match = agree_unsure(match)
         decider = self._decider(p)
         ai_map = (load_ai_evidence(p.ai_evidence, p.ai_evidence_fingerprint)
                   if p.ai_evidence else {})
@@ -468,7 +460,7 @@ class ContextDecideStep(Step):
             rmap = topk_src_map(ctx, page, p.rare_topk, p.read_3c)
         # guard=open_set 的格（3a 库外拒识降档）：3a 字不可信，当邻格上下文时有整理本字用整理本字、没有当未知，
         # 不用 3a 原字（`open_set.claim` 只作诊断）。没有 open_set 格时 `os_ref` 恒空、行为不变。`open_set_ref` 开着才读 align_ref（进 consumes）
-        os_ref: dict[str, str] = (open_set_ref_chars(ctx, page) if p.open_set_ref and open_set_claims(match) else {})
+        os_ref: dict[str, str] = (open_set_ref_chars(ctx, page) if open_set_claims(match) else {})
 
         def _decide_column(cc, rmap, ai_map) -> ColumnDecision:
             if not cc.ok:
@@ -486,8 +478,8 @@ class ContextDecideStep(Step):
             for i, r in enumerate(ordered):
                 # same 档直接继承——库匹配的 precision 是 1.0000 硬约束，
                 # 让 LM 去重排它只会净亏（context_step 铁律 2）。
-                if r.verdict == "same" and r.char and not (
-                        p.consensus_as_unsure and str(getattr(r, "via", None) or "").startswith("consensus")):
+                # 5a 共识升档的 same（via="consensus:<n>"）按升档前的 unsure 裁决，不当 db_same 继承（2026-12-22 删开关 consensus_as_unsure，固化为默认；A23 第 7 轮、CV0 12-05 缺省开）
+                if r.verdict == "same" and r.char and not str(getattr(r, "via", None) or "").startswith("consensus"):
                     recs.append(DecisionRec(id=r.id, slot=r.slot, sub=r.sub,
                                             char=r.char, margin=1.0, source="db_same",
                                             ranked=[(r.char, 1.0)]))
@@ -510,6 +502,15 @@ class ContextDecideStep(Step):
                 res = decider.decide(priors, context=context)
                 # **门槛化**：margin 不过阈就弃权，落回人审（铁律 2）
                 ok = res.margin >= p.margin_gate
+                # 上下文为空（列首、前文都没定下来）或策略没用上上下文：margin 只来自先验，不是上下文证据，
+                # 不许挂 source=context 去放行——弃权并留标记（2026-12-22，GM3 报空上下文照样放行；对所有书生效）
+                abstain = empty_context_abstain(res, context, p.strategy)
+                # 前文链保持原样：弃权只管本格不当 context 放行，仍按原先 ok 进「同列前文」。
+                # （86190d57 初版连前文链一起断掉：后面的格丢了真上下文，hard_pair 护栏失效，
+                # 史記16 回放出 16:90:1:17 曰→日 审→放；2026-12-22 修）
+                chain_ok = ok
+                if abstain:
+                    ok = False
                 ranked = [(c, round(float(v), 4))
                          for c, v in getattr(res.decision, "ranked", [])[:p.max_ranked]]
                 llm_suggestion = None
@@ -530,6 +531,7 @@ class ContextDecideStep(Step):
                     char=res.surface if ok else None,
                     margin=round(float(res.margin), 4),
                     source="context" if ok else "prior",
+                    **({"abstain": abstain} if abstain else {}),
                     used_context=bool(getattr(res.decision, "used_context", False)),
                     ranked=ranked,
                     llm_suggestion=llm_suggestion if llm_suggestion in priors else None))
@@ -537,7 +539,7 @@ class ContextDecideStep(Step):
                     # open_set 格给邻格当上下文：只认整理本字，自己的上下文判法结果（弱证据链）也不算稳定字
                     if r.id in os_ref:
                         decided.append((r.slot, os_ref[r.id]))
-                elif ok and res.surface:
+                elif chain_ok and res.surface:
                     decided.append((r.slot, res.surface))
             if ai_map:
                 # 词典+AI 证据只挂上去，不动 char/margin/source/ranked（只进产物、不改放行）

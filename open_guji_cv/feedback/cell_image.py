@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """按格号取格图的统一入口（CV4，2026-12-02）。口径见 `doc/参考/取图口径.md`。
 
+> **已搬 guji-manager**（`guji_manager.review_pages.cell_image`，2026-12-09，拆分收尾第四批）：manager 新版用自带的那份。cv 这份只为「新 cv＋旧 manager」留着，**下个 MINOR 删**；在此之前只修 bug、不加功能，修了同步改 manager 那份。
+
 产物里的页坐标（`CellRec.quad_page`、`CharRec.bbox_page`、事件 `anchor.bbox`、金标 `bbox`）一律是
 `raw_page_px@top-right`：**原点在页图右上角，x 从右往左量**。裁页图（左上原点的 ndarray／PNG）时必须
 x → W−1−x（取整口径与 `gates/cell_foreign.to_tl` 相同）；这里 W 是**所裁那张图自己的宽**——原图（raw）与
@@ -167,9 +169,21 @@ def char_boxes(page_chars, key_or_parts, ctx: int = 0):
     return None, []
 
 
+def _alt_view(obj, book: str, page: int, store):
+    """这一页收尾定下改用备选切法（`alt_cols`）的列，换成备选那份再取框：备选格网的格号（col, slot）与主切法同号、
+    位置不同，不换会裁到主切法同号格（脉经4 35 列、三国志01 5 列，CV4 12-22）。没有备选／读不到 alt_cols → 原样。"""
+    if not getattr(obj, "alt_columns", None):
+        return obj
+    from ..products.alt_view import alt_cols_of
+    cols = alt_cols_of(book, page, store)
+    if not cols:
+        return obj
+    return obj.with_alt(cols, getattr(cols, "ids", None))
+
+
 def crop_cell_by_key(key: str, page_img: np.ndarray, *, store=None, ctx: int = 0, pad: int = 0,
                      ink_fit: bool = False, mark: bool = False, out_h: int | None = None,
-                     box: str = "cell") -> np.ndarray | None:
+                     box: str = "cell", alt: bool = True) -> np.ndarray | None:
     """格号 `册:页:列:格` → 读产物取框 → `crop_cell`。取不到格 → None。
 
     `box`：画哪种框（Book 12-03 定：出标注页一律用 `'char'`；缺省 `'cell'` 保持旧行为，manager_api 与各线出页工具都在用）。
@@ -177,7 +191,9 @@ def crop_cell_by_key(key: str, page_img: np.ndarray, *, store=None, ctx: int = 0
     都按 W−1−x 镜像；`'char'` 读不到字框（没有 char_index 或这格无 `bbox_page`）→ None，不退回 cell。
 
     `page_img` 由调用方给，必须是**这一页的原图坐标系**的图（raw 原图，或与原图同尺寸的页图）；宽度 W 取它自己。
-    `ctx`：同列上下各取几格作上下文（>0 时 `mark` 缺省建议开，否则看不出哪格是本格）。"""
+    `ctx`：同列上下各取几格作上下文（>0 时 `mark` 缺省建议开，否则看不出哪格是本格）。
+    `alt`：缺省开——这一页收尾定下改用备选切法（row_segment `alt_cut`）的列，取备选格网的框（格号同号、位置不同；不开会裁到主切法同号格）。
+    关掉只为专门看主切法（切分复核对比两套格网）。"""
     from .. import steps  # noqa: F401  注册产物种类（单独用本函数时 store.read 才认得 cells）
     from ..core.spec import page_key
     from .anchor import parse_cell_key
@@ -193,12 +209,12 @@ def crop_cell_by_key(key: str, page_img: np.ndarray, *, store=None, ctx: int = 0
         chars = store.read(book, "cell_shrink", page_key(page), "char_index")
         if chars is None:
             return None
-        own, near = char_boxes(chars, key, ctx)
+        own, near = char_boxes(_alt_view(chars, book, page, store) if alt else chars, key, ctx)
     elif box == "cell":
         cells = store.read(book, cells_step(book), page_key(page), CELLS_KIND)
         if cells is None:
             return None
-        own, near = cell_boxes(cells, key, ctx)
+        own, near = cell_boxes(_alt_view(cells, book, page, store) if alt else cells, key, ctx)
     else:
         raise ValueError(f"box 只有 'cell'｜'char'，给的是 {box!r}")
     if own is None:

@@ -14,6 +14,27 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_serializer, model_validator
 
 from ..hanzi.slices import BASELINE_SIMP
+from ..hanzi.symbols import auto_admit_symbols, ref_blank_confusables, shape_confusables
+from .seed_admit_params_tables import (  # noqa: F401  参数表搬到 seed_admit_params_tables（2026-12-15），这里 re-export
+    _ALWAYS_ON,
+    _ALWAYS_ON_IN_DUMP,
+    _CONSTANTS,
+    _DUMP_DROP,
+    _DUMP_DROP_HASH,
+    _MOVED_TO_BOOK,
+    _RARE_REF_COORD_MIN_COV,
+    _RETIRED,
+    _RETIRED_IN_DUMP,
+    _SAME_WRITING_KEEP,
+    _SEAL_LIB_COV,
+    NEAR_FROM_3B_DEFAULT,
+    SOLVER_FROM_3B_DEFAULT,
+)
+
+#: 符号放行缺省名单：由 `config/symbol_admit.tsv` 派生（2026-12-10，GUJI-784；改名单改表，不改这里）
+_SYM_AUTO = auto_admit_symbols()
+_SYM_REF_FROM = ref_blank_confusables()
+_SYM_SHAPE_FROM = shape_confusables()
 
 _log = logging.getLogger("open_guji_cv.steps.seed_admit")
 
@@ -21,11 +42,6 @@ REFERENCE_TRUST_SHAPE_GROUPS = ("guang", "yh", "fc", "em", "weiw", "lv", "qik", 
 REFERENCE_TRUST_ABSTAIN_GROUPS = ("jys", "zh")
 REFERENCE_TRUST_LIFT_SHAPE_GROUPS = ("ry",)
 FOLLOW_REF_VARIANTS_REV = 1
-
-
-_RARE_REF_COORD_MIN_COV = 0.90
-"""坐标对位那支的库首位覆盖度下限：殿本 vol04–10 回放里库首位 cov < 0.90 的格多落在页末（9:21）、版心外（-1），
-库判 diff、字块本身可疑，坐标对位在这些位置也最容易错位，一律留人审。"""
 
 
 def _flow_groups():
@@ -36,349 +52,6 @@ def _flow_groups():
 def _default_flow_groups() -> tuple:
     from ..groups.registry import generic_flow_names
     return generic_flow_names()
-
-
-#: `group_flow_same_writing_keep` 缺省名单（A24 Z03 深挖 2026-11-07：三书 Z03 里实有同写法格的组；旨㫖 等按刻形复核的组不在内）
-_SAME_WRITING_KEEP = ("xu", "feng", "yi_560", "guan", "guang", "jiao", "jue")
-
-
-#: 已退役的参数（CV4 2026-11-23 整理，方案见 ai-team `domain/CV/A24/seed_admit整理/`）：没有任何书开过、缺省关／空＝整条分支不走，
-#: 代码已删。值是退役前的缺省值。书配置里还写着、且值＝这里的值 → 照旧忽略；写了别的值 → 报错（说明那本书真在用，不能悄悄失效）。
-_RETIRED: dict = {
-    "context_verdicts": "", "context_single_stroke_review": False,
-    "group_flow_llm_need_l2_agree": False, "group_flow_llm_half_groups": [],
-    "group_flow_lift_shape_ratio": {}, "group_flow_lift_shape_ratio_jiazhu": None,
-    "witness3_no_diff": False,
-    "textlayer_ref_gap": "", "textlayer_ref_area_min": 0.8, "textlayer_ref_page_min": 0.8, "textlayer_ref_min_pairs": 20,
-    "textlayer_ref_near_guard": True, "textlayer_ref_allow_pua": False, "textlayer_ref_gap_fingerprint": "",
-    "p_ref_coord": False, "p_ref_coord_max_cov": None, "p_ref_coord_adjacent": False,
-    "fold_aspect_pairs": None, "fold_jiazhu": False, "fold_aspect_jiazhu": None, "fold_aspect_ink": False,
-    "pua_code_keep_channels": "", "off_channels": "",
-    "match_tie_guard": False, "match_tie_gap": 0.003,
-    "solo_5b_borrow_db": None, "solo_5b_char_ok": None, "solo_5b_human_min": 1,
-    "occluded_rescue_ink": 0.0, "approx_gate": False, "context_garble_run": 0,
-    "lane_coord_codepoint_skip": "", "seal_lib_agree": False, "seal_lib_cov": 0.9, "lane_witnesses": "",
-    "reference_trust_skip": [], "lane_coord_few_stroke": [],
-    "follow_ref_variants_gap": None, "follow_ref_variants_cov": 0.93,
-}
-#: 搬进书仓的通道参数（2026-11-24 CV4，Sheldon 定「搬进全唐文书仓」）：只有全唐文 001–003 用的四条无参照补放通道
-#: solo_adapt／num_run／solo_cal／lead_5b 搬进全唐文书仓 `code/admit_lanes.py`（k13），取值改写进 `book_lanes`。
-#: 值是搬家前的缺省值：书配置写的＝这里的值 → 忽略；写了别的值 → 报错，提示改写进 `book_lanes`。
-_MOVED_TO_BOOK: dict = {
-    "solo_adapt_pct": None, "solo_adapt_floor": 0.94, "solo_adapt_gap": 0.01, "solo_adapt_min_n": 5,
-    "solo_adapt_window": 0.05, "solo_adapt_profile": "", "solo_adapt_fingerprint": "", "solo_adapt_risk_gap": None,
-    "solo_adapt_abstain_ok": False, "solo_adapt_abstain_skip": "", "solo_adapt_near_slack": None,
-    "solo_adapt_near_gap": 0.03, "solo_adapt_nf_ok": False,
-    "num_run_cov": None, "num_run_gap": 0.01, "num_run_juan_cov": None, "num_run_cov_5b": None, "num_run_gap_5b": 0.02,
-    "solo_cal": False, "solo_cal_tiers": "0.98:0.03,0.95:0.05", "solo_cal_skip": "己已巳于干曰日代伐遣遺真",
-    "solo_cal_5b_cov": None, "solo_cal_allow": "", "solo_cal_5b_canon": False,
-    "lead_5b": False, "lead_5b_gap_out": 0.023, "lead_5b_gap_in": 0.015, "lead_5b_lib_min": 0.935,
-}
-#: 退役参数里原先**缺省就进 dump** 的几个：dump 里照旧补上退役前的值，`params_hash` 与退役前逐位相同、各书产物不过期。
-#: 补在 `_drop_off_rare` 最前面，后面按条件去掉的规则（group_flow 全关去 `group_flow_*`、三通道全关去 `lane_*`）照常生效。
-_RETIRED_IN_DUMP: dict = {k: _RETIRED[k] for k in
-                          ("context_verdicts", "group_flow_llm_need_l2_agree", "off_channels", "context_garble_run", "lane_witnesses",
-                           "lane_coord_codepoint_skip")}
-#: R5 印章格「异体形近规则先行」（`occluded_variant_first`）认库首位＝默认字的 cov 下限（原 `seal_lib_cov` 参数，无书改过）
-_SEAL_LIB_COV = 0.9
-
-#: 恒开的护栏／通道（2026-11-23 CV4 整理 PR2：缺省开、397 册没有一册关过）：不再是参数，代码里无条件执行。
-#: 老配置写 `true` 照读（同 `_RETIRED`），写 `false` 报错。原先进参数指纹的照原值补回 dump（有的随别的开关条件
-#: 再被 `_drop_off_rare` 去掉，口径与退役前一样），各册 params_hash 不变。
-_ALWAYS_ON: tuple[str, ...] = (
-    "use_exclusions", "use_note_lexicon", "human_unbound_review", "evict_review", "iron_ref_guard",
-    "iron_confusable_guard", "iron_coord_guard", "iron_ex_missing_guard", "iron_ex_from_store", "context_blank_gate",
-    "relax_split_ref", "group_flow_dissent_keep_form", "group_flow_joint", "group_flow_form_open",
-    "group_flow_coord_outside_skip", "group_flow_lift_ref_guard", "vis_rulings", "pua_code_family_demote",
-    "relax_ref_agree", "ref_lib_diff_guard", "ref_lib_variant_guard", "variant_indirect_guard",
-    "context_variant_form_guard", "iron_ctx_guard", "rare_ref_coord", "rare_ref_nf",
-    "rare_ref_sparse_variant", "occluded_past_leaf_blank", "lane_seal_lib_veto_second",
-    "lane_seal_codepoint_variant", "lane_seal_shift_guard", "occluded_variant_first", "lane_variant_keep_rare",
-    "lane_keep_ref_review", "edge_pair", "codepoint_semantic",
-)
-_ALWAYS_ON_IN_DUMP: dict = {k: True for k in _ALWAYS_ON if k not in (
-    "vis_rulings", "pua_code_family_demote", "group_flow_form_open", "codepoint_semantic",
-    "group_flow_dissent_keep_form", "edge_pair", "occluded_variant_first",
-)}
-_RETIRED.update({k: True for k in _ALWAYS_ON})
-
-#: 收成常量的门槛（2026-11-24 CV4 整理 PR4，Sheldon 11-24 定）：397 册没有一册改过，不再是参数，代码照旧读 `p.<名>`
-#: （`SeedAdmitParams` 上的只读属性）。老配置写这个值照读（同 `_RETIRED`），写别的值报错。原先进参数指纹的照原值补回 dump
-#: （再按 `_DUMP_DROP` 去键，口径不变），各册 params_hash 不变。各项含义见类里同名注释。测试要换值用 `monkeypatch.setitem(_CONSTANTS, …)`。
-_CONSTANTS: dict = {
-    'solo_cov': 0.99,
-    'context_margin': 0.7,
-    'always_review': '己已巳',
-    'exclusion_origins': 'human,gate,pipeline',
-    'note_min_sim': 0.7,
-    'context_min_ink': 0.05,
-    'context_max_aspect': 2.5,
-    'group_flow_freq_major': 10,
-    'group_flow_freq_min_vols': 2,
-    'group_flow_llm_effort': 'low',
-    'group_flow_llm_panel': ('claude-opus-5-5:high', 'claude-fable-5-1:high'),
-    'group_flow_delta': 0.03,
-    'group_flow_min_cov': 0.85,
-    'group_flow_top1_cov': 0.97,
-    'group_flow_same_writing_keep': ['xu', 'feng', 'yi_560', 'guan', 'guang', 'jiao', 'jue'],
-    'group_flow_review_fix_agree': ['yr'],
-    'group_flow_dissent_margin': 1.0,
-    'group_flow_ref_pair_margin': 1.5,
-    'group_flow_pv_ref_gap': 0.01,
-    'group_flow_pv_ref_cov': 0.95,
-    'group_flow_l2_drift': 2,
-    'symbol_ref_gap_cov': 0.97,
-    'symbol_ref_gap_min_col': 3,
-    'p_ref_min_cov': 0.8,
-    'blank_ink_max_cov': 0.9,
-    'blank_ink_col_min_agree': 3,
-    'blank_ink_col_min_frac': 0.5,
-    'pua_code_admit_cov': 0.85,
-    'context_variant_ratio': 0.25,
-    'context_variant_lib_gap': 0.02,
-    'context_lib_dissent_gap': 0.03,
-    'context_lib_dissent_cov': 0.93,
-    'iron_ctx_prob': 0.5,
-    'iron_ctx_gap': 0.005,
-    'rare_ref_nf_max_n': 2,
-    'rare_ref_nf_cov': 0.96,
-    'rare_ref_sparse_max_n': 2,
-    'rare_ref_sparse_lead': 0.02,
-    'solo_5b_gap': 0.01,
-    'occluded_min_density': 4.0,
-    'occluded_min_cells': 12,
-    'occluded_min_cols': 3,
-    'occluded_min_peak': 8.0,
-    'occluded_min_contrast': 2.5,
-    'occluded_seal_min_noise': 4.0,
-    'occluded_seal_keep_cov': 0.93,
-    'seal_blank_thr': 0.35,
-    'seal_blank_overlap': 0.5,
-    'seal_blank_ink_out': 0.005,
-    'context_guard_cov': 0.8,
-    'context_garble_cov': 0.9,
-    'context_garble_rare_cov': 0.95,
-    'lane_coord_codepoint_gap': 0.005,
-    'lane_seal_via': 'coord,align',
-    'lane_seal_title_norm': '巻卷',
-    'lane_seal_lib_veto': 0.95,
-    'lane_seal_lib_veto_min_n': 2,
-    'pua_rule_cov': 0.85,
-    'lane_coord_blind_min_n': 3,
-    'lane_coord_blind_lib_cov': 0.98,
-    'lane_coord_blind_gap': 0.05,
-    'ref_lib_coord_cov': 0.96,
-    'ref_lib_coord_gap': 0.01,
-    'follow_ref_cov': 0.92,
-    'follow_ref_gap': 0.005,
-    'edge_pair_cov': 0.92,
-    'edge_pair_gap': 0.005,
-    'edge_pair_group_seam_nf_gap': 0.03,
-}
-_RETIRED.update(_CONSTANTS)
-
-
-#: 参数指纹的去键规则（`SeedAdmitParams._drop_off_rare`，2026-11-23 CV4 整理 PR3 由一百多段 if 改成表，规则逐条不变）：
-#: 每行（条件, 键）：条件为真就把这些键从 dump 里去掉。通用口径是「书级开关关着时、或参数取缺省值时不进 dump」，
-#: 这样没开某开关的书 `params_hash` 与加字段前逐位相同、产物不过期。新加书级参数照这个口径加一行。
-#: 缺省开的开关（symbol_review、rare_ref、shadow_veto、context_guard_*）关着时开关本身留在 dump 里（显式 False），
-#: 只去附属字段——否则 dump 再读回来会变回缺省的开。条件只看参数本身，行与行之间没有先后依赖。
-#: 2026-11-30 起再加 `solo_ctx_veto`（0.0→0.5）、`match_ref_diff_guard`（False→True）同口径；
-#: 2026-11-25 CV4 改了缺省的 5 个参数（Sheldon 11-24 定：缺省改成三本主力书都设的值）：参数指纹仍按**旧缺省**去键，
-#: 写了旧缺省值的册（殿本、全唐文写死照旧）与没改缺省前逐位相同。只在算指纹时去（`params_hash`／`param_parts` 传
-#: `context={"hash": True}`）；普通 dump 保留这几个键——`step.py` 等处用 `type(p)(**p.model_dump(), …)` 重建参数，
-#: 去了键会落回新缺省，写死的旧值就丢了。
-_DUMP_DROP_HASH: tuple = (
-    (lambda p: p.agree_as_unsure, ("agree_as_unsure",)),     # 缺省 true（2026-12-01）：没写或写 true 的书指纹不变
-    (lambda p: not p.consensus_fallback, ("consensus_fallback",)),
-    (lambda p: not p.note_lexicon_lib_form, ("note_lexicon_lib_form",)),
-    (lambda p: not p.ref_lib_coord_dissent, ("ref_lib_coord_dissent",)),
-    (lambda p: not p.solo_coord_dissent, ("solo_coord_dissent",)),
-    (lambda p: not p.human_unbound_shift_ok, ("human_unbound_shift_ok",)),
-    (lambda p: not p.group_flow_ctx_agree, ("group_flow_ctx_agree",)),
-    (lambda p: p.edge_pair_group_seam, ("edge_pair_group_seam",)),
-    (lambda p: not p.solo_ctx_veto, ("solo_ctx_veto",)),
-    (lambda p: not p.match_ref_diff_guard, ("match_ref_diff_guard",)),
-    (lambda p: not p.human_by_u, ("human_by_u",)),            # 缺省开（2026-12-02 CV0 定）：写 false 的册指纹仍按旧口径（关着不进 dump）
-    (lambda p: not p.human_u_prefer, ("human_u_prefer",)),
-    (lambda p: p.iron_cp_tie, ("iron_cp_tie",)),              # 缺省开（2026-12-02 CV4）：没写或写 true 的册指纹不变
-)
-
-_DUMP_DROP: tuple = (
-    (lambda p: not p.read_3c, ("read_3c",)),
-    (lambda p: not p.solo_self_exemplar, ("solo_self_exemplar",)),
-    (lambda p: not p.seg_box_check, ("seg_box_check",)),
-    (lambda p: not p.ink_marks, ("ink_marks",)),
-    (lambda p: not p.book_lanes, ("book_lanes", "book_lanes_fingerprint")),
-    (lambda p: not p.symbol_review, ("symbol_min_human",)),
-    (lambda p: p.rare_ref_coord_min_cov == _RARE_REF_COORD_MIN_COV, ("rare_ref_coord_min_cov",)),
-    (lambda p: not p.occluded_ref_empty_blank, ("occluded_ref_empty_blank",)),
-    (lambda p: not p.occluded_manual_seal_blank, ("occluded_manual_seal_blank",)),
-    (lambda p: not p.occluded_seal_align_yield, ("occluded_seal_align_yield",)),
-    (lambda p: not p.occluded_seal_noise_off, ("occluded_seal_noise_off",)),
-    (lambda p: not (p.occluded_manual_seal_blank or p.occluded_seal_align_yield), ("occluded_seal_keep_cov",)),
-    (lambda p: not p.pua_code_table, ("pua_code_table",)),
-    (lambda p: not p.pua_table_digest, ("pua_table_digest",)),
-    (lambda p: not p.pua_code_admit, ("pua_code_admit", "pua_code_admit_cov")),
-    (lambda p: not p.group_flow_llm_skip_half, ("group_flow_llm_skip_half",)),
-    (lambda p: not p.vis_ruling_half, ("vis_ruling_half",)),
-    (lambda p: not p.vis_ruling_ctx_subclasses, ("vis_ruling_ctx_subclasses",)),
-    (lambda p: not p.ruling_anchor_loose, ("ruling_anchor_loose",)),
-    (lambda p: not p.ruling_by_u, ("ruling_by_u",)),
-    (lambda p: not p.vis_ruling_stable_ctx, ("vis_ruling_stable_ctx",)),
-    (lambda p: not p.vis_ruling_skip_human, ("vis_ruling_skip_human",)),
-    (lambda p: not p.vis_ruling_mark_human, ("vis_ruling_mark_human",)),
-    (lambda p: p.ruling_release_gate, ("ruling_release_gate",)),
-    (lambda p: p.ctx_release_gate, ("ctx_release_gate",)),
-    (lambda p: not p.ruling_carve_pairs, ("ruling_carve_pairs",)),
-    (lambda p: not p.stale_follow_rename, ("stale_follow_rename",)),
-    (lambda p: not p.codepoint_no_exempt, ("codepoint_no_exempt",)),
-    (lambda p: not p.group_flow_ruling_first, ("group_flow_ruling_first",)),
-    (lambda p: not p.p_ref_admit, ("p_ref_admit",)),
-    (lambda p: (not p.p_ref_admit or p.p_ref_max_cov is None), ("p_ref_max_cov",)),
-    (lambda p: (not p.p_ref_admit or not p.p_ref_adjacent), ("p_ref_adjacent",)),
-    (lambda p: (not p.p_ref_admit or not p.p_ref_jiazhu), ("p_ref_jiazhu",)),
-    (lambda p: (not p.p_ref_admit or not p.p_ref_skip_variant), ("p_ref_skip_variant",)),
-    (lambda p: (not p.p_ref_admit or p.p_ref_min_cov == 0.8), ("p_ref_min_cov",)),
-    (lambda p: (not p.p_ref_admit or p.p_ref_irregular_gap is None), ("p_ref_irregular_gap",)),
-    (lambda p: not p.alt_require_matched, ("alt_require_matched",)),
-    (lambda p: not p.alt_note_region, ("alt_note_region",)),
-    (lambda p: not p.alt_backed_gain, ("alt_backed_gain",)),
-    (lambda p: not p.alt_slot_guard, ("alt_slot_guard",)),
-    (lambda p: not p.alt_inherit_rare, ("alt_inherit_rare", "alt_inherit_iou")),
-    (lambda p: not p.alt_pick_k, ("alt_pick_k", "alt_pick_swap")),
-    (lambda p: not p.blank_ink_nonchar,
-     ("blank_ink_nonchar", "blank_ink_max_cov", "blank_ink_col_min_agree", "blank_ink_col_min_frac")),
-    (lambda p: not p.fold_groups,
-     ("fold_groups", "fold_ruling_first", "fold_lib_top_in_group", "fold_coord_ref", "fold_ref_char", "fold_aspect", "fold_occluded", "fold_occluded_lib_max_cov", "fold_aspect_ctx_veto", "fold_ctx_vias", "fold_ctx_strong")),
-    (lambda p: not p.fold_ruling_first, ("fold_ruling_first",)),
-    (lambda p: not p.fold_lib_top_in_group, ("fold_lib_top_in_group",)),
-    (lambda p: not p.fold_coord_ref, ("fold_coord_ref",)),
-    (lambda p: not p.fold_occluded, ("fold_occluded",)),
-    (lambda p: p.fold_occluded_lib_max_cov is None or not p.fold_occluded, ("fold_occluded_lib_max_cov",)),
-    (lambda p: p.fold_ref_char, ("fold_ref_char",)),
-    (lambda p: p.fold_aspect is None, ("fold_aspect",)),
-    (lambda p: p.fold_aspect_ctx_veto is None, ("fold_aspect_ctx_veto",)),
-    (lambda p: not p.fold_ctx_vias, ("fold_ctx_vias",)),
-    (lambda p: not p.fold_ctx_strong, ("fold_ctx_strong",)),
-    (lambda p: p.ruling_override_groups is None, ("ruling_override_groups",)),
-    (lambda p: p.ruling_ref_lead_min_unseen is None, ("ruling_ref_lead_min_unseen",)),
-    (lambda p: p.ruling_ref_lead_min_oov is None, ("ruling_ref_lead_min_oov",)),
-    (lambda p: p.ruling_glyph_min_score is None and p.ruling_glyph_min_margin is None,
-     ("ruling_glyph_min_score", "ruling_glyph_min_margin")),
-    (lambda p: not p.symbol_ref_blank, ("symbol_ref_blank", "symbol_ref_blank_cov")),
-    (lambda p: not (p.symbol_ref_blank and p.symbol_ref_blank_from), ("symbol_ref_blank_from",)),
-    (lambda p: not (p.symbol_ref_blank and p.symbol_ref_gap),
-     ("symbol_ref_gap", "symbol_ref_gap_cov", "symbol_ref_gap_min_col")),
-    (lambda p: not p.symbol_shape,
-     ("symbol_shape", "symbol_shape_broken", "symbol_shape_from", "symbol_shape_in_band", "symbol_shape_center_max",
-      "symbol_shape_ring_cov", "symbol_shape_broken_cov")),
-    (lambda p: not p.shadow_veto, ("shadow_conf", "shadow_veto_variant_abstain")),
-    (lambda p: p.lane_group_img_veto is None, ("lane_group_img_veto",)),
-    (lambda p: not p.witness3_knn_veto, ("witness3_knn_veto",)),
-    (lambda p: not p.near_knn_gap, ("near_knn_gap",)),
-    (lambda p: not p.rare_ref_sparse,
-     ("rare_ref_sparse", "rare_ref_sparse_max_n", "rare_ref_sparse_lead", "rare_ref_sparse_variant")),
-    (lambda p: p.solo_5b_cov is None, ("solo_5b_cov", "solo_5b_gap", "solo_5b_min_n")),
-    (lambda p: not p.no_ref_pages, ("no_ref_pages",)),
-    (lambda p: not p.no_ref_params, ("no_ref_params",)),
-    (lambda p: not p.ref_accuracy, ("ref_accuracy",)),
-    (lambda p: p.consensus_lib_cov is None, ("consensus_lib_cov",)),
-    (lambda p: not p.agree_admit, ("agree_admit",)),
-    (lambda p: p.ref_lib_5b_veto is None, ("ref_lib_5b_veto", "ref_lib_5b_veto_lead")),
-    (lambda p: p.solo_5b_same_cov is None, ("solo_5b_same_cov",)),
-    (lambda p: p.solo_5b_scope == "any", ("solo_5b_scope",)),
-    (lambda p: not p.replace_form_edge_exclude, ("replace_form_edge_exclude",)),
-    (lambda p: not p.ref_simplified_lib, ("ref_simplified_lib",)),
-    (lambda p: not p.ref_error_table, ("ref_error_table",)),
-    (lambda p: not p.ref_error_table_autofix, ("ref_error_table_autofix",)),
-    (lambda p: not p.lane_coord_blind_guard,
-     ("lane_coord_blind_guard", "lane_coord_blind_min_n", "lane_coord_blind_lib_cov", "lane_coord_blind_gap")),
-    (lambda p: not p.rare_ref, ("rare_ref_coord", "rare_ref_coord_min_cov")),
-    (lambda p: not (p.rare_ref and p.rare_ref_coord_group_top), ("rare_ref_coord_group_top",)),
-    (lambda p: not p.rare_ref, ("rare_ref_nf", "rare_ref_nf_max_n", "rare_ref_nf_cov")),
-    (lambda p: not p.shadow_veto, ("shadow_model", "shadow_model_fingerprint")),
-    (lambda p: not p.approx_fingerprint, ("approx_fingerprint",)),
-    (lambda p: not p.seal_blank_page, ("seal_blank_page", "seal_blank_thr", "seal_blank_overlap", "seal_blank_ink_out")),
-    (lambda p: not p.lane_coord_codepoint_variant,
-     ("lane_coord_codepoint_variant", "lane_coord_codepoint_gap", "lane_coord_codepoint_skip")),
-    (lambda p: not p.group_flow_lift_ref_veto, ("group_flow_lift_ref_veto",)),
-    (lambda p: not p.group_flow_lift_shape_ref, ("group_flow_lift_shape_ref",)),
-    (lambda p: not p.group_flow_near_p, ("group_flow_near_p",)),
-    (lambda p: list(p.group_flow_near_from_3b) == list(NEAR_FROM_3B_DEFAULT), ("group_flow_near_from_3b",)),
-    (lambda p: list(p.group_flow_solver_from_3b) == list(SOLVER_FROM_3B_DEFAULT), ("group_flow_solver_from_3b",)),
-    (lambda p: not p.vis3_shadow, ("vis3_shadow",)),
-    (lambda p: not p.group_flow_vis3_agree, ("group_flow_vis3_agree", "group_flow_vis3_agree_support", "group_flow_vis3_agree_conf")),
-    (lambda p: not p.handling_read, ("handling_read",)),
-    (lambda p: not p.wenyi_read, ("wenyi_read", "wenyi_groups", "wenyi_models", "wenyi_prompt_shas", "wenyi_cache_pin")),
-    (lambda p: not p.group_flow_hou_shape_late, ("group_flow_hou_shape_late",)),
-    (lambda p: p.reference_trust == 'none', ("reference_trust",)),
-    (lambda p: not p.ref_topk_follow, ("ref_topk_follow",)),
-    (lambda p: not p.ref_lib_coord, ("ref_lib_coord", "ref_lib_coord_cov", "ref_lib_coord_gap")),
-    (lambda p: not p.group_flow_abstain_ref_ok, ("group_flow_abstain_ref_ok",)),
-    (lambda p: not p.group_flow_ref_free, ("group_flow_ref_free",)),
-    (lambda p: not p.group_flow_exclude, ("group_flow_exclude",)),
-    (lambda p: p.group_flow_same_writing_keep == list(_SAME_WRITING_KEEP), ("group_flow_same_writing_keep",)),
-    (lambda p: p.group_flow_review_fix_agree == ['yr'], ("group_flow_review_fix_agree",)),
-    (lambda p: not p.group_flow_dissent_keep, ("group_flow_dissent_keep", "group_flow_dissent_margin")),
-    (lambda p: not (p.group_flow_dissent_keep and p.group_flow_dissent_l1), ("group_flow_dissent_l1",)),
-    (lambda p: not p.group_flow_ref_pair, ("group_flow_ref_pair", "group_flow_ref_pair_margin")),
-    (lambda p: not p.group_flow_ref_pair_coord, ("group_flow_ref_pair_coord",)),
-    (lambda p: not p.group_flow_pair_same_skip, ("group_flow_pair_same_skip",)),
-    (lambda p: not p.group_flow_review_img_need, ("group_flow_review_img_need", "group_flow_review_img_channels", "group_flow_review_img_abstain")),
-    (lambda p: not p.group_flow_tolerate_extra, ("group_flow_tolerate_extra",)),
-    (lambda p: not p.group_flow_provisional_skip, ("group_flow_provisional_skip",)),
-    (lambda p: not p.group_flow_provisional_to, ("group_flow_provisional_to",)),
-    (lambda p: p.group_flow_pv_ref_gap == 0.01 and p.group_flow_pv_ref_cov == 0.95,
-     ("group_flow_pv_ref_gap", "group_flow_pv_ref_cov")),
-    (lambda p: not p.group_flow_pair_shape, ("group_flow_pair_shape",)),
-    (lambda p: not p.group_flow_pair_shapes, ("group_flow_pair_shapes",)),
-    (lambda p: not p.group_flow_pair_shape_veto, ("group_flow_pair_shape_veto",)),
-    (lambda p: not p.group_flow_pair_shape_nm_5b, ("group_flow_pair_shape_nm_5b",)),
-    (lambda p: not p.group_flow_near_knn, ("group_flow_near_knn",)),
-    (lambda p: not p.pair_form, ("pair_form", "pair_form_fingerprint")),
-    (lambda p: not p.lane_shape_first, ("lane_shape_first", "lane_shape_first_fingerprint")),
-    (lambda p: not p.stroke_veto, ("stroke_veto", "stroke_veto_fingerprint")),
-    (lambda p: not p.lane_seal_title_tolerance, ("lane_seal_title_tolerance", "lane_seal_title_prefix")),
-    (lambda p: not p.juan_rule, ("juan_rule", "juan_cov")),
-    (lambda p: p.patch_missing == 'error', ("patch_missing",)),
-    (lambda p: not (p.lane_witness3 or p.lane_coord or p.lane_seal),
-     ("lane_witness3", "lane_coord", "lane_seal", "lane_witnesses", "lane_seal_via", "lane_seal_title_marks", "lane_seal_title_formula", "lane_seal_title_norm", "lane_seal_lib_veto", "lane_seal_shift_guard", "lane_seal_lib_veto_second", "lane_seal_lib_veto_min_n", "lane_seal_codepoint_variant", "lane_witness_fingerprint", "lane_variant_guard", "lane_variant_topk", "lane_variant_keep_rare")),
-    (lambda p: not p.lane_lib_veto, ("lane_lib_veto",)),
-    (lambda p: not (p.lane_lib_veto and p.lane_lib_veto_pairs), ("lane_lib_veto_pairs",)),
-    (lambda p: not (p.lane_witness3 or p.lane_coord or p.lane_seal or p.rare_ref), ("lane_keep_ref_review",)),
-    (lambda p: not p.lane_header_formula, ("lane_header_formula", "lane_header_formula_re")),
-    (lambda p: not p.pua_rules, ("pua_rules", "pua_rule_cov")),
-    (lambda p: not p.semantic_extra, ("semantic_extra",)),
-    (lambda p: not p.follow_ref_variants, ("follow_ref_variants",)),
-    (lambda p: not p.follow_ref_skip_simplified, ("follow_ref_skip_simplified",)),
-    (lambda p: not p.follow_ref_skip_simplified or p.simp_hanzi in ("", BASELINE_SIMP), ("simp_hanzi",)),
-    (lambda p: not p.follow_ref_seen, ("follow_ref_seen",)),
-    (lambda p: not (p.follow_ref_seen and p.follow_ref_seen_conflict), ("follow_ref_seen_conflict",)),
-    (lambda p: not p.follow_ref and not p.follow_ref_variants and not p.follow_ref_seen,
-     ("follow_ref", "follow_ref_cov", "follow_ref_gap")),
-    (lambda p: not p.context_lib_dissent_gap, ("context_lib_dissent_gap", "context_lib_dissent_cov")),
-    (lambda p: not p.context_page_end_review, ("context_page_end_review",)),
-    (lambda p: not p.match_ref_nm_gap, ("match_ref_nm_gap",)),
-    (lambda p: not p.context_lib_dissent_gap_book, ("context_lib_dissent_gap_book",)),
-    (lambda p: not p.ref_ctx_lib_dissent, ("ref_ctx_lib_dissent",)),
-    (lambda p: not p.lane_witness3_carved_gap, ("lane_witness3_carved_gap",)),
-    (lambda p: not p.ref_carved_pairs, ("ref_carved_pairs",)),
-    (lambda p: not p.ref_ctx_carved_gap and not p.lane_witness3_carved_gap, ("ref_ctx_carved_gap", "ref_ctx_carved_review_gap", "ref_ctx_carved_cov")),
-    (lambda p: not p.pure_meaning_pairs, ("pure_meaning_pairs",)),
-    (lambda p: not p._context_guard_on(), ("context_guard_cov",)),
-    (lambda p: p.edge_pair_to == "freq", ("edge_pair_to",)),
-    (lambda p: p.edge_pair_cov == 0.92, ("edge_pair_cov",)),
-    (lambda p: p.edge_pair_gap == 0.005, ("edge_pair_gap",)),
-    (lambda p: p.edge_pair_group_seam_nf_gap == 0.03 or not p.edge_pair_group_seam, ("edge_pair_group_seam_nf_gap",)),
-)
-
-#: `group_flow_near_from_3b` 缺省值：8 个看图方法全读 3b（等于它时不进参数 dump）。
-NEAR_FROM_3B_DEFAULT: tuple[str, ...] = ("rr_shape", "wu_shape", "hou_shape", "part_shape", "pair_shape",
-                                         "book_knn", "near_knn", "stroke_veto")
-
-#: `group_flow_solver_from_3b` 缺省值：flow 里 7 个只看图的解法（`flow.IMG_SOLVERS`，含 hog／Crop／Composite 在 trail 里的名字）全读 3b `flow_solver`（等于它时不进参数 dump）。
-SOLVER_FROM_3B_DEFAULT: tuple[str, ...] = ("bars", "ids", "rr_img", "ry_shape", "ss_bars", "yr_bars", "zy_strokes")
 
 
 class SeedAdmitParams(BaseModel):
@@ -545,11 +218,14 @@ class SeedAdmitParams(BaseModel):
     group_flow_near_from_3b: list[str] = Field(default_factory=lambda: list(NEAR_FROM_3B_DEFAULT))  # 这些看图方法（rr_shape、wu_shape、hou_shape、part_shape、pair_shape、book_knn、near_knn、stroke_veto）的判法结果先读 3b `glyph_near` 的原样结论，3b 没有的格（没触发、备选切法列、读不到字块）本地现算；模型须与书级参数同一份，不同则警告、该方法退回本地现算。**缺省 8 个全开**（CV4 11-28 转缺省开，依据 decide-bench 殿本 small／large 8 方法强配回放 0 翻转）；没配 3b／没配这个方法的 4d 模型的书照旧本地现算、产物不变；写 `[]` 关、写子集只开这几个。等于缺省时不进参数 dump（书没写它的参数哈希不变）。
     group_flow_solver_from_3b: list[str] = Field(default_factory=lambda: list(SOLVER_FROM_3B_DEFAULT))  # 字组流程里只看图的解法（`flow.IMG_SOLVERS`：ids、rr_img、ry_shape、zy_strokes、bars、yr_bars、ss_bars，含 hog／Crop 那几个）先读 3b `flow_solver` 的原样结论（evidence＝trail 一行），3b 没有的格（没触发、备选切法列、取不到字块）本地现算并计数；组的模板库／判法指纹须与 3b 同一份（`flow_solver.solver_fingerprint`），不同则警告、该解法本页退回本地现算。缺省全开（CV4 11-28；3b 没配 flow_solver 的书照旧全部本地现算，产物不变）；写 `[]` 关、写子集只开这几个。等于缺省时不进参数 dump。
     group_flow_vis3_agree: bool = False  # 3e 一致才采纳（CV4 11-29，P4）：字组流程里本来没定出字（或要降审）的格，若同页 glyph_analyzer 的 3e 看图答案（FinalRec.vis，只看图）＝3a 候选首位且是组员，就当一路看图证人采纳；不一致一律不理（3e 不单独翻 3a 首位、不改字）。采纳仍要别的证人（整理本字／文意／字形 ids）同字，除非 group_flow_vis3_agree_support 关。缺省关、关时不进参数 dump、不读 glyph_analyzer 产物；推荐层级：书级，评估后由 Sheldon 定默认。
+    """【不缺省开·适用范围（12-21 开关扫描，CV4）】放行类，3e 一致采纳；n 不足，Sheldon 定默认前不开"""
     group_flow_vis3_agree_support: bool = True  # 一致采纳时是否仍要别的证人（同现役 vis_llm 的规矩）；False＝3a 首位＋3e 同字即放（更激进，只供 A/B 看增量）
     group_flow_vis3_agree_conf: str = "high"  # 一致采纳要 3e 答案置信度不低于它（high｜mid｜low）：离线 104 格一致格 high 51/51 对、mid 18/19 对（错的一格是殿本 删/刪，人裁 刪）
     vis3_shadow: bool = False  # 影子：读同页 glyph_analyzer 的 FinalRec.vis（3e glyph_vis，vis3）与现行 vis_llm 看图结论逐格对比，只写 evidence.vis3_shadow、不改放行；缺省关、关时不进参数 dump、不读产物（CV4 11-28，P1）。推荐层级：书级，仅评估时按书开（不是放行开关，不进各书册配置主分支，走实验分支或任务单 override）。
-    handling_read: bool = False   # 收尾按 4d `group_decision` 产物里的 handling 快照选证据（CV4 B1 后半，2026-11-28）：快照里各组的 `action`（evidence＝看图判法的结论只出证据、不放行不改字不降审，图像路 `IMG_SOLVERS`／`near_p` 在字组流程里不跑）、`context`（false＝字组流程不问文意、折叠组不用裁定缓存与文意）、`aspect`（false＝折叠组不用字框宽高）、`methods`（看图遍只在组 `methods` 里有它的组里生效）。快照里没有的组（书没配 `group_flow`／`fold_groups`、登记表没有）不受影响；`near_knn` 挂伪组 `_guard`、不按组，不受影响。**快照只在 4d `group_decision` 产物里（4d 缺省开、必需上游），收尾不现算**。缺省关、关时不进参数 dump，逐字节同；开时放行结果与关逐格相同才算合格（登记表初值＝现役行为，有翻转＝初值或书配置要改，先报）。
+    """【不缺省开·适用范围（12-21 开关扫描，CV4）】试验影子：读 3e glyph_vis 产物，只写 evidence.vis3_shadow；产物不是各书都有，「仅评估时按书开」"""
+    handling_read: bool = True   # 收尾按 4d `group_decision` 产物里的 handling 快照选证据（CV4 B1 后半，2026-11-28）：快照里各组的 `action`（evidence＝看图判法的结论只出证据、不放行不改字不降审，图像路 `IMG_SOLVERS`／`near_p` 在字组流程里不跑）、`context`（false＝字组流程不问文意、折叠组不用裁定缓存与文意）、`aspect`（false＝折叠组不用字框宽高）、`methods`（看图遍只在组 `methods` 里有它的组里生效）。快照里没有的组（书没配 `group_flow`／`fold_groups`、登记表没有）不受影响；`near_knn` 挂伪组 `_guard`、不按组，不受影响。**快照只在 4d `group_decision` 产物里（4d 缺省开、必需上游），收尾不现算**。缺省关、关时不进参数 dump，逐字节同；开时放行结果与关逐格相同才算合格（登记表初值＝现役行为，有翻转＝初值或书配置要改，先报）。
     wenyi_read: bool = False   # 收尾读文意缓存 `<feedback>/wenyi/` 放行（路径①，CV3 写缓存、CV4 读，2026-11-30，见 doc/4-定字/文意缓存读口.md）。待审格（非人裁、无硬护栏、非夹注半格、非遮挡、有字格永久编号 u）按「册＋u＋前后文哈希＋模型＋提示 sha」五样全对查缓存（上下文由 `wenyi.context` 从**本页当前产物**取、取不到或长度不同＝键对不上＝没缓存，不回退 `lookup_cell`），**只认 `state=settled`**（两次独立判断一致且都高置信）、采样字全同、字与格现字／整理本字同属一个文意组（`wenyi_groups`）、是汉字、越过整理本须过 `ruling_override_groups` → 放行成该字（通道沿用 `vis_ruling`，`evidence.wenyi` 留摘要，不另造通道）。`llm_lowconf`／`pending`／`misread` 一律不动、留人审（路径②，GM4 写 level=ai confirm 事件）；`variant`／`blank` 只记 `evidence.wenyi_seen`、不改放行。同格已放行的不碰；人裁永远优先。缺省关、关时不进参数 dump，逐字节同；开时 `wenyi_cache_pin`（缓存全部记录哈希）进参数 dump，导新缓存＝本步过期
+    """【不缺省开·适用范围（12-21 开关扫描，CV4）】放行类，读文意缓存放行；缓存按书导入、wenyi_cache_pin 进指纹，导缓存即过期；需 ≥30 格零错证据（12-15 回放见 dataset wenyi-replay-1215），不能无缓存的书一起开"""
     wenyi_groups: list[str] = Field(default_factory=lambda: ["ry", "wm"])   # 读缓存放行的文意组 id，见 `config/near_groups/wenyi.json`。缺省不含 jys（己已巳多数票低置信，只走路径②）
     wenyi_models: list[str] = Field(default_factory=list)       # 认的缓存记录模型名，键里有 model 须精确，空则不放行任何格。
     wenyi_prompt_shas: list[str] = Field(default_factory=list)  # 认的缓存记录提示 sha，同模型名，空则不放行任何格。
@@ -565,9 +241,10 @@ class SeedAdmitParams(BaseModel):
                                              # 有模型的书：刻形说了算，可越过整理本补放、改字（全唐文 sheldon 2026-11-02 定）
     group_flow_pair_shapes: dict[str, str] = Field(default_factory=dict)   # 两字 → 书级刻形二选一模型，可挂多对（`pair_shape/2` 墨量图＋组外判别；
                                               # 全唐文 大太／王玉／還遺 2026-11-07）。补放规则同 group_flow_pair_shape；空＝不跑、不进参数 dump，行为不变
-    group_flow_pair_shape_veto: bool = False  # 已放行格（非人裁）刻形强烈反对放行字（模型 veto_thr，分值＋组外判别都过）→ 降回待审，doubt pair_shape_veto。
+    group_flow_pair_shape_veto: bool = True  # 已放行格（非人裁）刻形强烈反对放行字（模型 veto_thr，分值＋组外判别都过）→ 降回待审，doubt pair_shape_veto。
                                               # 只看 group_flow_pair_shapes 里带 veto_thr 的模型；缺省关、关时不进参数 dump
     group_flow_pair_shape_nm_5b: bool = False  # 匹配器护栏 never_match 的待审格，5-b 首位落在这一对里时也交两字刻形判（原先一律不碰）。
+    """【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：不一致格的 5-b 首位落在这一对里也交两字刻形判（原先一律不碰）；要 pair_shapes 模型，只全唐文有；未验证零错时不进缺省"""
                                               # 全唐文 001–003 目录页 王 50 格（无整理本对位）：离线判 50 对 0 错；5-b 首位是土的那格挡掉（形近字线 11-10）。
                                               # 缺省关、关时不进参数 dump、行为不变
     group_flow_llm_model: str = "claude-opus-5-5"   # 文意 L3 在线（`groups/ctx_llm`）用的模型；空＝不问。密钥只从环境变量 GUJI_ANTHROPIC_API_KEY 读，没有就弃权
@@ -579,7 +256,7 @@ class SeedAdmitParams(BaseModel):
     """L3 二审小组（A24 2026-11-01）：首问不是「组内字、high」、或首问的字与整理本不同时，再让这几个模型（`"模型:effort"`）各自高 effort 独立读：
     全部同字（置信 ≥ mid）→ 给字且记 strong；全部说「其他」→ 共字组接手；其余照首问。空＝不开。见 `groups/ctx_llm.panel_verdict`。"""
     group_flow_vis: bool = True             # 字块图像＋文意 L4（`groups/vis_llm`，FlowSpec.vis 的组才问；用 group_flow_llm_model；没密钥＝不问）
-    group_flow_llm_skip_half: bool = False
+    group_flow_llm_skip_half: bool = True
     """夹注 a/b 半格不走 L3（`Llm` 答案表、`CtxOnline` 在线、二审小组；A24 第 5 轮，SJ 史記 L3 放行核对 14 格错 1 格是 men 组 06:12:5:12a）。
     半格窄、字块切分不稳，文意读出的字常错；A31 11-04 定殿本半格归 S 档不由终审判。缺省关（不进 dump，`params_hash` 不变）。
     只管 L3 与终审裁定放行（`vis_ruling` 通道）；规则层（`CtxRule`）、L2 模型、字形解法不受影响。"""
@@ -587,7 +264,8 @@ class SeedAdmitParams(BaseModel):
     """`group_flow_llm_skip_half` 开着时，仍让**有看图裁定事件**（`vis_ruling` 通道，两路对话盲读 high、与整理本对位字同格）的夹注半格按裁定放行；
     没有裁定的半格照旧受保护（本就不放行）。书级，缺省关、关时不进参数 dump、行为不变（SJ 史記 11-12：必 04:26:1:13b、解 03:46:1:4a、遲 等半格裁定放不出，半格是形近待审大头）。
     放行条件（A22 评估 11-12）：裁定记的 cell＝当前格号、裁定字＝整理本字（不走白名单）、本格无 clipped／frame_residue／jiazhu_*／split_* 疑点；放行格 evidence.half=True。
-    起因的错放（men 组 06:12:5:12a）是旧在线 L3，不是现在的对话双路裁定；放行前须金标验证 0 错。"""
+    起因的错放（men 组 06:12:5:12a）是旧在线 L3，不是现在的对话双路裁定；放行前须金标验证 0 错。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：夹注半格按看图裁定放行（要 group_flow_llm_skip_half）；放行条件含裁定库，按书核"""
     vis_ruling_ctx_subclasses: str = ""
     """文意终审裁定（`ctx-m1`，group=O）在 Z（字组）、N（形近护栏）之外再收哪些子类，逗号分隔（书级，缺省空、空时不进参数 dump、行为不变）。
     粗校第 4 层「AI 处理文意」：没有字组问的待审格（参校本缺字、复审、库缺例等）由两路独立对话盲判，同字且都 high、字在候选内才写
@@ -598,7 +276,8 @@ class SeedAdmitParams(BaseModel):
     关：锚点照 #1832——版本＝本问版本或其等价版本，窗口与裁定记的编辑距离 ≤3。
     开（`RulingStore._anchor_loose`）：同格同 cells_sha 同 ref 下，本组 `validate` 认的任意版本（减 `ver_equiv.yaml` 的 `void`，O 组仍按目标版本）、
     多条取最新、字不一致记 `ruling_conflict` 不放行；只收 high（fold 遍也是）；窗口改为前后 2 字至少一侧相同。
-    窗口键、版本等价表照旧先查；在线问前查缓存（`RulingCache`）仍按精确键。开之前须 20 册强制锚点回放人裁真错 0。"""
+    窗口键、版本等价表照旧先查；在线问前查缓存（`RulingCache`）仍按精确键。开之前须 20 册强制锚点回放人裁真错 0。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】裁定锚点后备键宽松档（GM4 合并方案）：改的是人裁怎么找到格，不是单纯修复；殿本 218 册，按书核对"""
     codepoint_no_exempt: tuple = ()
     """书级，缺省空、关时不进参数 dump、行为不变（史記 sui/guanm/yinv/can 统一归一，Sheldon 11-26）。列出的拆判字组 id：册 `codepoints:` 归一时
     不再留「人裁／该组判出的刻形照录」的例外，各出口（match_ref／match_replace／human／字组）放行字都落到册指定码位。"""
@@ -614,7 +293,8 @@ class SeedAdmitParams(BaseModel):
     """撤下标记认册旧名（CV3 2026-12-01，CV0 定 opt-in；书级，缺省关、关时不进参数 dump、行为不变）。册改过名（册 yaml `aliases`，殿本 vol01→01）后，
     字形库实例号与作废表 `stale_verdicts.tsv` 的格号还是旧名，按新册名筛对不上，旧名写的撤下标记与「撤库要求重审」都不生效。开：比键前按换名表换成新名
     （`feedback/lookup.stale_human_rules`／`evict_review_cells`）。开之前先逐格核这本书旧标记会作废哪些现行人裁（11-18 前的旧写法会连对的人裁一起作废，
-    manager #676）；开的册 seed_admit 起往下过期。殿本影响面见 ai-team `domain/CV/CV3/作废标记换名-2026-12-01/`。"""
+    manager #676）；开的册 seed_admit 起往下过期。殿本影响面见 ai-team `domain/CV/CV3/作废标记换名-2026-12-01/`。
+    【不缺省开·适用范围（12-21 开关扫描，CV4）】按 CV0 定 opt-in：册改过名（aliases）才需要，开前须逐格核旧名裁定"""
     human_u_prefer: bool = True
     """人裁绑定 u 优先（CV4 2026-11-30，脉经 1:11:12:4 例；2026-12-02 起与 `human_by_u` 一并缺省开，写 false 的册指纹不变；需同时开 `human_by_u`，否则无效）。
     开：带 `anchor.u` 且账里查得到现格的人裁，**有框也按 u 绑**，框只作旁证（bindings 行记 `box_bound`／`box_iou`、框与 u 不一致记 `warn=rebound_u_mismatch`）；
@@ -627,15 +307,18 @@ class SeedAdmitParams(BaseModel):
     都没有记 □；`wenyi.stable_maps`），过渡期**先查新口径、查不中再查旧口径**，一格只取先命中的那条、不合并；
     命中记 `evidence.vis_ruling.ctx_hit`＝new|old，每个待审格另记 `evidence.vis_ctx_stable`＝{left,right,src} 供写方按新口径写键。
     只管窗口精确键（含版本等价）；格锚点、按 u、src-1 降审、ref_lead_fail 仍用旧窗口。给判法看的上下文（`_clf_ctx`）不动。
-    去掉旧口径的条件：各书 `ruling_by_u` 都开了，或 decide-guards 报的 old 占比连续两个版本为 0。见 `doc/4-定字/看图判裁定窗口键.md`。"""
+    去掉旧口径的条件：各书 `ruling_by_u` 都开了，或 decide-guards 报的 old 占比连续两个版本为 0。见 `doc/4-定字/看图判裁定窗口键.md`。
+    【不缺省开·适用范围（12-21 开关扫描，CV4）】裁定窗口键改口径：开了旧缓存/裁定的键全读不中（放行掉），要整库重键后才能开"""
     vis_ruling_skip_human: bool = False
     """评测口径：裁定库（`<feedback>/rulings/`）里**人判**的裁定一律不读（CV4 2026-12-01，CV0 定；缺省关、关时不进参数 dump、行为与产物逐字节不变；
     只由 manager 评测口径层（decide-bench 各 `bench.yaml` 的 `eval:`）强制开，生产不开）。人判＝事件 `actor="user"` 或 `payload.level="human"`
     （`RulingStore.put(human_by=…)` 写的快审页点选、人看图核）。读口全经 `RulingStore._load`，所以窗口键、版本等价、格锚点、按 u（`ruling_by_u`、
     `vis_ruling_stable_ctx` 的新口径）、字组文意缓存（`RulingCache`）一并跳过。开了它，`use_human_verdicts=false` 才真去掉「评测包吃人裁」。
     来源不明的也跳（CV0 12-01 定）：12-01 之前的老裁定没写 level，认不出是人判还是模型判，评测口径下 level 缺失或 unknown 一律当人判，
-    只读明确 level=ai／machine 的（`RulingStore.put` 模型判的现在明写 level=ai；`rulings.skip_in_eval`）。等 GM2 回填 level 后老裁定里的 AI 判才重新可读。"""
+    只读明确 level=ai／machine 的（`RulingStore.put` 模型判的现在明写 level=ai；`rulings.skip_in_eval`）。等 GM2 回填 level 后老裁定里的 AI 判才重新可读。
+    【不缺省开·适用范围（12-21 开关扫描，CV4）】评测口径：不读人判裁定；生产开了会丢掉全部人裁"""
     vis_ruling_mark_human: bool = False
+    """【不缺省开·适用范围（12-21 开关扫描，CV4）】评测口径：给读到人判裁定的格打 human_leak 标记，只 bench 用"""
     ruling_carve_pairs: str = ""
     """放行闸的刻形字对表名（书级；`config/carve_pairs/<名>.tsv`，目前只有 `全唐文`；缺省空＝不用）：AI 字与机器首选或整理本字构成按刻形记的字对
     （剌刺、疎踈…）时不放、留人看图（A 档纯文意组不受它拦）。缺省值不进参数 dump。"""
@@ -651,9 +334,26 @@ class SeedAdmitParams(BaseModel):
     文意大模型（`ctx_l3`／`ctx_llm`／二审小组）给字的补放，按 `groups/release_gate.ctx_release_gate` 判档——B（等于机器首选或整理本字）、A（纯文意组）放；
     strong 的 G（形近组内、与二者都不同）须有看图路；非 strong（mid、单遍）只限 A／B 档；C（组外）不放。被拦的留待审并记 `evidence.release_gate_hold`
     （折叠组）或待审原因 `group_flow_release_gate`（字组流程）。刻形字对表沿用 `ruling_carve_pairs`。关＝回到闸前口径（只用于复现旧包）。缺省值不进参数 dump。"""
-    ruling_by_u: bool = False
-    """裁定按字格永久编号 u 查（CV0 T3 2026-11-24，执行方案 https://claude.ai/artifact/NksDge9ZxaEyebAgnS8s8Q；书级，缺省关、关时不进参数 dump、行为不变；
-    开的册 seed_admit 起往下过期，L1）。开：`_vis_ruling_pass` 与 fold 遍在窗口键、版本等价、格锚点都没中之后再查一档——
+    ref_diff_blind_hold: bool = True
+    """「机器字≠参校字」不盲二选一放行（缺省开；2026-12-10，Sheldon 令，依据 QTW 全唐文 147 格金标回测：人裁＝机器 48%／参校 39%／都不是 14%，
+    没有 ≥30 格 0 错的子类，两路看图一致放行的错率下限 14%）：AI 放行闸（`ruling_release_gate`、`ctx_release_gate` 的 B 档）遇到
+    机器首选与整理本字不同义、也不同属一个形近字组／纯文意组、AI 字只是二者之一时不放，留人审（`evidence.release_gate_hold`；原因 ref_ocr_diff）。
+    同组（形近字组、日曰己已巳千干）照形近字组办法、同义异体不受影响。关＝回到闸前口径（只用于复现旧包，不要在生产册上关）。缺省值不进参数 dump。"""
+    ref_quality_tier: Literal["very_high", "high", "mid"] = "very_high"
+    """参校本质量档（书级，缺省 very_high、缺省值不进参数 dump；GM4 规则文档 21.6，2026-12-10）：该书参校本在 ref_ocr_diff 金标上「人裁字＝参校字」占比 p_ref，
+    ≥30 格才定档——very_high ≥0.90、high 0.70–0.90、mid <0.70；不足 30 格按 very_high。**由各书线按金标写入，cv 不查库。**
+    只影响 `ref_diff_blind_hold`：high／mid 档放宽「AI 字＝机器首选时要不要参校字作证」（照放），取参校字仍不放；very_high 全拦。不开新放行口子；
+    放宽前须本书人裁金标回放 ≥30 格 0 错（规则文档 19.1／21.4）。"""
+    ref_diff_hold_channels: tuple[str, ...] = ()
+    """机器≠整理本且非同组的格，这些**放行通道**一律降回待审（书级，缺省空＝不降、关时不进参数 dump；2026-12-10）。非 AI 的通道（`witness3`、`coord_fallback`、`p_ref`、
+    `rare_ref`、`follow_ref`、`ref_ctx`、`match_replace`……）是否也算盲选，要用本书「机器≠参考」人裁金标回放：≥30 格 0 错才可放；
+    回放不过的通道写进这里（QTW 全唐文先写）。降下去的格记 doubt `ref_diff_hold`、`replace_align`，落 ref_ocr_diff；
+    `evidence.ref_diff_hold={channel, machine, ref}`。人裁、字组通道（`group_flow`、`fold`）不受影响。"""
+    ruling_by_u: bool = True
+    """裁定按字格永久编号 u 查（CV0 T3 2026-11-24，执行方案 https://claude.ai/artifact/NksDge9ZxaEyebAgnS8s8Q）。
+    **2026-12-05 改缺省开**（CV0 开关审计：殿本、全唐文、史記、脉经、北行书层早已开着，汉书、文淵閣诸史、朱楓林集漏开；Sheldon 12-05「不怕改指纹」）。
+    书层写 `false` 关回旧行为；关时不进参数 dump，所以写 false 的册指纹与改缺省前没写的册相同；原先没写的册 seed_admit／char_decide 起过期（L1），
+    原先写 true 的册指纹不变。开：`_vis_ruling_pass` 与 fold 遍在窗口键、版本等价、格锚点都没中之后再查一档——
     本格的 u 从本册字格身份账（`<feedback>/uid/<册>.jsonl`，`feedback.rulings.UidLedger`）按本页当前 cells_sha 取，
     同组同册同 u 的裁定按格锚点宽松档口径取（`RulingStore.get_by_u`：validate 认的版本减 void、多条取最新、字不一致记 `ruling_conflict` 不放行、
     只收 high、前后 2 字至少一侧相同），且裁定字在库候选或＝整理本对位字；看图判通道其余护栏（ref 一致、子类白名单、越过整理本白名单）照旧。
@@ -677,7 +377,7 @@ class SeedAdmitParams(BaseModel):
     """书级（Sheldon 2026-11-26）：形近含义不同的字组读第三步收尾（`glyph_analyzer`）给的组内各字校准概率 p，`{"guan": 0.98}`＝组内最高 p ≥ 0.98
     才由字形放行（也可按字给：`{"guan": {"宫": 0.955, "官": 0.999}}`，没列的字不放；官宫的校准表只标定宫、官 p＝1−p宫，官样本多、门槛要高），不够高的照旧交文意（`groups.methods.NearP`；组的方法数组里有 `near_p` 的才用，现在只有 官宫宮 guan）。方法与文意都有答案且不同 → 送审；
     复核时放行字与它的字不同 → 降审（只降不改字）。门槛按人核格定，不用现行文本当真值。空＝不启用（缺省，不进参数 dump、不读 `glyph_analyzer`）。"""
-    group_flow_hou_shape_late: bool = False
+    group_flow_hou_shape_late: bool = True
     """书级（全唐文 11-21）：5c vis_ruling 放行之后对 候／𠋫 格再跑一遍 `_hou_shape_pass`，只判还没有 `evidence.hou_shape` 的格。
     hou_shape 那一遍排在字组流程里、5c 之前，5c 补放的 候 格没被刻形判过，到最后码位归一（候→𠋫）一律落成 𠋫
     （ve1 053:23:9:6、053:34:2:9、044:66:8:7）。要 `group_flow_hou_shape` 有模型才生效。缺省关（不进参数 dump）。"""
@@ -730,11 +430,11 @@ class SeedAdmitParams(BaseModel):
     写法 `[men, chuo, zy, yr, wm, zh, ts, sy, rr, rm]`。"""
     # ── `group_flow_ref_pair_margin` = 1.5（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
     #    `group_flow_ref_pair` 里图像路反对票的 margin 上限（缺省 1.5；仅 `group_flow_ref_pair` 非空时进参数 dump）。
-    group_flow_ref_pair_coord: bool = False
+    group_flow_ref_pair_coord: bool = True
     """书级（A24 Z07 差一路确认 11-07，缺省关、关时不进参数 dump）：`group_flow_ref_pair` 里的组联合判卡在「共字组搭档没表态」、
     现役对位缺这一格时，**坐标对位字＝本组解法给的字、没有任何解法（含搭档）给别字** → 取它（`flow._ref_pair_coord_pick`，留痕 `ref_pair_coord`）。
     夹注半格、〓 不认。殿本＋全唐文 ★main Z07 里 41 格（zy 32、wm 5、men 2…）看图全对。"""
-    group_flow_pair_same_skip: bool = False
+    group_flow_pair_same_skip: bool = True
     """书级（CV4 2026-12-02，缺省关、关时不进参数 dump）：声明了 `pair` 的组（己已巳）读序紧挨两格都进组时，原本一律前格己、后格巳（干支）；
     开后若这两格进组前的稳定字（3a 候选首位，缺则放行字）是同一个字（叠字「不能已已」「己己」），**不套干支**，两格照常走文意／复核（弃权降审）。
     全唐文 001–060 串扫：叠字 6 处被翻成己巳。"""
@@ -787,18 +487,48 @@ class SeedAdmitParams(BaseModel):
     #    仍用表里的答案（证据 `ctx_drift`）；0＝逐字相同才用（2026-10-22 前的行为）。建表后重跑，邻格放行字会变（□→曰、徵→徴），
     #    vol04–10 己已巳／日曰约 40 格因此整条对不上而送审。
     group_flow_fingerprint: str = ""        # 自动填（开关开时）：字频表、规则文件、答案表内容哈希
-    witness3_knn_veto: bool = False
+    witness3_knn_veto: bool = True
     """witness3 本书刻例近邻否决（缺省关；关时不进 dump，`params_hash` 不变；全唐文形近字线 2026-11-04）：`lane_witness3`
     本要放行的格，用 `group_flow_near_knn` 那份本书刻例库在 {库首位, 整理本字} 里判，近邻 ≥ votes_min−1 票指向**库首位**、
     全库近邻多数也是库首位、离库不远 → **不放**，留待审并记 `doubts: witness3_knn_veto`、`evidence.lane_skip = {lane: witness3,
     why: knn_veto}`。异体对（已由 lib_variant 跳过）、模型 `skip_chars`、两字同在 `skip_groups` 某组里（王玉、大太…）不否决；
     没有模型、取不到字块时照旧放（fail-open）。全唐文 r9b：witness3 3,395 格，约 37 格退回，挡掉约 20 格错放（洽→治、有→月…）。"""
+    witness3_near_pair_hold: bool = True
+    """witness3 不放「库首位高把握 × 整理本字是其形近易混字」的格（CV4 2026-12-22，三国志人点 witness3 在易混对上 8 格错 2：
+    16:177:4:3b 图上夫、放了失；08:36:6:4 图上戸、放了尸；库首位 cov 都 ≥0.996 且都是对的）：`lane_witness3` 要把库首位 `lib` 改成
+    整理本字 `ref`，两字语义不同、无直接异体边、同在形近表（`confusable.partners()`／铁证追加表）或同属某个 `type=near` 字组
+    （含 `p:` 两字对），且库首位覆盖度 ≥ `witness3_near_pair_cov` → **不放**，留待审并记 `doubts: witness3_near_pair`、
+    `evidence.lane_skip = {lane: witness3, why: near_pair, lib, ref, cov}`。依据：这类格库认不出（护栏 never_match），整理本、
+    坐标对位、证人三路常同源，不是独立证据；cov、上下文 margin 都分不开对错（人点 6 对 2 错，两组 cov／margin 重叠），只有看图能定。
+    日／曰、王／玉 这类已在字组里的对同样不放，交文意／字组流程。库首位不高把握、异体对（`lib_variant`）、本书 near_knn 否决不受影响。
+    缺省开（全书通用）；写 false 退回旧行为。缺省不进 dump／指纹。
+    【适用范围】所有书。依据数：52 册 16,380 格 witness3 放行里约 2,785 格（17%）命中（≥0.97）。"""
+    witness3_near_pair_cov: float = 0.97
+    """`witness3_near_pair_hold` 的库首位覆盖度门槛（缺省 0.97；缺省不进 dump）。"""
+    rare_ref_wenyi_hold: bool = True
+    """规则 A `rare_ref` 不放「整理本字是文意组字、而库首位不是它」的格（CV4 2026-12-22，与 `witness3_near_pair_hold` 同口径）：
+    文意组（日曰、千干、未末、戍戌、汨汩、冑胄；己已巳由 `_JYS` 另管）的字刻形分不出。`rare_ref` 放行字＝整理本字 `ref`，要求 5-b 首位也作 `ref`；
+    库首位 `lib_top`≠`ref`（实测多为同形第三字：目→日／曰、戊→戍／戌、泗→汨／汩，也有同组另一字干→千）时，整理本与 5-b 同向、
+    但都按刻形，对文意组不算独立证据 → **不放**，留待审走 3a 文意判（书线 near-wenyi）。只管 `rare_ref` 主支与坐标支；
+    少刻例支 `rare_ref_sparse` 本来就不放字组字。缺省开（全书通用）；写 false 退回旧行为。缺省不进 dump／指纹。
+    【适用范围】所有书。依据：12-22 对 6 部书 rare_ref 放行里这类格 268 格三路文意盲判，现放行字与文意不同 10 格（3.7%）、
+    另 6 格人名两读；不同的 10 格全是库首位为第三字的日曰／戍戌／汨汩（目→日 应曰、戊→戍 应戌、泗→汨 应汩）；干→千 14 格全对但同样退审。"""
+    rare_ref_variant_hold: bool = True
+    """规则 A `rare_ref` 不放「5-b 同来源（emb）候选里有整理本字的登记异体、且分不低于整理本字」的格（CV4 2026-12-22，康熙 03 尙→尚）：
+    `rare_ref` 放行字＝整理本字 `ref`，只要求 5-b **融合首位**也作 `ref`；但融合名次与单源分数不同序——5-b 候选里 emb 分
+    登记异体 `o` ≥ `ref` 分 − `rare_ref_variant_margin` 时，刻形更像 `o`（尙 0.9861 > 尚 0.9835，融合首位却是尚），整理本字不能代刻形 → **不放**，
+    留待审（`evidence.lane_skip = {lane: rare_ref, why: variant_emb, ref, variant, ref_score, variant_score}`），不加新疑问码。
+    书级码位表已把两字归一（`codepoints` 互指）的对不拦。只管 5-b 来源（`read_3c` 开时无分数，不判）。缺省开（全书通用）；写 false 退回旧行为。缺省不进 dump／指纹。
+    【适用范围】所有书。依据：康熙 03 册 rare_ref 放行 402 格里命中 15 格（尙尚 9：KX 看图确认的 7 格全在内、青靑 3、緒緖、粤粵）。"""
+    rare_ref_variant_margin: float = 0.003
+    """`rare_ref_variant_hold` 的分差容限（缺省 0.003；缺省不进 dump）。"""
     near_knn_gap: bool = False
     """near_knn 入口放宽（缺省关；关时不进 dump，`params_hash` 不变；全唐文形近字线 2026-11-04，A24 审过）：`group_flow_near_knn`
     除形近护栏格、字组未定格外，也收「库没把握、库首位≠整理本」的待审格（不在形近护栏、不在字组里；全唐文 r9b 多归 variant_pair）。
     候选＝本格字、整理本、库前三（`glyph_match` candidates）；不因候选互为异体跳过，改为**出口闸**：给出的字须等于整理本字，
     或与整理本字同属本书码位表／异体表一组，否则留审。判法、门槛、`skip_chars`／`skip_groups` 不变；`evidence.near_knn.via = near_gap`。
-    全唐文 r9b variant_pair 164 格：给字 63，看图错 2（元←无、尸←戶，都被出口闸拦下），放 61 错 0。"""
+    全唐文 r9b variant_pair 164 格：给字 63，看图错 2（元←无、尸←戶，都被出口闸拦下），放 61 错 0。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：near_knn 收库没把握格；全唐文 r9b，出口闸要字＝整理本"""
     seg_box_check: list[str] = []
     """字框几何闸（CV2，2026-11-27，朱楓林集 MBJ 报 3:4:7 碎格被放成「一」进了发布文本）：按格高、列宽判字框，命中的一律退回待审，
     doubt 码 `seg_defect`（待审原因 seg_defect）。写要开的判据：`sliver`（Step3 格高 <0.35 格）、`frame_line`（框线扁条）、`speck`（墨点）、
@@ -811,7 +541,8 @@ class SeedAdmitParams(BaseModel):
     印（旗 `ink_seal`，或已判 `occluded` 的格）：参校本对位（align_ref）这格无字 → 判非字放行（通道 `seal`，doubt `lane_seal`，
     证据 `lane.via=ink_seal`、`nonchar`）；对位有字 → 按被印遮挡送审（doubt `occluded`）。参校本不分行的书没有坐标对位，
     `lane_seal` 的 coord_blank 分支走不到，这条按逐字对位补上。墨点（旗 `ink_speck`）：对位无字 → 判非字放行（通道 `blank_ink`，
-    `lane.via=ink_speck`）；对位有字、或贴着同列别的字（`SPECK_HALF_GAP`，多是切坏的半字）→ 送审（doubt `seg_defect`）。人裁、排除名单不动。缺省关，不进 dump。"""
+    `lane.via=ink_speck`）；对位有字、或贴着同列别的字（`SPECK_HALF_GAP`，多是切坏的半字）→ 送审（doubt `seg_defect`）。人裁、排除名单不动。缺省关，不进 dump。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】朱楓林集 MBJ 墨迹记号判非字；与 CV2 cell_shrink.ink_marks 同开关，须随它，等 CV2 定"""
 
     @field_validator("seg_box_check", mode="before")
     @classmethod
@@ -841,40 +572,50 @@ class SeedAdmitParams(BaseModel):
     人裁位不动。"""
     #: `symbol_review` 的门槛：本书库里同一符号的人裁条数 ≥ 此值，库匹配通道才可放行符号；`symbol_review` 关时不进 dump。
     symbol_min_human: int = 3
-    symbol_ref_blank: str = ""
+    symbol_ref_blank: str = _SYM_AUTO
     """书级：这些符号（如 `○`，一串字符，每字一个符号）的字块，整理本（坐标对位）在这一位是**空格**、字形库首位就是这个符号
     且 cov ≥ `symbol_ref_blank_cov` → 放行为该符号，通道 `symbol_ref_blank`。
     起因（Sheldon 2026-11-01，史記文淵閣本）：写本篇末／段末的圈号 ○ 整理本不录，对位说这一位是空格、图上是清清楚楚的圆圈；
     `symbol_review` 因本书库里没有 ≥ `symbol_min_human` 条人裁的 ○ 而一律送审（01–10 册约 480 格）。
-    只收符号；遮挡（印章）格、排除名单格、人裁格不动；对位没说空格（整理本这一位有字）的不放。空＝关（不进 dump）。"""
+    只收符号；遮挡（印章）格、排除名单格、人裁格不动；对位没说空格（整理本这一位有字）的不放。2026-12-08 起缺省 `○`（Sheldon 定，所有书默认放；册／书层设空串＝关）。"""
     symbol_ref_blank_cov: float = 0.97
     """`symbol_ref_blank` 的库 cov 下限（库对这个符号的匹配度；本书圈号实测 0.977–0.999）。"""
-    symbol_ref_blank_from: str = ""
-    """书级，缺省空（关，不进参数 dump，行为不变）。`symbol_ref_blank` 再放宽一档：本格字（`rec.char`）在这串字里（如 `口囗□日四`，圈号 ○ 的图被误判成它们）、
+    symbol_ref_blank_from: str = _SYM_REF_FROM
+    """缺省开（2026-12-08 Sheldon 定：圈号 ○ 按符号放行，所有书默认放，不再按册配；缺省值 `口囗□日四`，设空＝关）。`symbol_ref_blank` 再放宽一档：本格字（`rec.char`）在这串字里（如 `口囗□日四`，圈号 ○ 的图被误判成它们）、
     库首位也在这串字里、库前三名里有 `symbol_ref_blank` 的符号且 cov ≥ 门槛、与库首位 cov 差 ≤ 0.03、整理本此位空（或 `symbol_ref_gap` 放宽后无对位）→ 放行为该符号。
     起因：史記 17/40/41 册约 14 格 ○ 被判口（GUJI-777，SJ 11-27）。遮挡、人裁、排除名单照旧不动；证据 lane 记 `from`。**没做单圈形状检测**（本通道拿不到字块图），
     靠「整理本此位空＋库前三含○＋cov 近」收口；日／目误报风险由这三条挡。需 `symbol_ref_blank` 非空才生效。"""
-    symbol_shape: str = ""
-    """书级，缺省空（关，不进参数 dump，行为不变）。符号圈通道（2026-12-01 CV4，判形原型 WYG）：这串字里的符号（目前只有 `○`）——整理本对位字是它、字块判形为
+    symbol_shape: str = _SYM_AUTO
+    """缺省 `○`（2026-12-09 Sheldon 定，GUJI-784：看图标注＋史記／汉书／殿本／脉经／全唐文影子，真字口囗回日曰四判圈 0；设空串＝关）。符号圈通道（2026-12-01 CV4，判形原型 WYG）：这串字里的符号（目前只有 `○`）——整理本对位字是它、字块判形为
     闭合圈（`symbol_shape_broken` 开时断口圈也算）→ 放行为该符号，通道 `symbol_shape`，不走库匹配（库对 ○ 的近邻口／日／曰总是 unsure）。
-    排在 `symbol_review`／`symbol_ref_blank` 之后；不碰人裁格与 occluded／excluded 格。汉书 01–02 册待审里 ○ 约 28%。放错 0 才开（channel_audit 单列）。"""
+    排在 `symbol_review`／`symbol_ref_blank` 之后；不碰人裁格与 occluded／excluded 格。汉书 01–02 册待审里 ○ 约 28%。放错 0 才开（channel_audit 单列）。2026-12-09 起随缺省开，配套阈值 in_band 0.85／center_max 0.05／round_max 1.26（粗圈放宽＋方圆判据，只放 ○，其他符号仍送审）。"""
     symbol_shape_broken: bool = True
     """`symbol_shape` 的断口圈（环带覆盖 ≥ `symbol_shape_broken_cov`）也放行；关则只放闭合圈。"""
-    symbol_shape_from: str = "口囗□日曰四〇◯"
+    symbol_shape_from: str = _SYM_SHAPE_FROM
     """`symbol_shape` 的近形混淆集：格的放行字／库首位落在这些字上（圈号 ○ 被配成它们），整理本此位又没字或就是该符号时，也交判形。"""
-    symbol_shape_in_band: float = 0.90
+    symbol_shape_gap: bool = False
+    """`symbol_shape` 再放宽到「整理本此位没字」（坐标对位没有这一位的条目，或是空格位 `""`）且字块判形为闭合圈／断口圈：不再要求格往符号上靠
+    （放行字／库首位在 `symbol_shape_from` 里、或 5-b 有 symbol 提示）。起因：康熙字典第 3 册 14 格清楚的圈号，参校本（四库抄本）此位缺、
+    库首位是 巴／說／爲／白／向 这类零散字，`symbol_shape_from` 逐字追加永远追不完（KX 12-10 试过，14 格全对，但是按册补字表）。
+    证据换成「参校位无字」＋判形（环带、方圆、空心、四角）两路独立；真字口囗回日曰四判圈 0（见 `symbol_shape`），圈里有字（圈增／圈二）中心有墨判形不过、仍留审。
+    整理本此位是别的字的格照旧不碰；人裁、occluded／excluded 照旧不动。只放 `symbol_shape` 名单里的首个符号（○）。缺省关（不进 dump）；按书开，书层写 `params.char_decide.symbol_shape_gap: true`。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：闭合/断口圈放行；康熙字典 14 格，未到 30 格"""
+    symbol_shape_in_band: float = 0.85
     """判形阈值：环带 [0.7r,1.3r] 内的墨占全部墨 ≥ 此值（圈外无别的字或大块噪点）。"""
-    symbol_shape_center_max: float = 0.02
+    symbol_shape_center_max: float = 0.05
     """判形阈值：圆心附近（< 0.45r）墨占比上限（空心）。"""
     symbol_shape_ring_cov: float = 0.97
     """判形阈值：环带 36 个角格有墨占比 ≥ 此值为闭合圈。"""
     symbol_shape_broken_cov: float = 0.72
     """判形阈值：环带角格覆盖 ≥ 此值为断口圈。"""
+    symbol_shape_round_max: float = 1.26
+    """方圆判据（缺省 1.26；0＝关，关时不进参数 dump）：>0 时闭合圈的白化外缘半径比（round95）≥ 此值判方形、不当圈（史記 300 个放行 ○ 最大 1.239、358 个口里 28 个方形口最小 1.277）；开着时放宽粗圈（`symbol_shape_in_band` 0.85、`symbol_shape_center_max` 0.05）只给闭合圈，断口圈仍按 0.90／0.02。"""
     symbol_ref_gap: bool = False
     """`symbol_ref_blank` 放宽到「整理本这里没字」（坐标对位没有这一位的条目，`coord.get(id) is None`，不是空格 `""`；
     A24 第 5 轮，长期计划线程转 SJ 史記 r9：ref_gap 里 17 格库首位是 ○、cov 0.92–0.999）。需 `symbol_ref_blank` 非空才生效。
     护栏：同一列里至少 `symbol_ref_gap_min_col` 个字位有坐标对位条目（防整页没对位、切分错）；cov 用 `symbol_ref_gap_cov`；
-    遮挡、人裁、排除名单照旧不动；证据 lane 记 `via=gap`。缺省关（不进 dump）。"""
+    遮挡、人裁、排除名单照旧不动；证据 lane 记 `via=gap`。缺省关（不进 dump）。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：整理本此位无字放圈号；史記 17 格，未到 30 格"""
     # ── `symbol_ref_gap_cov` = 0.97（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
     # ── `symbol_ref_gap_min_col` = 3（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
     stroke_veto: str = ""
@@ -937,17 +678,21 @@ class SeedAdmitParams(BaseModel):
     `p_ref_max_cov`（机器字的库覆盖率 `evidence.cov` 须**低于**它才放；缺 cov 的格不放；`None`＝不核）、`p_ref_adjacent`（放开「同列相邻格也是
     这类格就不放」）、`p_ref_jiazhu`（放开夹注 a/b 半格）。依据：殿本线上 P01 里只开 `p_ref_admit`（旧口径）放 126 格，看图其中机器字对的 13 格全是库覆盖率
     ≥0.94 的格（库认得机器字、整理本是别的版本）；加 `p_ref_max_cov=0.93` 后放 31 格零错，再放开相邻＋夹注放 52 格（看图 48 对 0 错 4 看不清）。史記 `p_ref_max_cov=0.97`＋
-    相邻＋夹注放 87／142 格（看图 62 对、24 图糊按文意、0 错）。全唐文整理本是 Kanripo 另一底本，机器字对的多（20/29），**不要开**。"""
+    相邻＋夹注放 87／142 格（看图 62 对、24 图糊按文意、0 错）。全唐文整理本是 Kanripo 另一底本，机器字对的多（20/29），**不要开**。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：整理本字≠机器字时取整理本字；成立前提是整理本比机器准（殿本线 31 格零错、史記 87/142 看图 0 错；全唐文整理本是别底本，机器字对 20/29，不要开）。放在「整理本≈刻本同源」的套书层"""
     #: `p_ref_admit` 旋钮：机器字的库覆盖率须低于此值才取整理本字；缺 cov 的格不放，`None`＝不核。
     p_ref_max_cov: float | None = None
     #: `p_ref_admit` 旋钮：放开「同列相邻格也是这类格就不放」；缺省关。
     p_ref_adjacent: bool = False
+    """【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：整理本字≠机器字时取整理本字；成立前提是整理本比机器准（殿本线 31 格零错、史記 87/142 看图 0 错；全唐文整理本是别底本，机器字对 20/29，不要开）。放在「整理本≈刻本同源」的套书层"""
     #: `p_ref_admit` 旋钮：放开夹注 a／b 半格；缺省关。
     p_ref_jiazhu: bool = False
+    """【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：整理本字≠机器字时取整理本字；成立前提是整理本比机器准（殿本线 31 格零错、史記 87/142 看图 0 错；全唐文整理本是别底本，机器字对 20/29，不要开）。放在「整理本≈刻本同源」的套书层"""
     p_ref_skip_variant: bool = False
     """`p_ref_admit` 的旋钮（A24 P01 深挖 11-06，缺省关、关时不进参数 dump；要同时开 `p_ref_admit`）：机器字与整理本字在关系层有**直接异体边**（`_direct_variant_edge`）的格不取整理本字，
     留给异体对流程按刻形定（殿本不按参校本取异体，`follow_ref_variants` 不适用）。依据：放开相邻／夹注、cov<0.95 后 p_ref 也会碰 L01（库认不出）格，殿本这类格抽 30 格 14 格
-    是异体对（羨羡、諫諌、緣縁、奥奧、舟丹…），整理本字都对但会盖掉刻形；其余 16 格整理本对 15（1 格黑条）。"""
+    是异体对（羨羡、諫諌、緣縁、奥奧、舟丹…），整理本字都对但会盖掉刻形；其余 16 格整理本对 15（1 格黑条）。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：整理本字≠机器字时取整理本字；成立前提是整理本比机器准（殿本线 31 格零错、史記 87/142 看图 0 错；全唐文整理本是别底本，机器字对 20/29，不要开）。放在「整理本≈刻本同源」的套书层"""
     # ── `p_ref_min_cov` = 0.8（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
     #    `p_ref_admit` 的下限闸（A24 P01，2026-11-08，**缺省 0.8 开**，缺省值不进参数 dump，`None`＝关；要同时开 `p_ref_admit`）：库里认不出机器字的格不放——
     #    库判 `diff`（doubt「库里没有这个字」，多是切分坏格：一格两字、残块、墨块）或机器字库覆盖率 `evidence.cov` < 该值。依据：史記 r19 离线重跑 p_ref 新放约 112 格，118 格看图
@@ -964,7 +709,8 @@ class SeedAdmitParams(BaseModel):
     （备选那份 `align_ref.coord` 查不到这格 id）比主切法那一遍多，就不换。备选格网多出一格（如 `-1` 抬头格、一个多切的大字格）时坐标对位整列后移一格，
     后面夹注逐格错一位，而 coord_fallback 放的字天然等于坐标字，`与坐标字冲突` 一项恒为 0，只剩「待审少 ≥2」撑着换列。02:106 第 7 列：
     主切法 31 格全有坐标字、待审 3，备选 31 格有 1 格没有坐标字（7:5「畤」）、待审 1，刚好差 2 被换。真换对的列（02:100:5、02:108:6／8）
-    备选没坐标字的格都比主切法少（4→1、4→0、13→0）。"""
+    备选没坐标字的格都比主切法少（4→1、4→0、13→0）。
+    【暂缺省关·待补证据（12-21 开关扫描，CV4；CV0 定）】脉经 1 册 6 页小测：开后 alt 换列选择整体变（13 格 id 增减、4 审→放、20 放行字变、13 放→审，其中金标 1:11:10 三格放对→拦住），含这两个护栏合开才复现；谁对未经人裁，待有人裁零新增错再提缺省开。"""
     alt_backed_gain: int = 0
     """`align_ref.alt_select="admit"` 换列再开一条路（书级，缺省 0 关、关时不进参数 dump；脉经 01 10:2 MJ 11-19）：备选那遍这一列
     待审只少 1 格（够不上 `ALT_ADMIT_MIN_GAIN`），但有字形背书的放行格多出 ≥ 这么多、与坐标字冲突的不多，也换。01 10:2 序页句末「則可」
@@ -973,16 +719,30 @@ class SeedAdmitParams(BaseModel):
     """收尾读 4d `group_decision` 入口归属（pre_entry）时的备选列护栏（缺省开、进参数 dump；CV4 2026-12-01，CV0 按「缺省全册开」要求，脉经 2:35:5 候→絶）：
     `group_decision` 只按主切法出、没有备选版，备选列（`alt_cols`）的格号与主切法同号却可能是另一格（备选格网剔了列头空白格，错 2 格），
     读它会把别格的字组入口套上来（候的字块被套 jue 组、ids 解法放行絶）。开着：备选列的格不读 4d 入口归属，退回现算；`group_decision` 自己出了备选版（有 `alt_columns`）时不拦。这是兜底，治本是 4c/4d 按 alt_id 出备选结果。关（false）＝旧行为。"""
-    alt_slot_guard: bool = False
-    """`align_ref.alt_select="admit"` 备选列格号错位护栏（书级，缺省关、关时不进参数 dump；CV4 2026-11-30，脉经 2:23:10 类，CV2 报）：
+    cut_quality_detail: bool = True
+    """出口闸字框质量分拦截（`cut_gate.quality_hold_*`）的格，待审细分写 `cut_quality:<头>`（头＝foreign/trunc/merge/split 里分最高的）而不是 `bleed`
+    （书级，缺省关、关时不进参数 dump；CV4 2026-12-08，SGW 001/002 要按原因分开统计放行率）。待审原因仍归 seg_defect，不新增取值（GM2/GM3 12-08 定方案 B）；
+    需要 guji-manager `seg_kind_of` 认 `cut_quality:` 前缀。放行与否不变，只改 `evidence.seg_kind` 与 `pending_reason_detail`。"""
+    hold_keep_ref_agree: float = 0.0
+    """字框外来墨闸（foreign_hold／bleed，nb 档）对「机器＝参校」的豁免（撤库闸已拆到 `evict_keep_ref_agree`）（书级，缺省 0＝关、关时不进参数 dump；QTW 12-10 随机看图）：
+    已放行、放行字＝整理本字、glyph_match cov ≥ 这个值的格，两道闸不降回待审（只在 `evidence.hold_kept` 记一笔）。不管 cov 以外的条件（人裁照旧不拦）。
+    依据：全唐文 1–120 册留在待审的 seg_defect 159 格里，机器＝参校的 90 格（58 bleed＋32 evict_review）逐格看图 90/90 字对框对：bleed 的 nb 集中在
+    0.29–0.35（阈值 0.3 正好压在长竖笔字 章言書寧黃 的密度峰上），evict_review 是 11-16 对库标错的撤库，格本身没错。建议 0.95。变体对（宮/宫）不豁免。"""
+    evict_keep_ref_agree: float = 0.0
+    """撤库重审闸（evict_review）对「机器＝参校」的豁免（书级，缺省 0＝关、关时不进参数 dump；CV4 12-10，从 `hold_keep_ref_agree` 拆出）。
+    判据同 `hold_keep_ref_agree`（放行字＝整理本字＝库首位字、cov ≥ 阈值）。**改的是 Sheldon 11-09「撤库的格要重新人审」，开之前要他点头**（Book 12-10 定先不开）。"""
+    alt_slot_guard: bool = True
+    """`align_ref.alt_select="admit"` 备选列格号错位护栏（**缺省开**，2026-12-22 随「扫描定字开关改缺省开」：缺省不进参数 dump、写 false 才进；回放 三国志01 p46/156/216、脉经4 p60、脉经5 p21 共 5 页 0 翻转；CV4 2026-11-30，脉经 2:23:10 类，CV2 报）：
     备选列的格与主切法的格按页内 y 位置配对，备选格号（slot，不看 a/b）比配到的主切法格号偏大的格 ≥10 个、且错位从列头（格号 ≤2）开始，
     这一列不进候选（留主切法，不挑备选）。起因：备选列头多出一格（版框上沿墨）时整列格 id 错一格，match_ref 照样放行，39 格静默错放。
-    主切法一格、备选并排 a/b 小注（同 slot）、备选少切头部格、列中段才开始的局部错位（备选劈字／并字）都不拦（`seed_admit_altcut.shifted_alt_cols`）。"""
+    主切法一格、备选并排 a/b 小注（同 slot）、备选少切头部格、列中段才开始的局部错位（备选劈字／并字）都不拦（`seed_admit_altcut.shifted_alt_cols`）。
+    【暂缺省关·待补证据（12-21 开关扫描，CV4；CV0 定）】脉经 1 册 6 页小测：开后 alt 换列选择整体变（13 格 id 增减、4 审→放、20 放行字变、13 放→审，其中金标 1:11:10 三格放对→拦住），含这两个护栏合开才复现；谁对未经人裁，待有人裁零新增错再提缺省开。"""
     alt_inherit_rare: bool = False
     """`align_ref.alt_select="admit"` 备选那遍读 5-b 生僻字候选（书级，缺省关、关时不进参数 dump；CV4 2026-11-29，脉经 2:25:4）：
     备选列的格框与主切法同号格一维 IoU ≥ `alt_inherit_iou` 时，这一格继承主切法的 5-b 记录（rare_ref、symbol_review 等读口照读），
     框对不上的格仍没有。配 `context_decide.alt_inherit_rare` 一起开。起因：备选切对了的列里靠 5-b 才放行的生僻字（厭聶葉）
-    在备选那遍全变待审，整列比较选不上（`products/alt_inherit.py`）。"""
+    在备选那遍全变待审，整列比较选不上（`products/alt_inherit.py`）。
+    【暂缺省关·待补证据（12-21 开关扫描，CV4；CV0 定）】史記03 小测：开后 165:8 整列走备选切法换通道，另有 2 格审→放（03:165:8:10 還 ref_lib_coord、03:165:8:16a 域→棫 rare_ref），属放宽放行，须翻转格有人裁、零新增错才再提缺省开。"""
     alt_pick_k: int = 0
     """一列多份备选（row_segment `alt_k`）的挑路（书级，缺省 0 关、关时不进参数 dump；CV4 2026-12-01，跨板块接口第二节）：
     ≥1 时备选那遍对 `a1…a<k>` 每份各跑一遍（用 `align_ref.alt_more` 的 a2 起草稿），逐列各份都过 `_pick_alt_cols` 的同一套门槛
@@ -990,7 +750,8 @@ class SeedAdmitParams(BaseModel):
     （同数取字形背书多者，再同取序号小者）。0＝只认 a1，与只有一份备选时逐字节相同。`PageAdmit.alt_cols` 因此可记 `{列: alt_id}`。"""
     alt_pick_swap: bool = False
     """`alt_pick_k` 的影子开关：False（缺省）＝只记不换，换列结果仍按 a1 算（只多记 `PageAdmit.alt_shadow`＝挑路会选的 `{列: alt_id}`，
-    供翻转清单）；True＝真换。只在 `alt_pick_k` 开时有意义。"""
+    供翻转清单）；True＝真换。只在 `alt_pick_k` 开时有意义。
+    【不缺省开·适用范围（12-21 开关扫描，CV4）】alt_pick_k（挑路换列）缺省关的影子开关，没有 alt_pick_k 无意义；alt_pick_k 本身换列有放行影响"""
     alt_inherit_iou: float = 0.85
     """`alt_inherit_rare` 的框重合门槛（只在 `alt_inherit_rare` 开时进参数 dump）。"""
     alt_note_region: bool = False
@@ -998,7 +759,8 @@ class SeedAdmitParams(BaseModel):
     （如 `row_segment.alt_cuts` 的整列 cells 把「一作某」小注劈对了），而主切法落在这些小注范围里放行的字备选那份也都放行时，
     小注范围外两遍比：待审不多、与坐标字冲突不多，就换。参照本没有小注，劈对了格多、待审反而多，按原规矩永远换不过来
     （01 29:10「得一／作」主切法并成一格、19:12、65:9 同）；主切法在小注范围里本来也放不出字，换了不丢东西。
-    反方向也认：主切法把大字劈成 a/b 小注、备选同处是一个放行的大字格（`_big_region_ok`，01 41:1「脉」劈成「永」「月」照样放行）。"""
+    反方向也认：主切法把大字劈成 a/b 小注、备选同处是一个放行的大字格（`_big_region_ok`，01 41:1「脉」劈成「永」「月」照样放行）。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】alt_select=admit 换列的另一条路（雙行小注）；只脉经 6 册，换列放宽，按书"""
     consensus_fallback: bool = True
     """共识升档的 same 退回原档（A23，全唐文 r15 回退 46 格，QTW 看图 11-06；第 7 轮；缺省开（2026-11-25 CV4 起缺省改成三本主力书都设的值，Sheldon 11-24 定；参数 dump 仍按旧缺省去键，设了旧值或没设而用新缺省的册指纹分别照旧／改变），关时不进参数 dump）。
     5a 共识升档（`glyph_match.consensus_*`，`via="consensus:<n>"`）把 unsure 升成 same 后，准入对 same 档另有防线：
@@ -1033,14 +795,16 @@ class SeedAdmitParams(BaseModel):
     字不是 己已巳／〓／非汉字、形近字组没留审；有整理本对位字时须与库字相同（对不上不放，保守）。放库字，通道 `agree_admit`，
     证据 `agree_admit`（cov、via、整理本字）；不入字形库。排在 `consensus_lib` 之后、笔画反向护栏之前，只升不降。
     开前须：decide-bench 四书回放金标放错不增；unsure→放行翻转格全抽看图无错；`guards_check` 的 channel_audit 里
-    `agree_admit` 行抽查放行错 0 且报 Wilson 95% 上限，样本不够不开。"""
+    `agree_admit` 行抽查放行错 0 且报 Wilson 95% 上限，样本不够不开。
+    【不缺省开·适用范围（12-21 开关扫描，CV4）】放行类，3a 一致度升档 same 放库字；12-01 回放脉经新放 5 格全对但 n=5<30，不开任何书"""
     blank_ink_nonchar: bool = False
     """整理本空格位上有墨、库又认不出的格判非字放行（A22 S02 深挖 11-06，Sheldon 定「这几列没有必要完全挡住」；
     缺省关、关时不进参数 dump；配 align_ref `coord_blank_ink`）。条件：坐标对位说这一位是空格（`ref_char=""`）、
     不是坐标冲突格、库不是 same 且首位 cov < `blank_ink_max_cov`、同列有整理本字的格里库首位与整理本字一致的
     至少 `blank_ink_col_min_agree` 格且占比 ≥ `blank_ink_col_min_frac`（这一列的格位对得上）。放法同印章空栏
     （`admit=True`、`char=None`、通道 `blank_ink`）——随整理本不出字。库有把握是汉字（same 或 cov 够高）的留审：
-    可能是整理本漏字。起因：vol19 满文字母、vol10 p86 大印漏认的印文、碎笔格。遮挡格（`occluded`）归 R5，不碰。"""
+    可能是整理本漏字。起因：vol19 满文字母、vol10 p86 大印漏认的印文、碎笔格。遮挡格（`occluded`）归 R5，不碰。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：整理本空格位上有墨判非字；殿本 S02 线（Sheldon 11-06）；依赖逐列坐标对位的空格位，殿本类套书"""
     # ── `blank_ink_max_cov` = 0.9（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
     # ── `blank_ink_col_min_agree` = 3（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
     # ── `blank_ink_col_min_frac` = 0.5（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
@@ -1063,29 +827,31 @@ class SeedAdmitParams(BaseModel):
     次序：宽高 → 文意裁定库 → 本条 → 整理本字（旧口径）／留审。这些格在字组流程里是被日目搭档没表态（joint）或殿本宽高比路唱反调（conflict）挡下的，
     文意本身已有答案。殿本第 7 轮 H01：L3 答案表 strong 的 68 格与干净会话盲读 high 全同；L3 非 strong 28 格错 1、L2 19 格错 1、L1 37 格错 15（规则 ry-ext-l1／排比曰 在书名「日錄／日志」上误判），
     所以 **L1 不要进名单**。建议殿本 `[ctx_l3]` 配 `fold_ctx_strong: true`。"""
-    fold_ctx_strong: bool = False
+    fold_ctx_strong: bool = True
     """`fold_ctx_vias` 只认 strong 的文意答案（缺省关、不进 dump）。"""
     fold_occluded: bool = False
     """`fold_groups` 对遮挡格也折叠（缺省关，不进 dump；A32 D01 深挖：殿本 28 格己已巳在遮挡格上没折叠）：遮挡格（`occluded` 疑问／证据）平时不碰，
     开了之后只在**整理本字与库首位（`glyph_match` candidates[0]）都在同一折叠组里**时才归组、再按 `fold_ref_char` 的口径落字——
     `fold_ref_char: false` 时整理本字只用来判归组，字仍由文意裁定／字形判据定，没有就留审（记 `fold_pending`）；
-    `fold_ref_char: true`（旧口径）才会放整理本字，己已巳不要这样开。排除、glyph_timeout 格照旧不碰。"""
+    `fold_ref_char: true`（旧口径）才会放整理本字，己已巳不要这样开。排除、glyph_timeout 格照旧不碰。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：fold_groups 对遮挡格也折叠（殿本 28 格己已巳）；依赖整理本字与库首位同组"""
     fold_occluded_lib_max_cov: float | None = None
     """`fold_occluded` 的放宽（书级，缺省 None＝关，不进 dump；A24 D01 深挖 11-08，殿本第 7 轮 D01 里整理本字是己已巳的 19 格：看图 19/19 图上就是这一族的字，
     库首位却是印泥下的噪声——唐、臯、包、道、卑…，只有 4 格首位在组内，其余 15 格被「库首位也得在组里」挡在折叠之外）：遮挡格库首位不在组里时，
     只要**库首位覆盖度 < 此值**（没有一个有把握的别字反对）、整理本字（现役或坐标对位）在组里，就仍然归组。建议 0.9。
     只管归组，字仍由文意裁定／宽高判据定（`fold_ref_char: false` 时不取整理本字），没有就记 `fold_pending` 留审、不放行；库首位覆盖度 ≥ 此值（有把握的别字）照旧不碰。
     需同开 `fold_occluded`。"""
-    fold_ruling_first: bool = False
+    fold_ruling_first: bool = True
     """`fold_groups` 的护栏一（缺省关；全唐文 QTW 要求）：裁定库里有这格本组的文意裁定（高／中把握、字在组内，键＝本组 L3 提示词版本＋前后文窗口）时，
     先用裁定字，不放整理本字；没有裁定才放整理本字。"""
-    fold_lib_top_in_group: bool = False
-    """`fold_groups` 的护栏二（缺省关）：库首位字（`glyph_match` candidates[0]）也必须在本组里才放；首位在组外或没有候选的格留审。"""
+    fold_lib_top_in_group: bool = True
+    """`fold_groups` 的护栏二（缺省开，2026-12-06 CV4 开关审计后改；只在 `fold_groups` 非空时起作用，史記 03 等没开折叠的书是空操作；只会把折叠放行转成送审、不会多放，殿本、全唐文本就写 true）：库首位字（`glyph_match` candidates[0]）也必须在本组里才放；首位在组外或没有候选的格留审。"""
     fold_coord_ref: bool = False
     """`fold_groups` 的扩展（缺省关，只在 fold_groups 非空且开时进 dump；全唐文形近字线 11-05）：
     ① 现役对位缺这一格时用坐标对位字（不取空、〓）当整理本字，`evidence.fold.coord = true`（全唐文日曰格现役对位全空、坐标对位都在）；
     ② 没进字组流程的格（没有 `evidence.group`，如库候选分差内有组外字 田 挡了 曰 的入口），库首位与整理本字同在某个折叠组里，
-       就按那个组折。②要求库首位在组内，所以开它最好同开 `fold_lib_top_in_group`（①对已入组的格也生效）。"""
+       就按那个组折。②要求库首位在组内，所以开它最好同开 `fold_lib_top_in_group`（①对已入组的格也生效）。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：fold_groups 用坐标对位字（全唐文日曰格现役对位全空）；全唐文类"""
     # ── `vis_rulings`（护栏／通道，2026-11-23 CV4 起恒开、不再是参数）
     # 看图判裁定（无组入口，A24 2026-11-03）：待审格的前后文窗口命中裁定库里「看图＋文意」的 `ctx_ruling`
     # （`group=O`、`prompt_ver=vis-o1`，payload.admit_ok、conf=high、有字）→ 放行成那个字，通道 `vis_ruling`。
@@ -1097,7 +863,8 @@ class SeedAdmitParams(BaseModel):
     **非人裁**放行的字≠码表字 → **改放码表字**（通道 `code_table`，`evidence.code_table` 记原字与原通道），不降审。
     一码多字的码（`families`，如 F1001 乖垂埀）：放行字在族内就认，不按码改；落到族外 → 降审 `src_code_conflict`。
     人裁格不动。这一遍在 `vis_rulings` 之前，所以旧的窗口键降审（src-1 code_conflict）对已改字的格不再触发，也不靠窗口命中。
-    每页统计：`PageAdmit.n_code_fix`（改字格数）、`n_code_mismatch`（这一遍之后放行字仍≠码表字的格数，如人裁与码表冲突；族内字不算）。"""
+    每页统计：`PageAdmit.n_code_fix`（改字格数）、`n_code_mismatch`（这一遍之后放行字仍≠码表字的格数，如人裁与码表冲突；族内字不算）。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：私用码表放字，码表与 src-2 只有殿本；别的书没有私用码为空操作，但码表数据按书导入"""
     pua_table_digest: str = ""
     """册钉了 `pua_table_pin`（PUA 码表共享层版本）时由 `core/pua_table_pin.with_pua_table_pin` 填的码表内容指纹（`pua-v<N>-<sha 前 16 位>`）；
     没钉为空、空时不进参数 dump（没钉的书指纹不变）。不是书级旋钮，别手写。"""
@@ -1108,7 +875,8 @@ class SeedAdmitParams(BaseModel):
     """`pua_code_table` 的书级旋钮（缺省关、关时不进参数 dump；A24 R01 深挖 11-07）：**未放行**、非人裁的格，格有私用码（`src-2`，
     对位字核对同上）、码表定了字（或一码多字的族），且库首位＝码表字（或族内字）、cov ≥ `pua_code_admit_cov`、库没判 diff、无护栏、
     无硬疑问 → 放行成库首位字（通道 `code_table`，`evidence.code_table.admit=True`）。码表字是人定的，库首位独立给出同一个字，两路互证。
-    殿本 r6 ★main：R01 668 格里 408 格命中（卿 271）；留出核对：人裁 422 格命中，字 416 格同人裁，6 格是录法（勅敕、埀垂、㸃點），无认错字。"""
+    殿本 r6 ★main：R01 668 格里 408 格命中（卿 271）；留出核对：人裁 422 格命中，字 416 格同人裁，6 格是录法（勅敕、埀垂、㸃點），无认错字。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：私用码表放字，码表与 src-2 只有殿本；别的书没有私用码为空操作，但码表数据按书导入"""
     # ── `pua_code_admit_cov` = 0.85（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
     #    `pua_code_admit` 的库首位 cov 下限（同 `pua_rule_cov`）。
 
@@ -1193,11 +961,58 @@ class SeedAdmitParams(BaseModel):
     `never_match`（库首位落在形近表里），且库候选里有语义不同的第二名、cov 与首位相差 < 本值 → 不放，doubt `match_ref_nm_gap`，落人审。
     `match_ref` 的依据是「整理本字＝库首位」两路互证，可整理本错字与库的形近混淆会同错（脉经 干 .998／千 .990，图上是千，整理本写干）；
     差距这么小、护栏又已报形近，两路就不再独立。要开先用 `guji bench ab` 看四本金标书的翻转清单。"""
+    ref_unsure_min_cov: float = 0.0
+    """书级（CV4 2026-12-07，北行日錄 41:11:19 席→蓆、15:7:12 髮→鬚、16:16:3 圍→圉；缺省 0＝关、关时不进参数 dump、逐字节不变）：
+    `match_ref`／`ref_lib` 放行的格，库判不是 `same`（verdict unsure）且首位 cov < 本值 → 不放，doubt `ref_unsure_cov`，落人审。
+    这两条通道的依据是「整理本字＝库首位」两路互证，没有 cov 下限（库首位 unsure 也算）。整理本是同书异版的现代排印本、
+    用字有出入（`accuracy` 未标＝low），库又薄时，库首位常是与图形近的整理本字（髮→鬚、圍→圉），两路不再独立。
+    北行本书库重跑放行改字 28 格：unsure 档靠整理本放行 9 格错 3（cov .915／.946／.964），库判 same 的格 0 错；本值 0.98 能全拦、
+    误拦 4 格（都只是改送审）。门槛按样本定得很松，开前用 `guji bench ab` 看金标书翻转清单。"""
+    match_ref_tie_gap: float = 0.0
+    """书级（CV3 2026-12-16，三国志 06 王／主、大／太、日／曰 回库抢首位；缺省 0＝关、关时不进参数 dump、逐字节不变）：`match_ref` 的库首位若不是
+    整理本字，但整理本字（语义同字）的库 cov 落后首位 ≤ 本值、且两字同属形近字组登记表里一个组 → 按「库首位＝整理本字」放（evidence 照常是 match_ref）。
+    依据：新回库的刻例让两个形近字都像到饱和（cov 差 0.0002–0.001），首位只是噪声；整理本字正好排第一时本来就放。推荐 0.003。"""
+    variant_tie_gap: float = 0.003
+    """异体对不换整理本形（CV4 2026-12-22，CV3 三史真包核对：库首位与整理本字是同一字的两种刻形，整理本通道／witness3／ref_lib 等照旧取整理本形，
+    刻形丢了——后汉书 20／31、三国志 16、汉书 13／17 高把握放错）：缺省 0.003 **开**；写 0 关；≥1 ＝不限分差（含整理本字不在库候选里）；
+    小数＝只拦整理本字在候选里且 cov 落后首位 ≤ 该值的。**witness3 通道另用 `variant_tie_gap_witness3`**。缺省值不进参数 dump。
+    放行字＝整理本字（对位字或坐标字）、库首位≠它且互为异体（`seed_admit_pick.is_variant_pair`：登记表 variant／注册字组 kind=variant，不含 near／文意组对）、
+    库没判 same → 退待审，doubt `variant_tie`（所有通道，含 match_replace／match_ref_weak／match_margin／witness3／ref_lib／context／seal；
+    不碰人裁与 group_flow；书级 `ref_carved_pairs`、`follow_ref` 里的对、书层 `codepoints` 同码的对不动）。**不依赖 `match_ref_tie_gap`／`lib_gate_near`**，对所有书生效。
+    登记表外的异体对不拦（补登记后代码不用改）。【适用范围】各书翻转数见 ai-team domain/CV/CV4/异体对修复-1222.md；放→审，无审→放。"""
+    variant_tie_gap_witness3: float = 1.0
+    """`variant_tie_gap` 的 witness3 通道专用值（CV3 分段抽样：witness3 放整理本字的异体对，分差 ≤0.003／0.003–0.01／0.01–0.03／整理本字掉出前五各段放错都约一半）：
+    缺省 1.0＝witness3 不看分差全退（含整理本字掉出候选）；其余写法同 `variant_tie_gap`。缺省值不进参数 dump。"""
+    alt_select_skip_held: bool = True
+    """备选切法选列比待审数时，不把收紧闸退下来的格算待审（CV4 2026-12-22）：`evidence.demoted_from.by` 是 variant_tie／iron_near_pair／ref_diff_hold，
+    或 `evidence.lane_skip.why` 是 variant_emb／weak_variant／near_pair 的待审格（`seed_admit_altcut.tighten_held`）。放行率（不分行参照页）按「放行」算。
+    理由：新增的只退待审闸会改变主切法的待审数，间接触发「备选少至少 2 个待审就换备选列」，造成换字或审→放（脉经1 1:48:8:13 疾→喉）；
+    有了这条，收紧闸只能放→审、不会换列。缺省开、缺省值不进参数 dump。"""
+    variant_lane_weak_hold: bool = True
+    """按整理本放行异体对的通道（`edge_pair`、`follow_ref_variants` 路径）遇「库 unsure＋上下文 margin 不足＋replace_align」三条同时在时不放（CV4 2026-12-22，
+    脉经1 1:48:8:13 金标疾、放成喉：库首位㗋 cov 0.9715 但 verdict unsure，上下文 margin 0.55 不足，整理本按替换对齐）。
+    退回待审，不加新疑问码，只写 `evidence.lane_skip={lane, why:weak_variant}`。表路 `follow_ref`（书级人工表）不受影响。缺省开、缺省值不进参数 dump。"""
+    ref_simp_tie_hold: bool = True
+    """库首位是整理本字的**简笔俗字**时不换成整理本字（CV4 2026-12-22，康熙 03 万→萬 3 格、与→與 1 格，KX 看图确认刻的是万／与）：
+    放行字＝整理本字 `ch`（对位字／坐标字／evidence.ref），库首位 `top`≠`ch` 且 `ref_s2t.tsv`（简→繁 1:1 表）里 `top`→`ch`、`ch` 自己不在表里
+    （刻本通行的简体字表里不收），库判 same 或 unsure 都算 → 退待审（doubt `variant_tie`、`evidence.variant_tie.kind="simp"`）。
+    与 `ref_simplified_veto` 方向相反、互不重叠：那边管「放行字＝整理本字且它是简体」，这边管「放行字是繁体、库首位是它的简笔形」。
+    不碰人裁与 group_flow；书级 `ref_carved_pairs`／`follow_ref` 里的对、书层 `codepoints` 同码的对不动。缺省开（全书通用）；写 false 退回旧行为，缺省不进 dump／指纹。
+    【适用范围】所有书。依据：旧包回放 6 部书 1,000 万放行格里命中约 470 格（0.005%）。"""
+    variant_tie_top_gap: float = 0.0
+    """`variant_tie_gap` 的另一向（CV4 2026-12-22；缺省 0＝关，缺省值不进参数 dump）：放行字本身就是库首位，但库第二名与它互为异体、cov 只落后 ≤ 本值（库 cov 饱和，首位是噪声）→ 同样退待审，
+    doubt `variant_tie`、`evidence.variant_tie.side="top"`。依据：汉书 17:133:2:8 禄／祿 cov 0.9714 对 0.9713，库首位恰好是整理本形，看图应放禄；库首位与整理本字哪个在前都是噪声。
+    全唐文 40 格抽样（CV4 12-22）这一向 11 格看得清的全是库首位对——开前先按书量翻转与错率，别缺省开。"""
+    hold_cols: list[str] = Field(default_factory=list)
+    """书级（CV3 2026-12-16，三国志 02:20:8 整列对位落到参校本错误段落、match_ref／match_solo 照放；缺省空＝关、关时不进参数 dump、逐字节不变）：
+    点名整列退回待审的名单，每项 `"册:页:列"`（如 `"02:20:8"`，册名写法同产物里的格 id；整列所有格，无论哪条通道放的）。
+    放在所有遍之后、只降级不改字不放行；人裁过的格（channel／provenance=human）不拦。降下的格记 doubt `evict_review`、
+    `evidence.evict_review.event="param:hold_cols"`（待审原因同撤库重审，归 seg_defect，不新增原因码）。人裁定字之后照常采信。"""
     context_lib_dissent_gap_book: float = 0.0
     """书级（CV4 2026-12-02，脉经 1:54:4:11 胃/冐；缺省 0＝关、关时不进参数 dump、逐字节不变）：覆盖常量 `context_lib_dissent_gap`（0.03）。
     库首位与 context 字语义不同、context 字在库里落后首位的差距 ≥ 本值（比 0.03 小才有意义，如 0.02）→ context 不放，doubt `context_lib_dissent`。
     脉经 冐 .989／胃 .9625 差 .026，常量 0.03 拦不到，context 把图上的 冐 放成 胃（异体看刻形，库首位才是图上的形）。"""
-    ref_ctx_lib_dissent: bool = False
+    ref_ctx_lib_dissent: bool = True
     """书级（CV4 2026-12-02，脉经 1:60:7:20 太/大；缺省关、关时不进参数 dump、逐字节不变）：`ref_ctx` 通道（整理本字＝文意字、库首位是别的字）
     放行前，套用 `context` 通道那条库形互证 `context_lib_dissent`（库首位与该字语义不同、该字在库里落后 ≥ gap 〔缺省 0.03，
     `context_lib_dissent_gap_book` 设了取小〕或不在候选且首位 cov ≥ 0.93）→ 不放，doubt `ref_ctx_lib_dissent`，落人审。
@@ -1245,7 +1060,7 @@ class SeedAdmitParams(BaseModel):
     - `review`：字面不同就不放行，记 doubt `replace_form`、落人审。
     起因：全唐文 v006 `match_replace` 放行「嚐」，图上是「嘗」——整理本（维基）用了
     异体，码位跟着整理本走了。只在 variant_form（本书用字账组内定形）没接手时生效。"""
-    replace_form_edge_exclude: bool = False
+    replace_form_edge_exclude: bool = True
     """`replace_form: lib` 换库形时，若库首位与整理本字这一对在本书假边表 `config/variants/edge_pair_exclude.tsv`
     里（不是异体，只是语义表连上了），不换、照整理本字（全唐文码位线 11-05：r12 试 `lib` 估约 11 格把「往」记成
     「住」等，往/住 早已在假边表）。缺省关（关时逐字节不变，不进 dump）。"""
@@ -1254,7 +1069,84 @@ class SeedAdmitParams(BaseModel):
     整理本字落在纯简体清单 `config/dicts/simplified_refs.txt`、且库首位候选恰是它在 variants 映射表里的语义正字时，放库字，不放整理本混入的简体
     （数→數、蛰→蟄、禄→祿）。就是 v1 `seeding.ref_admit_char` 的规则；v2 选字不经它，所以清单（#2475）对 v2 一直没用，这个开关把它接上。
     `replace_form: lib` 只管 `match_replace` 且不看清单，两者互不替代；开关与它并开时本规则后跑，只改整理本字在清单里的格。
-    形式上只作用于整理本参校字（`align_char`）；库首位就是简体本身（底本真刻简俗写）、库首位是别的字时不动。"""
+    形式上只作用于整理本参校字（`align_char`）；库首位就是简体本身（底本真刻简俗写）、库首位是别的字时不动。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】三条通道放库字不放整理本混入的简体；只脉经 2:9:1:5b 一例，且 12-21 b4c5c26 ref_script 已对所有书统一简转繁、ref_simplified_veto 缺省开，本开关大概率已被取代，待脉经回放后删"""
+    ref_simplified_veto: bool = True
+    """简体字闸（CV4 2026-12-17，CV0 定修法；脉经 2:29:2:13a／4:36:11:4b 参校简体「实」进文本，GM2 全库扫出 186 格明显简体）：缺省**开**
+    （关＝旧行为；缺省开时不进参数 dump）。所有通道共用的最后一道（`_ref_simplified_pass`，排在各放行通道之后）：已放行、非人裁、放行字就是整理本字
+    （现役对位或坐标对位）的格，若放行字是**强简体字**——`config/dicts/simplified_strong.txt`（126 字：现代简体、刻本不刻这个形；**只认清单**，不泛用 simp_pairs，
+    宫／虚／横 这类字典互为异体的字照录参校本异体；况 强 决 冲 种 等刻本通行俗写不在清单；与 A23 的 simplified_refs.txt 分开）：
+    - 库首位就是这个字本身（不论判 same 与否；字形库被 auto_backfill 回填污染，same 靠不住，汉书 17:118:6:8a 奂、35:45:5:1 惨）→ 退回待审，刻形本就是简俗写的格（脉经 粮／热）也送审让人看图认；
+    - 库首位恰是它的繁体（simp_pairs 或 variants 语义正字）且库没判 diff → 换成库首位繁体、保持放行（`evidence.ref_simplified.via=lib_swap`）；
+    - 其余（库首位不是对应繁体、库判 diff、库首位就是它自己但没判 same——字形库被回填污染）→ 退回待审、不改字
+      （待审原因 R05 `ref_simplified`，doubt `ref_simplified`，`evidence.ref_simplified.via=list|lib_diff`）。
+    与 `ref_simplified_lib`（缺省关，只管 match_replace／match_ref_weak／match_margin 三通道）、`follow_ref_skip_simplified`（缺省关，只管异体对路径）并存、互不依赖；
+    本闸覆盖 match_ref／rare_ref／follow_ref／edge_pair／context／coord 等所有通道。书若本来就是简体字录文，书层写 `false`。"""
+    flat_bar_veto: bool = True
+    """扁条闸（CV4 2026-12-21，字貫册3 单横错放：机器放行 197 格一／二／丁，AI 整列复核判 63 格不是字——框顶线、列端扁条、书名框顶边；用户令「修复要对所有书生效」）：
+    缺省**开**（关写 `false`；缺省不进参数 dump）。已放行、非人裁、放行字是 一二三丁 且字框形状像框线残段的格退回待审（`_flat_bar_pass`，在字框几何闸之后）：
+    框高 <0.10×本侧格高中位数（thin）、本侧列端且 <0.15×（lane_end）、宽 <0.6×格宽中位数（narrow）、宽高比 >9（long_bar）；本侧不足 4 格不判。
+    判据全是相对比值，不分书（另有 `thick_bar`：文意通道放行、无整理本字、宽高比 >2.5 且墨比 ≥0.4 的黑条，2026-12-22，001 页下缘黑条被放成「一」）。待审原因归 seg_defect（细分 frame_residue），疑问码 `flat_bar`。回放与误拦数见 `doc/4-定字/扁条闸.md`。"""
+    near_agree_veto: bool = True
+    """3b 近字组量形冲突闸（CV4 2026-12-22，CV3 核 001 换字形库 g13→g14 的存疑格）：缺省**开**（关写 `false`；缺省不进参数 dump）。已放行、非人裁的格，
+    放行字在 `near_agree_groups` 的 3b 近字组候选里，而该组量形解法 `near_agree_solvers`（上下横长比 bars）的 `agree` 结论是同组另一个字（语义不同，异体不算）
+    → 退回待审（`near_agree_pass`；疑问码 `near_agree_conflict`，待审原因落 near_form_guard）。依据：001 g14 放行格里 3b 结论与放行字冲突 12 格，看图只有
+    166:1:7（图是士、放成土，bars 士 0.17）真错，134:11:12 是切并的格（不归本闸）；其余是 3b 的 ids／ss_bars 解法说错（土、十 放对）。13 个包（001/002/004、康熙03、
+    后汉书01/05、汉书13/23、脉经2–6）按「bars 量形解法」只命中 166:1:7 一格，其余 0。不认 ids 解法（冲突 400 余格几乎全是 3b 错或异体）。只认主切法列；人裁不动；只收紧。"""
+    near_agree_groups: tuple[str, ...] = ("ts",)
+    """`near_agree_veto` 管的 3b 近字组 id（缺省 ts＝土士；只有证据支持的组才进表，未列的组不判，日曰、未末、己已巳这类只走文意的组不在其内）。"""
+    near_agree_solvers: tuple[str, ...] = ("bars",)
+    """`near_agree_veto` 认的 3b 量形解法名（缺省 bars；`ids` 不认）。"""
+    admit_rules: dict = Field(default_factory=dict)
+    """证据计分规则表覆盖（CV0 2026-12-23）：`{遍名或风险标记: "hold"|"pass"}`，盖过 `steps/admit_rules.RISKS`；人裁类（LOCKED）写了也不认。
+    缺省空＝按表（不进参数 dump）。回放量翻转时用来开关一条规则，如 `{"ref_only_form": "pass"}`＝不拦。"""
+    tie_pairs: list[dict] = Field(default_factory=list)
+    """本书「分不开字对」表（CV4 2026-12-23，CV0 定；离线脚本 ai-team domain/CV/CV4/分不开字对表-1223/tie_pairs.py 产 candidate，人定 active 才写这里）：
+    `[{a: 㑹, b: 會, basis: …, note: 日期＋依据}, …]`，只列 active。命中（放行字＝整理本字＝库首位、次位是对手形、分差<0.02、看整理本的通道）退待审，
+    疑问码 `lib_tie_pair`（admit_risks.tie_pair_pass，走证据计分规则表）。人裁、种子格、已出版放行格不动。缺省空＝不进参数 dump／指纹，行为不变。"""
+    alt_noref_hold: bool = True
+    """备选列无对位字闸（CV4 2026-12-22，脉经备选列放行格看图；用户令「修复要对所有书生效」）：缺省**开**（关写 `false`；缺省不进参数 dump）。
+    选定的备选列（`PageAdmit.alt_cols`）里，已放行、非人裁、走不看整理本的通道（iron／match_solo／coord_fallback／group_flow／context）的格，
+    备选那份对位在这一格没有对位字（文字对位、坐标对位都没有）→ 退回待审（`alt_noref_pass`；待审原因归 seg_defect，疑问码 `seg_defect`，
+    `evidence.seg_kind=alt_noref`）。成因：备选劈字后 difflib 局部错位，邻格没对位字，只剩这些通道在放。人裁不动；没有参照的页不判。"""
+    iron_near_pair_gate: bool = True
+    """铁证近形对近平手闸（CV4 2026-12-22，康熙03 正／止 43:1:17a·37:2:19a、氐／氏 39:5:9a、本／木 51:2:6b 四格错放；协调者 12-22 定缺省开、对所有书生效）：
+    缺省**开**（关写 `false`；四个参数缺省都不进 dump／指纹）。已放行、通道 `iron`、非人裁的格，放行字与库候选里的近形对伴字（`iron_near_pair_pairs`）cov 差
+    < `iron_near_pair_gap` 且整理本对位字不是放行字 → 退回待审（`_iron_near_pair_pass`，排在各放行通道之后；待审原因归 near_form_guard，疑问码 `iron_near_pair`）。
+    只收紧：放→审，不改字、不放行新格。形能分的对（大太、千干）不在清单。抽样与回放数见 ai-team `domain/CV/CV4/康熙03-v0.12.11新放行核查-2026-12-22/`。"""
+    near_pair_noref_hold: bool = True
+    """差一横字对无参照闸（CV4 2026-12-22，CV3 15:31Z 量数；CV0 18:44Z 定**只管 iron**、缺省开、全书）：已放行、**通道 iron**、非人裁、放行字属 `iron_near_pair_pairs`（氏氐、木本、正止、末未）
+    且这格没有整理本对位字的格退回待审（`_near_pair_noref_pass`，排在 `iron_near_pair_gate` 之后；疑问码 `iron_near_pair`、`evidence.iron_near_pair.noref=true`，原因沿用 near_form_guard，没有新原因码）。
+    起因：康熙宋体细横被入库清边吃掉，库里正／氐／本当主，iron 无整理本时放错：康熙03/04 iron 命中 14 格原图＋文意核全是错放；context／match_solo 命中 9 格全放对，故不管。根因在入库清边：`normalize.remove_edge_specks` 规则2（细线）会删细横（量级约 1.7%）、row_segment 格上沿压低 2–4px 把横留在框外（CV2 `刻例图丢细横-2026-12-22`）；那两处改好后须重量一次这道闸还需不需要。缺省不进参数 dump，写 false 关。"""
+    iron_near_pair_gap: float = 0.005
+    """`iron_near_pair_gate` 的 cov 差门槛：放行字比伴字高不到这个值（含伴字更高）就算近平手。"""
+    iron_near_pair_pairs: tuple[str, ...] = ("氏氐", "木本", "正止", "末未")
+    """`iron_near_pair_gate` 的字对（每项两个字，无序）：只放形分不开的对。协调者 12-22 06:53 定先开这四对；日曰、予子 看现行代码重放（iron 是否还放行）再定，
+    己已巳不进（CV0 定：仍走大模型按文意，闸不改成看图判）。"""
+    iron_near_pair_ctx_margin: float = 0.10
+    """`iron_near_pair_gate` 的文意放回门槛：4b context_decide 这格排第一的字就是放行字、且 margin ≥ 它 → 文意站放行字这边，不拦。"""
+    iron_pair_gap: float = 0.0
+    """`iron_near_pair_gate` 的推广（CV4 2026-12-22，脉经1 第十二～十五 四格十被 iron 放成干；缺省 0＝关，写 0.01 开（实测不开：见下）；缺省值不进参数 dump／指纹）：
+    不限 `iron_near_pair_pairs` 字对表——已放行、通道 iron、非人裁的格，候选里任何另一字 cov ≥0.99（铁证「两个人裁字都像」路径，靠成对判别二选一）且与放行字 cov 差
+    < 本值，同样判：整理本对位字≠放行字、文意不站放行字 → 退回待审（疑问码 `iron_near_pair`、原因 near_form_guard，`evidence.iron_near_pair.any=True`）。己已巳不进（归文意）。只收紧。
+    **缺省关的依据**：全唐文 061/040/099/067、汉书10、脉经 v3 离线重放 18 格新增转审，看图的 11 格（千干 8、文丈、天夭、大太）全是放对的，0 格是错放——没有收益证据、只有待审量成本；
+    脉经 十→干 那 4 格已由下面的序数位闸拦住（不需要本通道）。有错放证据再按对开。"""
+    iron_ordinal_hold: bool = True
+    """序数位闸（CV4 2026-12-22，同上；缺省开、写 false 关；缺省值不进 dump）：iron 放行字是 干／千，同列前一格是 第／卷 →（「第十」「卷十」固定搭配，十／干千 形近）
+    退回待审（疑问码 `iron_near_pair`，`evidence.iron_near_pair.ordinal=True`）。不看整理本、不看文意：序数位上不靠字形放干千。
+    补（12-22 协调者令）：放行字是 干，且同列紧邻（跳过夹注格）前一格或后一格是 一至九（「二十三」「三十」的十被放成干；全唐文 040:203:4:13、099:96:7:17 原图是千，放成了干）→ 同样退回待审。千不进这条（「三千」「千二百」是对的），千只看 第／卷。"""
+    group_flow_variant_weak_margin: float = 0.10
+    """字组放行的异体弱证据闸（CV4 2026-12-22，脉经1 1:5:6:12 原图刻「敘」被 group_flow 放成「叙」，ids 解分差仅 0.044；缺省 0.10＝开、对所有书生效，写 0 关；缺省值不进参数 dump／指纹）：
+    `group_flow` 放行的格，放行字在组里另有登记异体伴字、整理本对位字≠放行字、且撑放行字的解法 margin 全 <本值 → 退回待审（疑问码 `iron_near_pair`，`evidence.iron_near_pair.weak_group=True`）。只收紧。"""
+    ref_conv_hold: bool = True
+    """转繁整理本的字要有第二路证据（CV4 2026-12-23，用户 12-22「不区分简繁、按形近字组、刻什么形写什么形」；缺省**开**，缺省不进参数 dump，写 false 才进）。
+    只管**转繁转出来的字位**（对位产物 `AlignRec.conv`，册配置 `references[].script` 开了转繁才有；没转繁的册、没转过的位整套不动）：转繁只让简体整理本能和图上的格对上（对位），
+    转出来的字不能单独决定写哪个字形。已放行、非人裁、放行字就是整理本字、而字形库首位不是它（没有字形这一路证据），且通道不是 `rare_ref`（5-b 首位＝整理本字才放）——
+    退回待审（doubt `ref_simplified`，`evidence.ref_simplified.via="conv"`）。`match_ref`（库首位＝整理本字）、`match_replace`（取库形）、`group_flow` 等取库／组形的通道不受影响。"""
+    ref_simplified_veto_chars: tuple[str, ...] = ()
+    """`ref_simplified_veto` 的书级追加字（CV4 2026-12-17，MJ 脉经 2:28:8:4a 参校简体「万」被 match_margin 照录、原图萬）：缺省空＝只用强简体清单、空时不进参数 dump。
+    万 这类在别的书刻本里常见（殿本等）的字不能进全局清单——进了会把真刻万的格全送审，所以只在参校本是简体语料、本书刻本不用这个字形的书层里加。
+    每项须是单字。"""
     ref_error_table: dict[str, str] = Field(default_factory=dict)
     """书级词条字表（CV4 2026-12-02；缺省空＝不生效、空时不进参数 dump、逐字节不变）：整理本系统性错字 → 真字，如全唐文 `{矒: 髠}`
     （整理本把 髠 U+9AE0 写成 矒；注意不是整理本原有的 髡 U+9AE1）。**只拦表里的字**：本格已放行、非人裁、放行字是表里的错字、
@@ -1264,7 +1156,8 @@ class SeedAdmitParams(BaseModel):
     表由用户人裁批次定，一字一条；键与值都须是单字。**缺省只送审、不改字**（见 `ref_error_table_autofix`）。"""
     ref_error_table_autofix: bool = False
     """`ref_error_table` 的子开关（CV0 2026-12-02 定，缺省关、关时不进参数 dump）：关＝表内错字一律只送审（doubt `ref_error_table`），
-    不自动改真字；书层显式打开后，库首位已是表里真字的格才改放真字（`evidence.ref_error_table.via=lib`）。库 same 认错字本身的格两种都不动。"""
+    不自动改真字；书层显式打开后，库首位已是表里真字的格才改放真字（`evidence.ref_error_table.via=lib`）。库 same 认错字本身的格两种都不动。
+    【不缺省开·适用范围（12-21 开关扫描，CV4）】自动改字（表内错字→真字）：CV0 12-02 定缺省关、书层显式打开"""
     @field_validator("ref_error_table")
     @classmethod
     def _ref_error_table_one_char(cls, v):
@@ -1277,6 +1170,15 @@ class SeedAdmitParams(BaseModel):
     `ref_lib_coord_dissent`（硬疑问，补放通道不再按现役字放回）、落人审（全唐文 r11 11-05：去借库后本书库缺
     麒／褚／俘 刻例，库首位落到 麟／諸／俾，现役对位跟着错位成 equal，ref_lib 照放；坐标对位是对的。r11 ref_lib
     226 格里有坐标对位的 14 格、两边不一致 9 格，看图 7 格坐标对、2 格现役对）。缺省开（2026-11-25 CV4 起缺省改成三本主力书都设的值，Sheldon 11-24 定；参数 dump 仍按旧缺省去键，设了旧值或没设而用新缺省的册指纹分别照旧／改变）；关时逐字节同旧行为、不进 dump。"""
+    ref_hint_dissent: bool = True
+    """正文格有 `align_ref.ref_hint`（coord_dp 配出但没字形证据、不进 coord 的整理本字）、参校类通道（match_ref／ref_lib／ref_ctx）放的字与它语义不同时
+    不放行，记 doubt `ref_hint_dissent`（汉书 28:104:3:15 跼→躅、29:96:8:15 筐篋互换；2026-12-15 CV3）。ref_hint 只在 `align_ref.coord_ref_hint` 开着时有；
+    夹注半格不查。写 false 回旧行为。"""
+    context_hint_dissent: bool = True
+    """`context`（4b 文意）通道放行的字与 `align_ref.ref_hint`（含 `gap_hint` 按位置给的参校字，两侧实锚、格数＝参校字数）语义不同时不放行，记 doubt `ref_hint_dissent`
+    （全上古文 001 的 38 个 S01 页里，文意通道放行、且有 gap_hint 提示而二者不一致的 12 格，看图 10 格放错——又／反、立／泣、竹／財、吳／誤、么／公、赴／越、手／年、十／北、言／譜；
+    余 2 格存疑；脉经 4 全册同类 2 格（子／仁、作／逆）放对、参校异文，改送人审）。含夹注半格（001 的错放集中在夹注）。**缺省开**（2026-12-22，CV4）：没写或写 true 的册参数哈希不变，写 false 回旧行为。
+    只收紧：放→审，不增加放行。"""
     solo_coord_dissent: bool = True
     """match_solo 系放行前看坐标对位（同 `ref_lib_coord_dissent` 的判据，GUJI-750）：坐标对位给了实字、与放行字
     （库 same 取库字，否则库候选 top1）语义不同，不单独放行，记 doubt `solo_coord_dissent`（硬疑问，补放通道不再放回）、
@@ -1287,11 +1189,19 @@ class SeedAdmitParams(BaseModel):
     """note_lexicon 通道放行的字：库首位与短语字语义同、字面不同时，取库首位的形（刻形），不取短语写的形。
     起因：殿本 large 基线 𨽾→𨽻 6 格（vol02:134、vol04:16/46/48/58/81 的夹注），库首位 𨽾 cov 0.97–0.98，短语表写 𨽻，
     Sheldon 11-24 复核金标是 𨽾。缺省开（2026-11-27 CV4）；关时逐字节同旧行为、不进指纹。"""
-    solo_self_exemplar: bool = False
-    """match_solo 系放行前看库判 same 的刻例（matched_id）在哪：就在本页本列（册／页／列同、格号不论）→ 不放行，记 doubt
-    `solo_self_exemplar` 落人审。起因：殿本 vol01:88:6:9b 管→總、vol02:150:3:14 鶴→號，刻例都在本页本列相邻格。
-    **缺省关**（2026-11-27 CV4 评估后没开）：库里不分刻例是不是人裁的，脉经 01 第 11、12 页（目录页，列里人裁刻例很多）
-    开了会把 17 个本来放对的格送审，殿本 vol01 多送 1 格；要开须先让它只认非人裁刻例。关时逐字节同旧行为、不进指纹。"""
+    solo_self_exemplar: bool = True
+    """match_solo 系放行前看库判 same 的刻例（matched_id）在哪：就在本页本列（册／页／列同、格号不论；册段 `vol01`／`01` 写法不同按数值比）→ 不放行，记 doubt
+    `solo_self_exemplar` 落人审。起因：殿本 vol01:88:6:9b 管→總、vol02:150:3:14 鶴→號，刻例都在本页本列相邻格（刻例是格号重编前自己存进库的，
+    图与标可能对不上）。**缺省开**（2026-12-21 CV4，用户令「修复要在所有书里生效」）：11-27 缺省关是因为脉经目录页 17 格被误送审；
+    2026-12-21 在 dev 上重放，脉经第 1 册 solo 通道放行 376 格、同列刻例 0 格；殿本 vol01 solo 放行 19 格、同列刻例 8 格（7 对 1 错，
+    错的就是 88:6:9b）。同时修了 `_same_column_exemplar` 的册段比对 bug（格号 `01:88:…` 对不上刻例 `vol01:88:…`，此前开了也不触发）。
+    写 false 的册仍可关；缺省值不进参数指纹（同 agree_as_unsure）。"""
+    human_lib_cell_check: bool = True
+    """字形库里的人裁刻例当作「本格人裁」前，核对库里存的那张图（instances.patch_png）与现格字块是同一格：对不上（elastic 相似度 < `human_lib_cell_sim`）
+    就不当本格人裁，只当普通刻例参与匹配；查不了（缺字块／库里没图）照旧。起因（CV4 2026-12-22，SJ／ZM 看图）：殿本01:87:5:2 图是「閶」、库刻例「八」是重切前邻格的旧图旧标，
+    却被当本格人裁一票定案；史記03 164／39／94 页 9 格同因。**缺省开、对所有书生效**（只收紧不放宽）；写 false 回旧行为。"""
+    human_lib_cell_sim: float = 0.9
+    """配 `human_lib_cell_check`：相似度低于它算「库里那张图不是这一格」。同 `feedback.bindings.SIM_OK`（0.90）。全唐文004 五页本册库人裁刻例 31 个：28 个 ≥0.95（其中 25 个 1.0＝同一张图），1 个 0.78（175:7:9，库字「刺」是 7:7 的，被绑定表顺移到 7:9，实为「鄭」）。"""
     ledger_fingerprint: str = ""        # 自动填：账本变了产物过期
     variants_fingerprint: str = ""      # 自动填：语义表（auto + 手工）变了产物过期
     variant_graph_fingerprint: str = ""
@@ -1337,7 +1247,8 @@ class SeedAdmitParams(BaseModel):
     """规则 A 坐标对位那支：库首位是字组成员、坐标对位字**不在**任何字组时也放（2026-11-06 A24 L05 深挖，书级，缺省关、关时不进参数 dump）。
     缺省行为「坐标对位字或库首位落在任一字组里都不放」把一类格一起拦了：糊墨格库首位是 刪／冊／衛／王… 这类吸引子字
     （它们是字组成员），而整理本字（坐标对位字）与 5-b 首位一致、不在组里。组里的字之间要分的是组员，这时整理本字不是组员，
-    字组流程没有可判的事。开了只放宽库首位在组里这一条，**坐标对位字在组里仍不放**。放前先做金标、留出 0 错（殿本 L05 17 格里 15 格库首位在组、整理本字不在，看图全对）。"""
+    字组流程没有可判的事。开了只放宽库首位在组里这一条，**坐标对位字在组里仍不放**。放前先做金标、留出 0 错（殿本 L05 17 格里 15 格库首位在组、整理本字不在，看图全对）。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：5-b 当证人放整理本字；殿本 L02 线 274/286 与图一致（有错），未达零错"""
     # ── `rare_ref_nf`（护栏／通道，2026-11-23 CV4 起恒开、不再是参数）
     # 规则 A 坐标对位那支放宽 `near_form` 疑问（2026-10-28，A24「复盘形近护栏 N 类」，缺省开；只在 `rare_ref_coord` 开着时起作用）。
     #
@@ -1363,10 +1274,16 @@ class SeedAdmitParams(BaseModel):
     异体，字体里常只有通行字，如 𮪍／騎）；5-b 首位领先「同来源、组外」最好候选 ≥ `rare_ref_sparse_lead`
     （分数只跟同一来源比，不同来源量纲不同）→ 放行，字＝整理本字，`channel`＝`rare_ref`，evidence
     `rare_ref.via = "sparse"`、带 `lead`、`n_lib`。护栏同规则 A：硬疑问（`_hard_blocked`）、库 same 认成别的字、
-    整理本字或库首位在字组里、己已巳、〓 占位、非汉字都不放；人裁位不碰。只升不降。"""
+    整理本字或库首位在字组里、己已巳、〓 占位、非汉字都不放；人裁位不碰。只升不降。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：5-b 当证人放整理本字；殿本 L02 线 274/286 与图一致（有错），未达零错"""
     # ── `rare_ref_sparse_max_n` = 2（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
     # ── `rare_ref_sparse_lead` = 0.02（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
     # ── `rare_ref_sparse_variant`（护栏／通道，2026-11-23 CV4 起恒开、不再是参数）
+    char_track_min: int = 5
+    """字史通道 `char_track`（2026-12-15，见 doc/4-定字/字史放行.md）：字在本书字史表里「机器首选＝人裁」次数下限。通道对所有书生效，
+    但只有本书有字史表 `config/char_track/<书>.json` 才运行；没有表＝整遍不运行、逐字节不变；缺省值不进参数 dump。"""
+    char_track_cov: float = 0.95
+    """字史通道的库首位分数下限（同上）。"""
     solo_5b_cov: float | None = None
     """无参照页「库首位＋5-b 作证」放行（2026-11-08，全唐文总目／姓氏韵编 001/002，形近字线与 A24 定口径；书级，缺省关，
     `None`＝关、关时逐字节不变、三个键都不进 dump）。
@@ -1450,14 +1367,16 @@ class SeedAdmitParams(BaseModel):
     """书级（缺省关，不进 dump）：遮挡格所在列整理本这一行是**空的**（坐标对位退回原因 `整理本行为空`，页已按页钉定位）、
     且这一列没有现役对位字 → 默认字来源记 `coord_blank`，由 R5 判非字（同 `occluded_past_leaf_blank`）。
     起因：卷首页小印盖在整理本空列上（史記 05:85、08:119 等，卷首只有题名、印下几列没有字），印下的格机器认成印纹，
-    默认字 None、`via=none`，只能人审。需配合 `seal_detect.overrides` 点名印位（模板按原扫描尺度，这几页的印小一圈没测出）。"""
+    默认字 None、`via=none`，只能人审。需配合 `seal_detect.overrides` 点名印位（模板按原扫描尺度，这几页的印小一圈没测出）。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：遮挡格整理本整行为空判非字（史記卷首小印）；套书层，要页钉定位"""
     occluded_manual_seal_blank: bool = False
     """书级（缺省关，不进 dump）：**人定印框**（`seal_detect.overrides` 写的印，`source="manual"`）压着的遮挡格，
     坐标对位没给字（没有坐标对位记录；原先 `via=none`，或印纹上被现役对位硬配了字、`via=align`）→ 默认字来源记
     `coord_blank`，由 R5 判非字。人点名这儿是印、参校本又没字，就不再送人审（全唐文 046–060 层 1 一批 37 格，QTW 11-21）。
     坐标对位给了字的格照旧（印压真字）；库认得出的格（判 same，或判 unsure 且首位相似度 ≥ `occluded_seal_keep_cov`）
     也照旧——印压真字时现役对位常给对字（056:77:1:10 三 0.969、054:89:1:9 五 0.965、051:3:1:10 十 0.944），
-    印纹硬配的字库都判 diff 或首位偏低（052:91:2:19 一 0.913）。算法认的印（`frame`／`density`／`template`）不受影响。"""
+    印纹硬配的字库都判 diff 或首位偏低（052:91:2:19 一 0.913）。算法认的印（`frame`／`density`／`template`）不受影响。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：人定印框压着的遮挡格判非字；全唐文 046–060 一批 37 格，依赖书线人定印框"""
     # ── `occluded_seal_keep_cov` = 0.93（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
     #    `occluded_manual_seal_blank`／`occluded_seal_align_yield` 的「印压真字」保险：库判 unsure 时首位相似度 ≥ 此值不判空。
     #    两个开关都关时不进 dump。全唐文 046–060 人定印框下无坐标字的 120 格里，判空的 117 格首位最高 0.913，保下的 3 格真字 ≥ 0.944。
@@ -1465,12 +1384,14 @@ class SeedAdmitParams(BaseModel):
     """书级（缺省关，不进 dump）：大印（stain）框内的格**不再按背景噪点放过**——缺省框内背景干净（噪点密度 < `OCC_SEAL_MIN_NOISE`、
     墨占比 < `OCC_SEAL_MAX_INK`）的格不算遮挡（Sheldon 10-28），开了就一律算遮挡。起因：殿本 vol01 卷首页（p1）整页大印框，
     人标 92 格里 5 格框内噪点密度 1.9–3.8（<4）被放过判 char，人认是被印压（`decide-bench/cell-state` 0.2.0，4c 漏检）；
-    vol01 只有 p1 有大印框、被放过的共 10 格。别的册先看 4c 前后翻转清单再开。"""
+    vol01 只有 p1 有大印框、被放过的共 10 格。别的册先看 4c 前后翻转清单再开。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】收紧类但推翻 Sheldon 10-28「印框内背景干净的格不算遮挡」，开后全书大印框内格一律送审；殿本 vol01 p1 才需要，按书开"""
     occluded_seal_align_yield: bool = False
     """书级（缺省关，不进 dump）：`occluded_past_leaf_blank`／`occluded_ref_empty_blank` 判「整理本说这一列没字」时，
     **落在遮挡格里的现役对位字不算**，这些遮挡格的 `align` 默认字也让位给 `coord_blank`。起因：全唐文 057 p90 列 8、9
     过了半叶末行，印纹上被现役对位硬配了「一」（8:19、9:21），整列就不算空列，其余印下格 `via=none` 进待审，
-    那两格还被 R5 按 `via=align` 放成了「一」（A22 11-21 查）。遮挡格外有现役对位字的列照旧不算空列。"""
+    那两格还被 R5 按 `via=align` 放成了「一」（A22 11-21 查）。遮挡格外有现役对位字的列照旧不算空列。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：人定印框压着的遮挡格判非字；全唐文 046–060 一批 37 格，依赖书线人定印框"""
     # ── `occluded_past_leaf_blank`（护栏／通道，2026-11-23 CV4 起恒开、不再是参数）
     # 遮挡格所在列过了整理本这半叶的最后一行（align_ref 退回原因 `COORD_PAST_LEAF`，只在按半叶头定位的页上有），
     # 且这一列没有现役对位字 → 默认字来源记 `coord_blank`（整理本说这儿没字），由 R5 判非字（1.29，A32 11-01）。
@@ -1571,7 +1492,8 @@ class SeedAdmitParams(BaseModel):
     `codepoints:` 里归一到同一码位（淸/清、兹/茲、勲/勳…）→ 不当「哪个是刻本形说不准」拦下，放归一后的码位
     （`lane.via=lib_coord_codepoint`、`variant_norm=codepoint`）。另要求库候选里归一后不同字的最强对手比首位低
     `lane_coord_codepoint_gap` 以上、首位不是 diff；`lane_coord_codepoint_skip` 列出的字（逗号分隔）不放。
-    全唐文 r8 这一类待审 114 格。缺省关，逐书开。"""
+    全唐文 r8 这一类待审 114 格。缺省关，逐书开。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：码位表异体放行，依赖书级 codepoints 表（全唐文）"""
     # ── `lane_coord_codepoint_gap` = 0.005（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
     lane_seal: bool = True
     """（2026-10-22 起缺省开，殿本十册原先逐册开。）R5 印章区（通道 `seal`）：`occluded_gate` 拦下的格，默认字来源在 `lane_seal_via` 里且有字 →
@@ -1623,7 +1545,8 @@ class SeedAdmitParams(BaseModel):
     """题列套语放行（史記文淵閣本 2026-11-02，目錄页题列；需同开 `row_segment.header_ref_flag`）：列级旗 `header_ref:<整理本行>`
     整行匹配 `史記卷N` 或 `X第N[上中下][篇名]`（本紀／世家／列傳／表／書），且本列字格数＝整理本行字数 →
     本列还没放行的格按整理本行逐字放行（`lane_header_formula`）；已放行但与整理本行不一致的格（个别近形放错，如一/二）改成整理本字，不一致超过三分之一视为整列错位、整列不动。同「欽定四庫全書總目卷N」套语（sheldon 10-26）：套语本身是第二证据，
-    不受字形库、形近护栏限制；字数对不上（切分错了）整列不动。关（缺省）时不进参数 dump。"""
+    不受字形库、形近护栏限制；字数对不上（切分错了）整列不动。关（缺省）时不进参数 dump。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：题列套语整行放行，套语格式是文渊阁本（史記卷N／X第N篇）；放文渊阁套层，要同开 row_segment.header_ref_flag"""
     #: `lane_header_formula` 认的题列套语正则（缺省为史記卷N、X第N[上中下]篇名）。
     lane_header_formula_re: str = (r"^(史記卷[一二三四五六七八九十百]+(上|中|下)?"
                                    r"|(本紀|世家|列傳|表|書)第[一二三四五六七八九十百]+(上|中|下)?[^\d]{0,6})$")
@@ -1693,8 +1616,9 @@ class SeedAdmitParams(BaseModel):
     Sheldon 2026-11-01（史記文淵閣本）：「四库全书有一个置信度非常高的参校本，与其暂归一，不如按参校本取字；
     万一参校本有错，我们还可以回过头来再次整理」——字组拆不开的写法、码位异体（隠𨼆隱、傳𫝊）落整理本码位，
     暂归一放行的格也改回整理本形；证据 `follow_ref.via=variants`／`lane.via=variants` 留痕，方便按参校本错误回查。
-    没有参校本的书别开。False＝只认 `follow_ref` 表（不进 dump）。"""
-    follow_ref_skip_simplified: bool = False
+    没有参校本的书别开。False＝只认 `follow_ref` 表（不进 dump）。
+    【派生字段·适用范围（12-21 开关扫描，CV4）】由 references[].accuracy/script/form 派生，册配置里写了也不采用（11-28 定）；缺省值无意义，建议从开关清单剔除"""
+    follow_ref_skip_simplified: bool = True
     """书级（CV4 2026-11-29，MJ 定方案 a；缺省关、关时不进参数 dump）：`follow_ref` 的异体对路径（`follow_ref_variants`）遇到**整理本字是本格字的简体**
     （`config/hanzi/core/edges.tsv` 里 relation=simp、≥2 个简繁来源，如 雖→虽）时不照录，字留在原来放行的库形（`replace_form: lib` 取的刻本字形）。
     只管异体对路径，`follow_ref` 表项不受影响。起因：脉经 2:28:11:7a 刻「雖」，lib 放成雖，随后 follow_ref 照录整理本的简体「虽」改回去。
@@ -1730,8 +1654,9 @@ class SeedAdmitParams(BaseModel):
     （A24 2026-11-03，第 3 轮 N 类）。殿本整理本不是整本可信（不能开 `reference_trust`），但「整理本坐标对位字、库首位、
     本格字三方一致」只被 `near_form`／上下文 margin 不足挡下的格，看图 28/28 读对（页错位的 vol56 p75 除外，那页带 never_match 护栏）。
     判据同 `ref_lib_coord_decide`，门槛用 `ref_lib_coord_cov`／`ref_lib_coord_gap`（比 reference_trust 的 0.90／0.005 严）。
-    `reference_trust` 开着时本开关不起作用（以它的门槛为准）。False＝关（不进 dump）。"""
-    lane_coord_blind_guard: bool = False
+    `reference_trust` 开着时本开关不起作用（以它的门槛为准）。False＝关（不进 dump）。
+    【派生字段·适用范围（12-21 开关扫描，CV4）】由 references[].accuracy/script/form 派生，册配置里写了也不采用（11-28 定）；缺省值无意义，建议从开关清单剔除"""
+    lane_coord_blind_guard: bool = True
     """`coord_fallback` 的 `witnesses_coord` 一支（库首位≠参校字、只靠证人同意参校字）的护栏（A23 建议并回放，A24 Z04 深挖 11-07；
     殿本 飲→餘、二→三 图上是库首位）：库首位 cov ≥ `lane_coord_blind_lib_cov`，参校字在库候选里但比库首位低 ≥ `lane_coord_blind_gap`，
     且参校字在本书库里刻例 ≥ `lane_coord_blind_min_n` → 不放，留审（`lane_skip.why=ref_blind`）。参校字不在候选里的不拦
@@ -1750,7 +1675,8 @@ class SeedAdmitParams(BaseModel):
     整理本字在库前 5 名的 59 格逐格看图全是整理本对，整理本字不在前 5 的 102 格里才出现机器对、整理本错的几例）。
     要 `reference_trust: very_high`、本列对位健康（列内已放行格字＝整理本字占比 ≥ 0.8、至少 3 格）、
     无护栏、库没判 diff、无字组解法反对，疑问码只限 `_REF_LIB_COORD_DOUBTS`；日曰目／己已巳／入人八／一二 不碰。
-    通道 `ref_lib_coord`，evidence `lane.topk_rank` 留痕，方便按参校本错误回查。False＝关（不进 dump）。"""
+    通道 `ref_lib_coord`，evidence `lane.topk_rank` 留痕，方便按参校本错误回查。False＝关（不进 dump）。
+    【派生字段·适用范围（12-21 开关扫描，CV4）】由 references[].accuracy/script/form 派生，册配置里写了也不采用（11-28 定）；缺省值无意义，建议从开关清单剔除"""
     follow_ref_seen: str = ""
     """看图核实过的字对（通道 `follow_ref`，证据 `via=seen`，A24 2026-11-02，全唐文 Z 弃权／N 形近护栏）。格式同 `follow_ref`：
     逗号分隔的 `整理本形=库里另一形`（王=玉,天=大,永=氷 …）。这些对子在本书按字对抽样看图（每对 16 格）整理本形全对、机器读错，
@@ -1760,7 +1686,8 @@ class SeedAdmitParams(BaseModel):
     follow_ref_seen_conflict: bool = False
     """`follow_ref_seen` 也接「护栏 conflict」格（书级，缺省关、关时不进 dump；A24 N01 第 7 轮复查 11-08，殿本 七／𠤎 28 格）：库把这一对里的两个字都判 same
     （候选前两名恰是 ref 与 seen 对里的另一形、护栏 `conflict`）——字形本就相同，只有整理本文意能定，放整理本形。只认 `护栏:conflict`，
-    `never_match`／`timeout` 和别的 `护栏:*` 照旧拦；候选前两名里混进这一对以外的字也不放。要在本书看图确认这一对字形一样才开。"""
+    `never_match`／`timeout` 和别的 `护栏:*` 照旧拦；候选前两名里混进这一对以外的字也不放。要在本书看图确认这一对字形一样才开。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：护栏 conflict 格放整理本形；殿本 七／𠤎 28 格，未到 30 格"""
     # ── `follow_ref_cov` = 0.92（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
     #    `follow_ref` 待审格的库首位 cov 下限。殿本回放放行 27 格最低 0.939；0.87–0.89 的 2 格是切坏的残字。
     # ── `follow_ref_gap` = 0.005（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
@@ -1777,6 +1704,13 @@ class SeedAdmitParams(BaseModel):
     - `lib`：放库首位（刻形证据）——按刻形转写的书（殿本）用，「同字」只表示这格可以不人审、不写暂归一；
     - `ref`：放整理本字——按整理本录的书（史記、全唐文）用。
     缺省 `freq` 逐字节不变、不进参数 dump。"""
+    edge_pair_follow_ref: bool = True
+    """`edge_pair_to=freq` 时，书若照录参校本异体（`follow_ref_variants` 开，即参校本 high 档以上、`script: faithful`）则 `edge_pair` 放整理本字、
+    不按字频换成另一形（缺省开，2026-12-12 CV4；关＝旧行为按字频）。依据：脉经 v0.10.61 重标后 3:46:12:12、4:9:1:3、4:56:6:11、4:66:10:8
+    四格刻形「糓」被 `edge_pair` 放成高频的「穀」（v0.10.36 同格 `follow_ref` 放的是整理本字糓）：`edge_pair` 与 `follow_ref` 判据同源，
+    只差放哪一形，照录参校本的书该与 `follow_ref` 一致；库首位 cov 虽高也只是「像」，刻形证据不足时不改整理本字。同 `follow_ref` 的
+    跳过条件：整理本字是本格字的简体、整理本字是新字体（関）、本格字是新字体而参校本只到 mid 档——这几类仍按字频（`pair_to`），
+    不照录。`edge_pair_to` 为 lib／ref 时不受本开关影响。"""
     # ── `edge_pair_cov` = 0.92（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
     #    `edge_pair` 库首位 cov 下限（同 `follow_ref_cov`）。
     # ── `edge_pair_gap` = 0.005（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
@@ -1784,7 +1718,8 @@ class SeedAdmitParams(BaseModel):
     edge_pair_group_seam: bool = False
     """`edge_pair` 补字组缝（A24 V01 深挖 11-06，第 7 轮）：整理本字与库首位是纯异体强边、但有一字是字组成员（`is_auto_pair` 不认），
     且这一格字组没接（evidence 里没有 group）→ 也按 `edge_pair` 判；涉及形近组时领先要 ≥ `edge_pair_group_seam_nf_gap`。
-    殿本三书 ★main 包回看 9 格看图字都对（衞衛、隸隷、陰隂、尙尚、歲歳、𩀱雙、呂吕、嘗甞、廹迫）。缺省关（2026-11-25 CV4 起缺省改成三本主力书都设的值，Sheldon 11-24 定；参数 dump 仍按旧缺省去键，设了旧值或没设而用新缺省的册指纹分别照旧／改变）。"""
+    殿本三书 ★main 包回看 9 格看图字都对（衞衛、隸隷、陰隂、尙尚、歲歳、𩀱雙、呂吕、嘗甞、廹迫）。缺省关（2026-11-25 CV4 起缺省改成三本主力书都设的值，Sheldon 11-24 定；参数 dump 仍按旧缺省去键，设了旧值或没设而用新缺省的册指纹分别照旧／改变）。
+    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：异体强边补字组缝放行；殿本三书仅 9 格看图全对，未到 30 格"""
     # ── `edge_pair_group_seam_nf_gap` = 0.03（门槛，2026-11-24 CV4 起收成常量 `_CONSTANTS`、不再是参数）
     #    字组缝涉及形近组时，库首位领先对外最好候选的下限（同字组入口的 delta）。
 
@@ -1803,7 +1738,8 @@ class SeedAdmitParams(BaseModel):
     起因：vol05 与整理本冲突 45 格里 42 格是书名后的「一卷」，整理本（daizhige）排的是异体
     「巻」，`vmap` 不把巻卷并成同义，于是 `context_vs_ref` 拦下、`replace_align` 再记一笔。
     书名后「数字＋卷」是闭集套语，库形又高覆盖，两路互证。只作用于正文格（夹注格的
-    相邻字要按阅读序排，另议）；整理本给了别的字（不是 卷／巻／空）一律不放。"""
+    相邻字要按阅读序排，另议）；整理本给了别的字（不是 卷／巻／空）一律不放。
+    【不缺省开·适用范围（12-21 开关扫描，CV4）】放行类，「数字＋卷」放库形；无书在用，证据只有 vol05 单册一例，不足 30 格零错"""
     juan_cov: float = 0.98
     """`juan_rule` 的库 top1 cov 门槛（任务书口径）。"""
 
@@ -1841,7 +1777,8 @@ class SeedAdmitParams(BaseModel):
     read_3c: bool = False
     """「按图首位」读口（`rare_ref`、`symbol_review`、`group_flow_pair_shape_nm_5b`）改读 3c `glyph_candidate` 首位，不读 5-b `rare_candidates`
     （A7，2026-11-28）；`solo_5b_cov` 只用 5-b 首位字、没有分数阈值，后一并入（3c 余弦首位）。**缺省关、关时不进参数 dump**，产物逐字节同。
-    用分数／来源／阈值的通道（`rare_ref_sparse`、`ref_lib_5b_veto`、shadow_veto）仍读 5-b，阈值按 5-b 标的，换余弦要重标，本开关不动它们。"""
+    用分数／来源／阈值的通道（`rare_ref_sparse`、`ref_lib_5b_veto`、shadow_veto）仍读 5-b，阈值按 5-b 标的，换余弦要重标，本开关不动它们。
+    【不缺省开·适用范围（12-21 开关扫描，CV4）】改读 3c 候选（余弦）而非 5-b：3c 余弦跨书差 0.03，阈值要按书重标（CV3 11-28）；是读口迁移不是修复，等 3c 全书落地与 QTW lead_5b 重标"""
 
     @property
     def rare_ref_5b(self) -> bool:

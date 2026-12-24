@@ -22,12 +22,12 @@ def _key(slot):
 
 
 def test_params_dump_hidden_when_off():
+    # 2026-12-22 consensus_as_unsure 开关删除、行为固化：参数里不再有这个键
     assert "consensus_as_unsure" not in ContextDecideParams(corpus_fingerprint="x").model_dump()
     # 缺省开（CV4 11-25）；dump 仍按旧缺省去键：关时不进、开时进
     assert "consensus_fallback" not in SeedAdmitParams(consensus_fallback=False).model_dump(mode="json", context={"hash": True})
     assert SeedAdmitParams(consensus_fallback=False).model_dump()["consensus_fallback"] is False   # 重建用的 dump 不去键
     assert SeedAdmitParams().model_dump()["consensus_fallback"] is True
-    assert ContextDecideParams(corpus_fingerprint="x", consensus_as_unsure=True).model_dump()["consensus_as_unsure"]
 
 
 # ── 准入：_consensus_fallback ─────────────────────────────
@@ -60,13 +60,13 @@ def test_fallback_noop_returns_same_object():
 
 # ── Step6：consensus_as_unsure ─────────────────────────────
 
-def _ctx_run(tmp_path, monkeypatch, on):
+def _ctx_run(tmp_path, monkeypatch):
     tmp_path.mkdir(parents=True, exist_ok=True)
     corpus = tmp_path / "corpus.txt"
     corpus.write_text("文華殿大學士臣紀昀等奉敕撰。" * 200, encoding="utf-8")
     ctx = make_ctx(tmp_path, make_book(BOOK), monkeypatch=monkeypatch)
     ctx.params["context_decide"] = ContextDecideParams(
-        corpus=str(corpus), general_corpus_dir=str(tmp_path / "none"), consensus_as_unsure=on)
+        corpus=str(corpus), general_corpus_dir=str(tmp_path / "none"))
     write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(PAGE, BOOK, col=COL, recs=[
         dict(slot=1, verdict="same", char="文", cov=0.999, matched_id="g1"),
         dict(slot=2, verdict="same", char="垂", cov=0.995, via="consensus:4",
@@ -78,9 +78,7 @@ def _ctx_run(tmp_path, monkeypatch, on):
 
 
 def test_context_decides_consensus_same_like_unsure(tmp_path, monkeypatch):
-    off = _ctx_run(tmp_path / "a", monkeypatch, False)
-    assert off[2].source == "db_same" and off[2].char == "垂"
-    on = _ctx_run(tmp_path / "b", monkeypatch, True)
+    on = _ctx_run(tmp_path / "b", monkeypatch)
     assert on[1].source == "db_same"                       # 真 same 照旧继承
     assert on[2].source != "db_same"                       # 共识 same 交给上下文
     assert on[2].char in (None, "垂", "華")
@@ -115,9 +113,11 @@ def _admit(tmp_path, monkeypatch, on, ctx_on):
 
 
 @pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
+@pytest.mark.shadow_model   # 影子模型按固定 scikit-learn 版本训练，本机版本对不上就跳过（见 conftest）
 def test_admit_fallback_end_to_end(tmp_path, monkeypatch):
     """整理本缺字的格（全唐文 簡，Kanripo 脱字）：共识升成 same 后 Step6 当 db_same、准入 same 档防线拦；
     两个开关一起开，退回升档前的 context 通道放行，字不变。"""
+    pytest.importorskip("joblib")                      # seed_admit 读影子模型，[shadow] extra
     off = _admit(tmp_path / "a", monkeypatch, False, False)
     assert not off[2].admit and any("库 same 但准入被拦" in x for x in off[2].doubts)
     on = _admit(tmp_path / "b", monkeypatch, True, True)
@@ -129,10 +129,10 @@ def test_admit_fallback_end_to_end(tmp_path, monkeypatch):
 
 # ── align_ref：coord_consensus_not_same ─────────────────────────────
 
-def test_align_ref_flag_hidden_when_off():
+def test_align_ref_flag_removed():
     from open_guji_cv.steps.align_ref import AlignRefParams
+    # 2026-12-22 coord_consensus_not_same 开关删除、行为固化：参数里不再有这个键
     assert "coord_consensus_not_same" not in AlignRefParams().model_dump()
-    assert AlignRefParams(coord_consensus_not_same=True).model_dump()["coord_consensus_not_same"] is True
 
 
 def test_coord_conflict_ignores_consensus_same_on_blank():

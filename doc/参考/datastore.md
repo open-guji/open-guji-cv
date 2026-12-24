@@ -5,33 +5,11 @@
 
 ## 一、怎么用
 
-装依赖：`uv pip install -e ".[datastore]"`（psycopg；boto3 只有真上传 R2 才用）。
+用法（导入、核对、R2 上传计划，均为 guji-manager 命令 `python -m guji_manager.datastore …`、`guji db …`）见 Wiki [运行与运维 · 中心库](https://github.com/open-guji/open-guji-cv/wiki/运行与运维)（仓里 `wiki/运行与运维.md`，2026-12-07 从本节移去）。事实：
 
-连库只认环境变量 `GUJI_DATA_PG_DSN`（或 `--dsn`）。连接串含口令，**不进仓、不进 Jira、不进聊天**。
-Neon 的 ci、main 两个分支各有一个连接串，先灌 ci、核对通过再灌 main。
-
-```bash
-# 钉住 guji-workspace 的一个提交，读的是提交里的 blob，与工作树、稀疏检出无关
-python -m open_guji_cv.datastore import  --repo <guji-workspace> --commit <sha> --actor <谁>
-python -m open_guji_cv.datastore verify  --repo <guji-workspace> --commit <sha> --quiet
-python -m open_guji_cv.datastore r2-plan --repo <guji-workspace> --commit <sha> --manifest plan.jsonl
-```
-
-**只通 443 的环境（云会话）**：5432 出不去，先起本地桥，经 Neon 的 WebSocket（443）连库，导入、核对代码不变：
-
-```bash
-python -m open_guji_cv.datastore.wsbridge <Neon 端点 host> --port 15432 &
-export GUJI_DATA_PG_DSN="host=127.0.0.1 port=15432 dbname=neondb user=<角色> password=<口令> sslmode=disable options=endpoint=<端点 id>"
-```
-
-本地端口用 `sslmode=disable`（加密在 wss 那层），不要 `channel_binding`。服务器能直连 5432，用不着桥。
-
-- `import --dry-run` 只算差别不写库；`--ws <id>` 只导一个工作区。
-- `verify` 退出码 0 = 库与提交逐行一致。
-- `r2-plan` 默认只出清单；设了 `GUJI_DATA_PG_DSN` 会顺便和库里的 sha 对一遍。
-  真上传加 `--execute`：默认走 R2 S3 接口，要 `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_BUCKET`；
-  `--via worker` 经 guji-data Worker（`/v1/assets/sign` 拿链接再 PUT），要 `GUJI_DATA_TOKEN`，
-  `--bucket exp|main`，每张图两次 Worker 请求（免费档每天 10 万次），用 `--limit` 分批。
+- 中心库的导入／核对／R2 代码已在 guji-manager `guji_manager/datastore/`；cv 的 `open_guji_cv/datastore/` 只剩读客户端 `client.py`。
+- 2026-11-18 起中心库是 Cloudflare D1，经 guji-data Worker 连（`GUJI_DATA_URL`、`GUJI_DATA_TOKEN`）；下文第三、四节的本地 Postgres／Neon 是 10 月的历史实测。连接凭据不进仓、不进 Jira、不进聊天。
+- `verify` 退出码 0＝库与提交逐行一致；`import`、`verify`、`r2-plan` 读的是钉住的 guji-workspace 提交里的 blob，与工作树、稀疏检出无关。
 
 ## 二、口径
 
@@ -203,7 +181,7 @@ glyph.db（逐字节不变）和产物，数据目录与提交逐字节相同，
 后成为待推改动并推成功；两台机器之间 pull／push、旧版本被拒、`--force` 重拉、删文件与台账少行被拒、库里删了本地也删；
 新机器 pull 重建的 glyph.db 与从 git 字形库 rebuild 的全部表逐行相同；glyph.db 改了 push 前先导出；两台机器各自追加事件后 sync，两边的行都进库、另一台再 sync 拿到同一份文件，
 书 yaml 两边都改则 `SyncConflict` 且本地不动。
-守卫 `tests/test_central_paths.py`：包内不许从工作区根直接拼这些目录。
+守卫 `tests/guards/test_central_paths.py`：包内不许从工作区根直接拼这些目录。
 
 ### 实验分支（2026-10-19 起）
 

@@ -71,7 +71,7 @@ def _run(st, amap2="說"):
             AdmitRec(id=f"{B}:1:2", slot=2, admit=False, char="誤", doubts=[], channel=None, provenance="", evidence={}),
             AdmitRec(id=f"{B}:1:3", slot=3, admit=True, char="乙", doubts=[], channel=None, provenance="", evidence={})]
     amap = {f"{B}:1:1": ("甲", None), f"{B}:1:2": (amap2, None), f"{B}:1:3": ("乙", None)}
-    n = _vis_ruling_pass(SeedAdmitParams(db_path="x"), [ColumnAdmit(col=1, chars=recs)], amap, st)
+    n = _vis_ruling_pass(SeedAdmitParams(db_path="x", ref_diff_blind_hold=False), [ColumnAdmit(col=1, chars=recs)], amap, st)
     return n, recs[1]
 
 
@@ -99,7 +99,7 @@ def test_vis_ruling_pass_exact_hit_no_ruling_key(tmp_path):
 
 def test_fold_pass_equiv_hit(tmp_path):
     from open_guji_cv.steps import seed_admit as sa
-    p = SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_ref_char=False, fold_aspect=(0.85, 1.0))
+    p = SeedAdmitParams(db_path="x", fold_lib_top_in_group=False, fold_groups=("ry",), fold_ref_char=False, fold_aspect=(0.85, 1.0))
     _table(tmp_path, "equiv:\n  - {group: ry, from: v0, to: v1}\n")
     st = RulingStore(tmp_path)
     st.put("ry", "v0", "", "", char="曰", conf="high", why="x", model="m", cell=f"{B}:1:1")

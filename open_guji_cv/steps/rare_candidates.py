@@ -55,7 +55,8 @@ class RareCandidatesParams(BaseModel):
     k: int = 10
     struct_rerank: bool = False
     """融合后按部件袋头一致性重排前 30 名（`ids_struct.struct_rerank`）。缺省关：
-    效果要先用 `scripts/eval_struct_rerank.py` 量（2026-09-21，M0 #3）。"""
+    效果要先用 `scripts/eval_struct_rerank.py` 量（2026-09-21，M0 #3）。
+    2026-12-21 扫描：不能缺省开——要 `struct_probe` 检查点（缺省空），没有检查点开了无效，效果也没量过；有检查点并量过的书在书层开。"""
     struct_probe: str = ""
     """结构头探针 checkpoint 路径（`scripts/probe_struct_heads.py` 训出来的那份）。
     空 = 不用探针。给了就把它的内容哈希并进 `model_fingerprint`（见下），换探针产物才过期。

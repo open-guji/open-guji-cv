@@ -21,6 +21,7 @@
 | `content_sha` | 当时字块图（Step4 `char_patch`）的 sha1；图本身按内容存 `feedback/anchor_patches/<book>/` |
 | `ctx` | 当时本页读序里前后各 2 个字（`[前, 后]`），辅助判断整列错位 |
 | `cells_sha` | `{<cells 那一步>: sha256}`：算 `bbox` 用的那一版切分产物（知道这条裁决是按哪一版切分做的） |
+| `page_sha` | 本页产物戳（**串**，`rulings.page_cells_sha`：切分 sha＋备选列状态 `@alt…`＋`+`字块 sha）：manager 写 u 时只认身份账里同页同戳的行，不借同号主格（12-22，CV4）。`cells_sha` 是对象、核不了备选列状态，核对用这个 |
 | `product_key` | **不归这里写**：控制台写入路径 `review/event_write.py::product_anchor` 写的 `{step, key, fingerprint}`（出卡那一步的页产物指纹）。2026-10-21 前这里也写进 `product_key`（`{<步>: sha}`），两种形状混在一个键里，已迁成 `cells_sha`（`migrate_v1`） |
 | `source` | `live`（裁决当时取的）或 `backfill:<来源>`（老裁决事后补的，见 `bindings.py`） |
 | `evidence` | **人当时看到的图的凭证**（2026-10-01，D2/#323）：`fp`（`gold/drift.fingerprint` 口径的图像指纹）+ `fp_size` + `fp_of`（`char_patch`/`column_image`）+ `step`/`key`/`sha256`/`params_hash`/`manifest_fp`（当时产物版本）。见 `evidence_for`；`bindings.py` 判「还挂得上吗」时优先比它 |
@@ -37,7 +38,7 @@ from pathlib import Path
 
 ANCHOR_VERSION = 1
 SPACE = "raw_page_px@top-right"
-_KEY = re.compile(r"^(?P<book>[^:]+):(?P<page>\d+):(?P<col>\d+):(?P<slot>-?\d+)(?P<sub>[ab]?)$")
+_KEY = re.compile(r"^(?P<book>[^:]+):(?P<page>\d+):(?P<col>\d+):(?P<slot>-?\d+)(?P<sub>[ab]{0,2})$")   # 子列口径同 utils/cellkey.SUB_RE
 
 
 def parse_cell_key(key: str) -> tuple[str, int, int, int, str] | None:
@@ -110,6 +111,13 @@ def cell_anchor(key: str, store=None, cache=None, with_ctx: bool = True) -> dict
     a = {"v": ANCHOR_VERSION, "space": SPACE, "quad": [list(map(float, p)) for p in cell.quad_page],
          "bbox": quad_bbox(cell.quad_page), "source": "live",
          "cells_sha": {step: store.sha(book, step, page_key(page))}}
+    try:                                   # 本页产物戳（串，口径同 `rulings.page_cells_sha`，含 @alt 状态）：写 u 的一方据此只认账里同戳的行
+        from .rulings import page_cells_sha
+        ps = page_cells_sha(book, page, store)
+        if ps:
+            a["page_sha"] = ps
+    except Exception:  # noqa: BLE001 —— 锚是附加信息，取不到不挡写
+        pass
     rev = store.source_rev(book)          # 产物自己的页表来历，不取册 yaml（换图源 GUJI-748 §六）
     if rev is not None:
         a["source_rev"] = rev

@@ -33,7 +33,7 @@ evs = []
 for k, (cid, ch) in enumerate((x for x in res["ok"] if x[0] not in bad)):
     _b, page, col, slot = cid.split(":")
     import re
-    m = re.fullmatch(r"(-?\d+)([ab]?)", slot)
+    m = re.fullmatch(r"(-?\d+)([ab]{0,2})", slot)
     evs.append(make_event(a.batch, base + k, "confirm",
                           EventTarget(step="seed_admit", unit="cell", key=cid, book=book,
                                       page=int(page), col=int(col), slot=int(m.group(1))),

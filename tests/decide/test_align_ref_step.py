@@ -139,13 +139,13 @@ def test_lib_gate_drops_confident_non_variant_replace_but_keeps_variants(tmp_pat
 
 def test_lib_gate_near_keeps_same_group_pairs_only(tmp_path, monkeypatch, ws):
     """`lib_gate_near`（2026-12-04，缺省关）：库高信度认「干」、整理本「千」——两字同属注册字组 zy——
-    开了不丢参照字（交收尾按字组判）；组外的「宇」/「字」照丢；缺省关时两处都丢（行为不变）。"""
+    开了不丢参照字（交收尾按字组判）；组外的「山」/「字」照丢；缺省关时两处都丢（行为不变）。"""
     from open_guji_cv.groups.registry import groups_of
     from open_guji_cv.steps.align_ref import AlignRefParams as P
-    assert {g.id for g in groups_of("干")} & {g.id for g in groups_of("千")}
-    assert not ({g.id for g in groups_of("宇")} & {g.id for g in groups_of("字")})
-    col = "文宇華殿大學士臣紀昀等奉敕撰干欽定四庫全書總目卷一"
-    ref = ("文字華殿大學士臣紀昀等奉敕撰千欽定四庫全書總目卷一經部易類一") * 30
+    assert {g.id for g in groups_of("大")} & {g.id for g in groups_of("太")}
+    assert not ({g.id for g in groups_of("山")} & {g.id for g in groups_of("字")})   # 宇／字 已进形近字组登记表（p:宇字，2026-12-16 起 lib_gate_near 也认），改用组外的 山
+    col = "文山華殿大學士臣紀昀等奉敕撰大欽定四庫全書總目卷一"
+    ref = ("文字華殿大學士臣紀昀等奉敕撰太欽定四庫全書總目卷一經部易類一") * 30
     corpus = tmp_path / "ref.txt"; corpus.write_text(ref, encoding="utf-8")
 
     def run(near: bool):
@@ -162,7 +162,7 @@ def test_lib_gate_near_keeps_same_group_pairs_only(tmp_path, monkeypatch, ws):
     assert 2 not in got and 15 not in got and ar.n_lib_dropped == 2
     ar, got = run(True)
     assert 2 not in got, "组外照丢"
-    assert got.get(15) == ("千", "replace") and ar.n_lib_dropped == 1
+    assert got.get(15) == ("太", "replace") and ar.n_lib_dropped == 1
 
 
 def test_edge_and_near_switches_off_by_default_keep_params_hash():
@@ -186,8 +186,8 @@ def test_book_corpus_ignores_quality_and_takes_first_reference(tmp_path, monkeyp
     from open_guji_cv.steps.align_ref import book_corpus
 
     (tmp_path / "corpus").mkdir()
-    (tmp_path / "corpus" / "low.txt").write_text("低质量证人排第一", encoding="utf-8")
-    (tmp_path / "corpus" / "best.txt").write_text("高质量证人排第二", encoding="utf-8")
+    (tmp_path / "corpus" / "low.txt").write_text("低質量證人排第一", encoding="utf-8")
+    (tmp_path / "corpus" / "best.txt").write_text("高質量證人排第二", encoding="utf-8")
     monkeypatch.setenv("GUJI_WORKSPACE", str(tmp_path))
 
     class FakeBook:
@@ -482,3 +482,147 @@ def test_edge_corroborate_keeps_only_lib_backed_edge_refs(tmp_path, monkeypatch,
     kept = {lab.instance_id.split(":")[-1] for lab in edge_corroborate(labs, match)}
     assert kept == {"1", "3", "4", "5"}
     assert {lab.instance_id.split(":")[-1] for lab in edge_corroborate(labs, None)} == {"5"}
+
+
+# ---------------------------------------------------------------------------
+# anchor_neighbor（CV4 2026-12-09，全上古文 SGW：整页 8-gram 凑不够票的页借邻页外推）
+# 合成：150 个互不相同的汉字当整理本，5 页各 30 字。第 3 页每 6 字错一个（不留干净 8-gram，常规锚不上）。
+# ---------------------------------------------------------------------------
+_NB_CORPUS = "".join(chr(0x4E00 + 7 * i) for i in range(150))
+
+
+def _nb_ctx(tmp_path, monkeypatch, *, bad_pages=(3,), pages=(1, 2, 3, 4, 5), **params):
+    corpus = tmp_path / "nb.txt"
+    corpus.write_text(_NB_CORPUS, encoding="utf-8")
+    ctx = make_ctx(tmp_path, make_book(BOOK), monkeypatch=monkeypatch)
+    ctx.params["align_ref"] = AlignRefParams(corpus=str(corpus), neighbor_min_len=20, **params)
+    for pg in pages:
+        txt = list(_NB_CORPUS[30 * (pg - 1):30 * pg])
+        if pg in bad_pages:
+            for i in range(2, 30, 6):
+                txt[i] = "錯"
+        recs = [dict(slot=i + 1, verdict="same", char=ch, cov=0.999, matched_id=f"g{pg}_{i}")
+                for i, ch in enumerate(txt)]
+        write_product(ctx, "glyph_match", pg, glyph_match=page_match(pg, BOOK, recs=recs, col=COL))
+    return ctx
+
+
+def test_anchor_neighbor_off_by_default():
+    p = AlignRefParams()
+    assert p.anchor_neighbor == 0
+    d = p.model_dump()
+    assert not {"anchor_neighbor", "neighbor_min_frac", "neighbor_min_len", "neighbor_max_spread"} & set(d), \
+        "关着时不进参数 dump（没开的书 params_hash 不变）"
+    assert "anchor_neighbor" in AlignRefParams(anchor_neighbor=3).model_dump()
+
+
+def test_anchor_neighbor_recovers_page_between_anchored_neighbors(tmp_path, monkeypatch, ws):
+    ctx = _nb_ctx(tmp_path, monkeypatch)
+    off = STEPS["align_ref"].run_page(ctx, 3)["align_ref"]
+    assert not off.anchored, "对照：不开时这页锚不上"
+    ctx = _nb_ctx(tmp_path, monkeypatch, anchor_neighbor=3)
+    ar = STEPS["align_ref"].run_page(ctx, 3)["align_ref"]
+    assert ar.anchored and ar.anchor_via == "neighbor"
+    got = {c.slot: c.align_char for c in ar.chars}
+    want = _NB_CORPUS[60:90]
+    assert got and all(want[s - 1] == ch for s, ch in got.items()), "取的是第 3 页对应的整理本字，不错位"
+    assert "錯" not in got.values()
+
+
+def test_anchor_neighbor_works_when_volume_is_declared_text(tmp_path, monkeypatch, ws):
+    """册声明了 `reference_profile: {default: text}`（整篇文本、不分列）：邻页照样能推；声明无参照的邻页不推。"""
+    from open_guji_cv.core.ref_profile import load_reference_profile
+    refs = [{"file": "x.txt"}]
+    ctx = _nb_ctx(tmp_path, monkeypatch, anchor_neighbor=3)
+    ctx.book.reference_profile = load_reference_profile({"default": "text"}, refs)
+    ar = STEPS["align_ref"].run_page(ctx, 3)["align_ref"]
+    assert ar.anchored and ar.anchor_via == "neighbor"
+    ctx.book.reference_profile = load_reference_profile(
+        {"default": "text", "segments": [{"pages": [1, 2, 4, 5], "kind": "none"}]}, refs)
+    assert not STEPS["align_ref"].run_page(ctx, 3)["align_ref"].anchored
+
+
+def test_anchor_neighbor_leaves_anchored_page_alone(tmp_path, monkeypatch, ws):
+    ctx = _nb_ctx(tmp_path, monkeypatch, anchor_neighbor=3)
+    a = STEPS["align_ref"].run_page(ctx, 2)["align_ref"]
+    assert a.anchored and a.anchor_via == "ngram"
+
+
+def test_anchor_neighbor_abstains_without_anchored_neighbor(tmp_path, monkeypatch, ws):
+    ctx = _nb_ctx(tmp_path, monkeypatch, anchor_neighbor=3, pages=(3,))
+    assert not STEPS["align_ref"].run_page(ctx, 3)["align_ref"].anchored
+
+
+def test_anchor_neighbor_abstains_on_wrong_text(tmp_path, monkeypatch, ws):
+    """邻页外推的位置上命中率不够（这页其实是别的文字）→ 不收。"""
+    ctx = _nb_ctx(tmp_path, monkeypatch, anchor_neighbor=3, bad_pages=())
+    recs = [dict(slot=i + 1, verdict="same", char=chr(0x5000 + 11 * i), cov=0.999, matched_id=f"x{i}")
+            for i in range(30)]
+    write_product(ctx, "glyph_match", 3, glyph_match=page_match(3, BOOK, recs=recs, col=COL))
+    assert not STEPS["align_ref"].run_page(ctx, 3)["align_ref"].anchored
+
+
+def test_anchor_neighbor_abstains_when_neighbors_disagree(tmp_path, monkeypatch, ws):
+    """前后两个邻页各推一个起点，相差超过 neighbor_max_spread → 弃权（页间缺叶、文本不连续）。"""
+    ctx = _nb_ctx(tmp_path, monkeypatch, anchor_neighbor=3, pages=(1, 2, 3))
+    # 第 4 页放成整理本第 5 段（本该是第 4 段后面隔了一整页）：后一侧推出的起点比前一侧远 30 字以上
+    far = _NB_CORPUS[120:150]
+    recs = [dict(slot=i + 1, verdict="same", char=ch, cov=0.999, matched_id=f"f{i}") for i, ch in enumerate(far)]
+    write_product(ctx, "glyph_match", 4, glyph_match=page_match(4, BOOK, recs=recs, col=COL))
+    ctx.params["align_ref"] = AlignRefParams(corpus=ctx.params["align_ref"].corpus, neighbor_min_len=20,
+                                             anchor_neighbor=3, neighbor_max_spread=20)
+    assert not STEPS["align_ref"].run_page(ctx, 3)["align_ref"].anchored
+
+
+# ---------------------------------------------------------------------------
+# edge_noref（CV4 2026-12-21：卷首尾落在参校本覆盖范围之外、一个 n-gram 都没命中的页，认定为无参照）
+# ---------------------------------------------------------------------------
+def _edge_ctx(tmp_path, monkeypatch, *, alien=(1,), pages=(1, 2, 3, 4, 5), **params):
+    ctx = _nb_ctx(tmp_path, monkeypatch, bad_pages=(), pages=(), **params)
+    for pg in pages:
+        txt = [chr(0x5000 + 11 * i + 300 * pg) for i in range(30)] if pg in alien else list(_NB_CORPUS[30 * (pg - 1):30 * pg])
+        recs = [dict(slot=i + 1, verdict="same", char=ch, cov=0.999, matched_id=f"e{pg}_{i}") for i, ch in enumerate(txt)]
+        write_product(ctx, "glyph_match", pg, glyph_match=page_match(pg, BOOK, recs=recs, col=COL))
+    return ctx
+
+
+def test_edge_noref_default_on_and_not_in_dump():
+    p = AlignRefParams()
+    assert p.edge_noref is True
+    assert "edge_noref" not in p.model_dump(), "缺省开时不进参数 dump（没改过的书 params_hash 不变）"
+    assert AlignRefParams(edge_noref=False).model_dump()["edge_noref"] is False
+
+
+def test_edge_noref_front_and_back_pages_become_none(tmp_path, monkeypatch, ws):
+    ctx = _edge_ctx(tmp_path, monkeypatch, alien=(1, 5))
+    for pg in (1, 5):
+        ar = STEPS["align_ref"].run_page(ctx, pg)["align_ref"]
+        assert not ar.anchored and ar.ref_kind == "none" and ar.note.startswith("本页无参照（卷首尾")
+    body = STEPS["align_ref"].run_page(ctx, 3)["align_ref"]
+    assert body.anchored and not body.ref_kind
+
+
+def test_edge_noref_off_keeps_old_report(tmp_path, monkeypatch, ws):
+    ctx = _edge_ctx(tmp_path, monkeypatch, alien=(1,), edge_noref=False)
+    ar = STEPS["align_ref"].run_page(ctx, 1)["align_ref"]
+    assert not ar.anchored and not ar.ref_kind and ar.note.startswith("8-gram 锚定失败")
+
+
+def test_edge_noref_leaves_mid_volume_page_alone(tmp_path, monkeypatch, ws):
+    """两侧都有锚得上的页：一个 n-gram 都没命中也照旧报锚定失败（可能是切分坏了，不能当设计）。"""
+    ctx = _edge_ctx(tmp_path, monkeypatch, alien=(3,))
+    ar = STEPS["align_ref"].run_page(ctx, 3)["align_ref"]
+    assert not ar.anchored and not ar.ref_kind
+
+
+def test_edge_noref_needs_some_anchored_page(tmp_path, monkeypatch, ws):
+    """整册一页都锚不上（语料没配好）不认，仍报原来的失败。"""
+    ctx = _edge_ctx(tmp_path, monkeypatch, alien=(1, 2, 3, 4, 5))
+    assert not STEPS["align_ref"].run_page(ctx, 1)["align_ref"].ref_kind
+
+
+def test_lib_gate_near_excludes_wenyi_group_pairs():
+    """文意组（千干、日曰、未末…，groups.wenyi）按上下文判：lib_gate_near 开着也不当「同组放过」（CV3 12-22 文意判 16:107:2:9 千→干 放错）。"""
+    from open_guji_cv.steps.align_ref import _same_group_near
+    assert not _same_group_near("干", "千") and not _same_group_near("日", "曰") and not _same_group_near("未", "末")
+    assert _same_group_near("大", "太") and _same_group_near("主", "王")        # 非文意组的形近对照旧

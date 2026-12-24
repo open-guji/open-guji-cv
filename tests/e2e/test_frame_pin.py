@@ -22,6 +22,7 @@ R4 只量「紧贴紧框的墨」，而这里被切掉的墨与紧框之间隔�
 
 from __future__ import annotations
 
+import pytest
 import numpy as np
 
 from open_guji_cv.clustering.extractor import (FRAME_BAND_MAX_CUT,
@@ -69,6 +70,7 @@ def test_thresholds_are_sane():
     assert 0 < FRAME_BAND_MAX_CUT < 0.5
 
 
+@pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
 def test_real_page_tight_boxes_do_not_clip_char_tops(tmp_path, monkeypatch, ws,
                                                     fixture_page):
     """真页端到端：紧框上方不该再有成段字墨（钉桩不许吞字）。

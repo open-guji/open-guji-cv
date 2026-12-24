@@ -234,7 +234,7 @@ def gated_optional_on(spec: StepSpec, params, book=None) -> dict[str, list[str]]
 # ── 单位键 ───────────────────────────────────────────────────────────
 # p0042 / p0042c03 / p0042c03s17 —— 页从 1 起、列从右到左从 1 起、slot 见 Step3
 
-_KEY_RE = re.compile(r"^p(\d{4})(?:c(\d{2}))?(?:s(-?\d+))?$")
+_KEY_RE = re.compile(r"^p(\d{4})(?:c(\d{2,6}))?(?:s(-?\d+))?$")
 
 
 def page_key(page: int) -> str:
@@ -250,7 +250,7 @@ def cell_key(page: int, col: int, slot: int) -> str:
 
 
 ALT_TAG = "alt"
-_ALT_KEY_RE = re.compile(r"^(.*?)" + ALT_TAG + r"(\d*)([ab]?)$")
+_ALT_KEY_RE = re.compile(r"^(.*?)" + ALT_TAG + r"(\d*)([ab]{0,2})$")   # 子列口径同 utils/cellkey.SUB_RE
 
 
 def alt_tag(alt_id: str | None = None) -> str:
@@ -278,12 +278,13 @@ def alt_cell_key(page: int, col: int, slot: int, alt_id: str | None = None) -> s
 
 def parse_alt_key(key: str) -> tuple[str, str | None, str]:
     """字块键拆成（主切法单位键, 备选号或 None, 半格 sub）：p0012c03s5alta → ("p0012c03s5", "a1", "a")；
-    p0012c03s5alt2 → ("p0012c03s5", "a2", "")；主切法的键 p0012c03s5a → ("p0012c03s5", None, "a")。"""
+    p0012c03s5alt2 → ("p0012c03s5", "a2", "")；主切法的键 p0012c03s5a → ("p0012c03s5", None, "a")，嵌套小注 p0017c01s5ba → ("p0017c01s5", None, "ba")。"""
     m = _ALT_KEY_RE.match(key or "")
     if m:
         return m.group(1), f"a{int(m.group(2) or 1)}", m.group(3)
-    if key and key[-1] in "ab":
-        return key[:-1], None, key[-1]
+    m = re.match(r"^(.*?\d)([ab]{1,2})$", key or "")      # 子列 0–2 个字母（嵌套小注 ba／bb），不能只剥最后一个
+    if m:
+        return m.group(1), None, m.group(2)
     return key, None, ""
 
 

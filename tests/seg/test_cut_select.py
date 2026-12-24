@@ -160,7 +160,7 @@ def test_human_resolution_overrides_judge():
     assert cp.chosen == 0 and cp.chosen_by == "human"
 
 
-@pytest.mark.skipif(not DEFAULT_CKPT.exists(), reason="没有 U-Net 权重")
+@pytest.mark.needs_r2   # 要 R2 钉死的 U-Net 权重 models/partition_unet_v2/model.pt（缺了失败）
 def test_real_judge_prefers_seam_that_respects_two_blobs():
     torch = pytest.importorskip("torch")  # noqa: F841
     from open_guji_cv.seg.cut_select import get_judge
@@ -495,16 +495,15 @@ def _three_and_next():
     return img
 
 
+@pytest.mark.needs_r2   # 要 R2 钉死的 U-Net 权重 models/partition_unet_v2/model.pt
 def test_move_keeps_glyphs_real_unet_three():
     """真权重冒烟：格线原在「三」与下字之间（y=124），挪进三的第二、三横之间（y=89）＝把底横分给下字，护栏要拦；
     反过来从三的横缝里挪到字缝要放。"""
     pytest.importorskip("torch")
-    if not DEFAULT_CKPT.exists():
-        pytest.skip("U-Net 权重不在")
+    assert DEFAULT_CKPT.exists(), "缺 U-Net 权重"
     from open_guji_cv.seg.cut_select import get_judge, move_keeps_glyphs
     judge = get_judge()
-    if judge is None:
-        pytest.skip("裁判加载不了")
+    assert judge is not None, "裁判加载不了"
     img = _three_and_next()
     assert not move_keeps_glyphs(judge, img, 10, 110, 124, 89, 20, 240)
     assert move_keeps_glyphs(judge, img, 10, 110, 89, 124, 20, 240)

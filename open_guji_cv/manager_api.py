@@ -21,13 +21,18 @@ _PKG = "open_guji_cv"
 _EXPORTS: dict[str, tuple[str, str | None]] = {
     # datastore（P5 搬去 manager 后从这里删）
     "WorkerSource": ("datastore.client", "WorkerSource"),
+    # 单字决定（text_decision 表，2026-12-12）：表行 ↔ 事件互转、本地落盘路径、submit 入参；manager db pull/push、land 用
+    "decision_rows": ("core.decision_rows", None),
+    "decision_row_to_event": ("core.decision_rows", "row_to_event_dict"),
+    "decision_event_to_row": ("core.decision_rows", "event_dict_to_row"),
+    "is_decision_event": ("core.decision_rows", "is_decision_event"),
+    "decision_submit_input": ("datastore.client", "decision_submit_input"),
     # groups（pipeline）
     "groups_of": ("groups.registry", "groups_of"),
     # 按文意判的字组（Sheldon 11-30）：{组 id: (字, …)}，manager 出人工页缺省跳过、改走 LLM 判
     "wenyi_groups": ("groups.wenyi", "groups"),
     "wenyi_no_human_groups": ("groups.wenyi", "no_human_groups"),
     "wenyi_groups_for": ("groups.wenyi", "wenyi_groups_for"),     # 按书取混用字组（12-04 混用字组 v2 第 3 步）
-    "wenyi_mixed_pairs_for": ("groups.wenyi", "mixed_pairs_for"),  # 这本书的放行 A 档字对（wenyi_kind=mixed）
     # 待审原因码表（manager pending-stats，2026-11-03）
     # opinions（P2 搬去 manager，2026-11-02）
     "data_home": ("core.workspace", "data_home"),
@@ -58,10 +63,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "books_dir": ("core.workspace", "books_dir"),
     "imread": ("utils.image_io", "imread"),
     # 按格号取格图（CV4 2026-12-02，doc/参考/取图口径.md）：右上原点 x→W−1−x 的唯一入口
-    "crop_cell": ("feedback.cell_image", "crop_cell"),
-    "crop_cell_by_key": ("feedback.cell_image", "crop_cell_by_key"),
-    "to_tl_box": ("feedback.cell_image", "to_tl_box"),
-    "key_of_u": ("feedback.cell_image", "key_of_u"),
     "steps": ("steps", None),
     "ProductMissing": ("errors", "ProductMissing"),
     "out": ("cli_v2", "_out"),
@@ -69,7 +70,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "check_shard": ("gold.drift", "check_shard"),
     "mark_drifted": ("gold.drift", "mark_drifted"),
     "measure": ("eval.rulers", "measure"),
-    "crosscheck": ("clustering.glyph_ledger", "crosscheck"),
     "glyph_db_path": ("core.workspace", "glyph_db_path"),
     "groups_catalog": ("groups.catalog", None),
     "load_witnesses": ("report.witness", "load_witnesses"),
@@ -78,7 +78,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "cli_v2": ("cli_v2", None),
     "reports_root": ("core.workspace", "reports_root"),
     "chapter_of": ("core.volume_id", "chapter_of"),
-    "ZiCache": ("clustering.variant_sources", "ZiCache"),
     "human_chars": ("feedback.lookup", "human_chars"),
     "is_exp_branch": ("datastore.client", "is_exp_branch"),
     "data_root": ("core.workspace", "data_root"),
@@ -108,15 +107,8 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "REPO_ROOT": ("core.workspace", "REPO_ROOT"),
     "resolve_borrow": ("core.workspace", "resolve_borrow"),
     "import_fonts_from_manifest": ("clustering.font_glyphs", "import_fonts_from_manifest"),
-    "clustering_glyph_selfcheck": ("clustering.glyph_selfcheck", None),
-    "evict_shadow_duplicates": ("clustering.glyph_ledger", "evict_shadow_duplicates"),
-    "label_mismatches": ("clustering.glyph_ledger", "label_mismatches"),
-    "repair_glyph_heads": ("clustering.glyph_ledger", "repair_glyph_heads"),
-    "semantic_disagreements": ("clustering.glyph_ledger", "semantic_disagreements"),
-    "library_summary": ("clustering.glyph_ledger", "library_summary"),
     "core_model_pack": ("core.model_pack", None),
     "core_book_code": ("core.book_code", None),     # 书级代码 guji code（2026-11-09）
-    "core_lib_pins": ("core.lib_pins", None),
     "core_font_files": ("core.font_files", None),
     "groups_registry": ("groups.registry", None),
     "GROUPS": ("groups", "GROUPS"),
@@ -135,9 +127,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "event_level": ("feedback.events", "event_level"),
     "ai_may_override_human": ("feedback.events", "ai_may_override_human"),   # manager crop_exclude 撤排除（manager #1613，12-02）
     "BookLedger": ("variant_ledger", "BookLedger"),
-    "has_products": ("utils.bootstrap", "has_products"),
     "ImageCache": ("products.cache", "ImageCache"),
-    "ensure_products": ("utils.bootstrap", "ensure_products"),
     "products_kinds": ("products.kinds", None),
     "column_key": ("core.spec", "column_key"),
     "core_step_page_key": ("core.step", "page_key"),
@@ -177,7 +167,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "_BOOK": ("feedback.keys", "_BOOK"),
     "_ID_PATTERNS": ("feedback.keys", "_ID_PATTERNS"),
     "parse_card_id": ("feedback.keys", "parse_card_id"),
-    "PgSource": ("datastore.client", "PgSource"),
     "INVERTED_BAND_SHARD": ("utils.preclean", "INVERTED_BAND_SHARD"),
     "read_view": ("products.alt_view", "read_view"),
     "page_slots": ("report.slots", "page_slots"),
@@ -187,8 +176,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "HUMAN_SQL": ("clustering.glyph_fp", "HUMAN_SQL"),
     "clustering_cnn_candidates": ("clustering.cnn_candidates", None),
     "DEFAULT_CKPT": ("seg.cut_select", "DEFAULT_CKPT"),
-    "connect_ro": ("clustering.glyph_ledger", "connect_ro"),
-    "edition_problems": ("clustering.glyph_ledger", "edition_problems"),
     "_try_lock": ("core.runlock", "_try_lock"),
     "read_holder": ("core.runlock", "read_holder"),
     "list_books": ("core.book", "list_books"),
@@ -210,30 +197,21 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     # 候选字线（CV3 2026-11-28）：manager `guji audit cands` 给已发册待审卡现算 cands/1
     "glyph_candidate_mod": ("steps.glyph_candidate", None),
     "bench_mod": ("eval.bench", None),   # benchmark 统一接口（CV0 11-28，manager `guji bench`）
+    "eval_read_stats": ("eval.read_stats", None),   # 识字每册遥测纯函数（CV3 12-21，manager eval/read_progress 写 progress_metric）
     "context_rank_mod": ("steps.context_rank", None),
     "ctx_fill_mod": ("clustering.ctx_fill", None),
     "_SHAPE_PAIR_OF": ("clustering.match", "_SHAPE_PAIR_OF"),
     "_PARTNER": ("clustering.match", "_PARTNER"),
     "_safe": ("clustering.glyph_db", "_safe"),
     "K_MIN": ("clustering.glyph_db", "K_MIN"),
-    # 参校本属性（D 块 reasons.py 按页读形态，2026-11-08）
-    "RefProfile": ("core.ref_profile", "RefProfile"),
-    "load_reference_profile": ("core.ref_profile", "load_reference_profile"),
-    "ref_profile_lint": ("core.ref_profile", "lint"),
     "KIND_PARAM": ("core.page_kinds", "KIND_PARAM"),
     "load_page_kinds": ("core.page_kinds", "load_page_kinds"),
     "params_hash": ("core.engine", "params_hash"),
     "core_corpus_pin_REPO_ROOT": ("core.corpus_pin", "REPO_ROOT"),
-    "ADMIT_KIND": ("report.slots", "ADMIT_KIND"),
     "ADMIT_STEP": ("report.slots", "ADMIT_STEP"),
     # 收尾步 seed_admit→char_decide 改名的兼容读口（P3a-1，2026-11-28）：新旧名并认
-    "ADMIT_STEPS": ("core.decide_names", "ADMIT_STEPS"),
-    "LEGACY_ADMIT_STEP": ("core.decide_names", "LEGACY_ADMIT_STEP"),
-    "NEW_ADMIT_STEP": ("core.decide_names", "NEW_ADMIT_STEP"),
     "is_admit_step": ("core.decide_names", "is_admit_step"),
-    "same_admit_step": ("core.decide_names", "same_admit_step"),
     "fold_admit_params": ("core.decide_names", "fold_admit_params"),
-    "read_final": ("steps.decide_final", "read_final"),
     "read_final_store": ("products.final_read", "read_final_store"),
     "final_page_dict": ("core.decide_names", "final_page_dict"),
     "final_dir": ("core.decide_names", "final_dir"),
@@ -245,11 +223,11 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "find_api_key": ("clustering.llm_context", "find_api_key"),
     "PageAdmit": ("products.kinds.recog", "PageAdmit"),
     "book_bindings": ("feedback.bindings", "book_bindings"),
+    "patch_renderer": ("feedback.bindings", "patch_renderer"),
     "stale_human_marks": ("feedback.lookup", "stale_human_marks"),
     "Witness": ("report.witness", "Witness"),
     "SYM_MIN": ("hanzi.symbols", "SYM_MIN"),
     "symbols_symbols": ("hanzi.symbols", "symbols"),
-    "family_pool": ("clustering.variant_sources", "family_pool"),
     "_book_norm_stroke": ("clustering.rare_panel", "_book_norm_stroke"),
     "rare_patch": ("clustering.rare_panel", "rare_patch"),
     "cnn_candidates_shared": ("clustering.cnn_candidates", "shared"),
@@ -274,6 +252,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "edition_for": ("core.ledger_edition", "edition_for"),
     "ledger_path": ("variant_ledger", "ledger_path"),
     "are_variants": ("variants", "are_variants"),
+    "variants_of": ("variants", "variants_of"),
     "NotFound": ("errors", "NotFound"),
     "colgeom_stamp": ("eval.colgeom", "stamp"),
     "enrich_events": ("feedback.anchor", "enrich_events"),
@@ -321,13 +300,13 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "KINDS": ("core.step", "KINDS"),
     "hanzi_build_data_root": ("hanzi.build", "data_root"),
     "VariantMap": ("clustering.variants", "VariantMap"),
+    "simp_pairs": ("steps.seed_admit_lanes", "simp_pairs"),   # 简繁对 {(繁, 简)}（CV4 12-17，R05：manager 待审首选字／放行闸共用）
     "is_legal_shape": ("feedback.mojibake", "is_legal_shape"),
     "reset_workspace_override": ("core.workspace", "reset_workspace_override"),
     "set_workspace_override": ("core.workspace", "set_workspace_override"),
     "BASE_DIR": ("core.corpus_pin", "BASE_DIR"),
     "BASE_WS": ("core.corpus_pin", "BASE_WS"),
     "ITEMS": ("core.corpus_pin", "ITEMS"),
-    "PACK_DIR": ("core.corpus_pin", "PACK_DIR"),
     "base_manifest_path": ("core.corpus_pin", "base_manifest_path"),
     "base_versions": ("core.corpus_pin", "base_versions"),
     "check_files": ("core.corpus_pin", "check_files"),
@@ -412,11 +391,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "page_occluded": ("steps.occlusion", "page_occluded"),
     "fold_compat": ("utils.cjk_compat", "fold_compat"),
     "_cells_versions": ("feedback.bindings", "_cells_versions"),
-    "evict_instance": ("clustering.audit", "evict_instance"),
-    "V1_TWIN_COV": ("clustering.glyph_ledger", "V1_TWIN_COV"),
-    "v1_twin_ids": ("clustering.glyph_ledger", "v1_twin_ids"),
     "verify_pair_elastic": ("clustering.verify", "verify_pair_elastic"),
-    "encoded_match": ("clustering.ids_lookup", "encoded_match"),
     "corpus_path": ("core.workspace", "corpus_path"),
     "corpus_fingerprint": ("steps.context_decide", "corpus_fingerprint"),
     "label_page": ("clustering.align_label", "label_page"),
@@ -427,7 +402,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "FORBIDDEN_IN_OVERRIDE": ("core.book_config", "FORBIDDEN_IN_OVERRIDE"),
     # 配置组层（CV0 2026-11-28）：书级生效配置（组∪书）、解析 groups:、组配置禁写检查
     "effective_defaults": ("core.book_config", "effective_defaults"),
-    "book_groups": ("core.book_config", "book_groups"),
     "check_group_layer": ("core.book_config", "check_group_layer"),
     # guji-manager rulings-hits／collect 落 AI 裁定（2026-11-20）
     "RulingLog": ("feedback.rulings", "RulingLog"),
@@ -437,15 +411,55 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     # 裁定键长期方案（GM4／CV4 2026-11-24）：版本等价表、格锚点 cells_sha 口径
     "page_cells_sha": ("feedback.rulings", "page_cells_sha"),
     "load_ver_equiv": ("feedback.rulings", "load_ver_equiv"),
-    "llm_questions_of_page": ("feedback.llm_queue", "questions_of_page"),
     "FLOW_GROUPS": ("groups.registry", "FLOW_GROUPS"),
     "CTX_WIDTH": ("groups.context", "WIDTH"),
-    "seed_admit_clf_ctx": ("steps.seed_admit", "_clf_ctx"),
     "seed_admit_override_ok": ("steps.seed_admit", "_override_ok"),
     # 产物 → 待审格（pipeline 收尾对账待审条目用，GM4 换包按条目对账 2026-11-24）：只读产物与字块图缓存
     "pending_cells": ("feedback.pending_cells", "pending_cells"),
     "machine_pending": ("feedback.pending_cells", "machine_pending"),
     "patch_reader": ("feedback.pending_cells", "patch_reader"),
+    # 第一批「只有 manager 用」的模块搬进 guji-manager（12-07）：radicals、decide_events、backfill_probe、
+    # pending_cells、groups.backends、pua_lookup 在 manager 有自带一份，它们要用的 cv 内部登记在这里
+    "patch_key": ("feedback.anchor", "patch_key"),
+    "anchor_resolved": ("feedback.anchor", "_resolved"),
+    "utils_daizhige": ("utils.daizhige", None),
+    "utils_ji_yi_si_clf": ("utils.ji_yi_si_clf", None),
+    "utils_near_form_ctx": ("utils.near_form_ctx", None),
+    "utils_rr_clf": ("utils.rr_clf", None),
+    # 第二批（12-08）：ids_lookup、variant_sources、bootstrap 搬进 manager（旧名 ZiCache、family_pool、encoded_match、
+    # has_products、ensure_products 从这里删），它们要用的 cv 内部登记在这里
+    "ids_struct_load_table": ("clustering.ids_struct", "load_table"),
+    "ids_struct_tokenize": ("clustering.ids_struct", "tokenize"),
+    "HanziDB": ("hanzi", "HanziDB"),
+    # 第三批（12-08）：clustering.audit、glyph_ledger、glyph_selfcheck 搬进 manager（上面 12 个旧名从这里删），它们要用的 cv 内部登记在这里
+    "GLYPH_DB_REL": ("core.workspace", "GLYPH_DB_REL"),
+    "VariantGraph": ("variants", "VariantGraph"),
+    "alt_view_resolve_patch_key": ("products.alt_view", "resolve_patch_key"),
+    "binarized_binarize_page": ("utils.binarized", "binarize_page"),
+    "canonical_to_canonical": ("clustering.canonical", "to_canonical"),
+    "cv_root_dir": ("cv_root", "cv_root"),
+    "discover_workspaces": ("core.workspace", "discover_workspaces"),
+    "features_get_feature": ("clustering.features", "get_feature"),
+    "font_glyphs_FontRenderer": ("clustering.font_glyphs", "FontRenderer"),
+    "ids_guard_ids_of": ("clustering.ids_guard", "ids_of"),
+    "match_cell_parts": ("clustering.match", "_cell_parts"),
+    "normalize_drop_stray_components": ("clustering.normalize", "_drop_stray_components"),
+    "normalize_remove_edge_specks": ("clustering.normalize", "remove_edge_specks"),
+    "normalize_sauvola_binarize": ("clustering.normalize", "sauvola_binarize"),
+    # 第四批（12-09）：feedback/llm_queue、vis_queue、cell_image 搬进 manager（crop_cell、to_tl_box、llm_questions_of_page 三个旧名从这里删），它们要用的 cv 内部登记在这里
+    "vis_img_cands_key": ("groups.vis_img", "cands_key"),
+    "groups_vis_img": ("groups.vis_img", None),
+    "vis_glyph_default_root": ("feedback.vis_glyph", "default_root"),
+    "vis_glyph_open_store": ("feedback.vis_glyph", "open_store"),
+    "vis_glyph_VisGlyphStore": ("feedback.vis_glyph", "VisGlyphStore"),
+    "vis_glyph_answer_of": ("feedback.vis_glyph", "answer_of"),
+    "cell_foreign_page_threshold": ("gates.cell_foreign", "page_threshold"),
+    "chars_PageChars": ("products.kinds.chars", "PageChars"),
+    "rulings_UidLedger": ("feedback.rulings", "UidLedger"),
+    "vis_ask_patch": ("ops.vis_ask", "patch_for_ask"),
+    # 格位表与页钉位对账（manager `guji job precheck`，CV2 12-22）：daizhige 语料读口、row_offset 钉位现算行
+    "daizhige_mod": ("utils.daizhige", None),
+    "row_segment_pagemap_mod": ("steps.row_segment_pagemap", None),
 }
 
 __all__ = sorted(_EXPORTS)

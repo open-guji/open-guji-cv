@@ -19,10 +19,11 @@ import json
 import sqlite3
 from collections import Counter
 from dataclasses import dataclass, field
-from enum import Enum
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable
+
+from ..core.table_cols import is_table_col
 
 #: 本模块拿 `PendingReason` 的取值与优先级：cv 存的 manager enum 副本（测试核对两边一致）。
 SPEC_PATH = Path(__file__).resolve().parents[1] / "ops" / "pending_reasons.json"
@@ -35,6 +36,17 @@ LIB_SPARSE = 2
 PAGE_MIN, COL_MIN = 10, 5
 COL_AGREE_MAX = 0.5
 FRAG_REL, FRAG_ASPECT = 0.6, 0.35
+#: 并格判据（manager T27，QTW 12-10 随机看图：宽高比>1.6 的格抽样约 85% 是夹注双字并一格）：cell_shrink 格框 宽/高 超过它归 seg_defect。
+#: 不同步这条时，并格被机器读成怪字、库判 diff，会被本模块写成 lib_missing／ref_gap（CV4 名下），盖掉 manager 的 seg_defect。
+WIDE_ASPECT = 1.6
+#: 同 manager（2026-12-11 并格判据收紧）：宽高比在 (WIDE_ASPECT, WIDE_ASPECT_MAX] 且框高 ≥ WIDE_MIN_H×本页同类格框高中位数；一／入／八 这类本来就扁的字不算并格。
+WIDE_ASPECT_MAX = 3.0
+WIDE_MIN_H = 0.7
+#: 机器字＝参校字＝库首位且分 ≥ 它：并格嫌疑、seg_defect 疑问码遇到它不归切分（同 manager）
+STRONG_AGREE_COV = 0.95
+#: 符号格（manager SJ 12-08）：整理本这位空，机器字落在口囗□日四，或库前三含圈号○；框没切坏，不归 seg_defect
+SYMBOL_CELL_CHARS = "口囗□日四"
+SYMBOL_CIRCLE = "○"
 _GARBLE = {"ctx_garble_shape", "shadow_veto", "ctx_garble_rare"}
 _VARIANT = {"ref_lib_variant", "variant_indirect", "replace_form", "channel_off"}
 PIN_REMAPPED_DOUBT = "manual_cells_remapped"
@@ -45,7 +57,7 @@ GROUP_SETTLED = frozenset({"admit", "keep", "provisional"})
 GROUP_SCENES = ("lift", "joint", "review")
 HARD_GROUPS = frozenset({"jys", "ry"})
 VARIANT_TIERS = frozenset({"T1", "T2"})
-NOT_VARIANT_PAIRS = frozenset(frozenset(p) for p in ("兩雨", "味未", "玉王", "傅傳", "箸著", "住往", "奕弈", "寥𡚶"))
+NOT_VARIANT_PAIRS = frozenset(frozenset(p) for p in ("兩雨", "味未", "玉王", "傅傳", "箸著", "住往", "奕弈", "寥𡚶", "虯蚪"))
 LIB_UNREC_COV, LIB_UNREC_GAP = 0.96, 0.01
 REF_LIB_COORD_OK_CODES = frozenset({"ctx_guard_ref", "context_variant_form", "group_flow_abstain", "group_flow_joint",
                                     "group_flow_ref_dissent", "group_flow_coord_dissent", "human_unbound",
@@ -87,10 +99,29 @@ def doubt_codes(doubts) -> list[str]:
     return [d for d in (doubts or []) if isinstance(d, str) and pat.match(d)]
 
 
+def _same_sem(a: str | None, b: str | None) -> bool:
+    """两字相同或同语义（码位异体：宫/宮、彝/彞）；变体表读不到时退回字面相等。与 manager review/reasons.py 同口径。"""
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    try:
+        vm = _variant_map()
+        return vm.semantic(a) == vm.semantic(b)
+    except Exception:
+        return False
+
+
+@lru_cache(maxsize=1)
+def _variant_map():
+    from ..clustering.variants import VariantMap
+    return VariantMap.load()
+
+
 def ref_missing(ch: str | None) -> bool:
-    """整理本这位是〓、▣、缅甸文占位或私用码。"""
-    return bool(ch) and (ch in ("〓", "▣") or any(0x1000 <= ord(c) <= 0x109F or 0xE000 <= ord(c) <= 0xF8FF or ord(c) >= 0xF0000
-                                           for c in ch))
+    """整理本这位是〓、▣、□（Kanripo 阙字占位，与 align_ref `_is_lacuna` 一致）、缅甸文占位或私用码。"""
+    from ..utils.gap import is_ref_missing        # 唯一判据（utils/gap.py）
+    return is_ref_missing(ch)
 
 
 @dataclass
@@ -109,7 +140,15 @@ class Cell:
     col_agree: float | None = None
     bleed: bool = False
     ref_by_design: bool = False
+    #: 参校本在这一位有字、只是没对进链（align_ref `gap_hint`：两侧实锚、载体格数＝参校字数，`cell_ref_kind=gap`），且本列没有夹注格／切分疑问信号。
+    #: 这样的格不是「整页／整列没对上」（S01／S02），落 ref_gap；字只作点校候选，不是放行证据。
+    gap_fill: bool = False
     frag: bool = False
+    wide: bool = False
+    #: 本格所在页的管线缺件（C01 detail）：ref_corpus（align_ref `ref_unreadable`）；空＝无。字组缺件（group_*）、alt_cols 由 manager 判（要书层配置／整书对位）。
+    stage_gap: str = ""
+    ref_left: str = ""          # 本页整理本前后文（没对上的位置是 □），只给 ref_gap 细分用
+    ref_right: str = ""
 
     @property
     def codes(self) -> set[str]:
@@ -131,12 +170,30 @@ class Cell:
     def has_ref(self) -> bool:
         return bool(self.ref) and not ref_missing(self.ref)
 
+    @property
+    def strong_agree(self) -> bool:
+        try:
+            return (self.has_ref and bool(self.char) and _same_sem(self.char, self.ref) and _same_sem(self.top, self.ref)
+                    and float(self.cands[0][1]) >= STRONG_AGREE_COV)
+        except (TypeError, ValueError, IndexError):
+            return False
+
+    @property
+    def top_clear(self) -> bool:
+        """机器字＝库首位且分 ≥ STRONG_AGREE_COV（不看整理本）：并格嫌疑（宽高比）遇到它不成立
+        （全唐文 12-15 回测 65 册：宽高比命中 13,859 格，13,810 格库首位≥0.95，都是旦/且/之/王/人/入 这类扁字）。与 manager review/reasons.py 同改。"""
+        try:
+            return bool(self.char) and self.char == self.top and float(self.cands[0][1]) >= STRONG_AGREE_COV
+        except (TypeError, ValueError, IndexError):
+            return False
+
 
 @dataclass
 class Context:
     page_noref: Counter = field(default_factory=Counter)
     page_weak: Counter = field(default_factory=Counter)
     col_noref: Counter = field(default_factory=Counter)
+    col_diff: dict = field(default_factory=dict)
     are_variants: Callable[[str, str], bool] | None = None
     edge_tier: Callable[[str, str], str | None] | None = None   # 异体边分型 T1／T2／T3；给了就只认 T1、T2（V01 收窄）
     same_writing: Callable[[str, str], bool] | None = None
@@ -150,6 +207,28 @@ def _page(cid: str) -> str:
     return ":".join(cid.split(":")[:-2])
 
 
+def _row(cid: str) -> int:
+    import re
+    m = re.match(r"\d+", cid.split(":")[-1])
+    return int(m.group()) if m else -1
+
+
+def ref_ocr_kind(c: Cell, ctx) -> str:
+    """P01 细分（逐句同 manager `ref_ocr_kind`，GUJI-788 #41）：no_top／shift／codepoint／near／other。"""
+    if not c.cands and not c.char:
+        return "no_top"
+    if ctx is not None:
+        rows = ctx.col_diff.get(_col(c.id)) or set()
+        r = _row(c.id)
+        if r >= 0 and (r - 1 in rows or r + 1 in rows):
+            return "shift"
+        if c.has_ref and c.char and ctx.are_variants and ctx.are_variants(c.ref, c.char):
+            return "codepoint"
+        if c.has_ref and c.char and tuple(sorted((c.ref, c.char))) in (ctx.near_pairs or ()):
+            return "near"
+    return "other"
+
+
 def _col(cid: str) -> str:
     return ":".join(cid.split(":")[:-1])
 
@@ -157,7 +236,9 @@ def _col(cid: str) -> str:
 def build_context(cells: list[Cell], **kw) -> Context:
     ctx = Context(**kw)
     for c in cells:
-        if not c.has_ref and not c.ref_by_design:
+        if c.has_ref and c.char != c.ref:
+            ctx.col_diff.setdefault(_col(c.id), set()).add(_row(c.id))
+        if not c.has_ref and not c.ref_by_design and not c.gap_fill:
             if c.ref is None or not ref_missing(c.ref):
                 ctx.page_noref[_page(c.id)] += 1
                 ctx.col_noref[_col(c.id)] += 1
@@ -237,6 +318,12 @@ def _group_kind(c: Cell, x: Context | None = None) -> str | None:
     return "group_abstain"
 
 
+def is_symbol_cell(c: Cell) -> bool:
+    if c.ref:
+        return False
+    return bool(c.char) and c.char in SYMBOL_CELL_CHARS or SYMBOL_CIRCLE in [cd[0] for cd in c.cands[:3] if cd]
+
+
 def _occluded(c: Cell) -> bool:
     return "occluded" in c.codes or bool(c.evidence.get("occluded"))
 
@@ -259,6 +346,8 @@ def _hard_pair(c: Cell, x: Context) -> bool:
 
 
 def _near_form(c: Cell, x: Context) -> bool:
+    if {"iron_near_pair", "near_agree_conflict", "pair_clf_opposite"} & set(getattr(c, "codes", None) or ()):
+        return True          # 铁证近形对近平手闸、3b 近字组结论冲突闸（CV4 12-22）、3b 反向闸（B14）：不新增原因码，落近形护栏
     g = c.evidence.get("guard")
     if g in ("conflict", "never_match", "open_set"):
         return True
@@ -271,21 +360,26 @@ def _near_form(c: Cell, x: Context) -> bool:
 
 
 RULES: dict[str, Callable[[Cell, Context], bool]] = {
-    "ruling_conflict": lambda c, x: "src_code_conflict" in c.codes,
+    "stage_missing": lambda c, x: bool(c.stage_gap),
+    "ruling_conflict": lambda c, x: bool(c.codes & {"src_code_conflict", "seed_wenyi_conflict"}),
     "vision_flagged": lambda c, x: "vision_flag" in c.codes,
     # 复审类（machine_changed／recheck）只在待审单上有字段（recheck／note），收尾产物里没有：永不中
     "machine_changed": lambda c, x: False,
     "recheck": lambda c, x: False,
     "manual_cells_remapped": lambda c, x: PIN_REMAPPED_DOUBT in c.codes,
-    "seg_defect": lambda c, x: c.src == SELFCHECK_SRC or bool(c.codes & {"seg_defect", JIAZHU_UNEVEN, EVICT_REVIEW})
-        or (c.frag and not c.ref),
+    "seg_defect": lambda c, x: c.src == SELFCHECK_SRC or (bool(c.codes & {"seg_defect"}) and not c.strong_agree)
+        or JIAZHU_UNEVEN in c.codes or (c.wide and not c.strong_agree and not c.top_clear)
+        or (c.frag and not c.ref and not is_symbol_cell(c)),
+    # X06 evict_recheck（12-11 从 seg_defect 拆出，owner CV3，cv 不写，留 None 由 manager 补；这里要判出来才不会被后面的原因抢走）
+    "evict_recheck": lambda c, x: EVICT_REVIEW in c.codes,
+    "symbol_cell": lambda c, x: is_symbol_cell(c),
     "occluded_with_ref": lambda c, x: _occluded(c) and c.has_ref and not _occluded_hard_ref(c),
     "occluded_no_ref": lambda c, x: _occluded(c) and not _occluded_hard_ref(c),
-    "seg_page_unaligned": lambda c, x: c.page_kind is None and not c.ref_by_design and (
+    "seg_page_unaligned": lambda c, x: c.page_kind is None and not c.ref_by_design and not c.gap_fill and (
         (not c.has_ref and not ref_missing(c.ref) and x.page_noref[_page(c.id)] >= PAGE_MIN)
         or (c.has_ref and c.char != c.ref and not c.group and (c.col_agree is None or c.col_agree < COL_AGREE_MAX)
             and x.page_weak[_page(c.id)] >= PAGE_MIN)),
-    "seg_col_unaligned": lambda c, x: not c.ref and not c.ref_by_design and x.col_noref[_col(c.id)] >= COL_MIN,
+    "seg_col_unaligned": lambda c, x: not c.ref and not c.ref_by_design and not c.gap_fill and x.col_noref[_col(c.id)] >= COL_MIN,
     "hard_pair": _hard_pair,
     "group_abstain": lambda c, x: _group_kind(c, x) == "group_abstain",
     "group_conflict": lambda c, x: _group_kind(c, x) == "group_conflict",
@@ -299,6 +393,8 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
     "lib_missing": lambda c, x: c.lib_miss,
     "garble_gate": lambda c, x: bool(c.codes & _GARBLE) and c.has_ref,
     "ref_gap": lambda c, x: not c.ref and not c.ref_by_design,
+    "ref_simplified": lambda c, x: "ref_simplified" in c.codes,    # R05 12-17：seed_admit.ref_simplified_veto 写的疑问码（priority 54）
+    "ref_none_solo": lambda c, x: c.ref_by_design and not c.has_ref and lib_unrecognized_kind(c, x) != "human_unbound",
     "variant_pair": _variant_with_ref,
     "near_form_guard": _near_form,
     "lib_sparse_agree": lambda c, x: False,
@@ -340,9 +436,28 @@ def lib_unrecognized_kind(c: Cell, ctx: Context | None = None) -> str:
     return "clear"
 
 
+def kind_of(reason: str, c: Cell, ctx: Context | None = None) -> str:
+    """细分型（写 `pending_reason_kind`，逐句同 manager `kind_of`）：P01／R02／R01。"""
+    if reason == "ref_ocr_diff":
+        return ref_ocr_kind(c, ctx)
+    if reason == "ref_gap":
+        near = c.ref_left[-3:] + c.ref_right[:3]
+        return "" if not near else ("ref_unaligned" if near.count("□") >= 3 else "ref_absent")
+    if reason == "ref_lacuna":
+        r = c.ref or ""
+        if any(ch in "□■▢◻◼⬤▲" for ch in r):
+            return "box"
+        if any(ch in "〓▣" for ch in r):
+            return "dropped"
+        return "pua" if r else ""
+    return ""
+
+
 def detail_of(reason: str, c: Cell, ctx: Context | None = None) -> str:
     """给人看的一点细节（字对、组 id），不是判定依据；格式同 manager `detail_of`（只含第四步名下的原因）。
     读者要的依据（命中哪条通道／护栏、原标注、事件 id）在格的 `evidence`／`doubts` 里，这里只写这一格落在哪。"""
+    if reason == "stage_missing":
+        return c.stage_gap or f"glyph_db:{c.ref or ''}"
     if reason == "lib_missing":
         k = lib_missing_kind(c, ctx)
         return f"{k}:{c.ref or ''}" if k else (c.ref or "")
@@ -355,12 +470,35 @@ def detail_of(reason: str, c: Cell, ctx: Context | None = None) -> str:
         return f"{c.ref or ''}>{c.char or ''}"
     if reason == "glyph_pending":
         return c.pua_code or ""
+    if reason == "lib_unrecognized":
+        return f"{lib_unrecognized_kind(c, ctx)}:{c.ref or ''}"
+    if reason == "ref_none_solo":
+        return c.char or ""
+    if reason == "ref_simplified":
+        ev = (c.evidence or {}).get("ref_simplified") or {}
+        return f"{ev.get('char') or c.ref or c.char or ''}/{ev.get('lib_top') or c.top or ''}"
     if reason == "ref_lacuna" and c.ref and any(0xE000 <= ord(x) <= 0xF8FF or ord(x) >= 0xF0000 for x in c.ref):
         return "/".join(f"U+{ord(x):04X}" for x in c.ref)
     if reason == "ruling_conflict" and "human_unbound" in c.codes:
         h = (c.evidence or {}).get("human_unbound") or {}
         return f"human_unbound:{h.get('char') or ''}>{c.char or ''}"
     return ""
+
+
+def _equiv_in_lib(c: Cell, ctx) -> str | None:
+    """逐句同 manager `_equiv_in_lib`（GM2 12-11）：参校字本书 0 例时找同字异码位（T1／T2 异体）本书刻例 ≥3 的字；有就不归 L01。"""
+    if not c.has_ref or ctx.are_variants is None or ctx.lib_own is None:
+        return None
+    try:
+        from ..variants import variants_of
+        known = [v for v, _src in variants_of(c.ref)]
+    except Exception:  # noqa: BLE001
+        known = []
+    for x in dict.fromkeys([c.char, *(cd[0] for cd in c.cands[:6] if cd), *known]):
+        if (x and x != c.ref and ctx.are_variants(c.ref, x) and (ctx.lib_own(x) or 0) > LIB_SPARSE
+                and (ctx.edge_tier is None or ctx.edge_tier(c.ref, x) in ("T1", "T2"))):
+            return x
+    return None
 
 
 def classify(c: Cell, ctx: Context) -> str:
@@ -370,16 +508,28 @@ def classify(c: Cell, ctx: Context) -> str:
         if not (rule and rule(c, ctx)):
             continue
         if r == "lib_sparse_dissent" and lib_own_n(c, ctx) == 0:
+            if _equiv_in_lib(c, ctx):
+                continue
             return "lib_missing"
         if r == "lib_missing":
             if not c.has_ref:
                 continue
             n = lib_own_n(c, ctx)
-            if n is not None and n >= 1:
+            if n == 0 and _equiv_in_lib(c, ctx):
+                continue
+            if n is None:
+                # 字形库刻例数读不到（库缺／空／读错）：不知道「库里有没有这个字」，不能说库缺字。
+                # 2026-12-10 全量 100 格 lib_missing 里 99 格整理本字在本书库 ≥3 例（QTW 随机看图）；
+                # lib_miss 码＝5a 判 diff（图不像任何刻例），不是库缺字 → 落库认不出（细分 lib_diff）
+                # 12-11 起落 C01 stage_missing（管线缺件，detail glyph_db），同 manager
+                return "stage_missing"
+            elif n >= 1:
                 if n <= LIB_SPARSE:
                     return "lib_sparse_dissent"
                 if c.codes & _GARBLE:
                     return "garble_gate"
+                if c.char != c.ref and (c.ref_op == "replace" or "replace_align" in c.codes):
+                    return "ref_ocr_diff"          # 读坏格：机器读成别的字，归 P01 不归库（12-11，同 manager）
                 r = "lib_unrecognized"
         if r == "lib_unrecognized" and lib_unrecognized_kind(c, ctx) == "human_unbound":
             return "ruling_conflict"
@@ -418,6 +568,8 @@ def _align_for_seed(alt_cols, align: dict | None) -> dict | None:
     out["coord"] = [c for c in align.get("coord") or [] if col_of(c["id"]) not in cols] + \
                    [c for aid, d in sorted(drafts.items()) for c in d.get("coord") or []
                     if col_of(c["id"]) in cols and amap[col_of(c["id"])] == aid]
+    if align.get("cell_ref_kind"):       # 格级参校成因按主切法的格号写，备选列的格不适用（`gap_fill` 不认备选列）
+        out["cell_ref_kind"] = {k: v for k, v in align["cell_ref_kind"].items() if col_of(k) not in cols}
     return out
 
 
@@ -438,8 +590,8 @@ def _ref_by_design(align: dict | None) -> bool:
     return any(n in str(ar.get("note") or "") for n in NOREF_NOTES)
 
 
-def _shrink_sets(shr: dict | None) -> tuple[set[str], set[str]]:
-    """(碎片格 id, boundary_ink 旗的格 id)。"""
+def _shrink_sets(shr: dict | None) -> tuple[set[str], set[str], set[str]]:
+    """(碎片格 id, boundary_ink 旗的格 id, 并格嫌疑格 id)。"""
     shr = shr or {}
     bleed = {ch["id"] for key in ("columns", "alt_columns") for col in shr.get(key) or []
              for ch in col.get("chars") or [] if "boundary_ink" in (ch.get("flags") or [])}
@@ -455,11 +607,47 @@ def _shrink_sets(shr: dict | None) -> tuple[set[str], set[str]]:
         v = sorted((w * h) ** .5 for w, h, j in boxes.values() if j == jz)
         if len(v) >= 5:
             med[jz] = v[len(v) // 2]
+    hmed: dict[bool, float] = {}
+    for jz in (False, True):
+        hv = sorted(h for w, h, j in boxes.values() if j == jz)
+        if len(hv) >= 5:
+            hmed[jz] = hv[len(hv) // 2]
+    wide = {cid for cid, (w, h, jz) in boxes.items()
+            if h and WIDE_ASPECT < w / h <= WIDE_ASPECT_MAX and (jz not in hmed or h >= WIDE_MIN_H * hmed[jz])}
     frag = set()
     for cid, (w, h, jz) in boxes.items():
         if jz in med and ((w * h) ** .5 < FRAG_REL * med[jz] or min(w, h) / max(w, h) < FRAG_ASPECT):
             frag.add(cid)
-    return frag, bleed
+    return frag, bleed, wide
+
+
+#: 本列有这些切分疑问信号就不认 `gap_fill`（整列仍按 S01／S02 报）：切歪、夹注不匀、切分类细分。
+_GAP_SEG_CODES = frozenset({"seg_defect", "jiazhu_uneven"})
+_GAP_SEG_KINDS = ("jiazhu_uneven", "merged", "clipped", "bleed", "frame_residue")
+
+
+def _is_sub(ch: dict) -> bool:
+    return bool(ch.get("sub")) or ch["id"].rsplit(":", 1)[-1][-1:].isalpha()
+
+
+def _gap_ok_ids(col: dict, gap_ids, frags, bleeds, wides) -> set[str]:
+    """`gap_fill` 认的格（本列里 `cell_ref_kind=gap` 的格中）：①本列没有切分疑问信号（含已放行的格：seg_defect／jiazhu_uneven 码、seg_kind 细分）；
+    ②本格不是夹注半格、列内前后各一格也不是夹注（夹注段不认）；③本格和前后各一格没有半截格／宽扁格／溢墨旗。同 manager `_gap_ok_ids`。"""
+    chars = col.get("chars", [])
+    for ch in chars:
+        if _GAP_SEG_CODES & set(doubt_codes(ch.get("doubts") or [])) or ((ch.get("evidence") or {}).get("seg_kind")) in _GAP_SEG_KINDS:
+            return set()
+    order = sorted(range(len(chars)), key=lambda i: (chars[i].get("slot") or 0, chars[i].get("sub") or ""))
+    ok: set[str] = set()
+    for k, i in enumerate(order):
+        ch = chars[i]
+        if ch["id"] not in gap_ids:
+            continue
+        near = [chars[j] for j in order[max(0, k - 1):k + 2]]
+        if any(_is_sub(c) or c["id"] in frags or c["id"] in bleeds or c["id"] in wides for c in near):
+            continue
+        ok.add(ch["id"])
+    return ok
 
 
 def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
@@ -474,11 +662,18 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
     cands = {c["id"]: c.get("candidates") or [] for col in gm.get("columns", []) for c in col.get("chars", [])}
     kind = _page_kind(ctx, page)
     by_design = _ref_by_design(align)
-    frags, bleeds = _shrink_sets(_dump(ctx, "char_index", page))
+    frags, bleeds, wides = _shrink_sets(_dump(ctx, "char_index", page))
+    none_cols = {int(c) for c in align.get("none_cols") or []}
     rs = _dump(ctx, "cells", page) or {}
     remap_cols = {int(c["col"]) for c in rs.get("columns") or [] if PIN_REMAPPED_DOUBT in (c.get("flags") or [])}
+    unreadable = bool((_dump(ctx, "align_ref", page) or {}).get("ref_unreadable")) and (_dump(ctx, "align_ref", page) or {}).get("ref_kind") != "none"
+    seq = [(ch["id"], (ref.get(ch["id"], (None, None))[0] or "□")) for col in seed.get("columns", [])
+           for ch in col.get("chars", []) if "excluded" not in (ch.get("doubts") or [])]
+    at = {cid: i for i, (cid, _) in enumerate(seq)}
+    gap_ids = {k for k, v in (align.get("cell_ref_kind") or {}).items() if v == "gap"}
     out: dict[str, Cell] = {}
     for col in seed.get("columns", []):
+        gap_ok = _gap_ok_ids(col, gap_ids, frags, bleeds, wides) if gap_ids else set()
         hit = [ch.get("char") == ref[ch["id"]][0] for ch in col.get("chars", [])
                if "excluded" not in (ch.get("doubts") or []) and ref.get(ch["id"], (None,))[0]
                and not ref_missing(ref[ch["id"]][0])]
@@ -493,8 +688,15 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
                             doubts=list(ch.get("doubts") or []) + ([PIN_REMAPPED_DOUBT] if remap else []),
                             evidence=dict(ch.get("evidence") or {}),
                             pua_code=(ch.get("evidence") or {}).get("pua_code") or ch.get("pua_code"),
-                            col_agree=agree, page_kind=kind, ref_by_design=by_design,
-                            frag=cid in frags, bleed=cid in bleeds)
+                            col_agree=agree, page_kind=kind,
+                            ref_by_design=by_design or int(col.get("col", -1)) in none_cols or is_table_col(int(col.get("col", -1))),
+                            frag=cid in frags, bleed=cid in bleeds, wide=cid in wides,
+                            gap_fill=cid in gap_ok and not r,
+                            stage_gap="ref_corpus" if unreadable and not r else "")
+            if cid in at:
+                i = at[cid]
+                out[cid].ref_left = "".join(c for _, c in seq[max(0, i - 20):i])
+                out[cid].ref_right = "".join(c for _, c in seq[i + 1:i + 21])
     return out
 
 
@@ -567,7 +769,8 @@ def _same_writing() -> Callable[[str, str], bool] | None:
 def _near_pairs() -> frozenset:
     try:
         from ..clustering.confusable import registry_pairs
-        pairs = registry_pairs("hand")
+        # 12-15 Sheldon：只要登记了的形近对（不限 hand）待审原因都归形近字
+        pairs = registry_pairs("hand", "human", "shape", "near_groups", "font")
     except Exception:  # noqa: BLE001
         try:
             from ..clustering.match import NEVER_MATCH_FAMILIES
@@ -614,6 +817,8 @@ def form_src_of(rec) -> str | None:
     ch = rec.channel or ""
     if rec.provenance == "human" or ch == "human":
         return "human"
+    if rec.provenance == "seed" or ch == "seed":
+        return "seed"       # 冷启动种子（不算人裁；CV4 12-14）
     if ch == "code_table" or "code_table" in ev:
         return "code_table"
     if rec.admit and ("group" in ev or "group" in ch or "fold" in ch):
@@ -634,8 +839,11 @@ def stamp_page(ctx, page: int, page_admit, *, glyph_db: str | None = None) -> Co
     cells = page_cells(ctx, page, page_admit)
     own = final_reasons_set()
     gc = _glyph_pending()
+    lib_own, lib_split = lib_own_counts(glyph_db), lib_split_counts(glyph_db)
+    if (lib_own is None or lib_split is None) and hasattr(ctx, "log"):
+        ctx.log(f"seed_admit p{page}: 字形库 {glyph_db} 读不到（缺／0 字节／读错），库刻例细分与 lib_sparse 标不出（待审原因不标库缺字）")
     x = build_context(list(cells.values()), are_variants=_are_variants(), edge_tier=_edge_tier(), same_writing=_same_writing(),
-                      lib_split=lib_split_counts(glyph_db), lib_own=lib_own_counts(glyph_db),
+                      lib_split=lib_split, lib_own=lib_own,
                       near_pairs=_near_pairs(), glyph_pending=gc)
     for col in page_admit.columns:
         for rec in col.chars:
@@ -648,4 +856,177 @@ def stamp_page(ctx, page: int, page_admit, *, glyph_db: str | None = None) -> Co
             if r in own:
                 rec.pending_reason = r
                 rec.pending_reason_detail = detail_of(r, c, x) or None
+                rec.pending_reason_kind = kind_of(r, c, x) or None
+    # PATCH A（CV4 2026-12-22）：放行证据账，只记不判（见下面「放行证据账」一节）。挂在这里而不在 seed_admit.py／参数表里，
+    # 是为了不动 cell_state／group_decision 也依赖的模块，免得它们的指纹跟着过期；没有开关——只往放行格的 evidence 加一个键，写不出不拦放行。
+    try:
+        stamp_ledger(ctx, page, page_admit, glyph_db=glyph_db)
+    except Exception as e:      # noqa: BLE001
+        if hasattr(ctx, "log"):
+            ctx.log(f"seed_admit p{page}: evidence.ledger 没写出（{type(e).__name__}: {e}）")
     return n
+
+# ── 放行证据账 evidence.ledger（PATCH A，CV4 2026-12-22）──────────────────────────
+# 放行证据账（`evidence.ledger`，PATCH A，CV4 2026-12-22）：只记不判，不改任何放行、不改任何字。
+#
+# 给每个**已放行**格写一份「这个字靠什么放的」：库首位与分、对位字、两者是否与放行字相同（精确／同语义），
+# 字对类别（放行字≠库首位／对位字时），以及缺哪一路证据的原因。后置闸收敛（`admit_gate.final_gate`）与第二证据闸都读这份账，
+# 所以这里**只用现有产物里已有的字段推**（glyph_match 候选、align_ref 对位字），不重判、不读库、不读网。
+#
+# 形状（版本 v=2，字段只增不改；v=1 只在 dev 上存在过半天，不再产出）::
+#
+#     {"v": 2, "lib": ["雲", 0.98], "ref": ["雲", "equal"], "c": ["lib", "ref"], "s": ["lib", "ref"], "pair": {...}, "missing": [...]}
+#
+# - `lib`：库首位字与分（没有候选则无此键）；`ref`：对位字与对位操作（没有对位字则无此键）。放行字、通道、provenance 不重复写（rec 本身有）。
+# - `c`：与放行字**精确相同**的证据类（只有 lib、ref 两类；文意／人裁走各自通道，不在此推）。
+# - `s`：同语义（码位异体）也算的版本；**与 `c` 相同时不写**，读的人缺省取 `c`。
+# - `pair`：放行字≠该路字时的字对类别（`{"lib"|"ref": {"registry","pairkind"}}`，登记表／字对关系表）。
+# - `missing`：缺哪路的原因：no_cands／no_ref／ref_unreadable／no_char。无则不写。
+#
+# `lib` 第 3 项（CV3 2026-12-22，只增不改）：库匹配判 same（glyph_match 有 matched_id）时记命中刻例的来源 `human|ai|auto|voided|unknown`（voided＝写这条刻例的来源事件已作废；读本册钉住的字形库 admissions，整页一次只读查；
+# 读不到＝unknown，不报错、不影响放行），命中的就是本格自己（自证）记 `self`；没有 matched_id（共识升档、无 same）不加第 3 项。
+# 覆盖口径：放行格（非 `excluded`）都写；`missing` 非空也写。没有开关（挂在 `char_decide_reasons.stamp_page` 末尾，不动 seed_admit.py 与参数表，免得 cell_state／group_decision 的指纹跟着变）。
+
+LEDGER_VERSION = 2
+
+
+def build_ledger(rec: dict, cands: list | None, ref: str | None, ref_op: str | None,
+                 *, ref_unreadable: bool = False, pair_fn=None, lib_origin: str | None = None) -> dict:
+    """一个放行格的账。`rec` 是 AdmitRec 的 dict（只读 char）。纯函数。"""
+    ch = rec.get("char")
+    led: dict = {"v": LEDGER_VERSION}
+    missing: list[str] = []
+    classes: list[str] = []
+    sem: list[str] = []
+    pair: dict = {}
+    if not ch:
+        missing.append("no_char")
+    if cands:
+        top, cov = cands[0][0], cands[0][1]
+        led["lib"] = [top, cov] if lib_origin is None else [top, cov, lib_origin]
+        if ch and top == ch:
+            classes.append("lib")
+        if ch and _same_sem(ch, top):
+            sem.append("lib")
+        if ch and top != ch and pair_fn is not None:
+            pair["lib"] = pair_fn(ch, top)
+    else:
+        missing.append("no_cands")
+    if ref and not ref_missing(ref):
+        led["ref"] = [ref, ref_op]
+        if ch and ref == ch:
+            classes.append("ref")
+        if ch and _same_sem(ch, ref):
+            sem.append("ref")
+        if ch and ref != ch and pair_fn is not None:
+            pair["ref"] = pair_fn(ch, ref)
+    else:
+        missing.append("ref_unreadable" if ref_unreadable else "no_ref")
+    led["c"] = classes
+    if sem != classes:
+        led["s"] = sem
+    if pair:
+        led["pair"] = pair
+    if missing:
+        led["missing"] = missing
+    return led
+
+
+def _is_self(cell_id: str, matched_id: str) -> bool:
+    """命中的刻例就是本格自己（同一物理格；口径同 `GlyphMatcher._same_cell_rows`：两边精确格号差 0，有一边是 v1 idx 坐标留 ±2）。"""
+    if cell_id == matched_id:
+        return True
+    try:
+        from ..clustering.match import _cell_parts
+        from ..core.volume_alias import alias_map
+        am = alias_map(None)
+        a, b = _cell_parts(cell_id, am), _cell_parts(matched_id, am)
+    except Exception:       # noqa: BLE001
+        return False
+    if a is None or b is None or a[:3] != b[:3]:
+        return False
+    return abs(a[3] - b[3]) <= (0 if (a[4] and b[4]) else 2)
+
+
+def _revoked_events() -> frozenset:
+    """已作废的来源事件 id（u_void＋钉已删），口径与开关同 `seed_admit_prep`（GUJI_VOIDS=0 关）；没有工作区／读不到＝空。"""
+    import os
+    if os.environ.get("GUJI_VOIDS", "").strip().lower() in ("0", "false", "no", "off"):
+        return frozenset()
+    try:
+        from ..core.workspace import feedback_root
+        from ..feedback.bindings import removed_pin_events, voided_event_ids
+        root = feedback_root()
+        return frozenset(voided_event_ids(root) | removed_pin_events(root))
+    except Exception:       # noqa: BLE001
+        return frozenset()
+
+
+def _origins_for(glyph_db: str | None, ids: set) -> dict:
+    """本页命中的刻例 id → 来源；整页一次只读查本册字形库 admissions，读不到（没库、没表、坏库）返回空（调用方当 unknown）。"""
+    if not glyph_db or not ids:
+        return {}
+    import sqlite3
+    from pathlib import Path
+    if not Path(glyph_db).exists():
+        return {}
+    try:
+        from .glyph_signals import origin_of
+        revoked = _revoked_events()
+        out: dict = {}
+        with sqlite3.connect(f"file:{glyph_db}?mode=ro", uri=True) as c:
+            L = sorted(ids)
+            for i in range(0, len(L), 500):
+                ch = L[i:i + 500]
+                q = ",".join("?" * len(ch))
+                for iid, prov, ev in c.execute(f"SELECT instance_id, provenance, evidence FROM admissions WHERE instance_id IN ({q})", ch):
+                    out[iid] = origin_of(prov, ev, revoked)
+        return out
+    except Exception:       # noqa: BLE001
+        return {}
+
+
+def _pair_fn():
+    try:
+        from .glyph_signals import pair_class
+    except Exception:       # noqa: BLE001 —— 读不到字对表不拦账
+        return None
+    return pair_class
+
+
+def stamp_from_dumps(page_admit, align: dict | None, gm: dict | None, glyph_db: str | None = None) -> Counter:
+    """就地给 `page_admit` 里每个放行格写 `evidence["ledger"]`，返回计数（written／missing_*）。不改 admit、char、channel。"""
+    n: Counter = Counter()
+    align = align or {}
+    gm = gm or {}
+    ref = {c["id"]: (c.get("align_char"), c.get("align_op")) for c in align.get("chars", [])}
+    for c in align.get("coord") or []:
+        if c.get("ref_char") and c["id"] not in ref:
+            ref[c["id"]] = (c["ref_char"], "coord")
+    cand = {c["id"]: c.get("candidates") or [] for col in gm.get("columns", []) for c in col.get("chars", [])}
+    unreadable = bool(align.get("ref_unreadable")) and align.get("ref_kind") != "none"
+    pf = _pair_fn()
+    mid = {c["id"]: c.get("matched_id") for col in gm.get("columns", []) for c in col.get("chars", []) if c.get("matched_id")}
+    org = _origins_for(glyph_db, set(mid.values())) if mid else {}
+    for col in page_admit.columns:
+        for rec in col.chars:
+            if not rec.admit or "excluded" in (rec.doubts or []):
+                continue
+            cs = cand.get(rec.id, [])
+            r, op = ref.get(rec.id, (None, None))
+            d = rec.model_dump(mode="json") if hasattr(rec, "model_dump") else dict(rec)
+            lo = None
+            if rec.id in mid:
+                lo = "self" if _is_self(rec.id, mid[rec.id]) else org.get(mid[rec.id], "unknown")
+            led = build_ledger(d, cs, r, op, ref_unreadable=unreadable and not r, pair_fn=pf, lib_origin=lo)
+            rec.evidence = {**(rec.evidence or {}), "ledger": led}
+            n["written"] += 1
+            for m in led.get("missing", []):
+                n["missing_" + m] += 1
+    return n
+
+
+def stamp_ledger(ctx, page: int, page_admit, *, glyph_db: str | None = None) -> Counter:
+    """读本页 align_ref／glyph_match 产物，给放行格写账。"""
+    align = _align_for_seed(getattr(page_admit, "alt_cols", None), _dump(ctx, "align_ref", page)) or {}
+    return stamp_from_dumps(page_admit, align, _dump(ctx, "glyph_match", page), glyph_db)

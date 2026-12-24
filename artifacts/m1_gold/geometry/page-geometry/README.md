@@ -35,7 +35,7 @@
 
 金标是**界行在图像里的位置**——图像自身的性质，算法怎么改它都在原地。
 
-对照 [`char-segmentation/instances`](../char-segmentation/instances)：那里的
+对照 `char-segmentation/instances`：那里的
 金标挂在 `page:col:idx` 上，切分一改就漂，实测两轮分别废掉 15 个和 59 个
 标注，只能全量重标。本数据集从设计上没有这个问题。
 
@@ -177,7 +177,7 @@ roster     页  4 界行  43  界行落入列框  0.00%  全清页  4/4
 
 ## 扩充样本
 
-照 [doc/adding-samples.md](../doc/adding-samples.md) 的通用铁律做。本数据集
+照 doc/adding-samples.md 的通用铁律做。本数据集
 特有的一条：**界行漫漶的页只能检出 5~7 条线，样本量小、指标方差大**，
 抽样时要记下来；封面/题名页界行不足 3 条，直接排除。
 

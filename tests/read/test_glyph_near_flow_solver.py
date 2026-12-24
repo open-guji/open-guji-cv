@@ -8,6 +8,7 @@ from __future__ import annotations
 from types import SimpleNamespace as NS
 
 import numpy as np
+import cv2
 import pytest
 from helpers import (
     make_book,
@@ -21,7 +22,6 @@ from helpers import (
 from open_guji_cv.groups import near_methods as NM
 from open_guji_cv.groups.near_methods.flow_solver import SOLVERS, _main_method
 
-cv2 = pytest.importorskip("cv2")
 
 
 def _glyph(kind: str) -> np.ndarray:

@@ -1,6 +1,6 @@
-"""读中心库的两种来源：经 guji-data Worker（HTTPS），或直连 Postgres（GUJI-606，设计第五节）。
+"""读中心库：经 guji-data Worker（HTTPS，``WorkerSource``）。
 
-两者给出同一组只读方法，``materialize`` / ``pull`` 只认这组方法：
+给出一组只读方法，``materialize`` / ``pull`` 只认这组方法：
 
 - ``status()``：当前分支的全局 ``rev``；
 - ``rows(table, ws, cols=None, **filters)``：一张表里某工作区的行（dict）；``cols`` 只取这几列（Worker 另带主键），
@@ -8,8 +8,7 @@
 - ``changes_since(ws, rev)``：该工作区在 ``rev`` 之后还有几条变更（``limit`` 封顶）；
 - ``fetch_blobs(shas, bucket)``：按 sha 取图字节（不经本地缓存，缓存在 ``BlobCache``）。
 
-云会话只通 443，用 ``WorkerSource``（环境变量 ``GUJI_DATA_URL``、``GUJI_DATA_TOKEN``、
-``GUJI_DATA_BRANCH``）。服务器能直连 5432，也可以用 ``PgSource``（``GUJI_DATA_PG_DSN``）。
+用环境变量 ``GUJI_DATA_URL``、``GUJI_DATA_TOKEN``、``GUJI_DATA_BRANCH``。
 令牌只从环境变量读，不打印、不落盘。
 
 **超时分两档**（GUJI-707）：国内节点连 data.open-guji.com 约 15% 卡在 TLS 握手（GUJI-703），原先一律 120 秒，
@@ -70,6 +69,49 @@ def _sha(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
+def decision_submit_input(row: dict) -> dict:
+    """表行（snake_case，`core.decision_rows`）→ `/v1/decision/submit` 的 DecisionInput（camelCase）。空值不发。"""
+    extra = row.get("extra")
+    if isinstance(extra, str):
+        extra = json.loads(extra or "{}")
+    from ..core.decision_rows import _row_book       # 升级前就写进 pending 的行也按格键首段改 book（不一致提示一行）
+    from ..core.decision_rows import check_decision_row
+    check_decision_row({**row, "extra": extra})      # 写入前校验（信封格位必须是整数），不合格抛 BadDecisionRow、不写
+    out = {"ws": row["ws"], "book": _row_book(row.get("book"), row.get("cell_key") or "", row.get("id")), "unit": row.get("unit") or "cell", "u": row.get("u"),
+           "u2": row.get("u2"), "sub": row.get("sub"), "cellKey": row.get("cell_key"), "kind": row["kind"],
+           "value": row.get("value") or "", "note": row.get("note") or "", "source": row.get("source") or "",
+           "batch": row.get("batch") or "", "extra": extra or {}, "id": row["id"], "ts": row.get("ts"),
+           "by": row.get("submitted_by") or None}
+    # main 令牌显式带级别（Worker v0.1.28 起）：人裁照记 human，不被 caller=script 定成 machine。没写 level 的不带、由 caller 定。
+    lv = row.get("level")
+    if lv:
+        out["level"] = lv
+        out["confirmed"] = lv in ("human", "ai", "machine")
+    if row.get("item") is not None:
+        out["item"] = {"id": row["item"], "ver": row.get("item_ver")}
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def query_src() -> str:
+    """请求来源标签（x-guji-src 头）：Worker 写进 SQL 注释 `/* src=… */`，D1 用量按它分组（12-16 起 cv 的表读也带）。
+    优先级：环境变量 GUJI_SRC → 命令行（`guji db pull` → `guji.db.pull`）。`python -`／`python -c` 没有脚本名时
+    用 `stdin`／`inline` 加当前目录名，方便从用量里反查是谁。只留 [A-Za-z0-9_.:/-]、≤48 字符。"""
+    import re
+    import sys
+    base = os.environ.get("GUJI_SRC")
+    if not base:
+        argv = [a for a in sys.argv[:3] if a]
+        name = os.path.basename(argv[0]).replace(".py", "") if argv else ""
+        if name in ("", "-", "-c", "-m"):
+            name = ("inline" if name == "-c" else "stdin") + "." + (os.path.basename(os.getcwd()) or "root")
+        words = [name] + [a for a in argv[1:3] if not a.startswith("-")]
+        base = ".".join(w for w in words if w) or "cv"
+    ctx = os.environ.get("GUJI_SRC_CTX")        # 调用方临时补的细分（如 guji db pull 补「工作区.拉法」），用后清掉
+    if ctx:
+        base = f"{base}:{ctx}"
+    return re.sub(r"[^A-Za-z0-9_.:/-]", "_", base)[:48] or "cv"
+
+
 class WorkerSource:
     """经 guji-data Worker 读写。分支用 ``?branch=``；写接口按令牌角色由 Worker 把关。"""
 
@@ -104,7 +146,7 @@ class WorkerSource:
         url = path if path.startswith("http") else self.url + path
         if query:
             url += ("&" if "?" in url else "?") + urllib.parse.urlencode(query, doseq=True)
-        headers = {"user-agent": "open-guji-cv-datastore"}  # Cloudflare 拦默认的 Python-urllib UA
+        headers = {"user-agent": "open-guji-cv-datastore", "x-guji-src": query_src()}  # Cloudflare 拦默认的 Python-urllib UA
         if body is not None:
             data = json.dumps(body, ensure_ascii=False).encode("utf-8")
             headers["content-type"] = "application/json"
@@ -302,6 +344,44 @@ class WorkerSource:
         return self._call("POST", "/v1/events", query={"branch": branch or self.branch},
                           body={"ws": ws, "src_path": src_path, "lines": lines})
 
+    # ---- 单字决定（text_decision 表，2026-12-12 起；规则在 Worker service/decision.ts，表行格式见 core.decision_rows）----
+    def submit_decision(self, row: dict, caller: dict, branch: str | None = None) -> dict:
+        """交一条本地 pending 的决定（`core.decision_rows.event_dict_to_row` 的表行）。main 令牌带原 id、ts；
+        `caller`＝`{"kind": "script"|"model", "id": 脚本名／模型名}`。同 id 幂等（已有的原样返回）。"""
+        body = {"caller": caller, **decision_submit_input(row)}
+        return self._call("POST", "/v1/decision/submit", query={"branch": branch or self.branch}, body=body)["decision"]
+
+    def submit_decisions(self, rows: list[dict], caller: dict, branch: str | None = None) -> dict:
+        """批量交（`/v1/decision/submit-many`，main 令牌，每请求 ≤500 条、全校验过才写、同 id 幂等）。返回合计 {submitted, inserted, ids}。"""
+        tot = {"submitted": 0, "inserted": 0, "ids": []}
+        for i in range(0, len(rows), 500):
+            r = self._call("POST", "/v1/decision/submit-many", query={"branch": branch or self.branch},
+                           body={"caller": caller, "decisions": [decision_submit_input(x) for x in rows[i:i + 500]]})
+            tot["submitted"] += int(r.get("submitted") or 0)
+            tot["inserted"] += int(r.get("inserted") or 0)
+            tot["ids"] += list(r.get("ids") or [])
+        return tot
+
+    def list_decisions(self, ws: str, branch: str | None = None, **filters) -> list[dict]:
+        """`/v1/decision/list`（book／u／item／by／level／confirmed／consumed／limit≤1000）。整表拉取走 `rows("text_decision", ws)`。"""
+        q = {"branch": branch or self.branch, "ws": ws}
+        for k, v in filters.items():
+            if v is not None:
+                q[k] = ("1" if v else "0") if isinstance(v, bool) else v
+        return self._call("GET", "/v1/decision/list", query=q)["decisions"]
+
+    def decisions_to_land(self, ws: str, book: str, branch: str | None = None) -> list[dict]:
+        """已确定、还没落进 book-text 的决定（只 main 令牌）。"""
+        return self._call("GET", "/v1/decision/to-land", query={"branch": branch or self.branch, "ws": ws, "book": book})["decisions"]
+
+    def mark_decisions_consumed(self, ws: str, ids: list[str], ver: str, branch: str | None = None) -> int:
+        """落到 book-text dev 之后标记（只 main 令牌）；一次最多 500 条，这里自动分批。返回实际更新条数。"""
+        n = 0
+        for i in range(0, len(ids), 500):
+            n += int(self._call("POST", "/v1/decision/consumed", query={"branch": branch or self.branch},
+                                body={"ws": ws, "ids": ids[i:i + 500], "ver": ver})["updated"])
+        return n
+
 
     # ---- 备份（GUJI-611，正式令牌）----
     def put_backup(self, day: str, name: str, data: bytes, content_type: str) -> dict:
@@ -378,58 +458,6 @@ class _KeepAliveGetter:
                     continue                           # 闲置长连接被对端关了：立刻重连，不等
             time.sleep(min(2 ** attempt, 20))
         raise last  # type: ignore[misc]
-
-
-class PgSource:
-    """直连 Postgres（服务器、测试用）。只读；``search_path`` 由连接决定。"""
-
-    def __init__(self, conn, branch: str = "main"):
-        self.conn = conn
-        self.branch = branch
-
-    def describe(self) -> str:
-        return f"Postgres（{self.branch}）"
-
-    def status(self) -> int:
-        cur = self.conn.cursor()
-        cur.execute("SELECT to_regclass('changes')::text")
-        if not cur.fetchone()[0]:
-            return 0
-        cur.execute("SELECT coalesce(max(rev), 0) FROM changes")
-        return int(cur.fetchone()[0])
-
-    def rows(self, table: str, ws: str | None = None, cols: Iterable[str] | None = None,
-             **filters) -> Iterator[dict]:
-        from psycopg import sql
-        conds, args = [], []
-        if ws is not None:
-            filters = {"ws": ws, **filters}
-        for k, v in filters.items():
-            if isinstance(v, (list, tuple, set, frozenset)):
-                conds.append(sql.SQL("{}::text = ANY(%s)").format(sql.Identifier(k)))
-                args.append([str(x) for x in v])
-            else:
-                conds.append(sql.SQL("{}::text = %s").format(sql.Identifier(k)))
-                args.append(str(v))
-        what = sql.SQL("*") if cols is None else sql.SQL(", ").join(map(sql.Identifier, cols))
-        q = sql.SQL("SELECT {} FROM {}").format(what, sql.Identifier(table))
-        if conds:
-            q += sql.SQL(" WHERE ") + sql.SQL(" AND ").join(conds)
-        cur = self.conn.cursor()
-        cur.execute(q, args)
-        names = [d.name for d in cur.description]
-        for r in cur.fetchall():
-            yield dict(zip(names, r))
-
-    def changes_since(self, ws: str, rev: int, limit: int = 1) -> int:
-        cur = self.conn.cursor()
-        cur.execute("SELECT count(*) FROM (SELECT 1 FROM changes WHERE ws = %s AND rev > %s LIMIT %s) t",
-                    (ws, int(rev), limit))
-        return int(cur.fetchone()[0])
-
-    def fetch_blobs(self, shas, bucket: str = "main", workers: int = 8, ext: str = "png",
-                    skip_missing: bool = False):
-        raise CentralError(0, "no_blobs", "直连 Postgres 拿不到图：图在 R2，请经 Worker（GUJI_DATA_TOKEN）或预先填好本地缓存")
 
 
 class BlobCache:

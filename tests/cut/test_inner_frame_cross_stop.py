@@ -57,3 +57,20 @@ def test_clip_box_to_inner():
 def test_param_off_not_dumped():
     assert "inner_frame_cross_stop" not in CellShrinkParams().model_dump()
     assert CellShrinkParams(inner_frame_cross_stop=True).model_dump()["inner_frame_cross_stop"] is True
+
+
+def test_clip_pad_only_keeps_ink():
+    """inner_frame_clip_pad：只裁 padding，不裁字块自己的墨（压线笔画脚）。"""
+    patch = np.full((40, 10), 255, np.uint8)
+    patch[:30, 4:6] = 0                                         # 墨到第 30 行（y=90）
+    bbox, p = clip_box_to_inner((5.0, 60.0, 15.0, 100.0), patch, {"bottom": 80}, pad_only=True)
+    assert bbox[3] == 90.0 and p.shape[0] == 30                 # 裁到墨底，不裁到线上沿 80
+    bbox, p = clip_box_to_inner((5.0, 60.0, 15.0, 100.0), patch, {"bottom": 95}, pad_only=True)
+    assert bbox[3] == 95.0                                      # 线在墨下面：裁掉越线的 padding
+    bbox, _ = clip_box_to_inner((5.0, 60.0, 15.0, 100.0), patch, {"bottom": 80})
+    assert bbox[3] == 80.0                                      # 非 pad_only 旧行为
+
+
+def test_clip_pad_param_off_not_dumped():
+    assert "inner_frame_clip_pad" not in CellShrinkParams().model_dump()
+    assert CellShrinkParams(inner_frame_clip_pad=True).model_dump()["inner_frame_clip_pad"] is True

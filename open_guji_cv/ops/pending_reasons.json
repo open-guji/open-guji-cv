@@ -47,6 +47,14 @@
    "reviewer": "human",
    "priority": 10
   },
+  "symbol_cell": {
+   "code": "L06",
+   "category": "glyph_lib",
+   "route": "human",
+   "owner": "GM2",
+   "reviewer": "human",
+   "priority": 13
+  },
   "occluded_with_ref": {
    "code": "D01",
    "category": "occlusion",
@@ -135,6 +143,14 @@
    "reviewer": "human",
    "priority": 55
   },
+  "lib_tie_pair": {
+   "code": "V03",
+   "category": "variant",
+   "route": "human",
+   "owner": "CV4",
+   "reviewer": "human",
+   "priority": 48
+  },
   "variant_form_open": {
    "code": "V02",
    "category": "variant",
@@ -142,6 +158,14 @@
    "owner": "CV4",
    "reviewer": "human",
    "priority": 45
+  },
+  "stage_missing": {
+   "code": "C01",
+   "category": "stage",
+   "route": "algo",
+   "owner": "CV4",
+   "reviewer": "none",
+   "priority": 15
   },
   "lib_missing": {
    "code": "L01",
@@ -207,6 +231,30 @@
    "reviewer": "llm_then_human",
    "priority": 53
   },
+  "ref_simplified": {
+   "code": "R05",
+   "category": "reference",
+   "route": "human",
+   "owner": "CV4",
+   "reviewer": "human",
+   "priority": 54
+  },
+  "ref_none_solo": {
+   "code": "R04",
+   "category": "reference",
+   "route": "llm",
+   "owner": "CV4",
+   "reviewer": "llm_then_human",
+   "priority": 59
+  },
+  "table_unreviewed": {
+   "code": "T01",
+   "category": "table",
+   "route": "human",
+   "owner": "CV3",
+   "reviewer": "human",
+   "priority": 3
+  },
   "ref_ocr_diff": {
    "code": "P01",
    "category": "mismatch",
@@ -239,6 +287,14 @@
    "reviewer": "human",
    "priority": 6
   },
+  "ai_pin_alone": {
+   "code": "X07",
+   "category": "review",
+   "route": "human",
+   "owner": "CV4",
+   "reviewer": "human",
+   "priority": 100
+  },
   "machine_changed": {
    "code": "X03",
    "category": "review",
@@ -254,6 +310,22 @@
    "owner": "GM4",
    "reviewer": "human",
    "priority": 8
+  },
+  "evict_recheck": {
+   "code": "X06",
+   "category": "review",
+   "route": "human",
+   "owner": "CV3",
+   "reviewer": "human",
+   "priority": 14
+  },
+  "reader_report": {
+   "code": "X05",
+   "category": "review",
+   "route": "human",
+   "owner": "Web",
+   "reviewer": "human",
+   "priority": 998
   },
   "anchor_miss": {
    "code": "A01",

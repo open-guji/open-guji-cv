@@ -1,0 +1,51 @@
+# 读口／数据契约切换登记表（CV0 2026-12-22 起；GUJI-793 数据驱动报告 P0）
+#
+# 用途：cv 与数据／manager 之间的版本契约，唯一来源（manager 读它或照它生成，不另维护一份）。两类用法：
+#   ① 版本配对：用 cv ≥ <cv> 跑，manager 必须 ≥ <min_manager>（manager 交单时自动抬最低版本）。
+#   ② 读口切换（at 非空）：at 之后用 cv < <cv> 跑 steps 里任一步＝STALE_CV_AFTER_CUTOVER，应拦或告警。
+# 交单预检（manager，GM2）、SCADA 看板、发版说明都读这张表。
+# 起因：12-13 单字人裁切 text_decision，<0.10.68 的 cv 读到人裁 0 且不报错，
+#       cutover 后 9 天里有 264 张单用旧 cv 跑（87 张人裁读成 0），见 ai-team
+#       domain/CV/CV0/数据驱动报告-2026-12-22.md 发现 5。
+#
+# 字段：
+#   id          唯一名（小写＋连字符＋MMDD）
+#   cv          引入这项契约的 cv 正式版（读口切换时＝第一个能正确读新数据的版本）
+#   min_manager 配这版及以后 cv 的最低 manager 正式版（没有要求写 null）
+#   code        原因码（大写下划线，交单拦截／SCADA 报警用这个名）
+#   at          读口切换生效时刻（UTC，ISO 8601）；只是版本配对、没有「旧 cv 读错」问题的写 null
+#   kind        reader（读口换位置）| format（产物/数据格式变）| config_key（配置键改名/并存规则）
+#   what        说明：换了什么，一句话
+#   steps       受影响的 cv 步（用 Step 注册名）；all＝整条管线
+#   books       受影响的书：all，或书 ID 列表
+#   symptom     旧版的表现（尤其写明「静默」与否）
+#   guard       已有的拦法（版本＋做法），没有写 null
+#   evidence    出处
+#
+# 规矩：凡是改读口／格式／配置键契约的 PR，合 dev 前在这里加一行（at 先写计划时刻，发版时改成实际时刻）；
+# 守卫 tests/guards/test_data_cutovers.py 检查字段齐全、版本号格式、steps 是已注册的步名。
+cutovers:
+  - id: text-decision-1213
+    cv: "0.10.68"
+    min_manager: "0.7.152"
+    code: HUMAN_READER_TEXT_DECISION
+    at: "2026-12-13T01:30:00Z"
+    kind: reader
+    what: 单字人裁（events 里 kind=confirm）搬到中心库 text_decision；db pull 落 feedback/decisions/<册>.jsonl，不再落 events/
+    steps: [char_decide, decide_gate]
+    books: all
+    symptom: 静默——≤0.10.67 只读 events/；中心库清掉 events/ 同 id 副本后（全唐文约 12-14 23:37Z～12-15 20:52Z 起）读到人裁 0，不报错
+    guard: manager v0.8.68–0.8.69 执行机准备段「决定表有人裁而 cv 读到 0 就不许跑」、交单预检对 rerun/ab 单 cv<0.10.68 且该册有人裁拒交（--waive-old-decisions 豁免）；v0.8.77 执行机 decisions 行数少于中心库先整刷
+    evidence: cv v0.10.68（从 v0.10.67 摘出）、v0.10.69 登 code_equiv；project-files A20/human-zero-1222/受影响单.md
+  - id: variant-tie-1222
+    cv: "0.12.13"
+    min_manager: "0.8.80"
+    code: PRODUCT_VARIANT_TIE
+    at: null
+    kind: format
+    what: char_decide 产物 evidence 起产出 variant_tie（异体对同分退审的证据），manager 读它需 ≥0.8.80
+    steps: [char_decide]
+    books: all
+    symptom: 待 GM2 补（旧 manager 遇到 variant_tie 的表现）
+    guard: GM2 在 manager 0.8.81 加交单自动抬最低 manager（读本表）
+    evidence: GM2 12-22（经协调者）；cv v0.12.13（前四史补丁线，CV4 c36fad61f）

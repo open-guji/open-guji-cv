@@ -25,7 +25,7 @@ params:
     # （shadow_low_conf 已于 W2 删除；gate 内部 low_conf 恒为 0）
 ```
 
-关着时五个 `shadow_*` 字段不进 `model_dump`：参数指纹与加字段前逐位相同（`tests/test_shadow_gate.py`）。
+关着时五个 `shadow_*` 字段不进 `model_dump`：参数指纹与加字段前逐位相同（`tests/decide/test_shadow_gate.py`）。
 开着时 `shadow_model_fingerprint`（模型文件内容 sha256 前 16 位）进指纹，`shadow_model`（路径）经 `StepSpec.path_params` 剔出。
 
 ## 模块

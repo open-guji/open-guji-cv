@@ -85,6 +85,8 @@ from ...seg import seam as _seam
 #: 0.6 的依据：全书 1842 个 blank 格的高/period 分布 p5=0.82、p50=1.07、p99=1.20，
 #: 而 <0.5 的只有 43 个（正是凑数的那批）——0.6 落在两堆中间的空档里，两边都有余量。
 BLANK_MIN_RATIO = 0.6
+HALF_NOTE_SEAM_LO, HALF_NOTE_SEAM_HI = 0.30, 0.70   # 并格缝在格宽的这个区间里才算真并排（偏心缝是半格尾／分类器残留）
+HALF_NOTE_MIN_LEFT = 0.35  # `jiazhu_pair_wide_aspect` 开着时，表说「半格」的格墨左缘在格宽这个比例以左就不当半格（表错位；半格字左缘 ≥0.40）
 
 
 # ── 波谷 / 空白区间探测 ──────────────────────────────────────────
@@ -246,6 +248,10 @@ def estimate_period(curve: np.ndarray, lag_lo: int = 70, lag_hi: int = 160) -> i
 PERIOD_WINDOW_LO, PERIOD_WINDOW_HI = 0.7, 1.4
 
 
+PERIOD_FILTER_MIN_DIFF = 0.05
+"""`estimate_shared_period` 短列过滤生效的最小偏差（相对旧口径中位数）；不超过它就沿用旧口径。"""
+
+
 def estimate_shared_period(row_projs: list[np.ndarray], borders: list[tuple[float, float]],
                             dst_ws: list[int], blank_thresh_frac: float = 0.08,
                             period_prior: float | None = None) -> float:
@@ -268,17 +274,37 @@ def estimate_shared_period(row_projs: list[np.ndarray], borders: list[tuple[floa
     if period_prior:
         kw = {"lag_lo": max(2, int(period_prior * PERIOD_WINDOW_LO)),
               "lag_hi": max(4, int(period_prior * PERIOD_WINDOW_HI))}
-    periods = []
+    lag_lo = kw.get("lag_lo", 70)
+    lag_hi = kw.get("lag_hi", 160)
+    full_span = max(2 * lag_lo, lag_hi + 20)
+    min_span = lag_lo + 20
+    periods: list[float] = []
+    short_periods: list[float] = []
+    tiny_periods: list[float] = []
     for row_proj, (x1, x2), dst_w in zip(row_projs, borders, dst_ws):
         curve = smooth_curve(np.asarray(row_proj, dtype=np.float64))
         thresh = blank_thresh_frac * dst_w
         cs, ce = trim_content_span(curve, x1, x2, thresh)
-        if ce - cs < 20:
-            continue
-        periods.append(float(estimate_period(curve[cs:ce], **kw)))
-    if not periods:
+        span = ce - cs
+        if span >= full_span:
+            periods.append(float(estimate_period(curve[cs:ce], **kw)))
+        elif span >= min_span:
+            short_periods.append(float(estimate_period(curve[cs:ce], **kw)))
+        elif span >= 20:
+            tiny_periods.append(float(estimate_period(curve[cs:ce], **kw)))
+    use = periods or short_periods
+    if not use:
         raise ValueError("no column produced a usable period estimate")
-    return float(np.median(periods))
+    new_med = float(np.median(use))
+    # 短列过滤只用来挡「短列把中位数拉崩」（史記 42:2 估 96.5、汉书 13:89 估 70，偏差 >20%）；
+    # 与旧口径（所有 ≥20px 的列取中位数）差不到 PERIOD_FILTER_MIN_DIFF 的页沿用旧口径、逐位不变
+    # （后汉书 05 p176：旧 121.0、只留长列得 123.0，版框 2512÷123＝20.4 行落在 effective_body_slots 的边上，
+    # 整页 8 列都少一格——2026-12-22 CV2 二分到这里）。
+    all_p = periods + short_periods + tiny_periods
+    old_med = float(np.median(all_p))
+    if old_med > 0 and abs(new_med - old_med) / old_med <= PERIOD_FILTER_MIN_DIFF:
+        return old_med
+    return new_med
 
 
 # ── 弹性 DP ──────────────────────────────────────────────────
@@ -574,7 +600,8 @@ def _bounded_elastic_dp(x1: float, x2: float, valleys: np.ndarray, valley_ink: n
                          ink_lam: float = INK_LAM,
                          slot_mask: Sequence[bool | None] | None = None,
                          slot_mask_pen: float = SLOT_MASK_PEN,
-                         slot_mask_rows: float = SLOT_MASK_ROWS) -> list[float] | None:
+                         slot_mask_rows: float = SLOT_MASK_ROWS,
+                         slot_scale: Sequence[float] | None = None) -> list[float] | None:
     """弹性 DP。三层约束见模块头；2026-09-05 按切线金标（250 条）加了两条规则：
 
     **空白格不吃间距下界。** 列里少一个字（段末、抬头留白、脱字）时，原来每格硬性
@@ -783,7 +810,7 @@ def _bounded_elastic_dp(x1: float, x2: float, valleys: np.ndarray, valley_ink: n
         return _near_blank_i(round(ya), round(yb))
 
     def step_cost(y_prev: float, y: float, last: bool = False,
-                  interior: bool = True) -> float | None:
+                  interior: bool = True, lo_scale: float = 1.0) -> float | None:
         gap = y - y_prev
         if gap < blank_min_gap:
             return None
@@ -804,7 +831,7 @@ def _bounded_elastic_dp(x1: float, x2: float, valleys: np.ndarray, valley_ink: n
             return base + blank_lam_frac * lam * ((gap - period) / period) ** 2
         g = gap
         g_lo = gap
-        lo_eff = lo_ratio * period
+        lo_eff = lo_ratio * lo_scale * period
         if last and tail_trim:
             # 末格只算到最后一行有墨处；**墨的跨度本身仍要够半个字**——不能用下界去
             # 兜（vol01/141 c3：24px 的版框残渣被兜成"末格"，当成字送进识别），但也不能
@@ -903,6 +930,36 @@ def _bounded_elastic_dp(x1: float, x2: float, valleys: np.ndarray, valley_ink: n
                     pen_blank[mp, m], pen_char[mp, m] = pp
         PK = [None if k == 0 or mask[k] is None else (pen_blank if mask[k] else pen_char)
               for k in range(n_interior)]
+    # 逐格目标高度（slot_scale，2026-12-15，全上古文题署列「一、二」等扁字比别字矮）：
+    # 第 k 格的间距项由 lam·(g/P-1)² 换成 lam·(g/P-w_k)²，加性修正，不动 memo 里的原代价
+    scl = [float(x) for x in slot_scale] if slot_scale is not None and len(slot_scale) == n_slots else None
+    SK: dict[int, np.ndarray] = {}
+    CK: dict[int, np.ndarray] = {}
+    if scl is not None:
+        gm = np.array(mid_y)[None, :] - np.array(mid_y)[:, None]
+        for k in range(1, n_interior):
+            w = scl[k]
+            if abs(w - 1.0) > 1e-9:
+                SK[k] = lam * (((gm / period - w) ** 2) - ((gm / period - 1.0) ** 2))
+            if w < 1.0 - 1e-9:
+                # 扁字格（「一」只剩一横，格高可到 0.5 格）：下界随目标高度降到 0.6×倍数×period
+                ls = min(1.0, 0.6 * w / lo_ratio)
+                Ck = np.full((m_count, m_count), np.inf)
+                for m in range(m_count):
+                    for mp in range(m):
+                        k_ = ("lo", ls, mid_y[mp], mid_y[m])
+                        c = memo.get(k_, _MISS)
+                        if c is _MISS:
+                            c = memo[k_] = step_cost(mid_y[mp], mid_y[m], lo_scale=ls)
+                        if c is not None:
+                            Ck[mp, m] = c
+                CK[k] = Ck
+    def _sc(k: int, ya: float, yb: float) -> float:
+        w = scl[k] if scl is not None else 1.0
+        if abs(w - 1.0) < 1e-9:
+            return 0.0
+        g_ = (yb - ya) / period
+        return lam * ((g_ - w) ** 2 - (g_ - 1.0) ** 2)
     for v0, _ink0 in cand0:
         drop_cost_0 = drop_lam * _dropped_rows(x1_eff, v0) / period
         dp_cost = np.full((n_interior, m_count), np.inf)
@@ -911,11 +968,13 @@ def _bounded_elastic_dp(x1: float, x2: float, valleys: np.ndarray, valley_ink: n
             y, ink = mid[m]
             c = step_cost(v0, y, interior=False)
             if c is not None:
-                dp_cost[0, m] = c + ink_lam * ink + eps + drop_cost_0 + _mask_pen(0, v0, y)
+                dp_cost[0, m] = c + ink_lam * ink + eps + drop_cost_0 + _mask_pen(0, v0, y) + _sc(0, v0, y)
         for k in range(1, n_interior):
-            tot = dp_cost[k - 1][:, None] + C
+            tot = dp_cost[k - 1][:, None] + (CK[k] if k in CK else C)
             if PK is not None and PK[k] is not None:
                 tot = tot + PK[k]
+            if k in SK:
+                tot = tot + SK[k]
             tot = tot + mid_ink[None, :]
             tot = tot + eps
             arg = np.argmin(tot, axis=0)
@@ -932,7 +991,7 @@ def _bounded_elastic_dp(x1: float, x2: float, valleys: np.ndarray, valley_ink: n
                 c = step_cost(y, vN, last=True, interior=False)
                 if c is None:
                     continue
-                total = dp_cost[k_last, m] + c + drop_cost_N[vN] + _mask_pen(n_slots - 1, y, vN)
+                total = dp_cost[k_last, m] + c + drop_cost_N[vN] + _mask_pen(n_slots - 1, y, vN) + _sc(n_slots - 1, y, vN)
                 if best is None or total < best[0]:
                     path = [0.0] * n_interior
                     idx = m
@@ -967,7 +1026,8 @@ def fit_row_boundaries(row_proj: np.ndarray, dst_w: int, border_top: float, bord
                         ink_lam: float = INK_LAM,
                         slot_mask: Sequence[bool | None] | None = None,
                         slot_mask_pen: float = SLOT_MASK_PEN,
-                        slot_mask_rows: float = SLOT_MASK_ROWS) -> RowBoundaryResult | None:
+                        slot_mask_rows: float = SLOT_MASK_ROWS,
+                        slot_scale: Sequence[float] | None = None) -> RowBoundaryResult | None:
     """一列的行投影 → n_slots 个字格的 n_slots+1 条边界。
 
     `period` 是这一页的共享周期先验（调用方用 `estimate_shared_period` 算，
@@ -1129,7 +1189,7 @@ def fit_row_boundaries(row_proj: np.ndarray, dst_w: int, border_top: float, bord
         drop_lam=drop_lam, lam4=lam4,
         mass_lam=mass_lam, mass_h=mass_h, mass_min=mass_min, cell_w=float(dst_w),
         ink_lam=ink_lam, slot_mask=slot_mask, slot_mask_pen=slot_mask_pen,
-        slot_mask_rows=slot_mask_rows,
+        slot_mask_rows=slot_mask_rows, slot_scale=slot_scale,
     )
     if boundaries is None and blank_min_ratio > 0.0:
         # 空白格下界是**偏好**不是硬约束：它挡的是「造碎空白格凑格数」，可有些列
@@ -1145,7 +1205,7 @@ def fit_row_boundaries(row_proj: np.ndarray, dst_w: int, border_top: float, bord
             drop_lam=drop_lam, lam4=lam4,
             mass_lam=mass_lam, mass_h=mass_h, mass_min=mass_min, cell_w=float(dst_w),
             ink_lam=ink_lam, slot_mask=slot_mask, slot_mask_pen=slot_mask_pen,
-            slot_mask_rows=slot_mask_rows,
+            slot_mask_rows=slot_mask_rows, slot_scale=slot_scale,
         )
     if boundaries is None:
         return None
@@ -1790,6 +1850,10 @@ def find_bottom_frame_bar(col_gray: np.ndarray, x_lo: int, x_hi: int,
     return float(top)
 
 
+HEAD_FOLD_GAP = 3
+"""`head_frag_fold` 抬线后离字头顶端留的像素。"""
+
+
 def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     n_raised: int = 0, *,
                     border_top: float = 0.0, border_bottom: float | None = None,
@@ -1813,6 +1877,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     row_split=None,
                     dense_rows=None,
                     snap_cut: float = 0.0,
+                    head_frag_fold: float = 0.0,
                     snap_gap_ok=None,
                     cut_gap_guard: float = 0.0,
                     cut_free_seam: float = 0.0,
@@ -1822,13 +1887,22 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     cut_blob_settle: float = 0.0,
                     straight_seam_ink: bool = False,
                     adopt_rel: float = 0.0,
+                    adopt_rel_min: float = 0.0,
                     jiazhu_cc_min: float = jiazhu_split.CC_MIN,
                     jiazhu_span_t: float = jiazhu_split.SPAN_T,
                     jiazhu_edge_trim: float = 0.0,
+                    jiazhu_seam_prior: float = 0.0,
+                    jiazhu_tail_widen: float = 0.0,
                     jiazhu_pair_check: bool = False,
+                    jiazhu_pair_wide_aspect: float = 0.0,
+                    jiazhu_left_solo: bool = False,
+                    jiazhu_wide_guard: bool = False,
                     jiazhu_net: str = "",
                     nested_pair_gate: float = 0.0,
                     nested_note: bool = False,
+                    forced_jz_net_veto: bool = False,
+                    jiazhu_seam_snap: float = 0.0,
+                    jiazhu_cut_w: float = 0.25,
                     grid_adjust=None,
                     jiazhu_heads=None,
                     half_a_left=None,
@@ -1973,6 +2047,8 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
       段端收编也不收它；段尾下一格分类器认定只有右半有字的收成段尾单字。人指认的照旧赢。书级 `row_segment.jiazhu_net`。
     - `jiazhu_edge_trim`（×格高，0＝关；2026-11-28 CV2，全唐文）：单格判据落空时，上下各去掉这么多格高再量一次——
       格线相位偏几像素、上一字的字脚伸进本格顶上时，整宽的字脚把中缝填死（053 75:3「學」脚压住「字闕」）。书级 `row_segment.jiazhu_edge_trim`。
+    - `adopt_rel_min`（字格面积倍数＝像素÷period²，0＝用 `ADOPT_REL_MIN`＝1500px；12-09 史記 42:43）：`adopt_rel` 起作用的现选分歧下限，
+      换分辨率不用改；脉经标定 1500px≈0.06 period²（period≈156），史記 period≈120 时 1000px≈0.07。
     - `adopt_rel`（倍数，0＝关；2026-11-18，脉经）：L3 扩池后绝对门槛没有可选候选、现选分歧 ≥ `ADOPT_REL_MIN` 时，
       取分歧 ≤ min(`ADOPT_REL_CAP`, adopt_rel×现选分歧) 的扩池候选（干净格线仍只换不穿墨的），见 `_adopt_expanded`。
     - `dp_kwargs`：透传给 `fit_row_boundaries`（`lam`/`lo_ratio`/`hi_ratio`/
@@ -2055,6 +2131,19 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 return move_keeps_glyphs(cut_judge, col_gray, x_lo, x_hi, y_from, y_to, prev, nxt,
                                          ink_threshold=ink_threshold)
         bounds[:] = snap_by_cut(sides[0] + sides[1], row_proj, center, bounds, period, snap_cut, gap_ok=gap_ok, sides=sides)
+    if head_frag_fold > 0 and grid_bounds is None and len(bounds) >= 4:
+        # 首格只有一小截字头（2026-12-14，全上古文 005:86:7）：列首是空首格（首字低一格）时，DP 的首条内线落在字头内部的
+        # 空档里（亠｜罒 之间的白缝，行墨为零），把「襄」顶上 28px 切进上面的空格，第 1 格因此有墨、被当成字（blind 数 24 字、
+        # 产物 25 格）。判据：首格的墨全部挤在它下沿 `head_frag_fold`×period 之内，且下沿以下紧接着有墨（字继续）；
+        # 满足就把这条线抬到那截墨的顶端之上（留 FOLD_GAP 行），首格于是空了。抬后首格不得矮过 0.6 个 period。
+        ink_b = col_gray[:, x_lo:x_hi] < ink_threshold
+        y0_, y1_ = int(round(bounds[0])), int(round(bounds[1]))
+        rows_ = np.nonzero(ink_b[max(0, y0_):max(0, y1_)].any(axis=1))[0]
+        if len(rows_):
+            first_ = y0_ + int(rows_[0])
+            below_ = ink_b[y1_:y1_ + max(3, int(0.1 * period))].any()
+            if (y1_ - first_) <= head_frag_fold * period and below_ and first_ - HEAD_FOLD_GAP - bounds[0] >= 0.6 * period:
+                bounds[1] = float(first_ - HEAD_FOLD_GAP)
     # 人拖过的切线钉住（2026-09-26，feedback/lookup.resolved_pins）：slot_above 下沿那条格线换成人给的 y。
     # 只在夹在上下两条格线之间（各留 PIN_MARGIN）且离 DP 那条不超过一格时才钉，否则人裁对的
     # 已不是同一条格线（格数/相位变了），不套。
@@ -2165,25 +2254,50 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             return r
         entries = [(p, _gc(p) if p in nonblank else None) for p in sorted(patches)]
         runs = jiazhu_split.link_runs(entries, cc_min=jiazhu_cc_min)
+        # `forced_jz_net_veto`（书级）：表（layout_prior）说是夹注、单格判据量不出缝、分类器又以 ≥P_VETO 判「大字」的格，不当强制夹注——
+        # 表错位时（页缘半列没认出、表整体错一列，汉书 23 p5 c3 的 10–21 格＝12 个正文大字被表按夹注拆成 a/b 半格）几何比表可信。
+        # 要 `jiazhu_net` 开着；分类器要先于强制并段跑，所以在这里提前算。
+        jz_p: dict[int, np.ndarray] = {}
+        veto_forced: set[int] = set()
+        if jiazhu_net:
+            jz_p = _jznet.classify(jiazhu_net, col_gray[:, x_lo:x_hi],
+                                   {k + 1: (bounds[k], bounds[k + 1]) for k in range(n_slots) if k + 1 in nonblank})
+            if forced_jz_net_veto and forced_jiazhu:
+                meas_ = {p_ for p_, r_ in entries if r_ is not None}
+                veto_forced = {pos for pos in nonblank
+                               if _pos_to_slot(pos, n_raised) in forced_jiazhu and pos not in meas_
+                               and pos in jz_p and float(jz_p[pos][_jznet.BIG]) >= _jznet.P_VETO}
+                if veto_forced:
+                    # 列尾最后一格是并排两个小字（墨框扁、中缝白，汉书 22:5:1、24:37:6「劉｜○」，12-15 WYG）：分类器常判大字，
+                    # 但表说夹注、形状也是并排两小字，不否决。只管列尾一格；墨高／墨宽放宽（列尾小字对不占满格）。
+                    last_ = max(nonblank)
+                    if last_ in veto_forced and last_ in jzp and jiazhu_split.wide_pair_like(
+                            jzp[last_], ink_threshold, jiazhu_split.PAIR_END_ASPECT, min_h=0.0, min_fill=0.0,
+                            max_waist=jiazhu_split.PAIR_END_WAIST):
+                        veto_forced.discard(last_)
+
+        def _forced(pos) -> bool:
+            return bool(forced_jiazhu) and _pos_to_slot(pos, n_raised) in forced_jiazhu and pos not in veto_forced
         # 人指认的雙行小注：不看判据，从中间拆（见 `forced_jiazhu` 说明）。**必须在 `adopt_run_tails`
         # 之前并进 runs**：紧随其后的奇数字末行（右半单字）才会被当段尾收成 `jiazhu_a`，而不是自成單行小注。
         for pos in sorted(nonblank):
-            if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu and pos not in runs:
+            if _forced(pos) and pos not in runs:
                 cx_forced = jiazhu_split.forced_split_center(jzp[pos], ink_threshold)
                 if cx_forced is not None and (jiazhu_pair_ok is None
                                               or jiazhu_pair_ok(jzp[pos], ink_threshold, forced=True)):
                     runs[pos] = cx_forced
         # 格类型分类器（`jiazhu_net`，书级开关）：补判据没认出的並排两小字格、摘判据认下的大字格（见 `jiazhu_net` 模块头）。
         # 在书级 `jiazhu_heads`、段端收编之前：补进来的格也能当段端往下收编；判成大字的格不许被收编。
-        jz_p: dict[int, np.ndarray] = {}
         jz_big: set[int] = set()
         if jiazhu_net:
-            jz_p = _jznet.classify(jiazhu_net, col_gray[:, x_lo:x_hi],
-                                   {k + 1: (bounds[k], bounds[k + 1]) for k in range(n_slots) if k + 1 in nonblank})
             jz_big = _jznet.second_opinion(
                 jz_p, runs, measured={p_: r_[0] for p_, r_ in entries if r_ is not None},
-                keep={pos for pos in nonblank if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu},
+                keep={pos for pos in nonblank if _forced(pos)},
                 split_center=lambda pos: jiazhu_split.forced_split_center(jzp[pos], ink_threshold))
+        if jiazhu_pair_wide_aspect > 0 and jz_big:
+            # 分类器判大字、墨框却扁到不像一个字（宽高比 ≥ 阈值）的格不听它的：两个小字并排（全唐文 115:5:1「賀｜桓」末行）
+            jz_big -= {q for q in jz_big if q in jzp
+                       and jiazhu_split.wide_pair_like(jzp[q], ink_threshold, jiazhu_pair_wide_aspect)}
         # 列中间立着一条细竖线（界行墨）= 两列正文被当成了一列（Step1 列切错，vol03 p49c3 / p107c4），
         # 不是夹注列：段端收编不做，免得把两列正文的一行行收成「小注」（用户 09-29 实审点出 49:3:15–16）。
         # 只是护栏，不改 link_runs 自己认下的段；Step1 切对之后这道闸自然不触发。
@@ -2194,26 +2308,48 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 runs.pop(pos, None)
         if not _mid_rule_line(col_ink):
             runs, tail_a = jiazhu_split.adopt_run_tails(
-                runs, jzp, eligible=nonblank - jz_big, ink_threshold=ink_threshold)
+                runs, jzp, eligible=nonblank - jz_big, ink_threshold=ink_threshold,
+                strip_rules=jiazhu_pair_wide_aspect > 0)
         # 人指认的整宽正文：从段里摘掉（见 `forced_main` 说明）。放在段端收编之后——收编是从段端往下
         # 一格看，先摘的话被摘格的下一格不会再被收；它被收进来正是要摘掉的那一型（段多延一格）。
         main_pos = {pos for pos in patches if forced_main and _pos_to_slot(pos, n_raised) in forced_main}
         for pos in main_pos:
+            # `jiazhu_pair_wide_aspect`：格位表（参校文本）说是正文、墨框却扁到不像一个字（宽高比 ≥ 阈值）的段格不摘——
+            # 两个小字并排，表把「四其」「字闕」记成一字（全唐文 098:14:6:22）。人指认的整宽正文走 `lay is None` 一路，不在这里。
+            if (jiazhu_pair_wide_aspect > 0 and pos in runs and pos not in tail_a and pos in jzp
+                    and jiazhu_split.wide_pair_like(jzp[pos], ink_threshold, jiazhu_pair_wide_aspect)):
+                continue
             runs.pop(pos, None)
             tail_a.discard(pos)
         if jiazhu_pair_check:               # 左右结构大字当成并排两小字的格从段里摘掉（书级开关，缺省关）
             for pos in jiazhu_split.whole_char_cells(runs, tail_a, jzp, ink_threshold,
-                                                          body=nonblank - set(runs) - tail_a):
+                                                          body=nonblank - set(runs) - tail_a,
+                                                          wide_aspect=jiazhu_pair_wide_aspect):
                 runs.pop(pos, None)
         if jiazhu_pair_ok is not None:      # 书级：不是并排两字的格从段里摘掉（段尾收编的右半单字不查）
             for pos in [q for q in runs if q not in tail_a]:
                 if not jiazhu_pair_ok(jzp[pos], ink_threshold, forced=False):
                     runs.pop(pos, None)
+        if jiazhu_seam_prior > 0 and runs:   # 缝的列先验（书级开关，缺省关）：缝离本列中位缝太远、中位缝旁有更干净的缝 → 挪过去
+            runs = jiazhu_split.seam_prior_snap(runs, tail_a, jzp, ruler, jiazhu_seam_prior, ink_threshold)
         # 表说只有一半有字的夹注格：并进段（缝取段的中位数），发格时只发墨多的一半
         if half_notes and runs:
             cx_mid = float(np.median(list(runs.values())))
             for pos in sorted(nonblank):
                 if _pos_to_slot(pos, n_raised) in half_notes and pos not in main_pos:
+                    # `jiazhu_pair_wide_aspect` 开着时：墨左缘在 0.35 格宽以左的格不是「只有右半有字」（表错一格，蘿被当成半格）
+                    if (jiazhu_pair_wide_aspect > 0 and pos in jzp and jiazhu_split._ink_left(jzp[pos], ink_threshold) < HALF_NOTE_MIN_LEFT
+                            and not (jiazhu_left_solo and jiazhu_split.left_line_only(jzp[pos], ink_threshold))):
+                        # 判成整宽字了，别的判据（半格尾收编、分类器）残留的偏心缝要一并撤掉，否则整宽字被按偏心缝劈成窄条
+                        # （后汉书 10:3:6 slot 20：墨从 2% 起、缝在 19%，劈出 43px 与 163px 两格）
+                        if not jiazhu_wide_guard:
+                            continue                # 无护栏（缺省，老行为）
+                        if pos in runs and pos not in tail_a and not jiazhu_split.split_balanced(jzp[pos], runs[pos], ink_threshold):
+                            pass            # 缝一侧只有杂墨：单字落一侧，仍按半格（下面并进 one_half，只发有墨的一半）
+                        else:
+                            if pos in runs and pos not in tail_a and not (HALF_NOTE_SEAM_LO <= runs[pos] / jzp[pos].shape[1] <= HALF_NOTE_SEAM_HI):
+                                runs.pop(pos, None)
+                            continue
                     runs.setdefault(pos, cx_mid)
                     one_half.add(pos)
         suspect = jiazhu_split.suspect_full_width_cells(runs, jzp, ink_threshold)
@@ -2244,11 +2380,19 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
         if jz_p and not _mid_rule_line(col_ink):
             _jznet.adopt_half_tails(
                 jz_p, runs, tail_a,
-                keep={pos for pos in nonblank if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu}
+                keep={pos for pos in nonblank if _forced(pos)}
                 | set(solo) | one_half | main_pos,
                 lone_veto={q for p_ in solo for q in (p_ - 1, p_ + 1)},
                 split_center=lambda pos: jiazhu_split.forced_split_center(jzp[pos], ink_threshold),
                 ink_frac=lambda pos: float((jzp[pos] < ink_threshold).mean()))
+        # 夹注缝吸附（`row_segment.jiazhu_seam_snap`）：量不出缝、补进段的格（分类器 second_opinion／段端收编取 `forced_split_center`），
+        # 缝离上下 ±3 格量到的缝中位数超过容差的吸过去（康熙字典 v03：右行已空、左行一个字的格，中点缝把字劈成两半）。
+        if jiazhu_seam_snap > 0 and runs:
+            runs.update(jiazhu_split.snap_seams(runs, {p_: r_[0] for p_, r_ in entries if r_ is not None},
+                                                tol=jiazhu_seam_snap * ruler))
+            runs.update(jiazhu_split.rule_split_cells(
+                runs, {p_: r_[0] for p_, r_ in entries if r_ is not None}, jzp,
+                cands=nonblank - set(solo) - one_half - main_pos - jz_big - tail_a, ink_threshold=ink_threshold))
         # `nested_pair_gate`：分类器中等把握＋整宽格中间有空缝、两侧有墨的並排两小字格（72:7:9「寄｜一」），见 `jiazhu_net.nested_pair_gate`。
         # 放在所有判据之后、只补还没被任何判据认下的格：不抢段端收编、半格、單行小注已经认下的格（关时整段不进，逐字节不变）
         if nested_pair_gate > 0 and jz_p and not _mid_rule_line(col_ink):
@@ -2264,7 +2408,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 pr_ = jz_p.get(pos)
                 if pr_ is None or float(pr_[_jznet.BIG]) > jiazhu_split.NN_P_BIG_MAX:
                     continue
-                if forced_jiazhu and _pos_to_slot(pos, n_raised) in forced_jiazhu:
+                if _forced(pos):
                     continue
                 got = jiazhu_split.nested_find(jzp[pos] < ink_threshold)
                 if got is not None:
@@ -2278,7 +2422,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
     half_side: dict[int, str] = {}       # free_split：段尾单半格发哪一半
     split_groups: dict[int, tuple[list[int], int, dict[str, list[float]]]] = {}   # row_split：段首 pos → (段, 缝, {sub: 格线})
     if jiazhu_rows and runs:
-        from ...seg.seam import fit_row_cuts
+        from ...seg.seam import cut_cost_profile, find_vertical_seam, fit_row_cuts
         ink_col = col_gray[:, x_lo:x_hi] < ink_threshold
         run_ps = sorted(runs)
         groups: list[list[int]] = []
@@ -2329,11 +2473,38 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                         for i_ in range(len(cuts) - 1):
                             side_y[(g[i_], sub)] = (cuts[i_], cuts[i_ + 1])
                     continue
+            # 2D 竖缝分左右 + 连通块切割代价（2026-12-21）：两行小字笔锋互探时用竖向折缝隔离左右墨，
+            # 再叠加归一化连通块切割代价（`jiazhu_cut_w`>0 才叠；2026-12-22 起 row_segment 缺省 0＝关：后汉书09:50:2:20b「滅」、康熙03 59:3:17a 被它把切线挪进字里）。
+            seg_h = max(0, min(ink_col.shape[0], bot) - max(0, top))
+            seg_w = ink_col.shape[1]
+            vseam = None
+            if seg_h >= 4 and 4 <= cxi <= seg_w - 4:
+                y0_s, y1_s = max(0, top), min(ink_col.shape[0], bot)
+                band_v = min(12, max(4, seg_w // 8))
+                vseam = find_vertical_seam(ink_col[y0_s:y1_s], cxi, band=band_v, step=1, turn=0.05)
+                xx = np.arange(seg_w)[None, :]
+                mask_a = xx >= vseam[:, None]
             for sub, xs, xe in (("a", cxi, x_hi - x_lo), ("b", 0, cxi)):
                 if xe - xs < 4:
                     continue
-                rows = ink_col[:, xs:xe].sum(axis=1) / float(xe - xs)
-                cuts = fit_row_cuts(rows, top, bot, len(g), anchor=anchor)
+                if vseam is not None and 0 <= top and bot <= ink_col.shape[0]:
+                    side_mask = mask_a if sub == "a" else ~mask_a
+                    side_ink = ink_col[top:bot] & side_mask
+                    widths_row = np.maximum(1.0, side_mask.sum(axis=1).astype(np.float64))
+                    rows = np.zeros(ink_col.shape[0], dtype=np.float64)
+                    rows[top:bot] = side_ink.sum(axis=1) / widths_row
+                    seg_p = max(1.0, (bot - top) / float(len(g)))
+                    if jiazhu_cut_w > 0:
+                        cc = cut_cost_profile(side_ink, max_h=1.5 * seg_p)
+                        cc_full = np.zeros(ink_col.shape[0], dtype=np.float64)
+                        norm_cc = max(1.0, float(xe - xs) * seg_p * 0.15)
+                        cc_full[top:bot] = np.minimum(1.0, cc[:-1] / norm_cc)
+                        cuts = fit_row_cuts(rows, top, bot, len(g), anchor=anchor, cut_cost=cc_full, cut_w=jiazhu_cut_w)
+                    else:
+                        cuts = fit_row_cuts(rows, top, bot, len(g), anchor=anchor)
+                else:
+                    rows = ink_col[:, xs:xe].sum(axis=1) / float(xe - xs)
+                    cuts = fit_row_cuts(rows, top, bot, len(g), anchor=anchor)
                 if cuts is None:
                     continue
                 for i_, p_ in enumerate(g):
@@ -2407,6 +2578,12 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     sides, cx = (("jiazhu_a", x0a, x_hi - x_lo),), float(x_lo + x0a)
                 else:
                     sides = (max(sides, key=lambda t: int((patches[pos][:, t[1]:t[2]] < ink_threshold).sum())),)
+            elif jiazhu_tail_widen > 0 and pos in tail_a:
+                # 单字尾的 a 格框按邻格的缝切，字越过缝伸出的那截留在框外（丢笔）：左缘放宽到连着的墨边，缝也跟着挪（同 one_half）
+                x0a = jiazhu_split.tail_left_edge(patches[pos], cxi, ink_threshold, strip_rules=jiazhu_pair_wide_aspect > 0,
+                                                  max_back=jiazhu_tail_widen * ruler)
+                if x0a is not None and x0a < cxi:
+                    sides, cx = (("jiazhu_a", x0a, x_hi - x_lo),), float(x_lo + x0a)
             for kind, xs, xe in sides:
                 if kind == "jiazhu_b" and pos in tail_a and pos not in one_half:
                     continue
@@ -2432,6 +2609,31 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
         result.boundaries = new_bounds
         result.row_split_extra = shift
         n_slots = len(new_bounds) - 1
+    if bar_y is None and cells and cells[-1].kind == "char" and not cells[-1].raised:
+        # 列尾纯白边裁剪（2026-12-21）：column_end 抹掉下双线版框后留 40–50px 纯白，DP 尾裁（tail_trim）对纯白不敏感，
+        # 末格（仅正文整字 char；不动夹注，避免改 jiazhu_rows 底部基准）会被拉长到 1.3–1.5 格。仅当末格 >1.30×period
+        # 且末字笔画以下为纯白时，收回到 max(y0 + period, y_end + max(6, 0.08×period))。
+        lc = cells[-1]
+        if lc.y1 - lc.y0 > 1.30 * period:
+            curve_t = smooth_curve(np.asarray(row_proj, dtype=np.float64))
+            y0i = max(0, int(round(lc.y0)))
+            y1i = min(len(curve_t) - 1, int(round(lc.y1)))
+            b_thr = 0.08 * max(1, x_hi - x_lo)
+            s_thr = b_thr * TAIL_STROKE_FRAC
+            y_end = None
+            for yy in range(y1i, y0i - 1, -1):
+                if curve_t[yy] >= b_thr:
+                    y_end = yy
+                    break
+            if y_end is not None:
+                while y_end + 1 <= y1i and curve_t[y_end + 1] >= s_thr:
+                    y_end += 1
+                trim_to = max(lc.y0 + period, float(y_end) + max(6.0, 0.08 * period))
+                if trim_to < lc.y1 - 8.0:
+                    lc.y1 = trim_to
+                    if bounds:
+                        bounds[-1] = trim_to
+                        result.boundaries[-1] = trim_to
 
     for i, c in enumerate(reading_order(cells), start=1):
         c.order = i
@@ -2566,7 +2768,8 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                   if cands[i].dis_unet is not None and cands[i].dis_unet <= ADOPT_DIS
                   and cands[i].seam_ink <= ink_cap]
             if not ok and adopt_rel > 0:
-                return _adopt_rel_pick(cands, n_old, dis_chosen, ink_cap, adopt_rel)
+                return _adopt_rel_pick(cands, n_old, dis_chosen, ink_cap, adopt_rel,
+                                       adopt_rel_min * period * period if adopt_rel_min > 0 and period > 0 else None)
             if not ok:
                 return None
             return max(ok, key=lambda i: (cands[i].agree or 0.0, -cands[i].seam_ink))
@@ -2579,7 +2782,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             实验十（vol02 152 条升级点）：有金标的 3 条正确缝全部由 unet_seam 进池；扩池后仍与 U-Net 分歧 ≥100 的 33 条
             是整字翻边 / 两字并一格这类结构性错，留给人。"""
             y_line = float(bounds[k_])
-            n = x_hi - x_lo
+            n = ink_bin.shape[1]   # x_hi 越出列图宽（column_grid 外扩列）时切片变窄，不能用 x_hi - x_lo
             extra: list[tuple[str, np.ndarray]] = []
             gs = getattr(cut_judge, "guided_seam", None)
             if gs is not None:
@@ -2751,12 +2954,12 @@ GAP_CORRIDOR_Q = 10   # 白走廊取逐列白段长的这个百分位（容几�
 GAP_INK_COLS = 0.02   # 切线压墨的列数 > max(2, 内容宽 × 这么多) 就不算在白缝里
 
 
-def _adopt_rel_pick(cands, n_old: int, dis_chosen: int, ink_cap: int, adopt_rel: float) -> int | None:
+def _adopt_rel_pick(cands, n_old: int, dis_chosen: int, ink_cap: int, adopt_rel: float, min_px: float | None = None) -> int | None:
     """`adopt_rel` 相对改选（segment_column 文档；2026-11-18 脉经）：现选分歧 ≥ `ADOPT_REL_MIN` 时，扩池候选（下标 ≥ `n_old`）里
     分歧 ≤ min(`ADOPT_REL_CAP`, adopt_rel×现选分歧) 的取分歧最小的那条（同分取穿墨少的）；`ink_cap` 为 0（干净格线）时只认不穿墨的。
     没有返回 None。"""
     from ...seg.cut_select import ADOPT_REL_CAP, ADOPT_REL_MIN
-    if adopt_rel <= 0 or dis_chosen < ADOPT_REL_MIN:
+    if adopt_rel <= 0 or dis_chosen < (ADOPT_REL_MIN if min_px is None else min_px):
         return None
     cap = min(ADOPT_REL_CAP, adopt_rel * dis_chosen)
     ok = [i for i in range(n_old, len(cands))

@@ -210,6 +210,12 @@ ORPH_CLOSE = 9            # 闭运算核（px）：把一个字的散笔画连�
 ORPH_FRAC = 0.25          # 块墨量 ≥ 本列字格墨量中位 × 这么多，
 ORPH_MIN_PX = 150         # 且 ≥ 这么多像素才算一个字
 ORPH_INSIDE = 0.2         # 块墨落在字格里的份额 ≤ 这么多才算漏切
+# 列端粗版框黑条（全上古文 12-15 轮检：漏切 tail/mid 17 列全是它，14/14 + 3/3 看图；条挨着末字连成一块、墨主要在条上，旧「粗版框黑带」
+# 判据要宽 ≥0.7 列、高 ≤60、贴端 ≤40 行，条高 60–90、宽 0.59–0.69 列、离端 40–90 行的漏掉）。先把字框之外、贴列图端的横条抹掉再连块：
+ORPH_BAR_FRAC = 0.3       # 一行墨宽 ≥ 列宽这么多算条的一行
+ORPH_BAR_MIN = 15         # 连续（允许 ≤3 行断）这么多行才算条（字的横笔 ≤14 行厚）
+ORPH_BAR_ZONE = 150       # 条要落在列图上／下端这么多行以内，且在最上／最下字框之外
+ORPH_END_BAND = (0.45, 70)  # 列端残条（斑驳的上下版框，行墨宽不足 ORPH_BAR_FRAC）：宽 ≥ 0.45 列、高 ≤ 70、落在 ORPH_BAR_ZONE 以内的端块不算漏切
 
 
 def strip_long_lines(ink: np.ndarray) -> np.ndarray:
@@ -218,6 +224,27 @@ def strip_long_lines(ink: np.ndarray) -> np.ndarray:
     写本连笔加贯穿整列的界行，不剥的话一串字连成一块，连通块分析全错（SJ 快筛第二节）。实现在原语 `seg.rules`。"""
     from ..seg.rules import strip_long_rules
     return strip_long_rules(ink, vline=ORPH_VLINE, hline_frac=ORPH_HLINE, hline_min=40)
+
+
+def _strip_edge_bars(ink: np.ndarray, ytop: int, ybot: int, raw: np.ndarray) -> None:
+    """就地抹掉列图上／下端、字框之外的粗版框黑条（见 ORPH_BAR_*）：条可以从字框之外任一行起，只要末端落在列图端 ORPH_BAR_ZONE 以内。"""
+    h, w = ink.shape
+    frac = raw.sum(axis=1) / float(max(w, 1))      # 按没剥线的原墨量行宽（剥横线会把实心黑条剥成碎边）
+    for lo, hi, at_end in ((max(ybot, 0), h, lambda a, b: b >= h - ORPH_BAR_ZONE),
+                           (0, max(min(ytop, h), 0), lambda a, b: a <= ORPH_BAR_ZONE)):
+        rows = [y for y in range(lo, hi) if frac[y] >= ORPH_BAR_FRAC]
+        if not rows:
+            continue
+        runs, a, b = [], rows[0], rows[0]
+        for y in rows[1:]:
+            if y - b <= 4:
+                b = y
+            else:
+                runs.append((a, b)); a = b = y
+        runs.append((a, b))
+        for a, b in runs:
+            if b - a + 1 >= ORPH_BAR_MIN and at_end(a, b):
+                ink[max(0, a - 2):min(h, b + 3)] = 0
 
 
 def orphan_ink(gray: np.ndarray, boxes, ink_threshold: int = 128) -> list[dict]:
@@ -233,8 +260,10 @@ def orphan_ink(gray: np.ndarray, boxes, ink_threshold: int = 128) -> list[dict]:
     boxes = [tuple(int(round(v)) for v in b) for b in boxes]
     if not boxes:
         return []
-    ink = strip_long_lines((gray < ink_threshold).astype(np.uint8))
+    raw_ink = (gray < ink_threshold).astype(np.uint8)
+    ink = strip_long_lines(raw_ink)
     h, w = ink.shape
+    _strip_edge_bars(ink, min(b[1] for b in boxes), max(b[3] for b in boxes), raw_ink)
     blob = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((ORPH_CLOSE, ORPH_CLOSE), np.uint8))
     n, lab, st, _ = cv2.connectedComponentsWithStats(blob, connectivity=8)
     union = np.zeros_like(ink)
@@ -259,6 +288,8 @@ def orphan_ink(gray: np.ndarray, boxes, ink_threshold: int = 128) -> list[dict]:
             continue                                      # 版框残带
         if bw >= 0.8 * w and bh <= 60 and fill >= 0.25:
             continue                                      # 粗版框黑带（列尾整宽）
+        if bw >= 0.7 * w and bh <= 0.5 * w and (y <= ORPH_EDGE_ROWS or y + bh >= h - ORPH_EDGE_ROWS):
+            continue                                      # 贴列图上下端的整宽条＝粗版框（全上古文：条高 50–90px、宽 0.78–0.9 列、填充 0.2–0.9 不等）
         cx = x + float(np.nonzero(m)[1].mean())
         if (cx >= 0.85 * w or cx <= 0.15 * w) and fill < 0.3:
             continue                                      # 版框折角
@@ -272,6 +303,9 @@ def orphan_ink(gray: np.ndarray, boxes, ink_threshold: int = 128) -> list[dict]:
         if (x <= 1 and x + bw <= 0.25 * w) or (x + bw >= w - 1 and x >= 0.75 * w):
             continue                                      # 邻列字边
         where = "head" if y + bh <= ytop + 5 else "tail" if y >= ybot - 5 else "mid"
+        if (where == "head" and y <= ORPH_BAR_ZONE or where == "tail" and y + bh >= h - ORPH_BAR_ZONE) \
+                and bw >= ORPH_END_BAND[0] * w and bh <= ORPH_END_BAND[1]:
+            continue                                      # 列端残条（斑驳版框）
         out.append({"bbox": [x, y, x + bw, y + bh], "ink": real, "ratio": round(real / max(med, 1.0), 2),
                     "where": where})
     return out
@@ -285,6 +319,7 @@ def orphan_ink(gray: np.ndarray, boxes, ink_threshold: int = 128) -> list[dict]:
 # 阈值在全唐文 001/009/014 册 11 页 99 列（b2 包）上定：7 处抹笔（十×5、四、恪）、3 处丢偏旁（制×2、使）全报，误报 0；
 # 001 册 10–60 页另 210 列（开了两个书级开关）只报 使 一处；
 # 页边列双线的虚线段（宽 ≤12px）、版框拐角碎块（高 <20px）不报。
+ORPH_EDGE_ROWS = 40        # 漏切块的整宽条判版框：贴列图上／下端这么多行以内（列图两端留白 30 行）
 ERASE_MIN_PX = 40          # 被抹的一块至少这么多像素
 ERASE_EDGE = 0.05          # 碰到列图左右这么宽（× 列宽）以内的不算：界行本来就在那儿
 ERASE_MIN_W = 13           # 宽、高至少这么多 px：虚线段、框角碎块不算
@@ -557,7 +592,8 @@ def odd_cell_heights(col_cells, *, tall: float = CELL_TALL, short: float = CELL_
 
     殿本 vol01 职名页 ZM 11-12 钉的四列（88:1、88:4、88:6、105:4「講起」「閣領」两字一格）在旧包里格高都是本列中位的
     1.8–1.9 倍；整册 1724 列只有 6 列有 ≥1.7 倍的格，另两列（46:2、117:1）待看。"""
-    cells = sorted((c for c in col_cells.cells if c.kind != "blank"), key=lambda c: c.y0)
+    # 并出来的字头大字（row_segment `big_head`，字典类刻本）本来就占 2 格高，不进中位、不报并格
+    cells = sorted((c for c in col_cells.cells if c.kind != "blank" and "big_head" not in (getattr(c, "flags", None) or ())), key=lambda c: c.y0)
     if len(cells) < min_cells:
         return []
     hs = sorted(c.y1 - c.y0 for c in cells)
@@ -668,6 +704,33 @@ def pitch_outliers(col_cells, pitch: float) -> dict | None:
     return {"col_ratio": round(col_ratio, 3), "cells": odd}
 
 
+def clean_cut_short_cells(gray: np.ndarray, col_cells, odd: list[dict], ink_threshold: int = 128) -> set[tuple[int, str]]:
+    """`pitch_outliers` 报的「偏短」格（`kind==short`）里，上下两条格线都没劈到字的 → {(格号, sub)}。
+
+    偏短格高不一定是一字拆两格：密排的窄行（009:132、003:137 等页一列里有几字挤在 ~0.5 格高）一字一格，切线都在字间。
+    两条线的切割量（`seg.seam.cut_cost_profile`，同 `cut_through`）都 < `CUT_MID`×格高² 就是切缝干净，不当拆格（全上古文 0.11.3 轮检：
+    格高对整页 10 列看图 9 列是这种）。一字拆两格的线会劈开那个字，切割量高，仍报。"""
+    from ..seg.seam import cut_cost_profile
+    period = float(col_cells.period or 0.0)
+    if period <= 0 or not odd:
+        return set()
+    h, w = gray.shape[:2]
+    x0, x1 = (int(col_cells.content_x[0]), int(col_cells.content_x[1])) if col_cells.content_x else (0, w)
+    x0, x1 = max(0, x0), min(w, max(x1, x0 + 1))
+    prof = cut_cost_profile(gray[:, x0:x1] < ink_threshold, max_h=CUT_MAX_H * period)
+    lim = CUT_MID * period * period
+    by = {(c.slot, c.sub): c for c in col_cells.cells}
+    out: set[tuple[int, str]] = set()
+    for o in odd:
+        c = by.get((o["slot"], o["sub"]))
+        if c is None or o.get("kind") != "short":
+            continue
+        ys = [min(max(int(round(v)), 0), len(prof) - 1) for v in (c.y0, c.y1)]
+        if all(float(prof[max(0, y - 3):y + 4].max()) < lim for y in ys):
+            out.add((o["slot"], o["sub"]))
+    return out
+
+
 def half_widths(col_cells) -> list[tuple[int, str, float]]:
     """一列夹注半格（a／b）的框宽 [(slot, sub, 宽 px)]。"""
     return [(c.slot, c.sub, c.x1 - c.x0) for c in col_cells.cells if c.sub in ("a", "b")]
@@ -757,6 +820,33 @@ def cell_states(adm_col, ref: dict, glyph: dict) -> str:
             st = "R"
         out.append(st if x.admit else st.lower())
     return "".join(out)
+
+
+JZ_REF_MIN = 3            # 夹注两行（格号 a／b）各至少这么多格才比两行对得上的比例
+JZ_REF_BAD = 0.6          # 一行里对不上（B／b／N／n）的占比 ≥ 此值＝参校本这一行没有这些字
+JZ_REF_GOOD = 0.34        # 另一行对不上的占比 ≤ 此值＝另一行对得好好的
+
+
+def jiazhu_ref_mismatch(adm_col, states: str) -> bool:
+    """夹注只有一行对不上参校字（另一行对得上）、正文又没有未放行的对不上 → True（参校本缺这条注的一半，不是切分错位）。
+
+    汉书（文渊阁）参校本（殆知阁）没有颜师古注，夹注位上只录了别家注（宋祁曰…）的一部分：夹注两行（格号 `Na`／`Nb`）里一行跟参校
+    字一格格对得上、另一行整行对不上（格态 `ObObOb` 交错）。真的整列错位（劈／并、错一格）对不上的格会两行都有，
+    ALIGN（`align_drift`）才该报；这种单行对不上不是切分的事（GUJI-792 第3项，汉书 35:174:4，列框看着对）。
+    正文格有未放行的对不上（b／n）照旧查；两行都有对不上的列照旧查。"""
+    import re
+    side = {"a": [], "b": []}
+    for x, st in zip(adm_col.chars, states):
+        from ..utils.cellkey import lane_of, split_slot
+        sn = split_slot(str(x.id).split(":")[3]) if str(x.id).count(":") >= 3 else None
+        if sn and sn[1]:                      # 夹注格；嵌套小注 ba／bb 按最里一层左右（utils/cellkey 口径）
+            side[lane_of(sn[1])].append(st)
+        elif st in "bn":
+            return False
+    if min(len(side["a"]), len(side["b"])) < JZ_REF_MIN:
+        return False
+    bad = {k: sum(st in "BbNn" for st in v) / len(v) for k, v in side.items()}
+    return (max(bad.values()) >= JZ_REF_BAD) and (min(bad.values()) <= JZ_REF_GOOD)
 
 
 def align_drift(states: str, text: str = "", run: int = DRIFT_RUN) -> list[str]:

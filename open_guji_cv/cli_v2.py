@@ -188,6 +188,21 @@ def _preflight_deps(eng, steps: list[str], allow: bool = False) -> None:
     """起跑前查这次要跑的步骤本机缺不缺依赖（`preflight.py`，GUJI-654）；缺了拒跑，`--allow-missing-deps` 放行。"""
     import os
     from . import preflight
+    hard = preflight.check_hard(eng, steps)            # 缺了不许降级的依赖（4b 填空模型、文意 L2 编码器）：--allow-missing-deps 放不过去
+    if hard:
+        ok = os.environ.get(preflight.HARD_ALLOW_ENV) == "1"
+        head = (f"⚠ 缺依赖（{preflight.HARD_ALLOW_ENV}=1 放行，照跑；产物会悄悄降级）：" if ok
+                else "✗ 缺依赖，不许降级，拒跑（退出码 2；--allow-missing-deps 不放行这一类）：")
+        print(head, file=sys.stderr)
+        for m in hard:
+            print(f"  - {m}", file=sys.stderr)
+        print(f"  装齐：{preflight.INSTALL_HINT}，`guji model fetch`", file=sys.stderr)
+        if not ok:
+            sys.exit(2)
+    elif os.environ.get("GUJI_CV_L2_STRICT") is None and preflight.ADMIT_STEP_ACTIVE in steps:
+        # 预检过了就别让跑到一半 L2 编码器掉线又悄悄弃权：严格模式下 ctx_l2 缺编码器直接抛（只改出错路径，子进程继承）
+        os.environ["GUJI_CV_L2_STRICT"] = "1"
+    preflight.write_deps(eng, steps)
     allow = allow or os.environ.get("GUJI_ALLOW_MISSING_DEPS") == "1"
     missing = preflight.check(eng, steps)
     if not missing:
@@ -242,6 +257,8 @@ def cmd_pipeline(args) -> None:
                   file=sys.stderr, flush=True)
     else:
         pages = eng.book.resolve_pages(args.pages)
+    # 每次开跑都说实际跑几页（GM2 12-06：以为跑了整册其实只跑了 dev_set）
+    print(f"  页：--pages {args.pages} → {len(pages)} 页（全册 {len(eng.book.all_pages())} 页）", flush=True)
     if not getattr(args, "no_prep", False):
         _prepare(eng, steps, jobs=max(1, getattr(args, "jobs", 1) or 1))
     _preflight_deps(eng, steps, allow=getattr(args, "allow_missing_deps", False))
@@ -602,6 +619,26 @@ def cmd_migrate_name(args) -> None:
         print(f"  改键 {rep['pages_changed']} 页，换算指纹 {rep['fingerprint_converted']} 条；sha 清单见 {root / args.book / '_migrate_char_decide.json'}")
 
 
+def cmd_fp_migrate(args) -> None:
+    """按页参数指纹口径切换（core/page_params.py，12-22）：旧口径相符的页就地改写成新口径，不重算。
+    两种口径都不符、且只差按页字段的页（配置在升版前就改过，cv 不知道当时的表）列为「判不了」：这些页会过期，
+    由 manager 按条目 db_rev 取回当时配置再判，或照常重跑——不会悄悄重跑。"""
+    eng = _engine(args.book, args.pipeline, quiet=True)
+    pages = eng.book.resolve_pages(args.pages)
+    steps = [s for s in args.steps.split(",") if s] if args.steps else None
+    res = eng.migrate_fingerprints(steps=steps, pages=pages, write=not args.dry_run)
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False))
+        return
+    for sid, r in res.items():
+        if r["upgraded"] or r["unknown"] or r.get("baseline"):
+            unk = r["unknown"]
+            print(f"{sid}: 新口径 {r['new']}，{'可改写' if args.dry_run else '已改写'} {r['upgraded']}，补记本页值 {r.get('baseline', 0)}"
+                  + (f"，判不了 {len(unk)} 页（配置已改过，会过期）：{unk[:20]}" if unk else ""))
+    if not any(r["upgraded"] or r["unknown"] for r in res.values()):
+        print("没有要改写的页（都是新口径，或本册没写按页参数）")
+
+
 def cmd_status(args) -> None:
     eng = _engine(args.book, args.pipeline, quiet=True)
     _guard_cv_version(eng.book, warn_only=True)
@@ -614,7 +651,10 @@ def cmd_status(args) -> None:
     if args.json:
         print(json.dumps(st, ensure_ascii=False))
         return
-    print(f"{st['book']} · {st['pipeline']} · {len(pages)} 页")
+    n_all = len(eng.book.all_pages())
+    print(f"{st['book']} · {st['pipeline']} · {len(pages)} 页（--pages {args.pages}；全册 {n_all} 页）")
+    if len(pages) < n_all and args.pages == "dev_set":
+        print("  ⚠ 缺省只看 dev_set；整册状态加 --pages all")
     from .core.decide_names import ADMIT_STEPS, both_dirs_exist
     if both_dirs_exist(eng.store.root, eng.book.id):
         print(f"  ⚠ 收尾步新旧目录并存（{' 与 '.join(s + '/' for s in ADMIT_STEPS)}）：按页读口新的优先、旧的补缺页，按目录读口只认 {ADMIT_STEPS[0]}/，"
@@ -785,12 +825,12 @@ def cmd_survey(args) -> None:
     只是给人一份不用先跑管线就能看的清单。
     """
     from .core.book import load_book
-    from .steps.page_survey import PageSurveyParams, survey_book
+    from .steps.page_survey import RATIO_HIGH_DEFAULT, RATIO_LOW_DEFAULT, survey_book
 
     book = load_book(args.book)
     pages = book.resolve_pages(args.pages) if args.pages else None
-    ratio_high = args.ratio_high or PageSurveyParams().ratio_high
-    ratio_low = args.ratio_low or PageSurveyParams().ratio_low
+    ratio_high = args.ratio_high or RATIO_HIGH_DEFAULT
+    ratio_low = args.ratio_low or RATIO_LOW_DEFAULT
     rows = survey_book(book, pages, ratio_high, ratio_low)
     whitelist = (book.params.get("page_survey", {}) or {}).get("whitelist", {}) or {}
     whitelist = {int(k): v for k, v in whitelist.items()}
@@ -1057,6 +1097,7 @@ COMMANDS_V2 = {
     "status": cmd_status,
     "rename-seal": cmd_rename_seal,
     "migrate-name": cmd_migrate_name,
+    "fp-migrate": cmd_fp_migrate,
     "book": cmd_book,
     "rare": cmd_rare,
     "variants": cmd_variants,
@@ -1239,52 +1280,6 @@ def load_plugin_commands(sub: argparse._SubParsersAction) -> list[str]:
     return added
 
 
-#: 已搬去 guji-manager 的子命令（拆分 P2–P5，每批 cv 删除 PR 里登记）。没装 manager 时 `guji <它>` 给出装法，
-#: 而不是 argparse 的 invalid choice。只许增不许删（老脚本、老文档还会这么调）。
-MOVED_TO_MANAGER: dict[str, str] = {
-    "opinions": "拆分 P2，2026-11-02；意见池 M11",
-    "source": "拆分 P2 第二批，2026-11-02；原图 R2",
-    "cellvotes": "拆分 P2 第二批，2026-11-02；网站格级投票",
-    "freeze": "拆分 P2 第二批，2026-11-02；冻结登记",
-    "exp": "拆分 P2 第三批，2026-11-04",
-    "snap": "拆分 P2 第三批，2026-11-04",
-    "archive": "拆分 P2 第三批，2026-11-04",
-    "release": "拆分 P2 第三批，2026-11-04",
-    "deploy": "拆分 P2 第三批，2026-11-04",
-    "events": "拆分 P2 第三批，2026-11-04",
-    "gold": "拆分 P2 第三批，2026-11-04",
-    "batch": "拆分 P2 第三批，2026-11-04",
-    "label-batch": "拆分 P2 第三批，2026-11-04",
-    "eval": "拆分 P2 第三批，2026-11-04",
-    "check": "拆分 P2 第三批，2026-11-04",
-    "groups": "拆分 P2 第三批，2026-11-04",
-    "cards": "拆分 P2 第三批，2026-11-04",
-    "progress": "拆分 P2 第三批，2026-11-04",
-    "collate": "拆分 P2 第三批，2026-11-04",
-    "close-check": "拆分 P2 第四批，2026-11-04",
-    "exit-check": "拆分 P2 第四批，2026-11-04",
-    "audit": "拆分 P2 第四批，2026-11-04",
-    "char-diff": "拆分 P2 第四批，2026-11-04",
-    "db": "拆分 P2 第四批，2026-11-04",
-    "store": "拆分 P2 第四批，2026-11-04",
-    "recheck": "拆分 P2 第四批，2026-11-04",
-    "glyphlib": "拆分 P2 第四批，2026-11-04",
-    "rekey-cells": "拆分 P2 第四批，2026-11-04",
-    "promote": "拆分 P2 第四批，2026-11-04",
-    "corpus": "拆分 P2 第四批，2026-11-04",
-    "glyph-db": "拆分 P2 第四批，2026-11-04",
-    "model": "拆分 P2 第四批，2026-11-04",
-    "code": "书级代码，2026-11-09（cv v0.7.0）",
-    "font": "拆分 P2 第四批，2026-11-04",
-    "job": "拆分 P3 jobs，2026-11-04",
-    "rerun": "拆分 P4 第六批，2026-11-04",
-    "pagekinds": "拆分 P4 第六批，2026-11-04",
-    "cache": "拆分 P4 第六批，2026-11-04",
-    "product": "拆分 P4 第六批，2026-11-04",
-    "products": "拆分 P4 第六批，2026-11-04",
-    "perf": "拆分 P4 第六批，2026-11-04",
-    "export": "原 Step9 排版输出，2026-11-23（cv v0.9.0）；现为 guji output export",
-}
 #: 搬走的命令要 guji-manager 至少哪一版（`guji_manager.__version__`）。旧版 manager 里可能留着早先复制的过期副本
 #: （如云端快照 10-27 的种子带着当时的 opinions），版本不够就不认它的这条命令、提示更新，免得悄悄跑旧逻辑。
 MIN_MANAGER_VERSION: dict[str, str] = {
@@ -1309,7 +1304,7 @@ MIN_MANAGER_VERSION: dict[str, str] = {
     "collate": "0.3.0",
     "close-check": "0.3.1",
     "exit-check": "0.3.1",
-    "audit": "0.3.1",
+    "audit": "0.8.70",  # 3c 按需触发：guji audit cands 读稀疏 3c 走 expects、现算并刻形伙伴（manager 0.8.70，GM2 12-22）
     "char-diff": "0.3.1",
     "db": "0.3.1",
     "store": "0.3.1",
@@ -1335,15 +1330,22 @@ MANAGER_INSTALL_HINT = ("git clone --depth 1 https://github.com/open-guji/guji-m
                         "pip install --no-deps -e <目录>（云端：uv pip install --python /opt/guji-venv/bin/python …）")
 
 
-def moved_command_hint(argv: list[str], registered) -> str | None:
-    """`guji <已搬走的命令>` 而本机没装 manager（命令没登记上）→ 提示文字；否则 None。"""
+def moved_command_hint(argv: list[str], registered, prog: str = "guji") -> str | None:
+    """`<prog> <不认识的命令>`：多半是 guji-manager 的命令（本机没装、版本太旧，或走了只有 cv 命令的 `guji-cv`）→ 提示文字；
+    认识的命令→ None。`guji` 已并进 manager、命令又不在 MIN_MANAGER_VERSION 里（多半打错字）→ None，交给 argparse 列可选命令。
+    （原先逐条登记搬走命令的 MOVED_TO_MANAGER 表 2026-12 删去，改为对所有不认识的命令给这句通用提示。）"""
     cmd = next((a for a in argv if not a.startswith("-")), None)
-    if cmd is None or cmd in registered or cmd not in MOVED_TO_MANAGER:
+    if cmd is None or cmd in registered:
         return None
     need = MIN_MANAGER_VERSION.get(cmd)
-    return (f"`guji {cmd}` 已搬到 guji-manager（{MOVED_TO_MANAGER[cmd]}），本机没装"
+    if prog != "guji":
+        return (f"`{prog} {cmd}` 不是 cv 的命令；若是 guji-manager 的命令，请用总入口 `guji {cmd} …`"
+                f"（要装 guji-manager：{MANAGER_INSTALL_HINT}）。cv 的命令：{'、'.join(sorted(registered))}")
+    if _PLUGIN_ADDED and not need:
+        return None
+    return (f"`guji {cmd}` 不是 cv 的命令，多半是 guji-manager 的命令：本机没装"
             + (f"或版本低于 {need}（已装的就在它的目录 git pull 到 main）" if need else "")
-            + f"。装法：{MANAGER_INSTALL_HINT}；装好后命令不变。")
+            + f"。装法：{MANAGER_INSTALL_HINT}；装好后命令不变。cv 的命令：{'、'.join(sorted(registered))}")
 
 
 def _version_tuple(v: str) -> tuple[int, ...]:
@@ -1520,6 +1522,15 @@ def register_subcommands(sub: argparse._SubParsersAction, plugins: bool = True) 
     p.add_argument("--json", action="store_true")
     _add_override(p)
 
+    p = sub.add_parser("fp-migrate", help="按页参数指纹换新口径：旧口径相符的页改写指纹、不重算（12-22 过渡）")
+    p.add_argument("book")
+    p.add_argument("--pipeline", default=DEFAULT_PIPELINE)
+    p.add_argument("--pages", default="all")
+    p.add_argument("--steps", default=None, help="只看这几步（逗号分隔）；缺省全链")
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--json", action="store_true")
+    _add_override(p)
+
     p = sub.add_parser("migrate-name", help="收尾步产物原地改名 seed_admit/→char_decide/（只改名不删，换算指纹，留 sha 清单）")
     p.add_argument("book")
     p.add_argument("--pipeline", default=DEFAULT_PIPELINE)
@@ -1596,6 +1607,8 @@ def main(argv: list[str] | None = None, *, prog: str = "guji", plugins: bool = T
     register_subcommands(sub, plugins=plugins)
     if argv is None:
         argv = sys.argv[1:]
+    if list(argv) in (["--version"], ["-V"]):          # 习惯写法 `guji --version`：等同 `guji version`（QTW 4a 试跑 12-14，问题清单 #2）
+        argv = ["version"]
     if plugins:
         for routed in hooks.call("route", list(argv)):   # 步骤前缀 `guji <步> <命令> …`（manager，见 core/hooks.py）
             if routed is not None:
@@ -1603,7 +1616,7 @@ def main(argv: list[str] | None = None, *, prog: str = "guji", plugins: bool = T
                 break
     else:
         argv = strip_stage_prefix(list(argv))
-    hint = moved_command_hint(argv, sub.choices)
+    hint = moved_command_hint(argv, sub.choices, prog=prog)
     if hint:
         print(hint, file=sys.stderr)
         raise SystemExit(2)

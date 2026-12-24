@@ -177,6 +177,62 @@ def test_hard_doubts_pure():
     assert rare_ref_decide(**{**ok, "lib_top": REF}) == REF          # 库首位就是整理本字：不算「别字」
 
 
+def test_rare_ref_wenyi_hold_pure():
+    """放的是文意组字（日曰、千干、未末…）而库首位不是它：wenyi_hold 开则不放（目→日、戊→戍、干→千都在内）；非文意组字、库首位＝整理本字照放。"""
+    ok = dict(doubts=[], guard=None, verdict="unsure", lib_char=None, lib_top="目", ref="日", op="replace",
+              rare_top="日", are_variants=lambda a, b: False)
+    assert rare_ref_decide(**ok) == "日"                               # 缺省（函数层）关：旧行为
+    assert rare_ref_decide(**ok, wenyi_hold=True) is None             # 开：目→日（文意判多为曰），留待审
+    for lib, ref in (("干", "千"), ("戊", "戍"), ("泗", "汨"), ("末", "未")):
+        assert rare_ref_decide(**{**ok, "lib_top": lib, "ref": ref, "rare_top": ref}, wenyi_hold=True) is None, lib + ref
+    assert rare_ref_decide(**{**ok, "lib_top": "本", "ref": "木", "rare_top": "木"}, wenyi_hold=True) == "木"   # 木不是文意组字
+    assert rare_ref_decide(**{**ok, "lib_top": "日"}, wenyi_hold=True) == "日"                                  # 库首位就是整理本字
+
+
+def test_rare_ref_wenyi_hold_param_default_on_and_not_in_dump():
+    from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
+    assert SeedAdmitParams().rare_ref_wenyi_hold is True
+    assert "rare_ref_wenyi_hold" not in SeedAdmitParams().model_dump()
+    assert "rare_ref_wenyi_hold" in SeedAdmitParams(rare_ref_wenyi_hold=False).model_dump()
+
+
+def test_rare_ref_variant_hold_pure():
+    """5-b emb 分里整理本字的登记异体分不低于它（康熙 03 尙→尚：尙 0.9861 > 尚 0.9835）→ 不放；差距超容限、不是异体、书级已归一的对照放。"""
+    from open_guji_cv.steps.seed_admit_lanes import rare_emb_variant
+    ok = dict(doubts=[], guard=None, verdict="unsure", lib_char=None, lib_top="肖", ref="尚", op="replace",
+              rare_top="尚", are_variants=lambda a, b: {a, b} == {"尙", "尚"})
+    emb = {"尚": 0.9835, "倘": 0.9323, "尙": 0.9861}
+    assert rare_ref_decide(**ok) == "尚"                                                        # 不传分：旧行为
+    assert rare_ref_decide(**ok, rare_emb=emb, variant_margin=0.003) is None                    # 异体分更高：留待审
+    assert rare_ref_decide(**ok, rare_emb={**emb, "尙": 0.9811}, variant_margin=0.003) is None  # 低 0.0024 仍在容限内
+    assert rare_ref_decide(**ok, rare_emb={**emb, "尙": 0.9700}, variant_margin=0.003) == "尚"  # 低很多：照放
+    assert rare_ref_decide(**ok, rare_emb={"尚": 0.98, "倘": 0.99}, variant_margin=0.003) == "尚"  # 分高的不是异体
+    assert rare_ref_decide(**ok, rare_emb=emb, variant_margin=0.003, folded=frozenset({("尙", "尚")})) == "尚"   # 本书已归一
+    assert rare_emb_variant("尚", {"倘": 0.99}, ok["are_variants"], 0.003) is None              # ref 不在 emb 里：不判
+    hit = rare_emb_variant("尚", emb, ok["are_variants"], 0.003)
+    assert hit["variant"] == "尙" and hit["why"] == "variant_emb"
+
+
+def test_rare_ref_variant_hold_param_default_on_and_not_in_dump():
+    from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
+    assert SeedAdmitParams().rare_ref_variant_hold is True and SeedAdmitParams().rare_ref_variant_margin == 0.003
+    assert "rare_ref_variant_hold" not in SeedAdmitParams().model_dump()
+    assert "rare_ref_variant_margin" not in SeedAdmitParams().model_dump()
+    assert "rare_ref_variant_hold" in SeedAdmitParams(rare_ref_variant_hold=False).model_dump()
+
+def test_ref_simp_tie_hold_pure_and_param():
+    """库首位是整理本字的简笔形（万→萬、与→與）→命中；整理本字自己是表里的简体、或首位不是它的简笔形→不命中。"""
+    from open_guji_cv.steps.seed_admit_lanes import simp_tie_hit
+    from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
+    s2t = {"万": "萬", "与": "與", "无": "無"}
+    assert simp_tie_hit("万", "萬", s2t) and simp_tie_hit("与", "與", s2t)
+    assert not simp_tie_hit("萬", "万", s2t)            # 方向反了（整理本带简体归 ref_simplified_veto）
+    assert not simp_tie_hit("方", "萬", s2t)            # 首位不是它的简笔形
+    assert not simp_tie_hit("万", "万", s2t) and not simp_tie_hit(None, "萬", s2t)
+    assert SeedAdmitParams().ref_simp_tie_hold is True and "ref_simp_tie_hold" not in SeedAdmitParams().model_dump()
+    assert "ref_simp_tie_hold" in SeedAdmitParams(ref_simp_tie_hold=False).model_dump()
+
+
 # ── 影子升级 ─────────────────────────────────────────────────────────────
 class _Stub:
     def __init__(self, table):

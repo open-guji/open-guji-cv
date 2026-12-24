@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 torch = pytest.importorskip("torch")
+pytestmark = pytest.mark.needs_r2   # 要 R2 按 sha 钉死的 CNN checkpoint models/glyph_cnn_r5（conftest 开跑前取回，缺了失败不跳过）；字体 fonts/ 在 git 里
 
 
 def _catalog(tmp_path, img, related: str, name="zihai-000001", src="zihai"):
@@ -26,8 +27,6 @@ def test_gw_max_fusion_and_provenance(tmp_path, monkeypatch, cnn_test_ckpt):
     from open_guji_cv.clustering import cnn_candidates as cc
     from open_guji_cv.clustering.font_candidates import _font_files
     from open_guji_cv.clustering.synth import render_char
-    if not cc.DEFAULT_CKPT.exists() or not _font_files():
-        pytest.skip("没有 checkpoint / 字体")
     img = render_char("諭", _font_files()[0], size=64).astype(np.uint8)
     charset = ("諭", "論", "俞")
     # `cnn_test_ckpt`（tmp 拷贝）不用真实 `cc.DEFAULT_CKPT`——下面第一次

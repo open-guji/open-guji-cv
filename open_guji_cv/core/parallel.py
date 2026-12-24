@@ -96,10 +96,37 @@ AUDITED: dict[str, ParallelAudit] = {
              "缓存在 step 上（`_decider`），打分只读；ai_evidence 按指纹读文件。warm_first：主进程先跑一页建 LM。"
              "在线大模型（enable_online_llm，缺省关）要写盘上缓存与调用日志、按次限流，开着时退回串行。vol06 150 页串行／4 进程产物 sha 逐页相同（2026-10-21）。"),
     "row_segment": ParallelAudit(
-        mem_gb=4.0,   # 2026-11-25：全唐文 001 大页实测单进程约 4 GB（执行机 cgroup 13.4 GB，4 进程 OOM，任务 #17580）；原登记 1.0 压不住
+        mem_gb=1.5, warm_first=True,   # 2026-12-08 起 1.5：文渊阁各书实测单 worker 约 0.8 GB，原 4.0 让 16GB/4核机只跑 2 进程（并行效率 0.36）。
+        # 全唐文 001 大页（11-25）实测约 4 GB 会 OOM：这类书设 GUJI_PARALLEL_MEM_GB_ROW_SEGMENT=4 压回去
+        # warm_first（2026-12-22 CV0）：每个 worker 原先各读一份整个工作区的单字决定表（decisions/，史記 141 MB 文件 →
+        # 约 0.85 GB 对象，worker 峰值 1.0 → 1.8 GB；#30599、#30657 OOM）。主进程先跑一页建好再 fork 共享：
+        # 史記 01 共 30 页 4 进程，整组 PSS 峰值 5.7 → 2.4 GB，墙钟 48 → 51 s，产物逐字节相同。
         note="run_page 只读本页 gate_manifest／column_windows／列图与册级人裁表（lookup，只读），"
              "U-Net 裁判是进程内单例（get_judge），每个 worker 各载一份；列图惰性再生写的是本页的键，"
              "改戳走 ImageCache 的锁。第四册 46 页串行／4 进程产物 sha 逐页相同，墙钟 65 s → 26 s；worker 里 torch 1 线程（2026-10-20）。"),
+    "cut_gate": ParallelAudit(
+        mem_gb=1.5,
+        note="出口闸（2026-12-08，CV0 性能复查）：run_page 只读本页 column_geometry／column_windows／cells／闸1 manifest、"
+             "本页列图与原图（`ctx.image` 缺图时惰性重生写的是本页的键），`row_segment_gate._col_profile` 只读缓存；"
+             "模块级状态只有判官／字框质量模型的加载缓存（`boundary_net.load` lru_cache、`cell_quality._NETS`／`_CALIBS`），"
+             "加载后只读，每个 worker 各载一份；不写缓存以外的东西、不写别的产物。任务库近 7 天串行 93 h、每页 4 s、只用 1 核。"
+             "峰值常驻 1.5 GB（perf_step.peak_rss_mb 最大值）。串行／并行产物等价见任务库 A/B（PR 里列单号）。"),
+    "context_rank": ParallelAudit(
+        mem_gb=3.0, warm_first=True,
+        note="4b 按上下文排序（2026-12-08，CV0 性能复查）：run_page 只读本页 glyph_match／glyph_analyzer／context_decision／align_ref，"
+             "前后文只取本页；填空模型 `ctx_fill.shared()` 是 lru_cache 单例，`CtxLM._logp` 按 (左文, 右文) 记忆、`_fam` 按字记忆，"
+             "都是纯函数的缓存，命中与否不改结果；worker 里 torch 1 线程（与串行同，`cell_quality` 等早把主进程压到 1 线程）。"
+             "warm_first：主进程先跑一页把 SikuRoBERTa 载好（约 0.4 GB），fork 后共享。`_logp` 缓存每条是整张词表 logp（约 120 KB），"
+             "各 worker 各攒一份，故登记 3.0 GB（串行实测峰值 3.5–9.5 GB 是整册攒满缓存）。不写缓存、不写别的产物。"
+             "任务库近 7 天串行 100 h、每页 12 s。串行／并行产物等价见任务库 A/B（PR 里列单号）。"),
+    "glyph_near": ParallelAudit(
+        mem_gb=4.0, warm_first=True,
+        note="3b 形近字判别（2026-12-08，CV0 性能复查）：run_page 只读本页 glyph_match／char_index、本页原图与字块图"
+             "（`ctx.image` 缺图时惰性重生写的是本页的键）；模块级状态只有方法与网络的加载缓存"
+             "（`near_methods._CACHE`、`sim_cnn._NETS`、`groups.methods._HEADS`、`ids_whole._CACHE`、`ids_parts._HOG_CACHE`），"
+             "按路径／参数／输入记忆，加载后只读；不写缓存以外的东西、不写别的产物。warm_first：主进程先跑一页把本页触发的方法载好，"
+             "fork 后共享。任务库近 7 天串行约 33 h、只用 1 核；cv≥0.10.35 单进程峰值 0.4–3.9 GB（全唐文大），"
+             "0.10.34 曾到 10.5 GB（已不复现），按 4 GB 登记只开 2–3 个进程。串行／并行产物等价见任务库 A/B（PR 里列单号）。"),
     "glyph_match": ParallelAudit(
         mem_gb=1.5, warm_first=True,
         note="字形库匹配器走 seeding.cached_matcher_from_db 的进程级缓存；warm_first（2026-10-20 晚）：主进程先跑一页"
@@ -127,6 +154,14 @@ AUDITED: dict[str, ParallelAudit] = {
              "整册体检 read-3d-vol 查出它串行、每页约 40 秒（2026-11-30）。"
              "漢書 01（字块缓存全冷、要惰性重生）与史記 42（缓存已热）各 40 页串行／4 进程产物 sha 逐页相同（`scripts/parallel_equivalence.py`）；"
              "墙钟：漢書 40 页约 1,720 s → 281 s（并行效率 0.97，耗时几乎全在重生字块），史記热缓存 40 页 3 s（3d 本身每页约 0.1 s）（2026-11-30）。"),
+    "glyph_candidate": ParallelAudit(
+        mem_gb=1.5, warm_first=True,
+        note="3c 按图候选（2026-12-21，CV0 性能复查）：run_page 只读本页 char_index／glyph_ocr 产物与本页字块图"
+             "（`ctx.image` 缺图时惰性重生写的是本页的键）；一页的字块一次过 r5 网络（批的组成只取本页，串行并行一样）。"
+             "模块级状态只有 `_PACK`（r5 网络、全字表向量包、异体族查询的按字记忆）与 `_FONT_EMB`（逐字体向量，按 (字, 字体表) 记忆），"
+             "都是纯函数的缓存，加载后只读；不写缓存以外的东西、不写别的产物。warm_first：主进程先跑一页把向量包（约 10.2 万字×256）"
+             "与网络载好，fork 后共享。任务库 12-17～21 串行 13 h、只用 0.99 核。"
+             "三国志 14 共 87 页串行／4 进程产物 sha 逐页相同（`scripts/parallel_equivalence.py`），墙钟 260 s → 66 s，峰值常驻 1.3 GB。"),
     "char_decide": ParallelAudit(   # 原 seed_admit（2026-11-28 改名）
         mem_gb=2.0, warm_first=True,
         note="审查（2026-10-20）：run_page 不写事件／台账／人裁，只读；模块级缓存都按输入键记忆。"
@@ -243,7 +278,7 @@ def _cgroup_headroom_gb(root: str = "") -> float | None:
     return None
 
 
-def effective_jobs(step, jobs: int) -> tuple[int, str | None]:
+def effective_jobs(step, jobs: int, params=None) -> tuple[int, str | None]:
     """(这一步实际用几个进程, 被压下来的原因或 None)。
 
     上限三条取最小：调用方给的 `jobs`、页数之外的 CPU 数、可用内存 ÷ 单 worker 峰值。
@@ -257,9 +292,23 @@ def effective_jobs(step, jobs: int) -> tuple[int, str | None]:
     audit = AUDITED.get(step.spec.id)
     avail = available_memory_gb() if audit else None
     if audit and avail is not None:
-        by_mem = max(1, int(avail // audit.mem_gb) - 1)
+        mem_gb = audit.mem_gb
+        pv = getattr(params, "mem_gb", None)   # 书层参数（如 row_segment.mem_gb）优先于环境变量
+        book_mem = float(pv) if isinstance(pv, (int, float)) and not isinstance(pv, bool) and pv > 0 else None
+        # 大页书（全唐文约 4 GB）用环境变量调高，其余机器／书也可调低。只调大不调小，除非实测 peak_rss_mb：填太小会并行过多 OOM：GUJI_PARALLEL_MEM_GB_<STEP 大写>（单步）或 GUJI_PARALLEL_MEM_GB（所有步）。
+        for key in (() if book_mem else (f"GUJI_PARALLEL_MEM_GB_{step.spec.id.upper()}", "GUJI_PARALLEL_MEM_GB")):
+            try:
+                v = float(os.environ.get(key, ""))
+            except ValueError:
+                continue
+            if v > 0:
+                mem_gb = v
+                break
+        if book_mem:
+            mem_gb = book_mem
+        by_mem = max(1, int(avail // mem_gb) - 1)
         if by_mem < n:
-            n, why = by_mem, f"可用内存 {avail:.1f} GB，单进程约 {audit.mem_gb:g} GB"
+            n, why = by_mem, f"可用内存 {avail:.1f} GB，单进程约 {mem_gb:g} GB"
     return n, why
 
 

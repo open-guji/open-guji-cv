@@ -112,3 +112,18 @@ def test_main_needs_inputs(tmp_path):
     import pytest
     with pytest.raises(SystemExit):
         R.main(["wyu", "--prod", str(tmp_path)])
+
+
+def test_gather_gold_injects_human_cells_with_alias(tmp_path):
+    """`--gold`：金标格不看放行通道直接按 bbox 裁；alias 把码位不同的字并进模板类；组外字不收；金标后写覆盖放行通道。"""
+    import json
+    prod, imgs = _books(tmp_path)
+    gold = {"v1:1:1:1": "王", "v1:1:1:7": "玉", "v2:1:1:2": "𨽾", "v3:1:1:3": "无关", "v9:1:1:1": "王"}
+    got = R.gather_gold(prod, imgs, gold, {"王", "玉"}, {"𨽾": "玉"})
+    assert {(c["id"], c["form"], c["ch"]) for c in got} == {("v1:1:1:1", "王", "human"), ("v1:1:1:7", "玉", "human"), ("v2:1:1:2", "玉", "human")}
+    g = tmp_path / "gold.json"
+    g.write_text(json.dumps({"a#1": {"key0": "v1:1:1:1", "char": "王"}, "v1:1:1:7": "玉"}), encoding="utf-8")
+    assert R._load_gold(g) == {"v1:1:1:1": "王", "v1:1:1:7": "玉"} and R._load_gold(None) is None
+    out, rep = tmp_path / "out", tmp_path / "rep"
+    assert R.main(["wyu", "--prod", str(prod), "--imgs", str(imgs), "--out", str(out), "--report", str(rep), "--audit", "0",
+                   "--gold", str(g)]) == 0

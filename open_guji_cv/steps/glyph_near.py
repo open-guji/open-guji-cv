@@ -126,22 +126,21 @@ def _expand(p: "GlyphNearParams", book: str | None) -> "GlyphNearParams":
 
 class GlyphNearParams(BaseModel):
     groups: dict = {}
-    """{组 id: {chars, fold, methods, trigger, delta, topk}}，见模块头。空＝不跑。"""
+    """{组 id: {chars, fold, methods, trigger, delta, topk}}，见模块头。`universal` 开着时书里写的组盖在通用组上面（同组 id 书的优先）。"""
+    universal: bool = True
+    """2026-12-05 起缺省开（Sheldon「3b 全书打开」）：登记表里 `handling.methods` 含 `flow_shape` 的注册组（不吃书级模型、只吃 cv 里的
+    `config/groups` 判法）自动挂 `flow_shape`、`trigger: cands`，书不用逐组写；书里写同 id 的组就盖掉通用的；`universal: false` 整个关掉
+    （`groups` 也空才算不跑）。"""
     methods_sha: str = ""
     """自动填：各组各方法的模型目录指纹（`near_methods.method_fingerprint`），yaml 里不用写。"""
-    alt_columns: bool = False
-    """备选切法列（`glyph_match.alt_columns`，row_segment `alt_cut`）也跑 3b（2026-11-29）。缺省关，**只在开时进参数指纹**，没开的书逐位不变。"""
     _skipped: tuple = PrivateAttr(default=())
-
-    @model_serializer(mode="wrap")
-    def _drop_alt_off(self, handler):
-        d = handler(self)
-        if isinstance(d, dict) and not d.get("alt_columns"):
-            d.pop("alt_columns", None)
-        return d
     """`book_params` 按登记表 `handling.methods` 跳过的「组:方法」（不进参数指纹；run_page 抄进 `PageNear.skipped_methods`）。"""
 
     def model_post_init(self, _ctx) -> None:
+        if self.universal and _UNIVERSAL_ON:
+            from ..groups.near_registry import universal_groups
+            u = universal_groups()
+            object.__setattr__(self, "groups", {**u, **(self.groups or {})})
         for gid, spec in (self.groups or {}).items():
             how = str((spec or {}).get("trigger") or "close")
             if (gid == GUARD_GROUP) != (how == "guard"):
@@ -157,6 +156,8 @@ class GlyphNearParams(BaseModel):
             object.__setattr__(self, "methods_sha", ";".join(parts))
 
 
+_UNIVERSAL_ON = True
+"""`universal` 缺省开的总开关；测试夹具（conftest `_near_universal_off`）关回去，免得合成书的测试被 79 个通用组搅乱。"""
 GUARD_GROUP = "_guard"
 """保留伪组 id：`trigger: guard` 的方法（near_knn）挂在它上面，不对应登记表里的组（`expand_refs` 遇到带 `ref` 的报错）。"""
 GUARD_KINDS = ("conflict", "never_match", "open_set")
@@ -246,7 +247,7 @@ class GlyphNearStep(Step):
                    "open_guji_cv.strokes.register", "open_guji_cv.strokes.template",
                    "open_guji_cv.groups.shape_stage", "open_guji_cv.groups.methods", "open_guji_cv.groups.ids_online",
                    "open_guji_cv.groups.registry", "open_guji_cv.groups.pair_clf", "open_guji_cv.clustering.sim_cnn",
-                   "open_guji_cv.clustering.normalize"),
+                   "open_guji_cv.clustering.normalize", "open_guji_cv.clustering.bar_rules"),
         enabled_by="groups",
     )
 
@@ -263,7 +264,7 @@ class GlyphNearStep(Step):
         chars = ctx.product("char_index", page)
         cols, models = self._pass(ctx, page, p, match.columns, chars.columns)
         alt: list = []
-        ran = bool(p.alt_columns and match.alt_columns and chars.alt_columns)
+        ran = bool(match.alt_columns and chars.alt_columns)
         if ran:
             from ..products.alt_view import AltView, alt_override
             from ..products.alt_id import alt_groups, carry_alt_id

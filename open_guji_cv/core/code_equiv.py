@@ -124,6 +124,11 @@ MOVED: dict[str, tuple[str, str]] = {
 #: （别的套书照用）。复制还是分叉时那一版，这套书的指纹就记原模块名，产物不过期；之后这套书改了自己那份，照常过期。
 #: 纪律同 ENTRIES：只增不删（2026-11-04，全唐文分叉 Step3 行切分）。
 FORKED: dict[str, tuple[str, str]] = {
+    # column_span／seam_rows 从 free_cells 原样拆到 free_span（free_cells 仍再导出；line_ocr 只用这两个函数，code_deps 由 free_cells 换成 free_span；
+    # cv dev afc806a7，CV2 2026-12-21）。原模块还在，按「复制」登：ENTRIES 把 free_span 的代码换算成 v0.12.4 的 free_cells 哈希，
+    # 这里按原名记，line_ocr 指纹不变；之后 free_span 真改了就按新名字、照常过期。
+    # 证据：字貫册10 10 页 line_ocr（真跑 PaddleOCR）对 v0.12.4 逐字节同
+    "open_guji_cv.impl.free.free_span": ("open_guji_cv.impl.free.free_cells", "41c317228adfb062a3bb6cca51fc138f69b8d1d2c15bfbac94e387199f350e4a"),
     "open_guji_cv.books.quantangwen.row_boundaries": ("open_guji_cv.books.siku_zongmu.row_boundaries", "4098bb248ce17566b10e5530e65ca48410669d72bac56d6770b945c17420ee2c"),
     "open_guji_cv.books.quantangwen.jiazhu_split": ("open_guji_cv.books.siku_zongmu.jiazhu_split", "e7c605b8247e14f4aae7c90c1e05be0a8b01cb32dbdbf2a9e6cb5e7086fcc82b"),
 }
@@ -136,6 +141,46 @@ FORKED: dict[str, tuple[str, str]] = {
 #: 也用来登 Step 新加的 code_dep（不是拆分）：旧模块名就是 Step 模块自己，块表＝它自己＋新加的那个模块；
 #: 两块都还是登记时那一版就合回原来一项，指纹不变（row_segment＋jiazhu_step 空实现，cv#1011）。这种项不是错登，别删。
 SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
+    # 不是拆分、是 cell_cut 新加 code_dep impl.free.free_pin（free 版式按列钉字界，cell_cut.col_pins 缺省关、不调；CV2 2026-12-22）：
+    # 两块都还是这一版时合回 cell_cut 一项（规范哈希，上面 ENTRIES 已把加开关后的 cell_cut 换回 dad6cff8…），指纹不变；之后哪块真改了照常过期
+    # （证据：字貫册10 10 页 cell_cut（含 line_ocr 行）对 origin/dev 逐字节同，scripts/code_equiv.py check，CV2 2026-12-22）
+    "open_guji_cv.steps.cell_cut": ("dad6cff8a49bf0bfb04f0210cd7ae7fe87aff5916ed5a8f19d689fc3ac66f310", (
+        ("open_guji_cv.steps.cell_cut", "dad6cff8a49bf0bfb04f0210cd7ae7fe87aff5916ed5a8f19d689fc3ac66f310"),
+        ("open_guji_cv.impl.free.free_pin", "6622e464068bcf9748d00138222fef212cc50e87086489cb0e894c5c091f01aa"))),
+    # 不是拆分、是 cell_cut／free_to_cells 新加 code_dep impl.free.free_span（free_cells 把 column_span／seam_rows 再导出，依赖链上多了它；
+    # cv dev afc806a7，CV2 2026-12-21）：两块都还是这一版（free_cells 经 ENTRIES、free_span 经 ENTRIES＋MOVED 都换算回 v0.12.4 的
+    # free_cells 哈希）时合回 free_cells 一项，两步指纹与 v0.12.4 相同；之后哪块真改了照常过期
+    # （证据：字貫册10 10 页 cell_cut（含 line_ocr 行）、free_to_cells 对 v0.12.4 逐字节同）
+    "open_guji_cv.impl.free.free_cells": ("41c317228adfb062a3bb6cca51fc138f69b8d1d2c15bfbac94e387199f350e4a", (
+        ("open_guji_cv.impl.free.free_cells", "41c317228adfb062a3bb6cca51fc138f69b8d1d2c15bfbac94e387199f350e4a"),
+        ("open_guji_cv.impl.free.free_span", "41c317228adfb062a3bb6cca51fc138f69b8d1d2c15bfbac94e387199f350e4a"))),
+    # 不是拆分、是 cell_shrink 新加 code_dep seg.frame_strip（字块圆圈／八角框剥除，cell_shrink.frame_strip 缺省关、不调；CV2 #2753 2026-12-08）：
+    # 两块都还是这一版时合回 cell_shrink 一项（规范哈希，上面 ENTRIES 已把加开关后的换算回来），指纹与 v0.10.38 相同；之后哪块真改了照常过期
+    # （证据：殿本康熙字典第 3 册 29 页 cell_shrink 对 v0.10.38 逐字节同，KX 2026-12-08）
+    "open_guji_cv.steps.cell_shrink": ("cd306dde3cda1976288661015364573371021e9a5b1f4befae8b060138d4293d", (
+        ("open_guji_cv.steps.cell_shrink", "cd306dde3cda1976288661015364573371021e9a5b1f4befae8b060138d4293d"),
+        ("open_guji_cv.seg.frame_strip", "4c952e461ae1454269593719ae119d6124c35217bf1abbe07a3a70814d44f704"),
+        # 再加 code_dep seg.frame_detect（整列找书名框／圈按轮廓抹线，cell_shrink.frame_detect 缺省关、不调；CV2 c8e5d624 2026-12-10）：
+        # 证据：殿本康熙字典第 3 册全 88 页 cell_shrink 对 65c0cf37 逐字节同（KX 2026-12-10，scripts/code_equiv.py check）
+        ("open_guji_cv.seg.frame_detect", "7921ec1b6489b908f95a699ed6ad112880f177c152642fe2d4123bc273b393ee"))),
+    # 不是拆分、是 cell_shrink 新加 code_dep seg.patch_line（字块上下缘版框线残渣擦除，cell_shrink.patch_line_erase 缺省关、不调；CV2 12-17，T3 带框线）：
+    # 以 seg.frame_detect 为锚合回（cell_shrink 那项 SPLITS 的块表早随 cell_shrink 哈希换算而对不上，各块在指纹里是分开的）；两块都还是这一版时
+    # 合回 frame_detect 一项（同位置、同名同哈希），cell_shrink 指纹与 v0.11.23 相同；之后哪块真改了照常过期
+    # （证据：后汉书18 12 页 cell_shrink 对 v0.11.23（e52c630d）逐字节同，scripts/code_equiv.py check，CV2 2026-12-17）
+    "open_guji_cv.seg.frame_detect": ("7921ec1b6489b908f95a699ed6ad112880f177c152642fe2d4123bc273b393ee", (
+        ("open_guji_cv.seg.frame_detect", "7921ec1b6489b908f95a699ed6ad112880f177c152642fe2d4123bc273b393ee"),
+        ("open_guji_cv.seg.patch_line", "deb4cb30cdee2b9217a7981883e5c11ebc34f248d210b43308e4ea82e0e615bf"),
+        # 再加 code_dep seg.ring_read（字头圈里读字，cell_shrink.frame_detect.ring_read 缺省关、不调；KX 12-18，PR #2828）：
+        # 证据：殿本康熙字典第 3 册 8 页 cell_shrink 对 origin/dev 逐字节同（scripts/code_equiv.py check，KX 2026-12-18）
+        ("open_guji_cv.seg.ring_read", "3e285aa63c5c6c63d6c50f4a15ecac919ea7f33ed41baa55be407f7636821de9"))),
+    # 不是拆分、是 decide_gate 新加 code_dep utils.cellkey（12-16 起 ref_shift 子列口径走 cellkey.split_slot；cv 362e99ab3）
+    # 与 clustering.seeding（缺省关的不变量检测读强简体清单；cv f0f7613f4，CV4 12-17）：两块都还是这一版时合回 decide_gate 一项
+    # （规范哈希，上面 ENTRIES 已把 decide_gate／cellkey 的新代码换回 v0.11.23 的哈希），指纹与 v0.11.23 相同（c2089c9a）；之后哪块真改了照常过期
+    # （证据：汉书册 35 的 27 页 decide_gate 对 v0.11.23 逐字节同，scripts/code_equiv.py check --gate decide_gate，CV4 2026-12-17）
+    "open_guji_cv.gates.decide_gate": ("826b94bc6ae8c7069bfbd9e19d641f36f31f9f97f00c79789cd3cc4736f5fcbb", (
+        ("open_guji_cv.gates.decide_gate", "826b94bc6ae8c7069bfbd9e19d641f36f31f9f97f00c79789cd3cc4736f5fcbb"),
+        ("open_guji_cv.utils.cellkey", "8db0ec5d0a6ca1f9123d1d610a9caebf038f7ac0b7c73ac986cb3cef97639c99"),
+        ("open_guji_cv.clustering.seeding", "6d489493356c2a5b36e2e8f3ba115702a6751d2ede70b31c0a8b210a742e94bc"))),
     # 不是拆分、是 3c glyph_candidate 新加 code_dep clustering.uni_ocr（3f 外部单字 OCR 融合，glyph_candidate.ocr_fuse 缺省 0、不调；CV3 2026-12-04）：
     # 两块都还是这一版时合回 glyph_candidate 一项（规范哈希，上面 ENTRIES 已把加参数后的换算回来），指纹与 dev b5c87ef9 相同；之后哪块真改了照常过期
     "open_guji_cv.steps.glyph_candidate": ("69f2fc1b87ab34802cdf4fb2429235580eec436734d3bceffaf598ee404f4712", (
@@ -163,9 +208,12 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         ("open_guji_cv.seg.col_kind", "b721c3257a5ecfc9bf3738d330e9a33d80d3cb63f3e1c3c4d4691216ad1068c5"))),
     # 不是拆分、是收尾 glyph_analyzer 新加 code_dep clustering.fuse_score（统一概率打分器，glyph_analyzer.fuse 缺省 None、不调；CV3 Q8 2026-12-01）：
     # 两块都还是这一版时合回 glyph_analyzer 一项（规范哈希，上面 ENTRIES 已把加参数后的换算回来），指纹与 dev d31a8a3 相同；之后哪块真改了照常过期
-    "open_guji_cv.steps.glyph_analyzer": ("534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74", (
-        ("open_guji_cv.steps.glyph_analyzer", "534f3cf7b21cbd27340b99e2a9121b8ec677e9d3aa1507fb4e2f5844e1c3ef74"),
-        ("open_guji_cv.clustering.fuse_score", "5dc7b568ab70694052e634e8e364e17903a4a9a0e6ecd8b6ce5fde2e36e10316"))),
+    # #2703（2026-12-06，CV3 补候选，CV4 登）：glyph_analyzer 又新加 code_dep groups.release_gate（carve_pairs 读刻形对表，cand_src／carve 缺省关、不调）。
+    # 上面 fuse_score 那一项的 534f 版 glyph_analyzer 早被 dev 上 3f OCR 那次改动换掉（现行规范哈希是 afc3…，dev 上这一项已合不上），
+    # 所以块表换成「现行 glyph_analyzer＋release_gate」两块，合回 afc3… 一项，指纹与 dev ddd20ac6 相同（code_hash 与 dev 逐位同，已核）；之后哪块真改了照常过期
+    "open_guji_cv.steps.glyph_analyzer": ("afc3c45be1ca3ac3ef858a30fde2b35b1077956a9c5ab138f9dc1731e63b5315", (
+        ("open_guji_cv.steps.glyph_analyzer", "afc3c45be1ca3ac3ef858a30fde2b35b1077956a9c5ab138f9dc1731e63b5315"),
+        ("open_guji_cv.groups.release_gate", "e09877f95ef69e987d1bb5bf9a519dad74c1b13189e8fca47813a326ab1ca215"))),
     # 不是拆分、是 4d 读 3b 新加了一个 code_dep（groups/flow_solver：flow_solver 解法的指纹函数，char_decide 与 group_decision 都加；
     # 缺省读 3b、3b 没有就本地现算，产物逐字节不变，见上 ENTRIES 里 flow／seed_admit／group_decision 各行与 scripts/code_equiv.py check 证据；CV4 2026-11-29）：
     # 两块都还是这一版时合回 flow 一项，指纹与 dev 6b82e8d 逐步相同；之后哪块真改了照常过期
@@ -207,9 +255,13 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     # 2026-11-28 vis3 影子（CV4，cv #2042）：seed_admit 新加 code_dep seed_admit_vis3（缺省关的影子读口，只写 evidence.vis3_shadow），
     # 同时 seed_admit_params 加缺省 false 的 vis3_shadow（不进参数 dump）。两块都还是这一版时合回 seed_admit_params 一项，指纹不变；
     # 证据同上面 seed_admit 那条 Equiv（char_decide 殿本 vol01 3 页与 origin/dev 逐字节相同）。
-    "open_guji_cv.steps.seed_admit_params": ("d67115b2d285056d99853842d0eb6227760c2388854ff35dd281394a3b210350", (
-        ("open_guji_cv.steps.seed_admit_params", "d67115b2d285056d99853842d0eb6227760c2388854ff35dd281394a3b210350"),   # 规范哈希（Equiv 已把 50f75f21 换算成它）
-        ("open_guji_cv.steps.seed_admit_vis3", "f391a34184aee5d4f35e728cd475aca52910ab2ec0af0b158b29b703a27f37f3"),)),
+    # 2026-12-15 CV4 整理第一步：参数表（_RETIRED／_MOVED_TO_BOOK／_ALWAYS_ON／_CONSTANTS／_DUMP_DROP(_HASH) 等 340 行数据，另有
+    # _RARE_REF_COORD_MIN_COV／_SAME_WRITING_KEEP／NEAR_FROM_3B_DEFAULT／SOLVER_FROM_3B_DEFAULT 四个小常量）从 seed_admit_params 原样搬到
+    # seed_admit_params_tables（纯搬家）。两块都还是这一版时合回 seed_admit_params 一项（旧哈希＝拆分前 dev 941a6afef 的规范哈希），指纹不变。
+    # 同键只留一条：11-28 vis3 那条（params＋seed_admit_vis3 合回 d67115b…）早已因 params 后续真改动失效，这里替换掉。
+    "open_guji_cv.steps.seed_admit_params": ("6dac4a2b96c25f67403a85516dd221c5c4d082a96aec50a8ab2c986749fa39f7", (
+        ("open_guji_cv.steps.seed_admit_params", "00ee441d38e8b02aad81d15a009753a8703a1a2bd24499ad8341b994f69a214d"),
+        ("open_guji_cv.steps.seed_admit_params_tables", "cb7000ce7ad1915928922d4ad5bc7f26af3e0a521480f6ce1ab5827e4bcc5a56"),)),
     # 全唐文书仓 k13 覆盖了 impl.keben.admit_lanes（四条无参照补放通道，只在册配置写了 seed_admit.book_lanes 时调）。
     # 没写 book_lanes 的册（004 起）钩子根本不 import，产物同 k11；写了的（001–003）参数指纹本就跟着 book_lanes 变。
     # 所以书仓这一版 admit_lanes 按 cv 缺省模块记（单块「拆分」＝改名），下面 seed_admit 那条照样合回，k11→k13 不过期。
@@ -230,16 +282,17 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     # （给了 4c cell_state 产物里的探测原值就用，不给照旧现算），块表这两块换成新哈希，旧哈希不动。证据：①decide-bench small 史記 03
     # （231 页）基线 dev 与本分支（cell_state 产物在、收尾读它）seed_admit 逐页 JSON 全相同、翻转 0 格；②tests/test_cell_state.py 收尾读产物与现算逐格相同；
     # ③全量测试与 dev 同一批环境缺件失败。未跑殿本／全唐文（无工作区），开 cell_state 的书另有验证。
-    "open_guji_cv.steps.seed_admit": ("4c1df66c210c3ccef9acb3e7b1fab4491a3bbfe02a77adcc5e039b6ee7ca92e8", (
-        ("open_guji_cv.steps.seed_admit", "26e0d0559cf43efe22b98974c931d3b6c1c84f36956b77b593eb97e2b3733e9f"),
-        ("open_guji_cv.steps.seed_admit_cell_state", "3cad1f99367bd64e2cb40ff870c586be75cbf9ee8073632eea252d1f5c332460"),
-        ("open_guji_cv.steps.seed_admit_groups", "1b9b64cd665c26ae764e2d03cc2422681ac56aa4a4a7120b07e2181347555510"),
-        ("open_guji_cv.steps.seed_admit_pick", "f658ffd0219c3aa8692fa0200b6e184f5abad6d4cc8e3613b4424bb015190598"),
-        ("open_guji_cv.steps.seed_admit_veto", "5e44d349989c2dfc774ce934b28fa961e304f5cea08d10552ba28f13f4795192"),
-        ("open_guji_cv.steps.seed_admit_altcut", "7586d369fa7828d84a5ea7cc37632047c5cd26a1a86512d4ab29bbd2da659c58"),
-        ("open_guji_cv.steps.seed_admit_reasons", "4ca3d046b18dea3f2811e7459f56d734233c4ac53fb64a52dc048e19baca913c"),
-        ("open_guji_cv.steps.seed_admit_page_params", "8af6cb7e02b26c1c843968960e5cbbba3f812333806eef410a1fe28bcdf54eae"),
-        ("open_guji_cv.steps.decide", "dfb56b89cdb723d82a3fb17def6ab15fcd938a461575139297f4f860337f0858"),)),
+    # 2026-12-15 CV4 整理第一步（定字收尾拆分，纯搬家、逻辑未改）：`SeedAdmitStep._run_page`（1000 多行）拆成页准备（steps.seed_admit_prep：
+    # prepare_verdicts／prepare_tables／_align）、逐格准入（seed_admit_cell：CellEnv／admit_cell）、后处理四阶段（seed_admit_post：
+    # group_flow_phase／lanes_phase／checks_phase／holds_phase／_coord_refs），函数体逐字搬出（提取方法由 AST 自由变量分析生成，缩进少几级；
+    # 循环体里的 `continue` 改成返回四个页头计数）。四块都还是这一版时合回 seed_admit 一项（旧哈希＝拆分前 dev 941a6afef 的规范哈希），
+    # 各书 char_decide 不过期；之后哪块真改了照常过期。**同键只留一条**：11-28 P1a 那条（块表含 cell_state／groups／pick／veto／altcut／reasons／
+    # page_params／decide）早已因后续真改动失效（各册当前指纹是各块分列），这里替换成上面四块。
+    "open_guji_cv.steps.seed_admit": ("2179db43592ab40e2066cbbe32fa6ee388e408997fb83353b04a56428b9a4ec5", (
+        ("open_guji_cv.steps.seed_admit", "65438773bd7e0a7766c36c0e17dec555ea70c3455bfdad2663332f9e73f717d2"),
+        ("open_guji_cv.steps.seed_admit_prep", "7c4c7177851d7d3b4b88e7a18b0299a5b31d856f2a7fad4f9bcd8079f7751155"),
+        ("open_guji_cv.steps.seed_admit_cell", "951ba8b9c3b7a49d5895b328bfb7982aefe1758f7234ca4201f236934eb12d54"),
+        ("open_guji_cv.steps.seed_admit_post", "ab4bc26c751ee307fd42b827cf266ae560afc0f5fde0d4557eead2400ea8198d"),)),
     "open_guji_cv.steps.seed_admit_lanes": ("98fdf5949dc19daa7d1e913c39e02a2d6a9f5fc3683d8d9586957b882317aac0", (
         ("open_guji_cv.steps.seed_admit_lanes", "c3744c75872b13cf3fbbc21c150125afdbc4b1857a2bdd35c5126863813d9e77"),)),
     # 不是拆分、是 seed_admit 新加了一个 code_dep（书级钩子 follow_ref_hooks，缺省 rival_skip=None；2026-11-13 A22）：
@@ -324,9 +377,9 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         ("guji_book.shiji_wyg.seal_ink", "ddfdec934a1f07f81a14ab0a0083a6aefc272d8055aff9942b30c23d9f826a25"))),
     # 不是拆分、是 cell_shrink 新加了一个 code_dep（书级钩子 patch_clean「发前清格」，缺省不清；2026-11-10 SJ）：
     # 两块都还是这一版时合回 cell_shrink 一项。史記书仓覆盖了 patch_clean（k3 起）就照常过期，那是要的
-    "open_guji_cv.steps.cell_shrink": ("94585c12504e404e802475389c541753e034d5f1d1e0538847ed8644de669d0e", (
-        ("open_guji_cv.steps.cell_shrink", "94585c12504e404e802475389c541753e034d5f1d1e0538847ed8644de669d0e"),
-        ("open_guji_cv.impl.keben.patch_clean", "44241a22b9f46de4a70feb68662ece757511aa86727cfe2b0034a1d8a56db16e"))),
+    # （原登记 "open_guji_cv.steps.cell_shrink": ("94585c12…", ((cell_shrink, 94585c12…), (impl.keben.patch_clean, 44241a22…)))
+    #  2026-12-08 KX 让位：同一个键只能有一条；cell_shrink 之后真改过算法、规范哈希已是 cd306dde，94585c12 再也算不出来，
+    #  这一条早已合不上，删掉不让任何产物过期。现在 cell_shrink 一项由文件前面 frame_strip 那条接管。）
     # 全唐文 k8（2026-11-13 切分线）：书仓 row_boundaries、jiazhu_split 两份整文件 fork（k6 那一版）撤掉，差异挂成书级钩子
     # guji_book.quantangwen.row_hooks。几块都还是登记时那一版时：cv row_boundaries＋书仓 row_hooks 合回 k6 书仓 row_boundaries
     # 一项，cv jiazhu_split＋seg_overrides 合回 k6 书仓 jiazhu_split 一项，全唐文各册 row_segment 指纹不变（054、115 全册逐字节相同）。
@@ -339,12 +392,29 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     "guji_book.quantangwen.jiazhu_split": ("a0bdb376848116f288d3f912c64b98d6c834ded95b28d297e5fae5ca588f26a0", (
         ("open_guji_cv.impl.keben.jiazhu_split", "e7c605b8247e14f4aae7c90c1e05be0a8b01cb32dbdbf2a9e6cb5e7086fcc82b"),
         ("open_guji_cv.feedback.seg_overrides", "81f5eb066e4d8fca8df69f95ef375ffb3196ccd30e850a35c099ee9648733fd0"))),
+    # 不是拆分、是 seed_admit／cell_state／group_decision 三步新加 code_dep clustering.col_order（第四步读序排列：表格页列号 ≥100000 的 `sort_cols`／`last_col`，
+    # 半文半表页读 char_index 的 col_x／strip_x；正文页走旧排序、逐位不变；CV4 2026-12-22，cv dev 本提交）：
+    # 两块都还是这一版时合回 seed_admit_prep 一项（规范哈希），三步指纹不变；之后哪块真改了照常过期。
+    # 证据：后汉书06 char_decide 6 页、cell_state 12 页、group_decision 12 页对 0aed1b354 逐字节同（scripts/code_equiv.py check，ENTRIES 里 seed_admit／cell_state／group_decision 三行）。
+    "open_guji_cv.steps.seed_admit_prep": ("7b79f304366428fe523615b8d2160adf5e88b82a360fde3773cf0ac2e868a8e0", (
+        ("open_guji_cv.steps.seed_admit_prep", "7b79f304366428fe523615b8d2160adf5e88b82a360fde3773cf0ac2e868a8e0"),
+        ("open_guji_cv.clustering.col_order", "3e68844badeb9bb5b0b89b2e902c8e192ad2c97bdaeff9c6b6e66b5438544f7b"))),
 }
 
 # 只用了 SPLITS 某条拆分里一块、本来就不该列全的 Step：(步骤 id, SPLITS 的旧模块名) → 理由。
 # tests/test_seg_move.py 的「几块要列全」守卫对这里登记的组合放行。只在这一步生来就没有旧模块、
 # 用不着合回旧哈希时登记（多列一块会白让各书过期）；要合回的照常把几块都列进 code_deps。
 SPLIT_PARTIAL_OK: dict[tuple[str, str], str] = {
+    ("line_ocr", "open_guji_cv.impl.free.free_cells"):
+        "free_span 是 free_cells 拆出的 column_span／seam_rows（cv dev afc806a7，2026-12-21）；line_ocr 只用这两个函数，code_deps 只列 free_span，"
+        "不列 free_cells，免得 free_cells 里改切字逻辑时 OCR 白过期（CV0 12-21）。line_ocr 指纹靠 FORKED 把 free_span 记回 free_cells 旧名旧哈希，不靠合回。",
+    ("char_decide", "open_guji_cv.gates.decide_gate"):
+        "clustering.seeding 是 decide_gate 为 4 项不变量扫描（check_invariants，缺省关）新加的 code_dep（cv fa5b55520，2026-12-17）；"
+        "收尾 char_decide 自己早就 import clustering.seeding，不用 decide_gate 与 utils.cellkey 那两块，本就只用 seeding 一块，"
+        "列全会白让各册收尾过期（CV4 12-17 补登，CV2 报 test_seg_move 红）。",
+    ("char_decide", "open_guji_cv.steps.glyph_analyzer"):
+        "groups.release_gate 是收尾 glyph_analyzer 为 carve 刻形伙伴（cand_src／carve，缺省关）新加的 code_dep（cv #2703，2026-12-06）；"
+        "char_decide 自己早就用 release_gate（放行闸），不读收尾 glyph_analyzer 的候选与证据（CV4 12-06 回放核过），本就只用 release_gate 一块。",
     ("glyph_ocr", "open_guji_cv.steps.glyph_candidate"):
         "clustering.uni_ocr 是 3c glyph_candidate 为 ocr_fuse 新加的 code_dep（cv #2614，2026-12-04）；3f glyph_ocr 自己的模块就是跑 uni_ocr 的模型，"
         "不用 glyph_candidate，本就只用 uni_ocr 这一块（CV0 12-04 报 test_seg_move 红，CV3 补登）。",

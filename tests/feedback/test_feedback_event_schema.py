@@ -92,7 +92,9 @@ def test_auto_source_not_human():
     from open_guji_cv.feedback.events import EventTarget, counts_as_human, make_event
     t = EventTarget(step="seed_admit", unit="cell", key="005:1:1:2")
     assert not counts_as_human(make_event("b", 1, "confirm", t, {"v": "confirm", "shape": "宫", "source": "auto"}, actor="model"))
-    assert counts_as_human(make_event("b", 2, "confirm", t, {"v": "confirm", "char": "宫"}))
+    assert counts_as_human(make_event("b", 2, "confirm", t, {"v": "confirm", "char": "宫", "level": "human"}))
+    # 2026-12-11 去读口兜底：人写的缺 level 不再推成人裁
+    assert not counts_as_human(make_event("b", 3, "confirm", t, {"v": "confirm", "char": "宫"}))
 
 
 def test_event_level_batches():
@@ -105,15 +107,18 @@ def test_event_level_batches():
     def ev(batch, actor="model", **p):
         return Event(id=f"evt_{batch}_1", batch=batch, seq=1, ts="2026-11-01T00:00:00Z", kind="confirm",
                      target=t, payload={"v": "confirm", "shape": "公", **p}, actor=actor)
-    assert event_level(ev("r52-ctx2-2rounds")) == "ai"
+    assert event_level(ev("r52-ctx2-2rounds")) is None                   # 2026-12-11 去兜底：model 缺 level 也不再算 ai
+    assert event_level(ev("r52-ctx2-2rounds", level="ai")) == "ai"
     assert event_level(ev("r77-重绑")) == event_level(ev("SJ-歲暫歸一-1125~u")) == "human"
     assert event_level(ev("r52-ctx2-2rounds", level="human")) == "human"
     assert event_level(ev("r77-重绑", level="ai")) == "ai"
-    assert event_level(ev("L-r2-sheet", actor="user")) == "human"
+    assert event_level(ev("L-r2-sheet", actor="user")) is None          # 2026-12-11 去读口兜底：缺 level 不再按 actor 推
+    assert event_level(ev("L-r2-sheet", actor="user", level="human")) == "human"
     assert event_level(ev("x", source="vision")) is None
-    a = ev("r59-ctx2")
+    a = ev("r59-ctx2", level="ai")
     assert counts_as_pin(a) and not counts_as_human(a)
-    assert counts_as_pin(ev("x", actor="user")) and counts_as_human(ev("x", actor="user"))
+    assert not counts_as_pin(ev("x", actor="user"))
+    assert counts_as_pin(ev("x", actor="user", level="human")) and counts_as_human(ev("x", actor="user", level="human"))
     assert not counts_as_pin(ev("x", source="auto"))
 
 
@@ -157,8 +162,6 @@ def test_machine_level_is_not_a_pin():
 
 
 def test_schema_accepts_and_checks_provenance_fields(tmp_path):
-    import pytest
-    pytest.importorskip("jsonschema")
     from pathlib import Path
     from jsonschema import Draft202012Validator
     schema = json.loads((Path(__file__).resolve().parents[2] / "formats" /
@@ -170,3 +173,14 @@ def test_schema_accepts_and_checks_provenance_fields(tmp_path):
         r = _prov(level="ai", by="claude-x", channel="llm").model_dump(mode="json")
         r["payload"].update(bad)
         assert list(v.iter_errors(r)), bad
+
+
+def test_seed_event_is_pin_but_not_human_ruling():
+    from open_guji_cv.feedback.events import (EventTarget, counts_as_human, counts_as_human_ruling, counts_as_pin, is_seed_event,
+                                              make_event)
+    t = EventTarget(step="s", key="k")
+    seed = make_event("b", 1, "confirm", t, {"v": "confirm", "char": "宫", "level": "human", "source": "cold_start_char_card"}, actor="user")
+    real = make_event("b", 2, "confirm", t, {"v": "confirm", "char": "宫", "level": "human"}, actor="user")
+    assert is_seed_event(seed) and not is_seed_event(real)
+    assert counts_as_pin(seed) and counts_as_human(seed) and not counts_as_human_ruling(seed)    # 种子仍是钉、仍是 human 级，但不算人裁
+    assert counts_as_human_ruling(real)

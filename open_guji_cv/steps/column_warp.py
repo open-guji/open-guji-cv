@@ -21,13 +21,16 @@ from ..seg.edge_expand import expand_windows
 from ..seg.warp import ColumnWindow, page_column_windows, warp_column
 
 
+#: 开关清理 12-23（CV2）：下面这些原是 `ColumnWarpParams` 字段，全库没有一册改过，收成代码常量；退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
+BODY_PAD = 0.0   # 列窗上界在版框线之上再开的余量（px，原图尺度），见 seg.warp.page_column_windows
+BOTTOM_PAD = 40.0   # 下界额外开的余量，见 column_projection.BOTTOM_PAD
+HEAD_PAD = 30.0   # 抬头列上界在抬头框线心之上再开的余量，见 column_projection.HEAD_PAD
+INK_THRESHOLD = 128   # 二值门槛：灰度 < 此值算墨（去噪、两侧墨量都用）
+MIN_BLOB_AREA = 6   # denoise_column
+SIDE_FLOOR_LOOK = 0.25   # 交接闸 L2 用：两侧各看进去多少比例的宽度
+
+
 class ColumnWarpParams(BaseModel):
-    body_pad: float = 0.0             # 列窗上界在版框线之上再开的余量（px，原图尺度），见 seg.warp.page_column_windows
-    bottom_pad: float = 40.0          # 下界额外开的余量，见 column_projection.BOTTOM_PAD
-    head_pad: float = 30.0            # 抬头列上界在抬头框线心之上再开的余量，见 column_projection.HEAD_PAD
-    ink_threshold: int = 128          # 二值门槛：灰度 < 此值算墨（去噪、两侧墨量都用）
-    min_blob_area: int = 6            # denoise_column
-    side_floor_look: float = 0.25     # 交接闸 L2 用：两侧各看进去多少比例的宽度
     det_warp: bool = True
     """列射影改用跨 CPU 逐位确定的 numpy 双精度实现（`seg.warp._warp_perspective_det`，S9 2026-11-05）。
     cv2.warpPerspective 在 OpenCV 5 走浮点 SIMD，执行机与本机列图差 1 级灰度（册12 p99 每列 100+ 像素），
@@ -47,11 +50,34 @@ class ColumnWarpParams(BaseModel):
     殿本 09:37:3:20a 等，出口闸 `cell_side_clip`），就把那一侧的窗外扩到刚好含住这块墨（加一点余量）。只外扩不收；竖线、版框横条、
     碎点、一路连到放宽边上的（邻列、界行）不算。外扩量写进 `column_windows` 的左右线，下游不用动。关时不进 dump。"""
 
+    edge_expand_min: float = 0.0
+    """外扩的最小越界量（CV2 2026-12-13，脉经 GUJI-788）。缺省 0＝沿用 `seg.edge_expand.MIN_GAIN_FRAC`（半页宽的 0.003，约 3px）；
+    >0 时越界量小于它的列不外扩，**按半页宽的比例**记（脉经建议 0.012，约 18px）。窗一动，同页别的列的行切线也可能跟着变
+    （脉经册6 p26 外扩 9px 一列，邻列「熊」的灬被切走），所以只在窗外确有一大截字笔（左偏旁整个在窗外）时才值得动。
+    `edge_expand` 为 0 时无效；缺省不进 dump。"""
+
+    edge_expand_flat_bar: float = 0.0
+    """外扩量窗沿时「太宽的块是版框横条」的判据加上「扁」（CV2 2026-12-21，脉经 4:16:1「麻」、4:12:8「脉」，MJ 报）。缺省 0＝只看宽 ≥ 窗宽 0.6（旧行为）；
+    >0 时块还要高 ≤ 此值×宽才当横条跳过（建议 0.25，框条宽高比 ≥ 9）。字连着越窗的左撇可以宽到窗宽的 0.8，旧判据把它当横条，越界量量成 12px、
+    低于 `edge_expand_min` 不外扩，左撇整条留在窗外。`edge_expand` 为 0 时无效；缺省不进 dump。"""
+
     top_layers: int | None = None
     """列窗上界按上框几层处理（只管「单线框才上提列窗上界」`refine_top_by_frame` 做不做：<2 做、≥2 不做）。
     不填（缺省）＝跟册配置 `frame_layers.top`。写本（史記）版面上框是两层（框型 2），但多数页上方没有第二道内线，
     框型声明不该连带改列窗：组里声明 `frame_layers.top: 2`、这里写 1，列窗与不声明时相同（CV2 2026-11-29，SJ 版面 bench 报）。
     不填时不进 dump。"""
+
+    head_extend: float = 360.0
+    """抬头列窗口上界再上提（WYG 汉书02线 P0-B，`seg.head_extend`；2026-12-21 起缺省开 360，0＝关）。>0 是至多上提的页图 px。
+    抬头列窗口上界只在抬头框线心上开 `head_pad`，两级抬头／夹注抬头的首字整个落在窗口之上，列图里没有（后汉书 24:11:2、30:91:2／5、30:92:6）。
+    开了：上界之上、紧贴上界处有墨就一路往上量连续墨（遇版框横带、空行超 60 行停），把上界提到最远墨上方 8 行。只对抬头列、只上提。
+    缺省值不进 dump。"""
+
+    rebinarize: bool = False
+    """拉直后把列图重新二值（CV2 2026-12-08，Sheldon 定：管线按二值设计，处理一开始就二值）。
+    原图已二值（册 `ink` 二值化／`binarized_input`）时，射影／逐行插值的双线性取样会在笔画边缘重新长出灰度（殿本字块 12% 像素是灰），
+    灰边挂在去框、去污后的字块上成「灰色残留」。开了：页图是两值的才做，拉直后按 `ink_threshold` 重新二值成 {0,255}；
+    页图本身是灰度（没开墨层二值）的书不动。缺省关，关时不进 dump。"""
 
     @model_serializer(mode="wrap")
     def _drop_off_switches(self, handler):
@@ -59,13 +85,35 @@ class ColumnWarpParams(BaseModel):
         d = handler(self)
         if isinstance(d, dict) and not self.edge_expand:
             d.pop("edge_expand", None)
+        if isinstance(d, dict) and not self.edge_expand_min:
+            d.pop("edge_expand_min", None)
+        if isinstance(d, dict) and not (self.edge_expand and self.edge_expand_flat_bar):
+            d.pop("edge_expand_flat_bar", None)
         if isinstance(d, dict) and self.top_layers is None:
             d.pop("top_layers", None)
         if isinstance(d, dict) and not self.ruled_warp:
             d.pop("ruled_warp", None)
         if isinstance(d, dict) and not self.det_warp:
             d.pop("det_warp", None)
+        if isinstance(d, dict) and not self.rebinarize:
+            d.pop("rebinarize", None)
+        if isinstance(d, dict):
+            if self.head_extend == 360.0:
+                d.pop("head_extend", None)
+            if self.head_extend:
+                from ..seg.head_extend import HEAD_EXTEND_REV   # 不进 code_deps：开着时才把修订号记进 dump
+                d["head_extend_rev"] = HEAD_EXTEND_REV
         return d
+
+
+def is_two_valued(img: np.ndarray) -> bool:
+    """整页只有 0 和 255 两种值（已二值）。"""
+    return bool(((img == 0) | (img == 255)).all())
+
+
+def rebinarize(img: np.ndarray, thr: int = 128) -> np.ndarray:
+    """灰度 < thr 记 0，其余 255（与全管线「< ink_threshold 算墨」同口径）。"""
+    return np.where(img < thr, 0, 255).astype(np.uint8)
 
 
 def side_floor(raw: np.ndarray, look: float = 0.25, ink_threshold: int = 128) -> float:
@@ -92,8 +140,8 @@ class ColumnWarpStep(Step):
         p: ColumnWarpParams = ctx.params_for(self)  # type: ignore[assignment]
         gray = ctx.raw_page(page)
         borders: Borders = ctx.product("borders", page)
-        wins = page_column_windows(borders.to_result(), body_pad=p.body_pad,
-                                   bottom_pad=p.bottom_pad, head_pad=p.head_pad)
+        wins = page_column_windows(borders.to_result(), body_pad=BODY_PAD,
+                                   bottom_pad=BOTTOM_PAD, head_pad=HEAD_PAD)
         # 上界之上还看得见版框、框与上界之间夹着字墨的列：把上界提到框下沿
         # （Step1 的整页直线落到真框之下时首字顶部整块不在列图里，见函数注释）
         # 双线版框的册不做：内框是细虚线、满宽段判据认不出，refine 会越过它去抓上面那道粗外框，
@@ -108,14 +156,24 @@ class ColumnWarpStep(Step):
                 seals = [s.bbox for s in ctx.product("seals", page).seals]
             except Exception:  # noqa: BLE001  没跑印章定位就当没有
                 seals = []
-            expand_windows(gray, wins, p.edge_expand, p.ink_threshold, det=p.det_warp, ruled=p.ruled_warp, avoid=seals)
+            expand_windows(gray, wins, p.edge_expand, INK_THRESHOLD, det=p.det_warp, ruled=p.ruled_warp, avoid=seals,
+                           min_gain_frac=p.edge_expand_min or None, bar_flat=p.edge_expand_flat_bar)
+        if p.head_extend:
+            from ..seg.head_extend import head_extension
+            for win in wins:
+                if win.raised:
+                    up = head_extension(gray, win, p.head_extend, INK_THRESHOLD, det=p.det_warp, ruled=p.ruled_warp)
+                    if up > 0:
+                        win.top_y = float(win.top_y - up)
         return gray, borders, wins
 
     def _images(self, ctx: RunContext, gray: np.ndarray, win: ColumnWindow) -> tuple[np.ndarray, np.ndarray]:
         """`(去噪后的列图 raw, 去噪前的矫正图 warped)`。"""
         p: ColumnWarpParams = ctx.params_for(self)  # type: ignore[assignment]
         warped = warp_column(gray, win.left, win.right, win.top_y, win.bottom_y, det=p.det_warp, ruled=p.ruled_warp)
-        raw = denoise_column(warped, ink_threshold=p.ink_threshold, min_blob_area=p.min_blob_area)
+        if p.rebinarize and is_two_valued(gray):
+            warped = rebinarize(warped, INK_THRESHOLD)
+        raw = denoise_column(warped, ink_threshold=INK_THRESHOLD, min_blob_area=MIN_BLOB_AREA)
         return raw, warped
 
     # ── Step 接口 ───────────────────────────────────────────────────
@@ -133,6 +191,7 @@ class ColumnWarpStep(Step):
                 vline_segments=int(borders.vline_segments), denoised=True, columns=[])}
         gray, borders, wins = self._windows(ctx, page)
         recs: list[ColumnWindowRec] = []
+        rebin = bool(p.rebinarize and is_two_valued(gray))     # 记进产物，下游才知道列图像素变了
         for win in wins:
             raw, warped = self._images(ctx, gray, win)
             key = column_key(page, win.col)
@@ -148,8 +207,9 @@ class ColumnWarpStep(Step):
                 head_raise_inner_y=None if win.head_raise_inner_y is None else float(win.head_raise_inner_y),
                 warped_size=(int(raw.shape[1]), int(raw.shape[0])),
                 **({"ruled": True} if p.ruled_warp else {}),
-                side_floor=round(side_floor(raw, p.side_floor_look, p.ink_threshold), 4),
-                stamp_noise=round(stamp_noise_density(warped, p.ink_threshold), 4),
+                **({"rebinarized": True} if rebin else {}),
+                side_floor=round(side_floor(raw, SIDE_FLOOR_LOOK, INK_THRESHOLD), 4),
+                stamp_noise=round(stamp_noise_density(warped, INK_THRESHOLD), 4),
             ))
         h, w = gray.shape[:2]
         return {"column_windows": PageWindows(

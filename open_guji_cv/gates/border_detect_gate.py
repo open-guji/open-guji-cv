@@ -43,9 +43,14 @@ from ..impl.keben.column_pair_merge import (PAIR_MERGED_FLAG, PAIR_MERGED_INCONS
                                        has_pair_merged)
 
 
+#: 12-23 开关清理：原 `grid_line_cover`（完整栏格判据里每条界行从上版框到下版框的墨覆盖比下限）收成常量；
+#: 原 `grid_overrides_skip`（页型判 skip 但探出完整栏格就按正文走）、`no_frame_skip`（无字无栏格页按封面跳过）、
+#: `bend_w80_max_gate`（＝`BEND_W80_MAX`）固定为开／该值。全库无人改过，退役键见 `core/retired_params.py`。
+GRID_LINE_COVER = 0.5
+
+
 class BorderDetectGateParams(BaseModel):
     expected_cols: int | None = None    # None = Book.expected_cols
-    bend_w80_max_gate: float = BEND_W80_MAX   # 复用探测阶段判"单条线跑飞"的同一个量
     page_survey_block: bool = False
     """任务卡 #54 第22条：`page_survey`（Step0）判定尺寸异常且不在白名单的页要不要拦。
     缺省 False——先观察、只记 flag，不拦；书级 `params: {border_detect_gate:
@@ -70,6 +75,18 @@ class BorderDetectGateParams(BaseModel):
     `params: {border_detect_gate: {table_pages: ["8-163"]}}`。缺省空，空时不进参数 dump，产物与加字段前逐字节相同。
     年表以后怎么切、怎么对位见 ai-team `domain/CV/新书登记/史记文渊阁/年表方案.md`。"""
 
+    table_grid: bool = False
+    """表格页出格窗口（CV1 2026-12-22；doc/formats/table_grid.md，CV0 12-22 定稿）：开着时，`table_pages`（册配置 `page_kinds.table`）
+    点名的页除照旧记页型 `table`、整页跳过外，另在 manifest 里带 `table_grid`（线检出的竖线、带、横线、格四边形，右上原点），
+    供第二期的格内切字用。线检失败（无版框、异常）时这页照旧整页跳过，并记页旗 `table_grid_failed` 进待审。
+    缺省关，关时不进参数 dump、manifest 不出 `table_grid` 键，产物与加字段前逐字节相同。只认 `page_kinds`，不自动认表页。
+    `table_cols`（按列点名）暂不处理（第二期）。"""
+
+    table_grid_cross_band_pages: list[int | str] = []
+    """列式表页（新唐书历志等：竖线列＋稀疏分段线、密排字列里穿字假线多）点名开线检的「跨带对齐降级」（CV1 12-22，CV0 定：页型仍是 `table`，
+    不新增页型；`impl/table/grid.export(cross_band=True)`，判据见 doc/formats/table_grid.md）。只在 `table_grid` 开着、且该页被 `table_pages` 点名时有效。
+    由书线看图点名页，不做自动识别（B1 上史記年表／汉书侯表 16/120 页会被成片误降）。写法同 `table_pages`。缺省空，空时不进参数 dump。"""
+
     cover_pages: list[int | str] = []
     """册配置点名的书衣／封面页（SJ 建议，2026-11-04）：不论页型规则判成什么，一律记页型 `cover`、整页跳过
     （reject `page_type_skip`），manifest 记 flag `page_type_cover`；网站按页型 `cover` 出占位（同自动判出的封面）。
@@ -77,21 +94,7 @@ class BorderDetectGateParams(BaseModel):
     写法同 `body_pages`：`params: {border_detect_gate: {cover_pages: [1]}}`，册配置里用 `page_kinds: {cover: [1]}`。
     缺省空，空时不进参数 dump，产物与加字段前逐字节相同。"""
 
-    grid_overrides_skip: bool = True
-    """页型规则判 skip（题签／封面），但 Step1 探出完整的正文栏格 → 按正文走，manifest 记 flag `page_type_grid`。
-    完整栏格（`_full_grid`）＝列数＝版式列数、每列宽都在中位 ±``grid_width_tol`` 内、每条竖线都是真探到的
-    （不是网格模式插值补的），且每条界行在原图上从上版框到下版框至少 ``grid_line_cover`` 的行都有墨——挡住框线残留、
-    装订线、题签上的杂线（A21 核对意见，2026-10-25）。卷末少字页只有两三列字、其余空栏，字少被页型规则当成
-    题签整页跳过（殿本 vol13 p89、vol14 p174；vol05 p106、vol06 p88、vol07 p90 同型）；真题签、封面只有
-    4–6 条竖线，列数就对不上（vol04 第 129 叶横页）。"""
     grid_width_tol: float = 0.15
-    grid_line_cover: float = 0.5
-    no_frame_skip: bool = True
-    """页上既没有字也没有栏格的页（空白封里、纯色扫描底板）按封面跳过：页型 `cover`、policy `skip`，
-    manifest 记 flag `page_type_no_frame`（2026-11-23，CV1，cv 版面已知问题 #6）。判据是原图亮度标准差
-    低于 `NO_FRAME_FLAT_STD`（全唐文 060 p93 纯暗页，网格模式在上面凑出 9 列放行；脈經 01 p4、02 p78 空白封里页，
-    列数拦住了但页型仍记 body/standard）。点名页型（`body_pages`／`table_pages`／`cover_pages`）优先。
-    2026-11-25 起缺省开（用户定），进参数 dump；不要就在册配置写 false。"""
 
     @model_serializer(mode="wrap")
     def _drop_off_pagetype(self, handler):
@@ -104,8 +107,30 @@ class BorderDetectGateParams(BaseModel):
             d.pop("table_pages", None)
         if isinstance(d, dict) and not self.cover_pages:
             d.pop("cover_pages", None)
+        if isinstance(d, dict) and not self.table_grid_cross_band_pages:
+            d.pop("table_grid_cross_band_pages", None)
+        if isinstance(d, dict) and not self.table_grid:
+            d.pop("table_grid", None)
         return d
 
+
+
+def _table_grid_of(raw, flags: list[str], cross_band: bool = False) -> dict | None:
+    """表格页线检（`impl/table/grid`）。失败（无版框、异常）返回 None 并往 flags 记 `table_grid_failed`——
+    这页照旧整页跳过，但不许静默：旗进待审清单（CV0 合审 A3）。`declared=True`：表册页上没有 table 带时整条带出 band。"""
+    import numpy as np
+    from ..impl.table.grid import export
+    g = np.asarray(raw)
+    g = g if g.ndim == 2 else g.mean(axis=2)
+    try:
+        tg = export(g.astype(np.uint8), declared=True, cross_band=cross_band)
+    except Exception as ex:  # noqa: BLE001 —— 线检异常不能拖垮整页，记旗即可
+        flags.append(f"table_grid_failed：线检异常 {type(ex).__name__}，这页照旧整页跳过")
+        return None
+    if tg.get("error"):
+        flags.append(f"table_grid_failed：{tg['error']}，这页照旧整页跳过")
+        return None
+    return tg
 
 
 def _full_grid(b: Borders, raw, width_tol: float, line_cover: float) -> bool:
@@ -193,12 +218,12 @@ class BorderDetectGateStep(Step):
         b: Borders = ctx.product("borders", page)
         n_cols = max(0, len(b.verticals) - 1)   # verticals 是 N+1 条外边框线
         grid_from = None
-        if p.grid_overrides_skip and policy == "skip" and table_from is None and cover_from is None and n_cols == expected and \
-                _full_grid(b, raw, p.grid_width_tol, p.grid_line_cover):
+        if policy == "skip" and table_from is None and cover_from is None and n_cols == expected and \
+                _full_grid(b, raw, p.grid_width_tol, GRID_LINE_COVER):
             grid_from = f"{page_type}/{policy}"
             page_type, policy = "body", "standard"
         no_frame_from = None
-        if p.no_frame_skip and policy != "skip" and table_from is None and cover_from is None and \
+        if policy != "skip" and table_from is None and cover_from is None and \
                 not (p.body_pages and page in set(_expand_pages(p.body_pages))):
             luma = raw
             if getattr(ctx.book, "ink", None) is not None:      # 墨层书：raw 是二值图，另读原图亮度
@@ -275,9 +300,9 @@ class BorderDetectGateStep(Step):
             if bad:
                 flags.append(f"{COL_WIDTH_FLAG}：Step1 列宽出带 " + "、".join(
                     f"c{ln.col}" for ln in bad) + "（列宽均匀约束拟合不出，供人核）")
-        if b.bend_w80_max is not None and b.bend_w80_max >= p.bend_w80_max_gate:
+        if b.bend_w80_max is not None and b.bend_w80_max >= BEND_W80_MAX:
             flags.append(f"vline_wander：单条界行 w80 达 {b.bend_w80_max:.1f}px "
-                        f"（>= {p.bend_w80_max_gate}），这条线可能跑飞了")
+                        f"（>= {BEND_W80_MAX}），这条线可能跑飞了")
         # 單邊框（`*_frame_kind == "single"`）不算「没探到」：版框就是那一条粗条，本来
         # 就没有第二条。只有 "none"（既不是粗条、也没找到外框）才 flag——这一档仍分不清
         # 「磨没/裁掉」和「漏探」，但 2026-09-20 修了三处漏探根因之后 vol02 只剩
@@ -301,8 +326,12 @@ class BorderDetectGateStep(Step):
                 flags.append(f"outer_frame_missing：{side}外框没探到，已按书级 outer_gap "
                              f"估到 {abs(off):.0f}px（只作位置提示，不算探到）")
 
+        table_grid = None
+        if p.table_grid and table_from:
+            table_grid = _table_grid_of(raw, flags, page in set(_expand_pages(p.table_grid_cross_band_pages)))
         return {"border_detect_gate_manifest": BorderDetectGateManifest(
             page=page, admitted=not reject, reject=reject, flags=flags,
+            table_grid=table_grid,
             n_cols=n_cols, expected_cols=expected,
             bend_w80_max=b.bend_w80_max,
             top_outer_offset=b.top_outer_offset, bottom_outer_offset=b.bottom_outer_offset,

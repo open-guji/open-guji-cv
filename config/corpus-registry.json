@@ -33,8 +33,8 @@
   },
   {
    "path": "config/confusable_human.json",
-   "size": 8866,
-   "sha256": "bd97306eb74f341a8a18e5be40920f1d34b0c84eb8cfabfce899ce06c3d12d6e"
+   "size": 8883,
+   "sha256": "160832ed38acbaeb0fda0934d33ff8d0f78968ad7974dd320f42cbf05a076b7e"
   },
   {
    "path": "config/dicts/variants.auto.tsv",
@@ -43,8 +43,8 @@
   },
   {
    "path": "config/dicts/variants.pairkind.tsv",
-   "size": 5678,
-   "sha256": "51c9e38a4a82fbb50375d3549ec0be8aceebc3855ac1f0bda0a826b36d2100db"
+   "size": 13376,
+   "sha256": "b06e79b8e7b74b6e8b62a675acd55448befb7ea15af556699e45f6bcd97371d5"
   },
   {
    "path": "config/dicts/variants.tsv",
@@ -108,8 +108,8 @@
   },
   {
    "path": "config/groups/jys/rules.yaml",
-   "size": 2382,
-   "sha256": "d75f307e6747dd8124af5e976328ed7804a30d24561ce85e40b6094840a298e9"
+   "size": 2325,
+   "sha256": "a61bb80280470f5817f052d36a25ba2e739b1eb7cd0181d0849fbf315b82813c"
   },
   {
    "path": "config/groups/kgc/rules.yaml",
@@ -290,6 +290,36 @@
    "path": "config/kangxi/kx2ucs.txt",
    "size": 762003,
    "sha256": "829b30305bcccff33b35f736af6e3b91262c65bfbdc3a393079672cf10b4927a"
+  },
+  {
+   "path": "config/near_groups/handling.json",
+   "size": 6913,
+   "sha256": "db0bd430d7af9fc6c01e152bf7435656fe980df213c2ee3c433bf2d1ced05927"
+  },
+  {
+   "path": "config/near_groups/registry.json",
+   "size": 83406,
+   "sha256": "36550fa5e33a7d848d682593767fbf8ff99b6a562aae4658816a38e0e073f4b1"
+  },
+  {
+   "path": "config/near_groups/shape_pairs.json",
+   "size": 185233,
+   "sha256": "cd49dac8a64a2a4fb20892d15277b6191a164ccb7fc2e6561dcefe9b8806a793"
+  },
+  {
+   "path": "config/near_groups/type_override.json",
+   "size": 56813,
+   "sha256": "86b23a43882282367e26a9d03a0391c0350b3989c3a0c03112fc654fa902d9bd"
+  },
+  {
+   "path": "config/near_groups/v2.json",
+   "size": 824097,
+   "sha256": "82bb7940f89728122edb6a09639c26cc4d15a25b285b31c9887efaf8704a519b"
+  },
+  {
+   "path": "config/near_groups/wenyi.json",
+   "size": 5522,
+   "sha256": "017ebaff082c50cccd774bbe958fe3a02aa9836b81b5a7bf60170c35c5debca6"
   },
   {
    "path": "config/variants/books/wuyingdian_zongmu.json",

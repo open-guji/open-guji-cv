@@ -63,6 +63,18 @@ def test_defaults_forbid_identity_and_measured(ws):
         bc.effective_book_dict(p)
 
 
+
+def test_period_prior_allowed_in_defaults_not_group(ws):
+    """12-17：period_prior 书层可写（册层仍可覆盖），组层仍禁。"""
+    p = _w(ws, "v1.yaml", {"id": "v1", "title": "t", "raw_dir": "raw", "corpus": 22})
+    _w(ws, "book_defaults.yaml", {"period_prior": 118}, sub="config")
+    assert load_book("v1", ws / "books").period_prior == 118.0
+    assert bc.provenance(p)["period_prior"] == "基础配置"
+    _w(ws, "v1.yaml", {"id": "v1", "title": "t", "raw_dir": "raw", "corpus": 22, "period_prior": 115})
+    assert load_book("v1", ws / "books").period_prior == 115.0
+    with pytest.raises(bc.BookConfigError, match="period_prior"):
+        bc.check_group_layer({"period_prior": 118}, "组 wenyuange")
+
 def test_override_forbids_identity(ws, monkeypatch):
     p = _w(ws, "v1.yaml", BOOK)
     monkeypatch.setenv(bc.OVERRIDE_ENV, json.dumps({"raw_dir": "x"}))

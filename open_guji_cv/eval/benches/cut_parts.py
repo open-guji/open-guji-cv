@@ -96,8 +96,8 @@ def _gate_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 register(BenchSpec(
     id="cut-gate", title="2 切字出口闸 cut_gate：坏列检出率、好列误报率（真值＝最终产物的格对金标列全对）", steps=("cut_gate",),
-    owner="CV2", gold=C.GOLD, needs=("gold", "config", "code", "raw", "products", "models"), primary="any_recall",
-    run=C.run, score=_gate_score, guards=(Guard("flip_worse", "max", 0),), suites=("cut",), plan=C.plan,
+    owner="CV2", gold=C.GOLD, needs=("gold", "config", "code", "raw", "products", "models"), primary="any_recall", primary_dir="min",
+    run=C.run, score=_gate_score, guards=(Guard("flip_worse", "max", 0),), suites=("cut", "layout-change"), plan=C.plan,
     score_rev=2,  # 2：真值按最终产物（cell_shrink 判空的格不算字；金标是字而产物清空记丢字坏列），旧口径留 *_rs（CV0 12-03，不可与旧值直比）
     primary_none_ok="金标里没有坏列时检出率无定义（如朱楓林集 2d 列全对）"))
 
@@ -160,7 +160,7 @@ _GOLD_F = dict(C.GOLD)   # cut-frame 六书全有：另有汉书、脉经、殿�
 
 register(BenchSpec(
     id="cut-2e-frame", title="2e 字框压缩·列首列尾紧框（不带框线、不切笔；2c 的结果）", steps=("column_end", "cell_shrink"),
-    owner="CV2", gold=_GOLD_F, needs=("gold", "config", "code", "raw", "products", "models"), primary="iou90",
+    owner="CV2", gold=_GOLD_F, needs=("gold", "config", "code", "raw", "products", "models"), primary="iou90", primary_dir="min",
     run=_run_pages(_P_FRAME), gold_extra=("char-segmentation/cut-frame",), score=_frame_score("cut-2e-frame", "cut-frame", None),
     guards=(Guard("iou90", "min", IOU_FLOOR["cut-2e-frame"]), Guard("flip_worse", "max", 0)), suites=("cut",), plan=_P_FRAME))
 
@@ -184,7 +184,7 @@ register(BenchSpec(
 
 register(BenchSpec(
     id="cut-2e-ink", title="2e 字框压缩·列中干净字紧框（切笔／带渣，金标 v0.1 由人核格界＋连通域推出）", steps=("cell_shrink",),
-    owner="CV2", gold=_GOLD2, needs=("gold", "config", "code", "raw", "products", "models"), primary="iou90",
+    owner="CV2", gold=_GOLD2, needs=("gold", "config", "code", "raw", "products", "models"), primary="iou90", primary_dir="min",
     run=_run_pages(_P_INK), gold_extra=("char-segmentation/shrink-ink",), score=_frame_score("cut-2e-ink", "shrink-ink", 6.0),
     guards=(Guard("iou90", "min", IOU_FLOOR["cut-2e-ink"]), Guard("flip_worse", "max", 0)), suites=("cut",), plan=_P_INK))
 

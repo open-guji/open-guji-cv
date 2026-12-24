@@ -1,7 +1,6 @@
 """中心库读路径验收（GUJI-606）：篡改的库内容被拒、实验分支事件显式导入、经 Worker 读（假 Worker）
 分页与批量签名。拉、推、迁移见 ``test_datastore_workcopy.py``。
 
-要 ``GUJI_TEST_PG_DSN``（可建删 schema 的 Postgres），不给就跳过；假 Worker 那条不要库。
 """
 
 from __future__ import annotations
@@ -17,10 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from pg_fixtures import DSN, _commit, _git, _line, conn, repo  # noqa: F401  (fixtures)
 
-psycopg = pytest.importorskip("psycopg")
-needs_pg = pytest.mark.skipif(not DSN, reason="没有 GUJI_TEST_PG_DSN（测试用 Postgres）")
 
 _spec = importlib.util.spec_from_file_location(
     "_clustering_conftest", Path(__file__).resolve().parents[1] / "clustering" / "conftest.py")
@@ -54,7 +50,7 @@ def _workspace(tmp_path) -> dict[str, bytes]:
 
 
 class _Cache:
-    """预先灌好的图缓存（PgSource 拿不到 R2）。"""
+    """预先灌好的图缓存。"""
 
     def __init__(self, root: Path, files: dict[str, bytes]):
         from open_guji_cv.datastore.client import BlobCache

@@ -93,6 +93,9 @@ def human_matcher(db_path: str, norm_stroke: int | None):
            JOIN glyphs g ON g.glyph_id = e.glyph_id
            JOIN instances i ON i.instance_id = e.instance_id
            WHERE i.label_status = 'human'""").fetchall()
+    from .glyph_fp import unhuman_ids
+    gone = unhuman_ids(db.conn)          # AI 判的、来源事件已撤的刻例不当铁证
+    rows = [r for r in rows if str(r[1]) not in gone]
     cache = _NormCache(norm_stroke)
     for char, iid, png in rows:
         norm = cache.get(png)
@@ -210,7 +213,11 @@ def normalize_book_scale(gray: np.ndarray, scale: float) -> np.ndarray:
 
 def book_scale_from_patches(patches: list[np.ndarray]) -> float:
     """给一批该书的原始字块图（不必很多，几百张即可），算书级统一归一尺度。"""
-    sizes = [max(p.shape) for p in patches if p is not None]
+    return book_scale_from_sizes([max(p.shape) for p in patches if p is not None])
+
+
+def book_scale_from_sizes(sizes: list[int]) -> float:
+    """同 `book_scale_from_patches`，只给各字块的最长边（不必解码整张图）。"""
     side = float(np.median(sizes)) if sizes else float(CANVAS)
     return (CANVAS - 8) / side
 

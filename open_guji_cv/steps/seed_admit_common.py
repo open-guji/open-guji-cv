@@ -151,12 +151,16 @@ _LANE_HARD = frozenset({"context_blank_cell", "context_tall_cell", "form_open", 
                         "match_ref_diff",
                         # match_ref 遇 never_match 护栏且库第二名差距太小拦下的格（`match_ref_nm_gap`）：同理
                         "match_ref_nm_gap",
+                        # match_ref／ref_lib 库判 unsure 且 cov 低拦下的格（`ref_unsure_min_cov`）：同理
+                        "ref_unsure_cov",
                         # ref_ctx 遇库首位高置信异字拦下的格（`ref_ctx_lib_dissent`）：同理
                         "ref_ctx_lib_dissent", "pure_meaning_pair",
                         # ref_ctx 与库首位互为异体、库形难分拦下的格（`ref_ctx_carved_gap`）：同理
                         "ref_ctx_variant_form",
                         # 坐标对位与现役对位不一致拦下的 ref_lib 格（`ref_lib_coord_dissent`）：同理
                         "ref_lib_coord_dissent",
+                        # 正文格被筛掉的整理本字提示与参校类放行字不一致拦下的格（`ref_hint_dissent`）：同理
+                        "ref_hint_dissent",
                         # 坐标对位与 match_solo 系放行字不一致拦下的格（`solo_coord_dissent`）：同理
                         "solo_coord_dissent",
                         # match_solo 系的刻例就在本页本列（`solo_self_exemplar`）：同理
@@ -523,6 +527,36 @@ def _page_patch(src, page: int, col: int, slot, sub):
             raise FileNotFoundError(f"缓存里没有 {src}/char_patch/{key}")
         return cv_imread(str(path), cv2.IMREAD_GRAYSCALE, strict=True)
     except Exception as e:                  # noqa: BLE001 —— 换成带页号与键的错误再抛，不吞
+        raise PatchUnavailable(f"p{page} 字块 {key} 读不到: {type(e).__name__}: {e}") from e
+
+
+def _png_hw(path) -> tuple[int, int] | None:
+    """读 PNG 文件头里的 (高, 宽)；不是规整 PNG（签名／IHDR 对不上）→ None，调用方退回整张解码。"""
+    with open(path, "rb") as f:
+        head = f.read(24)
+    if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+        return None
+    w = int.from_bytes(head[16:20], "big")
+    h = int.from_bytes(head[20:24], "big")
+    return (h, w) if h > 0 and w > 0 else None
+
+
+def _page_patch_shape(src, page: int, col: int, slot, sub) -> tuple[int, ...]:
+    """本页一格字块的尺寸（同 `_page_patch(...).shape[:2]`），只要尺寸的地方用（铁证尺度）。
+
+    管线里（`src` 有 `materialize`）照旧经 `ctx.materialize` 验页戳、缺了现算，只是不整张解码、
+    读 PNG 文件头取高宽（2026-12-11 提速：铁证尺度每页约 240 张字块，整张解码占 char_decide 约三成）；
+    文件头不规整就退回整张解码。别的 `src`（册 id、测试替身）一律走 `_page_patch`。读不到抛 `PatchUnavailable`。"""
+    if not hasattr(src, "materialize"):
+        return _page_patch(src, page, col, slot, sub).shape[:2]
+    key = f"p{page:04d}c{col:02d}s{slot}{sub or ''}"
+    try:
+        path = src.materialize("char_patch", key)
+        hw = _png_hw(path)
+        if hw is not None:
+            return hw
+        return src.image("char_patch", key).shape[:2]
+    except Exception as e:                  # noqa: BLE001 —— 与 `_page_patch` 同口径
         raise PatchUnavailable(f"p{page} 字块 {key} 读不到: {type(e).__name__}: {e}") from e
 
 

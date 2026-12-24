@@ -84,6 +84,31 @@ def gather(prod: Path, imgs: Path, g: str, per_vol: int = 10, cap: int = 100, ch
     return cells
 
 
+def gather_gold(prod: Path, imgs: Path, gold: dict, classes, alias: dict | None = None) -> list:
+    """**人裁金标注入**（`--gold`）：`gold`＝`{格 id: 人裁字}`（格 id 首段是册号＝产物根下的册目录名），不看放行通道，直接按
+    cell_shrink 的 bbox_page 裁原图。`alias`＝`{人裁字: 模板类}`，把刻形同类、码位不同的字并进模板类（如 殿本 隷／𨽻 → 𨽾）；
+    字不在 `classes`（组员＋模板库陪衬字）里又没 alias 的格不收（组外字、弃权字另走别处）。通道记 `human`，进 `clean` 时不自动去。
+    2026-12-06 全唐文隷隸𨽾扩充：现役重训只吃放行通道，Sheldon 全书聚类页新点的人裁格还没进产物时靠它注入。"""
+    from ..core.anchor import crop_patch
+    alias = alias or {}
+    want: dict = collections.defaultdict(list)
+    for cid, ch in sorted(gold.items()):
+        form = alias.get(ch, ch)
+        if form in classes:
+            want[(cid.split(":")[0], int(cid.split(":")[1]))].append((cid, form))
+    cells = []
+    for (book, page), rs in sorted(want.items()):
+        sh = prod / book / "cell_shrink" / f"p{page:04d}.json"
+        img = _imread_gray(imgs / book / f"{page}.png")
+        if img is None or not sh.exists():
+            continue
+        box = {c["id"]: c["bbox_page"] for col in json.load(open(sh, encoding="utf-8"))["char_index"]["columns"] for c in col["chars"]}
+        for cid, form in rs:
+            if box.get(cid):
+                cells.append(dict(form=form, gray=crop_patch(img, tuple(box[cid])).copy(), book=book, id=cid, ch="human"))
+    return cells
+
+
 AUDIT_CHANNELS = ("context", "ref_ctx", "coord_fallback", "witness3", "rare_ref", "group_flow")
 
 
@@ -157,7 +182,7 @@ def clean(g: str, cells, sp, members, drop_margin: float = 0.3, rounds: int = 3)
 
 
 def retrain(g: str, prod: Path, imgs: Path, out: Path, report: Path, per_vol=10, cap=100, drop_margin=0.3, rounds=3, floor=0.5,
-            audit_ok: dict | None = None, audit: int = 700) -> dict:
+            audit_ok: dict | None = None, audit: int = 700, gold: dict | None = None, gold_alias: dict | None = None) -> dict:
     from dataclasses import replace
     from . import ids_online as O, ids_whole
     from .registry import FLOW_GROUPS as GROUPS
@@ -167,6 +192,10 @@ def retrain(g: str, prod: Path, imgs: Path, out: Path, report: Path, per_vol=10,
     base = json.loads(base_path.read_text(encoding="utf-8")) if base_path.exists() else None
     extras = "".join(sorted(k for k in (base or {}).get("templates", {}) if k not in members))
     cells = gather(prod, imgs, g, per_vol, cap, extras=extras)
+    if gold:                                  # 人裁金标后写覆盖：同一格已由放行通道取到的，以金标为准
+        gc = gather_gold(prod, imgs, gold, members | set(extras), gold_alias)
+        ids = {c["id"] for c in gc}
+        cells = [c for c in cells if c["id"] not in ids] + gc
     n0 = len(cells)
     kept, dropped, human = clean(g, cells, sp, members, drop_margin, rounds)
     res = lovo(g, kept, sp)
@@ -234,6 +263,15 @@ def prepare(ws: Path, work: Path, vols: list | None = None) -> tuple[Path, Path]
     return prod, imgs
 
 
+def _load_gold(path: Path | None) -> dict | None:
+    """`--gold` 文件 → `{格 id: 字}`。认两种写法：直接 {id: 字}，或 family_flow 的 gold.json（值是 {key0, char, …}）。"""
+    if not path:
+        return None
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw = raw.get("gold", raw) if isinstance(raw, dict) else raw
+    return {(v.get("key0") or k) if isinstance(v, dict) else k: v["char"] if isinstance(v, dict) else v for k, v in raw.items()}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="本书重训 IDS 整字模板（M3）")
     ap.add_argument("groups", nargs="+")
@@ -251,6 +289,8 @@ def main(argv=None) -> int:
     ap.add_argument("--audit-ok", type=Path, default=None, help="json {格 id: 理由}：独立审计里看图确认是整理本标错的格，不抬门槛")
     ap.add_argument("--audit", type=int, default=700, help="独立审计格数上限，0＝不审计")
     ap.add_argument("--floor", type=float, default=0.5, help="门槛下限（留出 0 错的最小值再低也不低于它，留余量）")
+    ap.add_argument("--gold", type=Path, default=None, help="json {格 id: 人裁字}（也认 family_flow 的 gold.json：{ident: {key0, char}}）：人裁金标直接注入训练，不要求已进放行产物")
+    ap.add_argument("--gold-alias", default="", help="金标字并进模板类，如 隷=𨽾,𨽻=𨽾（刻形同类、码位不同）")
     a = ap.parse_args(argv)
     if a.ws:
         from ..core.workspace import ws_config_dir
@@ -260,7 +300,8 @@ def main(argv=None) -> int:
         ap.error("要么给 --ws，要么同时给 --prod --imgs --out")
     for g in a.groups:
         c = retrain(g, a.prod, a.imgs, a.out, a.report, a.per_vol, a.cap, a.drop_margin, a.rounds, a.floor,
-                    json.loads(a.audit_ok.read_text(encoding="utf-8")) if a.audit_ok else None, a.audit)
+                    json.loads(a.audit_ok.read_text(encoding="utf-8")) if a.audit_ok else None, a.audit,
+                    _load_gold(a.gold), dict(kv.split("=", 1) for kv in a.gold_alias.split(",") if "=" in kv))
         print(json.dumps({k: v for k, v in c.items() if k != "classes"}, ensure_ascii=False))
     return 0
 

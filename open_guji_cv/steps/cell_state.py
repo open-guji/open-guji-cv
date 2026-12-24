@@ -44,6 +44,7 @@ class CellStateParams(BaseModel):
     """开不开 4c（书级）。缺省开（2026-11-28）；收尾必需读它，关了收尾拒跑。"""
     seed: dict = Field(default_factory=dict)
     """探测器读的 seed_admit 参数摘要，**自动填**（`SEED_FIELDS`），进参数指纹。"""
+    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：备选切法通道（row_segment.alt_cut → align_ref alt_select: admit）的下游，属「新通道放行」类，放行门槛不放宽；alt_cut 在文渊阁组层开，本项随 alt_cut 在同层开，别的书没有备选列、开了无用。**
     alt_columns: bool = False
     """备选切法列（row_segment `alt_cut`）也出格况（2026-11-29，CV4；此前备选列准入读的是主切法同号格的探测值，框不同的格会读错）。
     缺省关；**只在开时进参数指纹**，没开的书逐位不变。"""
@@ -175,11 +176,12 @@ class CellStateStep(Step):
         produces=("cell_state",),
         params=CellStateParams,
         code_deps=(  # 探测器住在 seed_admit_cell_state，它与 seed_admit 同属 code_equiv.SPLITS 的一组，守卫要求整组都列（test_seg_move）
-                   "open_guji_cv.steps.seed_admit", "open_guji_cv.steps.seed_admit_cell_state", "open_guji_cv.steps.seed_admit_groups",
+                   "open_guji_cv.steps.seed_admit", "open_guji_cv.steps.seed_admit_prep", "open_guji_cv.clustering.col_order", "open_guji_cv.steps.seed_admit_cell",
+                   "open_guji_cv.steps.seed_admit_post", "open_guji_cv.steps.seed_admit_cell_state", "open_guji_cv.steps.seed_admit_groups",
                    "open_guji_cv.steps.seed_admit_pick", "open_guji_cv.steps.seed_admit_veto", "open_guji_cv.steps.seed_admit_altcut",
                    "open_guji_cv.steps.seed_admit_reasons", "open_guji_cv.steps.seed_admit_page_params", "open_guji_cv.steps.decide",
                    "open_guji_cv.steps.occlusion", "open_guji_cv.steps.seal_detect", "open_guji_cv.steps.seed_admit_common",
-                   "open_guji_cv.steps.seed_admit_params", "open_guji_cv.steps.seed_admit_vis3", "open_guji_cv.steps.align_ref_coord", "open_guji_cv.utils.gap",
+                   "open_guji_cv.steps.seed_admit_params", "open_guji_cv.steps.seed_admit_params_tables", "open_guji_cv.steps.seed_admit_vis3", "open_guji_cv.steps.align_ref_coord", "open_guji_cv.utils.gap",
                    "open_guji_cv.products.kinds.cell_state"),
         enabled_by="enabled",
     )

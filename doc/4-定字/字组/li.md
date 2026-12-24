@@ -2,8 +2,9 @@
 
 <!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
 > 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 隸𨽾；类型 **同义**（`variant`）；归 `SHAPE_GROUPS`。
-> 3b 看图方法 `handling.methods`：**flow_shape flow_solver.ids pair_clf group_disc**；文意 关、宽高 关、action `admit`、门槛 —。
+> 3b 看图方法 `handling.methods`：**flow_shape flow_solver.ids family_clf pair_clf group_disc**；文意 关、宽高 关、action `admit`、门槛 —。
 > 第四步 group_flow 方法数组：`ids`（combine=first）。
+> 处理方式备注：隸𨽾：殿本 IDS 模板判法；全唐文字族 K 类分类器 family_clf 同挂（2026-12-06，隷隸𨽾𨽻𨽹 扩充）
 <!-- /登记表块 -->
 
 ## 字形差别
@@ -38,3 +39,10 @@
 - 上线：各册 `group_flow` 本来就有 li（缺省全开）；模板库随发版；**码位待 sheldon 定**后推中心库 `codepoints.yaml`。
 - 仍送审：判法弃权（夹注小字多）与降审的错放，约 40 格。
 - 2026-10-28（第 1 轮）：同 mn，暂归一兜底生效后送审下降；明细见 `/mnt/project-files/a24/轮次/第1轮/`。
+
+## 2026-12-06 扩充 𨽻𨽹（全唐文，Sheldon 12-05 全书聚类页）
+- 全唐文刻形（Sheldon 11-05）：左上 士=隷、上=𨽾、木=隸；𨽻、𨽹 是另外的字，进同组，**样本仅 4＋1，只作弃权／组外护栏，不放字**。
+- 登记表：`config/near_groups/shape_pairs.json` 补 隷𨽻 隷𨽹 隸𨽹 𨽹𨽻 𨽹𨽾（src=shape），`type_override.json` 记 near，`handling.json` 给 `li` 和 隷隸𨽾𨽻𨽹 各对挂 `family_clf, pair_clf, group_disc`（`li` 另保留 flow_shape、flow_solver.ids），action 仍 evidence；v2.json 重生。现役护栏、5a.1 分流、第四步 group_flow 不读 src=shape，行为不变。
+- 全唐文字族模型走 3b `family_clf`（K 类＋他，`shape_family/1`），书配置写 `family_clf: {path, group: li, sim}`；材料与数在 ai-team domain/CV/CV3/li-隷隸𨽾𨽻𨽹-2026-12-06/。
+- `python -m open_guji_cv.groups.ids_retrain li --gold gold.json [--gold-alias 隷=𨽾]`：人裁金标直接注入重训（`gather_gold`），不要求已进放行产物。
+

@@ -7,6 +7,7 @@ bxgb 11 个「已裁未放行」里 5 个是人定了字但勾了不入库——
 from __future__ import annotations
 
 from open_guji_cv.feedback.events import EventLog, EventTarget, make_event
+from helpers import make_event_h as make_event
 from open_guji_cv.feedback.lookup import human_chars
 
 
@@ -39,6 +40,7 @@ def test_later_step8_fix_beats_earlier_step7_by_time(tmp_path):
     """按时间后到覆盖，不按批次名：`bxgb-list-…` 排在 `bxgb-collate` 后面，
     按批次名排会把 Step8 复核改好的字盖回 Step7 的旧字（2026-09-24）。"""
     from open_guji_cv.feedback.events import EventLog, EventTarget, make_event
+    from helpers import make_event_h as make_event
     log = EventLog(tmp_path)
     t = EventTarget(step="x", unit="cell", key="bxgb:3:1:1", book="bxgb")
     log.append([make_event("bxgb-list-lu-decide", 1, "confirm", t,
@@ -224,3 +226,67 @@ def test_stale_follow_rename_enters_params_hash_only_when_on():
     assert on.model_dump()["stale_follow_rename"] is True
     assert on.model_dump(mode="json", context={"hash": True})["stale_follow_rename"] is True
     assert params_hash(off) == params_hash(off2) != params_hash(on)
+
+
+def test_unrec_voids_earlier_char_like_figure(tmp_path):
+    """12-06 用户定：无法识别字拆成 v=unrec，读口与 v=figure（含旧写法 figure＋unk）同口径：先前定的字作废。"""
+    log = EventLog(tmp_path)
+    log.append([_ev("vol01:4:1:3", {"v": "confirm", "shape": "理"}, 1),
+                _ev("vol01:4:1:3", {"v": "unrec", "unk": "左王右旦"}, 2),
+                _ev("vol01:4:1:4", {"v": "confirm", "shape": "大"}, 3),
+                _ev("vol01:4:1:4", {"v": "figure", "unk": "无法识别"}, 4)])
+    assert human_chars("vol01", log) == {}
+
+
+def test_seed_is_lowest_level(tmp_path):
+    """冷启动种子（12-14）：默认给种子字、`seeds` 记现役种子格；人裁／AI 钉盖过种子，晚到的种子不覆盖人裁／AI 钉。"""
+    log = EventLog(tmp_path)
+    seed = lambda ch, seq: _ev("vol01:4:1:%d" % seq, {"v": "confirm", "shape": ch, "level": "human", "source": "cold_start_char_card"}, seq)
+    k = lambda n: "vol01:4:1:%d" % n
+    a = seed("甲", 1)                                                                          # 只有种子
+    b1 = seed("乙", 2); b2 = _ev(k(2), {"v": "confirm", "shape": "丙", "level": "ai"}, 20)       # 种子后 AI → AI 胜
+    c1 = _ev(k(3), {"v": "confirm", "shape": "丁", "level": "ai"}, 30); c2 = seed("戊", 3)      # AI 后种子 → AI 胜
+    d1 = _ev(k(4), {"v": "confirm", "shape": "己", "level": "human"}, 40); d2 = seed("庚", 4)   # 人裁后种子 → 人裁胜
+    e1 = seed("辛", 5); e2 = _ev(k(5), {"v": "confirm", "shape": "壬", "level": "human"}, 50)   # 种子后人裁 → 人裁胜
+    for i, e in enumerate([a, b1, b2, c1, c2, d1, d2, e1, e2]):
+        e.ts = f"2026-12-14T00:00:{i:02d}Z"
+    log.append([a, b1, b2, c1, c2, d1, d2, e1, e2])
+    seeds: dict = {}
+    got = human_chars("vol01", log, seeds=seeds)
+    assert got == {k(1): "甲", k(2): "丙", k(3): "丁", k(4): "己", k(5): "壬"}
+    assert set(seeds) == {k(1)}
+
+
+def test_voided_and_human_at_reported(tmp_path):
+    """被撤下标记作废的格人裁记进 `voided`、现役人裁的时刻记进 `human_at`（CV4 12-22，人裁与库刻例冲突；不改返回值）。"""
+    log = EventLog(tmp_path)
+    old = _ev("vol01:4:1:3", {"v": "confirm", "shape": "訏"}, 1)
+    old.ts = "2026-11-13T23:10:25Z"
+    live = _ev("vol01:4:1:5", {"v": "confirm", "shape": "文"}, 2)
+    live.ts = "2026-11-14T01:00:00Z"
+    log.append([old, live])
+    voided, human_at = {}, {}
+    got = human_chars("vol01", log, stale={"vol01:4:1:3": "20261118T0637"}, voided=voided, human_at=human_at)
+    assert got == {"vol01:4:1:5": "文"}
+    assert voided == {"vol01:4:1:3": {"char": "訏", "ts": "2026-11-13T23:10:25Z", "event": old.id, "via": "other", "new": ""}}
+    assert human_at == {"vol01:4:1:5": {"ts": "2026-11-14T01:00:00Z", "event": live.id}}
+
+
+def test_voided_ignores_machine_relabel():
+    """机器规则改标（auto_rule）不作废用户的格人裁；用户自己在控制台改标照旧作废（CV0 12-22，史記 06:63:2:8「所」→库改「戸」）。"""
+    from open_guji_cv.feedback.lookup import _voided
+    rules = [("20261128T2000", {"event": "evt_m"})]
+    relabel_to = {"evt_m": "戸"}
+    assert _voided(rules, "2026-10-31T20:13:00Z", ("所",), relabel_to) is True               # 旧行为：作废
+    assert _voided(rules, "2026-10-31T20:13:00Z", ("所",), relabel_to, frozenset({"evt_m"})) is False
+    assert _voided(rules, "2026-10-31T20:13:00Z", ("戸",), relabel_to, frozenset({"evt_m"})) is False
+    rules_u = [("20261202T1114", {"event": "evt_u"})]
+    assert _voided(rules_u, "2026-10-28T23:17:00Z", ("東",), {"evt_u": "束"}, frozenset({"evt_m"})) is True
+
+
+def test_void_rule_reports_relabel_scope():
+    from open_guji_cv.feedback.lookup import _void_rule
+    rules = [("20261202T1114", {"event": "evt_u"})]
+    assert _void_rule(rules, "2026-10-28T23:17:00Z", ("東",), {"evt_u": "束"})[1] == {"event": "evt_u"}
+    assert _void_rule(rules, "2026-10-28T23:17:00Z", ("束",), {"evt_u": "束"}) is None
+    assert _void_rule([("20261202T1114", None)], "2026-10-28T23:17:00Z", ("東",), {})[1] is None

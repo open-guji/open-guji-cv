@@ -8,10 +8,14 @@
     cover:  [1]            # 书衣／封面页，整页跳过（页型记 cover）
       roster: ["89-132"]     # 职名页，走职名页分支
       no_ref: ["5-7"]        # 无参校本页：参校本里本来就没有这段（序、牒文），照常切、对位，放行换 seed_admit.no_ref_params 那套
+      juanshou: [2]          # 卷首题名页（大字题名＋撰人官衔＋正文）：切法同正文，只是不做 period_prior 回拉（`column_geometry.period_prior_tol_kinds` 开着时；CV0 12-17 定，汉书 02:2）
+      layout_off: ["5-7"]    # 无表页：版式表与实际版式不符、关表更好，该页纯几何切、不带格位表（原 row_segment.layout_off_pages；GUJI-792，三国志 06/13/14 等）
       table_cols:            # 半文半表页：本页这些列是表、跳过，其余列按正文切、对位（GUJI-772，2026-11-16）
         112: ["1-5"]         # {页: [列号…]}，列号同产物 col（图上右起第几列，从 1 起；产物 quad 右上原点），写法同页号
       roster_cols:           # 正文页里夹的职名列：本页这些列走职名页分支（不定字数），其余列照正文切（2026-11-19，《脉经》）
         11: [2]              # 写法同 table_cols
+      banxin_cols:           # 页缘半版心／卷尾题列等第一步认不出的非正文列：本页这些列按版心不切（2026-12-17，GUJI-792 批 B，後漢書「第 8 列版心」）
+        82: [8]              # 写法同 table_cols；翻成 border_detect.col_kind_pages {82: {8: banxin}}（老写法照旧能用）
 
 读配置时（`BookSpec.__post_init__`）把它翻成原来就有的三个 Step 参数，**值一字不改**，所以 Step 参数指纹、
 各步产物都不变（L0）：
@@ -21,8 +25,11 @@
     cover  → params.border_detect_gate.cover_pages   （2026-11-04 加：书衣／封面，整页跳过，网站出占位）
     roster → params.row_segment.roster_pages
     no_ref → params.seed_admit.no_ref_pages      （2026-11-19 加：无参校本页，配书级 `seed_admit.no_ref_params` 换放行参数）
+    juanshou → params.column_geometry.juanshou_pages （2026-12-17 加：卷首题名页，`period_prior_tol_kinds` 开着时不回拉先验；新参数，软参数、按页进指纹，没有老写法）
+    layout_off → params.row_segment.layout_off_pages （2026-12-17 加：本页版式与逐页格位表不符、关表更好，该页纯几何切；值展开成升序整数，老写法照旧能用）
     table_cols → params.column_gate.table_cols   （2026-11-16 加，GUJI-772：页内按列标表；新参数，没有老写法）
     roster_cols → params.row_segment.roster_cols （2026-11-19 加：页内按列标职名列；新参数，没有老写法）
+    banxin_cols → params.border_detect.col_kind_pages （2026-12-17 加：页内按列标版心；值 {页: {列号: "banxin"}}，与老写法逐位相同）
 
 `table_cols` 不是「一类页」而是「页里哪几列」，值是 `{页: [列号…]}` 不是页号表，所以不在 `KIND_PARAM`／`PAGE_KINDS`
 里（读页型表的人照旧拿到 `{页型: [页号…]}`），另有 `TABLE_COLS`／`table_cols_from_params`。同一页不许既整页 table
@@ -44,7 +51,11 @@ KIND_PARAM: dict[str, tuple[str, str]] = {
     "cover": ("border_detect_gate", "cover_pages"),
     "roster": ("row_segment", "roster_pages"),
     "no_ref": (ADMIT_STEP_ACTIVE, "no_ref_pages"),
+    "layout_off": ("row_segment", "layout_off_pages"),
+    "juanshou": ("column_geometry", "juanshou_pages"),
 }
+#: 值是整数页号表（Step 参数 `list[int]`）的页型：翻成参数时展开成升序整数（"8-20" 也能写），老写法 `layout_off_pages` 照旧能用、不报错。
+INT_PAGE_KINDS = frozenset({"layout_off"})
 PAGE_KINDS = tuple(KIND_PARAM)
 #: 页内按列标表（半文半表页）：键名与 (Step id, 参数名)
 TABLE_COLS = "table_cols"
@@ -53,7 +64,11 @@ TABLE_COLS_PARAM: tuple[str, str] = ("column_gate", "table_cols")
 ROSTER_COLS = "roster_cols"
 ROSTER_COLS_PARAM: tuple[str, str] = ("row_segment", "roster_cols")
 #: 按列的页型：键名 → (Step id, 参数名)。值都是 `{页: [列号…]}`
-COL_KINDS: dict[str, tuple[str, str]] = {TABLE_COLS: TABLE_COLS_PARAM, ROSTER_COLS: ROSTER_COLS_PARAM}
+#: 页内按列标版心（页缘半版心、卷尾题列等第一步认不出的非正文列，GUJI-792 批 B 补，CV2 12-17）：`{页: [列号…]}`（图上右起第几列，1 起，同 table_cols），
+#: 翻成第一步 `border_detect.col_kind_pages` 的 `{页: {列号: "banxin"}}`，值与老写法一字不差（L0，指纹不变）。老写法 `col_kind_pages` 照旧能用（不报错）。
+BANXIN_COLS = "banxin_cols"
+BANXIN_COLS_PARAM: tuple[str, str] = ("border_detect", "col_kind_pages")
+COL_KINDS: dict[str, tuple[str, str]] = {TABLE_COLS: TABLE_COLS_PARAM, ROSTER_COLS: ROSTER_COLS_PARAM, BANXIN_COLS: BANXIN_COLS_PARAM}
 
 
 def _load_table_cols(raw, kind: str = TABLE_COLS) -> dict[int, list]:
@@ -142,6 +157,15 @@ def load_page_kinds(raw) -> dict[str, list]:
             both = sorted(set(out[ROSTER_COLS][pg]) & set(out[TABLE_COLS][pg]))
             if both:
                 raise ValueError(f"page_kinds: 第 {pg} 页第 {both[0]} 列同时写在 table_cols 和 roster_cols 里，一列只能是一种")
+    if BANXIN_COLS in out:
+        for pg in sorted(set(out[BANXIN_COLS]) & set(out.get(TABLE_COLS) or {})):
+            both = sorted(set(out[BANXIN_COLS][pg]) & set(out[TABLE_COLS][pg]))
+            if both:
+                raise ValueError(f"page_kinds: 第 {pg} 页第 {both[0]} 列同时写在 banxin_cols 和 table_cols 里，一列只能是一种")
+        for pg in sorted(set(out[BANXIN_COLS]) & set(out.get(ROSTER_COLS) or {})):
+            both = sorted(set(out[BANXIN_COLS][pg]) & set(out[ROSTER_COLS][pg]))
+            if both:
+                raise ValueError(f"page_kinds: 第 {pg} 页第 {both[0]} 列同时写在 banxin_cols 和 roster_cols 里，一列只能是一种")
     return out
 
 
@@ -151,10 +175,13 @@ def to_params(page_kinds: dict[str, list] | None) -> dict[str, dict]:
     for kind, pages in (page_kinds or {}).items():
         if kind in COL_KINDS:
             sid, field = COL_KINDS[kind]
-            out.setdefault(sid, {})[field] = {int(pg): sorted(set(_expand_cols(c))) for pg, c in pages.items()}
+            cols = {int(pg): sorted(set(_expand_cols(c))) for pg, c in pages.items()}
+            if kind == BANXIN_COLS:            # border_detect.col_kind_pages 的形状：{页: {列号: "banxin"}}
+                cols = {pg: {c: "banxin" for c in cs} for pg, cs in cols.items()}
+            out.setdefault(sid, {})[field] = cols
             continue
         sid, field = KIND_PARAM[kind]
-        out.setdefault(sid, {})[field] = list(pages)
+        out.setdefault(sid, {})[field] = sorted(set(_expand_cols(pages))) if kind in INT_PAGE_KINDS else list(pages)
     return out
 
 
@@ -171,9 +198,10 @@ def merge_into_params(params: dict[str, dict], page_kinds: dict[str, list] | Non
         for field, pages in kv.items():
             old = out.get(sid, {}).get(field)
             if isinstance(pages, dict):
-                same = old in (None, {}) or {int(k): sorted(set(_expand_cols(v))) for k, v in dict(old).items()} == pages
+                same = old in (None, {}) or {int(k): (dict(v) if isinstance(v, dict) else sorted(set(_expand_cols(v)))) for k, v in dict(old).items()} == pages
             else:
-                same = old in (None, [], ()) or list(old) == pages
+                same = old in (None, [], ()) or list(old) == pages or (
+                    (sid, field) in {KIND_PARAM[k] for k in INT_PAGE_KINDS} and sorted(set(_expand_cols(old))) == pages)
             if not same:
                 kind = next((k for k, v in {**KIND_PARAM, **COL_KINDS}.items() if v == (sid, field)), TABLE_COLS)
                 raise ValueError(
@@ -201,6 +229,8 @@ def table_cols_from_params(params: dict[str, dict] | None, kind: str = TABLE_COL
     """从（已合并的）`params` 读生效的 `table_cols`（或 `kind` 指的别的按列页型）：`{页: [升序列号…]}`，没写返回空。"""
     sid, field = COL_KINDS[kind]
     v = ((params or {}).get(sid) or {}).get(field)
+    if kind == BANXIN_COLS:                 # col_kind_pages 的 {页: {列号: "banxin"}} 读回 {页: [列号…]}
+        return {int(k): sorted(int(c) for c in dict(cs)) for k, cs in dict(v).items() if cs} if v else {}
     return {int(k): sorted(set(_expand_cols(c))) for k, c in dict(v).items() if c} if v else {}
 
 
@@ -221,7 +251,7 @@ def fold_layer(name: str, layer: dict) -> dict:
 
 
 #: 老写法登记：(Step id, 参数名) → 页型。`reject_old_syntax` 用。
-_OLD = {v: k for k, v in KIND_PARAM.items()}
+_OLD = {v: k for k, v in KIND_PARAM.items() if k not in INT_PAGE_KINDS}      # layout_off 老写法（已有册在用）不报错
 _OLD[TABLE_COLS_PARAM] = TABLE_COLS       # 新参数也只许经 page_kinds 写（册 yaml／基础配置直接写 params 报错，运行覆盖放行）
 _OLD[ROSTER_COLS_PARAM] = ROSTER_COLS
 #: 老写法 2026-11-04 起警告，2026-11-13 起报错（扫过中心库 391 册，没有册还在用）
@@ -256,3 +286,19 @@ def reject_old_syntax(book: str, name: str, layer: dict) -> None:
         return
     from .book_config import BookConfigError
     raise BookConfigError(msg)
+
+
+def period_tol_applies(kinds, page_type: str | None, roster_pages, page: int, juanshou_pages=()) -> bool:
+    """`period_prior_tol_kinds`：本页要不要做「页级周期偏离书级先验就回落」。`kinds` 为 None＝照旧一律做；
+    给了页型表（如 ["body"]）＝只有页型在表里的页做。页型取第一步闸的 `page_type`（body／cover／table…），
+    点名 `row_segment.roster_pages` 的页记 "roster"（闸1 看不出职名页），点名 `column_geometry.juanshou_pages`
+    （册配置 `page_kinds.juanshou`）的卷首题名页记 "juanshou"。"""
+    if kinds is None:
+        return True
+    if roster_pages and page in set(roster_pages):
+        kind = "roster"
+    elif juanshou_pages and page in set(juanshou_pages):
+        kind = "juanshou"
+    else:
+        kind = page_type or "body"
+    return kind in set(kinds)

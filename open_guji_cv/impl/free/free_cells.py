@@ -31,25 +31,10 @@ import numpy as np
 
 from ...core.anchor import x_tr_to_tl
 from .free_columns import min_ink_seam
+from .free_span import column_span, seam_rows   # noqa: F401  （拆出的模块；这里再导出，旧 import 照用）
 
 ZONE_KINDS = ("big", "note", "solo")
 CELL_KINDS = ("char", "jiazhu_a", "jiazhu_b", "jiazhu_solo")   # 与刻本链 cells 的 kind 同名
-
-
-def seam_rows(col, W: int) -> tuple[np.ndarray, np.ndarray]:
-    """列（`ColumnRec`）采样的缝 → 逐行左右缝 x（左上原点，相对列的 y0）。"""
-    h = int(col.y1 - col.y0)
-    ys = np.r_[np.arange(0, h, col.step), h - 1][:len(col.right)]
-    rows = np.arange(h)
-    right = np.interp(rows, ys, [x_tr_to_tl(x, W) for x in col.right])
-    left = np.interp(rows, ys, [x_tr_to_tl(x, W) for x in col.left])
-    return np.round(left).astype(int), np.round(right).astype(int)
-
-
-def column_span(col, W: int) -> tuple[int, int]:
-    """列图在页上横向裁的范围 [xa, xb)（左上原点）：左右缝外接再各让几 px。Step2-b、Step3 共用。"""
-    left, right = seam_rows(col, W)
-    return max(0, int(left.min()) - 4), min(W, int(right.max()) + 5)
 
 
 def straighten(ink: np.ndarray, left: np.ndarray, right: np.ndarray, pad: int = 2
@@ -188,6 +173,7 @@ class Cell:
     kind: str
     zone: int          # 第几区（从 0 起）
     ink: int
+    flat: bool = False  # MixedParams.flat_fix：书名框顶边线，留着给下游配好格位后再丢
 
 
 def _ink_width(sub: np.ndarray) -> float | None:
@@ -247,10 +233,40 @@ def segment_column(cimg: np.ndarray, *, small_em: float | None = None, big_ratio
 class MixedParams:
     link: int = 3            # 笔画间这么近（px）的算一块
     mid: float = 0.12        # 居中：块中心离列中线 < mid × 列宽
-    wmin: float = 0.36       # 大字宽下限（× 列宽）
+    wmin: float = 0.5        # 大字宽下限（× 列宽；字貫实测大字头宽约 0.85 列宽，0.36 会把单行小注字当大字）
     wmax: float = 0.7        # 大字宽上限（再宽就是两行小注并排）
     hmin: float = 0.25       # 单块大字高下限（× 列宽；一、二这类扁字够宽就行）
     frame: float = 0.8       # 比这还宽的块是框
+    frame_h: float = 0.6     # 框的高度下限（× 列宽）：左右两线各一字的小注对粘在一起也有这么宽，但只有一字高
+    grp: bool = True         # 按字把部件拼成候选（左右结构拆成两块、灬点、上下两截）再判大字
+    grp_gap_x: float = 0.12  # 左右部件：横向间隙上限（× 列宽），上下重叠 ≥ 一半（矮的那块）
+    grp_gap_y: float = 0.06  # 上下部件：纵向间隙上限，左右重叠 ≥ 一半
+    grp_part: float = 0.55   # 种子块的最大边下限（× 列宽）
+    grp_wmax: float = 1.05   # 拼出的一字最大宽、高（× 列宽）
+    grp_hmax: float = 1.3
+    grp_wmin: float = 0.6    # 大字头宽下限；高下限 grp_hmin
+    grp_hmin: float = 0.5
+    grp_aspect: tuple = (0.6, 1.4)   # 高/宽
+    grp_mid: float = 0.15
+    grp_hole: float = 0.06   # 组内行投影有这么宽（× 列宽）的空档 → 上下两个字（2×2 小注块），不是一字
+    grp_done: float | None = None  # 缺省关。已成整字的种子（宽、高都 ≥ 此 × 列宽，近方）不再吞小注字大小的邻块（外框只许长出 grp_done_grow × 列宽）：大字头紧挨上下小注字时被拼成一格（字貫册10 9:5:12「衷」带善、惟）
+    grp_done_grow: float = 0.08
+    grp_gap_c: float = 0.03  # 组的中央（宽 30%–70%）有这么宽（× 列宽）的纵向空带 → 左右两线的 2×2 小注块，不是一字
+    text_frac: float = 0.2   # 整列有这么多比例的行「墨宽 < text_ext」→ 单行正文列（字与字头一般大），列里不认大字头
+    text_ext: float = 0.66
+    text_big_h: float = 0.9  # 正文列里仍认作大字头的高度下限（× 列宽）
+    flat_fix: bool = False   # 小注线上的扁条：贴在下一格正上方的细横条是书名框/分段的顶边线（标 flat，free_to_cells 配好格位后丢）；下一格也是扁的就是「三」「二」被切开的笔画（并）
+    flat_h: float = 0.3      # 细横条高 < 这么多 × 字身
+    flat_gap: float = 0.15   # 与下一格间距 ≤ 这么多 × 字身
+    end_line_w: float | None = None  # 缺省关。小注线首／尾格：高 ≤ end_line_h × 字身、墨宽 ≥ 这么多 × 列宽（≈整条线宽以上）＝版框顶／底线（标 flat，不是字）。真「一」宽都在 0.42 列宽以内
+    end_line_h: float = 0.55
+    seam_vr: float | None = None  # 缺省关。认出的「大字区」若中缝（列宽 38–62%）的竖向墨量 < 这么多 × 两侧较弱一侧的峰，且区高 ≥ seam_hw × 列宽 → 是左右两线的 2×2／2×3 小注块（粘在一起被连成一块），不是大字头，改按小注切
+    seam_hw: float = 1.1
+    em_ac: bool = False      # 缺省关。小注字距（字身）用线内行墨量自相关的峰估，不用「墨宽×1.08」：字宽不一的线墨宽偏大、字距估偏，cut_line 逐字累积相位漂移，上下两字被并成/劈成错位格（字貫册10 盲标并格 50→23）
+    em_ac_lo: float = 0.7    # 自相关找峰的字距范围（× 墨宽估计）
+    em_ac_hi: float = 1.35
+    em_ac_min: float = 0.15  # 峰值（归一化自相关）低于此不信，退回墨宽估计
+    flat_next: float = 0.6   # 下一格高 ≥ 这么多 × 字身 才算正常字（线在字上方）；比这矮就并成一个字
     pair_gap: float = 0.1    # 左右两块拼大字：间隙上限（× 列宽）
     pair_h: float = 0.4      # 两块各自高过这么多（× 列宽）才拼：小注字矮
     pair_ov: float = 0.6     # 两块上下重叠占矮的那块的比例
@@ -264,6 +280,90 @@ def glyph_units(cimg: np.ndarray, link: int = 3, min_area: int = 20) -> list[tup
                   key=lambda u: u[1])
 
 
+def _group_heads(cimg: np.ndarray, units: list, prm: "MixedParams") -> list[tuple[int, int, int]]:
+    """把墨块按字拼成候选（并查集，拼出的外框不超 grp_wmax×grp_hmax），近方、够大、居中、组内没有上下两字的空档的算大字头。"""
+    h, wc = cimg.shape
+    n = len(units)
+    box = [[x, y, x + w, y + hh] for x, y, w, hh in units]
+    par = list(range(n))
+    dims = [max(w, hh) for _, _, w, hh in units]
+    # 种子：比小注字明显大、又不是细线的块（大字头的主体部件）；只有含种子的组才往外拼
+    has_big = [d >= prm.grp_part * wc and min(w, hh) >= 0.15 * wc for d, (_, _, w, hh) in zip(dims, units)]
+
+    def find(i):
+        while par[i] != i:
+            par[i] = par[par[i]]
+            i = par[i]
+        return i
+    changed = True
+    while changed:
+        changed = False
+        roots = sorted({find(i) for i in range(n)})
+        for ai, a in enumerate(roots):
+            for b in roots[ai + 1:]:
+                if find(a) == find(b):
+                    continue
+                A, B = box[find(a)], box[find(b)]
+                gx = max(A[0], B[0]) - min(A[2], B[2])          # <0 表示横向重叠
+                gy = max(A[1], B[1]) - min(A[3], B[3])
+                ox = -gx
+                oy = -gy
+                side = gx <= prm.grp_gap_x * wc and oy >= 0.5 * min(A[3] - A[1], B[3] - B[1])
+                stack = gy <= prm.grp_gap_y * wc and ox >= 0.5 * min(A[2] - A[0], B[2] - B[0])
+                if not (side or stack):
+                    continue
+                M = [min(A[0], B[0]), min(A[1], B[1]), max(A[2], B[2]), max(A[3], B[3])]
+                if M[2] - M[0] > prm.grp_wmax * wc or M[3] - M[1] > prm.grp_hmax * wc:
+                    continue
+                ra, rb = find(a), find(b)
+                if not (has_big[ra] or has_big[rb]):                    # 全是小注字大小的块：不拼（左右两线的字并排、上下叠）
+                    continue
+                if prm.grp_done:
+                    # 一边已是整字、另一边只是小注字大小的块：只在不把外框撑大（笔画落在字框内／边上）时才并
+                    for big, small in ((ra, rb), (rb, ra)):
+                        Bx = box[big]
+                        bw, bh = Bx[2] - Bx[0], Bx[3] - Bx[1]
+                        if (has_big[big] and not has_big[small] and bw >= prm.grp_done * wc and bh >= prm.grp_done * wc
+                                and 0.8 <= bh / max(bw, 1) <= 1.25
+                                and (M[2] - M[0] - bw > prm.grp_done_grow * wc or M[3] - M[1] - bh > prm.grp_done_grow * wc)):
+                            break
+                    else:
+                        big = None
+                    if big is not None:
+                        continue
+                par[rb] = ra
+                has_big[ra] = True
+                box[ra] = M
+                changed = True
+    out = []
+    for r in {find(i) for i in range(n)}:
+        x0, y0, x1, y1 = box[r]
+        w, hh = x1 - x0, y1 - y0
+        if w < prm.grp_wmin * wc or hh < prm.grp_hmin * wc:
+            continue
+        if not (prm.grp_aspect[0] <= hh / w <= prm.grp_aspect[1]) or abs((x0 + x1) / 2 / wc - 0.5) > prm.grp_mid:
+            continue
+        cp = cimg[y0:y1, x0:x1].sum(0)
+        a, b = int(0.3 * w), max(int(0.3 * w) + 1, int(0.7 * w))
+        run = best = 0
+        for v in cp[a:b] <= 0.04 * hh:
+            run = run + 1 if v else 0
+            best = max(best, run)
+        if best >= prm.grp_gap_c * wc:
+            continue
+        prof = cimg[y0:y1, x0:x1].any(1)
+        ys = np.flatnonzero(prof)
+        if len(ys):
+            run = best = 0
+            for v in prof[ys[0]:ys[-1] + 1]:
+                run = 0 if v else run + 1
+                best = max(best, run)
+            if best >= prm.grp_hole * wc:
+                continue
+        out.append((y0, y1, hh))
+    return out
+
+
 def big_spans(cimg: np.ndarray, prm: MixedParams = MixedParams()) -> list[tuple[int, int, int]]:
     """混排列里大字占的行段 [(y0, y1, 字高)]（相邻、重叠的并起来；字高取段里大字块的高）。"""
     h, wc = cimg.shape
@@ -274,8 +374,9 @@ def big_spans(cimg: np.ndarray, prm: MixedParams = MixedParams()) -> list[tuple[
 
     found: list[tuple[int, int, int]] = []
     for x, y, w, hh in units:
-        if w > prm.frame * wc or (is_big(x, x + w) and hh > prm.hmin * wc):
-            found.append((y, y + hh, 0 if w > prm.frame * wc else hh))
+        frame = w > prm.frame * wc and hh > prm.frame_h * wc
+        if frame or (is_big(x, x + w) and hh > prm.hmin * wc):
+            found.append((y, y + hh, 0 if frame else hh))
     for i, (xi, yi, wi, hi) in enumerate(units):          # 左右两块拼成一个居中的大字
         for xj, yj, wj, hj in units[i + 1:]:
             if yj >= yi + hi:
@@ -286,6 +387,8 @@ def big_spans(cimg: np.ndarray, prm: MixedParams = MixedParams()) -> list[tuple[
             if (-2 <= gap <= prm.pair_gap * wc and min(ha, hb) > prm.pair_h * wc
                     and ov >= prm.pair_ov * min(ha, hb) and is_big(xa, max(xa + wa, xb + wb))):
                 found.append((min(ya, yb), max(ya + ha, yb + hb), max(ha, hb)))
+    if prm.grp:
+        found += _group_heads(cimg, units, prm)
     spans: list[list[int]] = []
     for a, b, eh in sorted(found):
         if spans and a < spans[-1][1] - 2:
@@ -294,6 +397,32 @@ def big_spans(cimg: np.ndarray, prm: MixedParams = MixedParams()) -> list[tuple[
         else:
             spans.append([a, b, eh])
     return [(a, b, eh) for a, b, eh in spans]
+
+
+def _seam_note_block(sub: np.ndarray, prm: "MixedParams") -> bool:
+    """大字区 sub 是两线小注块：中缝竖向墨量远低于两侧，且高于 seam_hw × 列宽（一个大字不会那么高、中缝又那么空）。"""
+    h, wc = sub.shape
+    if h < prm.seam_hw * wc:
+        return False
+    sm = np.convolve(sub.sum(0).astype(float), np.ones(9) / 9, "same")
+    c0, c1 = int(0.38 * wc), int(0.62 * wc)
+    pl, pr = sm[int(0.08 * wc):c0].max(), sm[c1:int(0.92 * wc)].max()
+    return bool(sm[c0:c1].min() < prm.seam_vr * (min(pl, pr) + 1e-9))
+
+
+def text_column(cimg: np.ndarray, prm: MixedParams = MixedParams()) -> bool:
+    """整列是单行正文（字与字头一般大、一条线）：有 text_frac 以上的行，邻近一字高范围内的墨宽 < text_ext × 列宽。"""
+    h, wc = cimg.shape
+    cs = np.vstack([np.zeros((1, wc)), np.cumsum(cimg, 0)])
+    w = int(0.25 * wc)
+    ext = []
+    for y in range(0, h, 4):
+        if not cimg[y].any():
+            continue
+        ya, yb = max(0, y - w), min(h, y + w + 1)
+        nz = np.flatnonzero(cs[yb] - cs[ya] > 0.03 * (yb - ya))
+        ext.append((nz[-1] - nz[0] + 1) / wc if len(nz) else 0.0)
+    return bool(ext) and float(np.mean(np.array(ext) < prm.text_ext)) >= prm.text_frac
 
 
 def big_share(cimg: np.ndarray, prm: MixedParams = MixedParams()) -> tuple[int, int]:
@@ -314,10 +443,67 @@ def _lanes(sub: np.ndarray, solo_frac: float = 0.05) -> list[tuple[np.ndarray, s
     return [(right, "jiazhu_a"), (left, "jiazhu_b")]
 
 
+def _flat_fix(segs: list[tuple[int, int]], em: float, prm: "MixedParams") -> list[tuple[int, int, bool]]:
+    """一条小注线的格 → 处理「细横条紧贴下一格正上方」：下一格是正常字高＝书名框／分段的顶边线，标 flat（格留着，
+    由 free_to_cells 配好 a/b 格位后丢；这里直接丢会让同列 a/b 序号错位）；
+    下一格也是扁的、合起来不超过一个字身＝「三」「二」被切成几笔，并成一格。"""
+    out: list[tuple[int, int, bool]] = []
+    i = 0
+    while i < len(segs):
+        y0, y1 = segs[i]
+        if i + 1 < len(segs) and y1 - y0 < prm.flat_h * em and segs[i + 1][0] - y1 <= prm.flat_gap * em:
+            n0, n1 = segs[i + 1]
+            if n1 - n0 >= prm.flat_next * em:
+                out.append((y0, y1, True))                # 线
+                i += 1
+                continue
+            if n1 - y0 <= 1.0 * em:
+                out.append((y0, n1, False))               # 并笔画
+                i += 2
+                continue
+        out.append((y0, y1, False))
+        i += 1
+    return out
+
+
+def _pitch_ac(prof: np.ndarray, em0: float, prm: "MixedParams") -> float:
+    """行墨量自相关的峰＝字距；线太短（< 3 字）或峰不明显时返回 em0。"""
+    ys = np.flatnonzero(prof > 0)
+    if len(ys) < 3 * em0:
+        return em0
+    p = prof[ys[0]:ys[-1] + 1].astype(float)
+    p -= p.mean()
+    n = len(p)
+    f = np.fft.rfft(p, 2 * n)
+    ac = np.fft.irfft(f * np.conj(f))[:n]
+    ac = np.convolve(ac / (ac[0] + 1e-9), np.ones(5) / 5, "same")
+    l0, l1 = int(prm.em_ac_lo * em0), min(n - 1, int(prm.em_ac_hi * em0))
+    if l1 <= l0 + 3:
+        return em0
+    lag = l0 + int(np.argmax(ac[l0:l1]))
+    return float(lag) if ac[lag] > prm.em_ac_min else em0
+
+
+def _end_lines(segs: list[tuple[int, int, bool]], img: np.ndarray, em: float, wc: int,
+               prm: "MixedParams") -> list[tuple[int, int, bool]]:
+    """小注线首格／尾格若是又宽又扁的横条（版框顶／底线贴着第一／最后一个字），标 flat。"""
+    out = list(segs)
+    for i in {0, len(out) - 1}:
+        y0, y1, fl = out[i]
+        xs = np.flatnonzero(img[y0:y1].any(0))
+        if len(xs) and not fl and y1 - y0 <= prm.end_line_h * em and xs[-1] + 1 - xs[0] >= prm.end_line_w * wc:
+            out[i] = (y0, y1, True)
+    return out
+
+
 def segment_mixed(cimg: np.ndarray, prm: MixedParams = MixedParams(), min_ink_frac: float = 0.03) -> list[Cell]:
     """混排列图 → 读序的字框：大字段切大字，其余段按小注切。"""
     h, wc = cimg.shape
     spans = big_spans(cimg, prm)
+    if spans and text_column(cimg, prm):                  # 单行正文列：只留明显比正文大的（高 ≥ text_big_h × 列宽）
+        spans = [sp for sp in spans if sp[1] - sp[0] >= prm.text_big_h * wc]
+    if spans and prm.seam_vr:
+        spans = [sp for sp in spans if not _seam_note_block(cimg[sp[0]:sp[1]], prm)]
     hs = [eh for _, _, eh in spans if eh]
     em_big = float(np.median(hs)) if hs else 0.55 * wc
     zs: list[tuple[str, int, int]] = []
@@ -335,17 +521,27 @@ def segment_mixed(cimg: np.ndarray, prm: MixedParams = MixedParams(), min_ink_fr
         if not sub.any():
             continue
         if kind == "big":
-            lanes, em = [(sub, "char")], em_big
+            xs_b = np.flatnonzero(sub.any(0))
+            # 大字近方：字高≈墨宽。不用整列大字块高的中位（块高只是半个字时，一个大字会被劈成两格）
+            em = float(np.clip(xs_b[-1] + 1 - xs_b[0], 0.3 * wc, 1.0 * wc)) if len(xs_b) else em_big
+            lanes = [(sub, "char")]
         else:
             lanes = _lanes(sub)
         for img, k in lanes:
             if kind != "big":
                 em = float(np.clip(1.08 * (_ink_width(img) or 0.5 * wc), 0.3 * wc, 0.7 * wc))
-            for y0, y1 in cut_line(img.sum(1), em):
+            if prm.em_ac and kind != "big":
+                em = _pitch_ac(img.sum(1), em, prm)
+            segs = [(y0, y1, False) for y0, y1 in cut_line(img.sum(1), em)]
+            if prm.flat_fix and kind != "big":
+                segs = _flat_fix([(y0, y1) for y0, y1, _ in segs], em, prm)
+            if prm.end_line_w and kind != "big" and segs:
+                segs = _end_lines(segs, img, em, wc, prm)
+            for y0, y1, flat in segs:
                 part = img[y0:y1]
                 xs = np.flatnonzero(part.any(0))
                 if len(xs) and part.sum() >= min_ink_frac * em * em:
-                    cells.append(Cell(a + y0, a + y1, int(xs[0]), int(xs[-1]) + 1, k, zi, int(part.sum())))
+                    cells.append(Cell(a + y0, a + y1, int(xs[0]), int(xs[-1]) + 1, k, zi, int(part.sum()), flat))
     return cells
 
 

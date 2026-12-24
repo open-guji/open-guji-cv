@@ -27,7 +27,7 @@ PKG = "open_guji_cv"
 #: 层号越小越底层。同层互相 import 不限制。
 LAYER: dict[str, int] = {
     # L0 基础：无内部依赖的小模块
-    "errors": 0, "cv_root": 0, "variants": 0, "variant_ledger": 0, "gloss": 0, "detectors": 0, "ocr": 0, "hanzi": 0, "pair_kind": 0,
+    "errors": 0, "cv_root": 0, "variants": 0, "variant_ledger": 0, "detectors": 0, "ocr": 0, "hanzi": 0, "pair_kind": 0,
     # L1 设施：Step 引擎、产物 schema、通用工具、格式
     "core": 1, "products": 1, "utils": 1, "datastore": 1,
     # 笔画识别纯算法（模板配准、骨架法）；判法外壳在 groups，strokes 不许反过来 import groups（由「低层不许 import 高层」管）
@@ -45,6 +45,7 @@ LAYER: dict[str, int] = {
     # L4 小应用：评测框架与量尺、取钉版模型（审阅、快照、运维、实验 2026-11-04 起在 guji-manager）
     "eval": 4, "ops": 4,
     "preflight": 4,   # 开跑前依赖自检（拆分 P4 从 ops 移出，归 pipeline）
+    "base_check": 4,  # 底包预检（只读，交单前判上游是否过期；2026-12-23 CV2）
     # L6 入口：`guji-cv` 命令（L5 原是控制台门面，2026-12-04 清理 B6 退役，层号留空）
     "cli_v2": 6,
     # pipeline 公开面（manager 只许 import 它；2026-10-27 拆分 M1）
@@ -73,9 +74,9 @@ ALLOWED_UPWARD: frozenset[str] = frozenset({
 SIDE_PIPELINE = "pipeline"
 SIDE_MANAGER = "manager"
 PIPELINE_PKGS: frozenset[str] = frozenset({
-    "errors", "cv_root", "variants", "variant_ledger", "gloss", "detectors", "ocr", "hanzi", "pair_kind",
+    "errors", "cv_root", "variants", "variant_ledger", "detectors", "ocr", "hanzi", "pair_kind",
     "core", "products", "utils", "seg", "strokes", "impl", "clustering", "pagetype_model", "groups",
-    "gates", "steps", "shadow", "api", "__main__", "preflight",
+    "gates", "steps", "shadow", "api", "__main__", "preflight", "base_check",
     # 拆分 P6（2026-11-04）：manager 一侧已全部搬去 guji-manager，下面这些包里留下的都是 pipeline——
     # 命令行入口 cli_v2、给 manager 的名字表 manager_api、Step 读人裁（feedback 的 lookup/bindings…、
     # gold 的 store/item…）、闸与 Step 用的小库（eval.rulers/colgeom）、Step9 汇总（report）、

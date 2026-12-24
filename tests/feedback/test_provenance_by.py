@@ -42,8 +42,8 @@ def test_override_batches_are_ai(batch):
 
 @pytest.mark.parametrize("batch", ["SJ-settle-1128-01", "SJ-settle-1127", "xSJ-lac-1129-01", "SJ-lac-1130-01", "ZM-cmpqcx"])
 def test_non_prefix_batches_use_old_logic(batch):
-    assert event_level(_ev(batch)) == "human"
-    assert event_level(_ev(batch, actor="model")) == "ai"
+    assert event_level(_ev(batch)) is None          # 2026-12-11 去读口兜底：人写缺 level 不再推 human
+    assert event_level(_ev(batch, actor="model")) is None      # model 缺 level 也一样
     assert event_level(_ev(batch, payload={"v": "confirm", "level": "human"})) == "human"
 
 

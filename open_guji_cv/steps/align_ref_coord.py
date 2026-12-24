@@ -83,6 +83,7 @@ from pathlib import Path
 
 #: 与 `align_ref._NON_HAN_RE` 同一口径：8-gram 索引/`_corpus_text` 只留这一段汉字，
 #: 偏移 → 行号的换算必须按同一把尺子数。
+from ..core.table_cols import is_table_col  # noqa: E402
 from ..utils.han_ranges import HAN_RE as _HAN_RE  # noqa: E402  （2026-11-06 起含扩展区）
 _NOTE_OPEN, _NOTE_CLOSE = "<", ">"
 
@@ -99,7 +100,7 @@ COORD_MERGE_MIN_CELLS = 4      # 少一格救援：共识后至少要给出这�
 @lru_cache(maxsize=1 << 16)
 def is_text_char(ch: str) -> bool:
     """整理本里算「一个字位」的字符：CJK/字母类、数字类（〇）、私用区、`□`（阙字）。"""
-    if ch in "□〓▣":           # 〓：daizhige 逐列本里没有码表的 PUA 生僻字占位；▣：以图代字占位（utils/gap.py）
+    if ch in "□〓▣■":          # 〓：daizhige 逐列本里没有码表的 PUA 生僻字占位；▣：以图代字占位（utils/gap.py）
         return True
     cat = unicodedata.category(ch)
     return cat[0] in ("L", "N") or cat == "Co"
@@ -132,6 +133,22 @@ class RefLine:
         """[(格位, 单元)]：格位是在本行里的序号（含空格位），逐列本即 daizhige 的格位。"""
         return [(i, u) for i, u in enumerate(self.units) if u.kind != "b"]
 
+
+def ref_line_len(line: RefLine, grid: bool) -> dict:
+    """整理本一行的字数（`PageAlignRef.col_ref_len` 的 n）：正文一字算一个，夹注右行 a／左行 b 各一个字算一个，
+    缺字占位（□〓▣■）算字（刻本这一位有格），空格位不算（刻本没有字）。
+
+    n = n_c + n_a + n_b。光盘版小注没有 `|`，a/b 是按「前一半右行」猜的切法，右行／左行各几个不可信，
+    n_a、n_b 写 None（总数 n 仍可信）；逐列本 a/b 是整理本原样，照给。"""
+    n_c = sum(1 for u in line.units if u.kind == "c")
+    n_a = sum(1 for u in line.units if u.kind == "n" and u.a)
+    n_b = sum(1 for u in line.units if u.kind == "n" and u.b)
+    guess = (not grid) and (n_a + n_b) > 0
+    return {"n": n_c + n_a + n_b, "n_c": n_c, "n_a": None if guess else n_a, "n_b": None if guess else n_b}
+
+
+#: 坐标对位退回原因的前缀：列的格数比整理本一行的字数少（列尾被削、漏切）。`col_ref_len` 认这句，别改字。
+COORD_COL_SHORT = "格数少于整理本字数"
 
 GRID_HEADER = "#@"
 _BLANK = "\u3000"
@@ -294,11 +311,42 @@ class PageMap:
     col_line: dict[int, int] = field(default_factory=dict)
     note: str = ""
     past_leaf: list[int] = field(default_factory=list)  # 按半叶头定位时，整理本这半叶已经没有行的列
+    col_shift: int = 0                        # 逐列本整页错列：各列要对第 c−1+col_shift 行才对得上（`leaf_col_shift`）
 
 
 #: 坐标对位退回原因：按半叶头（邻页定位／页钉位）定位，这一列已过了整理本这半叶的最后一行——
 #: 整理本说这一列没有字（卷末页「…皆附存目」之后、印「乾隆御覽之寶」压着的空栏）。seed_admit 认这句。
 COORD_PAST_LEAF = "整理本这半叶没有这一列"
+
+#: 坐标对位退回原因：逐列本整页错一列——各列整体对整理本半叶的上一行／下一行才对得上，多半是半叶拆页偏了
+#: 一列（一侧裁掉了整理本的一整列、另一侧多出空白列），不是逐格切错，要重拆这一页（后汉书册 30 p53／p114，2026-12-14）。
+COORD_COL_SHIFT = "页图与整理本半叶错一列（疑拆页偏移）"
+COORD_SHIFT_MIN_SIM = 3       # 一列「投票」给某个错位：该错位下字对重合数至少这么多
+COORD_SHIFT_MIN_COLS = 3      # 整页错列至少要这么多列投同一个错位
+COORD_SHIFT_FRAC = 0.8        # 且占投票列的这么多（不错位的列基本不投票）
+
+
+def leaf_col_shift(carriers: list[tuple[int, str]], lines: list[RefLine], base: int) -> tuple[int, int]:
+    """逐列本按半叶头 `base` 定位后，查整页是否错一列：每列在错位 −1／0／+1 三行里挑明显最像的一行投票
+    （同 `map_columns` 的保险口径：≥ 其余两行 +3 且 ≥ 两倍），投 ±1 的列够多、几乎没有列投 0 → (错位, 票数)；否则 (0, 0)。"""
+    from collections import Counter
+    votes: Counter[int] = Counter()
+    for col, c in carriers:
+        if len(c) < 2 or is_table_col(col):
+            continue
+        sims = {d: line_sim(c, lines[base + col - 1 + d]) for d in (-1, 0, 1)
+                if 0 <= base + col - 1 + d < len(lines)}
+        if not sims:
+            continue
+        d, v = max(sims.items(), key=lambda kv: kv[1])
+        rest = max((x for k, x in sims.items() if k != d), default=0)
+        if v >= COORD_SHIFT_MIN_SIM and v >= rest + 3 and v >= 2 * max(rest, 1):
+            votes[d] += 1
+    n = sum(votes.values())
+    for d in (-1, 1):
+        if votes[d] >= COORD_SHIFT_MIN_COLS and votes[d] >= COORD_SHIFT_FRAC * n:
+            return d, votes[d]
+    return 0, 0
 
 
 def map_columns(carriers: list[tuple[int, str]], lines: list[RefLine],
@@ -307,6 +355,7 @@ def map_columns(carriers: list[tuple[int, str]], lines: list[RefLine],
 
     光盘版：第 i 个**非空列**对第 d+i 行（空列在光盘版里没有行）。
     逐列本（`grid`）：第 c 列对第 d+c−1 行（空列也有行），d 只取半叶的第一列。"""
+    carriers = [x for x in carriers if not is_table_col(x[0])]     # 表格列（≥100000）不对整理本行
     if not carriers:
         return PageMap(None, note="没有非空列")
     lo, hi = max(0, lo), min(len(lines), hi)
@@ -369,6 +418,19 @@ def _is_circle(r, ext: bool = False) -> bool:
 
 
 # ── 列内按坐标配字 ──────────────────────────────────────────────────────
+_SLOT_TAIL = re.compile(r"(-?\d+)([ab]{0,2})")
+
+
+def cell_slot_sub(instance_id: str) -> tuple[int, str]:
+    """整格号 → (数字, 子列)：`18`→(18,"")、`18b`→(18,"b")、`18aa`→(18,"aa")（嵌套小注，子列 0–2 个字母）。
+    口径同 `utils.cellkey.split_slot`；这里自带一份是为了不给 align_ref 新增 code_deps（那会让各书 align_ref 过期）。认不出抛 ValueError。"""
+    tail = instance_id.split(":")[3]
+    m = _SLOT_TAIL.fullmatch(tail)
+    if m is None:
+        raise ValueError(f"格号末段认不出：{instance_id!r}")
+    return int(m.group(1)), m.group(2)
+
+
 @dataclass
 class CellUnit:
     """列内一个格单元：正文格一个；同一 slot 的夹注 a/b 合成一个。"""
@@ -392,10 +454,77 @@ class ColumnCoord:
     merged: bool = False         # 走了「少一格（并格）共识」救援，只给了共识格的字
 
 
+_LEFT_SOLO_RE = re.compile(r"jiazhu_left_solo:(\d+)-(\d+)")
+
+
+def left_solo_spans(flags) -> list[tuple[int, int]]:
+    """列旗 `jiazhu_left_solo:<首格>-<末格>`（cells.columns[i].flags，row_segment 出，CV2 2026-12-22）→ [(首 slot, 末 slot)]，闭区间。
+    左行单行小注段：段内只有左行 b 格、不再发假 a 格。没有这面旗（缺省）就是空表，下面的压平什么都不做。"""
+    out: list[tuple[int, int]] = []
+    for fl in flags or []:
+        m = _LEFT_SOLO_RE.fullmatch(str(fl))
+        if m:
+            out.append((int(m.group(1)), int(m.group(2))))
+    return out
+
+
+def left_solo_lens(units: list[CellUnit], spans: list[tuple[int, int]]) -> list[int]:
+    """每段左行单行小注里有几个格单元（只数夹注单元：该 slot 只有 b）。"""
+    return [sum(1 for u in units if u.kind == "n" and set(u.ids) == {"b"} and a <= u.slot <= b) for a, b in spans]
+
+
+def left_solo_line(line: RefLine, span_lens: list[int]) -> RefLine:
+    """整理本一行里与左行单行小注段对应的夹注，按读序压平成「a 空、b 为字」的单元（同 `<|字…>` 的解析结果）。
+
+    起因：光盘版整理本没有 `|` 的小注一律切成「前一半右行、后一半左行」，左行单行小注于是被劈成 (a_i, b_i) 两半，
+    而格这边只有 b 一侧、N 个单元对 N/2 个整理本单元，几何配位和 `coord_dp` 都配不上。读序里「先全部 a 再全部 b」
+    恰好还原整段小注，所以压平后每个字一个单元、与 N 个 b 格逐个对应。
+
+    只压平字数与某段旗的格数接近（差 ≤ max(2, 20%)）的夹注段，每个旗段只用一次；`span_lens` 空（没有旗）原样返回同一对象。
+    逐列本 `<|…>`（a 全空）的夹注压平后与原来逐位相同。"""
+    if not span_lens:
+        return line
+    runs: list[tuple[int, int]] = []          # [(起, 止)) 连续夹注单元
+    i, units = 0, line.units
+    while i < len(units):
+        if units[i].kind == "n":
+            j = i
+            while j < len(units) and units[j].kind == "n":
+                j += 1
+            runs.append((i, j))
+            i = j
+        else:
+            i += 1
+    todo = list(span_lens)
+    flat_runs: dict[int, list[Unit]] = {}
+    for a, b in runs:
+        chars = [u.a for u in units[a:b] if u.a] + [u.b for u in units[a:b] if u.b]
+        hit = next((k for k, L in enumerate(todo) if L and abs(len(chars) - L) <= max(2, round(0.2 * L))), None)
+        if hit is None:
+            continue
+        todo[hit] = 0
+        flat_runs[a] = [_unit("n", "", ch) for ch in chars]
+    if not flat_runs:
+        return line
+    new: list[Unit] = []
+    i = 0
+    while i < len(units):
+        if i in flat_runs:
+            new.extend(flat_runs[i])
+            while i < len(units) and units[i].kind == "n":
+                i += 1
+        else:
+            new.append(units[i])
+            i += 1
+    return RefLine(idx=line.idx, units=new, han_start=line.han_start, text=line.text, leaf_start=line.leaf_start, head=line.head)
+
+
 def _agree(u: CellUnit, ref: Unit) -> int:
     if u.kind == "c":
         return int(u.carrier.get("", "") == ref.a)
-    return int(u.carrier.get("a", "") == ref.a) + int(bool(ref.b) and u.carrier.get("b", "") == ref.b)
+    # 整理本右行空（`<|左行…>` 左行单行小注，2026-12-22 起 guji-markdown 的写法）时不给 a 侧白送一分：
+    # 没有 a 的格单元 carrier["a"]="" 与 ref.a="" 相等不算吻合，免得左行单行小注的整列靠空等空凑够 COORD_DP_MIN_AGREE
+    return int(bool(ref.a) and u.carrier.get("a", "") == ref.a) + int(bool(ref.b) and u.carrier.get("b", "") == ref.b)
 
 
 def _recs(units: list[CellUnit], pairs: dict[int, Unit]) -> list[tuple[str, int, str | None, str, float]]:
@@ -732,7 +861,7 @@ def coord_column(units: list[CellUnit], line: RefLine,
         if r is not None:
             return r
     if len(units) < L:
-        return ColumnCoord(False, f"格数少于整理本字数（{len(units)} < {L}）")
+        return ColumnCoord(False, f"{COORD_COL_SHORT}（{len(units)} < {L}）")
     kinds = [u.kind for _p, u in text]
     pos = [p for p, _u in text]
     cands: list[tuple[int, int, float]] = []   # (吻合数, j, b)
@@ -797,7 +926,7 @@ def _dp_score(u: CellUnit, ref: Unit, topk: dict | None) -> float:
     if u.kind == "c":
         subs = (("", ref.a),)
     else:
-        subs = (("a", ref.a),) + ((("b", ref.b),) if ref.b else ())
+        subs = ((("a", ref.a),) if ref.a else ()) + ((("b", ref.b),) if ref.b else ())
     sc = 0.0
     for sub, ch in subs:
         if u.carrier.get(sub, "") == ch:
@@ -1031,6 +1160,8 @@ def column_units(book: str, page: int, col: int, match_col, cells_col,
     circ: dict[int, list[bool]] = {}
     for r in match_col.chars:
         sub = r.sub or ""
+        if len(sub) > 1:
+            return []                  # 嵌套小注（两字母子列 `18aa`）：坐标对位只认 a/b 两行，整列放弃、走文字对位（2026-12-22）
         g = geo.get((r.slot, sub))
         if g is None:
             return []

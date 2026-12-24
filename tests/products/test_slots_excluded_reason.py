@@ -71,6 +71,7 @@ def test_seed_admit_attaches_human_char_to_excluded_cell(tmp_path, monkeypatch):
     from open_guji_cv.core.step import STEPS
     from open_guji_cv.feedback import bindings
     from open_guji_cv.feedback.events import EventLog, EventTarget, make_event
+    from helpers import make_event_h as make_event
     monkeypatch.setattr(bindings, "book_bindings", lambda *a, **k: {})
     fb = tmp_path / "fb"
     monkeypatch.setenv("GUJI_FEEDBACK_DIR", str(fb))

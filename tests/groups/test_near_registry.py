@@ -133,7 +133,9 @@ def test_repo_pair_sources_shape_pairs(tmp_path):
 def test_type_override_for_pair_groups(tmp_path):
     """单立字对组的类型人定覆盖（Sheldon 11-28）：pair_clf 来的 侣侶 记 variant、凊淸 保持 near；成员、来源、别的组不变。"""
     ov = B.read_type_override(B.ROOT / "config" / "near_groups" / "type_override.json")
-    assert ov == {"侣侶": "variant", "凊淸": "near"}
+    assert ov["侣侶"] == "variant" and ov["凊淸"] == "near"
+    # 隷隸𨽾 扩充（2026-12-06）：𨽻、𨽹 是另外的字，与组内各字都记 near
+    assert {ov[k] for k in ("隷𨽻", "隷𨽹", "隸𨽻", "隸𨽹", "𨽹𨽻", "𨽹𨽾")} == {"near"}
     f = tmp_path / "clf.json"
     f.write_text(json.dumps({"pairs": {"侣侶": {"a": "侣", "b": "侶", "tier": 2}, "凊淸": {"a": "凊", "b": "淸", "tier": 1},
                                        "戊庚": {"a": "戊", "b": "庚", "tier": 1}}}, ensure_ascii=False), encoding="utf-8")
@@ -370,7 +372,7 @@ def test_committed_v2_two_types_and_handling():
     assert set(raw["types"]) == {"near", "variant"} and set(raw["n_by_type"]) == {"near", "variant"}
     assert {g["type"] for g in raw["groups"].values()} == {"near", "variant"}
     reg = NR.load()
-    old_fold = {"guan", "hou", "kgc", "tsh", "xz", "zh"}
+    old_fold = {"guan", "hou", "kgc", "tsh", "xz"}      # zh 2026-12-22 起不再有 fold（㑹 移出）
     assert {g.id for g in reg.groups.values() if g.fold and g.registered} == old_fold
     assert all(reg.get(gid).type == "near" for gid in old_fold)
     assert reg.get("guan").fold == {"宮": "宫"}
@@ -404,7 +406,7 @@ def test_type_and_handling_feed_no_current_reader(tmp_path):
     p_old = tmp_path / "old.json"
     p_old.write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")
     new, legacy = NR.load(), NR.load(p_old)
-    assert sum(g["type"] == "fold" for g in old["groups"].values()) == 6
+    assert sum(g["type"] == "fold" for g in old["groups"].values()) == 5
     assert all(g.type == "near" for g in legacy.groups.values() if g.fold and g.registered)   # 旧表的 fold 读成 near
     assert legacy.handling_of("jys") == NR.DEFAULT_HANDLING                                  # 没写 handling：缺省
     for src in ("hand", "human", "font", "near_groups", "shape"):

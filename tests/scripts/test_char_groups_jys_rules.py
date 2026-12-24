@@ -37,7 +37,7 @@ def test_abstain():
 
 def test_branch_ganzhi_pre_tiangan():                 # 干支:前天干 → 巳
     assert rules.classify("康熙癸", "年") == ("巳", "干支:前天干")
-    assert rules.classify("元年丙", "寅") == ("巳", "干支:前天干")
+    assert rules.classify("元年丁", "寅") == ("巳", "干支:前天干")        # 12-22：丙巳不是干支，改用丁
     assert rules.classify("八卷", "年") == (None, "无规则")
     assert rules.classify("文", "之") == (None, "无规则")
 

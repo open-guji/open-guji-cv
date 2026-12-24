@@ -6,9 +6,8 @@
 """
 from __future__ import annotations
 
-import pytest
+import cv2
 
-cv2 = pytest.importorskip("cv2")
 import numpy as np  # noqa: E402
 
 from open_guji_cv.clustering.glyph_db import GlyphDB, export_store, rebuild_from_store  # noqa: E402

@@ -65,6 +65,14 @@ def test_score_large_missing_is_not_a_pass(tmp_path):
     assert r.returncode == 3, r.stdout + r.stderr
     assert "不算通过" in r.stdout and "✓" not in r.stdout.split("wrong_admit")[1].splitlines()[0]
     assert _score(ip, root, "--max-missing", "1.0").returncode == 0
+    last = [x for x in r.stdout.splitlines() if x.strip()][-1]          # 缺格数与页号打在最后一行（任务库 reason 只截尾）
+    assert last.startswith("缺格明细") and "8 格／1 页" in last and "v1p1×8" in last
+
+
+def test_score_max_missing_env_default(tmp_path, monkeypatch):
+    ip, root = _make_run(tmp_path, n_gold=10, n_cells=2)
+    monkeypatch.setenv("GUJI_BENCH_MAX_MISSING", "1.0")                  # 任务库 --env 改缺省；不设时仍 1%
+    assert _score(ip, root).returncode == 0
 
 
 def test_score_complete_run_passes(tmp_path):
@@ -496,3 +504,18 @@ def test_decide_bench_from_step_arg(tmp_path):
     sh = D._with_from(ctx({}), shard, "glyph_ocr")
     assert yaml.safe_load((sh / "bench.yaml").read_text(encoding="utf-8"))["from"] == "glyph_ocr"
     assert yaml.safe_load((shard / "bench.yaml").read_text(encoding="utf-8"))["from"] == "align_ref"
+
+
+def test_require_deps_checks_emb_pack_only_when_3c_on(monkeypatch):
+    """变体打开 3c 时起跑就查全字表向量包（缺字体取回致规格对不上 → 找不到包，12-07 白跑 1425 页）；没开 3c 不查。"""
+    from open_guji_cv.eval.decide_bench import env_check as E
+    monkeypatch.delenv(E.ALLOW_ENV, raising=False)
+    monkeypatch.setattr(E, "missing_deps", lambda: [])
+    monkeypatch.setattr(E, "emb_pack_problem", lambda: "没有与本机规格相符的全字表向量包")
+    E.require_deps()                                            # 没开 3c：不拦
+    with pytest.raises(SystemExit) as ei:
+        E.require_deps(need_3c=True)
+    assert ei.value.code == 2
+    E.require_deps(allow=True, need_3c=True)                    # 放行只提醒
+    assert E.wants_glyph_candidate('{"glyph_candidate": {"enabled": true}}', None)
+    assert not E.wants_glyph_candidate('{"seed_admit": {"x": 1}}', None, "不是json")

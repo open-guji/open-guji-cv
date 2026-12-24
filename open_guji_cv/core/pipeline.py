@@ -119,6 +119,8 @@ class Pipeline:
         """
         me = STEPS[sid]
         wants = (*me.spec.consumes, *me.spec.optional_consumes)
+        if "char_index" in wants and "table_char_index" in {k for s_ in self.steps for k in STEPS[s_].spec.produces}:
+            wants = (*wants, "table_char_index")   # 表格页适配器的字框经 RunContext 读口并进 char_index：它也是读 char_index 各步的上游
         ups: list[str] = []
         for other in self.steps:
             if other == sid:
@@ -488,8 +490,9 @@ def rehome_params(layer: dict[str, dict]) -> dict[str, dict]:
 def base_params(pipeline: Pipeline, book) -> dict[str, dict]:
     """`base_param_layers` 按字段合并（上层优先；写 `null` = 去掉下层的值）。"""
     merged: dict[str, dict] = {}
-    for _, layer in base_param_layers(pipeline, book):
-        for sid, kv in rehome_params(layer).items():
+    from .retired_params import check_layer
+    for name, layer in base_param_layers(pipeline, book):
+        for sid, kv in check_layer(rehome_params(layer), name).items():
             tgt = merged.setdefault(sid, {})
             for k, v in kv.items():
                 if v is None:
@@ -515,11 +518,47 @@ def resolve_params(pipeline: Pipeline, book, overrides: dict[str, dict] | None =
                 tgt.pop(k, None)
             else:
                 tgt[k] = v
-    for sid, override in rehome_params(overrides or {}).items():
+    from .retired_params import check_layer
+    for sid, override in check_layer(rehome_params(overrides or {}), "运行覆盖（--params／交单 params）").items():
         tgt = merged.setdefault(sid, {})
         for k, v in override.items():
             if v is None:           # 运行覆盖写 null = 去掉下层同名键（回 Step 默认），与册配置层、params_provenance 口径一致
                 tgt.pop(k, None)
             else:
+                _warn_dict_override_drops(sid, k, tgt.get(k), v)
                 tgt[k] = v
     return {sid: STEPS[sid].spec.params(**kv) for sid, kv in merged.items()}
+
+
+_WARNED_DROPS: set[str] = set()
+
+
+def _dropped_subkeys(old, new, prefix: str = "") -> list[str]:
+    """`new` 整段替换 `old`（两者都是字典）时，`old` 里有、`new` 里没有的子键路径。"""
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        return []
+    out: list[str] = []
+    for k, ov in old.items():
+        path = f"{prefix}{k}"
+        if k not in new:
+            out.append(path)
+        else:
+            out += _dropped_subkeys(ov, new[k], path + ".")
+    return out
+
+
+def _warn_dict_override_drops(sid: str, key: str, old, new) -> None:
+    """运行覆盖（`--params`）按字段**整段替换**：字典型字段只写了几个子键，下层（管线 yaml／套书／册配置）
+    其余子键会被静默丢掉。12-07 CV4 hou/ci A/B 因此丢了 `glyph_match.sim_model.fuse`、`stages.route/final/shape`，
+    臂已不是生产现状，结论作废（CV0 优化清单 12-08 第 5 项）。行为不改（有人本就要整段替换），只在
+    stderr 点名丢了哪些子键；要保留就把它们一并写进 `--params`。"""
+    lost = _dropped_subkeys(old, new)
+    if not lost:
+        return
+    msg = (f"[params] --params 整段替换了 {sid}.{key}，下层配置里这些子键被丢掉："
+           f"{', '.join(f'{sid}.{key}.{p}' for p in lost)}（要保留请一并写进 --params）")
+    if msg in _WARNED_DROPS:
+        return
+    _WARNED_DROPS.add(msg)
+    import sys
+    print(msg, file=sys.stderr, flush=True)

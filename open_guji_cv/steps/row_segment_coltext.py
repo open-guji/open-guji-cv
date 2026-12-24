@@ -33,7 +33,7 @@
 from __future__ import annotations
 
 import hashlib
-import json
+import json  # noqa: F401  留着：本模块代码哈希进 row_segment 的 coltext 参数指纹（不在 code_deps，code_equiv 登记不了），删了用 column_text 的册过期
 from pathlib import Path
 
 import numpy as np
@@ -289,14 +289,30 @@ def apply_overrides(rows: list[dict], lines: list[dict], as_vol: str | None = No
     return sorted(at.values(), key=lambda r: (r["page"], r["col"]))
 
 
+def shifted_lines(heads: list[str], units: dict[str, list[list]], head: str, k: int) -> list[list]:
+    """钉位 `row_offset=k`（2026-12-17，汉书23 p5/p6/p7）：本页第 c 列对「半叶头后第 c−1+k 行」。
+    把参照各半叶按文件次序接成一串（空行本来就不算行），取 `head` 这半叶起点挪 k 行、同样行数的一段，
+    可跨到邻半叶（k>0 吃进后一半叶开头几行，k<0 吃进前一半叶末几行）。k=0 或头不在表里＝原样。"""
+    own = units.get(head, [])
+    if not k or head not in heads:
+        return own
+    flat = [u for h in heads for u in units.get(h, [])]
+    start = sum(len(units.get(h, [])) for h in heads[:heads.index(head)])
+    a = start + k
+    return flat[max(0, a):max(0, a + len(own))]
+
+
 def build(book: str, pages: list[int], grids: list[np.ndarray | None], ref_path: Path,
-          pins: dict[int, str | None], strategy: str, n_slots: int, ncol: int, skip=(), expect: bool = False) -> dict:
+          pins: dict[int, str | None], strategy: str, n_slots: int, ncol: int, skip=(), expect: bool = False,
+          offsets: dict[int, int] | None = None) -> dict:
     """本册配页＋格位表（`row_segment_pagemap.ensure` 存进 `_page_map.json`）。
 
     `grids` 各页 `ink_grid`（列数不对或没列窗口为 None）；`pins` 本册钉位 {页: 半叶头或 None}；
     `strategy` 为 `pins` 时只按钉位出表、不配页。`skip`：册配置 `reference_profile` 声明没有逐列参照的页，
-    当钉成 null（不配、不出表），也不算进正文页；空时结果与原来逐位相同。"""
+    当钉成 null（不配、不出表），也不算进正文页；空时结果与原来逐位相同。
+    `offsets`：钉位行的 `row_offset`（页 → 整数，缺省空＝与原来逐位相同），只对钉了位的页生效，见 `shifted_lines`。"""
     skip = set(skip)
+    offsets = offsets or {}
     if skip:
         pins = {**pins, **{p: None for p in pages if p in skip}}
     from ..utils.page_align import align_scores
@@ -330,7 +346,9 @@ def build(book: str, pages: list[int], grids: list[np.ndarray | None], ref_path:
             h, how, sc, conf = mt
             row.update(head=h, how=how, score=round(sc, 3), confident=conf)
             if conf and g is not None and g.shape[0] == ncol:
-                layout.extend(page_rows(book, p, g, units.get(h, []), n_slots, head=h, expect=expect))
+                k = offsets.get(p, 0) if how == "pin" else 0
+                layout.extend(page_rows(book, p, g, shifted_lines(heads, units, h, k) if k else units.get(h, []),
+                                        n_slots, head=h, expect=expect))
         rows.append(row)
     text = [p for p in pages if gi.get(p) is not None and int(inked(gi[p]).sum()) >= TEXT_MIN_CELLS
             and p not in skip]

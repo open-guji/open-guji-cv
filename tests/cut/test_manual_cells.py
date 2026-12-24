@@ -224,3 +224,45 @@ def test_check_manual_cells_accepts_solo(tmp_path):
     p = tmp_path / "items.jsonl"
     p.write_text(json.dumps(item) + "\n", encoding="utf-8")
     assert check_manual_cells(p) == []
+
+
+def test_nogeom_refuse_when_page_has_no_geom_at_all():
+    """整页钉都没 geom（`_page_manual_geom` 返回 {}，殿本、史記 p2 的典型情形）也要拒，不能因为 geoms 为空就绕过。"""
+    import pytest
+    from open_guji_cv.steps.row_segment import ManualPinNoGeom
+    gate, wins = _env()
+    pc = PageCells(page=5, period=100.0, ref_w=200.0, columns=[_col(1), _col(2)])
+    spec = [{"slot": 1, "sub": None, "kind": "char", "y0": 0, "y1": 60, "x0": 10, "x1": 90}]
+    with pytest.raises(ManualPinNoGeom) as e:
+        _apply_manual_cells(pc, {2: spec}, gate, wins, geoms={}, nogeom="refuse", book="01")
+    assert "01:5:2" in str(e.value)
+    out = _apply_manual_cells(pc, {2: spec}, gate, wins, geoms={}, nogeom="allow", book="01")
+    assert out.columns[1] is not pc.columns[1]
+
+
+def test_manual_fit_crop_ex_ink_box_is_inside_padded_crop():
+    """产物 bbox 取墨框（不含 padding）：墨框在外扩裁块之内，且不越出人钉框＋跨框笔画。"""
+    import numpy as np
+    from open_guji_cv.steps.cell_shrink import _manual_fit_crop_ex
+    img = np.full((120, 120), 255, np.uint8)
+    img[40:60, 40:60] = 0
+    img[100:110, :] = 0                      # 钉框外的黑带（版框）
+    (x0, y0, x1, y1), p, iw, ih, (ix0, iy0, ix1, iy1) = _manual_fit_crop_ex(img, (30, 30, 80, 98), 0.1)
+    assert (ix0, iy0, ix1, iy1) == (40, 40, 60, 60)
+    assert x0 < ix0 and y0 < iy0 and x1 > ix1 and y1 > iy1 and (iw, ih) == (20.0, 20.0)
+
+
+def test_manual_cells_history_without_ts_still_loads(tmp_path, capsys):
+    """GUJI-792（三国志 11:34:5）：history 一条缺 ts 不能让整行作废、钉子失效；格式检查仍把它报成问题。"""
+    import json
+    from open_guji_cv.feedback.lookup import _manual_items_lenient, check_manual_cells
+    item = {"id": "b:5:1", "shard": "char-segmentation/manual-cells", "status": "active",
+            "anchor": {"book": "b", "page": 5, "col": 1},
+            "expected": {"cells": [{"slot": 1, "kind": "char", "y0": 0, "y1": 40, "x0": 0, "x1": 100}]},
+            "history": [{"ts": "2026-12-11T00:00:00Z", "change": "created", "why": ""},
+                        {"change": "moved", "why": "列号 6→5"}]}
+    p = tmp_path / "items.jsonl"
+    p.write_text(json.dumps(item) + "\n", encoding="utf-8")
+    assert len(_manual_items_lenient(p)) == 1
+    assert "格式不对" not in capsys.readouterr().err
+    assert any("history[1] 缺" in s and "ts" in s for s in check_manual_cells(p))

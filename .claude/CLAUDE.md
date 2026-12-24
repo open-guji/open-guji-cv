@@ -34,16 +34,17 @@
 - 旧的 v1 命令（`python -m open_guji_cv run/extract/preprocess`）已退役，不要在上面加东西。
 
 ## 改代码的规矩
-- **分支**（2026-10-20 起，`doc/版本号规矩.md` 第三节）：PR 一律投 **`dev`**；发版时从 dev 切 `rc/vX.Y.Z` 测试，rc 只收本版修复（修复合回 dev），测完 rc 用 merge commit 合进 main，**在 main 的合并提交上打 `vX.Y.Z` 才算发完**，打完跑 `python scripts/check_release_tags.py` 核对。main 不直接收 PR。合之前跑 `python scripts/check_rc_target.py <目标分支>`。
+- **分支**（2026-10-20 起，`doc/版本号规矩.md` 第三节）：**不开 PR，直接 commit 推 `dev`**（12-08 sheldon 定，取代此前「PR 投 dev」）；发版时从 dev 切 `rc/vX.Y.Z` 测试，rc 只收本版修复（修复合回 dev），测完 rc 用 merge commit 合进 main，**在 main 的合并提交上打 `vX.Y.Z` 才算发完**，打完跑 `python scripts/check_release_tags.py` 核对。main 不直接收 PR。合之前跑 `python scripts/check_rc_target.py <目标分支>`。
 - **产物指纹**：Step 模块和它的 `code_deps` 一改，各书产物就判过期。动这些文件前想清楚是否值得让各书重算。
   纯提速、产物逐字节不变的改动，用 `scripts/code_equiv.py check` 证明后把它打印的登记行追加到 `core/code_equiv_entries.jsonl`（MOVED／SPLITS 仍在 `core/code_equiv.py`），不让各书过期（见该模块头）。
 - **测试只依赖本仓库、只依赖 `tests/` 下冻结的数据**（例外：cv 表里按 sha 钉死的 R2 文件，模型／字体／底库语料，测试开跑前缺了自动取回，用户 11-04 定）；单元测试自己造数据（`tests/helpers.py`），对真书数据的质量断言归评测（`guji eval run`），不进测试。细则见 `tests/conftest.py` 模块头、`tests/fixtures/README.md`；`tests/guards/test_suite_hygiene.py` 是守卫。
 - 跑全量：`.venv/Scripts/python -m pytest tests/ -s -p no:cacheprovider -n auto`（`-s` 必须带；`-n auto` 用 pytest-xdist 按核数并行，随 `[dev]` 装；Windows 下要结果就加 `--junitxml=…` 再解析）。2026-12-04 实测（云端 Linux、装 torch）：约 6140 条，并行 4 分 40 秒。单跑几个文件不用 `-n`，起 worker 反而慢。测试按被测代码分一层子目录（`tests/README.md`）；PR 上 CI 的 `cv-tests` 跑不取 R2 的部分（取 R2 的标 `needs_r2`），`fp-change` 查指纹。
 - 新测试要能并行：不往模块级 `os.environ` 写东西不还原、不写进程外的共享路径；要从原图跑 Step1–4 用 `helpers.run_keben_from_raw`（同进程同输入只真跑一次）。
 - 装了 torch 才跑的约 7 条，装了 `rapidocr-onnxruntime` 才跑的 3 条，缺件是跳过不是失败。
+- 环境类缺件也是跳过（2026-12-12）：R2 文件没取回（没令牌／网络不通）时标 `needs_r2` 的约 120 条跳过；影子模型与本机 scikit-learn 大小版本不符时标 `shadow_model` 的 26 条跳过；收尾打一行「N 条因环境缺件跳过」。发版机、代合前要环境齐全的全套设 `GUJI_TEST_STRICT_ENV=1`，缺件照常失败。新写要读 R2 模型的测试记得标 `needs_r2`。
 
 ## 环境
-- Python 3.12，用 uv 建 `.venv`：`uv venv .venv --python 3.12 && uv pip install -e ".[torch,dev]"`；整理一册书还要装 manager：`uv pip install -e ../guji-manager`（册钉了字形库／模型／语料时 `guji pipeline` 没 manager 会拒跑）；要控制台再装 `uv pip install -e ../guji-console`（2026-10-28 拆成独立包，`guji console` 由它提供）。仓里旧的 `venv/` 是死的。
+- Python 3.12，用 uv 建 `.venv`：`uv venv .venv --python 3.12 && uv pip install -e ".[torch,dev]"`；整理一册书还要装 manager：`uv pip install -e ../guji-manager`（册钉了字形库／模型／语料时 `guji pipeline` 没 manager 会拒跑）；要控制台再装 `uv pip install -e ../guji-console`（2026-10-28 拆成独立包，`guji console` 由它提供）。
 - **装完自检** `python -c "import torch, scipy, cv2"`：缺件不报错，只会悄悄降级。`guji pipeline`／`step` 起跑前会查这次要跑的步骤缺不缺 torch／权重／joblib，缺了拒跑（`--allow-missing-deps` 放行）。
 - **重放评测前再自检一次**（2026-12-02）：`python -c "import torch, joblib"` ＋ `guji cache pull-rare-index --charset unicode-cjk-ab`。decide-bench（`decide_bench/run.py`、`dyn.py`，即 decide／decide-gate／decide-groups）起跑就查这些依赖，缺了退出码 2 拒跑（`--allow-missing-deps` 或 `GUJI_ALLOW_MISSING_DEPS=1` 放行，只提醒，不要在出分的机器上用）；exp 跑完任一步全页失败、或收尾 char_decide 一页没有，整个变体判失败不往下评；score 只在变体里根本没有 char_decide 这一步时才读旧 seed_admit（标 fallback），目录在而页空报错（脉经 12-02 缺 torch 重放曾因此 human_leak 1474/1520 而无人察觉）。
 - 环境变量：`PYTHONIOENCODING=utf-8`（Windows 必设）、`PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True`、`GUJI_WORKSPACE=<书的工作区>`。
@@ -54,7 +55,7 @@
 - 一本书的字形真源在**中心库**，本机副本在数据目录 `$GUJI_DATA_HOME/<分支>/<工作区 id>/output/glyph_store/`（加 `feedback/events/`）；
   工作区里只留 `workspace.yaml` 和标记 `.central.json`。开工 `guji db sync -w <工作区>`（没迁的先 `guji db migrate`），
   审完再 `guji db sync`。SQLite 索引 `output/glyph.db` 在工作区，拉到新字形库时自动重建。
-- 本仓 `output/glyph_store/` 是测试用的样本库；根目录早期遗留的跨书 `glyph_store/` 已于 2026-10-06 删除（可从分支 archive/pre-cleanup-2026-10-06 找回）；字体字形不进 git，由 `fonts/` 确定性重建（见 `fonts/README.md`）。
+- 本仓 `output/glyph_store/` 是没设 `GUJI_WORKSPACE` 时运行兜底用的样本库（测试不许读 `output/`）；根目录早期遗留的跨书 `glyph_store/` 已于 2026-10-06 删除（可从分支 archive/pre-cleanup-2026-10-06 找回）；字体字形不进 git，由 `fonts/` 确定性重建（见 `fonts/README.md`）；自由字体文件 2026-12-07 起也不进 git，按 sha 存 R2，`guji font fetch` 取回。
 
 ## 云服务器（2026-09-30 起搁置）
 - 内存额度、systemd 托管控制台等旧说明见 `doc/archive/snap_autoimport.md` 与 overview `机器清单.md`。整理一本书一律在本地做。

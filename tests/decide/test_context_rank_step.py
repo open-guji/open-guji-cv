@@ -85,18 +85,20 @@ def test_run_page_context_is_reading_order_and_excludes_self(monkeypatch):
     assert recs[2].ranked[0][2] == 0.79 and recs[2].ranked[0][3] == -1.0       # 图像分、logp 都记下
 
 
-def test_run_page_without_lm_marks_no_lm(monkeypatch):
+def test_run_page_without_lm_fails_loudly(monkeypatch):
+    """填空模型缺（缺 transformers／权重）→ 整页失败，不再悄悄全记 ran=False（CV4 12-21）。"""
+    import pytest
+    from open_guji_cv.errors import MissingDependency
     monkeypatch.setattr(ctx_fill, "shared", lambda: None)
     m = page_match(recs=[{"slot": 1, "verdict": "unsure", "candidates": [("甲", 0.8), ("乙", 0.7)]}])
-    out = cr.ContextRankStep().run_page(_ctx(m), 1)["context_rank"]
-    r = out.columns[0].chars[0]
-    assert r.ran is False and r.why == "no_lm" and r.ranked == []
+    with pytest.raises(MissingDependency, match="4b 填空模型没加载"):
+        cr.ContextRankStep().run_page(_ctx(m), 1)
 
 
 def test_default_off_and_in_decide_stage_before_seed_admit():
     assert cr.ContextRankParams().enabled is False
     d = load_pipeline("keben_body_v2").stages["decide"]
-    assert d.index("context_decide") < d.index("context_rank") < d.index("char_decide")
+    assert d.index("context_decide") < d.index("char_decide") < d.index("glyph_final") < d.index("context_rank")   # 2026-12-22 挪到按需 3c 合并之后
 
 
 def test_neighbor_texts_reading_order_and_decision_overrides():
@@ -141,4 +143,4 @@ def test_ref_guard_align_ref_only_counts_when_on():
     off = live_optional_consumes(spec, cr.ContextRankParams(enabled=True, ref_guard=False))
     on = live_optional_consumes(spec, cr.ContextRankParams(enabled=True))
     assert "align_ref" not in off and "align_ref" in on
-    assert set(off) == {"glyph_analyzer", "context_decision"}          # 关着与加开关前一致，已启用 context_rank 的册指纹不动
+    assert set(off) == {"glyph_analyzer", "context_decision", "glyph_final", "glyph_candidate_late"}   # 关着与加开关前一致；新增两个可选上游产物不在时不进指纹，已启用 context_rank 的册指纹不动

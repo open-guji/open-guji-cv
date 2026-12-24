@@ -106,11 +106,12 @@ def _with_witness_fingerprint(p: BaseModel, ctx: "RunContext") -> BaseModel:
     from ..core.workspace import corpus_path
     from .align_ref import book_corpus
     from .context_decide import corpus_fingerprint
+    from ..utils.ref_script import reference_path
     refs = getattr(ctx.book, "references", None) or []
-    names = [r.get("file", "") for r in refs if r.get("file")]
-    if not names:
-        names = [Path(book_corpus(ctx.book.id)).name]
-    fp = corpus_fingerprint([str(corpus_path(n)) for n in names])
+    files = [str(reference_path(r)) for r in refs if r.get("file")]
+    if not files:
+        files = [str(book_corpus(ctx.book.id))]
+    fp = corpus_fingerprint(files)
     return type(p)(**{**p.model_dump(), ("lane_witness_fingerprint" if lane else "witness_fingerprint"): fp})
 
 
@@ -125,7 +126,8 @@ def _with_fill_fingerprint(p: BaseModel, ctx: "RunContext") -> BaseModel:
         return p
     from ..core.workspace import corpus_path
     from .context_decide import corpus_fingerprint
-    fp = corpus_fingerprint([str(corpus_path(n)) for n in files])
+    from ..utils.ref_script import reference_path
+    fp = corpus_fingerprint([str(reference_path(n)) for n in files])
     return type(p)(**{**p.model_dump(), "fill_fingerprint": fp})
 
 

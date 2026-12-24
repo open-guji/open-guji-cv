@@ -38,6 +38,25 @@ def test_circle_shape_labels():
     assert scs.circle_shape(np.zeros((60, 60), bool))[0] == "other"
 
 
+def _square(n=60, h=22, t=5):
+    yy, xx = np.mgrid[:n, :n]
+    d = np.maximum(np.abs(yy - n / 2), np.abs(xx - n / 2))     # 切比雪夫距离：方环
+    return (d >= h - t / 2) & (d <= h + t / 2)
+
+
+def test_round_max_rejects_square_keeps_ring():
+    # 缺省（round_max=0）不改行为：方环按几何也可能被当圈（回归基线，别误当 bug）
+    assert scs.circle_shape(_ring(), round_max=1.26)[0] == "ring"
+    assert scs.circle_shape(_ring(gap=60), round_max=1.26)[0] == "broken_ring"
+    assert scs.circle_shape(_square(), round_max=1.26)[0] == "other"
+    assert scs._round95(*np.nonzero(_ring())) < 1.26 <= scs._round95(*np.nonzero(_square()))
+
+
+def test_round_max_off_not_in_dump():
+    d = SeedAdmitParams(db_path="x", symbol_shape="○").dump() if hasattr(SeedAdmitParams, "dump") else {}
+    assert "symbol_shape_round_max" not in d
+
+
 def _run(cells, ref, imgs, monkeypatch, **params):
     p = SeedAdmitParams(db_path="x", symbol_shape="○", **params)
     recs = [AdmitRec(id=f"{B}:1:{s}", slot=s, admit=c.get("admit", False), char=c.get("char"),
@@ -79,11 +98,13 @@ def test_override_admitted_other_char_not_counted(monkeypatch):
     assert r[1].evidence["demoted_from"] == {"channel": "match_ref", "by": "symbol_shape"}
 
 
-def test_params_off_by_default_and_dump():
-    assert "symbol_shape" not in SeedAdmitParams(db_path="x").model_dump()
-    assert "symbol_shape_ring_cov" not in SeedAdmitParams(db_path="x").model_dump()
-    d = SeedAdmitParams(db_path="x", symbol_shape="○").model_dump()
-    assert d["symbol_shape_ring_cov"] == 0.97 and d["symbol_shape_broken"] is True
+def test_params_default_on_and_off_dump():
+    """2026-12-09 起缺省开（GUJI-784）：缺省 dump 里有 ○ 与方圆判据；symbol_shape="" 关时附属键不进 dump。"""
+    d = SeedAdmitParams(db_path="x").model_dump()
+    assert d["symbol_shape"] == "○" and d["symbol_shape_in_band"] == 0.85
+    assert d["symbol_shape_center_max"] == 0.05 and d["symbol_shape_round_max"] == 1.26
+    off = SeedAdmitParams(db_path="x", symbol_shape="").model_dump()
+    assert "symbol_shape_ring_cov" not in off and "symbol_shape_round_max" not in off
 
 
 def test_blank_or_missing_ref(monkeypatch):
@@ -96,3 +117,94 @@ def test_blank_or_missing_ref(monkeypatch):
     monkeypatch.setattr(C, "_page_patch", lambda *a: ring)
     n = scs._symbol_shape_pass(NS(), 1, p, [ColumnAdmit(col=1, chars=recs)], {}, {f"{B}:1:1": "", f"{B}:1:2": "", f"{B}:1:3": ""}, {})
     assert n == 3 and [r.admit for r in recs] == [True, True, False, True]
+
+
+def test_ref_gap_lib_char_not_symbol_uses_5b_hint(monkeypatch):
+    """参校位缺（ref_gap，coord 无条目）、库把圈配成 巴／說 这类不在 symbol_shape_from 里的字：只要 5-b 按图首位是符号
+    （`symbol_review` 写的 `evidence.symbol`＝○），照样交判形；没有这条提示（书层没开 `font.charset.symbols`）就不触发；
+    圈里有字（圈增／圈二，中心有墨）判形不过，仍留审。"""
+    ring = _gray(_ring())
+    p = SeedAdmitParams(db_path="x", symbol_shape="○")
+    recs = [AdmitRec(id=f"{B}:1:{s}", slot=s, admit=False, char=c, doubts=["库里没有这个字"], provenance="", evidence=e)
+            for s, c, e in ((1, "巴", {"symbol": "○"}), (2, "說", {}), (3, "爲", {"symbol": "○"}))]
+    import open_guji_cv.steps.seed_admit_common as C
+    monkeypatch.setattr(C, "_page_patch", lambda ctx, page, col, slot, sub: ring if slot != 3 else _gray(_ring() | _ring(r=6, t=8)))
+    n = scs._symbol_shape_pass(NS(), 1, p, [ColumnAdmit(col=1, chars=recs)], {}, {}, {})
+    assert [r.admit for r in recs][:2] == [True, False] and recs[0].char == "○" and recs[0].channel == "symbol_shape"
+    assert n == 1 and not recs[2].admit      # 圈里有墨（圈增）：判形不过，留审
+
+
+def test_round_max_broken_stays_strict():
+    # round_max>0 时放宽粗圈只给闭合圈：断口弧要 in_band≥0.90、center≤0.02（殿本整格裁图杂墨回归）
+    import numpy as np
+    ink = _ring(gap=60)
+    ink[5:9, 5:9] = True                      # 圈外加一团杂墨：in_band 降到 0.85–0.90 之间
+    ink[50:56, 8:12] = True
+    ink[8:12, 50:56] = True
+    lab_strict = scs.circle_shape(ink, in_band_min=0.85, center_max=0.05)[0]
+    lab_round = scs.circle_shape(ink, in_band_min=0.85, center_max=0.05, round_max=1.26)[0]
+    assert lab_round in ("other", lab_strict)
+
+
+def _thick_ring(n, r, t):
+    return _ring(n=n, r=r, t=t)
+
+
+def test_default_params_two_layouts(monkeypatch):
+    """缺省参数端到端，两种格尺寸（大格 120px：殿本式；小格 60px：史記／汉书式）：
+    粗圈放行；方框口不放；整理本此位有字（口）不碰。"""
+    for n, r, t in ((120, 44, 7), (60, 22, 5)):
+        ring = _gray(_thick_ring(n, r, t))
+        sq = _gray(_square(n=n, h=r, t=t))
+        p = SeedAdmitParams(db_path="x")          # 全缺省：不显式写 symbol_shape
+        recs = [AdmitRec(id=f"{B}:1:{s}", slot=s, admit=False, char="口", doubts=["symbol"], provenance="", evidence={})
+                for s in (1, 2, 3)]
+        imgs = {1: ring, 2: sq, 3: ring}
+        import open_guji_cv.steps.seed_admit_common as C
+        monkeypatch.setattr(C, "_page_patch", lambda ctx, page, col, slot, sub: imgs[slot])
+        coord = {f"{B}:1:1": "", f"{B}:1:2": "", f"{B}:1:3": "口"}      # 3 号：整理本此位有字
+        nn = scs._symbol_shape_pass(NS(), 1, p, [ColumnAdmit(col=1, chars=recs)], {}, coord, {})
+        assert nn == 1 and [r_.admit for r_ in recs] == [True, False, False], (n, [r_.admit for r_ in recs])
+        assert recs[0].channel == "symbol_shape" and recs[0].char == "○"
+
+
+def test_symbol_defaults_derive_from_symbols_tsv():
+    """缺省名单由 config/charset/symbols.tsv 派生（GUJI-784）：值与 2026-12-09 的手写缺省逐字相同。"""
+    from open_guji_cv.hanzi import symbols as S
+    assert S.auto_admit_symbols() == "○"
+    assert S.ref_blank_confusables() == "口囗□日四"
+    assert S.shape_confusables() == "口囗□日曰四〇◯"
+    p = SeedAdmitParams(db_path="x")
+    assert (p.symbol_ref_blank, p.symbol_ref_blank_from, p.symbol_shape, p.symbol_shape_from) == \
+        ("○", "口囗□日四", "○", "口囗□日曰四〇◯")
+    assert set(S.auto_admit_symbols()) <= set(S.symbols())      # 自动放行的必须是 symbols.tsv 登记过的符号
+
+
+def test_symbol_shape_gap_ref_absent_ring_alone_is_evidence(monkeypatch):
+    """`symbol_shape_gap`：参校位无字（无对位条目或空格位）、库首位是 巴／說／爲 这类零散字、也没有 5-b symbol 提示，
+    只要判形是圈就放 ○（康熙字典第 3 册 14 格）；缺省关时同样的格不动；整理本此位有别的字、圈里有字、图不是圈都不放。"""
+    ring = _gray(_ring())
+    inked = _gray(_ring() | _ring(r=6, t=8))               # 圈里有墨（圈增）
+    imgs = {1: ring, 2: ring, 3: ring, 4: inked, 5: _gray(np.eye(60, dtype=bool)), 6: _gray(_ring(gap=60))}
+
+    def run(**params):
+        p = SeedAdmitParams(db_path="x", symbol_shape="○", **params)
+        recs = [AdmitRec(id=f"{B}:1:{s}", slot=s, admit=False, char=c, doubts=["库里没有这个字"], provenance="", evidence={})
+                for s, c in ((1, "巴"), (2, "說"), (3, "爲"), (4, "增"), (5, "向"), (6, "白"))]
+        monkeypatch.setattr("open_guji_cv.steps.seed_admit_common._page_patch",
+                            lambda ctx, page, col, slot, sub: imgs[slot])
+        coord = {f"{B}:1:2": "", f"{B}:1:3": "為"}            # 1、4、5、6 无对位条目；2 空格位；3 参校是「為」
+        n = scs._symbol_shape_pass(NS(), 1, p, [ColumnAdmit(col=1, chars=recs)], {}, coord, {})
+        return n, [r.admit for r in recs], recs
+
+    n, adm, _ = run()
+    assert n == 0 and not any(adm)                          # 缺省关：与旧行为一致
+    n, adm, recs = run(symbol_shape_gap=True)
+    assert n == 3 and adm == [True, True, False, False, False, True]
+    assert recs[0].char == "○" and recs[0].channel == "symbol_shape" and recs[5].evidence["symbol_shape"]["shape"] == "broken_ring"
+
+
+def test_symbol_shape_gap_not_in_dump_when_off():
+    assert "symbol_shape_gap" not in SeedAdmitParams(db_path="x").model_dump()
+    assert SeedAdmitParams(db_path="x", symbol_shape_gap=True).model_dump()["symbol_shape_gap"] is True
+    assert "symbol_shape_gap" not in SeedAdmitParams(db_path="x", symbol_shape="", symbol_shape_gap=True).model_dump()

@@ -1,8 +1,12 @@
 # 字体档（字形库的可再生真源）
 
 字形库里 `kind='font'` 的来源不把字形图提交进 Git——15.5 万张 canonical
-PNG 无损打包也要 ~420MB、15.5 万个文件，会显著拖垮仓库。改为提交**字体档
-本身**（86MB），任何一份克隆都能确定性重建出完全相同的字形。
+PNG 无损打包也要 ~420MB、15.5 万个文件，会显著拖垮仓库。改为保存**字体档
+本身**，任何一份克隆取回字体后都能确定性重建出完全相同的字形。
+
+**2026-12-07 起自由字体不进 git**：`jigmo/`、`iming/`、`genmin/` 的字体文件只按 sha 存 R2（见下「进 R2、按 sha 取回」），
+仓里只留各自的授权文本；克隆后跑 `guji font fetch`（`guji pipeline` 起跑前、测试开跑前会自动取，需读令牌 `GUJI_DATA_TOKEN`）。
+用到字体的测试标了 `needs_r2`。
 
 ```bash
 python -m open_guji_cv glyph-db import-font           # 重建全部字体来源
@@ -43,4 +47,4 @@ Jigmo 三档按 Unicode 区段分工，对本项目字表的独家贡献分别�
 `guji pipeline` 起跑前、`install_release.py` 装完都会自动补；读字体的代码与指纹不变。
 换字体或加字体后跑 `guji font registry` 重写表、`guji font upload --execute` 上传。
 
-**`kangxi/`（商业字体）不进表、不上 R2**（R2 公开只读），仍随仓走。以后从 git 删字体文件时它要留下或另找私有存放。
+**`kangxi/`（商业字体）不进表、不上 R2**（R2 公开只读），仍随仓走。2026-12-07 自由字体出 git 时它留在仓里，授权待确认。

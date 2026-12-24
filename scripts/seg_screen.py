@@ -30,13 +30,14 @@ def main(argv=None) -> int:
     ap.add_argument("--pages", help="只查这些页（逗号分隔，各册通用）")
     ap.add_argument("--seal-blank", action="store_true", help="加 F8（要原图，慢）")
     ap.add_argument("--no-cell", action="store_true", help="不跑格级 flags（cell_flags，要读字块，慢）")
+    ap.add_argument("--main-cuts", action="store_true", help="只看主切（缺省读收尾实际选用的切法：改用备选切法的列取备选那份）")
     ap.add_argument("--out", default="seg_screen_out")
     a = ap.parse_args(argv)
     pages = {int(x) for x in a.pages.split(",")} if a.pages else None
     rows: dict[str, list] = {}
     counts: dict = {}
     for b in a.books:
-        screen_book(b, pages, a.seal_blank, rows, counts, cell_checks=not a.no_cell)
+        screen_book(b, pages, a.seal_blank, rows, counts, cell_checks=not a.no_cell, final_cuts=not a.main_cuts)
     print(write_report(rows, counts, a.out, a.seal_blank))
     return 0
 

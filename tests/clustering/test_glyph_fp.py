@@ -6,9 +6,8 @@ import shutil
 from pathlib import Path
 
 import numpy as np
-import pytest
+import cv2
 
-cv2 = pytest.importorskip("cv2")
 
 from open_guji_cv.clustering.audit import evict_instance  # noqa: E402
 from open_guji_cv.clustering.glyph_db import GlyphDB  # noqa: E402
@@ -78,8 +77,7 @@ def test_font_domain_is_visible(tmp_path):
     from open_guji_cv.clustering.font_candidates import _font_files
     from open_guji_cv.clustering.font_glyphs import FontSpec, import_font
     fonts = [Path(f) for f in _font_files()[:1]]
-    if not fonts:
-        pytest.skip("仓内没有字体档")
+    assert fonts, "仓内 fonts/ 没有字体档（字体随 git 走）"
     p = tmp_path / "g.db"
     d = _db(p, [H1, M1])
     assert font_domain_fingerprint(p) == "none"

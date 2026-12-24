@@ -14,7 +14,7 @@
 - 双信号一致（语义归一后 OCR == 对齐字）且六条全不命中 →
   以 ``align`` provenance 直接进库，落 ``auto_admitted`` 审计行；
 - 其余 → ``SeedItem(status=pending_review)`` 进队列，**不进库**，
-  等审查页面裁决（``seed-ingest`` 回收后以 ``human`` provenance 进库）。
+  等审查页面裁决（``seed-ingest`` 回收后进库：缺省 ``human``，事件标明 AI／模型的记 ``auto``）。
 
 接口契约（疑问码 / SeedItem / 决策事件）在 ``seed_queue.py``——那是
 流程侧与审查页面侧唯一的耦合点，本模块只消费不定义。
@@ -38,6 +38,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .glyph_fp import unhuman_ids
 from .align_eval import build_ngram_index
 from .align_label import (carrier_slots, clean_labels, is_han, label_book,
                           page_reference)
@@ -196,8 +197,10 @@ def load_matcher_from_db(db: GlyphDB, edition: str | None = None,
     if near_shape is not None:
         # 近形决胜只拿**人裁**刻例建原型（near_shape.py 模块头：机器 align/match 进库的
         # 「蒙」5/8 其实是「𫎇」形）。口径同 steps/glyph_match.human_confirmed_counts。
-        matcher.trusted_ids = {str(r[0]) for r in cur.execute(
-            "SELECT DISTINCT instance_id FROM admissions WHERE provenance = 'human'")}
+        gone = unhuman_ids(db.conn)
+        all_human = {str(r[0]) for r in cur.execute("SELECT DISTINCT instance_id FROM admissions WHERE provenance = 'human'")}
+        matcher.trusted_ids = {i for i in all_human if i not in gone}
+        matcher.block_ids = all_human       # AI 判／已撤的只能拿来查拦截（glyph_match「影子升档」），不能放行
     if norm_stroke:
         from .normalize import normalize_patch
         sql = """SELECT g.char, e.instance_id, i.patch_png, g.edition_tag
@@ -455,6 +458,19 @@ def detect_nonchar(gray: "np.ndarray", ocr: dict | None,
 def _simplified_refs() -> frozenset[str]:
     """人工审定的「纯简体字」清单（参考文本里混入的简体，库与干净繁体本都不用）。"""
     p = cv_root() / "config" / "dicts" / "simplified_refs.txt"
+    if not p.exists():
+        return frozenset()
+    return frozenset(
+        ln.split("\t")[0].strip() for ln in p.read_text(encoding="utf-8").splitlines()
+        if ln.strip() and not ln.startswith("#"))
+
+
+@functools.lru_cache(maxsize=1)
+def simplified_strong() -> frozenset[str]:
+    """「强简体字」清单（`config/dicts/simplified_strong.txt`，CV4 2026-12-17）：古籍刻本不刻这个形的现代简体字。
+    只管 `seed_admit.ref_simplified_veto`（所有照录整理本字的通道共用的最后一道闸）；与 A23 的 `simplified_refs.txt`
+    （只管 ref_admit_char／ref_simplified_lib 三通道）分开，互不影响。"""
+    p = cv_root() / "config" / "dicts" / "simplified_strong.txt"
     if not p.exists():
         return frozenset()
     return frozenset(
@@ -1332,12 +1348,25 @@ def apply_recrop(book_out_dir: Path, rec, bbox: list[float]) -> bytes | None:
     return png
 
 
+#: 事件写明是模型／机器来的级别：进库记 ``auto``，不冒充人裁（CV0 12-22，同 manager consumers 按 level 写 provenance）。
+_NON_HUMAN_LEVELS = ("ai", "model", "machine")
+
+
+def _seed_event_provenance(ev: dict) -> tuple[str, str]:
+    """(provenance, level)：审查页点选缺省算人裁（用户 12-02：标注页点选＝本人人裁）；事件带 ``level`` 为 ai／model／machine、
+    或 ``actor`` 为 model 时记 ``auto``，level 照写进 evidence 供改标与审计。"""
+    lv = str(ev.get("level") or "").strip().lower()
+    if lv in _NON_HUMAN_LEVELS or str(ev.get("actor") or "").strip().lower() == "model":
+        return "auto", lv or "ai"
+    return "human", lv or "human"
+
+
 def ingest_decisions(book_out_dir: str | Path, db: GlyphDB,
                      events: list[dict], edition: str | None = None,
                      variants: str | Path | None = None) -> dict:
     """回收 ``seed_queue.parse_seed_events`` 的事件列表。
 
-    - ``confirm`` → 该实例以 ``human`` provenance 进库，队列行
+    - ``confirm`` → 该实例进库：缺省 ``human``；事件带 level=ai／model／machine 或 actor=model 时记 ``auto``（见 ``_seed_event_provenance``），队列行
       status=confirmed、decided_char=事件的 char；
     - ``not_a_char`` / ``skip`` → 只更新队列行状态，不进库。
 
@@ -1445,11 +1474,13 @@ def ingest_decisions(book_out_dir: str | Path, db: GlyphDB,
                 n["missing_patch"] += 1
                 continue
             rec = rec_of.get(it.instance_id)
+            prov, lv = _seed_event_provenance(ev)
             admitted = db.admit_instance(
                 it.instance_id, char, (root / it.patch_path).read_bytes(),
-                provenance="human",
+                provenance=prov,
                 evidence={"event": {k: ev.get(k) for k in
-                                    ("op", "char", "batch", "seq", "ts")},
+                                    ("op", "char", "batch", "seq", "ts", "actor")},
+                          "level": lv,
                           "doubts": it.doubts, "ocr": it.ocr,
                           "align": it.align, "match": it.match},
                 edition_tag=edition, page=it.page, col=it.col, idx=it.idx,
@@ -1461,7 +1492,7 @@ def ingest_decisions(book_out_dir: str | Path, db: GlyphDB,
             n["admitted" if admitted else "already_admitted"] += 1
             it.status = STATUS_CONFIRMED
             it.decided_char = char
-            it.provenance = "human"
+            it.provenance = prov
         elif op == "not_a_char":
             it.status = STATUS_NOT_A_CHAR
             it.decided_char = None

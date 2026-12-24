@@ -134,3 +134,78 @@ def test_page_pins_off_leaves_params_dump_and_hash_unchanged():
     assert "page_pins" not in d and "page_pins_fingerprint" not in d and "pin_min_equal_frac" not in d
     on = AlignRefParams(corpus="x", page_pins="pins.jsonl").model_dump()
     assert on["page_pins"] == "pins.jsonl" and on["page_pins_fingerprint"]
+
+
+def test_leaf_col_shift_detects_whole_page_off_by_one(tmp_path):
+    """整页错一列（半叶拆页偏了一列：后汉书册 30 p114，2026-12-14）：各列整体对上一行／下一行才对得上 → 报错位；
+    正常页、只有个别列像邻行的页不报。"""
+    body, corpus = _grid(tmp_path)
+    lines, _ = C.ref_lines(corpus)
+    # 页图右边裁掉了半叶第 1 列：图上第 c 列＝整理本第 c+1 行，第 8 列空
+    right_cut = [(c, body[8 + c]) for c in range(1, 8)]
+    assert C.leaf_col_shift(right_cut, lines, 8) == (1, 7)
+    # 页图右边多出一条空白列：图上第 c 列＝整理本第 c−1 行，第 1 列空
+    left_cut = [(c, body[8 + c - 2]) for c in range(2, 9)]
+    assert C.leaf_col_shift(left_cut, lines, 8) == (-1, 7)
+    assert C.leaf_col_shift([(c, body[8 + c - 1]) for c in range(1, 9)], lines, 8) == (0, 0)
+    # 只有两列像邻行：不够 COORD_SHIFT_MIN_COLS，不报
+    two = [(c, body[8 + c - 1]) for c in range(1, 7)] + [(7, body[8 + 7]), (8, body[8 + 8])]
+    assert C.leaf_col_shift(two, lines, 8) == (0, 0)
+    # 乱码载体不投票
+    assert C.leaf_col_shift([(c, "龘龘龘龘") for c in range(1, 9)], lines, 8) == (0, 0)
+
+
+def test_pinned_page_off_by_one_column_falls_back_with_shift_reason(tmp_path, monkeypatch):
+    """钉了位、但页图整体错一列：不按错位硬配，整页每列退回 `COORD_COL_SHIFT`（不再记「列行对应不成立」散成逐格切分问题），note 写明。"""
+    body, corpus = _grid(tmp_path)
+    shifted = body[9:16]                     # 图上 7 列＝整理本这半叶第 2–8 行（第 1 行被裁掉）
+    ctx = make_ctx(tmp_path, make_book(BOOK), monkeypatch=monkeypatch)
+    _page(ctx, shifted, garbage=False)
+    name = _pins(tmp_path, monkeypatch, [{"book": BOOK, "page": PAGE, "head": HEADS[1]}])
+    out = _run(ctx, corpus, name)
+    assert out.coord_cols == []
+    assert out.coord_fallback == {str(c): C.COORD_COL_SHIFT for c in range(1, 8)}
+    assert "整页错一列" in out.coord_note and "c+1" in out.coord_note
+
+
+# ── row_offset（钉位行可选整数：识别第 c 列对半叶头后第 c−1+row_offset 行，2026-12-17 汉书23 p5/p6/p7）──
+
+def test_page_pin_row_offset_shifts_han_offset_but_not_head_line(tmp_path, monkeypatch):
+    _b, corpus = _grid(tmp_path)
+    name = _pins(tmp_path, monkeypatch, [
+        {"book": BOOK, "page": 1, "head": HEADS[1], "row_offset": 1},
+        {"book": BOOK, "page": 2, "head": HEADS[1], "row_offset": -2},
+        {"book": BOOK, "page": 3, "head": HEADS[1], "row_offset": 0},
+        {"book": BOOK, "page": 4, "head": HEADS[1], "row_offset": "x"}])
+    p = AlignRefParams(corpus=corpus, page_pins=name)
+    assert A.page_pin(p, BOOK, 1) == (HEADS[1], 8, 72) and A.page_pin_row_offset(p, BOOK, 1) == 1
+    assert A.page_pin(p, BOOK, 2) == (HEADS[1], 8, 48) and A.page_pin_row_offset(p, BOOK, 2) == -2
+    assert A.page_pin(p, BOOK, 3) == (HEADS[1], 8, 64) and A.page_pin_row_offset(p, BOOK, 3) == 0
+    assert A.page_pin(p, BOOK, 4) == (HEADS[1], 8, 64) and A.page_pin_row_offset(p, BOOK, 4) == 0   # 非整数当 0
+    assert A.page_pin_row_offset(p, BOOK, 9) == 0                                                   # 没钉
+
+
+def test_pin_map_row_offset_shifts_lines_and_window(tmp_path):
+    body, corpus = _grid(tmp_path)
+    lines, _ = C.ref_lines(corpus)
+    pm = A._pin_map([(c, "龘龘龘龘") for c in range(1, 9)], lines, 8, 1)
+    assert pm.col_line == {c: 8 + c for c in range(1, 9)} and not pm.past_leaf   # 半叶行区间整体后挪一行
+    pm = A._pin_map([(c, "龘龘龘龘") for c in range(1, 10)], lines, 8, -1)
+    assert pm.col_line == {c: 8 + c - 2 for c in range(1, 9)} and pm.past_leaf == [9]
+    assert "行偏移 -1" in pm.note
+
+
+def test_pinned_page_with_row_offset_aligns_shifted_leaf(tmp_path, monkeypatch):
+    """整理本这一半叶的行界与页差一行：页上第 c 列是整理本 8+c 行；不带 row_offset 对不上，带了整页对上。"""
+    body, corpus = _grid(tmp_path)
+    page_lines = body[9:17]                             # 页上 8 列＝整理本第 9–16 行（head 的行 8 再往后一行）
+    noisy = ["".join(ch if k in (0, 1, 4, 5) else "龘" for k, ch in enumerate(t)) for t in page_lines]
+    ctx = make_ctx(tmp_path, make_book(BOOK), monkeypatch=monkeypatch)
+    _page(ctx, noisy, garbage=False)
+    name = _pins(tmp_path, monkeypatch, [{"book": BOOK, "page": PAGE, "head": HEADS[1], "row_offset": 1}])
+    r = _run(ctx, corpus, name)
+    assert r.anchored and r.anchor_via == "pin"
+    got = {c.id: c.align_char for c in r.chars if c.align_op == "equal"}
+    assert got[f"{BOOK}:{PAGE}:3:1"] == page_lines[2][0]
+    assert r.coord_cols == list(range(1, 9)), r.coord_fallback
+    assert "行偏移 +1" in r.coord_note

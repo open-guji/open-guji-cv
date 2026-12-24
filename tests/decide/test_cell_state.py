@@ -189,7 +189,7 @@ def test_run_page_does_not_shadow_cstate():
 @pytest.mark.strict_4cd
 def test_finale_uses_product_and_errors_when_missing(tmp_path, monkeypatch):
     """收尾读产物里的判据；产物缺失或缺探测器直接报错，不静默退回现算（2026-11-28）。"""
-    base = SeedAdmitParams(seg_box_check=("tall", "frame_line", "speck", "split_pair"))
+    base = SeedAdmitParams(seg_box_check=("tall", "frame_line", "speck", "split_pair"), handling_read=False)     # handling_read 缺省已开（12-21），本例没有 4d 产物
     ctx = _ctx(tmp_path, monkeypatch, base, cs.CellStateParams())
     _fill(ctx, [_box(1), _box(2), _box(3)], [1, 2, 3])
     with pytest.raises(Exception):               # 没有产物

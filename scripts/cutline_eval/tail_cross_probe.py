@@ -1,5 +1,5 @@
 """探针:末格顶边(=上一格下沿)处,字墨是否"跨切线连续"(顶边上下 4px 窗内同一 x 两侧都有墨的占比,取顶边中间 76%)。
-用于检验"末格矮→并回上格"能否加这个条件区分「末字被劈」与「空/框尾格」。用法: python3 -I tail_cross_probe.py  (读 tail_runt_scan_all.json;路径见脚本内 ROOT/WS)"""
+用于检验"末格矮→并回上格"能否加这个条件区分「末字被劈」与「空/框尾格」。用法: python3 -I tail_cross_probe.py  (读仓里 research/cutline_eval/out/tail_runt_scan_all.json;产物路径见脚本内 ROOT/WS)"""
 import json, cv2, numpy as np
 WS = "/home/user/guji-workspace/96mid1ogzk-欽定四庫全書總目武英殿刻本"
 ROOT = {"vol01": "/home/user/wsall/vol01/cloud-20260927-32b9c2b/vol01", "vol02": WS + "/products/vol02", "vol03": "/home/user/wsall/vol03/products/vol03", "vol04": "/home/user/ws4/products/vol04",
@@ -7,7 +7,8 @@ ROOT = {"vol01": "/home/user/wsall/vol01/cloud-20260927-32b9c2b/vol01", "vol02":
         "vol08": "/home/user/wsall/vol08/products/vol08", "vol09": "/home/user/wsall/vol09/products/vol09", "vol10": "/home/user/wsall/vol10/products/vol10"}
 SPLIT = {("vol01", 95, 6), ("vol03", 67, 9), ("vol04", 196, 2), ("vol04", 196, 8), ("vol05", 3, 5), ("vol05", 46, 8), ("vol05", 108, 2), ("vol05", 154, 8), ("vol06", 18, 9), ("vol06", 46, 1), ("vol06", 46, 6),
          ("vol07", 87, 8), ("vol08", 21, 4), ("vol09", 108, 2), ("vol09", 132, 2), ("vol09", 255, 9), ("vol10", 175, 6)}   # 我对叠图的读法:末字被劈
-scan = json.load(open(__file__.replace("tail_cross_probe.py", "tail_runt_scan_all.json"))); rows = []
+import pathlib
+scan = json.load(open(pathlib.Path(__file__).resolve().parents[2] / "research" / "cutline_eval" / "out" / "tail_runt_scan_all.json")); rows = []
 for bk, (_, _, _, hits) in scan.items():
     for pg, col, h, per, ratio, ink in hits:
         g = cv2.imdecode(np.fromfile(f"{WS}/data_full/zongmu/{bk}/{pg}.png", np.uint8), cv2.IMREAD_GRAYSCALE)

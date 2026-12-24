@@ -5,6 +5,7 @@
 | `layout` | 1b 版框界行（`border_detect`＋闸） | 界行偏差（≤5px 算准）、漏线多线、框、列数、页型 | `layout/items.jsonl`（79 页，按册别名分书） |
 | `page-survey` | 1a 页面预检（尺寸异常页） | 异常页召回／精确率、形态；正常页判异常必须为 0 | `page-survey/items.jsonl`（种子，rule 快照） |
 | `seal-box` | 1c 印章定位 | 印章框 IoU 召回／精确率；漏认必须为 0 | `seal-box/items.jsonl`（只有待核底稿＝no_gold） |
+| `page-type-special` | 写本特殊版式页探测（表页／目录职名页，`detectors/special_page`，不进 Step） | 表页／目录页召回；未点名页判成特殊的页数 | `page-type-silver/<书>/items.jsonl`（银标，先汉书） |
 
 金标按「册别名」存页（`vol01`、`sj05`、`qtw005`、`mj01`），一份文件覆盖四套书；这里按书 id（工作区 id）取各自的
 别名并换回真册号（`vol01`→`vol01`，`sj05`→`05`，`qtw005`→`005`，`mj01`→`1`）。三个 bench 的 `plan` 只给金标涉及的页，
@@ -23,7 +24,9 @@ from .. import layout_bench as lb
 from .. import layout_metrics as lm
 from .. import seal_bench as sb
 from .. import survey_bench as vb
+from ...detectors.special_page import classify_special, page_features
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register, vol_fn
+from .cut_gate_cell import raw_path
 
 #: 书 id（工作区 id）→ 金标册别名前缀
 PREFIX = {"siku-zongmu": "vol", "988g3f0wsu": "sj", "995ejelvk0": "qtw", "99k3i35yww": "mj", "988g89tszv": "hs"}
@@ -225,18 +228,101 @@ def score_seal(ctx: BenchCtx, pred: Path) -> BenchResult:
     return BenchResult("seal-box", ctx.book, ctx.vols, m, f"recall@iou{thr}", items=items, n=len(items))
 
 
+# ───────────────────────── page-type-special（写本特殊版式页）─────────────────────────
+# CV1 cv #2616 的探测器（表页／目录职名页），GM2 12-05 代接统一接口；口径同 `eval/special_page_bench.py`：
+# 银标只有点名页（table／roster）是正向；`unnamed_default` 的 body 不是核过的正文，只数「被判成特殊」的页（不算错、待看图）；
+# cover 不计分、不跑。第一步现跑（同 layout），读 border_detect 的 borders＋原图。
+
+SPECIAL_KINDS = ("table", "roster")
+
+
+def _special_items(gold, book: str, vols=None, vmap=None) -> list[dict]:
+    return [it for it in _items(gold, book, vols, vmap=vmap)
+            if it["expected"].get("page_type") in SPECIAL_KINDS or "unnamed_default" in it.get("tags", [])]
+
+
+def plan_special(gold: Path, book: str, vols: list) -> dict:
+    out: dict[str, set] = {}
+    for it in _special_items(gold, book, vols):
+        out.setdefault(vol_of(it["anchor"]["book"]), set()).add(int(it["anchor"]["page"]))
+    return {v: sorted(p) for v, p in out.items()}
+
+
+def run_special(ctx: BenchCtx) -> Path:
+    vm = vol_fn(ctx)
+    plan: dict[str, set] = {}
+    for it in _special_items(ctx.res["gold"], ctx.book, ctx.vols, vmap=vm):
+        plan.setdefault(vol_of(it["anchor"]["book"]), set()).add(int(it["anchor"]["page"]))
+    return _run_layout(ctx, {v: sorted(p) for v, p in plan.items()})
+
+
+def special_pred(products: Path, img: Path, vol: str, page: int) -> str | None:
+    """一页的探测结果；缺 border_detect 产物或原图返回 None。"""
+    bj = products / vol / "border_detect" / f"p{page:04d}.json"
+    if not bj.exists() or img is None or not Path(img).exists():
+        return None
+    import numpy as np
+    from PIL import Image
+    b = json.loads(bj.read_text(encoding="utf-8"))["borders"]
+    gray = np.array(Image.open(img).convert("L"))
+    W = gray.shape[1]
+    xs = [W - v["x_at_top"] for v in b.get("verticals") or []]   # x_at_top 右上原点 → 左原点
+    try:
+        top, bot = b["top"]["y_at_right"], b["bottom"]["y_at_right"]
+    except (KeyError, TypeError):
+        return "body"                                            # 没框：探测器同样给不出特殊
+    return classify_special(page_features(gray, top, bot, xs))
+
+
+def score_special(ctx: BenchCtx, pred: Path) -> BenchResult:
+    products = pred / "products"
+    items, missing, flagged = [], [], []
+    hit = {k: 0 for k in SPECIAL_KINDS}
+    tot = {k: 0 for k in SPECIAL_KINDS}
+    for it in _special_items(ctx.res["gold"], ctx.book, ctx.vols, vmap=vol_fn(ctx)):
+        a = it["anchor"]
+        vol, page = vol_of(a["book"]), int(a["page"])
+        key = f"{vol}:{page}"
+        truth = it["expected"]["page_type"]
+        named = truth in SPECIAL_KINDS
+        p = special_pred(products, raw_path(ctx, vol, page), vol, page)
+        if named:
+            tot[truth] += 1
+        if p is None:
+            missing.append(key)
+            items.append({"id": key, "ok": False, "missing": True, "truth": truth})
+            continue
+        if named:
+            hit[truth] += p == truth
+            items.append({"id": key, "ok": p == truth, "truth": truth, "pred": p})
+        else:
+            if p != "body":
+                flagged.append(key)
+            items.append({"id": key, "ok": p == "body", "truth": "unnamed", "pred": p})
+    n_named = sum(tot.values())
+    m = {"special_recall": round(sum(hit.values()) / n_named, 4) if n_named else None,
+         "table_recall": round(hit["table"] / tot["table"], 4) if tot["table"] else None,
+         "roster_recall": round(hit["roster"] / tot["roster"], 4) if tot["roster"] else None,
+         "table_pages": tot["table"], "roster_pages": tot["roster"],
+         "unnamed_pages": len(items) - n_named, "unnamed_flagged": len(flagged), "unnamed_flagged_list": flagged[:50],
+         "missing": len(missing), "missing_list": missing[:20]}
+    return BenchResult("page-type-special", ctx.book, ctx.vols, m, "special_recall", items=items, n=len(items),
+                       reason="银标（册配置 page_kinds 点名页，非逐页人核）；未点名页判特殊＝待看图，不一定是错")
+
+
 _G = {ws: "layout/items.jsonl" for ws in PREFIX}
 register(BenchSpec(
     id="layout", title="1b 版框界行（界行偏差、框、列数、页型）", steps=("border_detect", "border_detect_gate"),
-    owner="CV1", gold=_G, needs=("gold", "config", "code", "raw"), primary="line_ok_rate",
+    owner="CV1", gold=_G, needs=("gold", "config", "code", "raw"), primary="line_ok_rate", primary_dir="min",
     run=run_layout, score=score_layout, guards=(Guard("wrong_skip", "max", 0), Guard("flip_worse", "max", 0)),
-    suites=("layout",), args={"pipeline": "管线（缺省 guji_default）", "keep": "排查用：把现跑产物拷到这个目录"}, plan=plan_layout))
+    score_rev=2,  # 2：金标框型 none 的边不计框线位置偏差，只计框型（CV1 12-22，脈經 mj01:4／全唐文 qtw060:93 封面空白页；top/bottom_frame_p95 不可与旧值直比，旧基线按新算法重标）
+    suites=("layout", "layout-change"), args={"pipeline": "管线（缺省 guji_default）", "keep": "排查用：把现跑产物拷到这个目录"}, plan=plan_layout))
 
 register(BenchSpec(
     id="page-survey", title="1a 页面预检（尺寸异常页）", steps=("page_survey",),
-    owner="CV1", gold={ws: "page-survey/items.jsonl" for ws in PREFIX}, needs=("gold",), primary="agree",
+    owner="CV1", gold={ws: "page-survey/items.jsonl" for ws in PREFIX}, needs=("gold",), primary="agree", primary_dir="min",
     run=run_survey, score=score_survey, guards=(Guard("false_alarm", "max", 0), Guard("flip_worse", "max", 0)),
-    suites=("layout",), plan=lambda gold, book, vols: _plan(gold, book, vols)))
+    suites=("layout", "layout-change"), plan=lambda gold, book, vols: _plan(gold, book, vols)))
 
 register(BenchSpec(
     id="seal-box", title="1c 印章定位（框 IoU）", steps=("seal_detect",),
@@ -260,4 +346,58 @@ register(BenchSpec(
                      "988g3f0wsu": {"missed_seals": 10**9, "overreach_seals": 10**9, "recall@iou0.5": 0.975, "overreach_rate": 0.3925},
                      "988g89tszv": {"missed_seals": 10**9, "overreach_seals": 10**9, "recall@iou0.5": 0.857, "overreach_rate": 0.572},
                      "995ejelvk0": {"missed_seals": 10**9, "extra_seals": 0}},
-    suites=("layout",), args={"iou": "IoU 门限（缺省 0.5）", "pipeline": "管线（缺省 guji_default）"}, plan=plan_seal))
+    suites=("layout", "layout-change"), args={"iou": "IoU 门限（缺省 0.5）", "pipeline": "管线（缺省 guji_default）"}, plan=plan_seal))
+
+register(BenchSpec(
+    id="page-type-special", title="写本特殊版式页探测（表页／目录职名页召回）", steps=("border_detect",),
+    owner="CV1", gold={"988g89tszv": "page-type-silver/hanshu/items.jsonl"},
+    needs=("gold", "config", "code", "raw"), primary="special_recall", run=run_special, score=score_special,
+    # 汉书 694 页实测（CV1 #2616）：表页 117/117、目录页 58/58、未点名 515 页 0 判特殊
+    guards=(Guard("unnamed_flagged", "max", 0), Guard("flip_worse", "max", 0)),
+    suites=("layout", "layout-change"), args={"pipeline": "管线（缺省 guji_default）", "keep": "排查用：把现跑产物拷到这个目录"},
+    plan=plan_special))
+
+
+# ───────────────────────── layout-dianben-sha（第一步产物变更护栏）─────────────────────────
+#: 殿本不再改（用户 11-26）：第一步改动不应让殿本 border_detect 产物变。现跑金标页，逐页比与 main 产物包同页文件的 sha
+#: （产物序列化确定、键排序，见 ProductStore.write）。ok＝与 main 包逐字节同；flip_worse 护栏＝相对基线新变的页。
+#: 变了不一定错：PR 正文写「指纹变更：border_detect 起过期（原因）」并请用户点头（CV1 版面线验收与复现手册第 3 节）。
+SHA_STEPS = ("border_detect",)
+
+
+def score_dianben_sha(ctx: BenchCtx, pred: Path) -> BenchResult:
+    import hashlib
+    main = Path(ctx.res["products"])
+    items, same, changed, missing = [], 0, [], []
+    for it in _items(ctx.res["gold"], ctx.book, ctx.vols, vmap=vol_fn(ctx)):
+        a = it["anchor"]
+        vol, pg = vol_of(a["book"]), int(a["page"])
+        for step in SHA_STEPS:
+            key = f"{a['book']}:{pg}:{step}"
+            f_new = pred / "products" / vol / step / f"p{pg:04d}.json"
+            f_old = main / vol / step / f"p{pg:04d}.json"
+            if not f_new.exists() or not f_old.exists():
+                missing.append(key)
+                items.append({"id": key, "ok": False, "missing": True,
+                              "why": "现跑没产物" if not f_new.exists() else "main 包没这页"})
+                continue
+            ok = hashlib.sha256(f_new.read_bytes()).hexdigest() == hashlib.sha256(f_old.read_bytes()).hexdigest()
+            same += ok
+            if not ok:
+                changed.append(key)
+            items.append({"id": key, "ok": ok})
+    n = len(items)
+    if not n:
+        return BenchResult("layout-dianben-sha", ctx.book, ctx.vols, {}, "same_rate", items=items, status="no_gold",
+                           reason="没有殿本金标页")
+    m = {"same_rate": round(same / n, 4), "same": same, "changed": len(changed), "changed_list": changed[:50],
+         "missing": len(missing), "missing_list": missing[:20]}
+    return BenchResult("layout-dianben-sha", ctx.book, ctx.vols, m, "same_rate", items=items, n=n)
+
+
+register(BenchSpec(
+    id="layout-dianben-sha", title="殿本 border_detect 产物与 main 包逐字节同（第一步产物变更护栏）",
+    steps=("border_detect",), owner="CV1", gold={"siku-zongmu": "layout/items.jsonl"},
+    needs=("gold", "config", "code", "raw", "products"), primary="same_rate", run=run_layout, score=score_dianben_sha,
+    guards=(Guard("flip_worse", "max", 0),), suites=("layout", "layout-change"),
+    args={"pipeline": "管线（缺省 guji_default）", "keep": "排查用：把现跑产物拷到这个目录"}, plan=plan_layout))

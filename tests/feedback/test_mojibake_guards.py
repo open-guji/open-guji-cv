@@ -20,6 +20,7 @@ import pytest
 
 from open_guji_cv.errors import BadRequest
 from open_guji_cv.feedback.events import EventLog, EventTarget, make_event
+from helpers import make_event_h as make_event
 from open_guji_cv.feedback.lookup import human_chars
 from open_guji_cv.feedback.mojibake import (classify_shape_field, is_legal_shape,
                                             is_ids_string, is_variation_sequence, unmojibake)
@@ -185,14 +186,14 @@ def test_human_shapes_skips_illegal_db_char(tmp_path, caplog):
     con.executescript("""
         CREATE TABLE glyphs (glyph_id INTEGER PRIMARY KEY, char TEXT);
         CREATE TABLE exemplars (instance_id TEXT, glyph_id INTEGER);
-        CREATE TABLE admissions (instance_id TEXT, provenance TEXT, char TEXT);
+        CREATE TABLE admissions (instance_id TEXT, provenance TEXT, char TEXT, evidence TEXT);
     """)
     con.execute("INSERT INTO glyphs VALUES (1, ?)", (MOJIBAKE_NEI,))
     con.execute("INSERT INTO exemplars VALUES ('v2:vol01:4:1:3', 1)")
-    con.execute("INSERT INTO admissions VALUES ('v2:vol01:4:1:3', 'human', ?)", (MOJIBAKE_NEI,))
+    con.execute("INSERT INTO admissions (instance_id, provenance, char) VALUES ('v2:vol01:4:1:3', 'human', ?)", (MOJIBAKE_NEI,))
     con.execute("INSERT INTO glyphs VALUES (2, '内')")
     con.execute("INSERT INTO exemplars VALUES ('v2:vol01:4:1:4', 2)")
-    con.execute("INSERT INTO admissions VALUES ('v2:vol01:4:1:4', 'human', '内')")
+    con.execute("INSERT INTO admissions (instance_id, provenance, char) VALUES ('v2:vol01:4:1:4', 'human', '内')")
     con.commit()
     con.close()
     _human_shapes.cache_clear()

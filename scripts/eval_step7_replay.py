@@ -32,7 +32,7 @@ Step7 对每个字位给一个放行判定：`admit`（自动放行，带通道 
 
 ## 不做的事
 
-只读 `events/*.jsonl` 与 `products/<book>/seed_admit`；不 import `EventLog`（它带写锁）；不碰
+只读人裁事件（经 `EventLog.read`，不直读 events/*.jsonl，text_decision 切换后 confirm 在 decisions/）与 `products/<book>/seed_admit`；不写；不碰
 `consumed/` 记账；不写产物。`--json` 只写到你指定的路径。
 """
 from __future__ import annotations
@@ -59,28 +59,31 @@ def batch_kind(batch: str) -> str:
 def load_labels(events_dir: Path, book: str) -> tuple[dict[str, dict], Counter]:
     """格 key → 最新一条人裁（只要 actor=user 的 seed_admit 格级 confirm/verdict）。
     同一格多次取 (ts, batch, seq) 最大的；model 事件不算真值，只计数。"""
+    from open_guji_cv.feedback.events import EventLog
+    # 经 EventLog 读（text_decision 切换后 confirm 在 feedback/decisions/，不再在 events/*.jsonl；
+    # 读口由 EventLog 合流）。raw=True＝不按换图源 rev 过滤，同原先直读 jsonl 的口径。
+    root = events_dir.parent if events_dir.name == "events" else events_dir
+    log = EventLog(root=root)
     best: dict[str, tuple] = {}
     skipped: Counter = Counter()
-    for f in sorted(glob.glob(str(events_dir / f"{book}-*.jsonl"))):
-        batch = Path(f).stem
-        for ln in Path(f).read_text(encoding="utf-8").splitlines():
-            if not ln.strip():
+    for batch in log.batches():
+        if not batch.startswith(f"{book}-"):
+            continue
+        for e in log.read(batch, raw=True):
+            t = e.target
+            if t.step != "seed_admit" or t.unit != "cell" or t.book != book:
                 continue
-            r = json.loads(ln)
-            t = r.get("target") or {}
-            if t.get("step") != "seed_admit" or t.get("unit") != "cell" or t.get("book") != book:
+            if e.kind not in ("confirm", "verdict"):
                 continue
-            if r.get("kind") not in ("confirm", "verdict"):
+            if e.actor != "user":
+                skipped[f"actor={e.actor}"] += 1
                 continue
-            if r.get("actor") != "user":
-                skipped[f"actor={r.get('actor')}"] += 1
-                continue
-            key = t.get("key")
+            key = t.key
             if not key:
                 continue
-            rank = (r.get("ts") or "", batch, int(r.get("seq") or 0))
+            rank = (e.ts or "", batch, int(e.seq or 0))
             if key not in best or rank >= best[key][0]:
-                best[key] = (rank, r, batch)
+                best[key] = (rank, {"ts": e.ts, "payload": e.payload}, batch)
     out = {}
     for key, (_, r, batch) in best.items():
         p = r.get("payload") or {}

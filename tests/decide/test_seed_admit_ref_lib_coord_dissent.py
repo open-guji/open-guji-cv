@@ -28,7 +28,7 @@ def _run(tmp_path, monkeypatch, *, cands, align_char, align_op, coord=None, verd
         page=PAGE, anchored=True,
         chars=[AlignRec(id=CID, col=COL, slot=SLOT, align_char=align_char, align_op=align_op)],
         coord=[CoordRec(id=CID, col=COL, slot=SLOT, ref_char=coord)] if coord is not None else []))
-    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), **(params or {})})
+    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), "admit_rules": {"ref_only_form": "pass"}, **(params or {})})   # 只量通道本身；二期「整理本不能单独证明字形」另见 test_admit_score
     (col,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns
     (r,) = col.chars
     return r
@@ -57,9 +57,9 @@ def test_coord_agree_or_missing_still_admits(tmp_path, monkeypatch):
 
 def test_params_not_in_dump_when_off():
     d = SeedAdmitParams(ref_lib_coord_dissent=False).model_dump(mode="json", context={"hash": True})
-    assert "ref_lib_coord_dissent" not in d and "replace_form_edge_exclude" not in d
-    d = SeedAdmitParams(ref_lib_coord_dissent=True, replace_form_edge_exclude=True).model_dump()
-    assert d["ref_lib_coord_dissent"] is True and d["replace_form_edge_exclude"] is True
+    assert "ref_lib_coord_dissent" not in d and "replace_form_edge_exclude" not in d     # 后者缺省开（12-21）
+    d = SeedAdmitParams(ref_lib_coord_dissent=True, replace_form_edge_exclude=False).model_dump()
+    assert d["ref_lib_coord_dissent"] is True and d["replace_form_edge_exclude"] is False     # replace_form_edge_exclude 缺省开（12-21）
 
 
 def test_edge_pair_excluded_reads_table():
@@ -78,8 +78,8 @@ def test_replace_form_lib_excluded_keeps_align(tmp_path, monkeypatch):
     import open_guji_cv.steps.seed_admit as sa
     monkeypatch.setattr(_sac, "_edge_pair_excluded", lambda a, b: {a, b} == {"既", "旣"})
     kw = dict(cands=[("既", 0.97), ("當", 0.90)], align_char="旣", align_op="replace")
-    r = _run(tmp_path, monkeypatch, **kw, params={"replace_form": "lib"})
-    assert r.char == "既"                                     # 开关关：照旧换库形
+    r = _run(tmp_path, monkeypatch, **kw, params={"replace_form": "lib", "replace_form_edge_exclude": False})
+    assert r.char == "既"                                     # 开关关（缺省已开，12-21）：照旧换库形
     r = _run(tmp_path, monkeypatch, **kw, params={"replace_form": "lib", "replace_form_edge_exclude": True})
     assert r.admit and r.channel == "match_replace" and r.char == "旣"
 

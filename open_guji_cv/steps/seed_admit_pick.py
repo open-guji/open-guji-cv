@@ -9,6 +9,7 @@ from . import seed_admit_common as _C
 from ..core.step import RunContext
 from ..products.kinds.recog import AdmitRec
 from ..products.kinds.recog import PageMatch
+from ..utils import cellkey as _cellkey
 from ..utils.gap import GAP_CHARS
 from ..utils.gap import is_gap
 from ..utils.image_io import imread as cv_imread
@@ -245,10 +246,13 @@ def _iron_context(db_path: str, norm_stroke: int | None):
     partners_map = _confusable_partners()
     db = GlyphDB(db_path)
     human_ids: dict[str, list[str]] = {}
+    from ..clustering.glyph_fp import unhuman_ids
+    gone = unhuman_ids(db.conn)
     for ch, iid in db.conn.execute(
             """SELECT g.char, e.instance_id FROM exemplars e JOIN glyphs g ON g.glyph_id=e.glyph_id
                JOIN instances i ON i.instance_id=e.instance_id WHERE i.label_status='human'"""):
-        human_ids.setdefault(ch, []).append(iid.replace("v2:", ""))
+        if iid not in gone:
+            human_ids.setdefault(ch, []).append(iid.replace("v2:", ""))
     return matcher, human_chars_set, partners_map, human_ids
 
 
@@ -257,19 +261,19 @@ def _iron_page_scale(book, page: int, match: PageMatch, on_missing=None) -> floa
     原图取中位边长——影子验收（research/shadow_admit/iron_shadow.py）验证过
     的口径是抽样几百个字块算一次全书通用值，这里改成逐页现算（一页的字数通常也有
     几百个，够稳），免得要在 `run_page` 的单页边界之外维护跨页状态。"""
-    from ..clustering.iron_evidence import book_scale_from_patches
-    patches = []
+    from ..clustering.iron_evidence import book_scale_from_sizes
+    sizes = []
     for cc in match.columns:
         if not cc.ok:
             continue
         for r in cc.chars:
             try:
-                patches.append(_C._page_patch(book, page, cc.col, r.slot, r.sub))
+                sizes.append(max(_C._page_patch_shape(book, page, cc.col, r.slot, r.sub)))
             except PatchUnavailable:
                 if on_missing is None:          # 缺省（patch_missing=error）：停页
                     raise
                 on_missing(r.id)                # skip：尺度用读得到的那些算，缺的记账
-    return book_scale_from_patches(patches)
+    return book_scale_from_sizes(sizes)
 
 
 @lru_cache(maxsize=4)
@@ -351,13 +355,13 @@ def _iron_decide(book, page: int, col: int, r, iron_ctx, scale: float,
                 parts = parts[1:]
             # `v1:` 是旧管线的 idx 坐标、没经形状确认，不拿来当铁证对照图；
             # 其它认不出的形状也一律跳过（服务器 #40：v1: 人裁 id 让 vol03 p3/p74 崩）。
-            if len(parts) != 4 or parts[0] == "v1" or not parts[3].rstrip("ab").isdigit() \
-                    or not (parts[1].isdigit() and parts[2].isdigit()):
+            sn = _cellkey.split_slot(parts[3]) if len(parts) == 4 else None     # 子列口径同 utils/cellkey（嵌套小注 ba／bb）
+            if sn is None or sn[0] < 0 or parts[0] == "v1" or not (parts[1].isdigit() and parts[2].isdigit()):
                 raw_cache[cid] = None
                 return None
             bk_, p_, c_, s_ = parts
-            sub = s_[-1] if s_[-1] in "ab" else ""
-            s_ = s_.rstrip("ab")
+            sub = sn[1]
+            s_ = s_[:len(s_) - len(sub)]
             # 对照图是别页/别册的人裁刻例，缓存里没有属正常（跳过这一例）；
             # 文件在却解不出来是坏缓存，照样报错（strict），不当「没有」处理。
             pth = cache.get(bk_, "char_patch", f"p{int(p_):04d}c{int(c_):02d}s{s_}{sub}")
@@ -407,7 +411,11 @@ def _same_column_exemplar(cell_id: str, matched_id) -> bool:
     b = str(cell_id).split(":")
     if len(a) < 4 or len(b) < 4:
         return False
-    return a[-4] == b[-4] and a[-3] == b[-3] and a[-2] == b[-2]
+    # 册段两边写法不一（库刻例 `v2:vol01:88:6:6b`，格号 `01:88:6:9b`）：剥 vol 前缀与前导 0 再比，
+    # 否则 vol 前缀的刻例永远对不上、本开关对殿本等册形同虚设（2026-12-21 CV4 查四庫總目 01:88:6:9b 发现）。
+    def _vol(x: str) -> str:
+        return re.sub(r"^vol", "", x).lstrip("0") or "0"
+    return _vol(a[-4]) == _vol(b[-4]) and a[-3] == b[-3] and a[-2] == b[-2]
 
 
 def _solo_coord_dissented(r, vmap, coord: dict) -> bool:
@@ -486,7 +494,7 @@ def _iron_ctx_dissent(iron_char: str, dec, cands, vmap, prob: float, gap: float)
 
 
 #: match_solo 系：只靠库形状（± OCR/CNN 背书）放行、没有整理本的通道（`solo_ctx_veto` 等用；`solo_confusable_guard` 已于 W2 删）
-_SOLO_CHANNELS = frozenset({"match_solo", "match_solo_ocr", "match_solo_5b", "match_num_run", "match_solo_adapt",
+_SOLO_CHANNELS = frozenset({"match_solo", "match_solo_ocr", "match_solo_5b", "match_char_track", "match_num_run", "match_solo_adapt",
                             "match_solo_cal", "match_lead_5b"})
 
 
@@ -562,6 +570,90 @@ def _consensus_fallback(match: PageMatch, amap: dict, *, consensus: bool = True,
             cc = cc.model_copy(update={"chars": chars})
         cols.append(cc)
     return match.model_copy(update={"columns": cols}) if changed else match
+
+
+@lru_cache(maxsize=4096)
+def is_variant_pair(a: str, b: str) -> bool:
+    """a、b 互为异体：登记表 `variant` 组或注册字组 `kind=="variant"` 同属一组，且不是文意组对、不同属 near 组（两种都沾的按 near／文意算，不算）。
+    「异体对换成整理本形」各路（`tie_to_ref`、整理本通道取整理本形的后处理 `_variant_tie_pass`）共用这一个判法，别各写一份。"""
+    if a == b:
+        return False
+    from ..groups import near_registry as _nr
+    from ..groups import wenyi as _wy
+    from ..groups.registry import groups_of as _reg_groups_of
+    if any(a in cs and b in cs for cs in _wy.groups().values()):
+        return False
+    reg = _nr.load()
+    if {g.id for g in reg.groups_of(a, types="near")} & {g.id for g in reg.groups_of(b, types="near")}:
+        return False
+    va = {g.id for g in reg.groups_of(a, types="variant")} | {g.id for g in _reg_groups_of(a) if g.kind == "variant"}
+    vb = {g.id for g in reg.groups_of(b, types="variant")} | {g.id for g in _reg_groups_of(b) if g.kind == "variant"}
+    return bool(va & vb)
+
+
+def tie_to_ref(match: PageMatch, refs: dict, gap: float) -> tuple[PageMatch, int]:
+    """`match_ref_tie_gap`：库 cov 饱和时两个形近字抢首位（差几个万分点），首位只是噪声；整理本字（`refs`：格 id → 参照字，对位字或坐标字）
+    落在首位 `gap` 以内、且与首位同属形近字组登记表的一个组 → 把整理本字提到候选首位（cov 取它自己的），首位若判了 same／conflict 护栏一并退成
+    普通 unsure（`via="tie_ref:<原首位>"`）。后面各通道照常看「库首位＝整理本字」，不必各改各的。→ (新 match, 改了几格)。其余格对象不动。"""
+    from ..groups import near_registry as _nr
+    from ..groups import wenyi as _wy
+    reg = _nr.load()
+    wy = [set(cs) for cs in _wy.groups().values()]
+
+    def _wenyi(a: str, b: str) -> bool:
+        return any(a in cs and b in cs for cs in wy)
+
+    def same_group(a: str, b: str) -> bool:
+        if _wenyi(a, b):
+            return False          # 文意组（千干、日曰、未末…）按上下文判，不凭整理本让位（CV3 12-22 文意判 千→干 放错）
+        # 12-22（CV3 全唐文 063 小测）：只认 near 类。异体对（眞真、歲嵗、𠕋冊、淸清…）是「同字异形」，刻本刻哪一形不能凭整理本改。
+        return bool({g.id for g in reg.groups_of(a, types="near")} & {g.id for g in reg.groups_of(b, types="near")})
+
+    variant_pair = is_variant_pair
+
+    n = 0
+
+    def fix(r):
+        nonlocal n
+        ref = refs.get(r.id)
+        c = r.candidates
+        if isinstance(ref, tuple):
+            ref = ref[0]
+        if not ref or len(c) < 2 or r.verdict == "diff" or c[0][0] == ref:
+            return r
+        top_c, top_v = c[0]
+        for i, (ch, v) in enumerate(c[1:], 1):
+            if ch == ref:
+                if top_v - float(v) > gap:
+                    break
+                if same_group(top_c, ref):
+                    n += 1
+                    upd = {"candidates": [c[i], *c[:i], *c[i + 1:]], "cov": float(v), "via": f"tie_ref:{top_c}"}
+                    if r.char != ref:
+                        upd.update(verdict="unsure", char=None, matched_id=None)
+                    if r.guard == "conflict":
+                        upd["guard"] = None
+                    return r.model_copy(update=upd)
+                if variant_pair(top_c, ref):
+                    # 12-22：库分饱和、库首位与整理本字是异体对——两边都不可信（CV3 三国志抽 20 格：取整理本字 9 错 11 对），一律退待审，
+                    # 不取库首位、也不取整理本字。guard 用非 KNOWN_GUARDS 的值：下游当硬护栏、各补放通道不碰（失败就关，待审原因落兜底）。
+                    n += 1
+                    return r.model_copy(update={"verdict": "unsure", "char": None, "matched_id": None,
+                                                "guard": "variant_tie", "via": f"tie_variant:{top_c}"})
+                break
+        return r
+
+    cols, changed = [], False
+    for cc in match.columns:
+        if not cc.ok:
+            cols.append(cc)
+            continue
+        chars = [fix(r) for r in cc.chars]
+        if any(a is not b for a, b in zip(chars, cc.chars)):
+            changed = True
+            cc = cc.model_copy(update={"chars": chars})
+        cols.append(cc)
+    return (match.model_copy(update={"columns": cols}) if changed else match), n
 
 
 _FOLLOW_REF_HOOKS = "open_guji_cv.impl.keben.follow_ref_hooks"
@@ -770,6 +862,57 @@ def _iron_confusable_witness(iron_char: str, witnesses, vmap) -> str | None:
         if w and not is_gap(w) and w in near and vmap.semantic(w) != vmap.semantic(iron_char):
             return w
     return None
+
+
+@lru_cache(maxsize=1)
+def _near_group_ids() -> dict:
+    """字 → 它所在的 `type=near` 形近组 id 集（含未登记的 `p:` 两字对；异体组 `type=variant` 不算）。进程内缓存。"""
+    from ..groups import near_registry as _nr
+    out: dict[str, set] = {}
+    for gid, g in _nr.load().groups.items():
+        if g.type == "near":
+            for c in g.chars:
+                out.setdefault(c, set()).add(gid)
+    return out
+
+
+def _near_pair_confusable(a: str | None, b: str | None, vmap) -> bool:
+    """a、b 是一对**形近易混字**：语义不同、没有直接异体边，且同在形近表（`confusable.partners()`／铁证追加表）
+    或同属某个 `type=near` 字组。`witness3_near_pair_hold` 用（脉经之外的三国志 夫失、戸尸、太大、且旦 等）。"""
+    from ..clustering.confusable import partners
+    from ..clustering.iron_evidence import extra_confusable_partners
+    if not a or not b or a == b or is_gap(a) or is_gap(b) or len(a) != 1 or len(b) != 1:
+        return False
+    if vmap.semantic(a) == vmap.semantic(b) or _direct_variant_edge(a, b):
+        return False
+    if b in (partners().get(a, frozenset()) | extra_confusable_partners().get(a, frozenset())):
+        return True
+    g = _near_group_ids()
+    return bool(g.get(a) and g.get(b) and g[a] & g[b])
+
+
+#: `witness3_near_pair_hold` 不管的字对：12-22 补判（后汉书、三国志、汉书、史記、全唐文 2,738 个 witness3 放行格，三路文意盲判＋
+#: 判不同格看图复核，见 ai-team domain/CV/CV4/witness3-易混-1222/）里可判格 ≥19、文意判现放行字错为 0、且每对抽 10 格看图（AI 看图，
+#: 只当 1× 复核）全与现放行字一致的字对；太大另有人点 11 格＋看图 16 格全对（CV3）。侯候（抽看 5/9 不一致）、木本、草革（9/10 不一致）、
+#: 偏徧（图上分不出）不放。
+#: 只放这些，其余易混对（含日曰、戌戍 等文意组）仍留待审，走 3a 文意判。样本小、含人名多的对（睢雎、祇祗、毌母、且旦）不放。
+_WITNESS3_NEAR_PAIR_EXEMPT = frozenset(frozenset(x) for x in (
+    "艮良", "玉王", "司同", "十千", "大太"))
+
+
+def _witness3_near_pair_hold(lib: str | None, ref: str | None, m, min_cov: float, vmap) -> dict | None:
+    """`witness3_near_pair_hold` 的判官：witness3 要把库首位 `lib` 改成整理本字 `ref`，两字是形近易混对、而库首位覆盖度
+    ≥ `min_cov`（库看着很像 lib）→ 返回 `{lib, ref, cov}`（不放，留待审）；否则 None。
+    依据：三国志 12-22 人点 witness3 在易混对上 8 格错 2（夫失、戸尸，错的两格库首位都对），库首位 cov 全在 0.996 以上，
+    cov／文意 margin 都分不开对错；这类格的对错只有看图能定，整理本＋坐标＋证人同字（证人常与整理本同源）不算独立证据。"""
+    if m is None or not lib or not ref:
+        return None
+    cov = next((float(c) for ch, c in (getattr(m, "candidates", None) or []) if ch == lib), None)
+    if cov is None:
+        cov = float(getattr(m, "cov", 0.0) or 0.0)
+    if cov < min_cov or frozenset((lib, ref)) in _WITNESS3_NEAR_PAIR_EXEMPT or not _near_pair_confusable(lib, ref, vmap):
+        return None
+    return {"lib": lib, "ref": ref, "cov": round(cov, 4)}
 
 
 def _iron_coord_dissent(iron_char: str, ref: str | None, vmap) -> bool:

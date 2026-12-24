@@ -617,3 +617,33 @@ def test_two_volumes_use_their_own_book_config(tmp_path):
     assert "boundary_net" not in k1 and k2["boundary_net"] == "boundary_net_shiji_v1"
     assert k1["boundary_net_p"] == 0.01 and k2["boundary_net_p"] == 0.05
     assert ctx.config_src("1") == "book:bk/1" and ctx.config_src("2") == "book:bk/2"
+
+
+def test_ai_level_columns_scored_separately(tmp_path):
+    """ai 级列（review 里 actor_level=ai、无人看过）不进主分，单独报 by_actor.ai；include_ai 并回（sheldon 12-06）。"""
+    b, prod = _bench(tmp_path)
+    f = b / "gold" / "01-0005.jsonl"
+    rows = [json.loads(x) for x in f.read_text().splitlines()]
+    for r in rows[:2]:                       # 第 1 列（坏列）、第 2 列标 ai 级
+        r["label_origin"] = "checked"
+        r["review"] = [{"round": "r1", "label": "ok", "actor_level": "ai"}]
+    rows[2]["review"] = [{"round": "r1", "actor_level": "ai"}, {"round": "r2", "actor_level": "human"}]   # 人也看过：算主分
+    f.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    r = cut_bench.score_dir(b, prod.parent)
+    assert r["columns"] == 2 and r["L2_col_exact"] == 2
+    assert r["by_actor"]["ai"] == {"columns": 2, "L1_count_ok": 1, "L2_col_exact": 1}
+    r2 = cut_bench.score_dir(b, prod.parent, include_ai=True)
+    assert r2["columns"] == 4 and r2["L2_col_exact"] == 3 and r2["by_actor"]["ai"]["columns"] == 0
+
+
+def test_pinned_exact_on_production_products(tmp_path):
+    """出 v0.1 硬闸②：钉列对生产产物（带钉）逐列比金标；坏列要列名，未钉列单独报，整册另给。"""
+    b, prod = _bench(tmp_path)
+    d = tmp_path / "data" / "feedback" / "verdicts" / "char-segmentation" / "manual-cells"
+    d.mkdir(parents=True)
+    (d / "items.jsonl").write_text(
+        json.dumps({"anchor": {"book": "01", "page": 5, "col": 1}, "status": "active"}) + "\n"
+        + json.dumps({"anchor": {"book": "01", "page": 5, "col": 2}, "status": "active"}) + "\n")
+    r = cut_bench.pinned_exact(b, prod.parent, tmp_path / "data")
+    assert r["pinned"] == {"n": 2, "exact": 1, "bad": ["01:5:1"]}          # 第 1 列产物少一格＝钉没钉对或金标错
+    assert r["free"] == {"n": 2, "exact": 2, "bad": []} and r["whole"] == {"n": 4, "exact": 3}

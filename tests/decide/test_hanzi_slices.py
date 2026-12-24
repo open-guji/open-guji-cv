@@ -72,7 +72,7 @@ def test_params_omit_baseline_and_carry_a_changed_slice(monkeypatch):
     所以「读到基线」这一半用换掉读口的办法造出来。"""
     from open_guji_cv.steps import glyph_candidate as GC
     monkeypatch.setattr(GC, "family_digest", lambda version=None: S.BASELINE_FAMILY)
-    off = GlyphCandidateParams(model="m")                            # 没开：不填
+    off = GlyphCandidateParams(enabled=False, model="m")           # 没开：不填（3c 缺省已开，关要写 enabled: false）
     assert off.hanzi == "" and "hanzi" not in off.model_dump()
     on = GlyphCandidateParams(enabled=True, model="m")
     assert on.hanzi == S.BASELINE_FAMILY and "hanzi" not in on.model_dump()
@@ -147,9 +147,9 @@ def test_seed_admit_simp_hanzi_only_when_flag_on():
     from open_guji_cv.core.engine import params_hash
     from open_guji_cv.steps.seed_admit import SeedAdmitParams
     assert S.simp_digest(S.BASELINE_VERSION) == S.BASELINE_SIMP
-    off = SeedAdmitParams()
+    off = SeedAdmitParams(follow_ref_skip_simplified=False)     # 缺省已开（12-21），关要显式写 false
     assert off.simp_hanzi == "" and "simp_hanzi" not in off.model_dump()
-    on = SeedAdmitParams(follow_ref_skip_simplified=True)
+    on = SeedAdmitParams()
     assert on.simp_hanzi == S.simp_digest() and "simp_hanzi" not in on.model_dump()      # 基线：不进指纹
     base = params_hash(SeedAdmitParams(follow_ref_skip_simplified=True, simp_hanzi=S.BASELINE_SIMP))
     assert params_hash(on) == base
@@ -159,7 +159,7 @@ def test_seed_admit_simp_hanzi_only_when_flag_on():
     assert SeedAdmitParams(**moved.model_dump()).simp_hanzi == "simp-000000000000"      # 用 dump 重建不丢
     assert params_hash(SeedAdmitParams(**on.model_dump())) == params_hash(on)
     # 没开：手填了也不进指纹
-    assert params_hash(SeedAdmitParams(simp_hanzi="simp-000000000000")) == params_hash(off)
+    assert params_hash(SeedAdmitParams(follow_ref_skip_simplified=False, simp_hanzi="simp-000000000000")) == params_hash(off)
 
 
 def test_follow_ref_skip_simplified_itself_changes_params_hash():
@@ -167,7 +167,8 @@ def test_follow_ref_skip_simplified_itself_changes_params_hash():
     GM2 核对说的「开着开关时前后指纹不变」是**新旧代码**之间不变，不是开关开／关之间。"""
     from open_guji_cv.core.engine import params_hash
     from open_guji_cv.steps.seed_admit import SeedAdmitParams
-    off = SeedAdmitParams()
-    on = SeedAdmitParams(follow_ref_skip_simplified=True)
+    off = SeedAdmitParams(follow_ref_skip_simplified=False)     # 缺省已开（12-21）：关才进 dump／指纹
+    on = SeedAdmitParams()
     assert params_hash(on) != params_hash(off)
-    assert on.model_dump()["follow_ref_skip_simplified"] is True and "simp_hanzi" not in on.model_dump()
+    assert off.model_dump()["follow_ref_skip_simplified"] is False and "follow_ref_skip_simplified" not in on.model_dump()
+    assert "simp_hanzi" not in on.model_dump()

@@ -8,7 +8,7 @@
 ```bash
 python scripts/build_hanzi_db.py --fetch                       # 下载原始文件到 $GUJI_DATA_HOME/_shared/hanzi/src/，再构建
 python scripts/build_hanzi_db.py --zi-dir $GUJI_DATA_HOME/_shared/zitools --check --report check.json
-python -m pytest tests/test_hanzi_db.py -s -p no:cacheprovider
+python -m pytest tests/hanzi/test_hanzi_db.py -s -p no:cacheprovider
 ```
 
 ## 版本与规模
@@ -86,8 +86,8 @@ python -m pytest tests/test_hanzi_db.py -s -p no:cacheprovider
 
 ## A5 测试：过
 
-- `tests/test_hanzi_db.py` 9 条，全部自造小数据：构建可复现、方向与关系类型、族剔除通假／钓鱼形近／distinct、未编码形、部件闭包与折叠、`pool` 形状、导出、缺源跳过。
-- `tests/test_architecture.py`（`hanzi` 登记为 L0）与 `tests/test_suite_hygiene.py` 都过。
+- `tests/hanzi/test_hanzi_db.py` 9 条，全部自造小数据：构建可复现、方向与关系类型、族剔除通假／钓鱼形近／distinct、未编码形、部件闭包与折叠、`pool` 形状、导出、缺源跳过。
+- `tests/guards/test_architecture.py`（`hanzi` 登记为 L0）与 `tests/guards/test_suite_hygiene.py` 都过。
 
 ## 字统网针对性补查（B4 的预演）
 

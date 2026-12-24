@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import os
@@ -140,6 +141,9 @@ HUMAN_MODEL_BATCHES = frozenset({
 })
 EVENT_LEVELS = ("human", "ai")
 
+#: 待审备注类事件：缺 `payload.level` 时不算钉（同中心库 `events.level` 虚拟列的 note 档，2026-12-11）。
+NOTE_KINDS = frozenset({"needs_review", "cell_review", "admit_candidate"})
+
 #: 2026-11-30（用户定，C1 来源三字段清理）：批次名（`~` 之前的部分）以这些前缀开头的事件，`event_level` 一律判 `ai`。
 #: 来由：这四族共 402 条的 reviewer／by／voter 全是 AI 名、没有任何真人账号，却被 `cellvotes write` 标成 human，用户 11-30 定改判 ai。
 #: **冻结，只收历史**，新批次一律靠写入点声明 `payload.level`，不往这里加。位置：在「`payload.source` 属模型判断来源→None」之后、
@@ -151,17 +155,16 @@ LEVEL_BATCH_OVERRIDES = ("SJ-settle-1127-", "SJ-circle-1127-", "SJ-lac-1129-", "
                          "SJ-tail-1201-")
 
 
-#: 2026-11-29（清理审计第 5 步，用户定「人裁>AI>pipeline」缺省生效）：这些批次的 AI 事件**有意**改正更早的人裁（复审、归一、改锚、重做），
-#: `human_chars` 的「AI 不压人裁」规则对它们放行（等同 `payload.override_human=true`）。按批次名 `~` 前的部分认：前缀 `AI_OVERRIDE_BATCH_PREFIXES`，
-#: 或名字里带 `-codepoint-unify-`。其余 AI 批次（如 `SJ-ai-release-1127`、`MJ-ai-release-1127`）不放行，压不过先到的人裁。
-#: 以后新批次要改正旧人裁，在事件 `payload.override_human=true`，不要再往这里加。清单来源：中心库 11-29 实查「人裁之后被 AI 写成不同字」的 104 格所属批次。
+#: 2026-11-29（清理审计第 5 步）立的 AI 放行批次名单。**2026-12-23 起 `human_chars` 不再看它**：任何 AI 事件都压不过人裁
+#: （口径：用户本人裁定＞已确认读者票＞AI）；用户看过并批准的 AI 改字写成 `level=human`，按时间取最新。
+#: 名单与 `ai_may_override_human` 只剩撤排除（manager `crop_exclude`）这类**不改人裁字**的用途，不要再往里加。
 AI_OVERRIDE_BATCH_PREFIXES = (
     "confirm-recheck-", "confirm-ya-", "hc-fix-1104-redo", "r65-diff", "r18-misanchor-fix-", "r16-104-8-fix",
 )
 
 
 def ai_may_override_human(e) -> bool:
-    """AI 事件能不能压已有的人裁字：`payload.override_human` 为真，或批次在放行名单里（见 `AI_OVERRIDE_BATCH_PREFIXES`）。"""
+    """事件带没带「可越过人裁」的声明：`payload.override_human` 为真，或批次在 `AI_OVERRIDE_BATCH_PREFIXES`。定字（`human_chars`）不认它。"""
     p = getattr(e, "payload", None) or {}
     if p.get("override_human"):
         return True
@@ -176,7 +179,8 @@ PROVENANCE_LEVELS = ("human", "ai", "machine")
 PROVENANCE_CHANNELS = ("console", "web_vote", "opinion", "script", "llm", "vision")
 PROVENANCE_FIELDS = ("level", "by", "channel")
 #: 严格模式（`GUJI_PROVENANCE_STRICT`）只管这些 `payload.v` 的定字类 confirm；批次名以这些后缀结尾的（u_migrate 抄件、rebase 换算件）豁免。
-STRICT_PROVENANCE_VERBS = frozenset({"confirm", "seg_defect", "not_a_char", "damaged", "figure"})
+#: `unrec`＝无法识别字（2026-12-06 用户定从 `figure`＋`unk` 拆出）：新写法同样要求来源三字段；旧的 `figure`＋`unk` 事件照旧按 `figure` 管。
+STRICT_PROVENANCE_VERBS = frozenset({"confirm", "seg_defect", "not_a_char", "damaged", "figure", "unrec"})
 STRICT_EXEMPT_BATCH_SUFFIXES = ("~u", "~r")
 
 _log = logging.getLogger(__name__)
@@ -234,8 +238,8 @@ def event_level(e) -> str | None:
     """这条事件的**级别**：`"human"`（人裁）、`"ai"`（模型写的、已放行的钉）、None（不算钉：看图结论、
     文意裁定、`payload.source` 是模型判断来源的）。
 
-    先认 `payload.level`（`machine` 给 None）；没有的：`actor` 不是 model 的算 human，是 model 的按批次名查
-    `HUMAN_MODEL_BATCHES`（在表里算 human，其余算 ai）。"""
+    先认 `payload.level`（`machine` 给 None）；没有的：只有批次名在 `HUMAN_MODEL_BATCHES` 的算 human，其余 None
+    （2026-12-11 去读口兜底，此前按 actor 推：非 model 算 human、model 算 ai）。"""
     if getattr(e, "kind", None) in ("vision_check", "ctx_ruling", "vis_glyph", "wenyi_glyph"):
         return None
     p = getattr(e, "payload", None) or {}
@@ -248,9 +252,11 @@ def event_level(e) -> str | None:
         return lv
     if lv == "machine":      # 规则自动补的：不算钉（同中心库 `events.level` 的 machine，Worker 落定条件只认 human／ai）
         return None
-    if getattr(e, "actor", None) != "model":
+    if getattr(e, "kind", None) in NOTE_KINDS:   # 待审备注类缺 level：不算钉（同中心库 `events.level` 的 note）
+        return None
+    if str(getattr(e, "batch", "") or "").split("~", 1)[0] in HUMAN_MODEL_BATCHES:   # 人授意批（236 条，冻结）
         return "human"
-    return "human" if str(getattr(e, "batch", "") or "").split("~", 1)[0] in HUMAN_MODEL_BATCHES else "ai"
+    return None          # 2026-12-11 去读口兜底（GM2 方案、CV0 定，同 manager levels.event_level、D1 events.level）：缺 level 不再按 actor 推
 
 
 def counts_as_pin(e) -> bool:
@@ -268,15 +274,9 @@ def counts_as_pin(e) -> bool:
     return event_level(e) is not None
 
 
-#: 按 u 绑格（`bindings.compute_page` 的 `umap`／`u_prefer`，seed_admit `human_by_u`／`human_u_prefer`）只认的人裁里，
-#: `payload.by` 以 `anon:` 开头的一律不认（CV0 12-02：`SJ-cmp-1201` 这类批量落定写成 actor=user＋level=human＋by=anon:…，
-#: 是不是真人投票待核）。这里放**白名单**：`by` 或批次名（`~` 前部分）以表中任一前缀开头的 anon 事件照认。
-#: 12-02 定（CV0 最终定案；SJ-unrec-1130 经用户 06:17Z 本人确认）：史記 SJ-3a-1130（9 格）、SJ-unrec-1130（40 格）算人裁。
-#: 其余仍不认：SJ-cmp-1201、SJ-wiki-1130（GM2 核实为 SJ 自判）、SJ-ref2-1130、SJ-ref2b-1130、SJ-tail-1201、SJ-lac-1129、SJ-pua-1129，
-#: 殿本 H-newchar-1201-f8 的 by=anon:sheldon（6 条）是用户本人票，照认（CV0 12-02 定：白名单三项，不是缺省空）。要加由 CV0 定。
-#: 12-05 加网站匿名投票号 anon:010088dcf43c462b（用户 12-05 经 CV0 确认是本人；中心库 12-05 实查 by=该号 17 条：
-#: 史記 7、殿本 6、全唐文 3、脉经 1，17 格各一条，账里 u 现格都与事件格号相同，加入不改任何格的字）。
-U_BIND_ANON_ALLOW: tuple[str, ...] = ("anon:sheldon", "anon:SJ-3a-1130", "anon:SJ-unrec-1130", "anon:010088dcf43c462b")
+# 白名单与用户本人匿名号移到 `core.voters`（CV0 2026-12-23：`core.decision_rows` 读口也要用，core 不许 import feedback）；这里重导出，读法不变。
+from ..core import voters as _voters
+from ..core.voters import OWNER_ANON_SHA256, U_BIND_ANON_ALLOW, is_owner_anon  # noqa: F401,E402
 
 #: 按 u 绑格是否要求 `payload.level` 明写 `human`。CV0 12-02 定（更正稿）：人裁＝actor=user 且 level 为 human 或缺失，
 #: 故缺省 False：actor=user 而没写 level 的按 `event_level` 认作人裁（与中心库 `events.level` 虚拟列同口径）——
@@ -306,8 +306,7 @@ def is_user_ruling(e) -> bool:
         return False
     by = str(p.get("by") or "")
     if by.startswith("anon:"):
-        base = str(getattr(e, "batch", "") or "").split("~", 1)[0]
-        return any(by.startswith(x) or base.startswith(x) for x in U_BIND_ANON_ALLOW)
+        return _voters.anon_allowed(by, getattr(e, "batch", ""))
     return True
 
 
@@ -315,6 +314,23 @@ def counts_as_human(e) -> bool:
     """这条事件是不是**人裁**（严格，`event_level == "human"`）。只给统计、评测这类「人裁有多少、
     准不准」的读者用；会改产物的读者用 `counts_as_pin`。"""
     return event_level(e) == "human"
+
+
+#: 字形库冷启动种子（字形卡页人点，`payload.source=cold_start_char_card`；GM4 12-06 口径、用户 12-10 定）：对字形库仍算人，
+#: 但**不算对该格上下文的人裁**——AI 放行（文意判字、majority）不让它压住。名字与 manager `feedback/levels.py` 一致。
+SEED_SOURCES = frozenset({"cold_start_char_card"})
+
+
+def is_seed_event(e) -> bool:
+    """事件是不是冷启动种子（`payload.source` 属 `SEED_SOURCES`）。`e` 可以是 Event 或事件 dict。"""
+    g = e.get if isinstance(e, dict) else (lambda k, d=None: getattr(e, k, d))
+    return (g("payload") or {}).get("source") in SEED_SOURCES
+
+
+def counts_as_human_ruling(e) -> bool:
+    """**对该格上下文的人裁**：`counts_as_human` 且不是种子。产物读者暂不用（`counts_as_pin`／`counts_as_human` 口径不动，
+    种子照常是钉）；第四步按它把种子格标 `provenance="seed"`、不让种子压 AI 文意。"""
+    return counts_as_human(e) and not is_seed_event(e)
 
 
 class EventTarget(BaseModel):
@@ -410,8 +426,37 @@ def _same_content(a: Event, b: Event) -> bool:
 #: 过闸结果 `(册 yaml 目录, {册: 当时的 (source_rev, source_rev_compat)}, 采信的事件, 丢掉的条数)`，见 `_gate_cached`。
 _READ_CACHE: dict[str, list] = {}
 
+#: `EventLog._decision_events` 的缓存：feedback 根 → (各决定文件签名, {<safe_batch>.jsonl: [Event]})。
+_DECISION_CACHE: dict[str, tuple[tuple, dict]] = {}
+
 
 _UNSET = object()
+
+
+def _jcopy(v):
+    """JSON 型数据（dict／list／标量）的深拷贝，比 `copy.deepcopy` 快几倍；别的类型退回 deepcopy。"""
+    t = type(v)
+    if t is dict:
+        return {k: _jcopy(x) for k, x in v.items()}
+    if t is list:
+        return [_jcopy(x) for x in v]
+    if v is None or t is str or t is int or t is float or t is bool:
+        return v
+    return copy.deepcopy(v)
+
+
+def _clone_event(e: "Event") -> "Event":
+    """`e.model_copy(deep=True)` 的快写法（2026-12-17，GM2 报殿本收单 14.7 万次深拷贝 26 秒）：Event／EventTarget
+    各浅拷一份，可变的 `payload`、`target.anchor` 再按 JSON 型深拷；其余字段都是不可变标量。字段值、`model_fields_set`
+    与深拷贝相同，改拷贝不会串回缓存里的共享对象（`tests/feedback/test_events_decision_read.py` 守着）。"""
+    t = e.target
+    tc = t.model_copy()
+    if t.anchor is not None:
+        tc.__dict__["anchor"] = _jcopy(t.anchor)
+    c = e.model_copy()
+    c.__dict__["target"] = tc
+    c.__dict__["payload"] = _jcopy(e.payload)
+    return c
 
 
 def _target_dict(t: EventTarget) -> dict:
@@ -450,11 +495,40 @@ class EventLog:
     @classmethod
     def safe_batch_name(cls, batch: str) -> str:
         """批次名 → 可安全当文件名的形式。只改文件名，事件里的 `batch` 字段保持原样。"""
-        out = "".join("-" if c in cls._BAD_IN_NAME else c for c in batch)
-        return out.strip(". ") or "batch"
+        from ..core.decision_rows import safe_batch_name
+        return safe_batch_name(batch)
 
     def batch_path(self, batch: str) -> Path:
         return self.events_dir / f"{self.safe_batch_name(batch)}.jsonl"
+
+    @property
+    def decisions_dir(self) -> Path:
+        """单字决定（confirm）的本地落盘（2026-12-12 起，中心库 text_decision 表；见 `core.decision_rows`）。"""
+        from ..core.decision_rows import decisions_dir
+        return decisions_dir(self.root)
+
+    def pending_decision_path(self, batch: str) -> Path:
+        """本地新写、还没推中心库的 confirm：`decisions/pending/<batch>.jsonl`（表行格式）。"""
+        from ..core.decision_rows import pending_dir
+        return pending_dir(self.root) / f"{self.safe_batch_name(batch)}.jsonl"
+
+    def _decision_events(self) -> dict[str, list[Event]]:
+        """本地全部决定还原成 `Event`，按 `<safe_batch>.jsonl` 分组。按各决定文件的 (大小, mtime_ns) 缓存；返回共享对象，只读。"""
+        from ..core.decision_rows import decision_events_by_file_name, decision_files, decision_files_sig
+        sig = decision_files_sig(self.root)            # 每个文件只 stat 一次、不建 Path（2026-12-17）
+        key = str(self.root)
+        hit = _DECISION_CACHE.get(key)
+        if hit is None or hit[0] != sig:
+            files = decision_files(self.root)
+            grouped = decision_events_by_file_name(self.root, files) if files else {}
+            hit = (sig, {name: [Event.model_validate(e) for _f, e in evs] for name, evs in grouped.items()})
+            _DECISION_CACHE[key] = hit
+        return hit[1]
+
+    def _decision_sig(self) -> tuple:
+        self._decision_events()
+        hit = _DECISION_CACHE.get(str(self.root))
+        return hit[0] if hit else ()
 
     # ── 读写 ─────────────────────────────────────────────────────────
     def append(self, events: Iterable[Event]) -> int:
@@ -506,23 +580,32 @@ class EventLog:
         from .lock import feedback_write_lock
         with feedback_write_lock(self.root):
             for batch, evs in by_batch.items():
-                path = self.batch_path(batch)
-                path.parent.mkdir(parents=True, exist_ok=True)
+                # 单字决定（confirm）2026-12-12 起不进 events/：写成 text_decision 表行放 decisions/pending/，
+                # 由 `guji db push` 交中心库 `/v1/decision/submit`（见 `core.decision_rows`）。seq 碰撞判定两边一起看。
+                # 只在已切换的数据目录（有 decisions/，切换后 `guji db pull` 建）这样写；没切的照旧写 events/，
+                # 免得切换前用新版 cv 写的 confirm 进了 pending、旧 manager 推不上去。
+                from ..core.decision_rows import event_dict_to_row, is_decision_event
+                use_dec = self.decisions_dir.is_dir()
                 existing = {(e.batch, e.seq): e for e in self.read(batch, raw=True)}
                 next_seq = max((s for (_, s) in existing), default=0) + 1
-                with open(path, "a", encoding="utf-8") as f:
-                    for e in sorted(evs, key=lambda x: x.seq):
-                        prior = existing.get((e.batch, e.seq))
-                        if prior is not None:
-                            if _same_content(prior, e):
-                                continue
-                            e = make_event(e.batch, next_seq, e.kind, e.target, e.payload,
-                                          e.actor, e.source_format, e.ts, e.reviewer)
-                        f.write(json.dumps(e.model_dump(mode="json"), ensure_ascii=False,
-                                           sort_keys=True) + "\n")
-                        existing[(e.batch, e.seq)] = e
-                        next_seq = max(next_seq, e.seq + 1)
-                        n += 1
+                for e in sorted(evs, key=lambda x: x.seq):
+                    prior = existing.get((e.batch, e.seq))
+                    if prior is not None:
+                        if _same_content(prior, e):
+                            continue
+                        e = make_event(e.batch, next_seq, e.kind, e.target, e.payload,
+                                      e.actor, e.source_format, e.ts, e.reviewer)
+                    d = e.model_dump(mode="json")
+                    if use_dec and is_decision_event(d):
+                        path, line = self.pending_decision_path(batch), event_dict_to_row(d, ws="")
+                    else:
+                        path, line = self.batch_path(batch), d
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    with open(path, "a", encoding="utf-8") as f:
+                        f.write(json.dumps(line, ensure_ascii=False, sort_keys=True) + "\n")
+                    existing[(e.batch, e.seq)] = e
+                    next_seq = max(next_seq, e.seq + 1)
+                    n += 1
         return n
 
     def _warn_provenance(self, events: list[Event]) -> None:
@@ -579,7 +662,7 @@ class EventLog:
         """
         from .lock import feedback_write_lock
         with feedback_write_lock(self.root):
-            evs = self.read(batch, raw=True)
+            evs = self._read_file(batch)        # 只压 events/ 里的；decisions/ 归中心库 text_decision，不在本地改
             if not evs:
                 return {"batch": batch, "before": 0, "after": 0, "removed": 0, "dry_run": dry_run}
             keep: dict[tuple, Event] = {}
@@ -600,9 +683,39 @@ class EventLog:
             os.replace(tmp, path)               # 原子替换：中途挂掉不会留半个日志
             return res
 
-    def read(self, batch: str, raw: bool = False) -> list[Event]:
+    def read(self, batch: str, raw: bool = False, _dec: dict | None = None) -> list[Event]:
         """读一批。缺省按换图源的页表 rev 判据过滤（`core.event_files`）：切过图源的册，锚里页表 rev
-        不符的事件不返回。`raw=True` 原样全读，只给写入、压实、编号这类维护自身日志的地方用。"""
+        不符的事件不返回。`raw=True` 原样全读，只给写入、压实、编号这类维护自身日志的地方用。
+
+        `_dec`：内部用，`iter_all` 一次取好的 `_decision_events()`，逐批读时不必每批再扫一遍 decisions/。"""
+        out = self._read_ungated(batch, _dec)
+        if not out:
+            return []
+        out.sort(key=lambda e: e.order)
+        return out if raw else self._gate(batch, out)
+
+    def _read_ungated(self, batch: str, _dec: dict | None = None) -> list[Event]:
+        """events/ 文件并 decisions/，不过换图源闸、不排序。并进来的决定事件给调用方各自一份拷贝（缓存里的是共享的）。"""
+        out = self._read_file(batch)
+        dec = (self._decision_events() if _dec is None else _dec).get(f"{self.safe_batch_name(batch)}.jsonl")
+        if dec:
+            have = {e.id for e in out}
+            out += [_clone_event(e) for e in dec if e.id not in have]
+            # 同 id 两边都有：以 events/ 为准，但带上决定读口补的页表锚（`decision_rows.stamped_target`，康熙 03 #30900）
+            dup = {e.id: e for e in dec if e.id in have}
+            if dup:
+                from ..core.decision_rows import stamped_target
+                for j, e in enumerate(out):
+                    d = dup.get(e.id)
+                    if d is None:
+                        continue
+                    nt = stamped_target(e.target.model_dump(), d.target.model_dump())
+                    if nt is not None:
+                        out[j] = e.model_copy(update={"target": EventTarget.model_validate(nt)})
+        return out
+
+    def _read_file(self, batch: str) -> list[Event]:
+        """只读 `events/<batch>.jsonl` 这一个文件（不并 decisions/），按 (batch, seq) 升序。"""
         path = self.batch_path(batch)
         if not path.exists():
             return []
@@ -613,7 +726,7 @@ class EventLog:
                 if line:
                     out.append(Event.model_validate_json(line))
         out.sort(key=lambda e: e.order)
-        return out if raw else self._gate(batch, out)
+        return out
 
     def _rev_gate(self, books_dir=_UNSET):
         """册 yaml 优先取和这份日志同一数据目录的 `books/`，没有再用工作区的。
@@ -621,17 +734,11 @@ class EventLog:
         from ..core.event_files import RevGate, sibling_books_dir
         return RevGate(sibling_books_dir(self.root / "events") if books_dir is _UNSET else books_dir)
 
-    def _aliases(self, gate) -> dict[str, str]:
-        """册旧名 → 新名（`core.volume_alias`，册 yaml 的 `aliases`；11-27 册号位数统一）。没写就是空表。"""
-        from ..core.volume_alias import alias_map
-        return alias_map(gate.books_dir)
-
     def _gate(self, batch: str, evs: list[Event]) -> list[Event]:
         """换图源的页表 rev 判据（`core.event_files.RevGate`）。丢掉的条数按批记在 `self.dropped`，
         给 `guji db status`、落票命令打印「N 条因页表 rev 不符不采信」用，不静默。
-        判之前先把册旧名换成新名（`_alias_events`），下游只看到新名。"""
+        """
         gate = self._rev_gate()
-        evs = _alias_events(evs, self._aliases(gate))
         out = [e for e in evs if gate.admits(e.kind, _target_dict(e.target))]
         if gate.dropped:
             self.dropped[batch] = dict(gate.dropped)
@@ -639,13 +746,16 @@ class EventLog:
             self.dropped.pop(batch, None)
         return out
 
-    def batches(self) -> list[str]:
+    def batches(self, _dec: dict | None = None) -> list[str]:
         d = self.events_dir
-        return sorted(p.stem for p in d.glob("*.jsonl")) if d.exists() else []
+        names = {p.name for p in d.glob("*.jsonl")} if d.exists() else set()
+        names |= set(self._decision_events() if _dec is None else _dec)   # 只在 decisions/ 里有的批（搬表后的纯定字批）
+        return sorted(n[:-len(".jsonl")] for n in names)      # 按批名排，同搬表前
 
     def iter_all(self, raw: bool = False) -> Iterator[Event]:
-        for b in self.batches():
-            yield from self.read(b, raw=raw)
+        dec = self._decision_events()                  # 整遍读只扫一次 decisions/（2026-12-17，原先每批各扫一次）
+        for b in self.batches(dec):
+            yield from self.read(b, raw=raw, _dec=dec)
 
     def read_cached(self, batch: str) -> list[Event]:
         """同 `read()`，但按批次文件的 (大小, mtime_ns) 记住解析结果，文件一动就重读。
@@ -662,12 +772,16 @@ class EventLog:
         path = self.batch_path(batch)
         try:
             st = path.stat()
+            fsig = (st.st_size, st.st_mtime_ns)
         except FileNotFoundError:
+            fsig = None
+        dsig = self._decision_sig()
+        if fsig is None and f"{self.safe_batch_name(batch)}.jsonl" not in self._decision_events():
             return []
-        key, sig = str(path), (st.st_size, st.st_mtime_ns)
+        key, sig = str(path), (fsig, dsig)
         hit = _READ_CACHE.get(key)
         if hit is None or hit[0] != sig:
-            hit = [sig, self.read(batch, raw=True), None]   # 缓存原样解析结果；判据每次现判（册 yaml 可能刚切）
+            hit = [sig, sorted(self._read_ungated(batch), key=lambda e: e.order), None]   # 缓存原样解析结果；判据每次现判（册 yaml 可能刚切）
             _READ_CACHE[key] = hit
         return self._gate_cached(batch, hit, books_dir)
 
@@ -678,15 +792,14 @@ class EventLog:
         上一次问过的每一册当时的 rev（连兼容 rev）：这回同一个 yaml 目录、问过的每一册 rev 都没变，结果必然逐条相同，直接用；
         有一册变了（换图源刚切了 yaml）就整批重判。rev 本身按 yaml 的 (mtime, 大小) 缓存，问一遍只 stat。"""
         gate = self._rev_gate(books_dir)
-        amap = self._aliases(gate)
         memo = hit[2]
-        if (memo is not None and memo[0] == gate.books_dir and memo[4] == amap
+        if (memo is not None and memo[0] == gate.books_dir
                 and all(gate.sig(b) == r for b, r in memo[1].items())):
             out, dropped = memo[2], memo[3]
         else:
-            out = [e for e in _alias_events(hit[1], amap) if gate.admits(e.kind, _target_dict(e.target))]
+            out = [e for e in hit[1] if gate.admits(e.kind, _target_dict(e.target))]
             dropped = dict(gate.dropped)
-            hit[2] = (gate.books_dir, {b: gate.sig(b) for b in gate._rev}, out, dropped, amap)
+            hit[2] = (gate.books_dir, {b: gate.sig(b) for b in gate._rev}, out, dropped)
         if dropped:
             self.dropped[batch] = dict(dropped)
         else:
@@ -774,23 +887,6 @@ class EventLog:
         done = self.consumed_ids(consumer)
         evs = sorted(self.read(batch) if batch else self.iter_all(), key=replay_key)
         return [e for e in evs if e.id not in done]
-
-
-def _alias_events(evs: list[Event], amap: dict[str, str]) -> list[Event]:
-    """册旧名换新名：要换的事件给一份改过的拷贝（缓存里的原对象不动），其余原样。没有旧名表原样返回。"""
-    if not amap:
-        return evs
-    from ..core.volume_alias import alias_event_dict
-    out = []
-    for e in evs:
-        d = {"target": e.target.model_dump(), "payload": e.payload}
-        d2 = alias_event_dict(d, amap)
-        if d2 is d:
-            out.append(e)
-        else:
-            out.append(e.model_copy(update={"target": EventTarget.model_validate(d2["target"]),
-                                            "payload": d2["payload"]}))
-    return out
 
 
 def iter_events_readonly(log) -> "Iterator[Event]":

@@ -21,7 +21,7 @@
 
 ## 最小复现（造数据，不入仓）
 
-沿用 `tests/test_seed_admit_context_blank_gate.py` 的夹具：一格 `verdict=unsure, cov=0.5`，context 定「一」margin 0.9，`ink_ratio=0.30`，Step4 可带 `flags`；关掉乱码护栏（与该测试夹具一致，模拟「有证人背书」）。结果：
+沿用 `tests/decide/test_seed_admit_context_blank_gate.py` 的夹具：一格 `verdict=unsure, cov=0.5`，context 定「一」margin 0.9，`ink_ratio=0.30`，Step4 可带 `flags`；关掉乱码护栏（与该测试夹具一致，模拟「有证人背书」）。结果：
 
 | 复现 | 参数 | 结果 |
 |---|---|---|

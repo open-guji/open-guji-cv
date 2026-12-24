@@ -20,7 +20,7 @@ while [ $# -gt 0 ]; do case $1 in
   --cv) CV=$2; shift 2;; --corpus) CORPUS=$2; shift 2;; --pin-args) PIN_ARGS=$2; shift 2;;
   --glyph-pin) GPIN=$2; shift 2;; --ws-glob) WSGLOB=$2; shift 2;; --ws-repo) WSREPO=$2; shift 2;; --base) BASE=1; shift;; --reset) RESET=1; shift;;
   *) echo "不认识的参数 $1" >&2; exit 2;; esac; done
-G=/opt/guji-venv/bin/guji; SEED=/opt/guji-cv-seed; GW=$HOME/guji-workspace; SUM=()
+VENV=${GUJI_JOBS_VENV:-/opt/guji-venv}; PY="$VENV/bin/python"; G="$VENV/bin/guji"; SEED=${GUJI_JOBS_SEED:-/opt/guji-cv-seed}; GW=$HOME/guji-workspace; SUM=()
 # 面板里写的 GUJI_DATA_TOKEN=$GUJI_DATA_TOKEN_PROD 不展开（字面量 401）；旧版 cv 不认，这里先展开
 case "${GUJI_DATA_TOKEN:-}" in \$*) r=${GUJI_DATA_TOKEN#\$}; r=${r#\{}; r=${r%\}}
   if [ -n "${!r:-}" ]; then export GUJI_DATA_TOKEN=${!r}; else unset GUJI_DATA_TOKEN; fi;; esac
@@ -71,8 +71,28 @@ ws_code_check() {
 # 切 cv 遇「未跟踪文件会被覆盖／删除」（如 R2 取回的 models/、fonts/ 被要切的版本跟踪）：只处理 git 报出的那几个文件，
 # 先带时间戳备份到工作区外（缺省 ~/.guji-jobs/checkout-bak/<UTC 时间>-<pid>/<仓名>/），再移走，然后重切；备份路径打进日志。
 # 不整仓 clean。清单里有仓外、已跟踪、不存在或带引号的怪路径就一个都不动，照原错失败（CV0 11-27 采纳执行方建议）。
+# 已跟踪文件有本地改动（2026-12-17 EXE2：#27864 等「char_decide_reasons.py … Please commit your changes」整张单准备失败）：
+# 执行机检出里的改动多是上次切版本被整机冻结／杀掉、切到一半留下的，不是谁要留的东西。先把改动（diff＋原文件）备份到工作区外，
+# 再 reset --hard 回 HEAD；未跟踪文件不动。每次切版本前都做，切到一半的半新半旧文件也一并清掉。
+seed_clean() {
+  local repo=$1 bak root f files=()
+  LC_ALL=C git -C "$repo" diff --quiet HEAD -- 2>/dev/null && return 0
+  root=$(cd "$repo" && pwd -P)
+  mapfile -t files < <(git -c core.quotePath=false -C "$repo" diff --name-only HEAD --)
+  bak="${GUJI_CHECKOUT_BAK:-${GUJI_JOBS_HOME:-$HOME/.guji-jobs}/checkout-bak}/$(date -u +%Y%m%dT%H%M%SZ)-$$-dirty/${root##*/}"
+  case "$(realpath -m "$bak")/" in "$root"/*) echo "⚠️ 备份目录 $bak 在仓 $repo 里面，不处理" >&2; return 1;; esac
+  mkdir -p "$bak"
+  git -C "$repo" diff HEAD -- > "$bak/local-changes.diff" || true
+  for f in "${files[@]}"; do
+    [ -f "$repo/$f" ] || continue
+    mkdir -p "$(dirname "$bak/$f")" && cp -p "$repo/$f" "$bak/$f" || true
+  done
+  git -C "$repo" reset -q --hard HEAD || return 1
+  echo "[safe_checkout] $repo 有 ${#files[@]} 个已跟踪文件带本地改动（多是上次切版本被打断留下的），已备份到 $bak（含 local-changes.diff）并还原：${files[*]:0:10}"
+}
 safe_checkout() {
   local repo=$1 ref=$2 err rel bad= bak root rels=()
+  seed_clean "$repo" || return 1
   err=$(LC_ALL=C git -c core.quotePath=false -C "$repo" checkout -q "$ref" 2>&1) && return 0
   mapfile -t rels < <(printf '%s\n' "$err" | awk '/untracked working tree files would be (overwritten|removed) by checkout/ {g=1; next}
     g && /^\t/ {sub(/^\t/, ""); print; next} {g=0}')
@@ -93,14 +113,26 @@ safe_checkout() {
   git -C "$repo" checkout -q "$ref"
 }
 # <<< safe_checkout
+# 取 cv 版本：git 偶发退出码 128（网络抖动、残留 .lock）时重试 3 次，并把真实报错打进日志
+# （2026-12-08 全唐文 #23022/#23045 两次「准备 cv 段失败 退出码 128」，日志只剩「== cv」，看不出原因）。
+cv_fetch() {
+  local ref=$1 i err
+  for i in 1 2 3 4 5; do
+    # 没有 git 进程在跑时，清掉超过 5 分钟的残留 .lock（被杀的 git 留下的）
+    pgrep -x git >/dev/null 2>&1 || find "$SEED/.git" -maxdepth 3 -name '*.lock' -mmin +5 -print -delete 2>/dev/null | sed 's/^/清掉残留锁 /' >&2
+    if err=$(git -C "$SEED" fetch -q --tags origin "$ref" 2>&1); then return 0; fi
+    echo "cv fetch 第 $i 次失败（$ref）：$err" >&2; sleep $((i * 5 + RANDOM % 10))   # 加抖动：几十台同时起单时一起重试还是一起撞（12-10 06:51–07:02 cc-C 成批 128）
+  done
+  return 1
+}
 if [ -n "$CV" ]; then
-  t cv git -C $SEED fetch -q --tags origin "$CV"
-  safe_checkout $SEED "$CV" 2>/dev/null || safe_checkout $SEED FETCH_HEAD
+  t cv cv_fetch "$CV"
+  safe_checkout $SEED "$CV" || safe_checkout $SEED FETCH_HEAD
 fi
 ensure_manager
 # v0.7 起 cv 仓不带 models/、fonts/ 和底库语料大文件（走 R2）：切到新版后这些文件已被检出删掉，要在「模板索引」等用到 checkpoint 的段之前取回，
 # 否则 checkpoint 指纹是 nockpt，对不上已发布的向量包（2026-11-10 SJ r32 #1833/#1835/#1839 三单 prep 失败）。取不到只提醒，后面的段会报具体缺什么。
-t 取回模型字体 /opt/guji-venv/bin/python -c "from open_guji_cv.manager_api import ensure_repo_models; ensure_repo_models()" || echo "⚠️ 从 R2 取回 models/fonts 失败（看上面；查 GUJI_DATA_TOKEN／_READ）" >&2
+t 取回模型字体 "$PY" -c "from open_guji_cv.manager_api import ensure_repo_models; ensure_repo_models()" || echo "⚠️ 从 R2 取回 models/fonts 失败（看上面；查 GUJI_DATA_TOKEN／_READ）" >&2
 echo "cv $(git -C $SEED rev-parse --short HEAD) $(git -C $SEED describe --tags 2>/dev/null || true)"
 [ -n "$WSREPO" ] || { echo "⚠️ 缺 --ws-repo <owner/repo>：老总仓已下线，没有兜底；请在任务库 WS_REPOS 登记这部书的仓，或交单时带 --ws-repo（ws_glob=$WSGLOB）" >&2; exit 1; }
 if [ -n "$WSREPO" ]; then
@@ -134,27 +166,27 @@ if [ $RESET = 1 ]; then t db-pull $G db pull -w "$WS" --force; else t db-pull $G
 # 数据目录里的册配置（db pull 落的）。各书的册号会重名（vol01），按工作区自己的 .central.json 里的 ws id 找，不能取第一个
 WSID=$(sed -n 's/.*"ws": *"\([^"]*\)".*/\1/p' "$WS/.central.json" 2>/dev/null | head -n 1)
 # 数据目录按分支分（GUJI_DATA_BRANCH=exp/GUJI-…，目录名里 / 换成 __），不能写死 main（12-01 GUJI-780：实验分支单 prep 找不到册 yaml）
-DDIR="${GUJI_DATA_HOME:-/root/.guji-data}/$(printf '%s' "${GUJI_DATA_BRANCH:-main}" | sed 's#/#__#g')"
+DDIR="${GUJI_DATA_HOME:-$HOME/.guji-data}/$(printf '%s' "${GUJI_DATA_BRANCH:-main}" | sed 's#/#__#g')"
 Y=$(ls "$DDIR"/${WSID:-*}/books/"$VOL".yaml | head -n 1)
 # 文意 L2／L3 自检（2026-10-31，A24 查「ctx_l2 没挂上、裁定 no_api_key」）：venv 有没有 anthropic，密钥有没有，L2 小头落没落
-if /opt/guji-venv/bin/python -c "import anthropic" 2>/dev/null; then echo "自检 anthropic：可导入"
+if "$PY" -c "import anthropic" 2>/dev/null; then echo "自检 anthropic：可导入"
 else echo "⚠️ 自检 anthropic：装不上（llm 依赖缺）；有密钥时 L3 会按无密钥弃权，试着补装"
-  if command -v uv >/dev/null && uv pip install -q --python /opt/guji-venv/bin/python 'anthropic>=2.3'; then echo "  已补装 anthropic"
+  if command -v uv >/dev/null && uv pip install -q --python "$PY" 'anthropic>=2.3'; then echo "  已补装 anthropic"
   else echo "  补装失败，请看环境" >&2; fi
 fi
 echo "自检 GUJI_ANTHROPIC_API_KEY：$([ -n "${GUJI_ANTHROPIC_API_KEY:-}" ] && echo 已设 || echo 未设)"
 echo "自检 l2model（数据目录 config/groups/l2model）：$(ls "$DDIR"/${WSID:-*}/config/groups/l2model/ 2>/dev/null | tr '\n' ' ' || true)"
 # 册配置分层后（config/book_defaults.yaml），corpus／glyph_pin／cv_version 可能不在册 yaml 里而在基础配置里。
-eff() { /opt/guji-venv/bin/python -c "import sys;from pathlib import Path;from open_guji_cv.core.book_config import effective_book_dict;d=effective_book_dict(Path(sys.argv[1]));v=d.get(sys.argv[2]);print('' if v is None else v)" "$Y" "$1"; }
+eff() { "$PY" -c "import sys;from pathlib import Path;from open_guji_cv.core.book_config import effective_book_dict;d=effective_book_dict(Path(sys.argv[1]));v=d.get(sys.argv[2]);print('' if v is None else v)" "$Y" "$1"; }
 # 改值（2026-11-03）：装的 cv 认运行覆盖（core/book_config.py）就不动册 yaml，改值记进 GUJI_BOOK_OVERRIDE（JSON，
 # 叠在原有覆盖上），本脚本后面的步骤和开跑的 pipeline 都读它；旧 tag 不认，才退回改本机册 yaml（册 yaml 里有就替换、没有就追加）。
 # 读值 = 读合并后的生效值（含运行覆盖），不能再 grep 册 yaml
 # 从空覆盖起：上一册 source ~/.guji_env 留下的覆盖不能带进这一册（别的覆盖项开跑时用 pipeline --override 给）
 unset GUJI_BOOK_OVERRIDE
-if /opt/guji-venv/bin/python -c "from open_guji_cv.core.book_config import OVERRIDE_ENV" 2>/dev/null; then OVMODE=env; else OVMODE=sed; fi
+if "$PY" -c "from open_guji_cv.core.book_config import OVERRIDE_ENV" 2>/dev/null; then OVMODE=env; else OVMODE=sed; fi
 setkey() {
   if [ $OVMODE = env ]; then
-    GUJI_BOOK_OVERRIDE=$(/opt/guji-venv/bin/python -c "import json,os,sys;d=json.loads(os.environ.get('GUJI_BOOK_OVERRIDE') or '{}');d[sys.argv[1]]=json.loads(sys.argv[2]);print(json.dumps(d,ensure_ascii=False))" "$1" "$2")
+    GUJI_BOOK_OVERRIDE=$("$PY" -c "import json,os,sys;d=json.loads(os.environ.get('GUJI_BOOK_OVERRIDE') or '{}');d[sys.argv[1]]=json.loads(sys.argv[2]);print(json.dumps(d,ensure_ascii=False))" "$1" "$2")
     export GUJI_BOOK_OVERRIDE
   else
     grep -q "^$1:" "$Y" && sed -i "s/^$1: .*/$1: $2/" "$Y" || echo "$1: $2" >> "$Y"
@@ -164,7 +196,7 @@ setkey() {
 [ -n "$GPIN" ] && setkey glyph_pin "$GPIN"
 # 册 yaml 钉了 cv_version、装的又不是它，pipeline 会拒跑（要 --allow-cv-mismatch）。给了 --cv 就是需求单点名的版本：
 # 本地册配置跟着改成装上的版本（只改本机数据目录，不推中心库）；没给 --cv 而对不上就只提醒
-CVV=$(/opt/guji-venv/bin/python -c "from open_guji_cv.core.cv_version import describe;print(describe()[0] or '')")
+CVV=$("$PY" -c "from open_guji_cv.core.cv_version import describe;print(describe()[0] or '')")
 OLD=$(eff cv_version)
 if [ -n "$CV" ] && [ -n "$CVV" ] && [ "$OLD" != "$CVV" ]; then
   setkey cv_version "\"$CVV\""
@@ -194,7 +226,7 @@ t 取原图 $G source pull "$VOL" -w "$WS"
 t 预热字块 $G cache warm --book "$VOL" -w "$WS" --jobs 4
 # 钉了页表版（source_rev，换图源后）的册：原图目录归页表管，页表外的 <页号>.png 是旧图源残留，删掉（GUJI-748：vol04 新页表 218 页，
 # worker 目录里留着旧的 219–221.png，被当正文跑了）。新版 cv 的 source pull 自己会删，这里兼顾旧 tag。
-GUJI_WORKSPACE="$WS" /opt/guji-venv/bin/python - "$VOL" <<'PY'
+GUJI_WORKSPACE="$WS" "$PY" - "$VOL" <<'PY'
 import sys
 from open_guji_cv.core.book import load_book
 from guji_manager.datastore import sources as S
@@ -234,7 +266,7 @@ corpus_verify_gate() {
   rc=0; out=$($G corpus verify --vol "$VOL" -w "$WS") || rc=$?
   echo "$out"
   [ $rc = 0 ] && return 0
-  printf '%s' "$out" | /opt/guji-venv/bin/python -c '
+  printf '%s' "$out" | "$PY" -c '
 import json, sys
 try:
     r = json.loads(sys.stdin.read())
@@ -261,7 +293,7 @@ t status $G status "$VOL" -w "$WS"
 # 只重跑 seed_admit、cache/ 是空的会话里旧版 cv 会静默丢（vol10 78/146）。新版 cv 现切字块，旧版要先 cache warm。
 # 新书没有任何人裁事件，中心库里就没有 feedback/events 目录，db pull 不会建；这里只是自检，目录不在当没有（GUJI_ALLOW_NO_EVENTS=1），
 # 不影响 pipeline 里 seed_admit 自己的检查（全唐文 10-28 #891 卡在这里）
-t 人裁自检 env GUJI_ALLOW_NO_EVENTS=1 /opt/guji-venv/bin/python - "$VOL" <<'PY'
+t 人裁自检 env GUJI_ALLOW_NO_EVENTS=1 "$PY" - "$VOL" <<'PY'
 import collections, sys
 from open_guji_cv.feedback.bindings import book_bindings, usable
 from open_guji_cv.feedback.lookup import human_chars

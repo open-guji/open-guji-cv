@@ -88,8 +88,22 @@ def cmd_hash(args) -> int:
     return 0
 
 
+def _evidence_env_problems() -> list[str]:
+    """登记证据不许在会改产物或绕护栏的环境里出（CV0 优化清单 12-08 第 6 项：#2715 证据带了
+    `GUJI_CORPUS_DRIFT=warn` 被打回；#2659 用升钉前旧 yaml 核等价，#2668 撤回）。"""
+    out = []
+    if os.environ.get("GUJI_CORPUS_DRIFT"):
+        out.append(f"GUJI_CORPUS_DRIFT={os.environ['GUJI_CORPUS_DRIFT']}：语料与册钉不符时放行，产物不是该册真配置下的")
+    return out
+
+
 def cmd_check(args) -> int:
     from open_guji_cv.core.code_equiv import canonical
+    bad = _evidence_env_problems()
+    if bad:
+        print("拒出登记证据：\n  " + "\n  ".join(bad) + "\n去掉这些环境变量、先 `guji db pull` 拿册当前 yaml 再核。")
+        return 2
+    print("提醒：证据按工作区里的册 yaml 跑，先 `guji db pull` 确认是册当前钉的配置（#2659 用了升钉前旧 yaml）。")
     gate = getattr(args, 'gate', None)
     mods = step_modules(gate or args.step)
     changed = []
@@ -120,6 +134,18 @@ def cmd_check(args) -> int:
         if d.is_dir() and not dst.exists():
             dst.parent.mkdir(exist_ok=True)
             dst.symlink_to(d)
+    # 同理：fonts/ 下 R2 取回的自由字体文件、corpus/external/ 也不进 git。基线检出里缺它们，向量包规格（含字体指纹）对不上，
+    # glyph_candidate 的 `model` 字段会是 `+nopack` 而不是 `+emb-…`，产物就「不等价」（CV3 12-23 开关清理时遇到）。
+    for rel in ("corpus/external",):
+        src, dst = ROOT / rel, base_tree / rel
+        if src.is_dir() and not dst.exists():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.symlink_to(src)
+    for f in (ROOT / "fonts").rglob("*") if (ROOT / "fonts").is_dir() else ():
+        dst = base_tree / f.relative_to(ROOT)
+        if f.is_file() and not dst.exists():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.symlink_to(f)
     try:
         rcs = {}
         for name, code_root in (("old", base_tree), ("new", ROOT)):

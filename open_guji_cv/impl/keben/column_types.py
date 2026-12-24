@@ -54,8 +54,37 @@ class ColumnType:
     reason: str = ""         # 非 body 时说明判据
 
 
+EDGE_TEXT_RATIO = 0.7      # 宽 edge 窗的字墨 ≥ 其余列中位的这个倍数，认作漏了界行的正文窗（不是页缘空边）
+BAR_FRAC = 0.6             # 墨量先扣掉这样的整列竖条（粗外框、页缘黑边）再比
+
+
+def column_ink(gray, xs: list[float], y0: float, y1: float, thr: int = 128) -> list[float]:
+    """每个列位窗（相邻界行之间、y0..y1）的字墨占比；扣掉竖向整条的粗黑条（粗外框／页缘黑边，不是字）。"""
+    import numpy as np
+    H, W = gray.shape[:2]
+    ya, yb = max(0, int(y0)), min(H, int(y1))
+    out = []
+    for i in range(len(xs) - 1):
+        a, b = sorted((xs[i], xs[i + 1]))
+        a, b = max(0, int(a)), min(W, int(b))
+        if b - a < 2 or yb - ya < 2:
+            out.append(0.0)
+            continue
+        dark = gray[ya:yb, a:b] < thr
+        keep = dark.mean(axis=0) < BAR_FRAC
+        out.append(float(dark[:, keep].mean()) if keep.any() else 0.0)
+    return out
+
+
+def column_ink_xnew(gray, xs: list[float], y0: float, y1: float, thr: int = 128) -> list[float]:
+    """`column_ink`，但 xs 是产物里的 x（右上原点：图 x = W-1-x_new）；返回按 xs 顺序对齐的每列位窗字墨。"""
+    W = gray.shape[1]
+    mir = [W - 1 - x for x in xs]
+    return column_ink(gray, mir, y0, y1, thr)       # 镜像后相邻两线之间同一窗，顺序同 xs（column_ink 内部 sorted 两端）
+
+
 def classify_columns(verticals_x: list[float], *, leaf_layout: str = "single",
-                     edge_width_ratio: float = 1.8) -> list[ColumnType]:
+                     edge_width_ratio: float = 1.8, col_ink: list[float] | None = None) -> list[ColumnType]:
     """列位 → 类型。`verticals_x` 是 Step1 的界行 x（右→左，N+1 条 → N 个列位）。
 
     `leaf_layout='folio'`（筒子页）才找版心；`single` 只标 `edge`。
@@ -73,8 +102,15 @@ def classify_columns(verticals_x: list[float], *, leaf_layout: str = "single",
                       width=widths[i]) for i in range(n)]
 
     # ── edge：贴着页边、且宽得离谱的列位 ────────────────────────────
+    ink_med = None
+    if col_ink is not None and n >= 3:
+        # edge_text_wide：宽窗里其实有正文（漏了一条界行、两列并成一个宽窗；三国志 10:165 等）→ 不当页缘空边，按正文窗走列宽检查／救援
+        rest = sorted(v for j, v in enumerate(col_ink) if j not in (0, n - 1))
+        ink_med = rest[len(rest) // 2] if rest else None
     for i, c in enumerate(out):
         if med > 0 and c.width > edge_width_ratio * med and (i == 0 or i == n - 1):
+            if ink_med and col_ink[i] >= EDGE_TEXT_RATIO * ink_med:
+                continue
             c.kind = "edge"
             c.reason = f"贴页边且宽 {c.width:.0f}px 是本页中位 {med:.0f}px 的 {c.width / med:.1f} 倍"
 
@@ -92,3 +128,51 @@ def classify_columns(verticals_x: list[float], *, leaf_layout: str = "single",
     best.reason = (f"跨版框中点（框 {lo:.0f}~{hi:.0f}，中点 {mid:.0f}，"
                    f"本列中心 {(best.x0 + best.x1) / 2.0:.0f}）→ 版心，非正文")
     return out
+
+
+BANXIN_RATIO = 0.6         # 版心窗：中段（y 40–85%）字墨 / 上段（y 6–28%）字墨 低于此（欽定四庫全書在上、中段只有魚尾和小字卷名）
+STRIP_MIN, STRIP_MAX = 0.55, 1.1    # 最外线外侧到页图边的余宽（× 列距）落在这个范围才可能是漏窗的整列
+STRIP_INK = 0.7            # 余宽里的字墨 ≥ 窗墨中位的这个倍数
+
+
+def _ratio_mid_top(gray, xa: float, xb: float):
+    import numpy as np
+    H, W = gray.shape[:2]
+    xa, xb = max(0, int(xa)), min(W, int(xb))
+    if xb - xa < 10:
+        return None
+    d = gray[:, xa:xb] < 128
+    keep = d.mean(axis=0) < 0.6
+    if keep.sum() < 10:
+        return None
+    d = d[:, keep]
+    top = float(d[int(H * 0.06):int(H * 0.28)].mean())
+    mid = float(d[int(H * 0.40):int(H * 0.85)].mean())
+    return mid / top if top > 0.01 else None
+
+
+def strip_beside_banxin(gray, xs: list[float], y0: float, y1: float, thr: int = 128) -> str | None:
+    """版心窗占着最外一窗、对面最外线外还有一整列字没进窗（三国志 17 页：13:38、13:49、14:111 等）→ 返回说明，否则 None。
+    只用于**加页旗**（不改线、不改列型；精度有限：三国志抽样 20 个真例中 14 个命中、358 个随机页 9 个误报）。xs 是产物 x（右上原点）。"""
+    if len(xs) < 4:
+        return None
+    W = gray.shape[1]
+    xs = sorted(W - 1 - x for x in xs)      # 产物 x 是右上原点，转成页图坐标（左→右）
+    widths = [xs[i + 1] - xs[i] for i in range(len(xs) - 1)]
+    pitch = sorted(widths)[len(widths) // 2]
+    if pitch <= 0:
+        return None
+    wins = column_ink(gray, xs, y0, y1, thr)
+    med = sorted(wins)[len(wins) // 2]
+    left_w, right_w = xs[0], (W - 1) - xs[-1]
+    for side, ends, strip_w, strip in (("左", (xs[0], xs[1]), right_w, (xs[-1], W)), ("右", (xs[-2], xs[-1]), left_w, (0, xs[0]))):
+        if not (STRIP_MIN * pitch <= strip_w <= STRIP_MAX * pitch):
+            continue
+        r = _ratio_mid_top(gray, ends[0], ends[1])
+        if r is None or r >= BANXIN_RATIO:
+            continue
+        sink = column_ink(gray, [strip[0], strip[1]], y0, y1, thr)[0]
+        if med > 0 and sink >= STRIP_INK * med:
+            return (f"col_missing_beside_banxin：{side}端窗像版心条（中/上墨比 {r:.2f}），对侧最外线外还有 {strip_w:.0f}px 宽、"
+                    f"字墨 {sink:.2f} 的区域没进列窗，疑漏一整列真字（只加旗，未改线）")
+    return None

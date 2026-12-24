@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """康熙部首／部首补充码位 → 正字（overview#247）。
 
+> **已搬 guji-manager**（`guji_manager.review.radicals`，2026-12-07，manager 0.7.106 之后那一版）：manager 新版用自带的那份。cv 这份只为「新 cv＋旧 manager」留着（旧 manager 经 `_cv` 兜底表直接 import 本模块），**下个 MINOR 删**；在此之前只修 bug、不加功能，修了同步改 manager 那份。
+
 网上抓来的整理本偶尔混进**部首码位**：看着是「己」，码位却是 U+2F30 ⼰（KANGXI RADICAL
 SELF）。这种字在我们的管线里有两个后果：
 

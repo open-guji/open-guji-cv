@@ -166,6 +166,19 @@ HAIRLINE_ROWS = 3
 HAIRLINE_EXTENT = 0.7
 #: 上端内缩第一道线之后，这么多行内又见墨就当它是字的笔画（天头实测 ≥35 行，三字横画间距 24~30 行）。
 TOP_NEXT_INK = 32
+#: d 档（内缩线）否决：离端点空白 > `INSET_CHAR_BLANK_W`×带宽、厚 ≥ `INSET_CHAR_THICK_W`×带宽、跨度 < `INSET_CHAR_EXT`（占带宽比）、峰 < LAYER2_BOLD 的一段墨是字的单画
+#: （列首/列尾「一」「二」「十」），不是版框线——真内缩框线通栏（后汉书 01/02/05/32 四册上端 d 档 ≥0.82 峰、≥0.88 跨度的 60+ 个端口
+#: 全部不受影响；离端点 >0.10 带宽的 d 档里跨度<0.75 的只有 15 列，看图全是字：01:168:7、182:6 的「一」，02:8:8、05:187:1 等）。
+#: 窗口顶按 top_layers=1 落在内框线上后，列首「一」离窗口顶 51~56 行、薄 16~17 行、跨度 ~0.6，旧判据把它当内缩线削掉，
+#: 邻字被补成重复字（换包后「各一等」→「各等等」，CV2 12-22）。尺度按带宽的比例记，不写死像素。
+INSET_CHAR_BLANK_W = 0.10
+#: 下端（`glued=True` 那一支）要离端点更远才算字：脉经第1册下端内缩框线的黑块离端点 22~32 行（0.12~0.18 带宽，厚 13~29、跨度 0.2~0.65、峰 <0.6，
+#: 与「一」的数字重叠，只有离端点的距离分得开），被上面的判据当字留下，底框黑块带进末格（1:44:10:20、22:5:20 等 7 列，CV2 12-22）；
+#: 真「一」离端点 ≥51 行（≥0.26 带宽）。取 0.22。上端不变。
+INSET_CHAR_BLANK_W_BOTTOM = 0.22
+INSET_CHAR_EXT = 0.75
+#: 墨段厚度 ≥ 这么多带宽才算字的横画（后汉书「一」薄 14~21 行、带宽 ~195）；磨细的内缩框线只有 5~10 行（01 p24 三列 7~10 行，按版框留着）。
+INSET_CHAR_THICK_W = 0.06
 #: 下端**第三道**线（剥完内外两道之后第二次找）只认边距证据（2026-11-25，ZM 报殿本列末「二/三」被判成「一」）：
 #: 末字的下横（「二」「三」满宽粗横、前面隔白）跨度够 0.85，旧判据把它当第三道线剥掉（vol21 p130c2 剥 82 行、vol03 p64c1
 #: 剥 129 行，正常 43）。真框线横贯整列、在文字带外的边距里也有墨，字止于文字带；位置分不开（Step1 线常落在外框内沿，
@@ -225,6 +238,7 @@ def column_border_trim(warped_gray: np.ndarray, band: tuple[int, int] | None = N
                         layer_gap: tuple[float | None, float | None] = (None, None),
                         layer_hint: tuple[float | None, float | None] = (None, None),
                         e_fringe_max: int | None = None, b_margin: bool = False,
+                        inset_char_veto: bool = False,
                         ) -> tuple[tuple[int, str], tuple[int, str]]:
     """上下版框残墨该削掉几行 —— 返回 `((top_px, top_case), (bottom_px, bottom_case))`。
 
@@ -383,6 +397,17 @@ def column_border_trim(warped_gray: np.ndarray, band: tuple[int, int] | None = N
             gap: float | None, hint: float | None = None, glued: bool = False,
             b_cut: bool = False, et: np.ndarray | None = None, fringe: int | None = None) -> tuple[int, str]:
         px, case = one(p, m, b_cut, et, fringe)
+        if inset_char_veto and case == "d" and px:
+            # 内缩线通栏；离端点远、跨度不够的一段薄墨是字的单画（INSET_CHAR_* 注）
+            s0 = px
+            while s0 > 0 and p[s0 - 1] > ink_eps:
+                s0 -= 1
+            bw_ = ink2.shape[1]
+            cols_ = np.where(ink2[s0:px].any(axis=0))[0]
+            ext_ = (cols_[-1] - cols_[0] + 1) / max(1, bw_) if len(cols_) else 0.0
+            if s0 > (INSET_CHAR_BLANK_W_BOTTOM if glued else INSET_CHAR_BLANK_W) * bw_ and px - s0 >= INSET_CHAR_THICK_W * bw_ and ext_ < INSET_CHAR_EXT \
+                    and float(p[s0:px].max()) < LAYER2_BOLD:
+                return 0, "c"
         if n_layers >= 2 and not glued and case == "d" and px and int(np.argmax(p > ink_eps)) > FLUSH_MAX \
                 and float(p[:px].max()) < LAYER2_BOLD:
             # 上端内缩（离顶 > FLUSH_MAX 行）冒出来的「第一道线」，紧接着 TOP_NEXT_INK 行内又有墨：是首字的一道横画，不是框
@@ -547,7 +572,7 @@ def clean_column(warped_gray: np.ndarray, ink_threshold: int = 128,
     五小步拆分（2026-11-25）后刻本链的 Step 分开调 `band_strip`（2b）与 `trim_ends`（2c）；这个合起来的入口
     留给评测、脚本和测试。**顺序是有讲究的**：定带在抹白之前，削端在抹白之后只看文字带宽度内。
     """
-    bar_kw = {k: kwargs.pop(k) for k in ("bar_after_min_peak", "first_valley", "inner_bar_span", "stroke_guard", "guard_narrow", "guard_rows", "guard_narrow_reach") if k in kwargs}
+    bar_kw = {k: kwargs.pop(k) for k in ("bar_after_min_peak", "first_valley", "inner_bar_span", "stroke_guard", "guard_narrow", "guard_rows", "guard_narrow_reach", "guard_inner_ink") if k in kwargs}
     denoised, band, no_rules = band_strip(warped_gray, ink_threshold, **bar_kw)
     out, diag = trim_ends(denoised, band, no_rules, ink_threshold, **kwargs)
     return out, {"band": band, **diag}

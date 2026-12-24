@@ -155,9 +155,3 @@ def test_not_in_any_book_deps_and_fingerprint_unchanged():
         assert book_dep_values(step, a) == book_dep_values(step, b), sid
         assert step_pin_token(sid, a) == step_pin_token(sid, b), sid
 
-
-def test_manager_facade_exports():
-    from open_guji_cv import manager_api
-    assert manager_api.RefProfile is RP.RefProfile
-    assert manager_api.load_reference_profile is RP.load_reference_profile
-    assert manager_api.ref_profile_lint is RP.lint

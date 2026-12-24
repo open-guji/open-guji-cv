@@ -88,7 +88,9 @@ def main() -> int:
         env = dict(os.environ)
         if not env.get("GUJI_DATA_TOKEN") and env.get("GUJI_DATA_TOKEN_READ"):
             env["GUJI_DATA_TOKEN"] = env["GUJI_DATA_TOKEN_READ"]
-        for what in ("model", "font", "corpus"):
+        # corpus fetch 是 guji-manager 的命令（cv 入口不认），装完 manager 后另跑 `guji corpus fetch`
+        print("底库语料：装 guji-manager 后跑 guji corpus fetch", file=sys.stderr)
+        for what in ("model", "font"):
             r = subprocess.run([sys.executable, "-m", "open_guji_cv", what, "fetch"], env=env)
             if r.returncode:
                 print(f"{what} 文件取回不全（见上）；补好令牌后跑 guji {what} fetch", file=sys.stderr)

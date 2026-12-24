@@ -182,6 +182,34 @@ def prepare(gray: np.ndarray, content_x: tuple[float, float] | None,
     return _denoise(_clear_edge_bars(ink, width), width), width
 
 
+#: 污渍碎墨（版首页纸面污渍：满是 <0.01 列宽² 的零散墨点，在 `_denoise` 的斑点门槛之上）：小块（面积 < STAIN_SMALL × 列宽²）
+#: 离最近的字主体块（面积 ≥ STAIN_BODY × 列宽²）超过 STAIN_FAR × 列宽就丢；离字近的小块（偏旁点、「氵」）不动。
+STAIN_SMALL = 0.012
+STAIN_BODY = 0.02
+STAIN_FAR = 0.15
+
+
+def drop_stain_specks(ink: np.ndarray, width: float) -> np.ndarray:
+    lab, n = ndi.label(ink, structure=np.ones((3, 3)))
+    if n == 0:
+        return ink
+    objs = ndi.find_objects(lab)
+    area = ndi.sum(ink, lab, range(1, n + 1))
+    is_small = area < STAIN_SMALL * width * width
+    small = np.flatnonzero(is_small) + 1
+    body = np.flatnonzero((area >= STAIN_BODY * width * width) & ~is_small) + 1
+    if not len(small) or not len(body):
+        return ink
+    bm = np.isin(lab, body)
+    dist = ndi.distance_transform_edt(~bm)
+    keep = np.ones(n + 1, bool)
+    for i, o in zip(small, [objs[j - 1] for j in small]):
+        m = lab[o] == i
+        if float(dist[o][m].min()) > STAIN_FAR * width:
+            keep[i] = False
+    return keep[lab] & ink
+
+
 def page_em(cols: list[tuple[np.ndarray, float]]) -> float | None:
     """全页孤立大字字身高的中位数；样本 < 3 返回 None。"""
     hs: list[int] = []
@@ -541,9 +569,10 @@ def _column_flags(items: list[RosterItem]) -> list[str]:
     return flags
 
 
-def segment_roster_column(ink: np.ndarray, em: float, chen: float | None = None) -> RosterColumn:
+def segment_roster_column(ink: np.ndarray, em: float, chen: float | None = None, single_row: bool = False) -> RosterColumn:
     """一列（已 prepare 过的墨 mask）→ 读序排好的字。给了全页「臣」行 `chen`，再拆贴着邻字的偏右小字。"""
-    items = [it for it in _seg_mask(ink, em, chen=chen)
+    # single_row：单行题名列（汉书 p2 作者行/职衔行），不认雙行配对、左右分栏、偏右小字（depth>0 时这三支都关）
+    items = [it for it in _seg_mask(ink, em, depth=1 if single_row else 0, chen=chen)
              if max(it.y1 - it.y0, it.x1 - it.x0) >= SPECK * em]
     items = _drop_isolated_specks(items, em)
     items = _drop_edge_bars(items, em, ink.shape[0])
@@ -618,16 +647,19 @@ def segment_roster_page(cols: list[tuple[np.ndarray, tuple[float, float] | None]
                         ink_threshold: int = 128, scorer=None,
                         refs: list[str | None] | None = None,
                         drops: list | None = None,
-                        top_dash: bool = False, frag_fix: bool = False) -> list[RosterColumn]:
+                        top_dash: bool = False, frag_fix: bool = False, dense_refit: bool = False, title_dp: bool = False,
+                        title_dp_guard: bool = False, em_fixed: float | None = None, stain_clean: bool = False) -> list[RosterColumn]:
     """整页：先量全页 em，再逐列切。cols = [(列图灰度, content_x)]。
     `top_dash`：见 `_strip_rules`（缺省关，关时逐字节同旧）。
 
     给了 `scorer`（`roster_glyph.GlyphScorer`）就再把官衔区的连续密排段按本书字形库重切
     （overview#450：p90 类压扁粘连字，几何数不准字数）。"""
     prepared = [(_strip_rules(ink, top_dash), w) for ink, w in (prepare(g, cx, ink_threshold) for g, cx in cols)]
-    em_page = page_em(prepared)
+    if stain_clean:
+        prepared = [(drop_stain_specks(ink, w), w) for ink, w in prepared]
+    em_page = em_fixed or page_em(prepared)
     ems = [em_page or 0.65 * width for _ink, width in prepared]
-    out = [segment_roster_column(ink, em) for (ink, _w), em in zip(prepared, ems)]
+    out = [segment_roster_column(ink, em, single_row=bool(em_fixed)) for (ink, _w), em in zip(prepared, ems)]
     if not out:
         return out
     xs = [float(cx[0]) if cx is not None else 0.0 for _, cx in cols]
@@ -635,7 +667,7 @@ def segment_roster_page(cols: list[tuple[np.ndarray, tuple[float, float] | None]
     if chen is not None:
         # 第二遍：写本的「臣」斜贴邻字、和官衔末字或人名首字粘成一带（史記文淵閣本职名页），
         # 第一遍从自成一带的「臣」量出全页臣行，再按它把贴着的拆出来
-        out = [segment_roster_column(ink, em, chen) for (ink, _w), em in zip(prepared, ems)]
+        out = [segment_roster_column(ink, em, chen, single_row=bool(em_fixed)) for (ink, _w), em in zip(prepared, ems)]
     if scorer is not None and chen is not None:
         for rc, (ink, _w) in zip(out, prepared):
             _glyph_refine(rc, ink, chen, scorer)
@@ -648,7 +680,8 @@ def segment_roster_page(cols: list[tuple[np.ndarray, tuple[float, float] | None]
                 rc.items = [it for it in rc.items if not drop(it)]
         for rc, (ink, _w), ref, em in zip(out, prepared, refs, ems):
             if ref is not None:
-                refit_column(rc, ink, ref, chen_row=chen, em=em, frag_fix=frag_fix)
+                refit_column(rc, ink, ref, chen_row=chen, em=em, frag_fix=frag_fix, dense_refit=dense_refit, title_dp=title_dp,
+                           title_dp_guard=title_dp_guard, width=_w)
     return out
 
 
@@ -892,7 +925,91 @@ def _strip_rules(ink: np.ndarray, top_dash: bool = False) -> np.ndarray:
 
 
 def refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
-                 chen_row: float | None = None, em: float | None = None, frag_fix: bool = False) -> bool:
+                 chen_row: float | None = None, em: float | None = None, frag_fix: bool = False,
+                 dense_refit: bool = False, title_dp: bool = False, title_dp_guard: bool = False,
+                 width: float | None = None) -> bool:
+    """`_refit_column` 的外壳：题名 DP 开着时，整理本说是 6–9 字整列普通字、而列里被认成夹注半格的（职名行「漢蘭臺令史班固撰」
+    把蘭劈成 jiazhu_a/b 四块，汉书 35 p184）：先按墨的几何带重建成 char 块再走原流程；没改成（返回 False）就原样还回。"""
+    orig = None
+    if title_dp:
+        spec = parse_ref(ref_line)
+        if width and spec and len(spec) == 1 and _noise_cell_refit(rc, ink, spec[0], width):
+            return True
+        if (spec and len(spec) == 1 and TITLE_DP_MIN_N <= spec[0] <= TITLE_DP_MAX_N and rc.items
+                and any(it.kind != "char" for it in rc.items)
+                and all(it.kind in ("char", "jiazhu_a", "jiazhu_b") for it in rc.items)):
+            top = min(it.y0 for it in rc.items)
+            bottom = max(it.y1 for it in rc.items)
+            m = _strip_rules(ink)[int(top):int(bottom)]
+            blocks = [_tight_item(_strip_rules(ink), int(top) + a, int(top) + b) for a, b in _bands(m)]
+            if blocks and all(b is not None for b in blocks):
+                orig = (rc.items, list(rc.flags))
+                rc.items = blocks  # type: ignore[assignment]
+    ok = _refit_column(rc, ink, ref_line, chen_row, em, frag_fix, dense_refit, title_dp, title_dp_guard)
+    if not ok and orig is not None:
+        if len(rc.items) == spec[0]:      # 几何带正好 n 块、原流程没再动：块本身就是对的，当重切成功（去掉夹注误判）
+            _mark_refit(rc)
+            return True
+        rc.items, rc.flags = orig
+    return ok
+
+
+def _noise_cell_refit(rc: RosterColumn, ink: np.ndarray, n: int, width: float) -> bool:
+    """题名列（整理本一整段 6–9 字普通字）里有噪点格（印泥／污点切出的格，去斑后一点墨也没有）：
+    噪点格占着名额，真字被挤并（汉书 07:2:3「漢蘭臺令史班固撰」：列首三块印泥斑点各成一格，史班、固撰各并一格）。
+    按去斑后的墨带重建块，再用 `_fit_count` 凑成 n 块（少了劈最高的、多了并最矮的一对）；凑出的块每块有墨、
+    格高离群不比原来多才用，否则原样不动。去斑后每格都有墨的列不碰。"""
+    if not (TITLE_DP_MIN_N <= n <= NOISE_CELL_MAX_N and rc.items and all(it.kind == "char" for it in rc.items)):
+        return False
+    clean = drop_stain_specks(_strip_rules(ink), width)
+    live = [it for it in rc.items if clean[int(it.y0):int(it.y1)].any()]
+    if len(live) == len(rc.items) or not live:
+        return False
+    top, bottom = int(min(it.y0 for it in live)), int(max(it.y1 for it in live))
+    raw = _strip_rules(ink)
+    bands = [[top + a, top + b] for a, b in _bands(clean[top:bottom])]
+    tol = max(2, int(NOISE_REGROW * width))
+    hmed = float(np.median([b - a for a, b in bands])) if bands else 0.0
+    for i, bd in enumerate(bands):            # 带在去斑图上找（噪点不成带），格界回原墨定：去斑会削掉字尾的点画（41:5「六」下半）
+        if bd[1] - bd[0] >= NOISE_TRUNC * hmed:
+            continue                          # 只补被削短的带（矮于中位的 NOISE_TRUNC 倍）；整字高的不动，免得把边上的印泥点吞进格（后汉书 26:141:3「宋」）
+        lo = bands[i - 1][1] if i else top
+        hi = bands[i + 1][0] if i + 1 < len(bands) else bottom
+        y = bd[1]
+        while y < hi:
+            rows = np.nonzero(raw[y:min(y + tol, hi)].any(1))[0]
+            if not len(rows):
+                break
+            y += int(rows[-1]) + 1
+        bd[1] = min(y, bd[0] + int(NOISE_GROW_MAX * hmed)) if y - bd[0] > NOISE_GROW_MAX * hmed else y
+        y = bd[0]
+        while y > lo:
+            y0 = max(lo, y - tol)
+            rows = np.nonzero(raw[y0:y].any(1))[0]
+            if not len(rows):
+                break
+            y = y0 + int(rows[0])
+        bd[0] = y
+    blocks = [_tight_item(clean, a, b) for a, b in bands]
+    if not blocks or any(b is None for b in blocks):
+        return False
+    for bl, (a, b) in zip(blocks, bands):
+        r = _tight_item(raw, a, b)
+        if r is not None:
+            bl.y0, bl.y1 = min(bl.y0, r.y0), max(bl.y1, r.y1)
+    fit = _fit_count(clean, blocks, n)  # type: ignore[arg-type]
+    if fit is None or len(fit) != n or any(not clean[int(it.y0):int(it.y1)].any() for it in fit):
+        return False
+    if _h_outliers(fit) > _h_outliers(rc.items):
+        return False
+    rc.items = fit
+    _mark_refit(rc)
+    return True
+
+
+def _refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
+                  chen_row: float | None = None, em: float | None = None, frag_fix: bool = False,
+                  dense_refit: bool = False, title_dp: bool = False, title_dp_guard: bool = False) -> bool:
     """字数与整理本不符的列按整理本重切；返回是否改了。改不了（认不出臣、切不动）原样留着。
     `chen_row`：全页「臣」行 y（列图坐标）。列里没有自成一块的「臣」（和邻字粘住）时，
     按它在臣行处补一块「臣」，官衔、人名从两侧切。整理本说这一列空的，切出的东西（印章、墨污）全丢。"""
@@ -913,6 +1030,24 @@ def refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
     all_char = all(it.kind == "char" for it in rc.items)
     if len(spec) == 1:                          # 整列普通字：全列等分
         if len(rc.items) == spec[0] and all_char:
+            if dense_refit and any(it.dense_guess for it in rc.items):
+                # 字数碰巧对、但其中有「粘连密排带按段字距匀切」猜出来的块，且有块比整理本这一位的字小得多（碎块）：
+                # 题名列「後漢書卷N」，後、漢、書上半聿粘成一带被匀切成两块，書下半「日」自成一块——五块对五字，
+                # 其实是 後漢｜聿｜日｜卷｜三 错位（「書」被劈成上下两框，后汉书至少 15 册）。整理本字数已知，
+                # 全列一次 DP 重切（段长近匀、切点落白缝；日这类字内空隙不会因为是白行就被当字缝，段长罚把它拉回）；
+                # 重切后碎块变少才用，否则走原路（_fix_fragments）。没有碎块的密排列（字数、切点都对）不碰。
+                chars = re.sub(r"[\s　]", "", ref_line)
+                its = sorted(rc.items, key=lambda it: it.y0)
+                if len(chars) == len(its):
+                    if not em:
+                        em = float(np.median([it.y1 - it.y0 for it in its]))
+                    got = _resplit(ink, top, bottom, spec[0], valley=True)
+                    if got is not None and _n_frag(chars, got, em) < _n_frag(chars, its, em):
+                        rc.items = got
+                        _mark_refit(rc)
+                        return True
+            if title_dp and _title_dp_refit(rc, ink, ref_line, top, bottom, title_dp_guard):
+                return True
             if frag_fix and _fix_fragments(rc, ink, ref_line, em):
                 return True
             return False
@@ -925,6 +1060,14 @@ def refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
             fit = _fit_count(ink, seg, spec[0]) if len(seg) == len(rc.items) else None
             if fit is not None and (got is None or _cuts_in_blocks(fit, seg) + FIT_MARGIN <= _cuts_in_blocks(got, seg)):
                 got = fit
+            elif (title_dp and fit is not None and got is not None and _cuts_in_blocks(fit, seg) <= _cuts_in_blocks(got, seg)
+                  and _h_outliers(fit) < _h_outliers(got)):
+                got = fit       # 题名列：等分版有超高／过矮格（臺劈两格、固撰并一格），按块凑的版没有，就用按块凑的（汉书 35 p64 职名行「漢蘭臺令史班固撰」）
+        if title_dp and all_char and got is not None:
+            chars_ = re.sub(r"[\s　]", "", ref_line)
+            better = _title_dp_better(ink, top, bottom, chars_, got, title_dp_guard)
+            if better is not None:
+                got = better
         if got is None:
             return False
         rc.items = got
@@ -969,6 +1112,117 @@ FRAG_MIN_DEFAULT = 0.35
 _FLAT_FREE = set("一丨、。○〇")
 
 
+#: 题名列 DP 重切（`roster_title_dp`）：字高期望系数（扁字矮），罚的是「块高偏离按字形期望的程度」。
+_TITLE_H = {"一": 0.6, "二": 0.8, "三": 0.85}
+TITLE_DP_LAM = 2.0
+NOISE_CELL_MAX_N = 12                      # 噪点格重建管到 12 字（「趙尹韓張兩王列傳第四十六」12 字）；DP 本身仍只管 6–9 字
+NOISE_TRUNC, NOISE_GROW_MAX = 0.8, 1.1      # 带矮于中位高 0.8 倍才补；补后不超过 1.1 倍
+NOISE_REGROW = 0.2                         # 噪点格重建：带的上下沿回原墨延伸的容差（列宽比例）
+TITLE_DP_MIN_N, TITLE_DP_MAX_N = 6, 9     # 只管 6–9 字的题名列（「後漢書卷三十六」7 字）：短列字高参差大、长列是正文，DP 的均高先验都不稳（册09 p111 「百官三」被并劈）
+TITLE_DP_MARGIN = 0.15      # 新切法代价比现切法低这么多（占现切法代价）才采用
+
+
+def _title_dp_cuts(ink: np.ndarray, top: int, bottom: int, chars: str):
+    """整理本字数 n 已知的单段题名列：n 个块、n−1 条切线的 DP。代价＝切线处行墨（归一到列内最大行墨）＋
+    LAM×(块高÷字形期望高−1)²；候选块高 0.4–1.8 倍期望。`書` 这类上下两截之间有白缝的字，段长罚把切线拉回字外。"""
+    n = len(chars)
+    if n < 3 or bottom - top < n * 6:
+        return None
+    rows = ink[top:bottom].sum(axis=1).astype(float)
+    rows = np.convolve(rows, np.ones(3) / 3, "same")
+    rows = rows / (rows.max() + 1e-9)
+    fac = [_TITLE_H.get(c, 1.0) for c in chars]
+    unit = (bottom - top) / sum(fac)
+    L = bottom - top
+    INF = 1e18
+    f = np.full((n + 1, L + 1), INF)
+    bp = np.zeros((n + 1, L + 1), dtype=int)
+    f[0, 0] = 0.0
+    for i in range(1, n + 1):
+        exp = fac[i - 1] * unit
+        lo_h, hi_h = max(2, int(0.4 * exp)), int(1.8 * exp) + 1
+        for y in range(1, L + 1):
+            if i == n and y != L:
+                continue
+            best, arg = INF, 0
+            for x in range(max(0, y - hi_h), y - lo_h + 1):
+                if f[i - 1, x] >= INF:
+                    continue
+                c = f[i - 1, x] + TITLE_DP_LAM * ((y - x) / exp - 1.0) ** 2 + (rows[y - 1] if y < L else 0.0)
+                if c < best:
+                    best, arg = c, x
+            f[i, y], bp[i, y] = best, arg
+    if f[n, L] >= INF:
+        return None
+    cuts, y = [L], L
+    for i in range(n, 0, -1):
+        y = int(bp[i, y])
+        cuts.append(y)
+    return [top + c for c in cuts[::-1]], float(f[n, L]), rows, fac, unit
+
+
+def _title_cost(cuts: list[int], top: int, rows: np.ndarray, fac: list[float], unit: float) -> float:
+    L = len(rows)
+    tot = 0.0
+    for i, (a, b) in enumerate(zip(cuts, cuts[1:])):
+        exp = fac[i] * unit
+        tot += TITLE_DP_LAM * ((b - a) / exp - 1.0) ** 2
+        if i < len(fac) - 1:
+            tot += rows[min(max(b - top - 1, 0), L - 1)]
+    return tot
+
+
+TITLE_DP_CUT_WORSE = 0.05   # 新切线处的行墨（归一）比现切法同序号切线高过这么多，就认为 DP 把线拉进了字身
+
+
+def _worse_cut(cur: list[int], cuts: list[int], rows: np.ndarray, top: int) -> bool:
+    L = len(rows)
+    ink = lambda y: float(rows[min(max(y - top - 1, 0), L - 1)])
+    return any(ink(n) > ink(o) + TITLE_DP_CUT_WORSE for o, n in zip(cur[1:-1], cuts[1:-1]))
+
+
+def _title_dp_better(ink: np.ndarray, top: int, bottom: int, chars: str, its: list[RosterItem], guard: bool = False) -> list[RosterItem] | None:
+    """`its`（现切法，块数＝字数）的块高偏离字形期望时给出 DP 重切的块，代价低 TITLE_DP_MARGIN 才给；没有更好的给 None。"""
+    its = sorted(its, key=lambda it: it.y0)
+    if len(chars) != len(its) or not TITLE_DP_MIN_N <= len(chars) <= TITLE_DP_MAX_N:
+        return None
+    got = _title_dp_cuts(ink, int(top), int(bottom), chars)
+    if got is None:
+        return None
+    cuts, new_cost, rows, fac, unit = got
+    cur = [int(its[0].y0)] + [int(round((a.y1 + b.y0) / 2)) for a, b in zip(its, its[1:])] + [int(its[-1].y1)]
+    old_cost = _title_cost(cur, int(top), rows, fac, unit)
+    if new_cost > old_cost * (1.0 - TITLE_DP_MARGIN):
+        return None
+    if guard and _worse_cut(cur, cuts, rows, int(top)):    # `title_dp_guard`（缺省关）
+        return None             # DP 的等高先验把某条切线从白缝拉进了字身（史記 42 p82 「欽定四庫全書」：四本来就矮，线被拉到 412 切进字）：不换
+    new = [_tight_item(ink, a, b) for a, b in zip(cuts, cuts[1:])]
+    if any(it is None for it in new):
+        return None
+    if _h_outliers(new) > _h_outliers(its):
+        return None             # DP 的均高先验不认间距不匀的行（职名「漢蘭臺令史班固撰」：臺劈两格、固撰并一格）：新切法格高离群更多就不换
+    if all(abs(a.y0 - b.y0) <= 3 and abs(a.y1 - b.y1) <= 3 for a, b in zip(new, its)):
+        return None             # 紧框后与现切法一样（只是白缝里的线挪了挪）：不算改
+    return new  # type: ignore[return-value]
+
+
+def _title_dp_refit(rc: RosterColumn, ink: np.ndarray, ref_line: str, top: int, bottom: int, guard: bool = False) -> bool:
+    """字数对、不是 dense_guess 的题名列：块高偏离字形期望（書被劈成聿｜日）时用 DP 重切。"""
+    chars = re.sub(r"[\s　]", "", ref_line)
+    new = _title_dp_better(ink, top, bottom, chars, rc.items, guard)
+    if new is None:
+        return False
+    rc.items = new
+    _mark_refit(rc)
+    return True
+
+
+def _n_frag(chars: str, its: list[RosterItem], em: float) -> int:
+    """比整理本这一位的字应有的最小块高还矮的块数（`_fix_fragments` 同一判据；一二三这类扁字有各自下限）。"""
+    return sum(1 for c, it in zip(chars, sorted(its, key=lambda t: t.y0))
+               if c not in _FLAT_FREE and (it.y1 - it.y0) < FRAG_MIN_EM.get(c, FRAG_MIN_DEFAULT) * em)
+
+
 def _fix_fragments(rc: RosterColumn, ink: np.ndarray, ref_line: str, em: float | None) -> bool:
     chars = re.sub(r"[\s　]", "", ref_line)
     its = sorted(rc.items, key=lambda it: it.y0)
@@ -996,6 +1250,19 @@ def _fix_fragments(rc: RosterColumn, ink: np.ndarray, ref_line: str, em: float |
 
 #: 单段列按块凑数要比等分少压这么多条块腰才用（07:2:5 1 对 5 用；07:2:7 1 对 2、10:2:6 1 对 2 不用）
 FIT_MARGIN = 2
+
+
+#: 题名列格高离群：高于／低于本列（候选里的）中位格高这么多倍算离群（与 cut_gate 的格高偏离同口径 0.4–1.6）。
+TITLE_H_OUT_LO, TITLE_H_OUT_HI = 0.4, 1.6
+
+
+def _h_outliers(items: list[RosterItem]) -> int:
+    """`items` 里格高不在 [0.4,1.6]×**自己**中位格高内的格数（各候选按自己的中位量，免得被另一版的离群块带偏）。"""
+    hs = sorted(it.y1 - it.y0 for it in items)
+    if not hs:
+        return 0
+    med = hs[len(hs) // 2]
+    return sum(1 for h in hs if not TITLE_H_OUT_LO * med <= h <= TITLE_H_OUT_HI * med)
 
 
 def _cuts_in_blocks(items: list[RosterItem], blocks: list[RosterItem]) -> int:
@@ -1109,7 +1376,15 @@ def _norm(line: str | None) -> str:
     return re.sub(r"\s", "", line or "").replace("\u3000", "")
 
 
-def header_cols(refs: dict[int, str], anchor: str | None = None) -> set[int]:
+#: 题名列按列认全（`header_cols(loose=True)`，随 `row_segment.roster_title_dp`）：
+#: ①卷末「<书名>卷N考證」题；②篇名行后接题材的写法（「志第一律歴上」「列傳第六十六循吏」「列傳第四十明帝八王」）；
+#: ③不跟在卷题后的单独篇名行（卷中分志／分传的首叶只有篇名）。篇名行整行长度 ≤14、前面的修饰 ≤12 字（人名串「伏侯宋蔡馮趙牟韋列傳第十六」），
+#: 后面的题材 ≤6 字；不含「<」。
+_PIAN_LOOSE_RE = re.compile(r"^[^，。、；：<]{0,12}(志|列傳|本紀|紀|傳)[第苐][一二三四五六七八九十百]+(上|中|下)?[^，。、；：<第苐]{0,6}$")
+_LOOSE_MAX = 14
+
+
+def header_cols(refs: dict[int, str], anchor: str | None = None, loose: bool = False) -> set[int]:
     """这一页里卷端标题列的列号，按参校本位置认（不靠逐个异写的正则，切分根因台账 R001）。
 
     - 参校本整列为「欽定四庫全書」的列一律算（卷首叶、序首叶的首列）；
@@ -1118,19 +1393,32 @@ def header_cols(refs: dict[int, str], anchor: str | None = None) -> set[int]:
     - 锚点往后连着的列，整列不空、不超过 20 字、不含「<」（小字「臣」记作 `<臣|>`），一直认到篇名列
       （以「第N／苐N」收尾）为止，最多 6 列；碰到空列、长列或下一个锚点就停；含「第N」却不以它收尾的
       （目录页「列傳第二十六刺客」）也停、不算。
+    - `loose`（题名列按列认全，见上面 `_PIAN_LOOSE_RE`）：另认卷末「卷N考證」题列、篇名后接题材的行、不跟在锚点后的单独篇名行；
+      卷末考證题后面不连着认（后面是考證正文）。
     不再用旧的整列正则 `_HEADER_RE` 兜底（太史公自序里以「…世家第N」收尾的正文列曾被它当题署切坏，42:69:8）。"""
     rx = anchor_re(anchor)
     t = {c: _norm(v) for c, v in refs.items()}
     out = {c for c, v in t.items() if v == _SIKU}
-    for a in sorted(c for c, v in t.items() if rx.match(v)):
+    anchors = sorted(c for c, v in t.items() if rx.match(v))
+    if loose:
+        # 卷末「<书名>卷N考證」：按锚点正则去掉末尾「考證」后再认；认下的只算它自己
+        body = rx.pattern[:-1] if rx.pattern.endswith("$") else rx.pattern
+        rx_kz = re.compile(body + r"(考[證证])$")
+        out |= {c for c, v in t.items() if v and rx_kz.match(v)}
+    for a in anchors:
         out.add(a)
         for c in range(a + 1, a + 1 + _HEADER_SPAN):
             v = t.get(c, "")
             if not v or len(v) > _HEADER_MAX or "<" in v or rx.match(v) or v == _SIKU:
                 break
             if re.search(r"[第苐][一二三四五六七八九十百]", v) and not _PIAN_RE.search(v):
+                if loose and len(v) <= _LOOSE_MAX and _PIAN_LOOSE_RE.match(v):
+                    out.add(c)        # 篇名后接题材（志第一律歴上）：算篇名列，链到此为止
                 break     # 目录页「列傳第二十六刺客」：第N 后还接人名，不是篇名列
             out.add(c)
             if _PIAN_RE.search(v):
                 break
+    if loose:
+        # 不跟在锚点后的单独篇名行（卷中分志／分传首叶）
+        out |= {c for c, v in t.items() if v and len(v) <= _LOOSE_MAX and _PIAN_LOOSE_RE.match(v)}
     return out

@@ -6,9 +6,8 @@ duplicate 跳过——库看着「播过了」，其实是空的，**而且不�
 """
 
 import numpy as np
-import pytest
+import cv2
 
-cv2 = pytest.importorskip("cv2")
 
 from open_guji_cv.clustering.glyph_db import GlyphDB
 

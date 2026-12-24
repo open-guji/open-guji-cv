@@ -289,15 +289,41 @@ _ORDER_BEFORE_P3C = [
     "_group_flow_pass", "_group_flow_pass", "_rr_shape_pass", "_wu_shape_pass", "_hou_shape_pass", "_part_shape_pass", "_pair_shape_pass",
     "_pair_shape_pass", "_book_knn_pass", "_near_knn_pass", "_p_ref_pass", "_fold_pass", "_rare_ref_pass", "_shadow_veto_pass",
     "_review_lanes_pass", "_blank_ink_pass", "_header_formula_pass", "_pua_rule_pass", "_follow_ref_pass", "_edge_pair_pass",
-    "_ref_lib_coord_pass", "_ref_topk_pass", "_rare_ref_pass", "_rare_ref_sparse_pass", "_solo_5b_pass", "_ref_lib_5b_veto_pass",
-    "_pua_code_pass", "_pua_code_admit_pass", "_vis_ruling_pass", "_wenyi_cache_pass", "_hou_shape_pass", "_symbol_review_pass", "_symbol_ref_blank_pass", "_symbol_shape_pass",
-    "_near_knn_pass", "_consensus_lib_pass", "_agree_admit_pass", "_stroke_veto_pass", "_pair_form_pass", "_ref_error_pass", "_human_unbound_pass", "_evict_review_pass", "_human_skip_pass",
-    "_jiazhu_uneven_pass", "_seg_box_pass", "_foreign_hold_pass", "_ink_mark_pass"]
+    "_ref_lib_coord_pass", "_ref_topk_pass", "_rare_ref_pass", "_rare_ref_sparse_pass", "_solo_5b_pass", "_char_track_pass", "_ref_lib_5b_veto_pass",
+    "_pua_code_pass", "_pua_code_admit_pass", "_vis_ruling_pass", "_wenyi_cache_pass", "_seed_wenyi_pass", "_hou_shape_pass", "_symbol_review_pass", "_symbol_ref_blank_pass", "_symbol_shape_pass",
+    "_ring_guard_pass",   # CV4 12-23 圈形守卫（symbol_shape 之后、near_knn 之前）
+    "_near_knn_pass", "_consensus_lib_pass", "_agree_admit_pass", "_stroke_veto_pass", "_pair_form_pass", "_ref_error_pass", "_ref_simplified_pass", "_ref_conv_pass", "_variant_tie_pass", "_simp_tie_pass", "_ref_diff_hold_pass", "_human_unbound_pass", "_evict_review_pass", "_human_skip_pass", "_ai_veto_pass",   # _ai_veto_pass：CV4 12-21 AI 判不对否决闸（人跳过之后）
+    "_iron_near_pair_pass",   # CV4 12-22 铁证近形对近平手闸（AI 否决闸之后、各放行通道之后）
+    "_near_pair_noref_pass",   # CV4 12-22 差一横字对无参照闸（紧跟铁证近形对闸）
+    "_group_flow_variant_weak_pass",   # CV4 12-22 字组放行异体弱证据闸（铁证近形对闸之后）
+    "_jiazhu_uneven_pass", "_seg_box_pass", "_flat_bar_pass", "_foreign_hold_pass", "_ink_mark_pass"]
 
 
 def test_pass_order_unchanged():
+    """2026-12-15 起主循环之后的各遍搬进 `seed_admit_post` 四个阶段函数（纯搬家），按阶段先后拼起来对原次序。"""
+    from open_guji_cv.steps import admit_gate as ag
+    from open_guji_cv.steps import seed_admit_post as sp
     from open_guji_cv.steps.seed_admit import SeedAdmitStep
-    assert _calls_in_order(SeedAdmitStep._run_page) == _ORDER_BEFORE_P3C
+    # PATCH C-1（12-22）：checks_phase 里 stroke_veto…ref_diff_hold 七遍逐字搬进 admit_gate.checks_downgrade_block，
+    # 调用点就在原位置（_human_unbound_pass 之前）：按调用点把块内各遍展开回去再对原次序
+    import textwrap
+    tree = ast.parse(textwrap.dedent(inspect.getsource(sp.checks_phase)))
+    calls = sorted((n.lineno, n.func.id) for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                   and ((n.func.id.startswith("_") and n.func.id.endswith("_pass")) or n.func.id == "checks_downgrade_block"))
+    checks = []
+    for _, name in calls:
+        checks += _calls_in_order(ag.checks_downgrade_block) if name == "checks_downgrade_block" else [name]
+    # PATCH C-2（12-23）：holds_phase 里 iron_near_pair…near_agree 七遍逐字搬进 admit_gate.holds_downgrade_block，调用点在原位置
+    # （_ai_veto_pass 之后、_foreign_hold_pass 之前）：同样按调用点展开
+    tree = ast.parse(textwrap.dedent(inspect.getsource(sp.holds_phase)))
+    hcalls = sorted((n.lineno, n.func.id) for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                    and ((n.func.id.startswith("_") and n.func.id.endswith("_pass")) or n.func.id == "holds_downgrade_block"))
+    holds = []
+    for _, name in hcalls:
+        holds += _calls_in_order(ag.holds_downgrade_block) if name == "holds_downgrade_block" else [name]
+    got = (_calls_in_order(SeedAdmitStep._run_page) + _calls_in_order(sp.group_flow_phase) + _calls_in_order(sp.lanes_phase)
+           + checks + holds)
+    assert got == _ORDER_BEFORE_P3C
 
 
 def test_vis_ctx_written_first_in_vis_ruling_loop():

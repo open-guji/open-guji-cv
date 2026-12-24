@@ -147,6 +147,55 @@ def test_seg_primitive_frame_only_edge_cells_near_frac():
     assert frame_only_edge_cells(g, spans, (0, 100), 100.0, 400.0, 100.0, near_frac=0.3) == [0]
 
 
+def _band_col():
+    """列宽 100（内容窗口 0–100）、period 100；y 100–300 是字格，末格 300–400 是三国志式版框带：
+    虚线内框（y 310–316，墨段 8 宽、间隔 4，行墨 ≈0.67、跨度 ≈0.9）＋粗条（y 330–360 满宽）＋外细线（y 372–376）。"""
+    g = _img(520)
+    g[130:170, 30:70] = 0                     # 首格有字
+    g[230:270, 30:70] = 0                     # 次格有字
+    for x in range(5, 95, 12):
+        g[310:316, x:x + 8] = 0               # 虚线内框
+    g[330:360, 2:98] = 0                      # 粗条
+    g[372:376, 4:96] = 0                      # 外细线
+    return g
+
+
+def test_seg_primitive_frame_only_edge_cells_rules_band_far_from_border():
+    """版框带离 border_bottom 远（老判据「墨全在 0.2 格高内」够不着）：形状判据 rules=True 认成框带（GUJI-792）。"""
+    from open_guji_cv.seg.profile import frame_only_edge_cells
+    g = _band_col()
+    spans = [(0, 100), (100, 200), (200, 300), (300, 400)]
+    assert frame_only_edge_cells(g, spans, (0, 100), 0.0, 500.0, 100.0) == []                 # 老判据：贴不上 → 不认
+    assert frame_only_edge_cells(g, spans, (0, 100), 0.0, 500.0, 100.0, rules=True) == [3]    # 形状判据：只有线行 → 认
+
+
+def test_seg_primitive_frame_only_edge_cells_rules_keeps_char_and_yi():
+    """末格是字（哪怕是「一」那样的长横）、或字与版框带同格：形状判据不认（宁可漏认，不可把字当框）。"""
+    from open_guji_cv.seg.profile import frame_only_edge_cells
+    spans = [(0, 100), (100, 200), (200, 300), (300, 400)]
+    g = _band_col()
+    g[330:360, :] = 255                       # 没有粗条锚 → 不认
+    assert frame_only_edge_cells(g, spans, (0, 100), 0.0, 500.0, 100.0, rules=True) == []
+    g = _band_col()
+    g[335:345, 15:85] = 0                     # 字的横画（跨度 0.7）落在版框带之上、同在末格
+    g[300:330, :] = 255
+    g[318:326, 15:85] = 0                     # 「一」：单段、跨度 0.7，行墨 0.7 → 是字
+    assert frame_only_edge_cells(g, spans, (0, 100), 0.0, 500.0, 100.0, rules=True) == []
+    g = _band_col()
+    g[300:330, 20:32] = 0                     # 竖笔（字的一部分）夹在虚线与粗条之间
+    g[300:330, 60:72] = 0
+    assert frame_only_edge_cells(g, spans, (0, 100), 0.0, 500.0, 100.0, rules=True) == []
+
+
+def test_seg_primitive_frame_only_edge_cells_rules_top_end():
+    """首格同理：版框带在列首（上版框），行序从内向外要翻转（粗条在字格之上）。"""
+    from open_guji_cv.seg.profile import frame_only_edge_cells
+    spans = [(120, 220), (220, 320), (320, 420), (420, 520)]
+    g2 = _img(520)
+    g2[:] = _band_col()[::-1]                 # 原末格 300–400 翻到 120–220
+    assert frame_only_edge_cells(g2, spans, (0, 100), 100.0, None, 100.0, rules=True) == [0]
+
+
 # ── ①c 漏切块 ────────────────────────────────────────────────────────────
 
 def _orph_col():
@@ -189,6 +238,45 @@ def test_orphan_ignores_small_specks_and_side_edges():
     g[340:346, 40:46] = 0                              # 小墨点（< 150px）
     g[320:380, 0:15] = 0                               # 贴左边的邻列字边
     assert ss.orphan_ink(g, boxes) == []
+
+
+def test_orphan_ignores_thick_frame_bar_at_column_end():
+    """贴列图下端的粗版框条（宽 0.8 列、高 70 > 0.2 列，旧规则只放高 ≤60）不是漏切；同样的块在列中间照报。"""
+    g = np.full((800, 300), 255, np.uint8)
+    boxes = [(40, y, 260, y + 100) for y in (100, 200, 400, 500)]
+    for y in (100, 200, 400, 500):
+        g[y + 20:y + 80, 100:200] = 0
+    g2 = g.copy()
+    g[730:800, 30:270] = 0                             # 贴下端，宽 240＝0.8 列，高 70
+    assert ss.orphan_ink(g, boxes) == []
+    g2[320:390, 30:270] = 0                            # 同样的整宽块落在列中间
+    assert len(ss.orphan_ink(g2, boxes)) == 1
+
+
+def test_orphan_strips_tall_bottom_bar_below_last_box():
+    """下框黑边（实心黑条，从末格框下方起一直到列图端，高 > 60）不是漏切（全上古文 0.11.3 轮检 25 列 30 块）；列中间同样的块照报。"""
+    g = np.full((900, 300), 255, np.uint8)
+    boxes = [(40, y, 260, y + 100) for y in (100, 200, 400, 500)]
+    for y in (100, 200, 400, 500):
+        g[y + 20:y + 80, 100:200] = 0
+    g2 = g.copy()
+    g[640:900, 60:240] = 0                             # 末格 600 以下 40px 起、一直黑到列图端
+    assert ss.orphan_ink(g, boxes) == []
+    g2[320:380, 100:200] = 0                           # 列中间漏掉一个字
+    assert len(ss.orphan_ink(g2, boxes)) == 1
+
+
+def test_clean_cut_short_cells_exempts_only_clean_cuts():
+    """偏短格两条格线都落在字间空档＝密排窄行一字一格，豁免；线劈在字上（一字拆两格）仍报。"""
+    cc = _col(1, [1, 2, 3, 4])
+    g = _img(600)
+    for y in (100, 200, 300, 400):
+        g[y + 15:y + 85, 30:70] = 0                    # 四个字，间隙在 y=100k+85…100k+115
+    cc.cells[1].y0, cc.cells[1].y1 = 200.0, 250.0      # 2 号格偏短：下线 250 落在字中间
+    odd = [{"slot": 2, "sub": None, "kind": "short"}]
+    assert ss.clean_cut_short_cells(g, cc, odd) == set()
+    cc.cells[1].y0, cc.cells[1].y1 = 200.0, 290.0      # 偏短但两条线都在字间
+    assert ss.clean_cut_short_cells(g, cc, odd) == {(2, None)}
 
 
 def _tail_page():
@@ -397,3 +485,28 @@ def test_two_glyphs_quiet_on_normal_cell_and_flat_strokes():
     for y in (120, 155, 190):                 # 高格里几道扁横（三）：每段都矮、墨跨不到 1.1 倍
         g2[y:y + 10, 20:80] = 0
     assert ss.two_glyphs(g2, cell, cc.content_x, 100.0) is None
+
+
+def test_seg_primitive_frame_only_edge_cells_rules_solid_block_is_not_band():
+    """实心大块（厚度超 0.6 个 period）不是版框条：末格整块实心不认版框带（GUJI-792 护栏，合成链里的字块即此类）。"""
+    from open_guji_cv.seg.profile import frame_only_edge_cells
+    g = np.full((600, 100), 255, np.uint8)
+    g[100:190, 10:90] = 0
+    g[500:590, 10:90] = 0
+    spans = [(95.0, 195.0), (495.0, 595.0)]
+    assert frame_only_edge_cells(g, spans, (0, 100), 100.0, 520.0, 100.0, 128, rules=True) == []
+
+
+def test_seg_primitive_end_band_edge_clamps_into_bar():
+    """末格里有字、下沿越进版框粗条 → 返回粗条内缘；条没进格 / 条前没留字位 / 实心大块 → None（GUJI-792）。"""
+    from open_guji_cv.seg.profile import end_band_edge
+    g = np.full((700, 100), 255, np.uint8)
+    g[420:500, 20:80] = 0                                   # 字（宽 60 ≤ 0.7 列宽，不是条）
+    g[560:600, 5:95] = 0                                    # 粗条（厚 40、跨度 0.9）
+    assert end_band_edge(g, (400.0, 640.0), (0, 100), 100.0, 128, "bottom") == 560.0
+    assert end_band_edge(g, (400.0, 540.0), (0, 100), 100.0, 128, "bottom") is None      # 格没越过条起点
+    assert end_band_edge(g, (530.0, 640.0), (0, 100), 100.0, 128, "bottom") is None      # 条前没留 0.5 period
+    g2 = np.full((700, 100), 255, np.uint8)
+    g2[100:140, 5:95] = 0                                   # 上端粗条
+    g2[200:280, 20:80] = 0
+    assert end_band_edge(g2, (60.0, 300.0), (0, 100), 100.0, 128, "top") == 140.0

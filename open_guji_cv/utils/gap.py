@@ -13,8 +13,11 @@ from __future__ import annotations
 
 GAP_PUA = "〓"      # 〓 私用码（未定字）
 GAP_IMAGE = "▣"    # ▣ 以图代字
-GAP_CHARS = (GAP_PUA, GAP_IMAGE)
+GAP_LACUNA = "□"    # □ 阙字方框（Kanripo 等 CBETA/Kanseki 系参校本的缺字占位；2026-12-12 起与〓▣同列，此前被当成真参校字）
+GAP_CHARS = (GAP_PUA, GAP_IMAGE, GAP_LACUNA)
 GAP_SET = frozenset(GAP_CHARS)
+#: 其余「方块类」缺字占位（Kanripo／殿本整理本偶见），只在 `is_ref_missing` 里认；不进 GAP_CHARS（它们没有语义分类）
+GAP_OTHER_BOX = frozenset("■▢◻◼⬤▲")   # 12-12 Kanripo 全库普查：■ 1461、⬤ 852、▲ 714 处都是缺字标记（○ 是句读，不算）
 
 
 def is_gap(ch) -> bool:
@@ -29,3 +32,16 @@ def gap_kind(ch) -> str | None:
     if ch == GAP_IMAGE:
         return "image"
     return None
+
+
+def is_ref_missing(ch) -> bool:
+    """参校本（整理本）这位是不是「缺字」：不能当证人、不能当「参校字」参与比对／放行／待审原因。
+
+    唯一判据（全框架共用，2026-12-12）：①`is_gap`（〓▣□）；②方块类占位（■ 等）；③缅甸文占位 U+1000–109F；
+    ④私用区码（U+E000–F8FF、15／16 平面，没码位的生僻字）。None／空串→False（那是「无对位」，另一回事）。
+    多字串（如拆字碎片）按其中任一字符判。Kanripo 的 `:zi[IDS]` 描述、〓□ 之外的符号，先在导入层转成占位再进来。
+    参照本原数据不改：这里只是判定，不回写。"""
+    if not ch or not isinstance(ch, str):
+        return False
+    return any(c in GAP_SET or c in GAP_OTHER_BOX or 0x1000 <= ord(c) <= 0x109F
+               or 0xE000 <= ord(c) <= 0xF8FF or ord(c) >= 0xF0000 for c in ch)

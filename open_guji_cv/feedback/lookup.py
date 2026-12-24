@@ -8,7 +8,9 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
+from pathlib import Path
 from typing import NamedTuple
 
 from ..utils.ji_yi_si import FAMILY as _JYS
@@ -106,7 +108,6 @@ def resolved_slots(book: str) -> dict[tuple[int, int], ResolvedColumn]:
     `parse_card_id` 走的是既有 `bxgb:3:1` 模式（Step2 列清理同一条正则，
     2026-09-17 加），anchor 里没有 `slot` 字段——这里不需要它。
     """
-    from ..gold.store import verdict_store
     out: dict[tuple[int, int], int] = {}
     items = _shard_items(SLOT_COUNT_SHARD, "页首抬头/列数指定")
     for it in items:
@@ -135,7 +136,6 @@ def resolved_head_raise(book: str) -> dict[tuple[int, int], int]:
     `idk` 和非 active（换图源作废的旧页号裁决是 stale）不生效。裁决不进指纹，靠该页显式重跑
     （`--from border_detect --pages …`）生效，同 `resolved_manual_cells`。
     """
-    from ..gold.store import verdict_store
     out: dict[tuple[int, int], int] = {}
     items = _shard_items(HEAD_RAISE_SHARD, "抬头抬高指定")
     for it in items:
@@ -152,6 +152,7 @@ def resolved_head_raise(book: str) -> dict[tuple[int, int], int]:
 
 
 MANUAL_CELLS_SHARD = "char-segmentation/manual-cells"
+_FREE_PINS_SAID: set[tuple[str, int]] = set()      # 同一进程里同一册同样条数只报一次（本函数一页读好几遍）
 
 
 def resolved_manual_cells(book: str) -> dict[tuple[int, int], list[dict]]:
@@ -171,8 +172,13 @@ def resolved_manual_cells(book: str) -> dict[tuple[int, int], list[dict]]:
         # 以前这里静默返回空表：一行格式不对（如 history 少了 ts/change），整个分片作废、所有人工指定的列
         # 悄悄退回自动切分（册2、3 收尾清单 §三，M10·D5）。现在逐行读、跳过坏行并报出来。
         items = _manual_items_lenient(store.items_path(MANUAL_CELLS_SHARD))
+    free: list[str] = []
     for it in items:
         if it.status != "active" or str(it.anchor.book) != book:
+            continue
+        if it.expected.get("layout") == "free":
+            # free 版式的钉（`feedback/free_pins`）：y 是页面坐标、x 只是占位 0/1，当列图整列钉用会切出反框或窄条（字貫 vol01，ZG 12-23）
+            free.append(str(it.id))
             continue
         page, col = it.anchor.page, it.anchor.col
         cells = it.expected.get("cells")
@@ -180,6 +186,11 @@ def resolved_manual_cells(book: str) -> dict[tuple[int, int], list[dict]]:
             print(f"⚠️ manual-cells {it.id}：没有页／列或 cells 为空，这一列不生效", file=sys.stderr)
             continue
         out[(page, col)] = cells
+    if free and (book, len(free)) not in _FREE_PINS_SAID:
+        _FREE_PINS_SAID.add((book, len(free)))
+        print(f"⚠️ manual-cells {book}：跳过 {len(free)} 条 layout=free 的钉（页面坐标，只有 free 链读；"
+              f"本册按格网链切时它们不生效，要保住请按列图坐标重钉）：{', '.join(free[:8])}{' …' if len(free) > 8 else ''}",
+              file=sys.stderr)
     return out
 
 
@@ -215,7 +226,13 @@ def check_manual_cells(path) -> list[str]:
     """逐行检查 manual-cells 分片（`feedback/verdicts/char-segmentation/manual-cells/items.jsonl`），返回问题清单；空＝没问题。
 
     查：能否解析成金标条目；anchor 有 book／page／col；`expected.cells` 非空，每格有 slot、kind、y0、y1、x0、x1，
-    kind 在 char／jiazhu_a／jiazhu_b／jiazhu_solo／blank 里，y0<y1、x0<x1；同一列 slot＋sub 不重复；history 每条有 ts、change、why。"""
+    kind 在 char／jiazhu_a／jiazhu_b／jiazhu_solo／blank 里，y0<y1、x0<x1；同一列 slot＋sub 不重复；history 每条有 ts、change、why。
+
+    子列（2026-12-11，doc/design/夹注嵌套小注坐标.md）：`sub` 只许 0–2 个 a／b 字母（`ba`＝外层左行里嵌套小注的右行）；
+    旧的临时字段 `nested` 报错（改写成两字母 sub）；有两字母 sub 的列另查：两字母格的 kind 要与最后一个字母一致，
+    格表顺序要与读序（`utils/jiazhu_order.order_keys`）一致（人钉列的 order 就是格表顺序）。"""
+    from ..utils import cellkey
+    from ..utils.jiazhu_order import order_keys
     import json as _json
     from ..gold.item import GoldItem
     problems: list[str] = []
@@ -268,6 +285,19 @@ def check_manual_cells(path) -> list[str]:
             if sk in slots:
                 problems.append(f"{where}：cells[{j}] 格号 {c['slot']}{c.get('sub') or ''} 重复")
             slots.add(sk)
+            if "nested" in c:
+                problems.append(f"{where}：cells[{j}] 带临时字段 nested，改写成两字母 sub（如 6ba／6bb，见 cv doc/design/夹注嵌套小注坐标.md 第五节）")
+            if not cellkey.valid_sub(c.get("sub")):
+                problems.append(f"{where}：cells[{j}] sub={c.get('sub')!r} 不对（只许 0–2 个 a／b 字母）")
+            elif cellkey.depth(c.get("sub")) == 2 and c["kind"] != cellkey.jiazhu_kind(c.get("sub")):
+                problems.append(f"{where}：cells[{j}] sub={c['sub']} 要配 kind={cellkey.jiazhu_kind(c['sub'])}（按最里一层）")
+        good = [c for c in cells if isinstance(c, dict) and isinstance(c.get("slot"), int) and cellkey.valid_sub(c.get("sub"))]
+        if len(good) == len(cells) and any(cellkey.depth(c.get("sub")) == 2 for c in good):
+            keys = order_keys((c["slot"], c.get("sub")) for c in good)
+            seq = [keys[(c["slot"], c.get("sub") or "")] for c in good]
+            if seq != sorted(seq):
+                want = " ".join(f"{s}{b}" for (s, b), _ in sorted(keys.items(), key=lambda kv: kv[1]))
+                problems.append(f"{where}：有嵌套小注的列，格表要按读序排：{want}")
     return problems
 
 
@@ -282,7 +312,6 @@ def resolved_solo_notes(book: str) -> dict[tuple[int, int], set[int]]:
     判据不会为它举手，只能人指出来。卡片 id `book:page:col:slot`，`expected.kind`
     只认 `jiazhu_solo`；生效时机同 `resolved_cuts`（裁决不进指纹，该页重跑才生效）。
     """
-    from ..gold.store import verdict_store
     out: dict[tuple[int, int], set[int]] = {}
     items = _shard_items(SOLO_NOTE_SHARD, "夹注单列指定")
     for it in items:
@@ -336,7 +365,8 @@ def _resolved_forced(book: str, reason: str, allow_sub: bool, log=None) -> dict[
     el = log or EventLog()
     try:
         sig = (str(el.events_dir), tuple(sorted(
-            (p.name, p.stat().st_mtime_ns, p.stat().st_size) for p in el.events_dir.glob("*.jsonl"))))
+            (p.name, p.stat().st_mtime_ns, p.stat().st_size) for p in el.events_dir.glob("*.jsonl"))),
+            _decisions_sig(el))
     except OSError:
         return {}
     from .bindings import _log_root, removed_pin_events
@@ -372,8 +402,8 @@ def _resolved_forced(book: str, reason: str, allow_sub: bool, log=None) -> dict[
         parts = k.split(":")
         if len(parts) != 4:
             continue
-        if allow_sub and parts[3][-1:] in ("a", "b"):
-            parts[3] = parts[3][:-1]
+        if allow_sub:
+            parts[3] = parts[3].rstrip("ab")       # 嵌套小注两字母子列（18aa／18ab）一并归到整格；此前只削一个字母，余下 "18a" 过不了 isdigit 被静默丢弃
         if not all(x.lstrip("-").isdigit() for x in parts[1:]):
             continue
         out.setdefault((int(parts[1]), int(parts[2])), set()).add(int(parts[3]))
@@ -389,7 +419,6 @@ def resolved_cuts(book: str) -> dict[tuple[int, int, int], ResolvedCut]:
     消费时把该页 `row_segment` 显式失效（`consumers.product_invalidate`），下次跑批
     只重算裁过的页。Step7 顺序闸另按事件日志即时放行（`review/cards.py`）。
     """
-    from ..gold.store import verdict_store
     out: dict[tuple[int, int, int], ResolvedCut] = {}
     items = _shard_items(TOUCHING_CUTS_SHARD, "粘连列切线指定")
     for it in items:
@@ -418,7 +447,6 @@ def resolved_pins(book: str, store=None) -> dict[tuple[int, int, int], float]:
     """
     from ..eval.colgeom import current_geom
     from ..products.store import ProductStore
-    from ..gold.store import verdict_store
     st = store or ProductStore()
     out: dict[tuple[int, int, int], float] = {}
     items = _shard_items(TOUCHING_CUTS_SHARD, "粘连列切线指定")
@@ -549,24 +577,31 @@ def _minute(ts: str) -> str:
     return "".join(c for c in ts[:16] if c not in "-:")
 
 
-def _voided(rules, ts: str, shapes: tuple[str, ...], relabel_to: dict[str, str]) -> bool:
+def _voided(rules, ts: str, shapes: tuple[str, ...], relabel_to: dict[str, str], machine_relabel=frozenset()) -> bool:
+    return _void_rule(rules, ts, shapes, relabel_to, machine_relabel) is not None
+
+
+def _void_rule(rules, ts: str, shapes: tuple[str, ...], relabel_to: dict[str, str], machine_relabel=frozenset()):
+    """作废这个事件的那条标记：`(cut, scope)`；没作废返回 None。`_voided` 是它的布尔形式。"""
     """事件（时刻 `ts`、字形 `shapes`）是否被撤下标记作废，见 `stale_human_rules`。"""
     if not rules:
-        return False
+        return None
     t = ts.replace("-", "").replace(":", "")
     for cut, scope in rules:
         if t[:len(cut)] > cut:
             continue
         if scope is None:
-            return True
+            return (cut, scope)
         if "evicted" in scope:
             if scope["evicted"] & set(shapes):
-                return True
+                return (cut, scope)
             continue
+        if (scope.get("event") or "") in machine_relabel:
+            continue                     # 机器规则改标（auto_rule 批，事后回填成 human）不作废用户的格人裁（CV0 12-22 16:55Z，史記 06:63:2:8「所」、02:61:1:8a「沌」）
         new = relabel_to.get(scope.get("event") or "")
         if not new or new not in shapes:
-            return True                  # 改标的新字取不到：照旧作废；人裁就是新字：不作废
-    return False
+            return (cut, scope)          # 改标的新字取不到：照旧作废；人裁就是新字：不作废
+    return None
 
 
 def _shape_forms(shape) -> tuple[str, ...]:
@@ -609,14 +644,84 @@ def _superseded_events(evs: list, bound: dict[str, dict], pre: str) -> set[str]:
 
 
 #: 无字人裁：人判这格不是字（图形／非字），`human_chars` 按 u 绑后记进 `nochar`（human_by_u 开时）。
-NOCHAR_VERDICTS = ("figure", "not_a_char")
+#: `unrec`（无法识别字，12-06 从 figure＋unk 拆出）与图片格同口径：图上没有可认的已收字。
+NOCHAR_VERDICTS = ("figure", "unrec", "not_a_char")
+
+
+_REVGATE_WARNED: set[str] = set()
+
+
+def _log_root_of(log):
+    from .bindings import _log_root
+    return _log_root(log)
+
+
+def _warn_revgate_loud(book: str, gone: int) -> None:
+    """页表 rev 闸丢掉事件时醒目报一次（每进程每册一次，写 stderr；2026-12-22 CV0：康熙 03 丢 185 条人裁只在普通日志里）。
+    `GUJI_REVGATE_STRICT=1` 时直接报错，让出包单失败（发版机、正式出包用）。只报不改产物。"""
+    if os.environ.get("GUJI_REVGATE_STRICT", "").strip() in ("1", "true", "on"):
+        raise RuntimeError(f"页表 rev 闸丢了 {book} 的 {gone} 条事件（锚里 rev 与册 yaml source_rev 不符）；"
+                           "GUJI_REVGATE_STRICT=1 不许静默丢人裁，先补锚或核 source_rev")
+    if book in _REVGATE_WARNED:
+        return
+    _REVGATE_WARNED.add(book)
+    print(f"⚠⚠ 人裁可能丢失：{book} 有 {gone} 条事件因页表 rev 与册 yaml 的 source_rev 不符没被采信"
+          "（含人裁时这些格不会按人裁放行）；核对补锚／source_rev，正式出包前设 GUJI_REVGATE_STRICT=1 拦下", file=sys.stderr)
+
+
+#: 页表 rev 闸丢掉的本册**人裁级**事件 id（`human_chars` 读时记；char_decide 写进 `char_decide/_revgate_dropped.json`，只进内部产物）。
+REVGATE_DROPPED_IDS: dict[str, list[str]] = {}
+
+
+def revgate_dropped_ids(events_dir, book: str) -> list[str]:
+    """页表 rev 闸（`RevGate`）不采信的本册 level=human 事件 id（排序去重）。读不到或闸不设判据 → []。"""
+    from ..core.event_files import RevGate, iter_event_records, sibling_books_dir
+    try:
+        g = RevGate(sibling_books_dir(Path(events_dir)))
+        if g.rev(book) is None:
+            return []
+        out = set()
+        for _f, r in iter_event_records(events_dir, gate=False):
+            tg = r.get("target") or {}
+            if str(tg.get("book", book)) != str(book) or g.admits_dict(r):
+                continue
+            if (r.get("payload") or {}).get("level") == "human" and r.get("id"):
+                out.add(str(r["id"]))
+        return sorted(out)
+    except Exception as e:  # noqa: BLE001 —— 只为留痕，读不到不影响定字
+        _logger.warning("revgate_dropped_ids(%s)：%r", book, e)
+        return []
+
+
+def write_revgate_dropped(step_dir, book: str) -> Path:
+    """把 `REVGATE_DROPPED_IDS[book]` 写到 `<step_dir>/_revgate_dropped.json`。只是留痕，不进指纹。
+    丢 0 条也写（``n: 0``、空 ``event_ids``）：v0.12.17（切分合并版）起，KX／manager 判「丢票 0」看「文件在且 n=0」
+    （协调者 12-23 01:44Z 定；v0.12.16 及以前丢 0 条不写文件）。"""
+    import json as _json
+    f = Path(step_dir) / "_revgate_dropped.json"
+    ids = REVGATE_DROPPED_IDS.get(book) or []
+    f.parent.mkdir(parents=True, exist_ok=True)
+    body = _json.dumps({"book": book, "n": len(ids), "event_ids": ids,
+                        "why": ("页表 rev 与册 yaml source_rev 不符，这些人裁没被采信（CV0 12-23）" if ids
+                                else "页表 rev 闸没有丢人裁事件")}, ensure_ascii=False, indent=1)
+    if not f.exists() or f.read_text(encoding="utf-8") != body:
+        f.write_text(body, encoding="utf-8")
+    return f
+
+class PinTexts(dict):
+    """`human_chars` 的返回值：`{格号: 字}` 本身不变，另带 `levels`（`{格号: "human"|"ai"|"seed"}`，该格现役钉的级别）。
+    级别只在级别优先开着（`GUJI_PIN_LEVELS` 不为 0）时有；`dict(x)` 复制会丢掉 `levels`，读用 `getattr(x, "levels", {})`。
+    给 char_decide 的 `evidence.pin_level` 用——AI 钉与人裁在 `channel`／`provenance` 上都记 human，靠它分开（CV4 12-22，康熙03 12 格实为 AI 钉）。"""
+    levels: dict
 
 
 def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 bind: bool | None = None, lost: dict[str, dict] | None = None,
                 pages: list[int] | None = None, by_u: bool | str = False,
                 stale_follow_rename: bool = False, skipped: dict[str, dict] | None = None,
-                nochar: dict[str, dict] | None = None) -> dict[str, str]:
+                nochar: dict[str, dict] | None = None, seeds: dict[str, dict] | None = None,
+                ai_veto: dict[str, dict] | None = None, voided: dict[str, dict] | None = None,
+                human_at: dict[str, dict] | None = None, restored: dict[str, dict] | None = None) -> dict[str, str]:
     """人在定字台上定过的字 → `{裸 id: 字}`，同一位**后到覆盖**。
 
     只有字形（2026-09-26 取消读法）。唯一的例外是**老事件**里的 己/已/巳：当时允许「看着像 X、
@@ -662,6 +767,22 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     传 `nochar`（空 dict）时按现格号记 `{格号: {"event", "ts", "v", "prev", "orig"}}`（`orig`＝事件原编号），
     `seed_admit` 把这些格按人判的图形／非字处理（同排除名单）。人跳过与无字人裁盖过的格，同格（原编号或现格号）
     更早的绑丢人裁也不再记进 `lost`。`by_u` 关时 figure 照旧按 `target.key` 作废旧字。
+
+    **冷启动种子**（CV4 2026-12-14，GM3 口径 A、用户 12-10 定；`events.is_seed_event`）：种子级别低于 AI 钉与真人裁——
+    同格已有人裁或 AI 钉，后到的种子不覆盖；之后到的 AI 钉照常盖过种子（种子不压 AI）；之后的人裁盖过种子。
+    返回值照旧含种子字（默认仍给种子字）；传 `seeds`（空 dict）时把**现役字就是种子字**的格记进去：`{格号: {"event", "ts", "char"}}`，
+    `seed_admit` 据此把这些格标 `provenance="seed"`、不当人裁。
+
+    **被撤下标记作废的人裁**（CV4 2026-12-22，人裁与库刻例冲突量数）：传 `voided`（空 dict）时把因字形库撤下／改标标记而作废的格人裁按现格号记进去
+    `{格号: {"char", "ts", "event"}}`（同格取最晚一条）；传 `human_at`（空 dict）时把现役人裁字的时刻记进去 `{格号: {"ts", "event"}}`。
+    `seed_admit` 据此在「格人裁 ≠ 字形库里同一刻例的人裁字」时退待审（库刻例比格人裁晚到、或格人裁已被撤下标记作废）。不改返回值。
+
+    **AI 判「不对」否决**（CV4 2026-12-21，字貫册3 单横错放 63 格；GUJI-792）：`kind=confirm`、`payload.v=not_a_char`、`event_level=="ai"`
+    （模型看图判这格不是字／放行字不对，`actor=model`、`level=ai`、`shape`＝被否的字，可带 `why`）。**不当人裁、不当排除名单、不当钉**：
+    不进返回值，只是让这格之前的 AI 钉／种子作废，并记进 `ai_veto`（传空 dict 时按现格号记 `{格号: {"event", "ts", "shape", "why", "prev", "orig"}}`），
+    `seed_admit` 的 `_ai_veto_pass` 据此把这格机器放行的字退回待审（doubt `vision_flag`＝X02「看图觉得不对」＋`ai_not_a_char`）。
+    同格（绑定后现格）之后的人裁／AI 钉照常盖过它；之前已有人裁钉（level=human）的格不理它（人裁永远优先，任何 AI 批次都不例外）；
+    同格已被人跳过／人判无字的也不记。`human_by_u` 开不开都读（按绑定表找现格，绑不上的不采信）。
     """
     if stale is None:
         rules = stale_human_rules(book, stale_follow_rename)
@@ -682,10 +803,13 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                                    "或悄悄丢掉；先查原因（原图／glyph.db／字块缓存），确知可忽略时设 GUJI_LOOKUP_LENIENT=1") from e
             _logger.warning("human_chars(%s)：绑定表算不出来，退回按格号（GUJI_LOOKUP_LENIENT）：%r", book, e)
             bound = {}
-    from .events import EventLog, ai_may_override_human, counts_as_pin, event_level, is_user_ruling, iter_events_readonly
+    from .events import EventLog, counts_as_pin, event_level, is_seed_event, is_user_ruling, iter_events_readonly
+    seed_at: dict[str, dict] = {}           # 现役字是冷启动种子的格（`seeds` 参数）
+    n_bound = [0, 0]                        # 过绑定表的定字事件数、其中没绑上的数（产物缺失告警用）
     out: dict[str, tuple[str, str | None]] = {}
     skip_at: dict[str, dict] = {}
     nochar_at: dict[str, dict] = {}         # 现格号 → 最新一条无字人裁（图形／非字，human_by_u 开时）
+    ai_veto_at: dict[str, dict] = {}        # 现格号 → 最新一条 AI 判「不对」（level=ai 的 not_a_char，`ai_veto` 参数）
     cleared: dict[str, str] = {}            # 格号（原编号与现格号）→ 最晚一条人跳过／无字人裁的时间，清绑丢用
     # 级别优先（GM4 11-26，用户定：人裁>AI>pipeline，同级新覆盖旧；低级覆盖高级要高置信度）。
     # 2026-11-29 起缺省开（清理审计第 5 步）：同一格已有人裁字，之后写的 AI 钉不覆盖它，除非该 AI 事件带 `payload.override_human=true`
@@ -706,15 +830,23 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     gone = sum(n for d in (getattr(_log, "dropped", None) or {}).values() for b, n in d.items() if b == book)
     if gone:                  # 换图源：旧页号的事件不采信，要看得见（GUJI-748 §六）
         _logger.warning("human_chars(%s)：%d 条事件锚里页表 rev 与册 yaml 的 source_rev 不符，不采信", book, gone)
+        _warn_revgate_loud(book, gone)
+        if book not in REVGATE_DROPPED_IDS:
+            REVGATE_DROPPED_IDS[book] = revgate_dropped_ids(Path(_log_root_of(_log)) / "events", book)
+    else:
+        REVGATE_DROPPED_IDS.pop(book, None)
     from .bindings import _log_root, removed_pin_events, voided_event_ids
     pins_gone = removed_pin_events(_log_root(_log))
     # 作废记档（u 收口）：原事件不删，这里跳过；GUJI_VOIDS=0 关（排查用）
-    voided = frozenset() if _env_off("GUJI_VOIDS") else voided_event_ids(_log_root(_log))
+    voided_ids = frozenset() if _env_off("GUJI_VOIDS") else voided_event_ids(_log_root(_log))
     superseded: set[str] = set()
     no_patch: list[str] = []
     # 库内审阅改标的新字（`stale_human_rules` 的 relabel 范围用）
     relabel_to = {e.id: str((e.payload or {}).get("char") or "") for e in evs
                   if e.kind == "glyph_audit" and (e.payload or {}).get("v") == "relabel"}
+    machine_relabel = frozenset(e.id for e in evs if e.kind == "glyph_audit" and (e.payload or {}).get("v") == "relabel"
+                                and (str((e.payload or {}).get("source") or "").endswith("auto_rule")
+                                     or str(getattr(e, "batch", "") or "").startswith(("selfcheck-", "H-auto-"))))
     if bind:
         from .bindings import strict_enabled
         if strict_enabled():
@@ -726,7 +858,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
             continue
         # 看图结论不算人裁定字（overview#428，口径见 `events.counts_as_pin`）：混进来的话
         # seed_admit 会当人裁一票定案。
-        if not counts_as_pin(e) or e.id in pins_gone or e.id in voided:     # 删了的钉（pin_state removed）、u 收口作废的也不认
+        if not counts_as_pin(e) or e.id in pins_gone or e.id in voided_ids:     # 删了的钉（pin_state removed）、u 收口作废的也不认
             continue
         p = e.payload or {}
         if by_u and p.get("v") in NOCHAR_VERDICTS and is_user_ruling(e):
@@ -746,8 +878,25 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 cleared[sk] = max(cleared.get(sk, ""), e.ts)
                 nochar_at[sk] = {"event": e.id, "ts": e.ts, "v": p["v"], "prev": prev, "orig": e.target.key}
             continue
-        if p.get("v") == "figure":
-            # 图片格（GUJI-740）：后来判成图形，先前定的字作废（图上没有这个字）
+        if p.get("v") == "not_a_char" and event_level(e) == "ai":
+            # AI 判「不对」否决（CV4 12-21）：不是人裁、不是排除名单，只让这格之前的 AI 钉／种子作废并记下来，放行闸据此退回待审。
+            # 之前已有人裁钉、或同格已被人跳过／人判无字的，不理它（人裁永远优先）；之后的钉／人裁在下面主路径里照常盖掉它（pop）。
+            vk = e.target.key
+            if bind:
+                from .bindings import usable
+                vk = usable(bound.get(e.id)) if e.id in bound else vk
+            if vk is None or vk in skip_at or vk in nochar_at:
+                continue
+            if levels_on and lv_of.get(vk) == "human":
+                continue
+            prev = out.pop(vk, None)
+            lv_of.pop(vk, None)
+            seed_at.pop(vk, None)
+            ai_veto_at[vk] = {"event": e.id, "ts": e.ts, "shape": p.get("shape"),
+                              "why": p.get("why") or p.get("note"), "prev": prev, "orig": e.target.key}
+            continue
+        if p.get("v") in ("figure", "unrec"):
+            # 图片格（GUJI-740）／无法识别字（unrec，12-06 拆出）：后来判成图形，先前定的字作废（图上没有这个字）
             out.pop(e.target.key, None)
             lv_of.pop(e.target.key, None)
             continue
@@ -772,7 +921,20 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
             continue
         # 撤下标记可以只到日（human_stale_20260917）或到分钟（human_stale_20260925T0712，同一天撤了又重裁时要用）；
         # 库内审阅撤库／改标留的只作废被撤刻例原来那个字（2026-11-18，`stale_human_rules`）
-        if _voided(rules.get(e.target.key), e.ts, _shape_forms(p["shape"]), relabel_to):
+        _rr = rules.get(e.target.key)
+        _was_void = bool(machine_relabel) and restored is not None and _voided(_rr, e.ts, _shape_forms(p["shape"]), relabel_to)
+        _vr = _void_rule(_rr, e.ts, _shape_forms(p["shape"]), relabel_to, machine_relabel)
+        if _vr is not None:
+            if voided is not None:
+                vk = e.target.key
+                if bind:
+                    from .bindings import usable
+                    vk = usable(bound.get(e.id)) if e.id in bound else vk
+                if vk is not None and (vk not in voided or e.ts >= voided[vk]["ts"]):
+                    _sc = _vr[1] or {}
+                    voided[vk] = {"char": str(p["shape"]), "ts": e.ts, "event": e.id,
+                                  "via": ("relabel" if "event" in _sc else "evict" if "evicted" in _sc else "other"),
+                                  "new": relabel_to.get(_sc.get("event") or "", "") if "event" in _sc else ""}
             continue
         # 字形字段合法性校验（2026-09-27，H 道乱码普查）：老事件里可能混进乱码
         # （UTF-8 被按 cp1252 误解码再存盘，「内」存成「å†…」，P cross 1717）——
@@ -801,21 +963,43 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
             key = usable(bound.get(e.id)) if e.id in bound else key
             if key is None and (bound.get(e.id) or {}).get("why") == "no_patch":
                 no_patch.append(e.target.key)
+            n_bound[0] += 1
             if key is None:
+                n_bound[1] += 1
                 # 挂错格 / 切开合并 / 格没了：不采信，回待审（`lost` 记下，见 docstring）
                 if lost is not None:
                     row = bound.get(e.id) or {}
                     lost[e.target.key] = {"char": ch, "status": row.get("status"),
                                           "event": e.id, "ts": e.ts}
                 continue
+        seed = is_seed_event(e)
+        if seed and (lv_of.get(key) == "human" or key in skip_at or key in nochar_at
+                     or (key in out and (lv_of.get(key) == "ai" or key not in seed_at))):
+            continue                # 种子级别最低：晚到的种子不覆盖已有人裁／AI 钉（也不覆盖别的现役字）
         if levels_on:
             lv = event_level(e)
-            if lv == "ai" and lv_of.get(key) == "human" and not ai_may_override_human(e):
-                continue            # 后写的 AI 不压人裁
-            lv_of[key] = lv or "ai"
+            if lv == "ai" and lv_of.get(key) == "human":
+                continue            # 后写的 AI 不压人裁（`override_human`／放行批次也不压，12-23；用户批准的 AI 改字要写成 level=human）
+            lv_of[key] = "seed" if seed else (lv or "ai")
+        if seed:
+            seed_at[key] = {"event": e.id, "ts": e.ts, "char": ch}
+        else:
+            seed_at.pop(key, None)
         out[key] = ch
         skip_at.pop(key, None)
         nochar_at.pop(key, None)
+        ai_veto_at.pop(key, None)        # 更晚的钉／人裁盖过 AI 否决
+        if human_at is not None and not seed and (not levels_on or lv_of.get(key) == "human"):
+            human_at[key] = {"ts": e.ts, "event": e.id}
+        if restored is not None:             # 本来要被机器改标作废、现在放回的格人裁（`seed_admit_prep.restore_unsupported` 再核一道）；更晚的事件盖过就不算
+            if _was_void:
+                restored[key] = {"char": ch, "ts": e.ts, "event": e.id, "orig": e.target.key}
+            else:
+                restored.pop(key, None)
+    if bind and n_bound[0] >= 20 and n_bound[1] * 2 > n_bound[0]:
+        # 产物缺失（本机没有 row_segment 等、绑定表算不出现役格）会让整册人裁全判绑丢、静默返回近空：人裁保护悄悄失效（SJ 12-14 05–14 册）
+        _logger.warning("human_chars(%s)：%d 条定字事件里 %d 条没绑上现格（超过一半）——多半是本机缺这册的切分产物（row_segment／cells），"
+                        "不是人裁真的丢了；整册重跑前先补齐产物，别在此状态下放行", book, n_bound[0], n_bound[1])
     if lost is not None:
         # 绑丢的人裁：这格已有字、或同格（原编号／现格号）更晚有人跳过／无字人裁的，不再记丢
         for k in [k for k in lost if k in out or k in skip_at or k in nochar_at
@@ -823,8 +1007,12 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
             del lost[k]
     if skipped is not None:
         skipped.update(skip_at)
+    if seeds is not None:
+        seeds.update({k: v for k, v in seed_at.items() if k in out})
     if nochar is not None:
         nochar.update(nochar_at)
+    if ai_veto is not None:
+        ai_veto.update(ai_veto_at)
     miss = sorted({k for k in no_patch if k not in out})
     # 2026-11-10 用户定：默认放行，只设上限——每册 ≤ LOST_HUMAN_DEFAULT_MAX 条落空直接丢（事件不删，只是这轮没采信），
     # 记 warning；超过上限报错拦下，确认要丢再设 GUJI_ALLOW_LOST_HUMAN=1。
@@ -836,7 +1024,9 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 f"先 `guji source pull {book}`（或 `guji cache warm --book {book}`）再跑；确认要丢再设 GUJI_ALLOW_LOST_HUMAN=1。")
         _logger.warning("human_chars(%s)：%d 条人裁因现格字块图拿不到没法认格，按上限内默认放行，这轮不采信（事件不删）：%s",
                         book, len(miss), ", ".join(miss))
-    return out
+    res = PinTexts(out)
+    res.levels = {k: v for k, v in lv_of.items() if k in out}
+    return res
 
 
 def evict_review_cells(book: str, log=None, follow_rename: bool = False) -> dict[str, dict]:
@@ -883,13 +1073,23 @@ def _env_on(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
 
 
+def _decisions_sig(el) -> tuple:
+    """单字决定落盘（`decisions/`，2026-12-12 起）的文件签名，并进缓存键：决定变了缓存就失效。"""
+    from ..core.decision_rows import decision_files
+    root = getattr(el, "root", None)
+    if root is None:
+        return ()
+    return tuple((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in decision_files(root))
+
+
 def _require_events_dir(log) -> None:
     """工作区事件日志目录不存在 → 报错，不静默当「没人裁过」（2026-10-25，殿本 vol06/10）。
 
     没设 `GUJI_WORKSPACE`（或 `GUJI_FEEDBACK_DIR`）时 `feedback_root()` 退回仓内 `feedback/`，
     那里没有 `events/`，`iter_all()` 照样返回空——seed_admit 于是把全部人裁当没有，整册结果作废。
     真的是一本没人裁过的新书，设 `GUJI_ALLOW_NO_EVENTS=1`。"""
-    if log.events_dir.is_dir() or _env_on("GUJI_ALLOW_NO_EVENTS"):
+    dec = getattr(log, "decisions_dir", None)
+    if log.events_dir.is_dir() or (dec is not None and dec.is_dir()) or _env_on("GUJI_ALLOW_NO_EVENTS"):
         return
     raise FileNotFoundError(
         f"人裁事件目录不存在：{log.events_dir}。多半是没设 GUJI_WORKSPACE（读事件看它，不看 GUJI_DATA_HOME），"

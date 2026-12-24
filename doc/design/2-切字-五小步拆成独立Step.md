@@ -33,7 +33,7 @@
    - 「结构性不切」（`L0c` 非正文列位、`L0t` 表格列、页型 `skip`）不是质量问题，是版式事实，改为 `column_geometry` 里每列一个 `cuttable`＋原因；`row_segment` 只看它，不再看质量裁决。
    - 质量判据（L1 列数、L1c／L1n 列宽、L2 `side_ink`、L2b `stamp_noise`、L4e `frame_residue` 等）全部移到**最后**的出口闸 `cut_gate`：它是独立接口，读 2a–2e 全部产物，只产出裁决（`admitted`／`reject`／`flags`）；不 block 任何中间步，只在 2e 之后调用一次。`row_segment_gate` 的判据（DP 有解、格数、碎格等）并入同一道闸。
    - 行为变化（要评估）：原来被 `column_gate` 质量判据拦下的列（`block` 级）现在会照切，之后由出口闸标出；`flag` 级判据不受影响。下游（识字、定字）原本靠 `admitted` 跳过的列，改读 `cut_gate`。**要先量一下有多少列受影响**（拆前各册 `admitted=False` 且非结构性的列数）。
-4. 读 `column_windows.band`／`trim_*` 的下游改读新产物：`row_segment`、`cell_shrink`、`seg_screen_run`、`colgeom`、`manager_api`、`feedback/anchor`、`pins_check` 等（用 `grep` 列全，改完 `tests/test_architecture.py` 守着）。
+4. 读 `column_windows.band`／`trim_*` 的下游改读新产物：`row_segment`、`cell_shrink`、`seg_screen_run`、`colgeom`、`manager_api`、`feedback/anchor`、`pins_check` 等（用 `grep` 列全，改完 `tests/guards/test_architecture.py` 守着）。
 5. 骨架 `_skeleton.yaml`：`columns` 槽位里刻本链放三步；`stages.cut` 不变（槽位整体归 cut）；`bootstrap` 的 `BOOTSTRAP_STEPS` 补两步。
 6. `code_deps`／`book_deps`：`frame_layers`、`outer_gap` 归 2c；`tight_rule_band`、`inner_bar_span` 归 2b；`ruled_warp`、`det_warp` 留 2a。**书级开关不请别的项目迁移**：册配置里写在 `column_warp:` 下的 `tight_rule_band`、`inner_bar_span` 由引擎按字段名自动分派给 2b（加载册配置时的一层别名，旧名继续有效），`params_hash` 不依赖旧名。
 7. 文档：`步骤与产物.md` 由 `gen_stage_docs.py` 重生成；README 改成五步表；Wiki 同步。

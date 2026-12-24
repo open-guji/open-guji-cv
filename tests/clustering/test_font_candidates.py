@@ -39,6 +39,7 @@ assert _FONTS, ("fonts/ 下一个字体都没有。字体档随引擎仓走（�
                 "缺了是仓库不完整，不是环境问题——所以这里直接红，不 skip。")
 
 
+@pytest.mark.needs_r2   # 读 fonts/ 下的字体，字体按 sha 存 R2、不进 git（2026-12-07）
 def test_fonts_are_found_in_priority_order():
     """I.Ming（传承字形）排在 Jigmo 前面——刻本用的是旧字形。"""
     files = _font_files()

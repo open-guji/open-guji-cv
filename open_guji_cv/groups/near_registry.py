@@ -298,6 +298,15 @@ def resolve(groups: dict, book: str | None = None, path: str | Path | None = Non
     return load(path).resolve(groups, book, strict)
 
 
+def universal_groups(path: str | Path | None = None) -> dict:
+    """通用 3b 组（2026-12-05）：登记表里 `handling.methods` 含 `flow_shape` 的注册组（不带书级模型）→ `glyph_near.groups` 条目
+    `{ref: 组, trigger: cands, methods: {flow_shape: {path: config/groups, group: 组}}}`。按组 id 排序，确定性。"""
+    reg = load(path)
+    return {gid: {"ref": gid, "trigger": "cands", "methods": {"flow_shape": {"path": "config/groups", "group": gid}}}
+            for gid, g in sorted(reg.groups.items())
+            if not gid.startswith("p:") and "flow_shape" in reg.handling_of(gid)["methods"]}
+
+
 def handling_of(gid: str, over: dict | None = None, path: str | Path | None = None) -> dict:
     """同 `NearRegistry.handling_of`（`over`＝书级覆盖），读缺省（或 `path`）的表。"""
     return load(path).handling_of(gid, over)

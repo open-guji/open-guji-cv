@@ -188,7 +188,7 @@ def test_foreign_flags_seam_mask_switch():
         man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True)])
         cut_gate.foreign_flags(ctx, 1, man, cells, cut_gate.CutGateParams(**kw))
         return man.columns[0]
-    off = run()
+    off = run(seam_mask=False)       # 2026-12-09 起缺省开 seam_mask
     assert any(f.startswith("cell_foreign_ink") for f in off.flags) and off.cells_foreign[0].slot == 2
     assert "nb_rect" not in off.cells_foreign[0].model_dump(mode="json")
     on = run(seam_mask=True)
@@ -199,9 +199,9 @@ def test_foreign_flags_seam_mask_switch():
     assert res.hold and 0.1 <= res.nb < res.nb_rect and res.model_dump(mode="json")["nb_rect"] == res.nb_rect
     rs[1].seam_top = [168 if 30 <= x < 52 else 150 for x in range(80)]      # 只剩 4 行残笔：抹墨后不到旗的门槛，不记、不拦
     assert not run(seam_mask=True, foreign_hold_nb=0.15, foreign_hold_min_own_h=0.3).cells_foreign
-    assert "seam_mask" not in cut_gate.CutGateParams().model_dump()
-    assert cut_gate.CutGateParams(seam_mask=True).model_dump()["seam_mask"] is True
-    assert "seam_mask" not in cut_gate.CutGateParams(seam_mask=True, foreign_ink=False).model_dump()
+    assert "seam_mask" not in cut_gate.CutGateParams().model_dump()                 # 缺省开，不进 dump
+    assert cut_gate.CutGateParams(seam_mask=False).model_dump()["seam_mask"] is False
+    assert "seam_mask" not in cut_gate.CutGateParams(seam_mask=False, foreign_ink=False, cell_quality="").model_dump()
 
 
 def _speckle(h, w, seed=0):
@@ -414,3 +414,136 @@ def test_foreign_holds_skip_alt_cut_columns():
     assert set(foreign_holds(ctx, 46)) == {"2:46:5:1", "2:46:6:4", "2:46:6:5"}   # 主切法遍：不变
     ctx.alt_cols = lambda page: frozenset({6})
     assert set(foreign_holds(ctx, 46)) == {"2:46:5:1"}                           # 备选遍：6 列不套
+
+
+def test_foreign_hold_pass_cut_quality_kind_only_with_q_heads():
+    """cut_quality_detail 开（传 q_heads）：质量分拦截的格 seg_kind=cut_quality:<头>，其余仍 bleed；放行结果同关。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_cell_state import _foreign_hold_pass
+    def mk():
+        a = NS(id="b:1:1:1", char="甲", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])
+        b = NS(id="b:1:1:2", char="乙", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])
+        return a, b, [NS(chars=[a, b])]
+    holds = {"b:1:1:1": {"nb": 0.0, "out": 0.0, "hl_rows": 0}, "b:1:1:2": {"nb": 0.4, "out": 0.0, "hl_rows": 0}}
+    ctx = NS(log=lambda s: None)
+    a, b, out = mk()
+    assert _foreign_hold_pass(ctx, 1, out, holds, {"b:1:1:1": "merge"}) == 2
+    assert a.evidence["seg_kind"] == "cut_quality:merge" and b.evidence["seg_kind"] == "bleed"
+    a2, b2, out2 = mk()
+    assert _foreign_hold_pass(ctx, 1, out2, holds) == 2 and a2.evidence["seg_kind"] == "bleed"
+
+
+def test_hold_keep_ref_agree_skips_foreign_hold_and_evict_review():
+    """hold_keep_ref_agree：机器＝参校且 cov 够的格，字框外来墨闸与撤库重审闸都不降；差一项（字≠参校／cov 低／阈值 0）照降。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_cell_state import _foreign_hold_pass
+    from open_guji_cv.steps.seed_admit_lanes import _evict_review_pass, ref_agree_keep_ids
+
+    def mk():
+        a = NS(id="b:1:1:1", char="章", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])   # 机器＝参校、cov 高：豁免
+        b = NS(id="b:1:1:2", char="言", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])   # 机器≠参校：降
+        c = NS(id="b:1:1:3", char="書", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])   # cov 低：降
+        return [a, b, c], [NS(chars=[a, b, c])]
+    amap = {"b:1:1:1": ("章", None), "b:1:1:2": ("音", None), "b:1:1:3": ("書", None)}
+    mraw = {"b:1:1:1": NS(cov=0.99, char="章"), "b:1:1:2": NS(cov=0.99, char="言"), "b:1:1:3": NS(cov=0.90, char="書")}
+    holds = {k: {"nb": 0.33, "out": 0.0, "hl_rows": 0} for k in amap}
+    ctx = NS(log=lambda s: None)
+    p = NS(hold_keep_ref_agree=0.95)
+    (a, b, c), out = mk()
+    keep = ref_agree_keep_ids(p, out, mraw, amap)
+    assert keep == {"b:1:1:1"}
+    assert _foreign_hold_pass(ctx, 1, out, holds, None, keep) == 2
+    assert a.admit and a.evidence["hold_kept"] == "foreign_hold" and "seg_defect" not in a.doubts and not b.admit and not c.admit
+    (a, b, c), out = mk()
+    assert _evict_review_pass(ctx, 1, out, {k: {"char": "x", "event": "e"} for k in amap}, keep) == 2
+    assert a.admit and a.evidence["hold_kept"] == "evict_review" and not b.admit
+    (a, b, c), out = mk()                                                     # 阈值 0＝关：全降
+    assert ref_agree_keep_ids(NS(hold_keep_ref_agree=0.0), out, mraw, amap) == frozenset()
+    assert _foreign_hold_pass(ctx, 1, out, holds) == 3
+
+
+def test_hold_keep_ref_agree_needs_lib_top_char_equal():
+    """库首位字≠放行字（变体对／follow_ref 放整理本字）时 cov 高也不豁免；中途已被降掉的格（admit=False）照旧记 seg_defect。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_cell_state import _foreign_hold_pass
+    from open_guji_cv.steps.seed_admit_lanes import ref_agree_keep_ids
+    a = NS(id="b:1:1:1", char="宮", admit=True, channel="follow_ref", provenance="ref", evidence={}, doubts=[])
+    d = NS(id="b:1:1:2", char="章", admit=False, channel=None, provenance="", evidence={}, doubts=["x"])
+    out = [NS(chars=[a, d])]
+    amap = {"b:1:1:1": ("宮", None), "b:1:1:2": ("章", None)}
+    mraw = {"b:1:1:1": NS(cov=0.99, char="宫"), "b:1:1:2": NS(cov=0.99, char="章")}
+    p = NS(hold_keep_ref_agree=0.95)
+    assert ref_agree_keep_ids(p, out, mraw, amap) == frozenset()         # d 没放行本来就不在；a 库首位是 宫
+    keep = frozenset({"b:1:1:2"})                                        # d 假设算 keep 时放行、之后被别的闸降了
+    holds = {k: {"nb": 0.33, "out": 0.0, "hl_rows": 0} for k in amap}
+    assert _foreign_hold_pass(NS(log=lambda s: None), 1, out, holds, None, keep) == 1
+    assert "seg_defect" in d.doubts and "hold_kept" not in d.evidence and not a.admit
+
+
+def test_evict_keep_is_separate_switch():
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_lanes import ref_agree_keep_ids
+    a = NS(id="b:1:1:1", char="章", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])
+    out = [NS(chars=[a])]
+    amap = {a.id: ("章", None)}
+    mraw = {a.id: NS(cov=0.99, char="章")}
+    p = NS(hold_keep_ref_agree=0.95, evict_keep_ref_agree=0.0)
+    assert ref_agree_keep_ids(p, out, mraw, amap) == {a.id}
+    assert ref_agree_keep_ids(p, out, mraw, amap, "evict_keep_ref_agree") == frozenset()
+
+
+def test_foreign_flags_end_frame():
+    """出口闸 cell_end_frame：列尾字框下沿压着版框横线（1px 也算）记旗＋`end_rows`；线剥掉（框收到线上方）不记；
+    `end_frame_rows: 0` 关；缺省值不进参数 dump。"""
+    from types import SimpleNamespace
+
+    from open_guji_cv.gates import cut_gate
+    H, W = 700, 600
+    g = np.full((H, W), 255, np.uint8)
+    g[598:600, 20:580] = 0                                    # 整页宽的下版框横线（2 行）
+    g[420:430, 280:320] = 0                                   # 本字一团墨
+    g[260:270, 280:320] = 0                                   # 上一格的字
+    g[100:110, 280:320] = 0
+
+    def run(y1, **kw):
+        def box(y0, y1_):
+            return [W - 1 - 340, y0, W - 1 - 240, y1_]        # 右上原点 [x0,y0,x1,y1]，原图列 x∈[240,340)
+        chars = [SimpleNamespace(slot=s, sub=None, cell_type="char", id=f"v:1:1:{s}", patch_key=None, flags=[], bbox_col=None,
+                                 bbox_page=box(a, b)) for s, (a, b) in enumerate([(80, 130), (240, 290), (400, y1)], 1)]
+        ctx = SimpleNamespace(product=lambda kind, page: SimpleNamespace(columns=[SimpleNamespace(col=1, chars=chars)]),
+                              raw_page=lambda page: g)
+        man = SimpleNamespace(columns=[SimpleNamespace(col=1, flags=[], cells_foreign=[])])
+        kw.setdefault("seam_band_erase", False)       # 缺省开的通栏黑带抹白会把整页宽的下框线当缝抹掉；本测试量下框线本身
+        cut_gate.foreign_flags(ctx, 1, man, None, cut_gate.CutGateParams(**kw))
+        return man.columns[0]
+    on = run(600)
+    ef = [f for f in on.flags if f.startswith("cell_end_frame")]
+    assert len(ef) == 1 and "slot 3（" in ef[0]
+    assert [f.slot for f in on.cells_foreign if "cell_end_frame" in f.hits] == [3]
+    assert on.cells_foreign[-1].end_rows >= 1
+    assert not [f for f in run(500).flags if f.startswith("cell_end_frame")]     # 框收在线上方：不带框
+    assert not [f for f in run(600, end_frame_rows=0).flags if f.startswith("cell_end_frame")]
+    assert "end_frame_rows" not in cut_gate.CutGateParams().model_dump()
+    # 拦截档：缺省关；开了列尾带框格 hold＋end_hold，细分 frame_residue
+    assert not any(f.hold for f in run(600).cells_foreign)
+    assert "end_frame_hold_rows" not in cut_gate.CutGateParams().model_dump()
+    assert cut_gate.CutGateParams(end_frame_hold_rows=1).model_dump()["end_frame_hold_rows"] == 1
+    held = [f for f in run(600, end_frame_hold_rows=1).cells_foreign if f.hold]
+    assert [(f.slot, f.end_hold) for f in held] == [(3, True)]
+    assert not any(f.hold for f in run(500, end_frame_hold_rows=1).cells_foreign)
+    d = held[0].model_dump(mode="json")
+    assert d["hold"] and d["end_hold"] and "end_hold" not in cut_gate.CellForeign(slot=1, nb=0, out=0, hl_rows=0).model_dump(mode="json") if hasattr(cut_gate, "CellForeign") else True
+    assert cut_gate.CutGateParams(end_frame_rows=0).model_dump()["end_frame_rows"] == 0
+
+
+def test_foreign_hold_pass_end_hold_kind_frame_residue():
+    """列端带框档（end_hold）拦下的格：细分 frame_residue（manager 已认），人裁不动。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_cell_state import _foreign_hold_pass, _hold_rec
+    a = NS(id="b:1:1:22", char="一", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])
+    h = NS(id="b:1:1:21", char="乙", admit=True, channel="human", provenance="human", evidence={}, doubts=[])
+    f = NS(nb=0.0, out=0.0, hl_rows=0, end_hold=True, end_rows=3)
+    holds = {a.id: _hold_rec(f), h.id: _hold_rec(f)}
+    assert holds[a.id]["end_hold"] and holds[a.id]["end_rows"] == 3
+    assert _foreign_hold_pass(NS(log=lambda s: None), 1, [NS(chars=[a, h])], holds) == 1
+    assert not a.admit and a.doubts == ["seg_defect"] and a.evidence["seg_kind"] == "frame_residue" and h.admit

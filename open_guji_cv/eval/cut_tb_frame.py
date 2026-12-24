@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..seg.end_rule import INK, EndRuleTrimParams, edge_band, frame_rows, tl_box
+from ..seg.end_rule import INK, EndRuleTrimParams, end_frame_rows, tl_box
 
 #: 尺子参数（钉死，与 2026-12-02 cell_shrink.end_rule_trim 缺省同值；算法改参不动这里）
 RULER = EndRuleTrimParams()
@@ -38,17 +38,8 @@ def page_image(ws: Path, vol: str, page: int) -> Path | None:
 
 
 def cell_rows(ink: np.ndarray, bbox, end: str, col_x: tuple[int, int], ref_w: float | None, p: EndRuleTrimParams = RULER) -> int:
-    """列端格框里从列端那条边连进来的版框线行数（0＝不带框）。"""
-    H, W = ink.shape
-    lx0, ya, lx1, yb = tl_box(bbox, W)
-    ya, yb = max(0, ya), min(H, yb)
-    h = yb - ya
-    if h < 8 or lx1 - lx0 < 4:
-        return 0
-    lo, hi = ((ya - int(p.reach_out * h), ya + int(p.reach_in * h)) if end == "head"
-              else (yb - int(p.reach_in * h), yb + int(p.reach_out * h)))
-    rows = frame_rows(ink, lo, hi, col_x[0], col_x[1], max(col_x[1] - col_x[0], ref_w or 0), p)
-    return len(edge_band(ink, rows, ya, yb, lx0, lx1, end))
+    """列端格框里从列端那条边连进来的版框线行数（0＝不带框）。量法在 `seg.end_rule.end_frame_rows`（出口闸共用）。"""
+    return end_frame_rows(ink, bbox, end, col_x, ref_w, p)
 
 
 def measure(ws: Path, pages: dict[str, set[int]] | None = None) -> dict[str, dict]:

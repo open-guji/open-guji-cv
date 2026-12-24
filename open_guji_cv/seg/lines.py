@@ -489,6 +489,67 @@ def _snap_to_inner_rule(mask: np.ndarray, sel: LineMatch, center_side: str,
     return sel if best is None else best[1]
 
 
+#: `refit_fat_edge`：粗外条（版框）的倾角跟同页细界行中位差超过这么多就改用细界行中位倾角。
+#: 粗条半高宽 70+px，沿条的投影分数在各倾角上几乎一样平（全上古文 001 p161：-0.0172 与 -0.005 差 4%），
+#: 倾角由噪声定，差 0.0128×框高 6000 ≈ 77px，列窗被带斜、削字。
+FAT_EDGE_SLOPE_TOL = 0.006
+#: `refit_fat_edge`：分数低（< 40）的宽带多半是正文字带或弱候选被版框对选中（全上古文 001 p154 右缘：宽 142、分 10、
+#: 倾角 −0.035，离页边 612px），当粗条改倾角会把右缘第 1 列窗带偏（CV2 12-22：p154 +0.16）；真粗条分数都在 45 以上（p161 宽 76 分 58）。
+FAT_EDGE_MIN_SCORE = 40.0
+#: `to_inner_edge`（网格选槽用）：版框候选离页边超过页宽的这个比例就不是黑边带（001 p76 右缘 b 离页边 882px＝正文字带，
+#: 挪内缘把右缘第 1 列窗带偏）；真黑边带离页边 ≤ 700px（p161 左 627px）。
+FAT_EDGE_EDGE_FRAC = 0.17
+FAT_EDGE_REFIT_RADIUS = 20      # 改倾角后位置（页面纵向中点处）只在原位置 ± 这么多 px 内重找
+
+
+def refit_fat_edge(mask: np.ndarray, sel: LineMatch, center_side: str, thin: list[LineMatch],
+                         alpha: float = DEFAULT_ALPHA, hyst: int = DEFAULT_HYST,
+                         tol: float = FAT_EDGE_SLOPE_TOL) -> LineMatch:
+    """页边那条线落在粗外条上（半高宽 > `BAR_WIDTH_MIN`）、倾角跟同页细界行中位差 > `tol` 时，
+    按细界行中位倾角重找位置。细界行不足 3 条、重找不出、新线粗细变了（半高宽差 > 20%）都原样返回。
+    细界行 `thin` 由调用方给（候选池里半高宽 ≤ `BAR_WIDTH_MIN`、分数过线的那些）。"""
+    if sel.width <= BAR_WIDTH_MIN or sel.score < FAT_EDGE_MIN_SCORE or len(thin) < 3:
+        return sel
+    ref = float(np.median([r.slope for r in thin]))
+    if abs(sel.slope - ref) <= tol:
+        return sel
+    h, w = mask.shape
+    c = int(round(sel.position))
+    lo, hi = c - FAT_EDGE_REFIT_RADIUS, c + FAT_EDGE_REFIT_RADIUS
+    pad = SEARCH_PAD
+    positions, curve = sample_line_curve(mask, "v", lo - pad, hi + pad, ref)
+    b = best_in_curve(curve, alpha, hyst, idx_lo=pad, idx_hi=pad + (hi - lo),
+                      flank_max_ratio=FLANK_MAX_RATIO, flank_sides=center_side)
+    if b is None or abs(b["width"] - sel.width) > 0.2 * sel.width:
+        return sel
+    return LineMatch(position=float(positions[b["idx"]]), slope=ref, score=b["score"], width=b["width"], proj=b["proj"])
+
+
+def fix_fat_edges(mask: np.ndarray, lines: list[LineMatch], alpha: float = DEFAULT_ALPHA,
+                        hyst: int = DEFAULT_HYST, pool: list[LineMatch] | None = None,
+                        min_score: float = 20.0) -> list[LineMatch]:
+    """按 x 升序的线，最左（页面左端，朝页心＝"right"）、最右（"left"）两条逐个 `refit_fat_edge`。
+    细界行取 `pool`（缺省 `lines`）里半高宽 ≤ `BAR_WIDTH_MIN`、分数 ≥ `min_score` 的。"""
+    if len(lines) < 2:
+        return lines
+    thin = [r for r in (pool if pool is not None else lines) if r.width <= BAR_WIDTH_MIN and r.score >= min_score]
+    out = list(lines)
+    out[0] = refit_fat_edge(mask, out[0], "right", thin, alpha, hyst)
+    out[-1] = refit_fat_edge(mask, out[-1], "left", thin, alpha, hyst)
+    return out
+
+
+def to_inner_edge(sel: LineMatch, center_side: str) -> LineMatch:
+    """落在粗外条上（半高宽 > `BAR_WIDTH_MIN`）的版框线，位置从条中心挪到朝页心一侧的内缘（位置 ± 半高宽/2）。
+    网格模式的槽位按「版框位置 + k·列距」排，粗条中心比内缘远半个条宽，页边列整体多出这半条宽，
+    靠边几槽的真界行落出槽容差、被当成缺槽插值（全上古文 001 p161：条宽 76，真线 933 落在槽 873±36 之外）。"""
+    if sel.width <= BAR_WIDTH_MIN or sel.score <= 0:
+        return sel
+    step = 1.0 if center_side == "right" else -1.0
+    return LineMatch(position=sel.position + step * sel.width / 2.0, slope=sel.slope,
+                     score=sel.score, width=sel.width, proj=sel.proj)
+
+
 def coarse_curve_bank(mask: np.ndarray, axis: str, pos_lo: int, pos_hi: int,
                       coarse_range: float = 0.05, coarse_n: int = 35
                       ) -> tuple[int, dict[float, np.ndarray]]:
@@ -530,8 +591,10 @@ def _dedup_by_position(results: list[LineMatch], min_dist: int) -> list[LineMatc
 def find_vertical_lines(mask: np.ndarray, min_dist: int = 60, nms_percentile: float = 90,
                          edge_margin: int = 200, expected_count: int | None = None,
                          alpha: float = DEFAULT_ALPHA, hyst: int = DEFAULT_HYST,
-                         no_snap: tuple = ()) -> list[LineMatch]:
+                         no_snap: tuple = (), fat_edge: bool = False) -> list[LineMatch]:
     """整页竖直线（左右边框 + 内部界行）一次性找齐，按 x 从小到大排序。
+
+    `fat_edge`（缺省关，关着逐位不变）：页边粗外条倾角跟细界行中位差太大时改用中位倾角，见 `refit_fat_edge`。
 
     `no_snap`：含 "left"／"right"（页面左／右边缘）的，该侧最外线落在粗条上也不往页心找内框
     （`_snap_to_inner_rule`）。给四周單邊的书用：版框本身就是一条粗条，朝里 12–78px 内的细线
@@ -558,6 +621,8 @@ def find_vertical_lines(mask: np.ndarray, min_dist: int = 60, nms_percentile: fl
         results = _repair_fat_pick(mask, results, alpha, hyst)
 
     results.sort(key=lambda r: r.position)
+    if fat_edge:
+        results = fix_fat_edges(mask, results, alpha, hyst)
     return results
 
 

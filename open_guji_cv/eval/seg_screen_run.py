@@ -43,6 +43,10 @@ CHECKS = ("edge_ink", "orphan", "edge_frame_only", "colnet_page", "frame_margin"
           "cut_through", "geo_ref_ok", "block_tall", "align_drift", "inner_gap", "erased", "bbox_drop", "gutter_ink")
 
 
+#: cover_tpl 题列里「漏切head」墨量占字格墨中位低于此值＝列首斑点，不报（真丢一个首字的墨量≈1）
+COVER_HEAD_MAX_RATIO = 0.6
+
+
 def _engine(book: str):
     from ..core.book import load_book
     from ..core.engine import Engine
@@ -51,11 +55,15 @@ def _engine(book: str):
     return Engine(bk, load_pipeline(default_pipeline_id(bk)), log=lambda s: None)
 
 
+_PINS_FAILED: set[str] = set()      # 读 manual-cells 失败的册，screen_book 据此在 counts 记 pins_read_failed
+
+
 def _pins(book: str) -> dict[tuple[int, int], list]:
     from ..feedback.lookup import resolved_manual_cells
     try:
         return {(int(p), int(c)): v for (p, c), v in resolved_manual_cells(book).items()}
     except Exception as e:  # noqa: BLE001
+        _PINS_FAILED.add(book)
         print(f"⚠️ {book}：读 manual-cells 失败（{e}），钉子列按普通列查", file=sys.stderr)
         return {}
 
@@ -90,8 +98,21 @@ def _img(ctx, book: str, kind: str, key: str):
         return None
 
 
+def _empty_end_short(cc, o: dict, empty: set | None) -> bool:
+    """偏短（short）的格是这一列 row_segment 的物理末格、cell_shrink 已判 empty → True（列末残线，不是拆格）。"""
+    if o.get("kind") != "short" or not empty or (o["slot"], o["sub"]) not in empty:
+        return False
+    cells = [c for c in cc.cells if c.kind != "blank"]
+    last = max(cells, key=lambda c: c.y0, default=None)
+    return last is not None and (last.slot, last.sub) == (o["slot"], o["sub"])
+
+
 def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[str, list], counts: dict,
-                skip: set[int] | None = None, cell_checks: bool = True, ref_check: bool = True) -> None:
+                skip: set[int] | None = None, cell_checks: bool = True, ref_check: bool = True,
+                final_cuts: bool = True) -> None:
+    """`final_cuts`（缺省开）：row_segment／cell_shrink／glyph_match 读「收尾实际选用的切法」——改用备选切法（`alt_cols`）的列
+    取备选那份（同 `alt_view.read_view`），不然筛查只看主切、会把备选已拆对的并格报成错（脉经 5 册首跑，12-07）。
+    没收尾（无 char_decide／align_ref 的 alt_cols）的包 `alt_cols` 为空，读到的与主切逐字相同。"""
     import open_guji_cv.products.kinds  # noqa: F401
     from ..products.final_read import read_final_store
     from ..core.spec import column_key, page_key
@@ -102,17 +123,25 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
         rows.setdefault(k, [])
     eng = _engine(book)
     ctx, store = eng.ctx, eng.store
+    from ..products.alt_view import read_view
+
+    def rd(step_id: str, key: str, kind_id: str):
+        return read_view(store, book, step_id, key, kind_id) if final_cuts else store.read(book, step_id, key, kind_id)
     rs = ctx.params_for(RowSegmentStep())
     layout = {}
+    c = counts.setdefault(book, {k: 0 for k in CHECKS} | {"pages": 0, "layout_same_count": 0, "no_column_image": 0})
     if getattr(rs, "layout_prior", ""):
         try:
             layout = load_layout(rs.layout_prior, book)
         except FileNotFoundError as e:
+            c["layout_prior_missing"] = 1     # 上层（manager seg check）据此报错：册配置点了格位表却读不到，版式对格号整项没查
             print(f"⚠️ {book}：{e}，跳过 ②b／F7／版式对格号", file=sys.stderr)
+    _PINS_FAILED.discard(book)
     pins = _pins(book)
+    if book in _PINS_FAILED:
+        c["pins_read_failed"] = 1
     skip = skip or set()
     keys = sorted(p.stem for p in store.step_dir(book, "row_segment").glob("p[0-9]*.json"))
-    c = counts.setdefault(book, {k: 0 for k in CHECKS} | {"pages": 0, "layout_same_count": 0})
     from ..seg.cut_select import get_judge
     judge = get_judge(scale=getattr(rs, "cut_judge_scale", 1.0))                                            # cut_through 要 U-Net 归属裁判，没装 torch／权重就不跑这项
     if judge is None:
@@ -124,7 +153,7 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
     margins = {}
     halves = []                                                    # 本册夹注半格宽中位要全册算，先过一遍
     for key in keys:
-        pc = store.read(book, "row_segment", key, "cells")
+        pc = rd("row_segment", key, "cells")
         if pc is not None and int(key[1:]) not in skip:
             halves += [w for cc in pc.columns if cc.ok and "roster" not in cc.flags for _s, _b, w in ss.half_widths(cc)]
     half_med = sorted(halves)[len(halves) // 2] if len(halves) >= 10 else None
@@ -135,7 +164,7 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
             margins[page] = ss.frame_margins(b)
         if (pages and page not in pages) or page in skip:
             continue
-        cells = store.read(book, "row_segment", key, "cells")
+        cells = rd("row_segment", key, "cells")
         if cells is None:
             continue
         c["pages"] += 1
@@ -158,17 +187,21 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
             rows["layout_fallback"].append((book, page, ",".join(map(str, fb)), len(fb), "格位表回退几何切的列"))
             c["layout_fallback"] += 1
         # edge_frame_only 只报 cell_shrink 后还判字（cell_type != empty）的格：判 empty 的下游无害（QTW 11-10 验收）
-        ci = store.read(book, "cell_shrink", key, "char_index")
+        ci = rd("cell_shrink", key, "char_index")
         shrink_char = None if ci is None else {(cc_.col, ch.slot) for cc_ in ci.columns for ch in cc_.chars
                                                if ch.cell_type != "empty"}
         chars_by_col = {} if ci is None else {cc_.col: [ch for ch in cc_.chars if ch.cell_type == "char"]
                                               for cc_ in ci.columns if cc_.ok}
         all_by_col = {} if ci is None else {cc_.col: [ch for ch in cc_.chars if ch.bbox_col] for cc_ in ci.columns if cc_.ok}
+        # 列末残格：row_segment 的末格只剩一点版框虚线（<0.4 格高），cell_shrink 已判 empty（tail_junk）——下游无害，不当「格偏短」报
+        # （GUJI-792：frame_edge_rules 把粗条旁的字格与残线切开后，三国志13 93:7 末格 36px 被 cell_size／page_pitch 报短）
+        empty_end = {} if ci is None else {cc_.col: {(ch.slot, ch.sub) for ch in cc_.chars if ch.cell_type == "empty"}
+                                           for cc_ in ci.columns if cc_.ok}
         wins = store.read(book, "column_warp", key, "column_windows") if cell_checks else None
         win_by_col = {} if wins is None else {w.col: w for w in wins.columns}
         lay_page = {col: r for (pg, col), r in layout.items() if pg == page}
         pitch = ss.page_pitch(cells)
-        glyph_p, aref_p = store.read(book, "glyph_match", key, "glyph_match"), store.read(book, "align_ref", key, "align_ref")
+        glyph_p, aref_p = rd("glyph_match", key, "glyph_match"), store.read(book, "align_ref", key, "align_ref")
         conf = ss.ref_confirmed(glyph_p, aref_p) if ref_check else {}
         adm_p = read_final_store(store, book, key)      # char_decide／seed_admit 新旧目录都认
         adm_by_col = {} if adm_p is None or aref_p is None else {a.col: a for a in adm_p.columns}
@@ -208,12 +241,14 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
                 rows["pitch_free_ignored"].append((book, page, cc.col, "", "表写 pitch: free，选中挤格补线格网"))
                 c["pitch_free_ignored"] += 1
             st = ss.cell_states(adm_by_col[cc.col], ref_p, glyph_top) if cc.col in adm_by_col else ""
-            if not pinned and st:                       # 对位串错只读产物，不要列图；钉子列只比格号
+            cover = "cover_tpl" in cc.flags     # 卷首页题列（P0-D cover_tpl_dp）：一字一格按字形模板落，列尾常有版心／印章噪点、参校本卷首叶与本页题署不同，漏切tail 与对位串错两项不查（汉书38:2:2、40:2:1 P1）
+            if not cover and not pinned and st and not ss.jiazhu_ref_mismatch(adm_by_col[cc.col], st):   # 对位串错只读产物，不要列图；钉子列只比格号；夹注整体对不上参校（参校无师古注）不算串错
                 dr = ss.align_drift(st, "".join(x.char or "" for x in adm_by_col[cc.col].chars))
                 if dr:
                     drift_page.append([book, page, cc.col, ",".join(dr), st])
             gray = _img(ctx, book, "column_image", column_key(page, cc.col))
             if gray is None:
+                c["no_column_image"] += 1     # 没有列图：下面全部看图类检查（半格宽／格高离群／劈字／漏切块…）整列跳过，必须让上层知道（全唐文 12-10 漏查并格）
                 continue
             boxes = [ch.bbox_col for ch in chars]
             raw = _img(ctx, book, "column_raw", column_key(page, cc.col))
@@ -226,6 +261,8 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
                 c["bbox_drop"] += 1
             if boxes:                     # 漏切块：人定字框、职名列也查（墨不在任何字格里与怎么切无关）
                 for o in ss.orphan_ink(gray, boxes):
+                    if cover and (o["where"] == "tail" or (o["where"] == "head" and o["ratio"] < COVER_HEAD_MAX_RATIO)):
+                        continue          # 题列尾噪点不算漏切（见上 cover）；列首的印泥／污点斑（墨量不到一个字的 0.6）同理，真丢首字墨量≈一整字（汉书 42:2:2 head 斑 0.35）
                     rows["orphan"].append((book, page, cc.col, o["ratio"],
                                            f"{o['where']} 墨 {o['ink']}px bbox {o['bbox']}"))
                     c["orphan"] += 1
@@ -244,6 +281,8 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
             last = max(cc.cells, key=lambda x: (x.slot, x.sub or ""), default=None)
             hmap = {(x.slot, x.sub): x.y1 - x.y0 for x in cc.cells}
             for ch in chars:
+                if "cover_tpl" in cc.flags:
+                    break                 # 卷首页题列（P0-D cover_tpl_dp）格线按字形模板 DP 落在字缝里，大字笔画相连（唐／正）时字块高于格高是字形本来如此，不报
                 if last is not None and (ch.slot, ch.sub) == (last.slot, last.sub):
                     continue              # 列末字格吃下面的空格位，字块照样收墨
                 r = ss.block_tall(ch.height, hmap.get((ch.slot, ch.sub), 0.0))
@@ -253,6 +292,7 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
                                                f"{hmap[(ch.slot, ch.sub)]:.0f}px {','.join(ch.flags)}".strip()))
                     c["block_tall"] += 1
             odd = ss.odd_cell_heights(cc)
+            odd = [o for o in odd if not _empty_end_short(cc, o, empty_end.get(cc.col))]
             _exempt(cc.col, "cell_size", [o for o in odd if _ref_ok(cc.col, o)])
             odd = [o for o in odd if not _ref_ok(cc.col, o)]
             if odd:
@@ -261,6 +301,17 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
                 c["cell_size"] += 1
             if pitch and "roster" not in cc.flags:
                 po = ss.pitch_outliers(cc, pitch)
+                if po and po["cells"]:
+                    po["cells"] = [o for o in po["cells"] if not _empty_end_short(cc, o, empty_end.get(cc.col))]
+                    if not po["cells"] and abs(po["col_ratio"] - 1) <= ss.PITCH_COL_DEV:
+                        po = None
+                if po and po["cells"]:
+                    clean = ss.clean_cut_short_cells(gray, cc, po["cells"])      # 偏短但上下切线都没劈字（密排窄行）：不是拆格
+                    if clean:
+                        c["page_pitch_clean_cut"] = c.get("page_pitch_clean_cut", 0) + len(clean)      # 记一笔，不进 rows（这些格不是参校字证实，不记 geo_ref_ok）
+                        po["cells"] = [o for o in po["cells"] if (o["slot"], o["sub"]) not in clean]
+                        if not po["cells"] and abs(po["col_ratio"] - 1) <= ss.PITCH_COL_DEV:
+                            po = None
                 if po and conf:
                     _exempt(cc.col, "page_pitch", [o for o in po["cells"] if _ref_ok(cc.col, o)])
                     po["cells"] = [o for o in po["cells"] if not _ref_ok(cc.col, o)]
@@ -395,9 +446,18 @@ def write_report(rows: dict[str, list], counts: dict, out, seal_blank: bool = Fa
     lines += ["", "edge_ink、pitch_free_ignored、cell_size、page_pitch、half_width、pin_slots、pin_stale、layout_slots 按列计；colnet_page、frame_margin、layout_col_shift、"
               "layout_fallback 按页计；edge_frame_only、cell_flags、block_tall、seal_blank 按格计；orphan 按块计；cut_through、inner_gap 按格线计。"
               f"版式对格号「同数」（只编号不同，判过）{same} 列，只计数不出行。"]
+    noimg = {b: c["no_column_image"] for b, c in counts.items() if c.get("no_column_image")}
+    if noimg:
+        lines += ["", "没有列图缓存、看图类检查整列跳过的列数：" + "、".join(f"{b} {n}" for b, n in noimg.items())
+                  + "。先 `guji cache warm`（补 column_image／column_raw）再重跑，否则这些列的漏切／并格／劈字没查。"]
     off = [b for b, c in counts.items() if c.get("cut_through_off")]
     if off:
         lines += ["", f"cut_through 没跑（缺 U-Net 归属裁判：torch／权重）：{'、'.join(off)}。"]
+    for key, msg in (("layout_prior_missing", "册配置的格位表读不到，版式对格号／格位回退整项没查"),
+                     ("pins_read_failed", "读 manual-cells 失败，钉子列按普通列查")):
+        bad = [b for b, c in counts.items() if c.get(key)]
+        if bad:
+            lines += ["", f"{msg}：{'、'.join(bad)}。"]
     text = "\n".join(lines) + "\n"
     (out / "summary.md").write_text(text, encoding="utf-8")
     return text

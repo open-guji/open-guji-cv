@@ -224,3 +224,17 @@ def test_doc_from_borders_no_head_raise_unchanged():
          "verticals": [{"x_at_top": 100.0 + i * 180.0, "slope": 0.0} for i in range(3)]}
     d = lg.doc_from_borders(b)
     assert len(d["top"]["pts"]) == 24 and {p[1] for p in d["top"]["pts"]} == {300.0}
+
+
+def test_hline_error_skipped_when_gold_frame_side_is_none():
+    """金标 frame.bottom.kind=none（封面、空白页）：下框位置偏差不计，预测判 none 不被量成几百 px（12-22 脈經 mj01:4）。"""
+    from open_guji_cv.eval import layout_metrics as lm
+    gold = {"width": 1000, "height": 1000, "vlines": [], "top": {"pts": [[0, 50], [1000, 50]]},
+            "bottom": {"pts": [[0, 900], [1000, 900]]},
+            "frame": {"bottom": {"kind": "none"}}}
+    pred = {"width": 1000, "height": 1000, "vlines": [], "top": {"pts": [[0, 50], [1000, 50]]},
+            "bottom": {"pts": [[0, 1142], [1000, 1142]]}}
+    r = lm.page_metrics(gold, pred)
+    assert r["bottom"] is None and r["top"] is not None
+    gold2 = dict(gold, frame={"bottom": {"kind": "single"}})
+    assert lm.page_metrics(gold2, pred)["bottom"]["max"] > 200

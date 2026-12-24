@@ -39,6 +39,16 @@ def test_normal_page_not_triggered():
     assert how is None and out is res
 
 
+def _gray_text(ink_cols):
+    """字墨：每列里错开的短横块（没有长竖线，不会被当成界行残段／粗框条）。"""
+    g = np.full((H, W), 255, np.uint8)
+    for x0, x1 in ink_cols:
+        for k, y in enumerate(range(400, 2600, 60)):
+            a = x0 + 50 + (k % 3) * 20
+            g[y:y + 30, W - 1 - (a + 60):W - 1 - a] = 0
+    return g
+
+
 def test_drop_and_extend_on_ink_side():
     g = _gray([(343, 524)])                       # 网外那列有字
     res = _res(P186)
@@ -252,3 +262,44 @@ def test_rescue_n_lines_and_keep_guard_default_unchanged():
     sig = inspect.signature(rescue)
     assert sig.parameters["n_lines"].default is None
     assert sig.parameters["keep_guard"].default is True
+
+
+#: 汉书 12 册 p12（2026-12-22）：夹注列两行小字的中缝被当界行探出（514、697），两个整列被劈成 118＋89、94＋104，
+#: 线数虚多一对；右缘外列连粗外框条 305px（1.48 倍列距）。按原线数拟不出，少两条线才拟得出。
+HS12_P12 = [92, 396, 514, 603, 697, 801, 1006, 1214, 1424, 1632]
+HS12_GOOD = [92, 396, 603, 801, 1006, 1214, 1424, 1632]
+
+
+def test_drop_max_merges_split_jiazhu_columns():
+    res = _res(HS12_P12)
+    g = _gray_text([(92, 396), (396, 603), (603, 801), (801, 1006), (1006, 1214), (1214, 1424), (1424, 1632)])
+    same = lambda pitch: _res(HS12_P12)  # noqa: E731
+    out, how = pr.rescue(res, g, same)                          # 缺省 drop_max=0：与原来一样拟不出
+    assert how is None and [round(x) for x in line_xs(out)] == HS12_P12
+    out, how = pr.rescue(res, g, same, drop_max=2)
+    assert how == "fit" and [round(x) for x in line_xs(out)] == HS12_GOOD
+
+
+def test_drop_max_leaves_normal_page_alone():
+    out, how = pr.rescue(_res(GOOD), _gray([]), lambda pitch: _res(GOOD), drop_max=2)
+    assert how is None and [round(x) for x in line_xs(out)] == GOOD
+
+
+def test_drop_max_never_merges_edge_sliver():
+    """汉书 12 p40：末尾 70px 书口窄条不是劈半列的中缝，少线重拟不许把它并进邻列（先前丢掉一整列正文）。"""
+    old = [85, 283, 480, 679, 878, 1076, 1278, 1478, 1674, 1744]
+    merged = [85, 283, 480, 679, 878, 1076, 1278, 1478, 1744]
+    assert not pr.only_split_seams(old, merged, 198.0)
+    assert pr.only_split_seams(HS12_P12, HS12_GOOD, 206.0)
+    # 汉书 14 p141：假线挑在两个偏宽列（290＋288）之间，换成两条真线
+    p141 = [82, 277, 473, 670, 960, 1248, 1349, 1447, 1554, 1647]
+    assert pr.only_split_seams(p141, [82, 277, 473, 670, 868, 1067, 1248, 1447, 1647], 195.0)
+
+
+def test_drop_max_trims_empty_outer_margin():
+    """三国志 13:58 类：实有 7 列文字，最外一格是没有字的外框边距，不凑够列数。"""
+    xs = [0, 200, 400, 600, 800, 1000, 1200, 1400, 1600]
+    res = _res([0, 200, 400, 600, 740, 800, 1000, 1200, 1400, 1600])
+    g = _gray_text([(0, 200), (200, 400), (400, 600), (600, 800), (800, 1000), (1000, 1200), (1200, 1400)])  # 1400–1600 无字
+    out, how = pr.rescue(res, g, lambda pitch: _res(xs), drop_max=2)
+    assert how == "fit" and [round(x) for x in line_xs(out)] == xs[:-1]

@@ -85,6 +85,13 @@ class BenchSpec:
     #: decide 主分只算未覆盖格）就 +1。写进结果 env.score_rev；manager 见与基线不同就不自动升基线、发卡给用户。
     #: 只改实现、分数逐位不变的不用加。
     score_rev: int = 1
+    #: 主指标的好方向（CV2 2026-12-20，SCADA 复盘第 4 项：脉經 layout line_ok_rate 0.859→0.7821 被判 ok）：
+    #: min＝越大越好，max＝越小越好，空＝不设（旧行为）。设了且带 `--against`（对照上一版结果的 result.json）时，
+    #: 主指标比上版退步超过容忍度 → 追加护栏 `primary_drop`（退步量，max 容忍度）→ regressed。
+    #: 容忍度＝`max(primary_tol, 1/n)`（比例类绝对值，且至少容一个样本的抖动）；按书可在 `guard_overrides` 写 `primary_tol`。
+    #: 绝对下限不在这里写：进 dataset `guards/*.yaml`（metric＝主指标、dir、limit 或 baseline＋margin）。
+    primary_dir: str = ""
+    primary_tol: float = 0.02
 
     def __post_init__(self):
         bad = set(self.needs) - set(NEEDS)
@@ -253,13 +260,17 @@ class BenchResult:
     seconds: float = 0.0
     #: 可信门结果（`trust_check`）：{"ok": bool, "missing_rate": …, "max_missing": …, "why": [...]}
     trust: dict = field(default_factory=dict)
+    primary_dir: str = ""                  # 主指标好方向（min／max／空），execute 从 spec 填；写进 result.json 的 primary.dir
+    #: 非数值的明细（格键列表、按来源／层分档的嵌套计数）；写进 result.json 顶层 `extra`，不进 metrics（SCADA／manager 不会把它当数值比；整份 result 须 <1MB，列表只放格键，12-22 CV0 定）
+    extra: dict = field(default_factory=dict)
 
     def to_json(self) -> dict:
         return {"bench": self.bench, "schema": SCHEMA, "book": self.book, "vols": self.vols, "n": self.n,
-                "primary": {"name": self.primary, "value": self.metrics.get(self.primary)},
+                "primary": {"name": self.primary, "value": self.metrics.get(self.primary),
+                            **({"dir": self.primary_dir} if self.primary_dir else {})},
                 "metrics": self.metrics, "guards": self.guards, "status": self.status, "reason": self.reason,
                 "against": self.against, "env": self.env, "seconds": round(self.seconds, 1),
-                **({"trust": self.trust} if self.trust else {})}
+                **({"trust": self.trust} if self.trust else {}), **({"extra": self.extra} if self.extra else {})}
 
 
 class BenchSkip(Exception):
@@ -298,6 +309,44 @@ def apply_guards(spec: BenchSpec, r: BenchResult) -> BenchResult:
             byv[vol].setdefault("guards", []).append({"metric": g.metric, "dir": g.dir, "limit": lim, "value": pv, "status": ps})
             if ps == "regressed" and r.status == "ok":
                 r.status = "regressed"
+    return r
+
+
+def _against_primary(against, name: str):
+    """上一版结果 result.json 里该主指标的值；读不到返回 None。"""
+    if against is None:
+        return None
+    try:
+        d = json.loads((Path(against) / "result.json").read_text(encoding="utf-8"))
+    except Exception:                                    # noqa: BLE001 — 对照文件缺／坏：不判，不拦
+        return None
+    v = (d.get("metrics") or {}).get(name)
+    if v is None:
+        v = (d.get("primary") or {}).get("value")
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def apply_primary_drop(spec: BenchSpec, r: BenchResult, against) -> BenchResult:
+    """主指标相对上版退步超过容忍度 → 护栏 `primary_drop` 越线（regressed）。只在 spec.primary_dir 设了、
+    带 --against、两边主指标都有数时判；否则不加这条（缺对照不算过也不算错）。"""
+    if spec.primary_dir not in ("min", "max") or against is None:
+        return r
+    now = r.metrics.get(spec.primary)
+    base = _against_primary(against, spec.primary)
+    if not isinstance(now, (int, float)) or isinstance(now, bool) or base is None:
+        return r
+    drop = round((base - now) if spec.primary_dir == "min" else (now - base), 4)
+    ov = spec.guard_overrides.get(r.book) or {}
+    tol = max(float(ov.get("primary_tol", spec.primary_tol)), (1.0 / r.n) if r.n else 0.0)
+    r.metrics["primary_base"] = base
+    r.metrics["primary_drop"] = drop
+    g = Guard("primary_drop", "max", round(tol, 4))
+    st = g.check(drop)
+    r.guards.append({"metric": "primary_drop", "dir": "max", "limit": g.limit, "value": drop, "status": st,
+                     "baseline": base, "primary": spec.primary})
+    if st == "regressed" and r.status == "ok":
+        r.status = "regressed"
+        r.reason = r.reason or f"主指标 {spec.primary} 比上版退步 {drop}（{base}→{now}，容忍 {g.limit}）"
     return r
 
 
@@ -344,7 +393,10 @@ def apply_dataset_guards(r: BenchResult, ctx: BenchCtx) -> BenchResult:
     if r.status not in ("ok", "regressed") or any(g.get("src") == "dataset guards" for g in r.guards):
         return r
     for g in dataset_guards(r.bench, ctx.book, ctx.res.get("dataset")):
-        gd = Guard(str(g["metric"]), g["dir"], float(g["limit"]))
+        # limit 可省：写 baseline＋margin 时下限＝baseline−margin（min）／上限＝baseline＋margin（max）
+        lim = g["limit"] if g.get("limit") is not None else (
+            float(g["baseline"]) + (float(g.get("margin", 0)) if g["dir"] == "max" else -float(g.get("margin", 0))))
+        gd = Guard(str(g["metric"]), g["dir"], float(lim))
         v = r.metrics.get(gd.metric)
         st = gd.check(v)
         r.guards.append({"metric": gd.metric, "dir": gd.dir, "limit": gd.limit, "value": v, "status": st,
@@ -486,6 +538,7 @@ def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> Benc
     r = spec.score(ctx, pred)
     r.env = {**ctx.env, **r.env}
     r.env["score_rev"] = spec.score_rev
+    r.primary_dir = spec.primary_dir
     if os.environ.get("GUJI_CORPUS_DRIFT", "").lower() == "warn":
         r.env["corpus_drift_warn"] = True                # 可信门第 6 条判 failed
     if "config" in spec.needs:
@@ -506,6 +559,7 @@ def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> Benc
         r.metrics.setdefault("flip_better", cmp["better"])
         r._flips = cmp                                   # report.md 用
     apply_guards(spec, r)                                # 对照算完再判，flip_worse 护栏才有值
+    apply_primary_drop(spec, r, against)                 # 主指标比上版退步超容忍度（spec.primary_dir 设了才判）
     apply_dataset_guards(r, ctx)                         # dataset guards/*.yaml 里登记的按书护栏
     trust_check(spec, r)                                 # 可信门：主指标没数、0 样本、缺样本过多 → failed
     r.seconds = time.time() - t0

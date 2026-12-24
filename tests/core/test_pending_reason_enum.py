@@ -59,8 +59,8 @@ def _cell(**kw):
     (dict(char="x", ref="〓", cands=[["x", 0.9]]), "ref_lacuna"),
     # 整理本没字、不是设计
     (dict(char="x", ref=None, cands=[["x", 0.9]]), "ref_gap"),
-    # 库里没有（需要库计数：没给库＝按老办法 L01）
-    (dict(char="x", ref="y", cands=[["z", 0.5]], doubts=["库里没有这个字"]), "lib_missing"),
+    # 库里没有（需要库计数：没给库＝不知道刻例数，不能说库缺字，落库认不出 lib_diff；12-10 全唐文 99/100 格误标）
+    (dict(char="x", ref="y", cands=[["z", 0.5]], doubts=["库里没有这个字"]), "stage_missing"),
     # 文本对位 replace 段
     (dict(char="x", ref="y", ref_op="replace", cands=[["x", 0.99]]), "ref_ocr_diff"),
     # 机器字≠整理本字，别的都不中
@@ -116,3 +116,73 @@ def test_detail_formats():
     assert R.detail_of("ref_final_diff", c) == "曰>日"
     gc = _cell(char="x", ref="y", evidence={"group": {"id": "wu", "mode": "lift"}})
     assert R.detail_of("group_abstain", gc) == "wu:lift"
+
+
+def test_wide_box_is_seg_defect_not_lib_missing():
+    # 并格（宽高比>1.6）：机器读成怪字、库判 diff、整理本是「闕」——原先被标 lib_missing／ref_gap（QTW 12-10）
+    c = _cell(char="翔", ref="闕", cands=[["翔", 0.8]], doubts=["库里没有这个字"], wide=True)
+    assert R.classify(c, _ctx(lib_own=lambda ch: 60)) == "seg_defect"
+    assert R.classify(_cell(char="姻", ref=None, cands=[["姻", 0.8]], wide=True), _ctx()) == "seg_defect"
+    # 不并格的同类格不受影响
+    assert R.classify(_cell(char="x", ref="y", cands=[["x", 0.8]], doubts=["库里没有这个字"]), _ctx(lib_own=lambda ch: 0)) == "lib_missing"
+
+
+def test_lib_missing_needs_known_zero_count():
+    c = _cell(char="x", ref="闕", cands=[["x", 0.8]], doubts=["库里没有这个字"])
+    assert R.classify(c, _ctx()) == "stage_missing"                          # 库读不到：管线缺件（12-11 C01），detail glyph_db
+    assert R.classify(c, _ctx(lib_own=lambda ch: 60)) == "lib_unrecognized"  # 库里有 60 例
+    assert R.classify(c, _ctx(lib_own=lambda ch: 0)) == "lib_missing"        # 真 0 例才是库缺字
+    assert R.detail_of("lib_unrecognized", c, _ctx()) == "lib_diff:闕"
+    assert R.detail_of("stage_missing", c, _ctx()) == "glyph_db:闕"
+    # 读坏格（机器读成别的字，带 replace_align）归 P01，不归库
+    c2 = _cell(char="x", ref="闕", cands=[["x", 0.8]], doubts=["库里没有这个字", "replace_align"])
+    assert R.classify(c2, _ctx(lib_own=lambda ch: 60)) == "ref_ocr_diff"
+
+
+def test_strong_agree_not_seg_defect_and_evict_recheck():
+    strong = dict(char="八", ref="八", cands=[["八", 0.97]])
+    assert R.classify(_cell(**strong, wide=True), _ctx()) != "seg_defect"
+    assert R.classify(_cell(**strong, doubts=["seg_defect"]), _ctx()) != "seg_defect"
+    assert R.classify(_cell(char="八", ref="八", cands=[["八", 0.9]], wide=True), _ctx()) == "seg_defect"
+    r = R.classify(_cell(**strong, doubts=["evict_review"]), _ctx())
+    assert r == "evict_recheck" and r not in R.final_reasons_set()
+
+
+def test_symbol_cell_before_frag():
+    c = _cell(char="口", ref=None, frag=True)
+    assert R.classify(c, _ctx()) == "symbol_cell"
+
+
+def test_no_ref_solo_not_lib_unrecognized():
+    # 12-10 Sheldon 同意新增 R04：本页／列没配参校本的单证据格不再叫「库认不出」
+    c = _cell(char="甲", ref=None, ref_by_design=True, cands=[["甲", 0.99]])
+    assert R.classify(c, _ctx()) == "ref_none_solo" and "ref_none_solo" in R.final_reasons_set()
+    assert R.detail_of("ref_none_solo", c, _ctx()) == "甲"
+    hu = _cell(char="甲", ref=None, ref_by_design=True, doubts=["human_unbound"], evidence={"human_unbound": {"char": "乙"}})
+    assert R.classify(hu, _ctx()) == "ruling_conflict"
+
+
+def test_ref_ocr_kind_field():
+    a = _cell(id="v:1:2:3", char="入", ref="人", ref_op="replace", cands=[["入", 0.8]])
+    b = _cell(id="v:1:2:4", char="大", ref="天", ref_op="replace", cands=[["大", 0.8]])
+    x = R.build_context([a, b])
+    assert R.detail_of("ref_ocr_diff", a, x) == "人>入"
+    assert R.kind_of("ref_ocr_diff", a, x) == "shift" and R.kind_of("ref_final_diff", a, x) == ""
+
+
+def test_lib_missing_folds_codepoint_variant():
+    own = {"黄": 0, "黃": 160, "闕": 0}
+    x = R.build_context([], lib_own=lambda ch: own.get(ch, 0), are_variants=lambda a, b: {a, b} == {"黄", "黃"})
+    c = _cell(char="黃", ref="黄", ref_op="replace", cands=[["黃", 0.8]], doubts=["lib_miss"])
+    assert R.classify(c, x) not in ("lib_missing", "lib_sparse_dissent")
+    assert R.kind_of("ref_ocr_diff", c, x) == "codepoint"
+    z = _cell(char="闕", ref="闕", cands=[["闕", 0.8]], doubts=["lib_miss"])
+    assert R.classify(z, x) == "lib_missing"
+
+
+def test_square_placeholder_is_missing_ref():
+    """□（Kanripo 阙字占位）同 〓：归 ref_lacuna，不落 lib_missing／near_form_guard／ref_final_diff（QTW 12-11 抽审，同 manager）。"""
+    assert R.ref_missing("□")
+    c = R.Cell(id="995ejelvk0:69:52:6:22", char="倐", ref="□", cands=[["倐", 0.967]], doubts=["lib_miss"])
+    assert not c.has_ref
+    assert R.classify(c, R.Context(lib_own=lambda ch: 0)) == "ref_lacuna"

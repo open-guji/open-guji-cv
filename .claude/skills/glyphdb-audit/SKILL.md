@@ -7,7 +7,7 @@ description: 刻本字形库体检——找出同字不相像的刻例（可能�
 
 进库的每个字形都是后续匹配的证据，错一个毒一片。本 skill 定期体检一本书的字形库。
 判据与实现在 `open_guji_cv/clustering/glyph_selfcheck.py`（模块注释是单一事实源），
-裁决的消费者在 `open_guji_cv/feedback/glyph_audit.py`。
+裁决的消费者已迁到 guji-manager：`guji_manager/feedback/glyph_audit.py`。
 
 **数据在哪（2026-10-19 写入切换后）**：字形真源在**中心库**，本机副本在数据目录
 `$GUJI_DATA_HOME/<分支>/<工作区 id>/output/glyph_store/`（缺省 `~/.guji-data`）；

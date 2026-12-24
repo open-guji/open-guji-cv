@@ -215,6 +215,35 @@ def test_column_border_trim_case_d_reaches_an_inset_border():
     assert (top_case, top_px) == ("d", 16)      # 空白 + 横线一起削
 
 
+def _column_with_head_stroke(blank=51, thick=17, x0=60, x1=140, width=190, height=600):
+    """列首一道横画（「一」）：离窗口顶 `blank` 行、厚 `thick` 行、只占带宽约 40%，后面隔白才是正文大字。"""
+    img = np.full((height, width), 255, dtype=np.uint8)
+    img[blank:blank + thick, x0:x1] = 0
+    y0 = blank + thick + 50
+    for k in range(4):
+        img[y0 + k * 120:y0 + k * 120 + 95, 40:150] = 0
+    return img
+
+
+def test_inset_char_veto_keeps_a_head_stroke_that_old_rule_took_for_an_inset_border():
+    """后汉书 01:168:7「各一等」：top_layers=1 后窗口顶落在内框线上，列首「一」离顶 51 行、厚 17 行、跨度 <0.75，
+    旧判据当内缩版框（d 档）整段削掉；inset_char_veto 认它是字，什么都不削。"""
+    img = _column_with_head_stroke()
+    (top_px, top_case), _ = column_border_trim(img)
+    assert (top_case, top_px) == ("d", 68)                       # 旧行为
+    (top_px, top_case), _ = column_border_trim(img, inset_char_veto=True)
+    assert (top_case, top_px) == ("c", 0)
+
+
+def test_inset_char_veto_still_trims_a_full_width_inset_border_and_a_worn_thin_one():
+    full = _column_with_inset_border(blank=40, border_h=14)        # 通栏、离顶远：真内缩版框，照削
+    (top_px, top_case), _ = column_border_trim(full, inset_char_veto=True)
+    assert (top_case, top_px) == ("d", 54)
+    thin = _column_with_head_stroke(blank=40, thick=7, x0=20, x1=100)   # 磨细的残线（7 行 <0.06 带宽）：照旧按版框削
+    (top_px, top_case), _ = column_border_trim(thin, inset_char_veto=True)
+    assert (top_case, top_px) == ("d", 47)
+
+
 def test_column_border_trim_does_not_mistake_the_first_char_for_a_border():
     """边缘空白之后直接是首字（厚 95 行、顶边是细的）时，什么都不该削。"""
     img = _column_with_inset_border(blank=12, border_h=0, gap=0)
@@ -356,3 +385,13 @@ def test_bottom_pad_zero_restores_old_behaviour():
     res = _result_with_tilted_top()
     for w in page_column_windows(res, bottom_pad=0.0):
         assert abs(w.bottom_y - w.border_bottom_y) < 1e-6
+
+
+def test_inset_char_veto_does_not_keep_a_ragged_bottom_frame_blob_near_the_end():
+    """脉经第1册下端内缩框线黑块（离端点 ~26 行、厚 20、跨度 0.5）：下端要离端点 ≥0.22 带宽才认作字，这块照旧按版框削。"""
+    img = _column_with_head_stroke(blank=26, thick=20, x0=40, x1=135)[::-1].copy()   # 翻过来＝块在下端
+    _, (bot_px, bot_case) = column_border_trim(img, inset_char_veto=True)
+    assert bot_case == "d" and bot_px > 0
+    far = _column_with_head_stroke(blank=51, thick=17)[::-1].copy()                  # 真「一」离下端 51 行：留着
+    _, (bot_px, bot_case) = column_border_trim(far, inset_char_veto=True)
+    assert (bot_case, bot_px) == ("c", 0)

@@ -95,6 +95,44 @@ def seam_erase(bbox_col, cell_x0: float, seam_top, seam_bottom, box) -> np.ndarr
     return m[yi][:, xi]
 
 
+def seam_band_rows(gray: np.ndarray, thr: int, y_lo: float, y_hi: float, frac: float = 0.7, pad: int = 1,
+                   margin_pct: float = 4.0, low: float = 0.3, gap: int = 8) -> np.ndarray | None:
+    """整页横向通栏黑带的行掩码（长度＝页高；`seam_band_erase`）：行上 `margin_pct`% 到 `100-margin_pct`% 这一段墨占比 ≥ `frac`，
+    且行在 [y_lo, y_hi]（所有字框的上下范围）之内——版框上下横线在这个范围之外不动。前后各扩 `pad` 行。没有返回 None。"""
+    H, W = gray.shape
+    a, b = int(W * margin_pct / 100.0), int(W * (1 - margin_pct / 100.0))
+    if b - a < 8:
+        return None
+    y0, y1 = max(0, int(y_lo)), min(H, int(y_hi))
+    if y1 - y0 < 2:
+        return None
+    frac_row = (gray[y0:y1, a:b] < thr).mean(1)
+    seed = frac_row >= frac
+    if not seed.any():
+        return None
+    # 滞回：缝常是几条粗细不一的带夹着残缺行（中缝处断开、只有五六成），把与种子行相隔 ≤ gap 行、墨占比 ≥ low 的行并进来
+    # （文字行本身很少有连成一片 ≥ low 的横向墨，且必须靠着一条 ≥ frac 的通栏行才收）
+    cand = frac_row >= low
+    hit = seed.copy()
+    n = len(frac_row)
+    for i in np.nonzero(seed)[0]:
+        for step in (-1, 1):
+            j, miss = i + step, 0
+            while 0 <= j < n and miss <= gap:
+                if cand[j]:
+                    hit[j] = True
+                    miss = 0
+                else:
+                    miss += 1
+                j += step
+    if pad > 0:
+        k = np.ones(2 * pad + 1, np.uint8)
+        hit = np.convolve(hit.astype(np.uint8), k, "same") > 0
+    out = np.zeros(H, bool)
+    out[y0:y1] = hit
+    return out
+
+
 def page_threshold(gray: np.ndarray, base: int = 128, k: float = 0.8) -> int:
     """二值门槛：原图本是黑白就用 128；灰度／彩色扫描取页级 Otsu×k 与 128 的小者（纸色深、有污渍时 128 会把底色连成大块）。"""
     if np.unique(gray[::8, ::8]).size <= 4:
@@ -123,6 +161,62 @@ def thick_ratio(gray: np.ndarray, box, k: int, thr: int = 128, erase: np.ndarray
     if tot == 0:
         return 0.0
     return float(ndimage.binary_erosion(a, np.ones((k, k), bool), border_value=1).sum()) / tot
+
+
+def edge_ink(gray: np.ndarray, box, ring: int, thr: int = 128) -> tuple[float, float]:
+    """框上沿外、下沿外各 `ring` px 宽的条带（宽同框）里的墨占比 (上, 下)；页顶／页底外的一侧记 0。
+    字被框边切开时，被切掉的那截笔画紧贴着框沿，条带里墨多（QTW 12-11 随机抽样看图：框偏／大字只框一部分 21 格，上下沿 ≥0.12 抓 16 格）。"""
+    x0, y0, x1, y1 = box
+    H, W = gray.shape[:2]
+    xa, xb = max(0, x0), min(W, x1)
+    if xb <= xa:
+        return 0.0, 0.0
+    ink = gray < thr
+    up = float(ink[max(0, y0 - ring):y0, xa:xb].mean()) if y0 > 0 and y0 - ring < y0 else 0.0
+    dn = float(ink[y1:min(H, y1 + ring), xa:xb].mean()) if y1 < H else 0.0
+    return up, dn
+
+
+def ring_ink(gray: np.ndarray, box, ring: int, thr: int = 128) -> float:
+    """框外一圈（宽 `ring` px，贴着框的四边外侧）里墨点占环面积的比例（出页面的部分不算）。`cell_aspect_ring` 用。"""
+    x0, y0, x1, y1 = box
+    H, W = gray.shape[:2]
+    a0, b0, a1, b1 = max(0, x0 - ring), max(0, y0 - ring), min(W, x1 + ring), min(H, y1 + ring)
+    if a1 <= a0 or b1 <= b0:
+        return 0.0
+    ink = gray[b0:b1, a0:a1] < thr
+    m = np.ones(ink.shape, bool)
+    ix0, iy0, ix1, iy1 = max(a0, x0) - a0, max(b0, y0) - b0, min(a1, x1) - a0, min(b1, y1) - b0
+    if ix1 > ix0 and iy1 > iy0:
+        m[iy0:iy1, ix0:ix1] = False
+    n = int(m.sum())
+    return float((ink & m).sum()) / n if n else 0.0
+
+
+def ring_connected_ink(gray: np.ndarray, box, ring: int, thr: int = 128, erase: np.ndarray | None = None) -> int:
+    """框外一圈（宽 `ring` px）里**与框内笔画连通**的墨点数（8 连通，按原图连；`erase`＝已被折线抹掉的框内像素，不算框内笔画）。
+    框里的字被框边切断、或字与邻字／栏线粘着时，笔画会穿过框边伸进圈里，这个数大；邻字、栏线只是挨着框、没碰到本框笔画的，圈里有墨也不计（0）。
+    `cut_gate.quality_hold_ring_min` 用：质量模型拦下的格，圈里没有连通墨＝框完整套住了自己的连通块，不是越框。"""
+    x0, y0, x1, y1 = box
+    H, W = gray.shape[:2]
+    a0, b0, a1, b1 = max(0, x0 - ring), max(0, y0 - ring), min(W, x1 + ring), min(H, y1 + ring)
+    if a1 <= a0 or b1 <= b0:
+        return 0
+    ink = gray[b0:b1, a0:a1] < thr
+    inside = np.zeros(ink.shape, bool)
+    ix0, iy0, ix1, iy1 = max(a0, x0) - a0, max(b0, y0) - b0, min(a1, x1) - a0, min(b1, y1) - b0
+    if ix1 <= ix0 or iy1 <= iy0:
+        return 0
+    inside[iy0:iy1, ix0:ix1] = True
+    core = ink & inside
+    if erase is not None and erase.shape == (y1 - y0, x1 - x0) and x0 >= a0 and y0 >= b0:
+        core[iy0:iy1, ix0:ix1] &= ~erase[: iy1 - iy0, : ix1 - ix0]
+    if not core.any():
+        return 0
+    lab, _ = ndimage.label(ink, _ST8)
+    ids = np.unique(lab[core])
+    ids = ids[ids > 0]
+    return int((np.isin(lab, ids) & ~inside).sum())
 
 
 def to_tl(box, width: int) -> tuple[int, int, int, int]:

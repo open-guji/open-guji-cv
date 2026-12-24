@@ -54,7 +54,7 @@ import cellq_scan as _scan  # noqa: E402
 FIELDS = ("book", "page", "col", "slot", "sub", "id", "manual", "reasons", "prio", "char", "doubts",
           "q_own", "q_head", "q_nb", "basis", "h", "h_why", "tile")
 HEADS = ("foreign", "trunc", "merge", "split")
-_ID = re.compile(r"^(?P<book>[^:]+):(?P<page>\d+):(?P<col>\d+):(?P<slot>\d+)(?P<sub>[ab]?)$")
+_ID = re.compile(r"^(?P<book>[^:]+):(?P<page>\d+):(?P<col>\d+):(?P<slot>\d+)(?P<sub>[ab]{0,2})$")
 
 
 def parse_id(s: str) -> tuple[str, int, int, int, str] | None:

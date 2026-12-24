@@ -5,7 +5,7 @@ import cv2
 import numpy as np
 
 from open_guji_cv.clustering.glyph_db import GlyphDB
-from open_guji_cv.steps import seed_admit as SA
+from open_guji_cv.steps import seed_admit_pick as SA
 
 
 def _raw() -> np.ndarray:

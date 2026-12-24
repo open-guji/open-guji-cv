@@ -157,17 +157,18 @@ def test_merge_cell_puts_raw_scores_in_traits_not_p_map():
 
 # ── 管线 ─────────────────────────────────────────────────────────────
 
-def test_default_off_and_in_read_stage_before_final(tmp_path):
+def test_default_on_and_in_read_stage_before_final(tmp_path):
     from open_guji_cv.core.engine import Engine
     from open_guji_cv.products.cache import ImageCache
     from open_guji_cv.products.store import ProductStore
 
-    assert CellTraitsParams().enabled is False
+    from open_guji_cv.core.retired_params import RETIRED
+    assert "enabled" not in CellTraitsParams.model_fields and RETIRED["cell_traits.enabled"].value is True   # 2026-12-09 起缺省开，12-23 退役成恒开
     pl = load_pipeline("keben_body_v2")
     read = pl.stages["read"]
     assert read.index("glyph_candidate") < read.index("cell_traits") < read.index("glyph_analyzer") == len(read) - 1
     e = Engine(make_book(), pl, store=ProductStore(tmp_path / "p"), cache=ImageCache(tmp_path / "c"), log=lambda s: None)
-    assert "cell_traits" not in e._enabled(pl.steps)
+    assert "cell_traits" in e._enabled(pl.steps)
 
 
 def test_step_end_to_end_and_analyzer_traits(tmp_path):
@@ -208,3 +209,49 @@ def test_residue_touch_param_only_in_dump_when_on():
     assert "residue_touch" not in off.model_dump(mode="json", context={"hash": True})
     assert on.model_dump(mode="json", context={"hash": True})["residue_touch"] is True
     assert params_hash(CellTraitsParams(residue_touch=False)) == params_hash(off) != params_hash(on)
+
+
+def test_cellq_scores_and_unrated():
+    """3d 取 cellq 头分（Sheldon 12-07）：已评取头分、已评而不在清单＝<keep 记 0、未评保持自己的分；默认参数不进 dump。"""
+    from open_guji_cv.products.kinds.row_segment_gate import (
+        CellQuality, CellRef, RowSegmentGateColumn, RowSegmentGateManifest)
+    from open_guji_cv.steps.cell_traits import CellTraitsParams, _cellq_by_col, apply_cellq
+    col = RowSegmentGateColumn(col=1, admitted=True, quality_model="cellq_v2:ab", quality_skipped=[CellRef(slot=3)],
+                               cells_quality=[CellQuality(slot=2, foreign=.1, trunc=.8, merge=.2, split=.4)])
+    qcol = _cellq_by_col(RowSegmentGateManifest(page=1, admitted=True, columns=[col]))[1]
+    got = {}
+    for slot in (1, 2, 3):
+        s, e = {"cut": .1, "merged": .2}, {}
+        apply_cellq(s, e, qcol, slot, None, .3)
+        got[slot] = (s, e["cellq"]["state"])
+    assert got[2] == ({"cut": .8, "merged": .2, "split": .4, "foreign": .1}, "scored")
+    assert got[1] == ({"cut": 0.0, "merged": 0.0, "split": 0.0, "foreign": 0.0}, "below_keep")
+    assert got[3] == ({"cut": .1, "merged": .2}, "unrated")
+    s, e = {"cut": .1}, {}
+    apply_cellq(s, e, None, 1, None, .3)
+    assert s == {"cut": .1} and e["cellq"]["state"] == "unrated"
+    d = CellTraitsParams().model_dump()
+    assert d["cellq_keep"] == 0.3 and d["p_bands"]["src"] == "gold-random/v1"
+    assert not {"cellq", "p_map", "alt_columns", "enabled", "same_min_ref", "same_margin", "residue_touch"} & set(d)   # 12-23 退役成恒开／常量
+
+
+def test_band_p():
+    """分带校准表：已评格按 max 四头分落带写 defect／foreign 的 p；未评、keep 太大分不出 s0／s1 时不写。"""
+    from open_guji_cv.steps.cell_traits import CellTraitsParams, band_p
+    bands = {"edges": [0.05, 0.3, 0.7], "defect": [0.006, 0.033, 0.071, 0.39], "foreign": [0.006, 0.025, 0.026, 0.19]}
+    sc = lambda **k: {"cellq": {"src": "cellq", "state": "scored", "foreign": 0, "trunc": 0, "merge": 0, "split": 0, **k}}
+    assert band_p(sc(trunc=0.9), bands, 0.05) == {"defect": 0.39, "foreign": 0.19}
+    assert band_p(sc(foreign=0.1), bands, 0.05) == {"defect": 0.033, "foreign": 0.025}
+    assert band_p({"cellq": {"src": "cellq", "state": "below_keep"}}, bands, 0.05) == {"defect": 0.006, "foreign": 0.006}
+    assert band_p({"cellq": {"src": "cellq", "state": "below_keep"}}, bands, 0.3) == {}
+    assert band_p({"cellq": {"src": "own", "state": "unrated"}}, bands, 0.05) == {}
+    assert band_p(sc(trunc=0.9), None, 0.05) == {}
+    assert CellTraitsParams(p_bands=None).model_dump()["p_bands"] is None
+
+
+def test_cellq_reads_manifest_quality_keep():
+    from open_guji_cv.steps.cell_traits import _cellq_by_col
+    from open_guji_cv.products.kinds.row_segment_gate import RowSegmentGateColumn, RowSegmentGateManifest
+    mk = lambda **kw: RowSegmentGateManifest(page=1, admitted=True, columns=[RowSegmentGateColumn(col=1, admitted=True, quality_model="cellq_v2:ab", **kw)])
+    assert _cellq_by_col(mk(quality_keep=0.05))[1]["keep"] == 0.05
+    assert _cellq_by_col(mk())[1]["keep"] is None      # 旧产物没记：回落 CellTraitsParams.cellq_keep

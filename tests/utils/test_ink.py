@@ -6,9 +6,9 @@
 import json
 
 import numpy as np
+import cv2
 import pytest
 
-cv2 = pytest.importorskip("cv2")
 
 from helpers import make_book, make_ctx
 from open_guji_cv.utils.ink import (InkSpec, ink_page, is_color, parse_ink, speck_area_for,

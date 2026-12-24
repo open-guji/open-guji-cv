@@ -22,16 +22,18 @@ def test_ctx_gate_b_and_a_pass_strong_or_not():
         assert gate("曰", "日", "日", strong=strong) is None            # A：纯文意组
 
 
-def test_ctx_gate_g_needs_vision_and_strong():
-    assert "第二个独立证据" in gate("大", "太", "太", strong=True)
+def test_ctx_gate_g_strong_releases_nonstrong_needs_evidence():
+    """12-13 晚放开：strong 按高置信放；非 strong 按中置信，要 ≥1 个其他证据（看图路；E1 即 B 档）。"""
+    assert gate("大", "太", "太", strong=True) is None
     assert gate("大", "太", "太", strong=True, vision=True) is None
-    why = gate("大", "太", "太", strong=False, vision=True)             # 非 strong 只限 A／B 档，有看图也不放
-    assert why and "只限纯文意组" in why
+    assert "≥1" in gate("大", "太", "太", strong=False)
+    assert gate("大", "太", "太", strong=False, vision=True) is None
 
 
-def test_ctx_gate_c_never_released():
-    assert gate("木", "本", "本", strong=True, vision=True, groups={})
-    assert gate("木", "本", "本", strong=False, groups={})
+def test_ctx_gate_c_released_when_strong_or_evidence():
+    assert gate("木", "本", "本", strong=True, groups={}) is None          # 12-13 晚：组外高置信也放
+    assert gate("木", "本", "本", strong=False, groups={})                  # 非 strong 无证据不放
+    assert gate("木", "本", "本", strong=False, vision=True, groups={}) is None
 
 
 def test_ctx_gate_carve_pairs_block_except_a():
@@ -54,23 +56,24 @@ def _flow(trail, ch="大", why="agree", machine="太", ref="太", groups=None):
 
 def test_flow_hold_only_when_llm_ctx_alone():
     llm = {"solver": "ctx", "char": "大", "why": "agree", "via": "ctx:ctx_llm"}
-    assert "第二个独立证据" in _flow([{**llm, "strong": True}])             # strong 的 G、无看图：拦
-    assert "只限纯文意组" in _flow([llm])                                   # 非 strong：拦
+    assert _flow([{**llm, "strong": True}]) is None                         # strong 的 G：12-13 晚起放
+    assert "≥1" in _flow([llm])                                             # 非 strong、无证据：拦
     assert _flow([{**llm, "strong": True}, {"solver": "vis", "char": "大", "why": "agree"}]) is None   # 有看图路给同字
     assert _flow([llm], why="vis") is None                                  # 看图路放的不归这里
     assert _flow([llm, {"solver": "ids", "char": "大", "why": "agree"}]) is None   # 别的非文意解法同字：不归这里
     assert _flow([{**llm, "via": "ctx:ctx_l1"}]) is None                    # L1 规则不是大模型
     assert _flow([{**llm, "via": "ctx:ctx_l2"}]) is None                    # L2 小头不是大模型
     assert _flow([llm], machine="大") is None                               # B
-    assert _flow([{**llm, "via": "ctx:ctx_l3"}], groups={}) is not None     # C 档，缓存答案也拦
-    assert _flow([llm, {"solver": "ctx_panel", "char": "大", "why": "confirmed", "panel": "char"}]) is not None   # 二审小组＝strong，仍缺看图
+    assert _flow([{**llm, "via": "ctx:ctx_l3"}], groups={}) is not None     # C 档非 strong：缓存答案也拦
+    assert _flow([llm, {"solver": "ctx_panel", "char": "大", "why": "confirmed", "panel": "char"}]) is None   # 二审小组＝strong，放
 
 
 def _fold(via, strong, ch, machine, ref=None, **kw):
     rec = AdmitRec(id=f"{B}:1:1", slot=1, admit=False, char=machine, doubts=[], channel=None, provenance="",
                    evidence={"group": {"id": "ry", "solvers": [{"solver": "ctx", "char": ch, "why": "agree", "via": via,
                                                                 **({"strong": True} if strong else {})}]}})
-    p = SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_ref_char=False, fold_ctx_vias=["ctx_l3"], **kw)
+    kw.setdefault("fold_ctx_strong", False)      # fold_ctx_strong 缺省已开（12-21），本文件按 strong 参数逐例传
+    p = SeedAdmitParams(db_path="x", fold_lib_top_in_group=False, fold_groups=("ry",), fold_ref_char=False, fold_ctx_vias=["ctx_l3"], **kw)
     n = _fold_pass(p, [ColumnAdmit(col=1, chars=[rec])], {rec.id: (ref, None)} if ref else {}, None, store=RulingStore.__new__(RulingStore))
     return n, rec
 
@@ -82,13 +85,10 @@ def test_fold_ctx_gate_a_tier_passes_and_off_switch():
     assert n == 1
 
 
-def test_fold_ctx_gate_holds_c_tier(monkeypatch):
-    # 机器首选「己」、整理本「巳」，文意给「日」：日不属于 己巳 的文意组 → 非 A/B，且不在形近组 → 拦，留待文意
+def test_fold_ctx_gate_mixed_group_char_releases_without_mates():
+    # 12-13：混用组（日曰）里的字不再要求与机器首选／整理本同组，文意给「曰」即放；旧口径这里会被拦
     n, r = _fold("ctx:ctx_l3", True, "曰", "木", ref="本")
-    assert n == 0 and not r.admit
-    assert r.evidence["release_gate_hold"]["via"] == "fold_ctx" and r.evidence["fold_pending"]["group"] == "ry"
-    n, r = _fold("ctx:ctx_l3", True, "曰", "木", ref="本", ctx_release_gate=False)
-    assert n == 1 and r.char == "曰"
+    assert n == 1 and r.char == "曰" and "release_gate_hold" not in r.evidence
 
 
 def test_ctx_release_gate_param_not_in_default_dump():

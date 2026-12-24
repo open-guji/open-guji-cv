@@ -57,3 +57,22 @@ def test_header_cols_title_anchor_param():
     assert header_cols(refs, anchor="前漢書|漢書") == {1, 2, 3, 4, 5}
     sj = {1: "欽定四庫全書", 2: "史記卷一", 3: "漢太史令司馬遷撰"}
     assert header_cols(sj, anchor="前漢書") == {1}
+
+
+def test_header_cols_loose_whole_title_columns():
+    # 题名列按列认全（roster_title_dp 开时）：卷末「卷N考證」题、「志第N题材」、不跟在卷题后的单独篇名行（后汉书）
+    from open_guji_cv.impl.wenben.roster_segment import header_cols
+    # 缺省（loose=False）逐项同旧：这些行都不认
+    kz = {1: "後漢書卷三十二考證", 2: "漢制五等爵註引顔師古曰云云云云云云云云云云"}
+    assert header_cols(kz, anchor="後漢書") == set()
+    assert header_cols(kz, anchor="後漢書", loose=True) == {1}          # 考證题只算它自己，后面是考證正文
+    assert header_cols({1: "後漢書巻七十八考證"}, anchor="後漢書", loose=True) == {1}      # 异写「巻」
+    zhi = {1: "後漢書卷十一", 2: "志第一律歴上", 3: "律凖𠉀氣", 4: "後漢書卷十二", 5: "志第二律歴中"}
+    assert header_cols(zhi, anchor="後漢書") == {1, 4}              # 旧行为：篇名后接题材的行当目录页，停、不算
+    assert header_cols(zhi, anchor="後漢書", loose=True) == {1, 2, 4, 5}
+    # 单独篇名行（不跟在卷题后）
+    assert header_cols({1: "列傳第六十六循吏", 2: "鄭興子衆范升", 3: "鄭興傳"}, anchor="後漢書", loose=True) == {1}
+    assert header_cols({1: "列傳第六十六循吏"}, anchor="後漢書") == set()
+    # 正文里含「第N」的长行不认；含「<」的不认
+    body = {1: "光武帝第三子也母曰郭皇后建武十七年封為右翊公", 2: "皇子<臣|>第三"}
+    assert header_cols(body, anchor="後漢書", loose=True) == set()

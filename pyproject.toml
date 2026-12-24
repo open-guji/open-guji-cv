@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-guji-cv"
-version = "0.10.33"
+version = "0.12.12"
 description = "古籍图像 OCR 分析工具包：逐字识别、版面检测、字符网格"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -71,19 +71,18 @@ onnx = [
 # 跑测试想覆盖 CNN 那几条就装这个 extra；推理只用 CPU 轮子就够（两处都 CPU/CUDA 自适应）。
 #
 # 文意 L2 模型（groups/ctx_l2.py：SikuRoBERTa 填空向量＋小头，A24 10-28）也在这个 extra：要 transformers 读编码器；
-# 缺件时该方法弃权（`abstain:no_encoder`），字组照旧走 L1／L3。
+# 缺件时 12-22 起缺省报错退单（GUJI_CV_L2_STRICT=0 才弃权 `abstain:no_encoder`，字组走 L1／L3）。
 torch = [
-    "torch>=2.0",
-    "transformers>=4.40",
+    "torch>=2.0,<2.17",          # 上限：新大版先验过再放（12-22 torch 2.16 读不了 SIKU 官方旧 .bin，已改读 safetensors 分片）
+    "transformers>=4.40,<5.28",
 ]
 # 原生 YOLO 并格闸（row_segment.yolo_merge，doc/design/19 块 D）：跑 yolo-tool 的 best.onnx。
 # 缺省关，不开不用装；模型文件不随包分发，册 yaml 给 yolo_model_dir。
 yolo = [
     "onnxruntime>=1.16",
 ]
-# 中心库（open_guji_cv/datastore，GUJI-603/605）：直连 Postgres 导入与核对；boto3 只有真上传 R2 才用
+# 中心库（open_guji_cv/datastore）：boto3 只有真上传 R2 才用
 datastore = [
-    "psycopg[binary]>=3.1",
     "boto3>=1.28",
     "websockets>=13",
 ]
@@ -142,17 +141,17 @@ exclude = ["venv*", "output*", "data*", ".claude*"]
 
 [tool.setuptools.package-data]
 open_guji_cv = ["py.typed", "core/code_equiv_entries.jsonl", "pipelines/*.yaml", "impl/*/defaults.yaml", "ops/*.json",
-                "clustering/review/static/*", "review/*.yaml"]
+                "clustering/review/static/*", "review/*.yaml", "seg/ring_templates.npz"]
 
 # ── 测试 ────────────────────────────────────────────────────────────────
 [tool.pytest.ini_options]
 markers = [
-    "manual: 依赖真实工作区产物的人工验收测试（如控制台重构快照），默认排除，需要跑时显式加 -m manual",
+    "real_near_universal: 要用 glyph_near.universal 的真缺省（79 个通用 flow_shape 组）；别的测试由 conftest 夹具关回去",
     "real_sim_default: 要用 glyph_match.sim_model 的真缺省（通用底座，要权重在本机）；别的测试由 conftest 夹具把缺省关回去",
-    "e2e: tests/e2e/ 下从冻结原图真跑几步的慢用例（conftest 按目录自动标）；改代码时快测用 -m 'not e2e'，合 PR 前跑全套",
+    "e2e: 从冻结原图真跑几步的慢用例（tests/e2e/ 下由 conftest 按目录自动标，别处跑原图链的几条直接打标）；改代码时快测用 -m 'not e2e'，合 PR 前跑全套",
     "strict_4cd: 不给收尾自动补 4c cell_state／4d group_decision 产物，缺了就报错（测必需上游语义用）",
-    "needs_r2: 要用 R2 上按 sha 钉死的模型文件（conftest 开跑前取回，要读令牌）；cv 测试 CI 没令牌，用 -m 'not needs_r2' 不选它们，本机全套照跑",
+    "needs_r2: 要用 R2 上按 sha 钉死的模型文件（conftest 开跑前取回，要读令牌）；取不到时自动跳过（GUJI_TEST_STRICT_ENV=1 则失败）；cv 测试 CI 没令牌，用 -m 'not needs_r2' 不选它们",
+    "shadow_model: 要读影子模型 models/shadow_admit（按固定 scikit-learn 版本训练）；本机 scikit-learn 大小版本对不上时自动跳过（GUJI_TEST_STRICT_ENV=1 则失败）",
 ]
-addopts = "-m 'not manual'"
 # 裸跑 `pytest` 只收 tests/（scripts/ 里有 test_ 开头的脚本，不是测试）
 testpaths = ["tests"]

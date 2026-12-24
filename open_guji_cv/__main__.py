@@ -2,8 +2,8 @@
 2026-11-22 用户定：cv 有自己的入口 `guji-cv`；`guji` 是给 guji-manager 用的总入口。
 
 2026-10-06 cv 大清理（overview#413）：v1 的旧命令（cut / preprocess / extract / run / chars / cluster /
-label / seed / review / update / bench …）连同 v1 管线一起退役删除；还在用的 `glyph-db` 搬到
-`cli_glyph_db.py`，两个入口都能用。旧实现见分支 `archive/pre-cleanup-2026-10-06`。
+label / seed / review / update / bench …）连同 v1 管线一起退役删除；当时还在用的 `glyph-db`
+后来也移出本仓（`cli_glyph_db.py` 已不在）。旧实现见分支 `archive/pre-cleanup-2026-10-06`。
 """
 import io
 import sys

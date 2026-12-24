@@ -9,9 +9,14 @@
 | 4c 格况 | `cell_state`（缺省开，收尾必需上游；2026-11-28） | 这一格有没有要定的字：有字／空白／遮挡／印章／切坏／非字 |
 | 4d 字组 | `group_decision`（缺省开，收尾必需上游；只出原料、不定字） | 已登记字组里的格：入口归属、3b 看图判法快照、字框宽高比，供收尾合证据 |
 | 收尾 | `char_decide`（旧名 `seed_admit`，新旧名并认，见 [pending_reason.md](pending_reason.md)） | 每格最后判断：自动放行（带通道）或落人审（带待审原因）；进库走裁定事件 |
+| 按需候选 | `glyph_candidate_late` | 3c 按需候选（2026-12-21，CV3）：放在 `char_decide` 之后，只给「未放行＋放行通道不在强通道名单」的格（规则 `post_decide_v2`，强通道＝match_ref）算 3c，页头 `trigger` 记触发集合，判缺走 `PageCand.expects`；缺省关，与全格 3c（`glyph_candidate`）书层二选一。方案与约定见 ai-team `domain/CV/CV3/3c按需触发-2026-12-21/3c规则.md` |
+| 候选合并 | `glyph_final` | 把按需 3c 并进收尾：同一个 `merge_cell` 重合触发格，产物同收尾（带 `evidence.c`／`cand_src`）；缺省关，随按需 3c 开 |
 | gate | `decide_gate` | **只检测、不判断**（2026-11-28）：读第四步全部产物，每页出检测清单（`fail`／`flag` 两级）；不改任何格、不挡别的步骤、不进任何步骤的指纹。挂在 `char_decide` 出口，永远最后跑；检测项见 [decide_gate.md](decide_gate.md) |
 
 - **子步、收尾与 gate 的划分（2026-11-28 用户定）**、与现有代码的对应、分期：[子步.md](子步.md)。4c、4d 已是独立 Step 且缺省开（2026-11-28 Sheldon 定，收尾必需上游）、gate 缺省关；验收按 [../验收标准.md](../验收标准.md)。
+- 字史放行通道（参校缺字格，机器规则；`match_char_track`）：[字史放行.md](字史放行.md)。
+- AI 判「不对」否决（`confirm v=not_a_char level=ai` → 退回待审，X02）：[AI否决读口.md](AI否决读口.md)。
+- 扁条闸（放行字是 一二三丁而字框像框线残段 → 送审，缺省开）：[扁条闸.md](扁条闸.md)。
 - 文意缓存读口（`seed_admit.wenyi_read`，缺省关）与留人审口径：[文意缓存读口.md](文意缓存读口.md)。
 - 各步的输入输出、参数缺省值：[步骤与产物.md](步骤与产物.md)（从代码生成）。
 - 产物字段口径：[产物字段.md](产物字段.md)；按书基线（子步指标、gate、开关回放）：[基线-2026-11-28.md](基线-2026-11-28.md)。
@@ -19,6 +24,8 @@
 - 本大步的工具命令：`guji-cv decide variants`（本书用字账）。
 - 影子闸、第七步回放评测：[shadow_gate.md](shadow_gate.md)、[step7_replay_eval.md](step7_replay_eval.md)。
 - witness3 通道（三证人同源只算一票）：[witness3通道.md](witness3通道.md)。
+- 看图判裁定（`vis_ruling`）的窗口键：[看图判裁定窗口键.md](看图判裁定窗口键.md)。
+- 字组复核／补放里几路解法给不同字（Z02 `group_conflict`）：[字组/判法打架.md](字组/判法打架.md)；长尾文意组 L3 在线＋二审小组推广：[字组/长尾文意组-L3在线推广.md](字组/长尾文意组-L3在线推广.md)。
 - 形近字组：[字组/](字组/README.md)；设计见 [形近字组-5a分流与第7步对接](../design/形近字组-5a分流与第7步对接.md)、[形近字组-按对分类器](../design/形近字组-按对分类器.md)、[variant_strategy](../design/variant_strategy.md)。
 - 字格永久编号 u（裁定按 u 查、书级 `seed_admit.ruling_by_u`、人裁绑定与字形库键）：[../参考/字格永久编号u.md](../参考/字格永久编号u.md)。
 - 相关设计：[14-准确率优先-Step6与Step7重设计](../design/14-准确率优先-Step6与Step7重设计.md)、[降人审漏斗-管线侧对照](../design/降人审漏斗-管线侧对照.md)、[15-人裁锚定与重切后重绑定](../design/15-人裁锚定与重切后重绑定.md)。
@@ -68,3 +75,14 @@ Step `group_decision`，产物 kind `group_decision`（`products/kinds/group_dec
 
 **保留**（不是「4c／4d 没跑」才用）：已放行格的字组复核入口（读放行状态，4d 只预算待审口径）、看图判法在 3b 没跑／备选切法列／模型指纹不一致时的本地现算（`_near_from_3b`／`_near_by_model_from_3b`）。
 **指纹变更**：第四步从 `cell_state` 起各书过期（只重算第四步，结果应不变）。
+
+## 2026-12 以来收尾的变化（CV4，12-15 补；现状梳理全文见 ai-team `domain/CV/CV4/第四步定字收尾-现状梳理-2026-12-15.md`）
+
+- **种子口径（12-14，GM3 定口径 A）**：冷启动种子（`cold_start_char_card`）不算人裁，`char_decide` 标 `provenance=seed`、`channel=seed`；AI 文意高置信≠种子字挂待审（doubt `seed_wenyi_conflict`→`ruling_conflict`）；页头 `n_seed` 单列。
+- **人裁读口（12-12/13）**：单字决定搬 `text_decision`，confirm 读写走 EventLog；`human_by_u`／`human_u_prefer` 口径见 [../参考/字格永久编号u.md](../参考/字格永久编号u.md)。
+- **AI 放行闸（12-13）**：`ctx_release_gate`／`groups/release_gate` 同口径——strong 按高置信放，非 strong 按中置信要证据，`diff_hold` 全置信度拦；机器≠参校字不得盲二选一放行，见 [参校不同字放行规矩.md](参校不同字放行规矩.md)。
+- **新增／收紧的遍**：`ref_hint_dissent`（12-15，正文格 ref_hint 与参校类放行字不一致不放）、`edge_pair_follow_ref`（12-12，缺省开）、`char_decide_reasons` 同步 manager 校准（C01、并格判据、L01 折叠同字异码位）。
+- **4a 补位**：`align_ref.page_fill`／`title_whole_match`／`anchor_neighbor`（缺省关，见 [步骤与产物.md](步骤与产物.md)）；逐列本整页错一列单独记原因。
+- **评测口径（12-14）**：decide-bench 按本书码位表规范化金标字与产物字再比；旧基线（含 [基线-2026-11-28.md](基线-2026-11-28.md)）不可直比。
+- **放行标准与证据口径**（12-16 Sheldon 定：翻转格全点、合并证据 ≤0.2%、按通道 ≥30 格零错）：[放行标准.md](放行标准.md)。
+- **仍未做**：收尾置信度（`子步.md` P4）；通道总表；按通道的放行抽查金标。缺口与学习式放行的设想见上面的现状梳理。

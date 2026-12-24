@@ -27,6 +27,7 @@ import argparse
 import json
 import os
 import shutil
+from .linkcopy import copy_shared, copytree_ws
 import subprocess
 import sys
 from pathlib import Path
@@ -182,7 +183,7 @@ def freeze(a) -> None:
         raise SystemExit(f"这些页已有金标，冻结会覆盖人标结果：{old}（确要重冻加 --overwrite）")
     for p in pages:
         src = ws / raw_rel / f"{p}.png"
-        shutil.copy2(src, raw_dir / src.name)
+        copy_shared(src, raw_dir / src.name)
         for st in LAYOUT_STEPS:
             f = lv / st / _pj(p)
             if f.exists():
@@ -218,25 +219,52 @@ def freeze(a) -> None:
 
 
 # ---------------------------------------------------------------- 跑第二步
+def _safe_jobs(per_proc_gb: float = 1.5, cap: int = 4) -> int:
+    """切字 bench 的并行进程数：核数、`cap`、可用内存／`per_proc_gb` 三者取小，至少 1（GUJI_CUTBENCH_JOBS 可强指定）。"""
+    env = os.environ.get("GUJI_CUTBENCH_JOBS")
+    if env:
+        return max(1, int(env))
+    n = min(cap, os.cpu_count() or 1)
+    try:
+        for line in open("/proc/meminfo"):
+            if line.startswith("MemAvailable:"):
+                n = min(n, int(int(line.split()[1]) / 1024 / 1024 / per_proc_gb))
+                break
+    except OSError:
+        pass
+    return max(1, n)
+
+
 def run(a) -> None:
     bench = Path(a.bench) / a.book
     meta = json.loads((bench / "bench.json").read_text())
     work = Path(a.out)
     if work.exists():
         shutil.rmtree(work)
-    shutil.copytree(bench, work / "ws", ignore=shutil.ignore_patterns("gold", "ref_products"))
+    copytree_ws(bench, work / "ws", ignore=shutil.ignore_patterns("gold", "ref_products"))
     env = {**os.environ, "GUJI_WORKSPACE": str(work / "ws"), "GUJI_PRODUCTS_DIR": str(work / "ws" / "products"),
            "GUJI_CODE_DRIFT": "warn", "GUJI_DATA_HOME": str(work / "datahome")}
+    jobs = _safe_jobs()
+    batch = int(os.environ.get("GUJI_CUTBENCH_BATCH", "30") or 30)
+    logs = work / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
     for vol, v in meta["vols"].items():
-        cmd = [sys.executable, "-m", "open_guji_cv", "pipeline", a.pipeline, vol, "-w", str(work / "ws"),
-               "--from", "cut", "--to", "cut", "--pages", ",".join(map(str, v["pages"])), "--force",
-               "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "cut-bench"]
-        if a.params:
-            cmd += ["--params", a.params]
-        r = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
-        if r.returncode:
-            print(r.stdout[-3000:], r.stderr[-3000:])
-            raise SystemExit(f"{vol} 跑失败")
+        pages = list(v["pages"])
+        # 整册页一次交给一个 pipeline 并行跑，进程数＝核数、每个 0.6–0.8GB，大机器会把内存吃满重启（12-22 脉经/后汉书 bench 断机）；
+        # 改成分批（每批 batch 页，做完落盘再下一批）、进程数按核数与可用内存封顶、子进程输出写文件不留内存。页间互相独立，分批不改产物。
+        for i in range(0, len(pages), batch):
+            part = pages[i:i + batch]
+            cmd = [sys.executable, "-m", "open_guji_cv", "pipeline", a.pipeline, vol, "-w", str(work / "ws"),
+                   "--from", "cut", "--to", "cut", "--pages", ",".join(map(str, part)), "--force",
+                   "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "cut-bench", "--jobs", str(jobs)]
+            if a.params:
+                cmd += ["--params", a.params]
+            lf = logs / f"{vol}-{i // batch:03d}.log"
+            with open(lf, "w", encoding="utf-8") as fh:
+                r = subprocess.run(cmd, env=env, stdout=fh, stderr=subprocess.STDOUT, check=False)
+            if r.returncode:
+                print(lf.read_text(encoding="utf-8", errors="replace")[-6000:])
+                raise SystemExit(f"{vol} 跑失败（第 {i // batch + 1} 批，日志 {lf}）")
     print(f"跑完 → {work}/ws/products")
 
 
@@ -444,6 +472,14 @@ def _split_of(meta: dict) -> dict:
     return out
 
 
+def is_ai_level(g: dict) -> bool:
+    """这一列是否只有 AI 看过（金标行 `review[]` 里有 `actor_level: ai`，且没有人看过）。
+    ai 级列常是体检包自己的切分回收成金标（col_exact 必然≈1，循环），sheldon 12-06 定：分层计分，
+    主分只算非 ai 级，ai 级单独报 `by_actor["ai"]` 当回归集；`include_ai=True`（CLI `--include-ai`）才并回主分。"""
+    lv = [str(r.get("actor_level") or "") for r in g.get("review") or []]
+    return "ai" in lv and "human" not in lv
+
+
 def iter_gold(bench: Path, only=("human", "checked")):
     """逐列金标（跳过 retired、needs_fix 与不在 `only` 里的来源）：yield (册, 页, 金标行)。"""
     meta = json.loads((bench / "bench.json").read_text())
@@ -493,7 +529,27 @@ def pinned_cols(data: Path | None, vol_of=None) -> dict:
     return out
 
 
-def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=None, final: bool = False) -> dict:
+def pinned_exact(bench: Path, products_root: Path, data: Path | None, vol_of=None, include_ai: bool = False) -> dict:
+    """出 v0.1 硬闸②的「钉列 pinned_exact」：对**生产产物包（带人钉）**逐列比金标（GM2 口径，CV0 12-05 定）。
+    与 cut-2d 的 `by_pinned.pinned` 不是一回事：cut-2d 不读人裁、量的是算法裸切在钉列（难列）上的准确率（史記常见 0.4 上下），
+    不能拿来过硬闸；硬闸要的是「钉进去之后」的产物。`products_root`＝`<ws>/products`（`pack fetch --to` 解出的根，含各册 row_segment）。
+    返回 {pinned: {n, exact, bad:[键…]}, free: {…}, whole: {…}}；`bad` 逐列要查清（钉错重钉、金标错改金标）。"""
+    pins = pinned_cols(data, vol_of)
+    r = score_dir(Path(bench), Path(products_root), pinned=pins, include_ai=include_ai)
+    out = {"pinned": {"n": 0, "exact": 0, "bad": []}, "free": {"n": 0, "exact": 0, "bad": []}}
+    for k, v in sorted(r["cols"].items()):
+        d = out["pinned" if v.get("pinned") else "free"]
+        d["n"] += 1
+        d["exact"] += 1 if v["exact"] else 0
+        if not v["exact"]:
+            d["bad"].append(k)
+    out["whole"] = {"n": out["pinned"]["n"] + out["free"]["n"], "exact": out["pinned"]["exact"] + out["free"]["exact"]}
+    out["pages_missing"] = r["pages_missing"]
+    return out
+
+
+def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=None, final: bool = False,
+              include_ai: bool = False) -> dict:
     """`pinned`（`pinned_cols` 的结果）里的列只进 `by_pinned`／`cols`（带 `pinned`），不进任何主计数。
     `final`：预测格按最终产物取（见 `_pred_cols`）；只有出口闸的真值用，cut-2d 量的是 row_segment 本身，不开。"""
     pinned = pinned or {}
@@ -504,7 +560,8 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=No
            "tp": 0, "split": 0, "lost_cols": 0, "lost_list": [], "by_origin": {}, "by_set": {}, "cols": {},
            "coarse_cols": 0, "coarse_edges_ok": 0, "edges": 0, "edge_dy": [], "ink_cut_pred": 0, "ink_cut_gold": 0,
            "pages_missing": [], "missing_cols": 0,
-           "by_pinned": {k: {"columns": 0, "L1_count_ok": 0, "L2_col_exact": 0} for k in ("free", "pinned")}}
+           "by_pinned": {k: {"columns": 0, "L1_count_ok": 0, "L2_col_exact": 0} for k in ("free", "pinned")},
+           "by_actor": {"ai": {"columns": 0, "L1_count_ok": 0, "L2_col_exact": 0}}, "include_ai": include_ai}
     from .testset import scored
     for vol, v in meta["vols"].items():
         for page in v["pages"]:
@@ -534,6 +591,10 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=No
                 exact = ty == g["n"] == len(pc)
                 sp = _split_through(g["cells"], pc)
                 ckey = f"{vol}:{page}:{g['col']}"
+                if is_ai_level(g) and not include_ai:         # ai 级：单独报，不进主指标（sheldon 12-06）
+                    ba = res["by_actor"]["ai"]
+                    ba["columns"] += 1; ba["L1_count_ok"] += k_ok; ba["L2_col_exact"] += exact
+                    continue
                 bp = res["by_pinned"]["pinned" if ckey in pinned else "free"]
                 bp["columns"] += 1; bp["L1_count_ok"] += k_ok; bp["L2_col_exact"] += exact
                 if ckey in pinned:                           # 生产里人定切分的列：单独分层，不进主指标（CV0 11-30）
@@ -575,13 +636,20 @@ def score_dir(bench: Path, pred_root: Path, only=("human", "checked"), pinned=No
                                                          "count_ok": k_ok, "exact": exact, "exact_strict": strict,
                                                          "split": sp, "coarse": coarse, "missing": page_missing, "lost": lost}
                 res["missing_cols"] += page_missing
+    return finalize_score(res)
+
+
+def finalize_score(res: dict) -> dict:
+    """由原始计数算 P／R／F1、x_iou_mean、edge_dy_px；`x_iou_raw`／`edge_dy_raw` 留着，供页段结果合并（`merge_parts`）重算。"""
     P = res["tp"] / res["pred_cells"] if res["pred_cells"] else 0
     R = res["tp"] / res["gold_cells"] if res["gold_cells"] else 0
     res["cell_P"], res["cell_R"] = round(P, 4), round(R, 4)
     res["cell_F1"] = round(2 * P * R / (P + R), 4) if P + R else 0
     xs = res.pop("x_iou")
+    res["x_iou_raw"] = list(xs)
     res["x_iou_mean"] = round(sum(xs) / len(xs), 4) if xs else None
     dy = sorted(res.pop("edge_dy"))
+    res["edge_dy_raw"] = list(dy)
     q = lambda f: round(dy[min(len(dy) - 1, int(f * len(dy)))], 1) if dy else None
     res["edge_dy_px"] = {"median": q(0.5), "p90": q(0.9), "p99": q(0.99), "mean": round(sum(dy) / len(dy), 1) if dy else None}
     return res
@@ -677,7 +745,7 @@ def alt_cover(bench: Path, pred_root: Path, only=("human", "checked")) -> dict:
 
 def score(a) -> None:
     bench = Path(a.bench) / a.book
-    r = score_dir(bench, Path(a.pred) / "ws" / "products")
+    r = score_dir(bench, Path(a.pred) / "ws" / "products", include_ai=getattr(a, "include_ai", False))
     n = r["columns"]
     print(f"{a.book}：{n} 列")
     print(f"  L1 字数全对 {r['L1_count_ok']}/{n}  类型序列全对 {r['L1_kinds_ok']}/{n}")
@@ -687,10 +755,13 @@ def score(a) -> None:
           f"  穿墨线 预测 {r['ink_cut_pred']} / 金标 {r['ink_cut_gold']}（共 {r['edges']} 条）")
     for o, v in r["by_origin"].items():
         print(f"  [{o}] {v['columns']} 列：字数全对 {v['L1_count_ok']}  列全对 {v['L2_col_exact']}  粗档列对 {v['coarse']}")
+    ba = r["by_actor"]["ai"]
+    if ba["columns"]:
+        print(f"  [ai 级，不进主分，当回归集] {ba['columns']} 列：字数全对 {ba['L1_count_ok']}  列全对 {ba['L2_col_exact']}（循环金标，不能证明达标）")
     for o, v in sorted(r["by_set"].items()):
         print(f"  测试集 {o}：{v['columns']} 列  字数全对 {v['L1_count_ok']}  列全对 {v['L2_col_exact']}")
     if a.against:
-        b = score_dir(bench, Path(a.against) / "ws" / "products")
+        b = score_dir(bench, Path(a.against) / "ws" / "products", include_ai=getattr(a, "include_ai", False))
         flips = [(k, b["cols"][k]["exact"], v["exact"]) for k, v in r["cols"].items() if k in b["cols"] and b["cols"][k]["exact"] != v["exact"]]
         print(f"  对照 {a.against}：列全对 {b['L2_col_exact']} → {r['L2_col_exact']}；粗档列对 {b['coarse_cols']} → {r['coarse_cols']}；翻转 {len(flips)} 列")
         for k, x, y in flips:
@@ -957,6 +1028,7 @@ def main(argv=None):
     s = sub.add_parser("score")
     s.add_argument("--bench", required=True); s.add_argument("--book", required=True); s.add_argument("--pred", required=True)
     s.add_argument("--against"); s.add_argument("--json")
+    s.add_argument("--include-ai", dest="include_ai", action="store_true", help="ai 级列并回主分（缺省不并，单独报 by_actor.ai）")
     gt = sub.add_parser("gate")
     gt.add_argument("--bench", required=True); gt.add_argument("--book", required=True); gt.add_argument("--pred", required=True)
     gt.add_argument("--truth", default="exact", choices=["exact", "count"], help="坏列的口径：列全对／字数全对")
