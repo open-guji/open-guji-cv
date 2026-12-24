@@ -77,3 +77,12 @@ def test_no_v_row_bridges_two_semantic_classes_through_a_member():
         if sa != sb and ((sa not in (a, b)) or (sb not in (a, b))):
             bad.append((a, b, sa, sb))
     assert not bad, f"V 行经成员字桥接了两个语义类：{bad}"
+
+
+def test_never_group_blocks_transitive_bridge_via_v_row():
+    """帔／被、庥／休 释义不同（never_group）；被／𬒳、休／𫹎 仍算异体，帔、庥 不能经 𬒳、𫹎 又连回同组（CV3 12-24，CV0 同意）。"""
+    vm = VariantMap.load()
+    assert vm.semantic("被") == vm.semantic("𬒳")
+    assert vm.semantic("休") == vm.semantic("𫹎")
+    assert vm.semantic("帔") != vm.semantic("被") and vm.semantic("帔") != vm.semantic("𬒳")
+    assert vm.semantic("庥") != vm.semantic("休") and vm.semantic("庥") != vm.semantic("𫹎")
