@@ -31,6 +31,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, model_serializer
 
+from . import line_trial          # noqa: F401 —— 登记 borders／line_index 取数钩子（出口闸选线），必须随闸一起 import
 from ..clustering.page_type import classify_page_type
 from ..core.book import _expand_pages
 from ..core.spec import GateLevel, GateSpec, StepSpec
@@ -239,10 +240,22 @@ class BorderDetectGateStep(Step):
         produces=("border_detect_gate_manifest",),
         params=BorderDetectGateParams,
         code_deps=("open_guji_cv.impl.keben.border", "open_guji_cv.seg.polyline", "open_guji_cv.seg.frame_types", "open_guji_cv.clustering.page_type",
-                   "open_guji_cv.impl.keben.column_pair_merge", "open_guji_cv.seg.columns"),
+                   "open_guji_cv.impl.keben.column_pair_merge", "open_guji_cv.seg.columns", "open_guji_cv.gates.line_trial"),
     )
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
+        pick = line_trial.pick_lines(ctx, page, self)       # 没带 orig 的页（绝大多数）直接 None，什么都不做
+        try:
+            out = self._judge(ctx, page)
+        finally:
+            if pick is not None:
+                line_trial.clear_override(ctx, page)
+        if pick is not None:
+            m = out["border_detect_gate_manifest"]
+            out["border_detect_gate_manifest"] = m.model_copy(update={"lines_use": pick["use"], "lines_trial": pick})
+        return out
+
+    def _judge(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         p: BorderDetectGateParams = ctx.params_for(self)  # type: ignore[assignment]
         expected = p.expected_cols_pages.get(page) or p.expected_cols or ctx.book.expected_cols
         if not ctx.has_product("borders", page):

@@ -57,9 +57,19 @@ class BorderDetectGateManifest(BaseModel):
     """表格页格窗口（`border_detect_gate.table_grid` 开着、且本页被 `page_kinds.table` 点名才有；格式见
     doc/formats/table_grid.md，右上原点）。None 时不进 dump，旧产物与关着时的新产物逐字节相同。"""
 
+    lines_use: str | None = None
+    """**选线**（2026-12-24，CV1）：borders 带 `orig`（界行被重定／离群护栏改过）的页才有。`"new"`＝用现行线，`"orig"`＝用原线
+    （`gates/line_trial`：新线、原线各跑一遍到切行，新线放行列／夹注格变少或首末正文列丢了就退回原线）。下游读 borders／line_index
+    经 `RunContext.product` 取数钩子按它换线。None 时不进 dump，没改过线的页 manifest 与加字段前逐字节相同。"""
+    lines_trial: dict | None = None
+    """两臂试算指标 `{new: {...}, orig: {...}, why: str}`，只在 `lines_use` 有值时有；追溯用。"""
+
     @model_serializer(mode="wrap")
     def _drop_none_pagetype(self, handler):
         d = handler(self)
+        if isinstance(d, dict) and d.get("lines_use") is None:
+            d.pop("lines_use", None)
+            d.pop("lines_trial", None)
         if isinstance(d, dict) and d.get("pagetype_model") is None:
             d.pop("pagetype_model", None)
         if isinstance(d, dict) and d.get("table_grid") is None:

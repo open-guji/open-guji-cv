@@ -831,6 +831,8 @@ class BorderDetectStep(Step):
         if p.edge_half_first and not crop_fixed and not edge_half and page not in p.vline_overrides:
             from ..impl.keben.crop_fix import fix_edge_half_first
             edge_first = fix_edge_half_first(res, gray, n_cols=cols, ink_threshold=p.ink_threshold)
+        _orig_lines = (list(res.verticals), list(res.verticals_straight), list(res.vline_filled), res.vline_segments)
+        _n_out = 0
         recentered: dict = {}
         _nonbody = set()
         for _k, _v in (ctx.book.page_kinds or {}).items():
@@ -865,110 +867,125 @@ class BorderDetectStep(Step):
             # 抬头框内框落在页图顶之外（inner_y<0）不可能：多半是人裁抬头（按旧上框裁的）在 hline_hints.top 挪对上框后推出页外
             clipped_hr = [h.col for h in res.head_raise if h.inner_y < 0]
             res.head_raise = [h for h in res.head_raise if h.inner_y >= 0]
-        borders = Borders.from_result(res, cols)
+        def _assemble(recentered: dict):
+            borders = Borders.from_result(res, cols)
 
-        # 列类型：`borders.verticals` 已是右上原点空间、x 升序（右→左），与
-        # `line_index` 同一坐标空间，不需要翻转。y 取版框上下沿（列位是整列的，
-        # 不逐列量墨——那是 Step2/3 的事）。
-        top_y = float(res.top.y_at(0.0)) if res.top is not None else 0.0
-        bot_y = float(res.bottom.y_at(0.0)) if res.bottom is not None else float(H - 1)
-        # x 在版框**中高**处取，不取 `x_at_top`（y=0 处）：界行有斜率时 y=0 离版框
-        # 顶还有三百多行，整排列框会偏几十 px（vol02 p149 偏 40px，叠图上绿框离开
-        # 界行、像是界行错了）。列宽/列类型也该按版框里的 x 算。
-        y_mid = (top_y + bot_y) / 2.0
-        xs = [float(v.x_at(y_mid)) for v in res.verticals]      # VLine（记录 VLineRec 没有 x_at）
-        filled = list(res.vline_filled) or [False] * len(xs)
-        # 列宽检查（strict／loose 都做，同交接闸口径）：出带的列打 flag，交接闸据此标页
-        col_chk = (check_columns(xs, col_spec, skip={c.col for c in classify_columns(xs, leaf_layout=ctx.book.leaf_layout)
-                                                     if c.kind != "body"} | ({crop_fixed["banxin"]} if crop_fixed.get("banxin") else set())
-                                                     | ({edge_first["banxin"]} if edge_first.get("banxin") else set()))
-                   if col_spec.uniform != "off" else None)
-        page_flags = []
-        try:
-            from ..impl.keben.column_types import strip_beside_banxin
-            _sb = strip_beside_banxin(gray, xs, top_y, bot_y, p.ink_threshold)
-            if _sb:
-                page_flags.append(_sb)
-        except Exception:      # 旗是附加信息，算不出不影响版面
-            pass
-        try:       # 疑似拆页中缝切偏（CV0 split_signals，12-22）：只出旗、不停页、不改线；真切偏由拆页后 check_splits 挡
-            from ..impl.keben.split_signals import split_offset_flag
-            _so = split_offset_flag(xs, float(gray.shape[1])) if p.split_offset_flag else None
-            _so_skip = set()          # 册配置点名的非正文页（表／职名／封面…）不出；`layout_off` 是版面失灵页（多半正是切偏的页），照出（三国志 13 册 7 页，12-23）
-            for _k, _v in (ctx.book.page_kinds or {}).items():
-                if _k not in ("body", "layout_off") and isinstance(_v, (list, tuple)):
-                    try:
-                        _so_skip |= set(_expand_pages(list(_v)))
-                    except Exception:
-                        pass
-            if _so and page not in _so_skip:
-                from ..detectors.special_page import page_features, classify_special
-                # 表格页（版框内长横线≥3）不出：它的列网本就不规则；xs 与 gray 同为左原点
-                if classify_special(page_features(gray, top_y, bot_y, list(xs))) != "table":
-                    page_flags.append(_so)
-        except Exception:
-            pass
-        lines = []
-        _ws = sorted(xs[i + 1] - xs[i] for i in range(len(xs) - 1))
-        _w_med = _ws[len(_ws) // 2] if _ws else 0.0
-        for c in classify_columns(xs, leaf_layout=ctx.book.leaf_layout):
-            flags = [c.reason] if c.reason else []
-            if c.kind in ("body", "edge") and _w_med > 0 and c.width > 1.8 * _w_med and len(xs) > 3:
-                # 只加旗不改列型（2026-12-22 CV2 监控）：body 列窗宽 >1.8 倍中位＝多半漏界行并窗（补线没成功时不再被 edge 旗标出）
-                flags.append(f"col_wide_unsplit：列窗宽 {c.width:.0f}px 是本页中位 {_w_med:.0f}px 的 {c.width / _w_med:.1f} 倍，疑漏界行并窗")
-            if c.col == 1:
-                flags.extend(page_flags)     # 页级旗挂在第 1 列位上（不改线、不改列型）
-            # 列位 col（1 起）夹在 xs[col-1] 与 xs[col] 之间；任一侧是插值线就标出来
-            if filled[c.col - 1] or filled[c.col]:
-                flags.append("rule_interpolated")
-            if c.col in hr_done:
-                flags.append(f"head_raise_verdict：人裁抬头 {hr_done[c.col]} 格，Step1 的抬头框已按裁决"
-                             + ("补上" if hr_done[c.col] else "去掉"))
-            if c.col in clipped_hr:
-                flags.append("head_raise_clipped：抬头框内框落在页图顶之外，已丢弃（head_raise_clip；多半是旧上框下的人裁抬头与 hline_hints.top 对不上）")
-            if outer_fixed:
-                flags.append(f"grid_outer_fix：外框线已重定（{outer_fixed}）")
-            if recentered:
-                flags.append(f"col_ink_recenter：界行抓到字笔画、列窗偏离字列（页分 {recentered['offset_before']}），已按字墨重定 {recentered['n_moved']} 条界行")
-            if free_switched:
-                flags.append(f"grid_free_fallback：网格模式补出的竖线穿字，改用自由模式的线（{free_switched}）")
-            if rescued:
-                flags.append(f"pitch_rescued：页上有列宽出带（假竖线、外列落在网外或被劈半），已按列宽均匀重拟合（{rescued}）")
-            if col_chk is not None and col_chk.judged and c.col in col_chk.bad:
-                flags.append(f"{COL_WIDTH_FLAG}：列宽 {col_chk.ratios[c.col - 1]:.2f} 倍列距，出了带")
-            lines.append(LineRec(col=c.col, kind=c.kind, x0=c.x0, x1=c.x1, y0=top_y, y1=bot_y,
-                                 width=c.width, flags=flags))
-        if crop_fixed:
-            bx = crop_fixed.get("banxin")
-            for ln in lines:
-                if ln.col == bx:
-                    ln.kind = "banxin"
-                    ln.flags.append("crop_fix：版心并进外列，已在版框线处劈出（kind=banxin）")
-                elif "edge" in crop_fixed and ln.col == (len(lines) if crop_fixed["edge"] == "left" else 1):
-                    ln.flags.append("crop_edge：这一列被页图裁掉大半，外线用页图边补（宽不满一列）")
-                elif "merged" in crop_fixed and ln.col == crop_fixed["merged"]:
-                    ln.flags.append("crop_fix：假竖线劈列，已并回一列")
-        pinned_kind = p.col_kind_pages.get(page) or {}
-        if pinned_kind:
-            bad = {k: v for k, v in pinned_kind.items() if v not in ("banxin", "body")}
-            if bad:
-                raise ValueError(f"col_kind_pages[{page}] 只认 banxin／body：{bad}")
-            for ln in lines:
-                if ln.col in pinned_kind:
-                    ln.kind = pinned_kind[ln.col]
-                    ln.flags.append("col_kind_pinned：人核列类型钉（col_kind_pages），本列按版心不切" if ln.kind == "banxin"
-                                    else "col_kind_pinned：人核列类型钉（col_kind_pages），本列强指为正文列")
-        if edge_first and lines:
-            for ln in lines:
-                if ln.col == edge_first["banxin"]:
-                    ln.kind = "banxin"
-                    ln.flags.append("edge_half_first：版心侧末列，按版心不切")
-            lines[0].flags.append(f"edge_half_first：首列被页图右缘裁成半列（原首线离页图边 {edge_first['edge_half_first']}px），已在页图边补线")
-        if edge_half and lines:
-            lines[-1].flags.append(f"edge_half_col：末列被页图裁成半列，末线（原离页图边 {edge_half['edge_half']}px）已挪到页图边")
-        n_body = sum(1 for ln in lines if ln.kind == "body")
+            # 列类型：`borders.verticals` 已是右上原点空间、x 升序（右→左），与
+            # `line_index` 同一坐标空间，不需要翻转。y 取版框上下沿（列位是整列的，
+            # 不逐列量墨——那是 Step2/3 的事）。
+            top_y = float(res.top.y_at(0.0)) if res.top is not None else 0.0
+            bot_y = float(res.bottom.y_at(0.0)) if res.bottom is not None else float(H - 1)
+            # x 在版框**中高**处取，不取 `x_at_top`（y=0 处）：界行有斜率时 y=0 离版框
+            # 顶还有三百多行，整排列框会偏几十 px（vol02 p149 偏 40px，叠图上绿框离开
+            # 界行、像是界行错了）。列宽/列类型也该按版框里的 x 算。
+            y_mid = (top_y + bot_y) / 2.0
+            xs = [float(v.x_at(y_mid)) for v in res.verticals]      # VLine（记录 VLineRec 没有 x_at）
+            filled = list(res.vline_filled) or [False] * len(xs)
+            # 列宽检查（strict／loose 都做，同交接闸口径）：出带的列打 flag，交接闸据此标页
+            col_chk = (check_columns(xs, col_spec, skip={c.col for c in classify_columns(xs, leaf_layout=ctx.book.leaf_layout)
+                                                         if c.kind != "body"} | ({crop_fixed["banxin"]} if crop_fixed.get("banxin") else set())
+                                                         | ({edge_first["banxin"]} if edge_first.get("banxin") else set()))
+                       if col_spec.uniform != "off" else None)
+            page_flags = []
+            try:
+                from ..impl.keben.column_types import strip_beside_banxin
+                _sb = strip_beside_banxin(gray, xs, top_y, bot_y, p.ink_threshold)
+                if _sb:
+                    page_flags.append(_sb)
+            except Exception:      # 旗是附加信息，算不出不影响版面
+                pass
+            try:       # 疑似拆页中缝切偏（CV0 split_signals，12-22）：只出旗、不停页、不改线；真切偏由拆页后 check_splits 挡
+                from ..impl.keben.split_signals import split_offset_flag
+                _so = split_offset_flag(xs, float(gray.shape[1])) if p.split_offset_flag else None
+                _so_skip = set()          # 册配置点名的非正文页（表／职名／封面…）不出；`layout_off` 是版面失灵页（多半正是切偏的页），照出（三国志 13 册 7 页，12-23）
+                for _k, _v in (ctx.book.page_kinds or {}).items():
+                    if _k not in ("body", "layout_off") and isinstance(_v, (list, tuple)):
+                        try:
+                            _so_skip |= set(_expand_pages(list(_v)))
+                        except Exception:
+                            pass
+                if _so and page not in _so_skip:
+                    from ..detectors.special_page import page_features, classify_special
+                    # 表格页（版框内长横线≥3）不出：它的列网本就不规则；xs 与 gray 同为左原点
+                    if classify_special(page_features(gray, top_y, bot_y, list(xs))) != "table":
+                        page_flags.append(_so)
+            except Exception:
+                pass
+            lines = []
+            _ws = sorted(xs[i + 1] - xs[i] for i in range(len(xs) - 1))
+            _w_med = _ws[len(_ws) // 2] if _ws else 0.0
+            for c in classify_columns(xs, leaf_layout=ctx.book.leaf_layout):
+                flags = [c.reason] if c.reason else []
+                if c.kind in ("body", "edge") and _w_med > 0 and c.width > 1.8 * _w_med and len(xs) > 3:
+                    # 只加旗不改列型（2026-12-22 CV2 监控）：body 列窗宽 >1.8 倍中位＝多半漏界行并窗（补线没成功时不再被 edge 旗标出）
+                    flags.append(f"col_wide_unsplit：列窗宽 {c.width:.0f}px 是本页中位 {_w_med:.0f}px 的 {c.width / _w_med:.1f} 倍，疑漏界行并窗")
+                if c.col == 1:
+                    flags.extend(page_flags)     # 页级旗挂在第 1 列位上（不改线、不改列型）
+                # 列位 col（1 起）夹在 xs[col-1] 与 xs[col] 之间；任一侧是插值线就标出来
+                if filled[c.col - 1] or filled[c.col]:
+                    flags.append("rule_interpolated")
+                if c.col in hr_done:
+                    flags.append(f"head_raise_verdict：人裁抬头 {hr_done[c.col]} 格，Step1 的抬头框已按裁决"
+                                 + ("补上" if hr_done[c.col] else "去掉"))
+                if c.col in clipped_hr:
+                    flags.append("head_raise_clipped：抬头框内框落在页图顶之外，已丢弃（head_raise_clip；多半是旧上框下的人裁抬头与 hline_hints.top 对不上）")
+                if outer_fixed:
+                    flags.append(f"grid_outer_fix：外框线已重定（{outer_fixed}）")
+                if recentered:
+                    flags.append(f"col_ink_recenter：界行抓到字笔画、列窗偏离字列（页分 {recentered['offset_before']}），已按字墨重定 {recentered['n_moved']} 条界行")
+                if free_switched:
+                    flags.append(f"grid_free_fallback：网格模式补出的竖线穿字，改用自由模式的线（{free_switched}）")
+                if rescued:
+                    flags.append(f"pitch_rescued：页上有列宽出带（假竖线、外列落在网外或被劈半），已按列宽均匀重拟合（{rescued}）")
+                if col_chk is not None and col_chk.judged and c.col in col_chk.bad:
+                    flags.append(f"{COL_WIDTH_FLAG}：列宽 {col_chk.ratios[c.col - 1]:.2f} 倍列距，出了带")
+                lines.append(LineRec(col=c.col, kind=c.kind, x0=c.x0, x1=c.x1, y0=top_y, y1=bot_y,
+                                     width=c.width, flags=flags))
+            if crop_fixed:
+                bx = crop_fixed.get("banxin")
+                for ln in lines:
+                    if ln.col == bx:
+                        ln.kind = "banxin"
+                        ln.flags.append("crop_fix：版心并进外列，已在版框线处劈出（kind=banxin）")
+                    elif "edge" in crop_fixed and ln.col == (len(lines) if crop_fixed["edge"] == "left" else 1):
+                        ln.flags.append("crop_edge：这一列被页图裁掉大半，外线用页图边补（宽不满一列）")
+                    elif "merged" in crop_fixed and ln.col == crop_fixed["merged"]:
+                        ln.flags.append("crop_fix：假竖线劈列，已并回一列")
+            pinned_kind = p.col_kind_pages.get(page) or {}
+            if pinned_kind:
+                bad = {k: v for k, v in pinned_kind.items() if v not in ("banxin", "body")}
+                if bad:
+                    raise ValueError(f"col_kind_pages[{page}] 只认 banxin／body：{bad}")
+                for ln in lines:
+                    if ln.col in pinned_kind:
+                        ln.kind = pinned_kind[ln.col]
+                        ln.flags.append("col_kind_pinned：人核列类型钉（col_kind_pages），本列按版心不切" if ln.kind == "banxin"
+                                        else "col_kind_pinned：人核列类型钉（col_kind_pages），本列强指为正文列")
+            if edge_first and lines:
+                for ln in lines:
+                    if ln.col == edge_first["banxin"]:
+                        ln.kind = "banxin"
+                        ln.flags.append("edge_half_first：版心侧末列，按版心不切")
+                lines[0].flags.append(f"edge_half_first：首列被页图右缘裁成半列（原首线离页图边 {edge_first['edge_half_first']}px），已在页图边补线")
+            if edge_half and lines:
+                lines[-1].flags.append(f"edge_half_col：末列被页图裁成半列，末线（原离页图边 {edge_half['edge_half']}px）已挪到页图边")
+            n_body = sum(1 for ln in lines if ln.kind == "body")
+            return borders, LineIndex(page=page, width=W, height=H, em=None,
+                                      pitch=None, n_body=n_body, lines=lines)
+        borders, line_index = _assemble(recentered)
+        if recentered or _n_out:
+            # 原线（重定、离群护栏之前的那组）：线被①重定或②护栏改过的页多存一份，供 line_pick 比「新线 vs 原线」
+            _cur = (res.verticals, res.verticals_straight, res.vline_filled, res.vline_segments)
+            res.verticals, res.verticals_straight, res.vline_filled, res.vline_segments = _orig_lines
+            try:
+                _ob, _oli = _assemble({})
+            finally:
+                res.verticals, res.verticals_straight, res.vline_filled, res.vline_segments = _cur
+            borders = borders.model_copy(update={"orig": {
+                "by": "+".join(k for k, v in (("recenter", bool(recentered)), ("bend", bool(_n_out))) if v),
+                "borders": _ob.model_dump(mode="json", exclude={"orig"}),
+                "lines": [ln.model_dump(mode="json") for ln in _oli.lines]}})
         return {
             "borders": borders,
-            "line_index": LineIndex(page=page, width=W, height=H, em=None,
-                                    pitch=None, n_body=n_body, lines=lines),
+            "line_index": line_index,
         }

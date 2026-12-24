@@ -149,6 +149,16 @@ def resolve_step_id(name: str) -> str:
     )
 
 
+#: 取数后钩子（2026-12-24，CV1）：`{kind_id: fn(ctx, page, obj) -> obj}`。`RunContext.product` 读到这个种类的产物后过一遍。
+#: 目前只有 borders／line_index 登记（`gates/border_detect_gate`：被重定／护栏改过线的页，闸选了原线就把读到的线换成原线）。
+#: core 不 import 步骤：由用它的模块在 import 时登记。
+PRODUCT_VIEWS: dict[str, Callable] = {}
+
+
+def register_product_view(kind_id: str, fn: Callable) -> None:
+    PRODUCT_VIEWS[kind_id] = fn
+
+
 def attach_gate(step_id: str, gate: GateSpec) -> None:
     """把一道闸挂到某个已注册 Step 的 spec 上——只覆盖这一个实例的 `spec`
     （`dataclasses.replace` 出一份新的、其余字段原样复制），不改该 Step 自己的
@@ -545,6 +555,12 @@ class RunContext:
     def product(self, kind_id: str, page: int) -> Any:
         if kind_id == "char_index" and self._table_chars_on():
             return self._merged_char_index(page)
+        obj = self._product(kind_id, page)
+        view = PRODUCT_VIEWS.get(kind_id)
+        return view(self, page, obj) if view is not None else obj
+
+    def raw_product(self, kind_id: str, page: int) -> Any:
+        """不经取数钩子（`PRODUCT_VIEWS`）的产物原样。出口闸选线自己和它的两臂试算用：它们要看没被替换的那份。"""
         return self._product(kind_id, page)
 
     def _merged_char_index(self, page: int) -> Any:

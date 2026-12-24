@@ -99,6 +99,10 @@ class Borders(BaseModel):
     # 与 verticals 一一对应；True = 网格模式下该槽位没探到细线、按几何插值
     # （见 `find_vertical_lines_grid`）。自由模式 / 旧产物为空或全 False。
     vline_filled: list[bool] = Field(default_factory=list)   # 与 verticals 一一对应；True＝该槽位没探到细线、按几何插值
+    orig: dict | None = None
+    """**原线**（2026-12-24，CV1；`line_pick` 用）：界行被 `col_ink_recenter` 重定或 `bend_outlier_px` 离群护栏改过的页才有，
+    `{by: 'recenter'|'bend'|'recenter+bend', borders: 改前那组线的整份 Borders（不含 orig）, lines: 对应的 line_index.lines}`。
+    没改过线的页不落盘（None 不写），产物与加字段前逐字节相同。"""
 
     @classmethod
     def from_result(cls, r: BorderDetectionResult, expected_cols: int) -> "Borders":
@@ -127,6 +131,8 @@ class Borders(BaseModel):
         d = handler(self)
         if isinstance(d, dict) and not d.get("v_outer_estimated"):
             d.pop("v_outer_estimated", None)
+        if isinstance(d, dict) and d.get("orig") is None:
+            d.pop("orig", None)
         return d
 
     def to_result(self) -> BorderDetectionResult:

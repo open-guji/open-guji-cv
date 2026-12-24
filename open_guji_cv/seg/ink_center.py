@@ -28,10 +28,11 @@ W_LO, W_HI = 0.70, 1.35   # 重定后列宽相对中位列宽的允许范围
 SP_LO, SP_HI = 0.80, 1.20   # 相邻列心距（倍中位列距）
 JIT_MIN = 0.03            # 相邻界行斜率离中位的最大偏差：真界行互相平行（正常页 <0.03），抓到字笔画的页相邻线斜率抖到 0.03–0.08
 BADW_MIN = 3              # 或者：列宽出带／线交叉的正文列 ≥ 这么多
-INK_CENTER_REV = 7        # 改重定判据就升号；开着 col_ink_recenter 时写进 border_detect 参数 dump
+INK_CENTER_REV = 8        # 改重定判据就升号；开着 col_ink_recenter 时写进 border_detect 参数 dump
 STRONG_SCORE = 0.10       # 页分高于它时不看穿字密度（023 p126/p145 穿字密度 0.37–0.44，页分 >0.11；024 p10 页分仅 0.074）
 FRAC_OK_MAX = 0.8        # rev 6：内界行里斜率与中位相差 ≤0.01 的占比超过它，说明旧线大体对、只有个别离群（003 p25 14 条里 3 条斜率离群），不整页重定
 COVER_OK_MIN = 0.45       # rev 7：重定前内界行沿线「有墨」占比（中位数）≥ 它，说明旧线大体贴着真界行（有断口也一样，脈經 1:36 实测 0.6），不重定；023 要重定的 22 页该值 ≤0.34（旧线抓字笔画、本来就不沿线连墨）
+EDGE_LO = 0.85            # rev 8：重定后首／末正文列（贴版框的边列，不参与 DP）窄于它×重定后内列中位宽、而重定前不窄，就把边界行放回「边列保持原宽」的位置；放不回（邻列因此出带）整页不重定。023:10 第 1 列被收到 0.82 倍，第二步判成版心整列丢（v0.12.17–20）
 CROSS_MIN = 0.6           # 界行穿字密度（相对均密）低于它＝真发丝线，不动
 MIN_GAIN = 0.8            # 重定后界行穿字密度须降到重定前的这个倍数以下才采纳
 MAX_SHIFT = 0.60          # 列心离旧窗心最远（倍中位列距）
@@ -256,6 +257,20 @@ def recenter_lines(res, gray: np.ndarray, ink_threshold: int, body_cols: list[in
         if (xs_new[i] - xs_new[nb]) * sg < 0 or d < 0.4 * pitch or d > 1.5 * pitch:
             xs_new[i] = xs_new[nb] + sg * pitch
             new_lines[i] = (xs_new[i], new_lines[nb][1] if nb in new_lines else float(res.verticals[nb].slope))
+    _pn = float(np.median([abs(xs_new[c] - xs_new[c - 1]) for c in inner]))     # 重定后内列中位宽（旧线乱的页旧列距不可信）
+    for i, nb, sg in ((1, 0, 1.0), (n - 2, n - 1, -1.0)):
+        if i not in new_lines or not (0 < i < n - 1):
+            continue
+        w_old = abs(float(res.verticals[i].x_at(ym)) - float(res.verticals[nb].x_at(ym)))
+        if abs(xs_new[i] - xs_new[nb]) < EDGE_LO * _pn <= w_old <= 1.3 * _pn:   # 边列被收窄、原来是整宽：保原宽
+            _keep = xs_new[i]
+            xs_new[i] = xs_new[nb] + sg * w_old
+            _g = np.diff(xs_new)
+            _ig = np.array([_g[c - 1] for c in inner])
+            if (_g <= 0).any() or ((_ig < W_LO * pitch) | (_ig > W_HI * pitch)).any():
+                xs_new[i] = _keep                  # 保原宽会让邻列出带：不硬保，交给下游「新线 vs 原线」比（023:4）
+            else:
+                new_lines[i] = (xs_new[i], new_lines[i][1])
     gaps = np.diff(xs_new)
     if (gaps <= 0).any():
         return {}
