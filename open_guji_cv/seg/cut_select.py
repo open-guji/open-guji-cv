@@ -30,6 +30,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .seam import SEAM_BAND_GUIDED
+
 log = logging.getLogger(__name__)
 
 CANVAS_H, CANVAS_W = 288, 192
@@ -93,7 +95,7 @@ ESCALATE_BLOB = 100
 
 DEFAULT_CKPT = cv_root() / "models" / "partition_unet_v2" / "model.pt"
 
-GUIDED_BAND = 45
+GUIDED_BAND = SEAM_BAND_GUIDED
 """L3 扩池：U-Net 引导缝的走廊半宽。升级切点的正确缝常在现役直线 25–35 px 外（文言 −25、學亦 +24），
 窄走廊 ±20 够不着，±40 的宽走廊只在窄走廊穿墨时才开；这里给 ±45。"""
 
