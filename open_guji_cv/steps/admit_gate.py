@@ -15,7 +15,7 @@
 """
 from __future__ import annotations
 
-from .seed_admit_cell_state import _flat_bar_pass, _jiazhu_uneven_pass, _seg_box_pass, near_agree_pass
+from .seed_admit_cell_state import _flat_bar_pass, _jiazhu_uneven_pass, _scratch_suspect_pass, _seg_box_pass, _small_box_pass, _tall_box_pass, near_agree_pass
 from .seed_admit_groups import gated_shape_pass
 from .seed_admit_lanes import (
     _group_flow_variant_weak_pass,
@@ -68,7 +68,9 @@ def checks_downgrade_block(ctx, page, p, *, gate, out, patch_missing, mmap, mmap
         # 转繁出来的整理本字要有字形这一路证据（CV4 12-23，缺省开）：对位产物标了 conv 的字位，放行字＝整理本字而库首位不是它（且不是 rare_ref）→ 退回待审
         from .decide import _opt
         _ar = _opt(ctx, "align_ref", page)
-        _conv = frozenset(c.id for c in (getattr(_ar, "chars", None) or []) if getattr(c, "conv", False))
+        # 备用参校本（align_ref `src="ref2"`，主本整页锚不上时换本重锚）的字位同样只对位、不单独定字形（CV4 12-24）
+        _conv = {c.id: ("ref2" if getattr(c, "src", "") == "ref2" else "conv") for c in (getattr(_ar, "chars", None) or [])
+                 if getattr(c, "conv", False) or getattr(c, "src", "") == "ref2"}
         if _conv:
             d_rc = _ref_conv_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache), _conv)
             n_auto -= d_rc
@@ -128,6 +130,18 @@ def holds_downgrade_block(ctx, page, p, *, out, mmap, mmap_raw, amap, dmap, csta
         d_fb = _flat_bar_pass(ctx, page, out)
         n_auto -= d_fb
         n_review += d_fb
+    # 细长竖条旗闸（降，CV4 12-24，CV0 定，恒开、不分书）：cell_shrink 打了 scratch_suspect 的已放行格（用户裁定人裁钉除外）一律送审，归 seg_defect
+    d_ss = _scratch_suspect_pass(ctx, page, out)
+    n_auto -= d_ss
+    n_review += d_ss
+    # 一框吞两字闸（降，CV4 12-24，CV0 令，恒开、不分书）：框高 ≥ 本列中位 1.5 倍且比邻格高、整理本字空、cell_type=char 的已放行格（用户裁定人裁钉除外）送审，归 seg_defect
+    d_tb = _tall_box_pass(ctx, page, out)
+    n_auto -= d_tb
+    n_review += d_tb
+    # 过小框闸（降，CV4 12-24，CV2 盘点转来，恒开、不分书）：框在本列相对口径下过小（扁长条／墨点／碎框），一二三＋整理本同字的除外（用户裁定人裁钉不动）→ 送审，归 seg_defect
+    d_sm = _small_box_pass(ctx, page, out)
+    n_auto -= d_sm
+    n_review += d_sm
     if p.near_agree_veto:
         # 3b 近字组结论冲突闸（降，CV4 12-22，缺省开、不分书）：放行字与 3b 该近字组的 agree 结论是同组另一个字 → 送审，落 near_form_guard
         d_na = near_agree_pass(ctx, page, out, p)

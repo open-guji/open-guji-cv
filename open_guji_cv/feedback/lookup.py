@@ -656,16 +656,47 @@ def _log_root_of(log):
     return _log_root(log)
 
 
-def _warn_revgate_loud(book: str, gone: int) -> None:
+def _dangling_count(book: str, log) -> tuple[int, int, int, int] | None:
+    """被闸丢的人裁里 `(裁定悬空, 裁定顶替字不同, 有顶替且字相同, 切分意见类悬空／字不同)` 条数；算不出返回 None（调用方按老口径全算丢）。
+    裁定＝有字的 confirm 和格级「无字」类（figure／unrec／not_a_char／damaged），`core.dropped_rulings.is_ruling`；
+    切分意见（cutline、seg_defect、skip、collate、页级 verdict 等）换图源后作废是正常的，只提示不拦（CV0 12-24）。
+    顶替字不同＝同事件／同 u 的过闸人裁合起来都没有同字，且被丢的不比它们早（CV4 加时间比较）。"""
+    if log is None:
+        return None
+    try:
+        from ..core.dropped_rulings import dropped_rulings_split
+        dang, conflict, same = dropped_rulings_split(book, _log_root_of(log))
+        r = lambda xs: sum(1 for x in xs if x.get("ruling"))
+        return r(dang), r(conflict), same, (len(dang) - r(dang)) + (len(conflict) - r(conflict))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _warn_revgate_loud(book: str, gone: int, log=None) -> None:
     """页表 rev 闸丢掉事件时醒目报一次（每进程每册一次，写 stderr；2026-12-22 CV0：康熙 03 丢 185 条人裁只在普通日志里）。
-    `GUJI_REVGATE_STRICT=1` 时直接报错，让出包单失败（发版机、正式出包用）。只报不改产物。"""
-    if os.environ.get("GUJI_REVGATE_STRICT", "").strip() in ("1", "true", "on"):
-        raise RuntimeError(f"页表 rev 闸丢了 {book} 的 {gone} 条事件（锚里 rev 与册 yaml source_rev 不符）；"
-                           "GUJI_REVGATE_STRICT=1 不许静默丢人裁，先补锚或核 source_rev")
+    给了 ``log`` 就分开报（GM2 12-24，EXE1 殿本跑单日志吓人）：**裁定真悬空**（人裁被丢、同事件／同 u 没有别的行顶着）和**顶替字不同**才报
+    「人裁可能丢失」，``GUJI_REVGATE_STRICT=1`` 也只在这两类>0 时报错让出包单失败；全有同字顶替、或只剩切分意见类的只提示一行。
+    算不出悬空（没给 log／读不了）按老口径：全算丢。只报不改产物。"""
+    strict = os.environ.get("GUJI_REVGATE_STRICT", "").strip() in ("1", "true", "on")
+    split = _dangling_count(book, log)
+    if split is not None and split[0] == 0 and split[1] == 0:
+        if book not in _REVGATE_WARNED:
+            _REVGATE_WARNED.add(book)
+            print(f"ℹ {book} 有 {gone} 条事件因页表 rev 与册 yaml 的 source_rev 不符没被采信；其中裁定无真悬空（{split[2]} 条已有同字顶替；"
+                  f"{split[3]} 条切分意见类悬空／字不同，换图源后作废属正常，不拦）", file=sys.stderr)
+        return
+    if split is not None:
+        what = (f"真悬空裁定 {split[0]} 条、顶替字不同的 {split[1]} 条（另 {split[2]} 条已有同字顶替，"
+                f"{split[3]} 条切分意见类不计）")
+    else:
+        what = f"{gone} 条事件"
+    if strict:
+        raise RuntimeError(f"页表 rev 闸丢了 {book} 的 {what}（锚里 rev 与册 yaml source_rev 不符）；"
+                           "GUJI_REVGATE_STRICT=1 不许静默丢人裁，先补锚（guji decision reanchor）或核 source_rev")
     if book in _REVGATE_WARNED:
         return
     _REVGATE_WARNED.add(book)
-    print(f"⚠⚠ 人裁可能丢失：{book} 有 {gone} 条事件因页表 rev 与册 yaml 的 source_rev 不符没被采信"
+    print(f"⚠⚠ 人裁可能丢失：{book} 有 {what}因页表 rev 与册 yaml 的 source_rev 不符没被采信"
           "（含人裁时这些格不会按人裁放行）；核对补锚／source_rev，正式出包前设 GUJI_REVGATE_STRICT=1 拦下", file=sys.stderr)
 
 
@@ -713,6 +744,45 @@ class PinTexts(dict):
     级别只在级别优先开着（`GUJI_PIN_LEVELS` 不为 0）时有；`dict(x)` 复制会丢掉 `levels`，读用 `getattr(x, "levels", {})`。
     给 char_decide 的 `evidence.pin_level` 用——AI 钉与人裁在 `channel`／`provenance` 上都记 human，靠它分开（CV4 12-22，康熙03 12 格实为 AI 钉）。"""
     levels: dict
+
+
+#: 用户定过／复核过的归一批次（事件是 level=ai，但改字出自用户的决定）：照旧可以改用户点过的字。
+#: 只收有出处的批次；新的归一请直接写 level=human，不要往这里加。
+#: `SJ-歸一-1127`：用户 11-26 定「异体暂归一到最常用繁体」。
+USER_CONFIRMED_AI_BATCHES = ("SJ-歸一-1127",)
+
+
+def _codepoint_canon(book: str):
+    """本册码位表的归一函数（`Book.canonical_char`）；册配置读不出或没配码位表 → 原样返回。"""
+    try:
+        from ..core.book import load_book
+        b = load_book(book)
+        if b.codepoints:
+            return b.canonical_char
+    except Exception as e:  # noqa: BLE001 —— 读不出按没配码位表算（更保守：AI 不盖用户点的字）
+        _logger.debug("human_chars(%s)：码位表读不出：%r", book, e)
+    return lambda c: c
+
+
+def _variant_over_click(clicked: str | None, ai: str, canon) -> bool:
+    """AI 字 `ai` 是不是用户点的字 `clicked` 的同义异体另一形（且本书码位表没把 `clicked` 归到 `ai`）。
+
+    异体＝登记字组（`seed_admit_pick.is_variant_pair`）或异体边表的纯异体边（T1）；文意组（己已巳、日曰）与形近组不算。
+    用户确认过的归一批次写的是 level=human，不走这里。"""
+    if not clicked or clicked == ai or len(clicked) != 1 or len(ai) != 1 or canon(clicked) == ai:
+        return False
+    from ..groups import near_registry as _nr
+    from ..groups import wenyi as _wy
+    from ..steps.seed_admit_pick import is_variant_pair
+    from ..variants import variant_edge
+    if is_variant_pair(clicked, ai):
+        return True
+    if any(clicked in cs and ai in cs for cs in _wy.groups().values()):
+        return False
+    reg = _nr.load()
+    if {g.id for g in reg.groups_of(clicked, types="near")} & {g.id for g in reg.groups_of(ai, types="near")}:
+        return False
+    return variant_edge(clicked, ai).tier == "T1"
 
 
 def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
@@ -770,6 +840,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
 
     **冷启动种子**（CV4 2026-12-14，GM3 口径 A、用户 12-10 定；`events.is_seed_event`）：种子级别低于 AI 钉与真人裁——
     同格已有人裁或 AI 钉，后到的种子不覆盖；之后到的 AI 钉照常盖过种子（种子不压 AI）；之后的人裁盖过种子。
+    **例外（12-24，GUJI-869）**：后到的 AI 钉只是把种子字换成同义异体另一形（`_variant_over_click`）→ 不覆盖；
+    本书码位表把种子字归到 AI 字的、以及 `USER_CONFIRMED_AI_BATCHES` 除外。
     返回值照旧含种子字（默认仍给种子字）；传 `seeds`（空 dict）时把**现役字就是种子字**的格记进去：`{格号: {"event", "ts", "char"}}`，
     `seed_admit` 据此把这些格标 `provenance="seed"`、不当人裁。
 
@@ -806,6 +878,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     from .events import (EventLog, counts_as_pin, event_level, is_seed_event, is_user_ruling, iter_events_readonly,
                          u_shadowed_ids)
     seed_at: dict[str, dict] = {}           # 现役字是冷启动种子的格（`seeds` 参数）
+    canon = _codepoint_canon(book)
     n_bound = [0, 0]                        # 过绑定表的定字事件数、其中没绑上的数（产物缺失告警用）
     out: dict[str, tuple[str, str | None]] = {}
     skip_at: dict[str, dict] = {}
@@ -833,7 +906,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     gone = sum(n for d in (getattr(_log, "dropped", None) or {}).values() for b, n in d.items() if b == book)
     if gone:                  # 换图源：旧页号的事件不采信，要看得见（GUJI-748 §六）
         _logger.warning("human_chars(%s)：%d 条事件锚里页表 rev 与册 yaml 的 source_rev 不符，不采信", book, gone)
-        _warn_revgate_loud(book, gone)
+        _warn_revgate_loud(book, gone, _log)
         if book not in REVGATE_DROPPED_IDS:
             REVGATE_DROPPED_IDS[book] = revgate_dropped_ids(Path(_log_root_of(_log)) / "events", book)
     else:
@@ -983,6 +1056,9 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
             lv = event_level(e)
             if lv == "ai" and lv_of.get(key) == "human":
                 continue            # 后写的 AI 不压人裁（`override_human`／放行批次也不压，12-23；用户批准的 AI 改字要写成 level=human）
+            if (lv == "ai" and lv_of.get(key) == "seed" and str(e.batch or "").split("~", 1)[0] not in USER_CONFIRMED_AI_BATCHES
+                    and _variant_over_click(out.get(key), ch, canon)):
+                continue            # 用户点过的字（含字卡种子）不被后来的 AI 钉改成同义异体另一形（用户 12-23：异体只按字形）
             lv_of[key] = "seed" if seed else (lv or "ai")
         if seed:
             seed_at[key] = {"event": e.id, "ts": e.ts, "char": ch}

@@ -89,6 +89,11 @@ WIDTH_TOL = 0.15
 CUT_INWARD_INNER_RULE = True
 
 
+#: 开关清理 12-23（CV2）：下面这些原是 `CutGateParams` 字段，全库没有一册改过，收成代码常量；退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
+JIAZHU_LONE = True          # 正文字格（不是夹注 a/b 半格）里墨呈双列小字 → 旗 jiazhu_lone；只加旗、不拦不改切分（2026-12-21 起缺省开）
+JIAZHU_LONE_ROSTER = True   # 职名列（roster 旗）里也看（汉书 01 p67:4 职名名单整行两名连成一格）
+
+
 class CutGateParams(BaseModel):
     expected_cols: int | None = None    # None = Book.expected_cols
     expected_cols_pages: dict[int, int] = {}
@@ -165,10 +170,6 @@ class CutGateParams(BaseModel):
     #:   `cell_split_pair`（0＝关）：一个字被横劈成两格（殿本职名列「吉」劈成士／口、「品」劈成口／吅）。
     #:   单看最矮格分不开（真「一」、密排职名小字也矮），要两格相邻都矮、合起来正好一个字高。
     tall_cell_ratio: float = 0.0
-    jiazhu_lone: bool = True
-    #: `jiazhu_lone_roster`（2026-12-09 CV2，汉书 01 p67:4 职名名单「路｜李」「博｜沮」整行两名连成一格；**2026-12-21 起缺省开**，写 false 关，缺省不进参数 dump）：
-    #: `jiazhu_lone` 缺省不看职名列（`roster` 旗，职名列的格号由整理本定、不是格网切的）；开了也看职名列里的正文字格。要 `jiazhu_lone`。
-    jiazhu_lone_roster: bool = True
     split_pair_ratio: float = 0.0
     #: **夹注中缝居中约束**（2026-12-15，CV2；Sheldon 经 WYG 后汉书标注页第1批提出；缺省 0＝关，关时不进参数 dump、产物逐字节不变）：
     #: 雙行小注 a／b 分界线（`gap_center`）应靠近列中间。>0（占列字带宽 `content_x` 的比例，如 0.08）：本列夹注格里分界线偏离字带中线
@@ -364,7 +365,7 @@ class CutGateParams(BaseModel):
                 d.pop("cut_inward_gap_exempt", None)     # 同上
             if self.cut_inward_gap_blob:
                 d.pop("cut_inward_gap_blob", None)       # 同上
-            for k_ in ("jiazhu_lone", "jiazhu_lone_roster", "seam_band_erase"):
+            for k_ in ("seam_band_erase",):
                 if getattr(self, k_):
                     d.pop(k_, None)                      # 缺省开（2026-12-21）：开着不进 dump，写 false 才进
             if not self.seam_band_erase or self.seam_band_frac == 0.7:
@@ -625,7 +626,7 @@ class CutGateStep(Step):
         out: dict[str, BaseModel] = {"gate_manifest": manifest}
         out.update(STEPS["row_segment_gate"].run_page(ctx, page))     # 格级判据，实现沿用
         if (p.touching_min != 1 or p.improvable_min != 1 or p.short_cell_ratio > 0 or p.judge_net
-                or p.tall_cell_ratio > 0 or p.jiazhu_lone or p.split_pair_ratio > 0 or p.end_ink_rows
+                or p.tall_cell_ratio > 0 or JIAZHU_LONE or p.split_pair_ratio > 0 or p.end_ink_rows
                 or p.overlap_ratio > 0 or p.ring_flag_min > 0 or p.jiazhu_seam_off > 0 or p.height_dev_lo > 0 or p.height_dev_hi > 0):
             def col_img(col):
                 try:
@@ -1325,8 +1326,8 @@ def book_flag_thresholds(man, cells, p: CutGateParams, col_img=None) -> None:
             if ov:
                 flags.append(f"cell_overlap：slot {'、'.join(f'{t}（{r:.2f}）' for t, r in ov[:5])} 压过下一格上沿超过 "
                              f"{p.overlap_ratio:g}×格距（多半人定切分两格的框叠了，待人核）")
-        if (p.jiazhu_lone and col_img is not None and rc.admitted and cc is not None and cc.ok
-                and (p.jiazhu_lone_roster or "roster" not in (cc.flags or []))):
+        if (JIAZHU_LONE and col_img is not None and rc.admitted and cc is not None and cc.ok
+                and (JIAZHU_LONE_ROSTER or "roster" not in (cc.flags or []))):
             slots = lone_jiazhu_slots(col_img(rc.col), cc.content_x, cc.cells, cc.ref_w)
             if slots:
                 flags.append(f"jiazhu_lone：正文字格 slot {'、'.join(map(str, slots[:5]))} 墨呈双列小字"

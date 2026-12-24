@@ -47,7 +47,7 @@ def test_seg_set_defaults_replace_pipeline_params():
               "frame_line_grow", "end_frame_refit", "partition_head_keep", "scratch_empty"):
         assert cs.pop(k) is False                    # 2026-12-21 一批开关改缺省开，现代套书钉旧行为（无金标）
     assert cs == {"frame_guard": False, "inner_frame_cut": False, "inner_frame_profile": False}
-    assert bp["glyph_match"] == {"norm_stroke": 3, "exclude_self": True}
+    assert bp["glyph_match"] == {"norm_stroke": 3}
     names = [n for n, _ in base_param_layers(pl, make_book(edition="modern"))]
     assert names == ["管线 yaml", "套书缺省（beixing）"]
     assert base_params(load_pipeline("keben_body_v2"), make_book()) == {}
@@ -68,7 +68,6 @@ def test_book_params_over_seg_set_defaults(tmp_path):
     assert eng.ctx.params_for(STEPS["cell_shrink"]).frame_guard is True
     gm = eng.ctx.params_for(STEPS["glyph_match"])
     assert gm.norm_stroke == STEPS["glyph_match"].spec.params().norm_stroke   # null = 回 Step 默认
-    assert gm.exclude_self is True
     assert eng.ctx.params_for(STEPS["column_gate"]).count_mode == "detected"
 
 

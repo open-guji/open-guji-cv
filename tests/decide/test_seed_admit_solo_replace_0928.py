@@ -62,7 +62,9 @@ REPL = dict(cands=[("既", 0.97), ("當", 0.90)], verdict="unsure",
 
 
 def test_replace_default_takes_align_form(tmp_path, monkeypatch):
-    r = _run(tmp_path, monkeypatch, **REPL)
+    r = _run(tmp_path, monkeypatch, **REPL, params={"variant_tie_gap": 0.003})   # 缺省 variant_tie_gap=1.0（12-24 起）会把整理本形旣退待审，本测只量通道
+    r0 = _run(tmp_path / "d", monkeypatch, **REPL)
+    assert not r0.admit and "variant_tie" in r0.doubts
     assert r.admit and r.channel == "match_replace" and r.char == "旣"
 
 

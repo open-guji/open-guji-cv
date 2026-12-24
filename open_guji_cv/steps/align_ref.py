@@ -442,6 +442,18 @@ class AlignRefParams(BaseModel):
       （原始字形比较，不歸一），逐字位在锚定成功的证人里按 `accuracy` 加权
       多数表决；只有一家覆盖的字位直接用它，别的证人在这一位缺席不算票。
     """
+    ref2_fingerprint: str = ""
+    """备用参校本（册配置 `references[1:]` 里非 `use: fill` 的各本）的文件指纹（CV4 2026-12-24，朱楓林集册2 p35）：册里有备用参校本时由
+    `params_hooks._with_ref2_fingerprint` 自动填，非空才在**主参校本整页锚不上**（8-gram 零命中／票数不够，且没页钉位、几条兜底都没救回）时，
+    按 `references` 顺序换下一本重锚。通用、各书缺省生效，没有备用参校本的册保持空串（不进参数 dump、`params_hash` 不变）。
+    采信闸同主本（`label_page`：equal 全收、等长 replace 被夹住且 ≤`replace_max_len`），另要 equal 字占载体串 ≥`REF2_MIN_EQUAL_FRAC`（防锚错页）；
+    产出的 `AlignRec.src="ref2"`、`PageAlignRef.anchor_via="ref2"`；下游按转繁字位同等对待（`seed_admit.ref_conv_hold`：要字形库首位＝该字才放，
+    备用本不能单独决定字形）。"""
+    ref2_fill_gaps: bool = True
+    """备用参校本补空（CV4 2026-12-24，朱楓林集册2 p62:4）：主参校本整页锚上了、但某些格没有参校字（主本整句缺／文不同），
+    再用备用参校本（同 `ref2_fingerprint` 那组）把本页重锚一遍，**只给主本没有对位字的格补字**（`AlignRec.src="ref2"`）。
+    采信闸：备用本整页要锚上、equal ≥`REF2_MIN_EQUAL_FRAC`，且两本在**都有字的格**上同字率 ≥`REF2_FILL_AGREE`（防锚错）。缺省**开**（2026-12-24 起；只对册里配了备用参校本的书起作用——`ref2_fingerprint` 为空时整个不进参数 dump，没有备用本的书参数哈希不变；有备用本的书哈希变，align_ref 起过期）。
+    只多给参校字，放行照旧要字形库首位同意（`ref_conv_hold`、`lib_gate`）；补来的字有登记异体伴字一律退待审。"""
     fill_fingerprint: str = ""
     """补缺本（册配置 `references[].use: fill`，GUJI-778）的文件指纹：册里有补缺本时由
     `core/step.py::_with_fill_fingerprint` 自动填，非空才在主参校本缺字位上找补缺字（`PageAlignRef.ref_fill`）。
@@ -525,7 +537,7 @@ class AlignRefParams(BaseModel):
     fixed_line_min_same: int = 4
     """`fixed_lines`：列首读字与固定文字按位置至少对上几个。"""
     gap_anchor_min: int = 4
-    """`gap_hint`：缺口区两侧贴身 equal 至少几字才信位置对应。"""
+    """`gap_hint`：缺口区两侧贴身 equal 至少几字才信位置对应（页首／页尾缺口只看靠页内的一侧：页首载体格数＝窗口首锚前字数、页尾载体格数＝最后一个锚到参校块末的字数才给，12-24 起）。"""
     gap_max_len: int = 80
     """`gap_hint`：缺口区载体侧最长几格（再长多半是整页错位，不给）。"""
 
@@ -861,6 +873,10 @@ class AlignRefParams(BaseModel):
             d.pop("coord_blank_ink", None)
         if isinstance(d, dict) and not self.fill_fingerprint:
             d.pop("fill_fingerprint", None)
+        if isinstance(d, dict) and not self.ref2_fingerprint:
+            d.pop("ref2_fingerprint", None)
+        if isinstance(d, dict) and not self.ref2_fingerprint and self.ref2_fill_gaps:
+            d.pop("ref2_fill_gaps", None)          # 没有备用参校本且取缺省（开）＝不进 dump／指纹；写 false 的照进 dump，免得重建参数时被缺省盖掉
         if isinstance(d, dict) and not self.coord_legacy_line_guard:
             d.pop("coord_legacy_line_guard", None)
         if isinstance(d, dict) and self.alt_select == "align":
@@ -1198,7 +1214,13 @@ class AlignRefStep(Step):
         if nc:
             ar.none_cols = sorted(set(ar.none_cols) | set(nc))
         have = {c.id for c in ar.chars} | {c.id for c in ar.coord} | set(ar.ref_hint)
-        got = Z.gap_hints(norm, window, ops, ctx.book.id, str(page), have, anchor_min=p.gap_anchor_min, max_len=p.gap_max_len)
+        from ..clustering.align_eval import anchor_page
+        from ..clustering.align_label import window_block_ends
+        from .align_ref_coord import ref_lines
+        off = pin[2] if pin else anchor_page("".join(h for *_, h in norm), _corpus_index(p.corpus))
+        ends = window_block_ends(ref_lines(p.corpus)[1], len(_corpus_text(p.corpus)), len(norm), off) if off is not None else ()
+        got = Z.gap_hints(norm, window, ops, ctx.book.id, str(page), have, anchor_min=p.gap_anchor_min, max_len=p.gap_max_len,
+                          block_ends=ends, conf={r.id: float(r.cov or 0.0) for cc in match.columns for r in cc.chars})
         if not got:
             return
         ar.ref_hint = {**ar.ref_hint, **{cid: rc for cid, rc, _ in got}}
@@ -1468,6 +1490,11 @@ class AlignRefStep(Step):
             alt = _neighbor_fallback(ctx, p, page, slots, text, _corpus_index(p.corpus))
             if alt:
                 labs, ok, anchor_via = alt, True, "neighbor"
+        ref2_path = ""
+        if not ok and not pin and p.ref2_fingerprint:
+            alt = _ref2_fallback(ctx, p, page, slots)
+            if alt:
+                labs, ok, anchor_via, ref2_path = alt[0], True, "ref2", alt[1]
         if not ok:
             # label_page 内部已经跑过一次 anchor_page，这里为了拿判据明细
             # 重算一次 anchor_page_diag——多一次 8-gram 投票，索引已缓存，
@@ -1482,6 +1509,10 @@ class AlignRefStep(Step):
                 n_grams=diag.n_grams, n_votes=diag.n_votes,
                 vote_frac=diag.vote_frac, dominance=diag.dominance)}
 
+        if p.ref2_fill_gaps and p.ref2_fingerprint and not ref2_path:
+            labs, ref2_ids = _ref2_fill_gaps(ctx, p, page, slots, labs)
+        else:
+            ref2_ids = frozenset()
         if p.replace_edge_relax:
             labs = edge_corroborate(labs, match)
         n_dropped = 0
@@ -1489,11 +1520,74 @@ class AlignRefStep(Step):
             labs, n_dropped = lib_gate(labs, match, p.lib_cov_min, near=p.lib_gate_near)
         chars = [AlignRec(id=lab.instance_id, col=_col_of(lab.instance_id),
                           slot=_slot_of(lab.instance_id), sub=_sub_of(lab.instance_id),
-                          align_char=lab.char, align_op=lab.op, ref_run=lab.op_run, conv=lab.conv)
+                          align_char=lab.char, align_op=lab.op, ref_run=lab.op_run, conv=lab.conv,
+                          src="ref2" if (ref2_path or lab.instance_id in ref2_ids) else "")
                  for lab in labs]
         return {"align_ref": PageAlignRef(
             page=page, anchored=True, corpus_fingerprint=p.corpus_fingerprint,
             chars=chars, n_lib_dropped=n_dropped, anchor_via=anchor_via)}
+
+
+#: 备用参校本重锚：equal 字占载体串的下限（比页钉位的 `pin_min_equal_frac`=0.15 严，防锚错页）。
+REF2_MIN_EQUAL_FRAC = 0.5
+
+
+def alt_refs(book) -> list[tuple[str, str]]:
+    """册配置里的备用参校本 [(label 或 file, file)]：`references[1:]` 里非 `use: fill` 的，按列表顺序。"""
+    out = []
+    for r in (getattr(book, "references", None) or [])[1:]:
+        if isinstance(r, dict) and r.get("file") and r.get("use") != "fill":
+            out.append((str(r.get("label") or r["file"]), r))
+    return out
+
+
+def _ref2_fallback(ctx, p: "AlignRefParams", page: int, slots: list[tuple]):
+    """主参校本整页锚不上时，按 `references` 顺序换下一本重锚（`AlignRefParams.ref2_fingerprint`）。
+    返回 `(labs, 备用本路径)` 或 None。每本走同一个 `label_page`（8-gram 投票判据与采信闸不变），另要 equal 字≥载体串的 `REF2_MIN_EQUAL_FRAC`；
+    第一本过关的用。"""
+    from ..clustering.align_label import label_page
+    from ..utils.ref_script import reference_path
+    for _label, ref in alt_refs(ctx.book):
+        path = str(reference_path(ref))
+        text = _corpus_text(path)
+        if not text:
+            continue
+        labs, ok = label_page(str(page), slots, ctx.book.id, text, _corpus_index(path),
+                              offset=None, max_replace_len=p.replace_max_len,
+                              edge_relax=p.replace_edge_relax, conv_mask=_conv_mask(path) or None)
+        if not ok:
+            continue
+        n_equal = sum(1 for lab in labs if lab.op == "equal")
+        if n_equal < REF2_MIN_EQUAL_FRAC * max(1, len(slots)):
+            continue
+        return labs, path
+    return None
+
+
+#: 备用参校本补空：两本在都有字的格上同字率下限、至少几个共有格。
+REF2_FILL_AGREE = 0.9
+REF2_FILL_MIN_SHARED = 10
+
+
+def _ref2_fill_gaps(ctx, p: "AlignRefParams", page: int, slots: list[tuple], labs: list):
+    """`AlignRefParams.ref2_fill_gaps`：给主本没有对位字的格，用备用本重锚的结果补。返回 `(labs, 补进来的格 id 集)`。"""
+    alt = _ref2_fallback(ctx, p, page, slots)
+    if not alt:
+        return labs, frozenset()
+    alabs = alt[0]
+    have = {lab.instance_id: lab for lab in labs}
+    shared = same = 0
+    for lab in alabs:
+        m = have.get(lab.instance_id)
+        if m is not None:
+            shared += 1
+            same += int(m.char == lab.char)
+    if shared < REF2_FILL_MIN_SHARED or same < REF2_FILL_AGREE * shared:
+        return labs, frozenset()
+    add = [lab for lab in alabs if lab.instance_id not in have]
+    if not add:
+        return labs, frozenset()
+    return [*labs, *add], frozenset(lab.instance_id for lab in add)
 
 
 def _pin_holds(labs: list, slots: list[tuple], p: "AlignRefParams") -> bool:
@@ -2438,6 +2532,8 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
         spans = C.left_solo_spans(getattr(ccells, "flags", None)) if ccells is not None else []
         if spans:        # 左行单行小注段（列旗 jiazhu_left_solo）：整理本对应的夹注压平成逐字的 b 单元再配（没有旗不动）
             ln = C.left_solo_line(ln, C.left_solo_lens(units, spans))
+        if circle_ext and relaxed:        # 夹注一行圈号、一行字：整理本该行在圈号位补空位，免得后一格的字落到圈上（汉书 41:10:6）
+            ln = C.circle_sub_line(ln, units)
         work.append((cc, units, ln, C.coord_column(units, ln, relaxed=relaxed,
                                                    order_ok=cc.col in roster_cols, gap=blank_ink,
                                                    circle_ext=circle_ext)))

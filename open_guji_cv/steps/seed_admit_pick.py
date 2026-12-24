@@ -591,6 +591,22 @@ def is_variant_pair(a: str, b: str) -> bool:
     return bool(va & vb)
 
 
+def variant_partners(ch: str) -> frozenset:
+    """`ch` 的登记异体伴字（`is_variant_pair` 同一个判法）：登记表 `variant` 组与注册字组 `kind=="variant"` 里和它同组的字，去掉文意组／同属 near 组的对。
+    没有伴字 → 空集。备用参校本补来的字用它判「这个字有没有异体，没法只凭参校本定形」。"""
+    from ..groups import near_registry as _nr
+    from ..groups.registry import groups_of as _reg_groups_of
+    reg = _nr.load()
+    mem: set = set()
+    for g in reg.groups_of(ch, types="variant"):
+        mem |= set(g.chars)
+    for g in _reg_groups_of(ch):
+        if g.kind == "variant":
+            mem |= set(g.members)
+    mem.discard(ch)
+    return frozenset(m for m in mem if is_variant_pair(ch, m))
+
+
 def tie_to_ref(match: PageMatch, refs: dict, gap: float) -> tuple[PageMatch, int]:
     """`match_ref_tie_gap`：库 cov 饱和时两个形近字抢首位（差几个万分点），首位只是噪声；整理本字（`refs`：格 id → 参照字，对位字或坐标字）
     落在首位 `gap` 以内、且与首位同属形近字组登记表的一个组 → 把整理本字提到候选首位（cov 取它自己的），首位若判了 same／conflict 护栏一并退成

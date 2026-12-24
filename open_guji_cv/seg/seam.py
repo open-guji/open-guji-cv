@@ -27,6 +27,9 @@ SEAM_BAND_WIDE = 40 # 分级走廊：±SEAM_BAND 里找不到 ≤SEAM_MAX_INK �
                     # >12px 6 → 1（vol01:76:9:20 會/公 那条无墨路离直线 25px）；若对已有 1–3px 墨的缝也
                     # 放宽，会有 7 条换到别的空隙里去、偏 22–41px——所以触发条件是 > SEAM_MAX_INK，不是 > 0
 
+SEAM_BAND_GUIDED = 45  # U-Net 引导缝的走廊半宽（`cut_select.guided_seam`）
+SEAM_REF_PITCH = 110   # 以上三个像素数是按这么大的格距标的；格距更小时调用方照比例缩（纳兰词格距 48px，2026-12-24）
+
 
 def find_seam(ink: np.ndarray, y_c: int, band: int = SEAM_BAND, step: int = SEAM_STEP,
               turn: float = SEAM_TURN) -> np.ndarray:
