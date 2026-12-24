@@ -529,6 +529,8 @@ def unused_params(spec: BenchSpec, params: dict | None) -> list[str]:
     """`--params` 里这个 bench 用不上或不认识的键（点号路径）。"""
     if not params:
         return []
+    if not spec.params and not spec.run.__module__.startswith("open_guji_cv."):
+        return []          # 仓外登记的 bench（manager 测试的假件等）没声明就不查
     from .. import steps as _steps  # noqa: F401  —— 触发 Step 注册
     from ..core.step import STEPS
 
