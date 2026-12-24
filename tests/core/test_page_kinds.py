@@ -211,3 +211,10 @@ def test_column_grid_old_syntax_still_loads_from_book_yaml(ws, monkeypatch):
     d2 = bc.effective_book_dict(p2)
     assert d2["params"]["border_detect"]["column_grid_pages"] == [19, "113-115"]
     assert PK.old_syntax_in({"params": {"border_detect": {"column_grid_pages": [19]}}}) == []
+
+
+def test_column_grid_coexists_with_juanti_guanxian():
+    """column_grid 讲怎么切（列网格模式），juanti／guanxian 讲内容是什么：同一页可以同写，互不顶掉（CV0／GM2 12-24）。"""
+    kinds = PK.load_page_kinds({"column_grid": [19], "juanti": [19, 62], "guanxian": [1]})
+    assert PK.to_params(kinds) == {"border_detect": {"column_grid_pages": [19]},
+                                   "border_detect_gate": {"juanti_pages": [19, 62], "guanxian_pages": [1]}}
