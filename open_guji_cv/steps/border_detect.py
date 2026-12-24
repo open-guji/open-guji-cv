@@ -386,7 +386,7 @@ def _apply_vline_override(res, xs: list[float], chord_slope: bool = False, robus
 
 #: 开关清理 12-23（CV1 盘点、CV0 汇总）：下面这些原是 `BorderDetectParams` 字段，全库 1340 册生效值全相同，收成代码常量。
 #: 退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
-#: 其余同批固定为「开」的（grid_lattice_fallback、grid_text_fit、edge_text_wide、head_raise_notch、bottom_lock_reslope、edge_half_col、
+#: 其余同批固定为「开」的（grid_lattice_fallback、grid_text_fit、edge_text_wide、bottom_lock_reslope、edge_half_col、
 #: top_snap_bar、head_raise_clip、vline_override_robust_slope、bottom_open_edge）分支已去掉；关着的 grid_pitch_auto 连分支一起删；edge_half_first 保留（三国志页级开关表有 15 行写 true，归页型，CV0 12-23 退回 #2848）。
 BEND_OUTLIER_PX = 36.0     # 同页离群折线退回同页中位位移的阈值（px，见 `seg/polyline.fix_bend_outliers`）
 
