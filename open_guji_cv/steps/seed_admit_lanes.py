@@ -1639,7 +1639,7 @@ def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, c
     gap_top = float(getattr(p, "variant_tie_top_gap", 0.0) or 0.0)
     if gap_all <= 0 and gap_w3 <= 0 and gap_top <= 0:
         return 0
-    from .seed_admit_pick import is_variant_pair
+    from .seed_admit_pick import is_variant_hold_pair as is_variant_pair   # 异体拦：含同属 near 的五对白名单
     carved = _parse_carved_pairs(p.ref_carved_pairs) if getattr(p, "ref_carved_pairs", "") else {}
     from .seed_admit_common import _parse_follow_ref
     follow = _parse_follow_ref(getattr(p, "follow_ref", "") or "")      # 书级已定「照录整理本形」的对（全唐文五对、殿本）
