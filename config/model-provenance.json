@@ -55,7 +55,6 @@
   "part_shape": {"script": "research/char_groups/part_shape/train.py", "trained_on": "本书剌刺／疎踈 等部件刻形对（Sheldon 按字形标注）"},
   "pair_shape": {"script": "research/char_groups/pair_shape/train.py", "trained_on": "本书两字刻形对"},
   "book_knn": {"script": "research/char_groups/book_knn_train.py", "trained_on": "本书人裁刻形"},
-  "ctx_ngram": {"script": "scripts/ctx_ngram/build_index.cpp＋pack.py", "trained_on": "book-text 全库 16,892 份文本（13.9 亿字，剔除 10 部自整理书及其同作品）的形近字组邻字计数；6 个权重在 6 部自整理书定稿文本 38,223 题上拟", "coupled": ["steps/admit_risks.py CTX_OPPOSE_P／CTX_OPPOSE_GAP（换索引或权重要重量）"], "note": "索引摘要进 context_layered 参数指纹，换索引各书 context_layered、char_decide 起过期"},
   "ctx_siku": {"script": "（无训练）SIKU-BERT/sikuroberta@bb25260d 官方权重，transformers save_pretrained 转 safetensors 后切 36 MB 分片", "trained_on": "外部预训练模型（四库全书语料），不含本项目数据", "coupled": ["clustering/ctx_fill.py LM_REV（指纹仍由它定）"], "note": "转存与官方逐位同（掩码位 logits 差 0.0）；官方仓只有旧 .bin，新 torch（weights_only 默认真）读不了。R2 单文件限 72 MB，故切片，ctx_fill._local_dir 拼回 models/.cache/ctx_siku_v1/"}
  }
 }
