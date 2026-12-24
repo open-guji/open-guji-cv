@@ -6,6 +6,10 @@
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
+## [0.12.22] - 未发版
+
+- PATCH（CV0 12-23，开关清理·定字第一批；**指纹变更：有，align_ref 起过期（代码哈希），合前按逐字节比对结果登 code_equiv**）：align_ref 八个固定开的开关退役并删掉关的分支：agree_as_unsure、alt_more、coord_neighbor、coord_ref_hint、edge_noref、gap_hint、gap_noref、lib_gate。书层写 true 照读不报错，写 false 报错（core/retired_params.py）。
+
 ## [未发版]
 
 - PATCH（CV4 12-24，CV0／协调者定排 **v0.12.22**；**指纹变更：char_decide、cell_state、group_decision 起过期（代码哈希：`seed_admit_cell_state` 的扁条闸）；没有新开关**，并进 `flat_bar_veto`）：扁条闸加竖条判据 `vbar`——放行字是 十／卜、非人裁、字框宽高比 <0.3（只剩一竖）→ 退待审（疑问码 `flat_bar`，`evidence.flat_bar=["vbar"]`）。全库当前★包只读回放 42 格：必拦 11 格里 10 格拦住（1 格人裁不动）；其余 31 格逐格 1 倍原图看过（23＋6＋2＝31），23 格是别字一笔／版框线／墨渣（真错），6 格字对框只包竖画、退审一次，2 格拿不准。上、丶、亅、丨不动。测试 `tests/decide/test_vbar.py`；明细 `doc/4-定字/扁条闸.md`、ai-team `domain/CV/CV4/竖条判据-1224/`。
