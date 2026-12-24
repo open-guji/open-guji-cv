@@ -517,7 +517,8 @@ class GlyphMatchStep(Step):
         params=GlyphMatchParams,
         code_deps=("open_guji_cv.clustering.match", "open_guji_cv.clustering.verify",
                    "open_guji_cv.clustering.normalize", "open_guji_cv.clustering.bar_rules", "open_guji_cv.clustering.features",
-                   "open_guji_cv.steps.glyph_rules", "open_guji_cv.clustering.glyph_fp"),
+                   "open_guji_cv.steps.glyph_rules", "open_guji_cv.clustering.glyph_fp",
+                   "open_guji_cv.feedback.cell_identity"),
         # `norm_stroke` 来自册配置且直接改归一结果——不进指纹的话改了 yaml
         # 产物还报「新鲜」（与 leaf_layout 当初同一个坑）
         book_deps=("norm_stroke",),
@@ -544,6 +545,7 @@ class GlyphMatchStep(Step):
             p.db_path, p.db_fingerprint, edition=p.edition, knn_k=p.knn_k,
             norm_stroke=p.norm_stroke, local_shape_rerank=False,
             near_shape=NearShapeConfig.from_any(p.near_shape))
+        _attach_row_meta(matcher, p)
         if p.same_cov is not None or p.same_wmax is not None:
             matcher = _with_same_gate(matcher, p.same_cov, p.same_wmax)
         if p.knn_per_char > 0:
@@ -580,6 +582,16 @@ class GlyphMatchStep(Step):
         return self._agree_hit[2]
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
+        # 本页格→u（身份账）：摘自证时两边都有 u 就只按 u 认同一格（`match.same_physical_cell`）；没账＝空＝旧行为
+        from ..clustering.match import set_page_cell_u
+        from ..feedback.cell_identity import page_cell_uids
+        set_page_cell_u(page_cell_uids(ctx.book.id, page, ctx.store))
+        try:
+            return self._run_page(ctx, page)
+        finally:
+            set_page_cell_u(None)
+
+    def _run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         from ..clustering.normalize import normalize_patch as _normalize_patch
         p: GlyphMatchParams = ctx.params_for(self)  # type: ignore[assignment]
         # 笔宽归一是**册级**属性（取决于这本书的笔宽 vs 字体模板笔宽），
@@ -914,6 +926,17 @@ def _with_sim_model(matcher, cfg):
     _SIM.clear()
     _SIM[k] = (matcher, g)
     return g
+
+
+def _attach_row_meta(matcher, p) -> None:
+    """给匹配器装上每条刻例的 (u, cell_now)（`evidence.u`／来源事件的 u／`evidence.cell_now`）；按库指纹只装一次。"""
+    key = (str(p.db_path), p.db_fingerprint)
+    if getattr(matcher, "_row_meta_key", None) == key:
+        return
+    from ..clustering.match import row_meta_from_db
+    from ..feedback.cell_identity import event_uids
+    matcher.row_meta = row_meta_from_db(p.db_path, event_uids())
+    matcher._row_meta_key = key
 
 
 def _keben_subset(matcher):
