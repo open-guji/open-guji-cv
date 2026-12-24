@@ -52,3 +52,11 @@ def test_late_step_shares_every_font_rerank_key():
     from open_guji_cv.steps.glyph_candidate import GlyphCandidateParams
     from open_guji_cv.steps.glyph_candidate_late import _SHARED
     assert {k for k in GlyphCandidateParams.model_fields if k.startswith("font_rerank")} <= set(_SHARED)
+
+
+def test_late_step_shares_every_font_rerank_key():
+    """3c 按需步（glyph_candidate_late）从 glyph_candidate 取算法键；`font_rerank*` 系列加了新键必须同时进 `_SHARED`，
+    否则走按需路的书配了不生效（font_rerank_keep_top1 漏过一次，CV0 12-24 发现）。"""
+    from open_guji_cv.steps.glyph_candidate_late import _SHARED
+    keys = {k for k in GlyphCandidateParams.model_fields if k.startswith("font_rerank")}
+    assert keys and keys <= set(_SHARED), f"glyph_candidate 有而 3c 按需步没取的 font_rerank 键：{sorted(keys - set(_SHARED))}"
