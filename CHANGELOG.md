@@ -11,6 +11,7 @@
 
 ## [未发版]
 
+- PATCH（CV3 12-24，3c `font_rerank` 加 `font_rerank_keep_top1`，缺省关；**指纹变更：无**，缺省关时不进指纹，`code_equiv` 汉书01、朱楓林集1 各 6 页 glyph_candidate 逐字节同）：开着时 `font_rerank` 重排不动原首位，只重排其余，且分不超过原首位原分；用于消掉 `font_rerank=max` 唯一的代价（首位被换掉）。bench `read-3c-cands` 认 `font_rerank_keep_top1`。
 - MINOR（分层语料模型线 2026-12-24，用户在决定卡上选「记录和拦错一起上」；**指纹变更：char_decide、cell_state、group_decision 起过期**（代码哈希＋新上游 `context_layered`；v0.12.21 里这三步本来就要过期，赶同一轮），缺省开）：第四步新增 4b `context_layered`，给登记形近字组的每一格记「同样的左右邻字，全库别的书里写哪个字、把握多大」；收尾新增风险遍 `ctx_oppose`，上下文把握 ≥0.99 选了同组另一字、且两字 3a 字形分差 ≤0.01 的放行格退回待审（只放→审、不改字、不动人裁）。70 册识别稿回放退回 84 格（每册约 1.2），看图真错 45、没错 33、存疑 6。新模型 `models/ctx_ngram_v1/index.npz`（47 MB，已传 R2，`guji model fetch` 自动取）。关法：书层 `context_layered.enabled: false` 或 `char_decide.ctx_oppose: false`。见 `doc/4-定字/上下文意见.md`。
 
 - PATCH（CV0 12-23；**指纹变更：无**，只动 `eval/`）：`read-final` 的 `--params` 只收它真读的键（`glyph_analyzer.topk`、`glyph_candidate.topk／fam_top／fam_after`）；`enabled`、`font_rerank` 等传了两臂会一样，现在直接 failed。
