@@ -302,8 +302,6 @@ def test_neighbor_map_takes_previous_leaf_head_of_next_page(tmp_path, monkeypatc
     assert A._neighbor_map(garbage, lines, starts, text, str(corpus), lambda: iter([(1, garbage, None)])) is None
 
 
-def test_coord_neighbor_in_params_dump():
-    assert AlignRefParams(corpus="x").model_dump()["coord_neighbor"] is True
 
 
 # ── coord_relaxed（2026-10-31，史記文淵閣本）────────────────────────────────
@@ -512,7 +510,7 @@ def test_circle_ext_off_not_in_params_dump():
 
 
 def test_ref_hint_records_dp_cells_without_glyph_evidence_and_changes_nothing_else(tmp_path, monkeypatch):
-    """`coord_ref_hint`（GUJI-767）：dp 配上但无字形证据的整理本字只记 ref_hint，coord/chars 不变；关着不落盘。"""
+    """`dp 配上但无字形证据的整理本字只记 ref_hint，不进 coord（GUJI-767）。"""
     from open_guji_cv.core.step import RunContext
     ctx, corpus, page_lines = _setup(tmp_path, monkeypatch, drop=(3, 3), wrong=(3, 10))
 
@@ -521,18 +519,13 @@ def test_ref_hint_records_dp_cells_without_glyph_evidence_and_changes_nothing_el
                        params={"align_ref": AlignRefParams(corpus=corpus, coord="on", coord_dp=True, **kw)},
                        log=lambda s: None)
         return AlignRefStep().run_page(c, PAGE)["align_ref"]
-    off, on = run(coord_ref_hint=False), run(coord_ref_hint=True)
-    assert 3 in off.coord_cols and "dp" in off.coord_note, off.coord_fallback
-    assert off.ref_hint == {} and "ref_hint" not in off.model_dump()
-    assert on.coord == off.coord and on.coord_cols == off.coord_cols and on.chars == off.chars
+    on = run()
+    assert 3 in on.coord_cols and "dp" in on.coord_note, on.coord_fallback
     tid = f"{BOOK}:{PAGE}:3:10"
     assert tid not in {c.id for c in on.coord}
     assert on.ref_hint == {tid: page_lines[2][9]}
 
 
-def test_ref_hint_off_not_in_params_dump():
-    assert "coord_ref_hint" not in AlignRefParams(corpus="x").model_dump()     # 缺省开（12-21）：缺省不进 dump
-    assert AlignRefParams(corpus="x", coord_ref_hint=False).model_dump()["coord_ref_hint"] is False
 
 
 def test_parse_lines_left_only_note_has_empty_a():

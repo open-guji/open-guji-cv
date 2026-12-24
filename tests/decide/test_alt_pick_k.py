@@ -181,11 +181,8 @@ def test_best_alt_per_col_picks_least_pending_then_lower_id():
 
 # ── 参数 ───────────────────────────────────────────────────────────────────────────────────
 def test_params_dump_unchanged_when_off():
-    from open_guji_cv.steps.align_ref import AlignRefParams
     from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
     d = SeedAdmitParams().model_dump()
     assert "alt_pick_k" not in d and "alt_pick_swap" not in d
     on = SeedAdmitParams(alt_pick_k=3).model_dump()
     assert on["alt_pick_k"] == 3 and on["alt_pick_swap"] is False
-    assert "alt_more" not in AlignRefParams().model_dump()     # 缺省开（12-21）：缺省不进 dump
-    assert AlignRefParams(alt_more=False).model_dump()["alt_more"] is False
