@@ -1109,10 +1109,6 @@ class SeedAdmitParams(BaseModel):
     admit_rules: dict = Field(default_factory=dict)
     """证据计分规则表覆盖（CV0 2026-12-23）：`{遍名或风险标记: "hold"|"pass"}`，盖过 `steps/admit_rules.RISKS`；人裁类（LOCKED）写了也不认。
     缺省空＝按表（不进参数 dump）。回放量翻转时用来开关一条规则，如 `{"ref_only_form": "pass"}`＝不拦。"""
-    ctx_oppose: bool = False
-    """语料上下文（`context_layered`）强烈反对放行字、两字字形分又几乎打平的格退回待审（2026-12-24，用户选「记录和拦错一起上」）。
-    **暂时缺省关**：CV0 的发版要求，不是用户改主意；打开的条件见 `doc/4-定字/上下文意见.md`「缺省关到什么时候」。
-    只放→审，不改字，不动人裁；门槛在 `admit_risks.CTX_OPPOSE_P`／`CTX_OPPOSE_GAP`。`context_layered` 没跑就什么都不拦。"""
     tie_pairs: list[dict] = Field(default_factory=list)
     """本书「分不开字对」表（CV4 2026-12-23，CV0 定；离线脚本 ai-team domain/CV/CV4/分不开字对表-1223/tie_pairs.py 产 candidate，人定 active 才写这里）：
     `[{a: 㑹, b: 會, basis: …, note: 日期＋依据}, …]`，只列 active。命中（放行字＝整理本字＝库首位、次位是对手形、分差<0.02、看整理本的通道）退待审，
