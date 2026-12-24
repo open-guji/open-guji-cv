@@ -7,9 +7,8 @@
 
 ## [未发版]
 
-
-- PATCH（CV3／CV4 12-24，CV0 定；**指纹变更：align_ref、char_decide、cell_state、group_decision 起过期（所有册）**；实际多退待审各套书 ≤0.05%）：同义异体登记批 133 行进 `variants.pairkind.tsv`（冝／宜、棃／梨、襃／褒等；不含 厡／原、即／𭅺；隐／隱 行未登，但经 隐–隠–隱 仍算异体），重建 `near_groups/v2.json`；V 对改用并查集合并（一字多伙伴不再互相盖掉）。（#2915）
 - PATCH（CV4 12-24，CV2 过小格盘点转来；**指纹变更：char_decide、cell_state、group_decision 起过期**，无新开关／疑问码）：`small_box` 闸——已放行格、框高相对**本列车道中位数**过小（frame_line：高<0.12 且宽≥0.6 页框宽中位；speck：高<0.25 且宽<0.25；sliver：高<0.35）→ 退回待审，疑问码 `seg_defect`＋`small_box`、`evidence.seg_kind=frame_residue`；放行字是一二三且整理本字同字的不判，非汉字不判，用户级人裁钉不动。不用页 period（题名列整列挤小会整列判碎），**相邻对 pair（CV2 12-24 并入）**：同车道相邻槽号两格各 ≤0.85 中位、合占 ≤1.3 中位＝一字劈两格（康熙 04:91:3「爲」），保险三道：车道矮格占 ≥20%（格高不匀）不判、一横的字（宽高比 ≥2 且 ≥本车道中位 1.5 倍）不进对、两格放行字都与整理本同字且是两个不同字不判（史記「三」「等」分两格是对的）；split_pair 不并（命中多为本来就矮的上／大／夫／八）。恒开、不分书。回放（19 册 57.7 万放行格）76 格转待审，加 pair 后 17 册本机回放多 1 格（康熙 04:91:3:23a「爲」）、另 023:57:12:10 1 格，其中全上古 61、康熙 03／04 共 5（含「二」被劈）、三国志 7、汉书 3；汉书 12／40／41、三国志 09／14／15、脉经 2／3、全唐文 105／024、史記 03 零命中；看图精确率约 9 成。
+- PATCH（CV2 2026-12-24；**指纹变更：column_geometry、row_segment、cell_shrink、column_gate 起过期**，格距 ≥110px 的册产物逐字节不变，已出 v0.1 的册不重跑）：两字相碰时折线缝的走廊半宽（窄 ±20、宽 ±40、引导 ±45）按格距缩放。这三个数是按字高约 110px 的刻本标定的死像素，纳兰词格距只有 48px，缝会走进下一个字的身子（字框一高一矮）。格距小于 110px 时乘「格距 ÷ 110」，不加开关。
 - PATCH（CV4 12-24；语料登记文件，指纹影响随 `check_fp_change`）：`never_group` 加 帔／被、庥／休（释义不同，防经同义异体行连成一组）。（#2917）
 - PATCH（CV2 2026-12-24，CV0 定，撤销 #2912；**指纹变更：column_band、cut_gate 起过期**，已出 v0.1 的册不因此重跑）：撤掉 v0.12.27 起的 `side_cut` 浮线判据，回到 v0.12.25 的切法。#2912 先后带出两处副作用：①朱楓林集册2 第 9 列整字被判夹注 a 半格（v0.12.27／28 里 7 页 27 格；文字带仍是整窗，字偏窗口一侧被當成單行小注）；②修它的 #2918 把文字带收窄后，三国志14 的 84:9（8 格高度缩小、「日」char→empty）与 55:4（整列槽号 −1，页级量随带宽变）又出变化。三国志14／12、868 副本固定 v0.12.25 不受影响。朱楓林集册2 第 9 列等粗边框列改用整列钉，浮线样本进考题；重做时要比到 cell_shrink 的格名、sub、type、槽号。
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
@@ -1322,8 +1321,6 @@
 - 清理 B5（12-04，CV0；汇 CV1–3、GM2 意见＋五仓扫引用，总表 ai-team `domain/CV/规划/cv深度清理-B5出仓总表-2026-12-04.md`）：零引用或负责线点名的 `scripts/_from_overview/`、`artifacts/` 13 项、`research/` 14 个目录、`output/ocr_summary.md`、6 个散脚本出仓，存进分支 `archive/repo-cruft-2026-12`；人裁结果（`*_verdicts.jsonl`、`marks/`、`qtw_solo_replace` 真值）与有引用的一律留；`research/touch_resolve`、`cutline_eval` 挪到 `scripts/`（CV2 定，留重训能力），`y1_admit/remap_gold.py` 挪成 `scripts/remap_gold.py`、y1_admit 其余脚本出仓（金标／标注数据留，`doc/exp` 按路径读），引用处（`config/model-provenance.json`、文档、测试 docstring）同步改。不改产物、不改指纹。
 ## [未发版]
 
-- PATCH（CV0 2026-12-24，单形刻例异体对，草稿）：新增 `char_decide.one_form_hold_pairs`，缺省两对（黑黒 宜冝，MJ 按笔画看过确有错放）。指纹变更：char_decide、cell_state、group_decision 起过期（随统一重跑）。：放行字在本书字形库有刻例、对手形零刻例时退回待审（只降不升、不改字、不动人裁）。
-
 ## [0.10.54] - 2026-12-09
 
 > 发版说明（CV0，KX 要）：PATCH，从 dev dab4e01e 切。配底库 b38、manager ≥0.7.108。
@@ -1924,15 +1921,11 @@
 
 ## [未发版]
 
-- PATCH（CV0 2026-12-24，单形刻例异体对，草稿）：新增 `char_decide.one_form_hold_pairs`，缺省两对（黑黒 宜冝，MJ 按笔画看过确有错放）。指纹变更：char_decide、cell_state、group_decision 起过期（随统一重跑）。：放行字在本书字形库有刻例、对手形零刻例时退回待审（只降不升、不改字、不动人裁）。
-
 - PATCH：删死开关 `row_segment.grid_end_fit` 及 `fit_grid_end`（无书在用；关时逐字节不变，已登 code_equiv）。
 
 - PATCH：`guji status` 过期原因分出「语料钉变了」（SJ v0.1 预检 11-16，A31）：读语料的步（glyph_match、rare_candidates、align_ref、context_decide、seed_admit 等 `CORPUS_STEPS`）只因册的 `corpus:` 改钉而过期时，原来报「代码或版本变了」，现在报「语料钉变了：corpus 6→8（代码未变）」；代码也变了报「代码或版本变了；语料钉也变了：…」。新条目在 manifest 记 `corpus_pin`／`corpus`（不进指纹）；老条目没记就拿 `self_hash` 逐个旧总号试。只改原因文案，过期判定、`code_ok` 不变（语料变化不算「只是代码变了」）；不改任何 Step 指纹。
 
 ## [未发版]
-
-- PATCH（CV0 2026-12-24，单形刻例异体对，草稿）：新增 `char_decide.one_form_hold_pairs`，缺省两对（黑黒 宜冝，MJ 按笔画看过确有错放）。指纹变更：char_decide、cell_state、group_decision 起过期（随统一重跑）。：放行字在本书字形库有刻例、对手形零刻例时退回待审（只降不升、不改字、不动人裁）。
 
 - PATCH：删死开关 `row_segment.grid_end_fit` 及 `fit_grid_end`（无书在用；关时逐字节不变，已登 code_equiv）。
 
