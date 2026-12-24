@@ -1,8 +1,14 @@
 # Changelog
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
-本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
+本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下加一行（档位写明）。
 
+0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
+
+## [未发版]
+
+- PATCH（CV2 12-24，CV0 定 B：#2903 之后 title_bar 再收一笔；**指纹变更：cell_shrink 起过期**，不加开关）：`cell_shrink` 里 title_bar 命中（單行小注整格只剩书名框上沿形的扁块）不再记空：留框、仍记 char，打旗 `scratch_suspect` 进待审（不再打 `scratch_only`，该旗不再产出）。起因：全上古 024:108:6:2 是「三」的末笔，与书名框上沿同形，被置空丢字。真书名框上沿留框后由整理本对位／人裁兜底。全库 title_bar 命中数见 PR 说明。
+- MINOR（CV1 12-24，CV0 定；**指纹变更：无**，已登 code_equiv，001 前 30 页 border_detect 逐字节相同，目标 v0.12.25）：`border_detect.vline_overrides` 的元素可写成 `[x_top, x_bottom]`（x 从页右缘量，y 取本页上、下版框线 `top.y_at(0)`／`bottom.y_at(0)`），斜率由两点直接算、不借邻线；单个数写法逐位不变、可混用。起因：漏列页旧线倾斜本来就错，借斜率会让下半列偏三十多像素（全上古 023:17）。**旧版 cv 读到两点写法会参数校验报错（拒读，不会读错）**，写了两点的册配置要钉 cv ≥ 带这项的版。
 - PATCH（CV4 12-24，CV0 审 #2899 提的：`circle_sub_line` 重建夹注段时把整理本行中间的空位压掉；**指纹变更：align_ref 起过期（与 #2899 同在 v0.12.24 内，没有新增的过期）**，无新开关）：夹注段里有圈号时，整理本 a／b 两行原来按「非空字」重排，没圈号的那一行（或圈号行自己）中间若有空位，后面的字会往前挪一格、a/b 两行错开；现在只去尾部补位、中间空位原样保留（`_row_keep_gaps`），字位数核对连中间空位一起算。解析器（光盘版、逐列本、`left_solo_line` 压平）产不出行中间有空位的夹注，汉书 8 册（15/26/38/40/41/42/45/46）进圈号补位的约 1670 个夹注段中间空位 0 段，汉书 41、45 对位逐页逐字节不变（217/143 页），所以只是加固；单测 2 条（旧代码下失败）。
 - PATCH（CV2 12-24，CV0 定：#2902 之后 scratch_empty 再收一笔；**指纹变更：cell_shrink、cell_traits 起过期**，不加开关）：细长竖条（整格／夹注半格）一律不再记空，命中就留框（char）、打旗 `scratch_suspect` 进待审，去掉 #2902「一道直线记空」的例外（界栏线与字的残笔分不干净）；`scratch_only` 只剩单行小注整格书名框上沿（title_bar）一条路径，全上古 024:108:6:2「三」末笔走的就是这条（实跑确认），不在本改动内，title_bar 要不要同样改由 CV0 定。
 - PATCH（CV2 12-24，CV0 定「blank_column_bars 缺省关」；**指纹变更：row_segment 起过期**（代码哈希，CI fp-change 实测 a4ffb06d→2068a6ed；缺省关不进 dump，`params_hash` 与此前缺省开逐位相同，参数哈希没变）；**行为变更：整列判空的条件回到不去竖条**，出过 v0.1 的册只标过期、不重跑）：`row_segment.blank_column_bars` 缺省 True→False。归因（同 cv 8962bfc、整册到 row_segment、8 册×基线／关）：开着丢真孤字 5 处（新唐书12 164:5「數」、133:3「燄」，脉经5 58:11「不」，汉书 38:59:2「谷」，全唐文 009「戶」），关掉多出的假框 20 个（后汉书02 6、三国志13 7、新唐书12 4、脉经5 1、史記42 4，全是列线／版框残墨），旧包验证它们都被 cell_shrink／定字拦下、不进书文。要重认的册不必再写 false；要开的册书层写 true。等全唐文046、全上古文023 的 bars-off 结果再合。
@@ -10,11 +16,8 @@
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
 - PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
 - MINOR（分层语料模型线 2026-12-24，用户在决定卡上选「记录和拦错一起上」；**指纹变更：char_decide、cell_state、group_decision 起过期**（代码哈希＋新上游 `context_layered`；v0.12.21 里这三步本来就要过期，赶同一轮），缺省开）：第四步新增 4b `context_layered`，给登记形近字组的每一格记「同样的左右邻字，全库别的书里写哪个字、把握多大」；收尾新增风险遍 `ctx_oppose`，上下文把握 ≥0.99 选了同组另一字、且两字 3a 字形分差 ≤0.01 的放行格退回待审（只放→审、不改字、不动人裁）。70 册识别稿回放退回 84 格（每册约 1.2），看图真错 45、没错 33、存疑 6。新模型 `models/ctx_ngram_v1/index.npz`（47 MB，已传 R2，`guji model fetch` 自动取）。关法：书层 `context_layered.enabled: false` 或 `char_decide.ctx_oppose: false`。见 `doc/4-定字/上下文意见.md`。
-下加一行（档位写明）。
-
-0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
-
-## [未发版]
+- PATCH（CV4 12-24，CV0 定：scratch_suspect 带标放行一律送审；**指纹变更：char_decide、cell_state、group_decision 起过期**（`seed_admit_cell_state`／`admit_gate` 代码），没有新开关、没有新参数、没有新疑问码）：cell_shrink 自 v0.12.24 起把细长竖条留框并打旗 `scratch_suspect`（备选列读 `alt_columns` 里同位置的旗），但放行闸原来不读它，带旗的框可能被直接放行。现在已放行、带旗的格（用户裁定的人裁钉 `evidence.pin_level=human` 除外，AI 钉／级别缺失的不豁免）退回待审，疑问码 `seg_defect`＋`scratch_suspect`、`evidence.seg_kind=frame_residue`。恒开、不分书。冻结包里没有该旗（汉书 41／脉经 2 回放 0 格翻转）。
+- PATCH（CV4 12-24，CV0 令：合框扫 A1 档「一框吞两字」；**指纹变更：同上，char_decide、cell_state、group_decision 起过期**，无新开关／疑问码）：`tall_box` 闸——已放行格、`cell_type=char`、框高 ≥1.5×本列（去首末格、≥5 格）中位数且 ≥1.12×前侧或后侧各 3 格的中位数（任一侧矮就算）、整理本字空（`align_ref` 文字对位与坐标对位都没有）→ 退回待审，疑问码 `seg_defect`＋`tall_box`、`evidence.seg_kind=merged`；用户级人裁钉不动。和原 `seg_box_check` 的 `tall`（>1.6×页 period，不看整理本，缺省关）并存：后者在 A1 放行格上只拦 7/18，且史記卷首大字题会误中，本闸按整理本字空收紧。恒开、不分书。回放（A1 放行格，各册现行包）：脉经 2/3/4/5/6 共 56 格拦 54（漏 2：一格该包不是高框，一格框高比 1.4979 差 0.002），三国志 01 的 10 格拦 8（漏的 2 格是列首连着的高框）；汉书 38／40／41／45、史記 03 共约 13.5 万放行格 0 翻转；全上古文 001（31,837 放行格）翻转 4（看图都是卷题页大字题里的单字，误拦）。
 
 ## [0.12.24] - 2026-12-24
 
