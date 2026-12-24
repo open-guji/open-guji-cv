@@ -9,6 +9,7 @@
 ## [未发版]
 
 - PATCH（CV2 12-24，开关清理·切字第七批，**指纹变更：无**——缺省开本来不进 dump，`params_hash` 逐位不变，产物逐字节同，已登 code_equiv（刻本全唐文 053＋抄本后汉书 05 各 20 页）；CV0 同意）：`cut_gate.jiazhu_lone`／`jiazhu_lone_roster` 收成固定开（代码常量），退役键 2 个；写 false 的配置或运行覆盖会报错「这个键已退役，删掉这一行即可」（全库各册写的都是 true、近 7000 单交单没有带它的）。
+- PATCH（CV0 12-23；**指纹变更：无**，只动 `eval/`）：`read-final` 的 `--params` 只收它真读的键（`glyph_analyzer.topk`、`glyph_candidate.topk／fam_top／fam_after`）；`enabled`、`font_rerank` 等传了两臂会一样，现在直接 failed。
 - PATCH（CV0 12-23，协调者定；**指纹变更：无**，只动 `eval/`）：`guji bench run` 收到这个 bench 用不上或不认识的 `--params` 键直接 `failed`，不再静默忽略（以前两臂会一样、看着像「无差」）。每个 bench 在 `BenchSpec.params` 声明自己认的键，缺省不收。
 - 修：并行 worker 同时判到一页字块缓存过期时一起删图，后删的 `FileNotFoundError`、整页记失败（`products/cache.py`；v0.12.20 同样代码）。
 
