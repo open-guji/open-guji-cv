@@ -638,11 +638,11 @@ class SeedAdmitParams(BaseModel):
     pair_form_fingerprint: str = ""
     """归属表文件指纹，由校验器填，进 params_hash。"""
     pair_clf_admit: str = ""
-    """异体字对分类器按「字对×书」放行（2026-12-24 CV4，CV0 定分工，缺省关）：名单路径（相对路径先找数据目录，如 `config/groups/pair_clf_admit.yaml`，
-    格式见 `groups/pair_clf_admit.py`：字对下按书 id 列，没列的书一律不放）。**只放待审格**（含整理本缺字的格）：5a.3 在 `glyph_match.stage.pair` 给了字（档 ≥ 名单里该对的档、
+    """异体字对分类器按「字对×书」放行（2026-12-24 CV4，CV0 定分工，缺省关）：名单路径（相对路径先找数据目录，如 `config/groups/pair_clf_pass.json`，
+    唯一真源是 CV3 过关清单，格式与放行条件见 `groups/pair_clf_admit.py`：没列的书一律不放、合并上界不过一格不放）。**只放待审格**（含整理本缺字的格）：5a.3 在 `glyph_match.stage.pair` 给了字（最高档、
     过 `p_min`，`stages.pair.unsure` 要开着待审格才有证据），整理本字、库首位都不是该对的另一个字（冲突留审）→ 放分类器的字
     （通道 `pair_clf`，`evidence.pair_clf_admit` 留权重指纹、字对、档、p）。不碰已放行格、人裁／种子、夹注半格、专名、遮挡／排除格。
-    名单里写的 `clf` 必须等于 `groups.pair_clf` 现用权重指纹，否则拒跑。空＝关（不进参数 dump，行为不变）。"""
+    清单的 `clf` 必须等于 `groups.pair_clf` 现用权重指纹，否则拒跑。空＝关（不进参数 dump，行为不变）。"""
     pair_clf_admit_fingerprint: str = ""
     """名单＋权重的指纹，由校验器填，进 params_hash。"""
     lane_shape_first: str = ""
@@ -2007,6 +2007,8 @@ class SeedAdmitParams(BaseModel):
             from ..groups import pair_clf_admit as _pca
             object.__setattr__(self, "pair_clf_admit", _resolve_data_path(self.pair_clf_admit))
             _clf = _resolve_data_path("config/groups/pair_clf.json")
+            if not __import__("pathlib").Path(self.pair_clf_admit).is_file():     # 读不到清单＝明确报出、拒跑（一格不放，不静默沿用旧名单；没开这个参数的书不受影响）
+                raise ValueError(f"pair_clf_admit 读不到过关清单 {self.pair_clf_admit}（config/ 不随包安装，非可编辑安装读不到）：开着这个参数就必须有清单，没开请置空")
             _pca.check(_pca.load(self.pair_clf_admit), _clf)
             object.__setattr__(self, "pair_clf_admit_fingerprint", _pca.fingerprint(self.pair_clf_admit, _clf))
         if self.lane_shape_first and not self.lane_shape_first_fingerprint:
