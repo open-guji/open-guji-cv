@@ -28,9 +28,10 @@ W_LO, W_HI = 0.70, 1.35   # 重定后列宽相对中位列宽的允许范围
 SP_LO, SP_HI = 0.80, 1.20   # 相邻列心距（倍中位列距）
 JIT_MIN = 0.03            # 相邻界行斜率离中位的最大偏差：真界行互相平行（正常页 <0.03），抓到字笔画的页相邻线斜率抖到 0.03–0.08
 BADW_MIN = 3              # 或者：列宽出带／线交叉的正文列 ≥ 这么多
-INK_CENTER_REV = 6        # 改重定判据就升号；开着 col_ink_recenter 时写进 border_detect 参数 dump
+INK_CENTER_REV = 7        # 改重定判据就升号；开着 col_ink_recenter 时写进 border_detect 参数 dump
 STRONG_SCORE = 0.10       # 页分高于它时不看穿字密度（023 p126/p145 穿字密度 0.37–0.44，页分 >0.11；024 p10 页分仅 0.074）
 FRAC_OK_MAX = 0.8        # rev 6：内界行里斜率与中位相差 ≤0.01 的占比超过它，说明旧线大体对、只有个别离群（003 p25 14 条里 3 条斜率离群），不整页重定
+COVER_OK_MIN = 0.45       # rev 7：重定前内界行沿线「有墨」占比（中位数）≥ 它，说明旧线大体贴着真界行（有断口也一样，脈經 1:36 实测 0.6），不重定；023 要重定的 22 页该值 ≤0.34（旧线抓字笔画、本来就不沿线连墨）
 CROSS_MIN = 0.6           # 界行穿字密度（相对均密）低于它＝真发丝线，不动
 MIN_GAIN = 0.8            # 重定后界行穿字密度须降到重定前的这个倍数以下才采纳
 MAX_SHIFT = 0.60          # 列心离旧窗心最远（倍中位列距）
@@ -145,6 +146,26 @@ def _crossing(res, ink: np.ndarray, W_img: int, inner: list[int]) -> float:
     return float(np.median(vals)) if vals else 9.0
 
 
+def _line_cover(res, ink: np.ndarray, W_img: int, inner: list[int]) -> float:
+    """正文列之间的内界行沿线「有墨」的采样占比（中位数；±1 个 ink 像素＝约 ±4px，版框上下各内缩 20px）。
+    真界行（哪怕中段有断口）沿线大半有墨，0.6 以上；抓到字笔画、本就不沿线连墨的淡线页 ≤0.35。"""
+    ty, by = float(res.top.y_at(0.0)), float(res.bottom.y_at(0.0))
+    ys = np.arange(int((ty + 20) * SCALE), int((by - 20) * SCALE), 1)
+    if len(ys) < 10:
+        return 0.0
+    vals = []
+    for i in range(1, len(res.verticals) - 1):
+        if i not in inner and i + 1 not in inner:
+            continue
+        xs = ((W_img - 1) - np.array([res.verticals[i].x_at(y / SCALE) for y in ys])) * SCALE
+        xs = xs.astype(int)
+        ok = (xs >= 1) & (xs < ink.shape[1] - 1)
+        if ok.sum() < 10:
+            continue
+        vals.append(float(np.mean([ink[y, x - 1:x + 2].any() for y, x in zip(ys[ok], xs[ok])])))
+    return float(np.median(vals)) if vals else 0.0
+
+
 def recenter_lines(res, gray: np.ndarray, ink_threshold: int, body_cols: list[int], gate: float):
     """按字墨重定正文列之间的界行。返回诊断 dict（没动返回空 dict）；动了就改 `res.verticals` 等。
 
@@ -169,6 +190,8 @@ def recenter_lines(res, gray: np.ndarray, ink_threshold: int, body_cols: list[in
     if n_badw < BADW_MIN and len(_sl) and float(np.mean(np.abs(_sl - np.median(_sl)) <= 0.01)) > FRAC_OK_MAX:
         return {}                         # 旧线斜率大体一致、只有个别离群（003 p25）：不是整页界行被字笔画带歪，不动
     ink = _ink(gray, ink_threshold)
+    if _line_cover(res, ink, W_img=gray.shape[1], inner=inner) >= COVER_OK_MIN:
+        return {}                         # rev 7：旧线本来就贴着真界行（沿线连墨），哪怕有断口也不整页重定（脈經 1:36）
     _cr = _crossing(res, ink, W_img=gray.shape[1], inner=inner)
     if _cr < CROSS_MIN and score0 <= STRONG_SCORE:
         return {}                         # 界行是真发丝线（几乎不穿字，024 p10 型）：不动

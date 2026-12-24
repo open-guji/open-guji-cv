@@ -230,7 +230,7 @@ def m3a_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-3a-vol", title="3a 库匹配整册体检（无金标）：三档分布、same 与参校字一致率、与产物包现役一致率；要 --vol",
+    id="read-3a-vol", params=("glyph_match",), title="3a 库匹配整册体检（无金标）：三档分布、same 与参校字一致率、与产物包现役一致率；要 --vol",
     steps=("glyph_match",), owner="CV3", gold={}, needs=("config", "code", "raw", "products", "glyph_lib", "models", "torch"),
     primary="same·参校不符率", run=m3a_run, score=m3a_score, mode="run", cost="heavy", nogold=True,
     primary_none_ok="书没有参校字（脉经）时 same·参校不符率无定义；结果 metrics.无参校字＝True、reason 说明",
@@ -295,7 +295,7 @@ def m3d_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-3d-vol", title="3d cell_traits 整册体检（无金标）：各键亮格率（≥0.5）与分位数，列端（本列首末格）／列中、放行／未放行分报；要 --vol",
+    id="read-3d-vol", params=("cell_traits",), title="3d cell_traits 整册体检（无金标）：各键亮格率（≥0.5）与分位数，列端（本列首末格）／列中、放行／未放行分报；要 --vol",
     steps=("cell_traits",), owner="CV3", gold={}, needs=("config", "code", "raw", "products", "glyph_lib", "models"),
     primary="放行格 亮格率", run=m3d_run, score=m3d_score, mode="run", cost="heavy", nogold=True,
     guards=(Guard("flip_worse", "max", 0),), suites=("read-vol",), plan=_plan, item_key="id", item_ok="ok",
