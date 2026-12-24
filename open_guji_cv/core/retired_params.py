@@ -100,7 +100,6 @@ RETIRED: dict[str, Retired] = {
     "border_detect.grid_text_fit": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.grid_pitch_auto": Retired(False, "never", "1.22", "0.12.20", _BDET),
     "border_detect.edge_text_wide": Retired(True, "never", "1.22", "0.12.20", _BDET),
-    "border_detect.head_raise_notch": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.bottom_lock_reslope": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.edge_half_col": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.top_snap_bar": Retired(True, "never", "1.22", "0.12.20", _BDET),
