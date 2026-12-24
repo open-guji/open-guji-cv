@@ -346,6 +346,12 @@ RETIRED.update({
     "column_geometry.col_kind_route": Retired(True, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
 })
 
+# ---- CV1 合并① 门上重复的 expected_cols（12-24，CV0 定顺序；ai-team domain/CV/CV1/开关清理-1223/合并方案-①expected_cols.md）----
+_EC = "合并①（CV1 12-24）：border_detect_gate.expected_cols 全库 1,340 册都没设（None＝取书级 expected_cols），去掉字段；指纹里补回原值 None"
+RETIRED.update({
+    "border_detect_gate.expected_cols": Retired(None, "always", "1.4", "0.12.21", _EC),
+})
+
 _JL = "开关清理 12-24（CV2）：全库各册显式写的都是 true（与缺省同值）、近 7000 单交单没有带它的，固定为开；写 false 会报错（这个键已退役，删掉即可）（ai-team domain/CV/A22/开关清理-1223/jiazhu_lone系与height_dev-处理清单-1224.md）"
 RETIRED.update({
     "cut_gate.jiazhu_lone": Retired(True, "never", "1.0", "0.12.22", _JL),
