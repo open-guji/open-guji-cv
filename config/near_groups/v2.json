@@ -20,13 +20,13 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 1314,
+ "n_groups": 1315,
  "n_registry": 192,
- "n_pair_groups": 1122,
- "n_pairs": 1263,
+ "n_pair_groups": 1123,
+ "n_pairs": 1264,
  "n_by_type": {
   "near": 466,
-  "variant": 848
+  "variant": 849
  },
  "n_groups_by_src": {
   "font": 68,
@@ -34,17 +34,17 @@
   "human": 39,
   "near_groups": 521,
   "registry": 192,
-  "shape": 679
+  "shape": 680
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 33,
   "human": 43,
   "near_groups": 572,
-  "shape": 679
+  "shape": 680
  },
  "n_pairs_by_class": {
-  "same": 609,
+  "same": 610,
   "one": 169,
   "related": 62,
   "veto": 102,
@@ -54,7 +54,7 @@
   "font": 130,
   "ids": 468,
   "books": 95,
-  "hand": 487,
+  "hand": 488,
   "none": 83
  },
  "books": [],
@@ -22079,6 +22079,47 @@
       ]
      },
      "scope": "ids",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "variant"
+  },
+  "p:原厡": {
+   "chars": [
+    "原",
+    "厡"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "原厡": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "hand",
      "src": [
       "shape"
      ]

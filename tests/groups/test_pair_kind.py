@@ -57,3 +57,11 @@ def test_v_pairs_sharing_larger_char_are_all_recognized(tmp_path, monkeypatch):
         assert set(m) <= set("㦲㢤哉")
     finally:
         PK._load.cache_clear()
+
+
+def test_yuan_is_registered_variant_of_yuan_for_the_variant_hold():
+    """原／厡 登记为同义异体（CV0 12-24 20:26Z）：脉经 6:41:2:15b 在 ref2_fill_gaps 缺省开后靠异体拦退待审。"""
+    from open_guji_cv.steps.seed_admit_pick import is_variant_pair, variant_partners
+    assert pair_kind("原", "厡") == V
+    assert is_variant_pair("原", "厡") and is_variant_pair("厡", "原")
+    assert "厡" in variant_partners("原") and "原" in variant_partners("厡")
