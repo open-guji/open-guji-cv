@@ -283,6 +283,18 @@ def align_ops(slots: list[tuple], corpus: str, corpus_index: dict[str, list[int]
     return norm, window, sm.get_opcodes()
 
 
+def window_block_ends(line_starts: list[int], corpus_len: int, text_len: int, offset: int,
+                      window_pad: int = WINDOW_PAD) -> tuple[int, ...]:
+    """`align_ops` 窗口里各「语料行」的行末位置（窗口坐标）。
+
+    语料一行＝参校本的一块（逐页整理本一行一页）；语料字流（`align_ref._corpus_text`）只留汉字、没有换行，行界靠 `line_starts`
+    （各行首字在字流里的位置，`align_ref_coord.ref_lines` 的 `han_start`）。窗口尾部带的 `window_pad` 余量是下一页的字，
+    页尾缺口按位置填字前要靠它知道本块到哪里止。`lo`／`hi` 与 `align_ops` 同一算式；行末＝下一行行首，窗口末尾不算。"""
+    lo = max(0, offset)
+    hi = min(corpus_len, offset + text_len + window_pad)
+    return tuple(sorted({s - lo for s in line_starts if lo < s < hi}))
+
+
 def flank_runs(ops: list[tuple], n: int) -> tuple[int, int]:
     """第 n 段左右贴身的 `equal` 段长度（不是 equal 就是 0）。"""
     prev_run = (ops[n - 1][2] - ops[n - 1][1]

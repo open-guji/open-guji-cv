@@ -33,12 +33,30 @@ def test_short_anchor_gives_nothing_and_anchor_min_is_a_parameter():
     q, r = "天下大亂甲乙丙戈四起", "天下大亂XYZ戈四起"
     assert _hints(q, r) == []                       # 后一侧 equal 只有 3 字（戈四起），且页末一侧没有锚
     q2, r2 = "天下大亂甲乙丙丁戈四起之時", "天下大亂XYZW戈四起之時"
-    assert len(_hints(q2, r2)) == 4 and _hints(q2, r2, anchor_min=5) == []
+    assert len(_hints(q2, r2)) == 4 and _hints(q2, r2, anchor_min=9) == []
 
 
-def test_head_and_tail_regions_are_not_hinted():
-    assert _hints("甲乙丙丁天下大亂四起之時", "春秋戰國天下大亂四起之時") == []
-    assert _hints("天下大亂四起之時甲乙丙丁", "天下大亂四起之時春秋戰國") == []
+def test_head_gap_equal_length_is_hinted_but_unequal_is_not():
+    got = _hints("甲乙丙丁天下大亂四起之時", "春秋戰國天下大亂四起之時")             # 页首缺口：4 格＝窗口首锚前 4 字
+    assert [(c, rc) for c, rc, _ in got] == [(f"b:7:1:{i + 1}", ch) for i, ch in enumerate("春秋戰國")]
+    assert _hints("甲乙丙天下大亂四起之時", "春秋戰國天下大亂四起之時") == []          # 长度对不上不给
+
+
+def test_tail_gap_needs_block_end_and_equal_length():
+    q, r = "天下大亂四起之時甲乙丙丁", "天下大亂四起之時春秋戰國" + "下一頁的字"
+    assert _hints(q, r) == []                                                    # 没有块边界信息：窗口尾部是下一页的字，不给
+    got = _hints(q, r, block_ends=(12,))                                         # 本块到第 12 字止，尾部 4 格＝4 字
+    assert [(c, rc) for c, rc, _ in got] == [(f"b:7:1:{i + 9}", ch) for i, ch in enumerate("春秋戰國")]
+    assert _hints(q, r, block_ends=(11,)) == [] and _hints(q, r, block_ends=(15,)) == []
+    assert len(_hints(q, r, block_ends=(8, 12))) == 4                           # 锚正好收在行末：尾部取下一行（末列单列成一行）
+
+
+def test_window_block_ends_uses_line_starts_in_window_coordinates():
+    from open_guji_cv.clustering.align_label import window_block_ends
+    starts = [0, 5, 20, 30]                                  # 三行：0–4、5–19、20–29，30 起是第四行
+    assert window_block_ends(starts, 100, 12, 3, window_pad=20) == (2, 17, 27)   # 窗口 [3,35)：行界 5→2、20→17、30→27
+    assert window_block_ends(starts, 100, 12, 3, window_pad=10) == (2, 17)      # 窗口 [3,25)：行界 30 在窗口外不算
+    assert window_block_ends(starts, 100, 12, 5, window_pad=10) == (15,)        # 偏移正好是行首不算本窗口的行末（窗口 [5,27)：20→15）
 
 
 def test_cells_already_having_a_ref_char_are_kept():

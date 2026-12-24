@@ -525,7 +525,7 @@ class AlignRefParams(BaseModel):
     fixed_line_min_same: int = 4
     """`fixed_lines`：列首读字与固定文字按位置至少对上几个。"""
     gap_anchor_min: int = 4
-    """`gap_hint`：缺口区两侧贴身 equal 至少几字才信位置对应。"""
+    """`gap_hint`：缺口区两侧贴身 equal 至少几字才信位置对应（页首／页尾缺口只看靠页内的一侧：页首载体格数＝窗口首锚前字数、页尾载体格数＝最后一个锚到参校块末的字数才给，12-24 起）。"""
     gap_max_len: int = 80
     """`gap_hint`：缺口区载体侧最长几格（再长多半是整页错位，不给）。"""
 
@@ -1198,7 +1198,13 @@ class AlignRefStep(Step):
         if nc:
             ar.none_cols = sorted(set(ar.none_cols) | set(nc))
         have = {c.id for c in ar.chars} | {c.id for c in ar.coord} | set(ar.ref_hint)
-        got = Z.gap_hints(norm, window, ops, ctx.book.id, str(page), have, anchor_min=p.gap_anchor_min, max_len=p.gap_max_len)
+        from ..clustering.align_eval import anchor_page
+        from ..clustering.align_label import window_block_ends
+        from .align_ref_coord import ref_lines
+        off = pin[2] if pin else anchor_page("".join(h for *_, h in norm), _corpus_index(p.corpus))
+        ends = window_block_ends(ref_lines(p.corpus)[1], len(_corpus_text(p.corpus)), len(norm), off) if off is not None else ()
+        got = Z.gap_hints(norm, window, ops, ctx.book.id, str(page), have, anchor_min=p.gap_anchor_min, max_len=p.gap_max_len,
+                          block_ends=ends)
         if not got:
             return
         ar.ref_hint = {**ar.ref_hint, **{cid: rc for cid, rc, _ in got}}

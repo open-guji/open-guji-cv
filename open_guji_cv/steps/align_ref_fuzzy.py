@@ -196,17 +196,28 @@ def broken_jiazhu_cols(norm: list[tuple]) -> set[int]:
 
 
 def gap_hints(norm: list[tuple], window: str, ops: list[tuple], book: str, page: str, have: set[str], *,
-              anchor_min: int = 4, max_len: int = 80) -> list[tuple[str, str, str]]:
+              anchor_min: int = 4, max_len: int = 80, block_ends: tuple[int, ...] = ()) -> list[tuple[str, str, str]]:
     """等长缺口区按位置给参校字（`align_ref.gap_hint`，2026-12-22，CV4，全上古文 001 S01）。返回 `[(格 id, 参校字, 载体字)]`。
 
     锚＝difflib 里长度 ≥ `anchor_min` 的 equal 段；相邻两个锚之间（中间夹的零星 equal／replace／insert／delete 都算缺口区）载体格数 ＝ 参校窗口字数，
     这一段的格与参校字一一按位置对应（读字太差、整段 replace 超 `replace_max_len` 没进对位，但两侧锚清楚、长度对得上，多半是切对了没读对）。
-    页首尾（只有一侧有锚）不给；缺口区碰到夹注连段被整格打断的列（`broken_jiazhu_cols`）整段不给。只给点校候选（调用方写 `ref_hint`，不进放行链）：这是位置推断，不是读字证据。已有对位字／参校提示的格不动。"""
+    缺口区碰到夹注连段被整格打断的列（`broken_jiazhu_cols`）整段不给。只给点校候选（调用方写 `ref_hint`，不进放行链）：这是位置推断，不是读字证据。已有对位字／参校提示的格不动。
+
+    页首尾（12-24 起，CV4，朱楓林集册 2 整列读成乱字、整列对不上）：只有一侧有锚时，**页首**缺口（第一个锚之前）载体格数＝窗口里第一个锚之前的字数才给；
+    **页尾**缺口（最后一个锚之后）载体格数＝窗口里最后一个锚之后、到下一个行末（参校块末）的字数才给——`block_ends` 是窗口（已去换行）里各行末的位置，
+    缺省空＝没有块边界信息，页尾不给（窗口尾部带的余量是下一页的字，不能按位置往里填）。"""
     anchors = [o for o in ops if o[0] == "equal" and o[2] - o[1] >= anchor_min]
     broken = broken_jiazhu_cols(norm)
     out: list[tuple[str, str, str]] = []
-    for a, b in zip(anchors, anchors[1:]):
-        q1, q2, r1, r2 = a[2], b[1], a[4], b[3]
+    spans: list[tuple[int, int, int, int]] = [(a[2], b[1], a[4], b[3]) for a, b in zip(anchors, anchors[1:])]
+    if anchors:
+        first, last = anchors[0], anchors[-1]
+        if first[1] > 0:                                                     # 页首：第一个锚之前
+            spans.append((0, first[1], 0, first[3]))
+        r_end = next((e for e in sorted(block_ends) if e > last[4]), None)     # 锚正好收在行末：尾部是下一行（版面把末列单列成一行的页）
+        if r_end is not None and last[2] < len(norm):                        # 页尾：最后一个锚之后到块末
+            spans.append((last[2], len(norm), last[4], r_end))
+    for q1, q2, r1, r2 in spans:
         n = q2 - q1
         if n <= 0 or n > max_len or n != r2 - r1:
             continue
