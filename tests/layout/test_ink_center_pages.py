@@ -75,10 +75,11 @@ def test_other_layout_grid_page_untouched(tmp_path, monkeypatch, fixture_page):
     assert not r and on == off
 
 
-def test_default_is_off_and_grid_books_skip_bend_guard(tmp_path, monkeypatch):
-    """2026-12-24（CV0 定）：col_ink_recenter 缺省关；离群折线护栏只对非 column_grid 的书生效。
+def test_default_recenter_off_and_bend_guard_switch(tmp_path, monkeypatch):
+    """2026-12-24（CV0 定）：col_ink_recenter 缺省关；离群折线护栏 `bend_outlier_px` 缺省 36（开），全上古文套书层写 0 关。
     全上古文 023 的 20 个重定页里，缺省开的重定把边列收窄成版心（p10 首列、p55 末列整列丢）、护栏把夹注列线退回直线位，
-    两处都关与 v0.12.16 逐项相同（CV2 四臂表）。冻结真页 001 p137（重定会触发的页）按网格书缺省跑：重定不跑、护栏不跑、线与显式关逐位相同。"""
+    两处都关与 v0.12.16 逐项相同（CV2 四臂表）。冻结真页 001 p137（重定会触发的页）：缺省不重定、线与显式关逐位相同；
+    `bend_outlier_px: 0` 时护栏不走。"""
     import open_guji_cv.seg.polyline as polyline
     called = []
     real = polyline.fix_bend_outliers
@@ -88,4 +89,12 @@ def test_default_is_off_and_grid_books_skip_bend_guard(tmp_path, monkeypatch):
     dflt, r_d = _run(tmp_path, monkeypatch, g, None, _SGW, bd, "dflt")
     off, _ = _run(tmp_path, monkeypatch, g, 0, _SGW, bd, "off")
     assert not r_d and dflt == off                 # 缺省＝关
-    assert not called                              # 网格书：护栏不走
+    called.clear()
+    _run(tmp_path, monkeypatch, g, None, _SGW, dict(bd, bend_outlier_px=0), "bend0")
+    assert not called                              # 写 0＝护栏不走
+
+
+def test_bend_outlier_px_dump():
+    from open_guji_cv.steps.border_detect import BorderDetectParams
+    assert "bend_outlier_px" not in BorderDetectParams().model_dump()                     # 缺省 36 不进 dump（指纹与退役期逐位相同）
+    assert BorderDetectParams(bend_outlier_px=0).model_dump()["bend_outlier_px"] == 0     # 写 0 进 dump（套书层关＝产物过期重算）

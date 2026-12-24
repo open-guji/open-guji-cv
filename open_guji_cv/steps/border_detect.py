@@ -388,7 +388,6 @@ def _apply_vline_override(res, xs: list[float], chord_slope: bool = False, robus
 #: 退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
 #: 其余同批固定为「开」的（grid_lattice_fallback、grid_text_fit、edge_text_wide、head_raise_notch、bottom_lock_reslope、edge_half_col、
 #: top_snap_bar、head_raise_clip、vline_override_robust_slope、bottom_open_edge）分支已去掉；关着的 grid_pitch_auto 连分支一起删；edge_half_first 保留（三国志页级开关表有 15 行写 true，归页型，CV0 12-23 退回 #2848）。
-BEND_OUTLIER_PX = 36.0     # 同页离群折线退回同页中位位移的阈值（px，见 `seg/polyline.fix_bend_outliers`）。12-24 起只对非 column_grid 的书／页生效：网格书（全上古文）上它把夹注列的线退回直线位，023 的 20 页里 10/55/150 等页夹注大减或整字误拆（CV2 四臂表），脈經 5:46 这类非网格折线书照旧
 
 
 class BorderDetectParams(BaseModel):
@@ -422,6 +421,10 @@ class BorderDetectParams(BaseModel):
     或列宽出带/交叉 ≥ 3 列，才按字墨把正文列之间的界行重定到列心中线；界行穿字密度低（真发丝线）、重定后穿字密度没降、非正文页（页型表里非 body 的页）、
     旧线斜率大体一致只有个别离群的页（003 p25，rev 6）都不动。
     不满足触发条件的页逐位不变，非网格书该开关不生效。关（0，缺省）不进参数 dump，开着时 dump 带值与 `col_ink_recenter_rev`。写法 `params: {border_detect: {col_ink_recenter: 0.07}}` 开。见 `seg/ink_center.py`（改判据升 INK_CENTER_REV）。"""
+    bend_outlier_px: float = 36.0
+    """折线拟合的同页离群护栏（`seg/polyline.fix_bend_outliers`，在 `col_ink_recenter` 之后、重定过的页不走，CV1 2026-12-22 缺省开 36）：内线的折点位移跟同页其余线中位位移差 > 此值（px）、且偏出去的那段沿线墨覆盖 < 0.55（不是连续印线）时，这条线改借同页中位位移（≈不弯）。
+    治「淡界行页顶区域没有印线、直线位本是字缝空白，折线反被字笔画勾走」：脈經 5:46 右三列页顶推偏 44–51px（列首大字被切成夹注）；全上古文 001 p74/p118 等页最左几条插值线。外框线不适用；有真印线的弯不动；写 0 关。缺省 36 不进参数 dump。
+    **全上古文套书层写 0（12-24，CV0 定）**：该书界行淡成发丝、夹注密，护栏把夹注列的线退回直线位，023 的 20 个重定页里 10/55/150 等页夹注大减或整字误拆（CV2 四臂表，ai-team domain/CV/A22/全上古文023重定20页三臂对照-1224/）；脈經、汉书等别的网格书照旧缺省开（脈經 5:46 要它）。"""
     grid_outer_trim: float = 0.0
     """网格模式（书级 `column_grid` 或点名页）下，首／末列宽于内列中位这么多倍就把外框线收到「内邻线往外一个
     中位列距」，先就近找细线、找不到按列距平移（`trim_outer_columns`）。给半叶图书口紧贴版框、网格模式把书口
@@ -587,6 +590,8 @@ class BorderDetectParams(BaseModel):
         elif isinstance(d, dict):    # 开着才写修订号：改 seg/ink_center 判据就升 INK_CENTER_REV，产物判过期
             from ..seg.ink_center import INK_CENTER_REV
             d["col_ink_recenter_rev"] = INK_CENTER_REV
+        if isinstance(d, dict) and self.bend_outlier_px == 36.0:
+            d.pop("bend_outlier_px", None)      # 缺省 36 不进 dump
         if isinstance(d, dict) and not self.fat_edge:
             d.pop("fat_edge", None)
         if isinstance(d, dict) and not self.pitch_rescue_drop:
@@ -842,14 +847,14 @@ class BorderDetectStep(Step):
             _xs0 = [float(v.x_at((float(res.top.y_at(0.0)) + float(res.bottom.y_at(0.0))) / 2.0)) for v in res.verticals]
             _body = [c.col for c in classify_columns(_xs0, leaf_layout=ctx.book.leaf_layout) if c.kind == "body"]
             recentered = recenter_lines(res, gray, p.ink_threshold, _body, p.col_ink_recenter)
-        if (not recentered and not grid and res.vline_segments == 3 and page not in p.vline_overrides
+        if (p.bend_outlier_px and not recentered and res.vline_segments == 3 and page not in p.vline_overrides
                 and page not in _nonbody
                 and res.top is not None and res.bottom is not None and res.verticals_straight):
             import numpy as np
             from ..seg.polyline import fix_bend_outliers      # 同页离群折线退回同页中位位移（见 bend_outlier_px）
             res.verticals, _n_out = fix_bend_outliers(res.verticals, list(res.verticals_straight), res.top,
                                                       res.bottom, (gray < max(p.ink_threshold, 140)).astype(np.uint8),
-                                                      BEND_OUTLIER_PX, list(res.vline_filled) if res.vline_filled else None)
+                                                      float(p.bend_outlier_px), list(res.vline_filled) if res.vline_filled else None)
         if page in p.vline_overrides:
             _apply_vline_override(res, p.vline_overrides[page], **({"chord_slope": True} if p.vline_track else {}),
                                   robust_slope=True)
