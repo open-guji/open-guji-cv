@@ -6,7 +6,7 @@
 
 ## [0.12.32] - 2026-12-24
 
-**指纹变更（对 v0.12.31）：见各条；已出 v0.1 的册不重跑。** 分层语料模型线（`context_layered`）本版不带。
+**指纹变更（对 v0.12.31）：char_decide、cell_state、group_decision 起过期（五对同属 near 的登记异体进异体拦，只含放行字是 賓賔 宫宮 塡填 宼寇 候𠉀 之一、库首位是另一形的格；㸔看 被𬒳 踳蹖 进异体拦）；已出 v0.1 的册不重跑。** 分层语料模型线（`context_layered`）、页型 juanti／guanxian（d455251f3，border_detect 指纹变且未登记 code_equiv）本版不带。
 
 - PATCH（CV4 12-24，CV0 定、CV3 登的 V 行；**指纹变更：char_decide、cell_state、group_decision 起过期**（`check_fp_change` 实测；已出 v0.1 的册不重跑），只含放行字是 賓賔 宫宮 塡填 宼寇 候𠉀 之一、库首位是另一形的格，各套多退待审 ≤0.04%、只退不放）：这五对 V 行同属 near 组，`is_variant_pair` 按设计 near 优先、异体拦看不到；新增白名单 `NEAR_VARIANT_HOLD_PAIRS` 与 `is_variant_hold_pair`，只给 `_variant_tie_pass`、`variant_partners`（异体拦各路）用，`is_variant_pair` 总规则不动、五对都不在码位归一表里。
 - PATCH（CV3 12-24，#2924；语料登记文件）：登记表来源 8——`variants.pairkind.tsv` 的 V 行进 v2.json 候选（以前只当证据），㸔看、被𬒳、踳蹖 三对生效进异体拦；登记 彙彚、卽即；`tests/groups/test_pair_kind.py` 加「登记表只增不减」。各套重放（CV4）只退不放，最高 0.0024%。
