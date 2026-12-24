@@ -356,7 +356,7 @@ def apply_head_raise_verdicts(res, verdicts: dict[int, int], n_rows: int, scale:
     return done
 
 
-def _apply_vline_override(res, xs: list, chord_slope: bool = False, robust_slope: bool = False) -> None:
+def _apply_vline_override(res, xs: list, chord_slope: bool = False, robust_slope: bool = False, page=None) -> None:
     """`vline_overrides`：用人核界行替换探到的竖线（按直线），`vline_filled` 全记人核（False）。
     斜率借最近的探测线。`chord_slope`（`vline_track` 开时传）：借弦斜率（版框上下两端连线），不借第一段斜率——
     折线的第一段斜率套成整条直线会斜出去十几 px（殿本 vol01 p100）。"""
@@ -376,7 +376,17 @@ def _apply_vline_override(res, xs: list, chord_slope: bool = False, robust_slope
         _ok = old
     new = []
     # 元素二选一：单个数 x（版框中高处 x，斜率借最近探测线）；或 [x_top, x_bottom]（上／下版框线所在 y 处的 x，斜率直接算）。按线中点排序。
-    items = sorted((((float(e[0]) + float(e[1])) / 2.0 if isinstance(e, (list, tuple)) else float(e)), e) for e in xs)
+    items = [(((float(e[0]) + float(e[1])) / 2.0 if isinstance(e, (list, tuple)) else float(e)), e) for e in xs]
+    items.sort(key=lambda t: t[0])                 # 只按中点排：同中点时不比较元素本身（list 与数比较会抛 TypeError）
+    pts = [e for _, e in items if isinstance(e, (list, tuple))]
+    if pts:                                        # 有两点元素的页才查：各线上、下版框处 x 都要严格递增，否则是交叉或上下写反
+        for k in range(1, len(items)):
+            for w, nm in ((0, "x_top"), (1, "x_bottom")):
+                xa = float(items[k - 1][1][w]) if isinstance(items[k - 1][1], (list, tuple)) else None
+                xb = float(items[k][1][w]) if isinstance(items[k][1], (list, tuple)) else None
+                if xa is not None and xb is not None and not xb > xa:
+                    raise ValueError(f"vline_overrides 第 {page} 页：按中点排序后第 {k} 与第 {k + 1} 条线的 {nm} 不严格递增"
+                                     f"（{items[k - 1][1]} → {items[k][1]}），线交叉或上下写反")
     for x, e in items:
         if isinstance(e, (list, tuple)) and bot_y > top_y:
             sl = (float(e[1]) - float(e[0])) / (bot_y - top_y)
@@ -530,7 +540,7 @@ class BorderDetectParams(BaseModel):
     **右上原点 x（与 `borders.verticals` 同一空间：离页右缘的距离，版框中高处，升序＝右→左）**整串替换探到的竖线；每条线的斜率取探到的最近一条（没有就 0），一律按直线。
     写法 `params: {border_detect: {vline_overrides: {63: [0, 167, 363, 562, 775, 1055, 1274, 1484, 1735]}}}`。
     **两点写法**（2026-12-24，CV0 定，斜页用）：元素也可写成 `[x_top, x_bottom]`——x 同上从页右缘量，两个 y 取本页上、下版框线所在 y
-    （`top.y_at(0)`、`bottom.y_at(0)`），斜率由两点直接算、不借邻线；可与单个数混用，按两点中点排序。没用新写法的页逐位不变；
+    （`top.y_at(0)`、`bottom.y_at(0)`），斜率由两点直接算、不借邻线；可与单个数混用，按两点中点排序（混写时单个数仍借旧探测线的斜率，漏列页要整页都写两点）；本页有两点元素时，各两点线在上、下版框处的 x 须严格递增，交叉或上下写反抛 ValueError（带页号）。没用新写法的页逐位不变；
     旧版 cv 读到两点写法会参数校验报错（拒读，不会读错），写了的册配置要钉 cv ≥ 带这项的版。
     缺省空，空时本字段不进参数 dump，产物与加字段前逐字节相同。"""
 
@@ -876,7 +886,7 @@ class BorderDetectStep(Step):
                                                       res.bottom, (gray < max(p.ink_threshold, 140)).astype(np.uint8),
                                                       float(p.bend_outlier_px), list(res.vline_filled) if res.vline_filled else None)
         if page in p.vline_overrides:
-            _apply_vline_override(res, p.vline_overrides[page], **({"chord_slope": True} if p.vline_track else {}),
+            _apply_vline_override(res, p.vline_overrides[page], page=page, **({"chord_slope": True} if p.vline_track else {}),
                                   robust_slope=True)
         # 人裁逐列抬头（`lookup.resolved_head_raise`）：补 Step1 漏认的抬头框／去掉认错的。本页没有裁决时不动
         from ..feedback.lookup import resolved_head_raise
