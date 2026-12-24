@@ -79,3 +79,27 @@ def test_every_registered_v_row_is_visible_to_variant_hold():
         if kind == V and not ({a + b, b + a} & (NEAR_FIRST | LEGACY)) and not is_variant_pair(a, b):
             bad.append(a + b)
     assert not bad, bad
+
+
+# 登记表只增不减的地板（2026-12-24：一次提交拿旧版文件覆盖，variants.pairkind.tsv 从 368 行掉到 236 行，整批 V 登记没了，
+# 「每个 V 行都认」的测试拦不住，因为行整个不见）。要真删行，同一提交里降下面的数并在提交说明写明删了哪些对、为什么。
+MIN_V_ROWS = 209
+MIN_C_ROWS = 159
+MIN_V2_GROUPS = 1341
+MUST_HAVE_V = ("原厡", "㸔看", "被𬒳", "踳蹖", "宜冝", "暴𭧂", "彙彚", "卽即", "増增", "㑹會")
+
+
+def test_pair_kind_table_never_shrinks_silently():
+    import collections
+    kinds = load_pair_kinds()
+    n = collections.Counter(kinds.values())
+    assert n[V] >= MIN_V_ROWS and n["C"] >= MIN_C_ROWS, (dict(n), "登记表行数掉了：是不是拿旧版文件覆盖了？要删请降地板并写明")
+    for p in MUST_HAVE_V:
+        assert kinds.get(frozenset(p)) == V, f"{p} 的 V 登记没了"
+
+
+def test_near_registry_v2_group_count_never_shrinks():
+    import json
+    from pathlib import Path
+    g = json.loads((Path(__file__).resolve().parents[2] / "config" / "near_groups" / "v2.json").read_text(encoding="utf-8"))
+    assert len(g["groups"]) >= MIN_V2_GROUPS, len(g["groups"])

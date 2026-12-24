@@ -23,17 +23,17 @@
  "n_groups": 1341,
  "n_registry": 192,
  "n_pair_groups": 1149,
- "n_pairs": 1319,
+ "n_pairs": 1341,
  "n_by_type": {
-  "near": 484,
-  "variant": 857
+  "near": 466,
+  "variant": 875
  },
  "n_groups_by_src": {
   "font": 68,
   "hand": 33,
   "human": 39,
   "near_groups": 521,
-  "pairkind_v": 72,
+  "pairkind_v": 206,
   "registry": 192,
   "shape": 703
  },
@@ -42,22 +42,22 @@
   "hand": 33,
   "human": 43,
   "near_groups": 572,
-  "pairkind_v": 73,
+  "pairkind_v": 209,
   "shape": 703
  },
  "n_pairs_by_class": {
-  "same": 641,
-  "one": 175,
-  "related": 80,
+  "same": 687,
+  "one": 169,
+  "related": 62,
   "veto": 102,
   "none": 321
  },
  "n_pairs_by_scope": {
   "font": 130,
-  "ids": 490,
+  "ids": 498,
   "books": 95,
   "hand": 502,
-  "none": 102
+  "none": 116
  },
  "books": [],
  "groups": {
@@ -461,6 +461,22 @@
     "codepoint"
    ],
    "name": "策䇿",
+   "pairs": {
+    "䇿策": {
+     "dict": {
+      "class": "same",
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "CODEPOINT_GROUPS",
     "kind": "variant",
@@ -469,6 +485,7 @@
     "default_flow": true
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -920,6 +937,28 @@
     "codepoint"
    ],
    "name": "寶寳",
+   "pairs": {
+    "寳寶": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "unihan",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "CODEPOINT_GROUPS",
     "kind": "variant",
@@ -928,6 +967,7 @@
     "default_flow": false
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -986,6 +1026,26 @@
     "codepoint"
    ],
    "name": "步歩",
+   "pairs": {
+    "步歩": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "moe",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "CODEPOINT_GROUPS",
     "kind": "variant",
@@ -994,6 +1054,7 @@
     "default_flow": false
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -1019,6 +1080,27 @@
     "codepoint"
    ],
    "name": "楚椘",
+   "pairs": {
+    "椘楚": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "CODEPOINT_GROUPS",
     "kind": "variant",
@@ -1027,6 +1109,7 @@
     "default_flow": false
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -1288,6 +1371,27 @@
     "codepoint"
    ],
    "name": "鳳鳯",
+   "pairs": {
+    "鳯鳳": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "CODEPOINT_GROUPS",
     "kind": "variant",
@@ -1296,6 +1400,7 @@
     "default_flow": false
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -1387,6 +1492,28 @@
     "codepoint"
    ],
    "name": "高髙",
+   "pairs": {
+    "高髙": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "unihan",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "CODEPOINT_GROUPS",
     "kind": "variant",
@@ -1395,6 +1522,7 @@
     "default_flow": false
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -1842,6 +1970,29 @@
     "codepoint"
    ],
    "name": "宼寇冦",
+   "pairs": {
+    "宼寇": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "unihan",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "simp",
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "CODEPOINT_GROUPS",
     "kind": "variant",
@@ -1852,6 +2003,7 @@
     "default_flow": false
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -1943,6 +2095,29 @@
     "codepoint"
    ],
    "name": "梨棃",
+   "pairs": {
+    "梨棃": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "unihan",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "simp",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "CODEPOINT_GROUPS",
     "kind": "variant",
@@ -1951,6 +2126,7 @@
     "default_flow": false
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -2153,6 +2329,27 @@
     "codepoint"
    ],
    "name": "祿禄",
+   "pairs": {
+    "祿禄": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "moe",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "simp",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "CODEPOINT_GROUPS",
     "kind": "variant",
@@ -2161,6 +2358,7 @@
     "default_flow": false
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -2219,6 +2417,26 @@
     "codepoint"
    ],
    "name": "每毎",
+   "pairs": {
+    "毎每": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "moe",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "CODEPOINT_GROUPS",
     "kind": "variant",
@@ -2227,6 +2445,7 @@
     "default_flow": false
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -2319,6 +2538,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -2333,7 +2553,8 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -2346,6 +2567,7 @@
    },
    "src": [
     "near_groups",
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -2425,6 +2647,26 @@
     "codepoint"
    ],
    "name": "渉涉",
+   "pairs": {
+    "涉渉": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "moe",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "CODEPOINT_GROUPS",
     "kind": "variant",
@@ -2433,6 +2675,7 @@
     "default_flow": false
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -2491,6 +2734,27 @@
     "codepoint"
    ],
    "name": "壽夀",
+   "pairs": {
+    "壽夀": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "unihan",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "CODEPOINT_GROUPS",
     "kind": "variant",
@@ -2499,6 +2763,7 @@
     "default_flow": false
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -3049,6 +3314,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -3069,7 +3335,8 @@
       "sj"
      ],
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -3082,6 +3349,7 @@
    },
    "src": [
     "near_groups",
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -3230,6 +3498,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -3243,7 +3512,8 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -3256,6 +3526,7 @@
    },
    "src": [
     "near_groups",
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -3524,6 +3795,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -3538,7 +3810,8 @@
      ],
      "scope": "none",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     },
     "隱𨼆": {
@@ -3638,6 +3911,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -3651,7 +3925,8 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -3664,6 +3939,7 @@
    },
    "src": [
     "near_groups",
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -3733,6 +4009,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -3746,7 +4023,8 @@
      ],
      "scope": "none",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -3759,6 +4037,7 @@
    },
    "src": [
     "near_groups",
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -3817,6 +4096,26 @@
     "codepoint"
    ],
    "name": "增増",
+   "pairs": {
+    "増增": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "moe",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "CODEPOINT_GROUPS",
     "kind": "variant",
@@ -3825,6 +4124,7 @@
     "default_flow": false
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -3861,6 +4161,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -3879,7 +4180,8 @@
       "qtw"
      ],
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -3892,6 +4194,7 @@
    },
    "src": [
     "near_groups",
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -4502,6 +4805,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -4516,7 +4820,8 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -4529,6 +4834,7 @@
    },
    "src": [
     "near_groups",
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -4646,6 +4952,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -4667,7 +4974,8 @@
       "sk"
      ],
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -4680,6 +4988,7 @@
    },
    "src": [
     "near_groups",
+    "pairkind_v",
     "registry"
    ],
    "type": "near"
@@ -4709,6 +5018,28 @@
     "ids"
    ],
    "name": "廣實賔賓宸",
+   "pairs": {
+    "賓賔": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "unihan",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "SHAPE_GROUPS",
     "kind": "near_form",
@@ -4717,6 +5048,7 @@
     "default_flow": true
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "near"
@@ -4875,6 +5207,19 @@
       "pairkind_v"
      ]
     },
+    "候𠉀": {
+     "dict": {
+      "class": "same",
+      "human": "V",
+      "other": [
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "pairkind_v"
+     ]
+    },
     "候𠋫": {
      "core": true,
      "dict": {
@@ -4937,6 +5282,26 @@
     "freq"
    ],
    "name": "彙彚",
+   "pairs": {
+    "彙彚": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "moe",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "GROUPS",
     "kind": "variant",
@@ -4945,6 +5310,7 @@
     "default_flow": true
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -5098,6 +5464,29 @@
     "freq"
    ],
    "name": "即卽",
+   "pairs": {
+    "即卽": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "unihan",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "simp",
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "GROUPS",
     "kind": "variant",
@@ -5106,6 +5495,7 @@
     "default_flow": true
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -5180,6 +5570,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -5194,7 +5585,8 @@
      ],
      "scope": "none",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -5210,6 +5602,7 @@
    ],
    "src": [
     "near_groups",
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -5409,6 +5802,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -5426,7 +5820,8 @@
       "sk"
      ],
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -5442,6 +5837,7 @@
    ],
    "src": [
     "near_groups",
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -5646,6 +6042,27 @@
      "src": [
       "pairkind_v"
      ]
+    },
+    "宼寇": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "unihan",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "simp",
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "pairkind_v"
+     ]
     }
    },
    "registry": {
@@ -5806,6 +6223,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -5823,7 +6241,8 @@
       "sk"
      ],
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -5836,6 +6255,7 @@
    },
    "src": [
     "near_groups",
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -6161,6 +6581,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -6176,7 +6597,8 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -6192,6 +6614,7 @@
    ],
    "src": [
     "near_groups",
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -7175,6 +7598,26 @@
     "ids"
    ],
    "name": "寧寜",
+   "pairs": {
+    "寜寧": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "moe",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "SHAPE_GROUPS",
     "kind": "variant",
@@ -7183,6 +7626,7 @@
     "default_flow": true
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -7276,6 +7720,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -7289,7 +7734,8 @@
      ],
      "scope": "none",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -7302,6 +7748,7 @@
    },
    "src": [
     "near_groups",
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -7447,6 +7894,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -7464,7 +7912,8 @@
       "qtw"
      ],
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -7477,6 +7926,7 @@
    },
    "src": [
     "near_groups",
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -8243,6 +8693,28 @@
     "ids"
    ],
    "name": "歲嵗",
+   "pairs": {
+    "嵗歲": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "unihan",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "SHAPE_GROUPS",
     "kind": "variant",
@@ -8251,6 +8723,7 @@
     "default_flow": true
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -8566,6 +9039,27 @@
     "ctx"
    ],
    "name": "塡填愼慎",
+   "pairs": {
+    "塡填": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "moe",
+       "unihan",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "SHAPE_GROUPS",
     "kind": "near_form",
@@ -8576,6 +9070,7 @@
     "default_flow": true
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "near"
@@ -8634,6 +9129,28 @@
     "freq"
    ],
    "name": "爲為",
+   "pairs": {
+    "為爲": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "unihan",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "GROUPS",
     "kind": "variant",
@@ -8642,6 +9159,7 @@
     "default_flow": true
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -10197,6 +10715,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -10210,7 +10729,8 @@
      ],
      "scope": "none",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -10223,6 +10743,7 @@
    },
    "src": [
     "near_groups",
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -10479,6 +11000,28 @@
     "ids"
    ],
    "name": "鎭鎮",
+   "pairs": {
+    "鎭鎮": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "unihan",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "SHAPE_GROUPS",
     "kind": "variant",
@@ -10487,6 +11030,7 @@
     "default_flow": true
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -10522,6 +11066,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -10537,7 +11082,8 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -10550,6 +11096,7 @@
    },
    "src": [
     "near_groups",
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -11555,6 +12102,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -11562,11 +12110,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -11967,6 +12517,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -11975,11 +12526,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -12050,6 +12603,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -12057,11 +12611,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -12409,6 +12965,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -12416,11 +12973,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -12603,21 +13162,24 @@
    "pairs": {
     "㭑株": {
      "dict": {
-      "class": "related",
+      "class": "same",
+      "human": "V",
       "other": [
        "variant?"
       ]
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:㮣木": {
    "chars": [
@@ -13425,6 +13987,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -13432,11 +13995,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -13505,6 +14070,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -13512,11 +14078,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -13703,6 +14271,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -13710,11 +14279,13 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -13916,6 +14487,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -13929,12 +14501,14 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
    "type": "variant"
   },
@@ -13962,6 +14536,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -13969,11 +14544,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -14002,6 +14579,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -14009,11 +14587,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -14283,10 +14863,11 @@
    "pairs": {
     "䦨闌": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -14294,11 +14875,13 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -14322,21 +14905,24 @@
    "pairs": {
     "䧏降": {
      "dict": {
-      "class": "related",
+      "class": "same",
+      "human": "V",
       "other": [
        "variant?"
       ]
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:䧺雄": {
    "chars": [
@@ -14396,21 +14982,24 @@
    "pairs": {
     "䪺頓": {
      "dict": {
-      "class": "related",
+      "class": "same",
+      "human": "V",
       "other": [
        "variant?"
       ]
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:䯻髻": {
    "chars": [
@@ -15265,6 +15854,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -15272,11 +15862,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -15522,6 +16114,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -15529,11 +16122,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -15970,7 +16565,8 @@
    "pairs": {
     "仇𬽦": {
      "dict": {
-      "class": "related",
+      "class": "same",
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -15978,14 +16574,16 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:今令": {
    "chars": [
@@ -16239,7 +16837,8 @@
    "pairs": {
     "休𫹎": {
      "dict": {
-      "class": "related",
+      "class": "same",
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -16247,14 +16846,16 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:伺司": {
    "chars": [
@@ -16790,6 +17391,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -16804,12 +17406,14 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
    "type": "variant"
   },
@@ -17393,6 +17997,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -17400,11 +18005,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -19715,6 +20322,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -19722,11 +20330,13 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -21030,21 +21640,24 @@
    "pairs": {
     "刧刼": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "variant?"
       ]
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -22969,6 +23582,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -22976,11 +23590,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -23269,6 +23885,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -23282,12 +23899,14 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
    "type": "variant"
   },
@@ -23772,6 +24391,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -23789,12 +24409,14 @@
       "sj"
      ],
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
    "type": "variant"
   },
@@ -23865,6 +24487,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -23872,11 +24495,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -24355,6 +24980,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -24362,11 +24988,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -24438,6 +25066,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -24445,11 +25074,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -24792,6 +25423,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -24799,11 +25431,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -26065,6 +26699,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -26073,11 +26708,13 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -26101,7 +26738,8 @@
    "pairs": {
     "夔虁": {
      "dict": {
-      "class": "related",
+      "class": "same",
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -26109,14 +26747,16 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:夢夣": {
    "chars": [
@@ -26900,17 +27540,20 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "variant?"
       ]
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -26940,6 +27583,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -26947,11 +27591,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -28404,6 +29050,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -28412,11 +29059,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -29139,6 +29788,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -29146,11 +29796,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -29803,6 +30455,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -29811,11 +30464,13 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -30128,6 +30783,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -30136,11 +30792,13 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -30689,6 +31347,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -30696,11 +31355,13 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -30969,6 +31630,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -30977,11 +31639,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -31012,6 +31676,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -31020,11 +31685,13 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -31130,6 +31797,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -31137,11 +31805,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -31824,6 +32494,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -31832,11 +32503,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -33704,6 +34377,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -33711,11 +34385,13 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -34658,7 +35334,8 @@
    "pairs": {
     "旨𭥍": {
      "dict": {
-      "class": "related",
+      "class": "same",
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -34666,14 +35343,16 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:早旱": {
    "chars": [
@@ -34907,6 +35586,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -34920,12 +35600,14 @@
      ],
      "scope": "none",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
    "type": "variant"
   },
@@ -35244,6 +35926,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -35252,11 +35935,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -35732,7 +36417,8 @@
    "pairs": {
     "暴𭧂": {
      "dict": {
-      "class": "related",
+      "class": "same",
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -35740,14 +36426,16 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:曄爗": {
    "chars": [
@@ -36103,6 +36791,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -36110,11 +36799,13 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -37802,7 +38493,8 @@
    "pairs": {
     "棘𣗥": {
      "dict": {
-      "class": "related",
+      "class": "same",
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -37810,14 +38502,16 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:棧𢯆": {
    "chars": [
@@ -37930,6 +38624,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -37937,11 +38632,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -38443,6 +39140,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -38450,11 +39148,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -38920,7 +39620,8 @@
    "pairs": {
     "氣𰚾": {
      "dict": {
-      "class": "related",
+      "class": "same",
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -38928,14 +39629,16 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:水氷": {
    "chars": [
@@ -39656,6 +40359,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -39663,11 +40367,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -39949,6 +40655,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -39964,12 +40671,14 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
    "type": "variant"
   },
@@ -40032,7 +40741,8 @@
    "pairs": {
     "滿𫞜": {
      "dict": {
-      "class": "related",
+      "class": "same",
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -40040,14 +40750,16 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:潁穎": {
    "chars": [
@@ -40308,7 +41020,8 @@
    "pairs": {
     "激𰜹": {
      "dict": {
-      "class": "related",
+      "class": "same",
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -40316,14 +41029,16 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:濛蒙": {
    "chars": [
@@ -40666,7 +41381,8 @@
    "pairs": {
     "烽𤇺": {
      "dict": {
-      "class": "related",
+      "class": "same",
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -40674,14 +41390,16 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:焭煢": {
    "chars": [
@@ -42291,7 +43009,8 @@
    "pairs": {
     "畝𤱔": {
      "dict": {
-      "class": "related",
+      "class": "same",
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -42299,14 +43018,16 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:畨番": {
    "chars": [
@@ -43119,6 +43840,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -43127,11 +43849,13 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -43162,6 +43886,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -43170,11 +43895,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -44545,10 +45272,11 @@
    "pairs": {
     "禇褚": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -44556,11 +45284,13 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -44826,6 +45556,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -44834,11 +45565,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -45325,6 +46058,7 @@
        "hydzd",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -45332,11 +46066,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -45619,21 +46355,24 @@
    "pairs": {
     "笑𥬒": {
      "dict": {
-      "class": "related",
+      "class": "same",
+      "human": "V",
       "other": [
        "variant?"
       ]
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:符苻": {
    "chars": [
@@ -46138,6 +46877,7 @@
        "hydzd",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -46146,11 +46886,13 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -46269,6 +47011,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -46277,11 +47020,13 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -46881,10 +47626,11 @@
    "pairs": {
     "絲𢇁": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -46892,11 +47638,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -47038,6 +47786,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -47045,11 +47794,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -47195,6 +47946,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -47208,12 +47960,14 @@
      ],
      "scope": "none",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
    "type": "variant"
   },
@@ -47654,6 +48408,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -47667,12 +48422,14 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
    "type": "variant"
   },
@@ -48282,18 +49039,21 @@
    "pairs": {
     "聴聼": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "yitizi"
-      ]
+      ],
+      "human": "V"
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -48372,6 +49132,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -48379,11 +49140,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -48936,6 +49699,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -48943,11 +49707,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -48978,6 +49744,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -48985,11 +49752,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -49199,21 +49968,24 @@
    "pairs": {
     "苖苗": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "moe"
       ],
+      "human": "V",
       "other": [
        "variant?"
       ]
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -50974,21 +51746,24 @@
    "pairs": {
     "袒𥘵": {
      "dict": {
-      "class": "related",
+      "class": "same",
+      "human": "V",
       "other": [
        "variant?"
       ]
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:袜襪": {
    "chars": [
@@ -51093,6 +51868,7 @@
        "hydzd",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -51101,11 +51877,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -51129,7 +51907,8 @@
    "pairs": {
     "裕𥙿": {
      "dict": {
-      "class": "related",
+      "class": "same",
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -51137,14 +51916,16 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:裦褎": {
    "chars": [
@@ -51418,6 +52199,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -51433,12 +52215,14 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
    "type": "variant"
   },
@@ -51890,21 +52674,24 @@
    "pairs": {
     "誔誕": {
      "dict": {
-      "class": "related",
+      "class": "same",
+      "human": "V",
       "other": [
        "variant?"
       ]
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:諂謟": {
    "chars": [
@@ -52008,6 +52795,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "variant?"
       ]
@@ -52020,12 +52808,14 @@
      ],
      "scope": "none",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
    "type": "variant"
   },
@@ -52749,6 +53539,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -52756,11 +53547,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -53569,6 +54362,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -53576,11 +54370,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -53649,6 +54445,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -53662,12 +54459,14 @@
      ],
      "scope": "none",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
    "type": "variant"
   },
@@ -53696,6 +54495,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -53703,11 +54503,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -53784,6 +54586,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -53791,11 +54594,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -54166,6 +54971,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -54173,11 +54979,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -54785,6 +55593,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -54792,11 +55601,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -55080,6 +55891,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -55087,11 +55899,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -55245,6 +56059,7 @@
        "hydzd",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -55252,11 +56067,13 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -55284,15 +56101,18 @@
       "fams": [
        "unihan",
        "yitizi"
-      ]
+      ],
+      "human": "V"
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -55860,6 +56680,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -55868,11 +56689,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -55900,15 +56723,18 @@
       "fams": [
        "unihan",
        "yitizi"
-      ]
+      ],
+      "human": "V"
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -55977,6 +56803,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -55984,11 +56811,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -57343,6 +58172,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -57350,11 +58180,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -57719,6 +58551,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -57727,11 +58560,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -57761,6 +58596,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -57768,11 +58604,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
