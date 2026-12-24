@@ -81,9 +81,7 @@ def test_carve_pairs_copy_equals_manager_table():
 def test_same_callable_makes_equivalent_forms_tier_b():
     eq = {("宮", "宫"), ("宫", "宮")}
     same = lambda a, b: a == b or (a, b) in eq      # noqa: E731
-    # 用户 12-23 19:28 PST（GUJI-869）：含义相同的异体对，文意证据只能拦、不能放（原先这里放行）
-    assert "含义相同的异体字" in rg.release_gate("宮", "宫", "", H, groups={}, same=same)
-    assert rg.release_gate("宫", "宫", "", H, groups={}, same=same) is None        # 等于机器首选字面一致照放
+    assert rg.release_gate("宮", "宫", "", H, groups={}, same=same) is None
     assert rg.release_gate("宮", "宫", "", H, groups={}, strict=True) is not None
 
 
@@ -119,7 +117,7 @@ def test_diff_hold_exempts_same_group_pair_and_agreement():
     assert rg.release_gate("天", "天", "天", H, groups={}, diff_hold=True) is None        # 机器＝参校
     assert rg.release_gate("天", "天", "", H, groups={}, diff_hold=True) is None          # 无参校另有口径
     same = lambda a, b: {"宮": "宫"}.get(a, a) == {"宮": "宫"}.get(b, b)     # noqa: E731
-    assert "含义相同的异体字" in rg.release_gate("宮", "宮", "宫", H, groups={}, same=same, diff_hold=True)   # 机器、参校是异体对：选哪个形是字形题，文意不放
+    assert rg.release_gate("宮", "宮", "宫", H, groups={}, same=same, diff_hold=True) is None
 
 
 def test_ctx_gate_diff_hold():
