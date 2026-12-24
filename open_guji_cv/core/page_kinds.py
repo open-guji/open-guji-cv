@@ -9,6 +9,7 @@
       roster: ["89-132"]     # 职名页，走职名页分支
       no_ref: ["5-7"]        # 无参校本页：参校本里本来就没有这段（序、牒文），照常切、对位，放行换 seed_admit.no_ref_params 那套
       juanshou: [2]          # 卷首题名页（大字题名＋撰人官衔＋正文）：切法同正文，只是不做 period_prior 回拉（`column_geometry.period_prior_tol_kinds` 开着时；CV0 12-17 定，汉书 02:2）
+      column_grid: [19, 113] # 列网格页：这几页走网格模式（等距细界行，殿本个别页）；列距先验仍写 params.border_detect.grid_col_pitch（2026-12-24）
       layout_off: ["5-7"]    # 无表页：版式表与实际版式不符、关表更好，该页纯几何切、不带格位表（原 row_segment.layout_off_pages；GUJI-792，三国志 06/13/14 等）
       table_cols:            # 半文半表页：本页这些列是表、跳过，其余列按正文切、对位（GUJI-772，2026-11-16）
         112: ["1-5"]         # {页: [列号…]}，列号同产物 col（图上右起第几列，从 1 起；产物 quad 右上原点），写法同页号
@@ -31,6 +32,7 @@
     layout_off → params.row_segment.layout_off_pages （2026-12-17 加：本页版式与逐页格位表不符、关表更好，该页纯几何切；值展开成升序整数，老写法照旧能用）
     table_cols → params.column_gate.table_cols   （2026-11-16 加，GUJI-772：页内按列标表；新参数，没有老写法）
     roster_cols → params.row_segment.roster_cols （2026-11-19 加：页内按列标职名列；新参数，没有老写法）
+    column_grid → params.border_detect.column_grid_pages （2026-12-24 加，开关清理·合并⑥：点名走列网格模式的页——有等距细界行、整页逐槽验线；页号原样不展开，与老写法逐位相同；这些页的列距先验仍写 `params.border_detect.grid_col_pitch`）
     banxin_cols → params.border_detect.col_kind_pages （2026-12-17 加：页内按列标版心；值 {页: {列号: "banxin"}}，与老写法逐位相同）
 
 `table_cols` 不是「一类页」而是「页里哪几列」，值是 `{页: [列号…]}` 不是页号表，所以不在 `KIND_PARAM`／`PAGE_KINDS`
@@ -55,6 +57,7 @@ KIND_PARAM: dict[str, tuple[str, str]] = {
     "no_ref": (ADMIT_STEP_ACTIVE, "no_ref_pages"),
     "layout_off": ("row_segment", "layout_off_pages"),
     "juanshou": ("column_geometry", "juanshou_pages"),
+    "column_grid": ("border_detect", "column_grid_pages"),
     "juanti": ("border_detect_gate", "juanti_pages"),
     "guanxian": ("border_detect_gate", "guanxian_pages"),
 }
@@ -140,11 +143,12 @@ def load_page_kinds(raw) -> dict[str, list]:
             raise ValueError(f"page_kinds.{kind}: 页号写错了：{e}") from None
         if pages:
             out[kind] = list(pages)
+    # juanti／guanxian 与 roster 可同页（官衔页走职名页分支，GM2 12-24）；与 cover／table／body 及彼此仍互斥。
     # 封面页不许同时点名成别的页型（新页型，没有历史包袱；body 与 table 同页的老配置照旧放行，闸里表格优先）
     for new in ("juanti", "guanxian"):
         if new in out:
             mine = set(_expand_pages(out[new]))
-            for kind in ("cover", "table", "roster", "body") + tuple(k for k in ("juanti", "guanxian") if k != new):
+            for kind in ("cover", "table", "body") + tuple(k for k in ("juanti", "guanxian") if k != new):
                 both = sorted(mine & set(_expand_pages(out.get(kind) or [])))
                 if both:
                     raise ValueError(f"page_kinds: 第 {both[0]} 页同时写在 {new} 和 {kind} 里，一页只能是一种页型")
@@ -262,7 +266,9 @@ def fold_layer(name: str, layer: dict) -> dict:
 
 
 #: 老写法登记：(Step id, 参数名) → 页型。`reject_old_syntax` 用。
-_OLD = {v: k for k, v in KIND_PARAM.items() if k not in INT_PAGE_KINDS}      # layout_off 老写法（已有册在用）不报错
+#: 老写法暂不报错的页型（已有册在用；中心库册配置迁完再收紧）：layout_off、column_grid（殿本 14 册＋朱楓林集 1 册，12-24 CV2 实测）。
+OLD_SYNTAX_EXEMPT = frozenset(INT_PAGE_KINDS | {"column_grid"})
+_OLD = {v: k for k, v in KIND_PARAM.items() if k not in OLD_SYNTAX_EXEMPT}
 _OLD[TABLE_COLS_PARAM] = TABLE_COLS       # 新参数也只许经 page_kinds 写（册 yaml／基础配置直接写 params 报错，运行覆盖放行）
 _OLD[ROSTER_COLS_PARAM] = ROSTER_COLS
 #: 老写法 2026-11-04 起警告，2026-11-13 起报错（扫过中心库 391 册，没有册还在用）

@@ -176,3 +176,45 @@ def test_no_ref_params_also_on_reference_profile_none_pages():
     assert no_ref_page_params(p, 6, undeclared) is p
     bare = SeedAdmitParams()
     assert no_ref_page_params(bare, 6, book) is bare               # 没配 no_ref_params
+
+
+def test_column_grid_kind_equals_old_params_and_fingerprint(tmp_path):
+    """合并⑥（12-24）：page_kinds.column_grid ≡ params.border_detect.column_grid_pages，进指纹的 dump 逐位相同；grid_col_pitch 仍是原参数。"""
+    from open_guji_cv.core.engine import Engine
+    from open_guji_cv.core.pipeline import load_pipeline
+    from open_guji_cv.products.cache import ImageCache
+    from open_guji_cv.products.store import ProductStore
+
+    def eng(book):
+        return Engine(book, load_pipeline("keben_body_v2"), store=ProductStore(tmp_path / "p"),
+                      cache=ImageCache(tmp_path / "c"), log=lambda s: None)
+    old = make_book(params={"border_detect": {"column_grid_pages": [19, "113-115"], "grid_col_pitch": 187.0}})
+    new = make_book(page_kinds={"column_grid": [19, "113-115"]}, params={"border_detect": {"grid_col_pitch": 187.0}})
+    assert new.params == old.params
+    po, pn = eng(old).ctx.params_for(STEPS["border_detect"]), eng(new).ctx.params_for(STEPS["border_detect"])
+    assert po.model_dump() == pn.model_dump() and pn.column_grid_pages == [19, "113-115"] and pn.grid_col_pitch == 187.0
+    import pytest
+    with pytest.raises(ValueError):                         # 新旧两处写不同的页：报错，不猜
+        make_book(page_kinds={"column_grid": [19]}, params={"border_detect": {"column_grid_pages": [20]}})
+
+
+def test_column_grid_old_syntax_still_loads_from_book_yaml(ws, monkeypatch):
+    """CV2 12-24：column_grid 的老写法在册 yaml／基础配置里照旧能读（走 effective_book_dict，不是 make_book），不报「还在用页型老写法」；新写法也读得进。"""
+    monkeypatch.delenv("GUJI_ALLOW_OLD_PAGE_SYNTAX", raising=False)
+    import warnings
+    p = _w(ws, "v1.yaml", {**BOOK, "params": {"border_detect": {"column_grid_pages": [19, "113-115"], "grid_col_pitch": 187.0}}})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        d = bc.effective_book_dict(p)
+    assert d["params"]["border_detect"]["column_grid_pages"] == [19, "113-115"]
+    p2 = _w(ws, "v2.yaml", {**BOOK, "id": "v2", "page_kinds": {"column_grid": [19, "113-115"]}, "params": {"border_detect": {"grid_col_pitch": 187.0}}})
+    d2 = bc.effective_book_dict(p2)
+    assert d2["params"]["border_detect"]["column_grid_pages"] == [19, "113-115"]
+    assert PK.old_syntax_in({"params": {"border_detect": {"column_grid_pages": [19]}}}) == []
+
+
+def test_column_grid_coexists_with_juanti_guanxian():
+    """column_grid 讲怎么切（列网格模式），juanti／guanxian 讲内容是什么：同一页可以同写，互不顶掉（CV0／GM2 12-24）。"""
+    kinds = PK.load_page_kinds({"column_grid": [19], "juanti": [19, 62], "guanxian": [1]})
+    assert PK.to_params(kinds) == {"border_detect": {"column_grid_pages": [19]},
+                                   "border_detect_gate": {"juanti_pages": [19, 62], "guanxian_pages": [1]}}

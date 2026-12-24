@@ -19,12 +19,21 @@ def test_translation():
 
 def test_exclusive_with_other_kinds():
     for new in ("juanti", "guanxian"):
-        for other in ("cover", "table", "roster", "body"):
+        for other in ("cover", "table", "body"):
             with pytest.raises(ValueError, match="一页只能是一种页型"):
                 PK.load_page_kinds({new: [5], other: ["4-6"]})
     with pytest.raises(ValueError, match="一页只能是一种页型"):
         PK.load_page_kinds({"juanti": [5], "guanxian": [5]})
     PK.load_page_kinds({"juanti": [5], "guanxian": [6], "cover": [1]})
+
+
+def test_roster_and_column_grid_coexist():
+    """官衔页走职名页分支：guanxian／juanti 可与 roster 同页，再叠 column_grid 也行；其余互斥不变（GM2 12-24）。"""
+    kinds = PK.load_page_kinds({"guanxian": [1], "roster": [1], "column_grid": [1]})
+    assert PK.to_params(kinds)["border_detect_gate"]["guanxian_pages"] == [1]
+    assert PK.to_params(kinds)["border_detect"]["column_grid_pages"] == [1]
+    assert PK.to_params(kinds)["row_segment"]["roster_pages"] == [1]
+    PK.load_page_kinds({"juanti": [2], "roster": [2]})
 
 
 def test_empty_keeps_old_params_identical():

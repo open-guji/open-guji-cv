@@ -53,7 +53,7 @@ def _borders(w, n_cols=2):
 
 
 def _run(raw, **kw):
-    params = BorderDetectGateParams(expected_cols=2, **kw)
+    params = BorderDetectGateParams(expected_cols_pages={1: 2}, **kw)
     return BorderDetectGateStep().run_page(_Ctx(raw, params, _borders(raw.shape[1])), 1)["border_detect_gate_manifest"]
 
 

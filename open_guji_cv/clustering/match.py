@@ -229,6 +229,13 @@ def parse_u(x):
     return int(t) if t.isdigit() and int(t) > 0 else None
 
 
+#: 按图摘自证（2026-12-24，CV3，CV0 定）：库里机器／AI 来的刻例，只要它的归一图与本格归一图**近乎逐像素相同**，不管键绑在哪一格都当本格自己摘掉
+#: （错绑刻例在图所属的那格不摘，等于自己给自己作证）。判同一块：整图相等（等价于 sha 相同）直接算，不等再看不同像素占比 ≤ `IMG_SELF_DIFF`。
+#: 门槛要严，免得误摘同书里长得像的别格；用户点过的刻例不摘（留作普通刻例，另列清单），见 `GlyphMatcher.machine_rows`。
+IMG_SELF_DIFF = 0.01
+IMG_SELF_TOPN = 5
+
+
 #: `row_cell_meta` 的特殊返回：别书来的刻例（共用库 promote），不参与「同一物理格」判定。
 FOREIGN = ("foreign", None)
 
@@ -512,6 +519,33 @@ class GlyphMatcher:
         """暴露特征提取，供调用方批量预计算后喂给 add()。"""
         return self._feature.extract(patches)
 
+    def _img_self_rows(self, norm: np.ndarray, sims: np.ndarray, exclude_id: str | None) -> set[int]:
+        """按图摘自证：相似度前 `IMG_SELF_TOPN` 行里，机器／AI 来的、归一图与 `norm` 近乎逐像素相同的行（见 `IMG_SELF_DIFF`）。
+        `machine_rows` 没装（None）或环境变量 `GUJI_IMG_SELF=0`（只给回放对照用）＝不摘。用户点过的行不摘。命中的都记进 `img_self_kept`
+        （(格号, 刻例号, kept／excluded)，kept 是给 GM2 改绑的清单）。"""
+        mr = getattr(self, "machine_rows", None)
+        if mr is None or not len(self._ids) or os.environ.get("GUJI_IMG_SELF") == "0":
+            return set()
+        n = min(IMG_SELF_TOPN, len(sims))
+        top = np.argpartition(-sims, n - 1)[:n] if n < len(sims) else np.arange(len(sims))
+        out: set[int] = set()
+        for j in top:
+            j = int(j)
+            if not np.isfinite(sims[j]):
+                continue
+            a = self._patches[j]
+            if a.shape != norm.shape:
+                continue
+            if not np.array_equal(a, norm) and np.count_nonzero(a != norm) / a.size > IMG_SELF_DIFF:
+                continue
+            kept = self._ids[j] not in mr
+            if not kept:
+                out.add(j)
+            log = getattr(self, "img_self_kept", None)
+            if log is not None and len(log) < 200000:
+                log.append((exclude_id, self._ids[j], "kept" if kept else "excluded"))
+        return out
+
     def _local_shape_score(self, norm: np.ndarray, char: str,
                            excl: set[int], box: tuple[int, int, int, int]
                            ) -> float | None:
@@ -547,7 +581,7 @@ class GlyphMatcher:
             return result
         other = pair[1] if top_char == pair[0] else pair[0]
         box = _SHAPE_BOX[frozenset(pair)]
-        excl = self._same_cell_rows(exclude_id) if exclude_id is not None else set()
+        excl = (self._same_cell_rows(exclude_id) | getattr(self, "_img_excl", set())) if exclude_id is not None else set()
         s_top = self._local_shape_score(norm, top_char, excl, box)
         s_other = self._local_shape_score(norm, other, excl, box)
         if s_other is None or (s_top is not None and s_other <= s_top):
@@ -631,7 +665,7 @@ class GlyphMatcher:
         if feat is None:
             feat = self._feature.extract(norm[None, ...])[0]
         r = self._match(norm, feat, exclude_id, deadline, sims)
-        excl = self._same_cell_rows(exclude_id) if exclude_id is not None else set()
+        excl = (self._same_cell_rows(exclude_id) | getattr(self, "_img_excl", set())) if exclude_id is not None else set()
         return self._apply_near_shape(r, norm, feat, excl)
 
     def _match(self, norm: np.ndarray,
@@ -665,6 +699,14 @@ class GlyphMatcher:
             if excl:
                 sims = sims.copy()
                 sims[list(excl)] = -np.inf
+            img = self._img_self_rows(norm, sims, exclude_id)
+            self._img_excl = img
+            if img:
+                sims = sims.copy() if not excl else sims
+                sims[list(img)] = -np.inf
+                excl = excl | img
+        else:
+            self._img_excl = set()
         if getattr(self, "per_char", 0) > 0:
             top = self._diverse_top(sims, excl)
             if not top:
