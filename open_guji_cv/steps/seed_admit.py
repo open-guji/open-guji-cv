@@ -190,6 +190,8 @@ from .seed_admit_cell_state import (  # noqa: F401  CV4 整理 P1a（2026-11-28�
     quality_hold_heads,
     ALT_HOLD_DEFER,
     alt_hold_pass,
+    alt_noref_pass,
+    table_hold_pass,
     _speck_halves,
     _coord_dup_as_blank,
     _symbol_ref_blank_pass,
@@ -339,6 +341,13 @@ from . import seed_admit_common as _C
 from .seed_admit_cell import CellEnv, admit_cell
 from .seed_admit_prep import _align, prepare_tables, prepare_verdicts
 from .seed_admit_post import _coord_refs, checks_phase, group_flow_phase, holds_phase, lanes_phase
+from . import admit_score as _score
+alt_hold_pass = _score.traced("alt_hold", alt_hold_pass)        # 证据计分一期：收尾三道闸也记 trail
+alt_noref_pass = _score.traced("alt_noref", alt_noref_pass)
+table_hold_pass = _score.traced("table_hold", table_hold_pass)
+from .seed_admit_altcut import model_marks_pass  # noqa: E402
+from .seed_admit_altcut import model_ref_only_pass as _model_ref_only_pass  # noqa: E402
+model_ref_only_pass = _score.traced("model_ref_only", _model_ref_only_pass)   # CV2 54a768c9 模型切法列
 from .seed_admit_common import _edge_pair_excluded, _page_patch  # noqa: F401  只供 import；本模块经 _C 调用，测试换它要 setattr(seed_admit_common, …)
 
 
@@ -358,6 +367,7 @@ class SeedAdmitStep(Step):
         params=SeedAdmitParams,
         needs=("db",),
         code_deps=("open_guji_cv.steps.seed_admit_prep",   # 页准备（人裁／排除名单／各读表；2026-12-15 从本模块搬出，SPLITS 合回）
+                   "open_guji_cv.clustering.col_order",    # 读序排列（表格页列号 ≥100000；2026-12-22 CV4，SPLITS 合回 seed_admit_prep）
                    "open_guji_cv.steps.seed_admit_cell",   # 逐格准入（主循环体；2026-12-15 从本模块搬出，SPLITS 合回）
                    "open_guji_cv.steps.seed_admit_post",   # 主循环之后的四个后处理阶段（2026-12-15 从本模块搬出，SPLITS 合回）
                    "open_guji_cv.steps.seed_admit_params",   # 参数类与参数表（2026-11-23 从本模块搬出，SPLITS 合回）
@@ -374,7 +384,12 @@ class SeedAdmitStep(Step):
                    "open_guji_cv.steps.seed_admit_altcut",       # 备选切法挑列
                    "open_guji_cv.steps.seed_admit_reasons",      # 疑问码与护栏
                    "open_guji_cv.steps.seed_admit_page_params",  # 按页换参数
+                   "open_guji_cv.steps.admit_gate",              # 放行后置闸收敛（PATCH C，只搬不改；见模块头）
+                   "open_guji_cv.steps.admit_score",             # 证据计分：各遍变化记 trail、收尾一次按表定（CV0 12-23）
+                   "open_guji_cv.steps.admit_rules",             # 证据计分规则表（风险标记→动作；放在代码里，改表即过期）
+                   "open_guji_cv.steps.admit_risks",             # 证据计分二期风险标记（ref_only_form：整理本不能单独证明字形）
                    "open_guji_cv.steps.char_decide_reasons",     # 收尾直接写送审原因（P3a-2，判法搬自 manager reasons.py）
+                   "open_guji_cv.steps.glyph_signals",           # 放行账 lib 来源／字对类（char_decide_reasons.stamp_ledger 延迟引用；CV3 12-23 查出漏登）
                    "open_guji_cv.steps.decide",                  # 第四步公共读口（ref_of、_opt）
                    "open_guji_cv.clustering.seeding",
                    "open_guji_cv.clustering.variants",
@@ -399,6 +414,7 @@ class SeedAdmitStep(Step):
                    "open_guji_cv.groups.context", "open_guji_cv.groups.textlayer_ref",
                    "open_guji_cv.groups.bars", "open_guji_cv.groups.aspect", "open_guji_cv.utils.ji_yi_si_clf", "open_guji_cv.utils.rr_clf",
                    "open_guji_cv.utils.gap",                   # 整理本缺字占位 〓／▣（is_gap，2026-11-16）
+                   "open_guji_cv.utils.symbol_guard",          # 圈形守卫判圈（_ring_guard_pass，2026-12-23 CV3 判别＋CV4 接线）
                    # 其 `ids` 解法（方案 S7）：在线判别＋它用到的 IDS 路模块
                    "open_guji_cv.groups.ids_online", "open_guji_cv.groups.ids", "open_guji_cv.groups.ids_two",
                    "open_guji_cv.groups.ids_parts", "open_guji_cv.groups.ids_segment", "open_guji_cv.groups.ids_solver",
@@ -447,6 +463,9 @@ class SeedAdmitStep(Step):
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         out = self._run_page_alt(ctx, page)
+        self._alt_noref(ctx, page, out[ADMIT_STEP_ACTIVE])
+        table_hold_pass(ctx, page, out[ADMIT_STEP_ACTIVE])         # 表格格（col≥100000）一律不放行；正文页无此列号，逐字节不变
+        self._final_gate(ctx, page, out[ADMIT_STEP_ACTIVE])
         _recount(ctx, page, out[ADMIT_STEP_ACTIVE])
         # P3a-2（2026-11-28）收尾直接写送审原因与选形来源：只读本页产物、不改放行（见 char_decide_reasons 模块头）
         from .char_decide_reasons import stamp_page
@@ -455,6 +474,62 @@ class SeedAdmitStep(Step):
         except Exception as e:      # noqa: BLE001 —— 写不出原因不拦放行；留 None，manager 回退反推
             ctx.log(f"seed_admit p{page}: pending_reason 没写出（{type(e).__name__}: {e}）")
         return out
+
+    def _final_gate(self, ctx: RunContext, page: int, res) -> None:
+        """证据计分（CV0 12-23，用户 12-22 定）：所有后处理遍之后按规则表 `admit_rules` 一次定放不放。
+        一期表里全是 hold＝与现行逐格相同；`untracked` 应为 0（有就是有改动没进 trail，结果仍以实际为准）。"""
+        from .admit_rules import rules_for
+        p = ctx.params_for(self)
+        rules = rules_for(dict(p.admit_rules or {}))
+        self._score_risks(ctx, page, res, p)
+        recs = [r for col in (res.columns or []) for r in (col.chars or [])]
+        n = _score.final_gate(recs, rules, identity=_score.all_hold(rules))
+        if n:
+            ctx.log(f"seed_admit p{page}: 证据计分 {dict(sorted(n.items()))}")
+
+    def _score_risks(self, ctx: RunContext, page: int, res, p) -> None:
+        """证据计分二期的风险标记（`admit_risks`）：在收尾一次定之前跑，降级记进 trail，规则表管放不放。"""
+        from .admit_risks import ref_only_form_pass
+        from .char_decide_reasons import _align_for_seed, _dump, _origins_for
+        align = _align_for_seed(getattr(res, "alt_cols", None), _dump(ctx, "align_ref", page)) or {}
+        gm = _dump(ctx, "glyph_match", page) or {}
+        mids = {i for col in gm.get("columns", []) for c in col.get("chars", [])
+                for i in (c.get("matched_id"), c.get("cand_id"), (c.get("cand_ids") or [None])[0]) if i}
+        origins = _origins_for(str(p.db_path), mids) if mids else {}
+        ar = dict(p.admit_rules or {})
+        from .seed_admit_pick import _keben_counts, _trusted_keben_counts
+        kw = {"no_level": str(ar.get("ref_only_form.no_level", "hold")),
+              "source": str(ar.get("ref_only_form.source", "probe")),
+              "counts": _keben_counts(str(p.db_path)) if p.db_path else None,
+              "counts_trusted": _trusted_keben_counts(str(p.db_path)) if p.db_path else None}
+        if ar.get("ref_only_form.gap_weights") is not None:
+            kw["weights"] = tuple((float(a), float(b)) for a, b in ar["ref_only_form.gap_weights"])
+        if ar.get("ref_only_form.min_weight") is not None:
+            kw["min_weight"] = float(ar["ref_only_form.min_weight"])
+        n = _score.traced("ref_only_form", ref_only_form_pass)(res, align, gm, origins, **kw)
+        if n:
+            ctx.log(f"seed_admit p{page}: 整理本不能单独证明字形（ref_only_form）{n} 格送审")
+        if p.tie_pairs:
+            from .admit_risks import tie_pair_pass
+            m = _score.traced("lib_tie_pair", tie_pair_pass)(res, align, gm, p.tie_pairs)
+            if m:
+                ctx.log(f"seed_admit p{page}: 本书异体对两形平局（lib_tie_pair）{m} 格送审")
+
+    def _alt_noref(self, ctx: RunContext, page: int, res) -> None:
+        """备选列无对位字闸（`alt_noref_hold`，缺省开）：选定备选列里不看整理本的通道放的、备选对位在这一格没有字的格退回待审。"""
+        if not ctx.params_for(self).alt_noref_hold:
+            return
+        from ..products.alt_id import alt_cols_map
+        amap = alt_cols_map(getattr(res, "alt_cols", None))
+        if not amap:
+            return
+        from ..products.alt_view import AltView, alt_override
+        try:
+            with alt_override(ctx.book.id, page, frozenset(amap), amap):
+                ref = AltView(ctx).product("align_ref", page)
+        except Exception:            # noqa: BLE001 — 读不到备选对位当没有，不挡收尾
+            return
+        alt_noref_pass(ctx, page, res, ref)
 
     def _run_page_alt(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         # row_segment `alt_cut`：align_ref 挑中备选切法的列，这一页读 Step3/4/5a 一律读备选那份、
@@ -534,12 +609,17 @@ class SeedAdmitStep(Step):
         with alt_override(ctx.book.id, page, frozenset(cand)):
             ref_alt = AltView(ctx).product("align_ref", page)
             chars_alt = AltView(ctx).product("char_index", page)
+            gm_main, gm_alt = _opt_product(ctx, "glyph_match", page), _opt_product(AltView(ctx), "glyph_match", page)
         pick_kw = dict(require_matched=ctx.params_for(self).alt_require_matched,
                        backed_gain=ctx.params_for(self).alt_backed_gain,
-                       note_region=ctx.params_for(self).alt_note_region)
+                       note_region=ctx.params_for(self).alt_note_region,
+                       skip_held=ctx.params_for(self).alt_select_skip_held)
+        from .seed_admit_altcut import model_alt_cols
+        _cells = _opt_product(ctx, "cells", page)
         _trace: list = []
         chosen = _pick_alt_cols(cand, sel_main, sel_alt, ctx.product("align_ref", page), ref_alt,
-                                _opt_product(ctx, "char_index", page), chars_alt, trace=_trace, **pick_kw)
+                                _opt_product(ctx, "char_index", page), chars_alt, trace=_trace,
+                                model_cols=model_alt_cols(_cells), libs=(gm_main, gm_alt), **pick_kw)
         # 只写日志、不进产物：每个候选列的结局与主遍／备选遍待审数（同代码同输入两遍结果不同时，先看这一行）
         ctx.log(f"seed_admit p{page}: alt_cut 选列明细（列,结局,主遍待审,备选遍待审） {_trace}")
         extra: list[int] = []
@@ -556,7 +636,7 @@ class SeedAdmitStep(Step):
             sel_alt_i = _run_cols(frozenset(cand), True, inh) if p_ref else alt_i
             chosen_i = _pick_alt_cols(cand, sel_main, sel_alt_i, ctx.product("align_ref", page), ref_alt,
                                       _opt_product(ctx, "char_index", page), chars_alt,
-                                      same_ids=same_ids or None, **pick_kw)
+                                      same_ids=same_ids or None, model_cols=model_alt_cols(_cells), libs=(gm_main, gm_alt), **pick_kw)
             extra = [c for c in chosen_i if c not in chosen]
             if extra and not same_ids:
                 extra = []                     # 算不出框重合就不加（护栏要有同号格框才成立）
@@ -575,14 +655,16 @@ class SeedAdmitStep(Step):
                 with alt_override(ctx.book.id, page, frozenset(cand_x), aid):
                     ref_x = AltView(ctx).product("align_ref", page)
                     chars_x = AltView(ctx).product("char_index", page)
+                    gm_x = _opt_product(AltView(ctx), "glyph_match", page)
                 _trace_x: list = []
-                got = _pick_alt_cols(cand_x, sel_main, sel_x, ref_main, ref_x, cm, chars_x, trace=_trace_x, **pick_kw)
+                got = _pick_alt_cols(cand_x, sel_main, sel_x, ref_main, ref_x, cm, chars_x, trace=_trace_x,
+                                     model_cols=model_alt_cols(_cells, aid), libs=(gm_main, gm_x), **pick_kw)
                 ctx.log(f"seed_admit p{page}: alt_cut 选列明细 {aid}（列,结局,主遍待审,备选遍待审） {_trace_x}")
                 alts_by_id[aid] = alt_x
                 for c in got:
                     options.setdefault(c, []).append((aid, sel_x, ref_x))
             from .seed_admit_altcut import best_alt_per_col
-            best = best_alt_per_col(options, main, ref_main)
+            best = best_alt_per_col(options, main, ref_main, skip_held=_pp.alt_select_skip_held)
             if _pp.alt_pick_swap:
                 final_map = best
             else:
@@ -605,6 +687,17 @@ class SeedAdmitStep(Step):
             d_ah = alt_hold_pass(ctx, page, res, alt_cols_map(res.alt_cols), ctx.params_for(self).cut_quality_detail)
             res.n_auto -= d_ah
             res.n_review += d_ah
+            if m_cols := {c for c, a in alt_cols_map(res.alt_cols).items() if c in model_alt_cols(_cells, a)}:
+                with alt_override(ctx.book.id, page, frozenset(m_cols), {c: alt_cols_map(res.alt_cols)[c] for c in m_cols}):
+                    gm_sel, ci_alt = (_opt_product(AltView(ctx), k, page) for k in ("glyph_match", "char_index"))
+                d_mr = model_ref_only_pass(ctx, page, res, m_cols, gm_sel, main, _opt_product(ctx, "char_index", page), ci_alt,
+                                           str(ctx.params_for(self).db_path))
+                res.n_auto -= d_mr
+                res.n_review += d_mr
+                d_mk, n_back = model_marks_pass(ctx, page, res, m_cols, main, _opt_product(ctx, "char_index", page), ci_alt)
+                res.n_auto -= d_mk
+                res.n_review += d_mk + n_back
+                res.n_excluded -= n_back
         return {ADMIT_STEP_ACTIVE: res}
 
     def _run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
@@ -706,6 +799,7 @@ class SeedAdmitStep(Step):
         # 放进来（vol04 A/B：rare_ref 把刻作 𫎇 的格放成整理本的 蒙）
         # `handling_read`（B1 后半，缺省关）：按 4d 产物里的 handling 快照选证据（`HandlingGate`）；关＝不建、各遍原样调
         gate = HandlingGate.read(ctx, page) if p.handling_read else None
+        _score.mark_base(out)          # 证据计分：主循环给的状态是起点，之后各遍的变化记进 evidence.trail
         n_auto, n_review = group_flow_phase(ctx, page, p,
                                             amap=amap, coord_cache=coord_cache, dmap=dmap,
                                             gate=gate, mmap=mmap, n_auto=n_auto,

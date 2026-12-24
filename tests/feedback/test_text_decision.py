@@ -41,6 +41,31 @@ def test_row_columns():
     assert (inp["level"], inp["confirmed"], inp["by"]) == ("human", True, "anon:sheldon")
 
 
+def test_row_book_follows_key_head(caplog):
+    """表行 book 取格键首段（Worker 要 book＝cellKey 首段，Web #261）；target.book 填成书 ID 时提示一行，读回事件不变。"""
+    import copy
+    import logging
+    e = copy.deepcopy(RICH)
+    e["target"]["book"] = "988mhdsvsz"                      # 康熙 12-17 console 批：target.book 是书 ID
+    with caplog.at_level(logging.WARNING, logger="open_guji_cv.core.decision_rows"):
+        r = event_dict_to_row(e, "w")
+    assert r["book"] == "01" and "不一致" in caplog.text
+    assert row_to_event_dict(json.loads(json.dumps(r, ensure_ascii=False))) == e     # 原值照存 _ev，读回不变
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="open_guji_cv.core.decision_rows"):
+        assert event_dict_to_row(RICH, "w")["book"] == "01"                         # 一致：不提示
+        e2 = copy.deepcopy(RICH)
+        del e2["target"]["book"]
+        assert event_dict_to_row(e2, "w")["book"] == "01"                           # 没填：取首段，不提示
+    assert caplog.text == ""
+    old_pending = {**event_dict_to_row(RICH, "w"), "book": "988mhdsvsz"}          # 升级前写进 pending 的旧行
+    with caplog.at_level(logging.WARNING, logger="open_guji_cv.core.decision_rows"):
+        assert decision_submit_input(old_pending)["book"] == "01"
+    e3 = copy.deepcopy(RICH)
+    e3["target"].update(key="card-171", book="vol02")                               # 键不带冒号才用 target.book
+    assert event_dict_to_row(e3, "w")["book"] == "vol02"
+
+
 def test_web_row_without_envelope():
     base = {"id": "w_0123456789abcdef", "book": "01", "unit": "cell", "u": 9, "cell_key": "01:1:1:1", "kind": "confirm",
             "value": "之", "submitted_by": "member:K", "source": "web_vote", "batch": "", "ts": "2026-12-12T00:00:00Z",
@@ -156,3 +181,40 @@ def test_migrated_row_uses_columns_not_envelope():
     # 没标 migrated_from 的行：信封原样
     row2 = _row(old); row2.update(book="2", cell_key="2:72:11:19")
     assert row_to_event_dict(row2)["target"]["key"] == "02:72:11:19"
+
+
+def test_submit_rejects_string_slot_in_envelope():
+    """CV0 2026-12-23（三史金标 sanshi-gold-1222）：信封 target.slot 写成字符串（"8a"、"7"）写入前就拒，不放宽读口校验。"""
+    import pytest
+    from open_guji_cv.core.decision_rows import BadDecisionRow, check_decision_row
+    from open_guji_cv.datastore.client import decision_submit_input
+    base = {"ws": "w", "id": "evt_x_000001", "book": "05", "unit": "cell", "u": 3189, "cell_key": "05:21:8:8a",
+            "kind": "confirm", "value": "丈", "level": "human"}
+    for bad in ("8a", "7", True, 8.0):
+        row = {**base, "extra": {"_ev": {"target": {"key": "05:21:8:8a", "page": 21, "col": 8, "slot": bad}}}}
+        with pytest.raises(BadDecisionRow):
+            decision_submit_input(row)
+    ok = {**base, "extra": {"_ev": {"target": {"key": "05:21:8:8a", "page": 21, "col": 8, "slot": 8}}}}
+    check_decision_row(ok)
+    assert decision_submit_input(ok)["cellKey"] == "05:21:8:8a"
+    check_decision_row({**base, "extra": json.dumps({"_vote": {"char": "丈"}})})   # 没有信封的网站行不查
+
+
+def test_read_bad_slot_reports_event_file_line(tmp_path):
+    """读口遇到格位写成 "8a" 的决定行：报错带事件号、文件名、行号（CV0 2026-12-23）；纯数字字符串照旧放过。"""
+    import pytest
+    from open_guji_cv.core.decision_rows import decision_events_by_batch
+    d = tmp_path / "decisions"
+    d.mkdir()
+    f = d / "05.jsonl"
+    def row(i, slot):
+        return {"ws": "w", "id": f"evt_b_{i:06d}", "book": "05", "unit": "cell", "u": i, "cell_key": "05:21:8:8a",
+                "kind": "confirm", "value": "丈", "level": "human", "batch": "b", "ts": "2026-12-23T00:00:00Z",
+                "extra": {"_ev": {"actor": "user", "seq": i, "target": {"step": "char_decide", "unit": "cell", "key": "05:21:8:8a",
+                                                                       "book": "05", "page": 21, "col": 8, "slot": slot},
+                                  "p": {"v": "confirm", "shape": "丈", "level": "human"}}}}
+    f.write_text(json.dumps(row(1, "8")) + "\n" + json.dumps(row(2, 8)) + "\n", encoding="utf-8")
+    assert sum(len(v) for v in decision_events_by_batch(tmp_path, [f]).values()) == 2
+    f.write_text(json.dumps(row(1, 8)) + "\n" + json.dumps(row(2, "8a")) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"evt_b_000002.*05\.jsonl 第 2 行.*'8a'"):
+        decision_events_by_batch(tmp_path, [f])

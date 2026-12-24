@@ -41,12 +41,12 @@ def repo_items() -> list[dict]:
     return [seen[k] for k in sorted(seen)]
 
 
-def build_registry() -> dict:
-    items = repo_items()
-    p = _root() / REGISTRY
-    p.write_text(json.dumps({"schema": "corpus-registry/1", "items": items}, ensure_ascii=False, indent=1) + "\n",
-                 encoding="utf-8")
-    return {"path": str(p), "items": len(items)}
+def build_registry(*, drop_missing: bool = False) -> dict:
+    """按本机文件重写表；旧表登记、本机没有的文件保留旧条目并报 `RegistryMissingFiles`（不静默少写）。"""
+    from .model_pack import write_registry
+    root = _root()
+    return write_registry(root / REGISTRY, "corpus-registry/1", repo_items(), load_registry(), root,
+                          drop_missing=drop_missing)
 
 
 def load_registry() -> list[dict]:

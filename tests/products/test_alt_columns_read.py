@@ -24,14 +24,9 @@ from test_rr_shape import ba, ren, ru
 
 # ── 参数：缺省关不进指纹 ──────────────────────────────────────────────
 
-def test_alt_columns_param_only_in_dump_when_on():
-    from open_guji_cv.core.engine import params_hash
-    for cls in (GlyphCandidateParams, CellTraitsParams, GlyphAnalyzerParams, GlyphNearParams):
-        on, off = cls(), cls(alt_columns=False)    # 2026-12-21 起缺省开
-        assert "alt_columns" not in on.model_dump(mode="json", context={"hash": True})
-        assert off.model_dump(mode="json", context={"hash": True})["alt_columns"] is False
-        assert params_hash(off) != params_hash(on)
-        assert params_hash(cls(alt_columns=True)) == params_hash(on)
+def test_alt_columns_param_retired_in_all_four_steps():
+    for cls in (GlyphCandidateParams, GlyphAnalyzerParams, GlyphNearParams, CellTraitsParams):
+        assert "alt_columns" not in cls.model_fields      # 12-23 退役成恒开（core/retired_params.py）
 
 
 # ── 产物：空不落盘、with_alt ─────────────────────────────────────────
@@ -63,6 +58,22 @@ def test_alt_view_reads_alt_when_present_and_leaves_main_otherwise():
     # 跑过备选那遍但备选没有任何记录（如 3b 备选里没有触发格）：备选列读到的是「没有」，不退回主切法同号 id
     ran = main.model_copy(update={"alt_ran": True})
     assert view(ran, "cell_traits", {1}).columns == [] and view(ran, "cell_traits", set()) is ran
+
+
+def test_alt_view_covers_on_demand_3c_products():
+    """按需 3c 的 glyph_candidate_late／glyph_final 也要在 ALT_OWN_KINDS 里（CV4 12-23）：不然备选列读到的是主切法同号 id 的记录
+    （读错格、不报错）。跑过备选那遍但没有备选记录＝读到「没有」。"""
+    from open_guji_cv.products.kinds.read import CandRec, FinalRec
+    assert {"glyph_candidate_late", "glyph_final"} <= ALT_OWN_KINDS
+    main = PageFinal(page=1, columns=[ColumnFinal(col=1, chars=[FinalRec(id="b:1:1:1", slot=1)])])
+    alt = main.model_copy(update={"alt_columns": [ColumnFinal(col=1, chars=[FinalRec(id="b:1:1:1", slot=1, p_map={"cut": 0.9})])]})
+    assert view(alt, "glyph_final", {1}).by_id()["b:1:1:1"].p_map == {"cut": 0.9}
+    assert view(main, "glyph_final", {1}) is main                       # 没开备选：原样
+    late = PageCand(page=1, columns=[ColumnCand(col=1, chars=[CandRec(id="b:1:1:1", slot=1, cands=[["甲", 0.5]])])],
+                    alt_columns=[ColumnCand(col=1, chars=[CandRec(id="b:1:1:1", slot=1, cands=[["乙", 0.6]])])])
+    assert view(late, "glyph_candidate_late", {1}).by_id()["b:1:1:1"].cands == [["乙", 0.6]]
+    ran = late.model_copy(update={"alt_columns": [], "alt_ran": True})
+    assert view(ran, "glyph_candidate_late", {1}).columns == []         # 备选没有触发格：「没有」，不退回主切法同号 id
 
 
 # ── 步：3d 3b 收尾 备选列 ─────────────────────────────────────────────
@@ -118,38 +129,6 @@ def test_3d_3b_and_final_alt_columns_end_to_end(tmp_path, model_file):
     assert {r.id: r for r in swapped.columns[0].chars}["tbook:1:1:1"].near == fa["tbook:1:1:1"].near
 
 
-def test_final_alt_needs_every_enabled_upstream_alt_on(tmp_path, model_file):
-    """收尾开了备选，但 3d 开着而它的 alt_columns 没开：整页不出备选版（不退回读主切法）。"""
-    book = make_book("tbook", params={"cell_traits": {"enabled": True, "alt_columns": False}, "glyph_analyzer": {"enabled": True, "alt_columns": True}})
-    ctx = make_ctx(tmp_path, book, raw={1: np.full((400, 300), 255, np.uint8)})
-    main_chars = page_chars(recs=[{"slot": 1, "bbox_page": (30.0, 60.0, 70.0, 100.0), "patch_key": "p0001c01s1"}])
-    chars = PageChars(page=1, columns=main_chars.columns, alt_columns=[ColumnChars(col=1, ok=True, chars=_alt_chars(n=1))])
-    match = page_match(recs=[{"slot": 1, "verdict": "unsure", "candidates": [("人", 0.9)]}])
-    match = match.model_copy(update={"alt_columns": [ColumnMatch(col=1, ok=True, chars=[
-        MatchRec(id="tbook:1:1:1", slot=1, verdict="unsure", candidates=[("八", 0.9)])])]})
-    write_product(ctx, "glyph_match", 1, glyph_match=match)
-    write_product(ctx, "cell_shrink", 1, char_index=chars)
-    ctx.cache.put("tbook", "char_patch", "p0001c01s1", ba())
-    ctx.cache.put("tbook", "char_patch", "p0001c01s1alt", ren())
-    out = run_steps(ctx, 1, ["cell_traits", "glyph_analyzer"])
-    assert out["cell_traits"].alt_columns == [] and out["glyph_analyzer"].alt_columns == []
-
-
-def test_defaults_off_products_have_no_alt_key(tmp_path, model_file):
-    groups = {"rr": {"ref": "rr", "trigger": "cands", "methods": {"rr_shape": str(model_file)}}}
-    book = make_book("tbook", params={"glyph_near": {"groups": groups, "alt_columns": False}, "cell_traits": {"enabled": True, "alt_columns": False},
-                                      "glyph_analyzer": {"enabled": True, "alt_columns": False}})   # 缺省已开，这里显式关
-    ctx = make_ctx(tmp_path, book, raw={1: np.full((400, 300), 255, np.uint8)})
-    main_chars = page_chars(recs=[{"slot": 1, "bbox_page": (30.0, 60.0, 70.0, 100.0), "patch_key": "p0001c01s1"}])
-    chars = PageChars(page=1, columns=main_chars.columns, alt_columns=[ColumnChars(col=1, ok=True, chars=_alt_chars(n=1))])
-    write_product(ctx, "glyph_match", 1, glyph_match=page_match(recs=[{"slot": 1, "verdict": "unsure", "candidates": [("人", 0.9), ("八", 0.89)]}]))
-    write_product(ctx, "cell_shrink", 1, char_index=chars)
-    ctx.cache.put("tbook", "char_patch", "p0001c01s1", ba())
-    out = run_steps(ctx, 1, ["glyph_near", "cell_traits", "glyph_analyzer"])
-    for k in ("glyph_near", "cell_traits", "glyph_analyzer"):
-        assert "alt_columns" not in out[k].model_dump(mode="json") and "alt_ran" not in out[k].model_dump(mode="json"), k
-
-
 def _ink_at(kind: str):
     im = np.full((60, 60), 255, np.uint8)
     if kind == "line":
@@ -193,3 +172,10 @@ def test_3c_alt_columns_use_alt_patches_with_fake_embedder(tmp_path, monkeypatch
     assert top(out.columns[0].chars) == {"tbook:1:1:1": "乙", "tbook:1:1:2": "乙"}
     assert top(out.alt_columns[0].chars) == {"tbook:1:1:1": "甲", "tbook:1:1:2": "甲"}
     assert out.with_alt({1}).by_id()["tbook:1:1:1"].cands[0][0] == "甲"
+
+
+def test_late_params_dump_keeps_alt_columns_out_when_true():
+    """批 2 退役 glyph_candidate.alt_columns 后，按需 3c 自己的 alt_columns 缺省（真）仍不进参数指纹，写 false 才进。"""
+    from open_guji_cv.steps.glyph_candidate_late import GlyphCandidateLateParams as P
+    assert "alt_columns" not in P().model_dump()
+    assert P(alt_columns=False).model_dump()["alt_columns"] is False

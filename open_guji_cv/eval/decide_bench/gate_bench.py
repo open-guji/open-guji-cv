@@ -36,14 +36,12 @@ def main() -> None:
     ap.add_argument("--ws", action="append", default=[], help="工作区id=目录：按本书码位表规范化再比字（同 score.py）")
     ap.add_argument("--out")
     ap.add_argument("--tsv")
-    ap.add_argument("--group", action="store_true", help="也跑 group_without_4d（缺省关）")
     a = ap.parse_args()
     sys.path.insert(0, a.cv)
 
     from open_guji_cv.gates.decide_gate import DecideGateParams, detect_page  # noqa: E402
     from open_guji_cv.products.kinds.chars import PageChars  # noqa: E402
     from open_guji_cv.products.kinds.recog import PageAdmit, PageAlignRef, PageMatch, PageDecision  # noqa: E402
-    from open_guji_cv.groups.registry import FLOW_GROUPS, generic_flow_names  # noqa: E402
 
     _DIG = re.compile(r"\d+")
     WS_BOOK = {"988g3f0wsu": "史記", "995ejelvk0": "全唐文", "siku-zongmu": "殿本", "99k3i35yww": "脉经"}
@@ -109,6 +107,8 @@ def main() -> None:
     seen: set = set()       # 产物里出现过的金标格键（没出现的＝缺页缺格，记 missing，不许当通过）
     hit = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))   # 书 → 检测项 → 结果类 → 数
     rows = []
+    # 构造时会现算 variant 边摘要（`hanzi.slices.variant_digest`，每次约 0.3 s），逐页建太慢；只建一次（CV0 12-22）
+    gate_params = DecideGateParams()
     for spec in a.run:
         key, root = spec.split("=", 1)
         ws, _, vol = key.rpartition("/")
@@ -148,11 +148,9 @@ def main() -> None:
             for k, (rec, r) in gold_here.items():
                 book = r.get("book")
             book = WS_BOOK.get(ws, book)
-            names = (tuple(g for g in FLOW_GROUPS if g not in ()) if book == "殿本" else generic_flow_names())
-            gchars = {c for g in names if g in FLOW_GROUPS for c in FLOW_GROUPS[g].members}
             res = detect_page(pg, adm, align=load(root, "align_ref", pg, PageAlignRef), match=load(root, "glyph_match", pg, PageMatch),
                               ctxdec=load(root, "context_decide", pg, PageDecision, "context_decision"), chars=load(root, "cell_shrink", pg, PageChars, "char_index"),
-                              group_chars=gchars, params=DecideGateParams(check_group=a.group))
+                              params=gate_params)
             bk = WS_BOOK.get(ws, book or ws)
             c = per[bk]
             c["pages"] += 1

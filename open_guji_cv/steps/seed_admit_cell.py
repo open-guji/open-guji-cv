@@ -84,6 +84,16 @@ class CellEnv:
     vmap: Any
 
 
+def _pin_level_ev(human_texts, cell_id, ht) -> dict:
+    """人裁通道格的钉级别（`evidence.pin_level`，CV4 12-22）：`human`＝人裁，`ai`＝AI 钉（level=ai，如「AI文意多数放行」批）；
+    字来自字形库 provenance='human' 记录、事件里没有这格的（`ht` 空）记 `library`——这一类**级别未知**：库里 human 由 `glyphdb_admit` 写，人裁与 level=ai 的钉都进（`counts_as_pin`），机器自动补刻例（`provenance=auto`、lib_backfill）不进；事件在、但级别优先关着（`GUJI_PIN_LEVELS=0`）读不到级别的不写。
+    `channel`／`provenance` 仍记 human 不动（下游老读法照旧）；要分人裁与 AI 钉读这一项。"""
+    if not ht:
+        return {"pin_level": "library"}
+    lv = (getattr(human_texts, "levels", None) or {}).get(cell_id)
+    return {"pin_level": lv} if lv else {}
+
+
 def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_excluded, n_seed):
     """一个字格的准入（主循环体：人裁／排除名单／库判决／各通道／上下文／铁证／近似指纹 → 追加一条 AdmitRec）。
 
@@ -197,7 +207,8 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
             id=r.id, slot=r.slot, sub=r.sub, admit=True,
             channel="human", char=char,
             provenance="human", doubts=[],
-            evidence={"human": True, **({} if hs else {"no_glyph_lib": True})}))
+            evidence={"human": True, **({} if hs else {"no_glyph_lib": True}),
+                      **_pin_level_ev(human_texts, r.id, ht)}))
         return n_auto, n_review, n_excluded, n_seed
     # 印章／污损遮挡：一律不放行、不进库，默认字取整理本（坐标对位优先）。
     # 放在人裁之后——人已经看着图定过的字照旧一票定案。
@@ -542,6 +553,13 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
     if p.ref_hint_dissent and ok and channel in ("match_ref", "ref_lib", "ref_ctx") and not r.sub and _aref is not None:
         _rh = (_aref.ref_hint or {}).get(r.id)
         if _rh and _rh not in GAP_CHARS and align_char and vmap.semantic(_rh) != vmap.semantic(align_char):
+            ok, channel = False, None
+            doubts.append("ref_hint_dissent")
+    # 文意（context）通道放的字与 ref_hint（含 gap_hint 按位置给的参校字）语义不同：不放行（001：夹注格 又／反、立／泣、竹／財 等 10 格放错，提示是对的）。
+    # 含夹注半格；提示只在没有整理本字的格上有，所以不会和上面有整理本字的互证重复。
+    if p.context_hint_dissent and ok and channel == "context" and _aref is not None and char:
+        _rh = (_aref.ref_hint or {}).get(r.id)
+        if _rh and _rh not in GAP_CHARS and vmap.semantic(_rh) != vmap.semantic(char):
             ok, channel = False, None
             doubts.append("ref_hint_dissent")
     # `match_ref_nm_gap` 延伸到 context／ref_lib／ref_ctx 放行（脉经 1:24:11:13 干/千：整理本、库首位、文意三方都是干，

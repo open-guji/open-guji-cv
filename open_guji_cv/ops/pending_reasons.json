@@ -143,6 +143,14 @@
    "reviewer": "human",
    "priority": 55
   },
+  "lib_tie_pair": {
+   "code": "V03",
+   "category": "variant",
+   "route": "human",
+   "owner": "CV4",
+   "reviewer": "human",
+   "priority": 48
+  },
   "variant_form_open": {
    "code": "V02",
    "category": "variant",
@@ -239,6 +247,14 @@
    "reviewer": "llm_then_human",
    "priority": 59
   },
+  "table_unreviewed": {
+   "code": "T01",
+   "category": "table",
+   "route": "human",
+   "owner": "CV3",
+   "reviewer": "human",
+   "priority": 3
+  },
   "ref_ocr_diff": {
    "code": "P01",
    "category": "mismatch",
@@ -270,6 +286,14 @@
    "owner": "GM2",
    "reviewer": "human",
    "priority": 6
+  },
+  "ai_pin_alone": {
+   "code": "X07",
+   "category": "review",
+   "route": "human",
+   "owner": "CV4",
+   "reviewer": "human",
+   "priority": 100
   },
   "machine_changed": {
    "code": "X03",

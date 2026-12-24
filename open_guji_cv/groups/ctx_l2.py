@@ -12,8 +12,10 @@
 小头文件（`schema: ctx_model/1`）：`group`、`ver`、`encoder{name, revision}`、`feat_chars`、`classes`、`mean`、`scale`、
 `coef`（类数×维）、`intercept`、`thr`、`other{chars, d}`、`right_only{右邻字集: 字}`。
 
-编码器缺（没装 torch／transformers、权重拉不到）→ 弃权 `abstain:no_encoder`，留痕可查；本模块只在 `run` 时惰性 import 重依赖。
-权重：环境变量 `GUJI_CTX_ENCODER_DIR` 指本地目录时用本地，否则按 `encoder.name`＋`revision` 从 HF 拉（走缓存）。
+编码器缺（没装 torch／transformers、权重拉不到）→ 缺省报错 `EncoderUnavailable`（本页失败、单子退单；12-22 起，
+此前悄悄弃权）；显式 `GUJI_CV_L2_STRICT=0` 才弃权 `abstain:no_encoder` 留痕。本模块只在 `run` 时惰性 import 重依赖。
+权重：环境变量 `GUJI_CTX_ENCODER_DIR` 指本地目录时用本地；否则编码器是 SikuRoBERTa@bb25260d 且本机有 R2 分片
+`models/ctx_siku_v1/`（`utils.siku_weights`，逐位同）就用分片；都没有才按 `encoder.name`＋`revision` 从 HF 拉。
 """
 from __future__ import annotations
 
@@ -52,6 +54,11 @@ class Encoder:
         import os
         import torch
         from transformers import AutoModelForMaskedLM, AutoTokenizer
+        if not (local_dir or os.environ.get("GUJI_CTX_ENCODER_DIR")):
+            # 同一份权重的 safetensors 分片优先（官方仓只有旧 .bin，torch 2.16 起读不了；逐位同，CV0 12-22）
+            from ..utils.siku_weights import for_encoder
+            d = for_encoder(name, revision)
+            local_dir = str(d) if d is not None else None
         src = local_dir or os.environ.get("GUJI_CTX_ENCODER_DIR") or name
         kw = {} if src != name or not revision else {"revision": revision}
         self.tok = AutoTokenizer.from_pretrained(src, **kw)
@@ -81,18 +88,27 @@ class Encoder:
 
 
 class EncoderUnavailable(RuntimeError):
-    """文意 L2 编码器加载不了，且设了环境变量 `GUJI_CV_L2_STRICT`（评测、任务库用，不许悄悄弃权）。"""
+    """文意 L2 编码器加载不了：缺省报错（整页失败、单子退单），不许悄悄弃权（CV0 12-22，cc-C-1／cc-C-19 torch 2.16 事故）。
+    只有显式 `GUJI_CV_L2_STRICT=0` 才退回旧行为（弃权 abstain:no_encoder、extra 记 l2_unavailable）。"""
+
+
+def _strict() -> bool:
+    return os.environ.get("GUJI_CV_L2_STRICT", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
 _ENC_WARNED: set = set()
 _log = logging.getLogger(__name__)
 
 
+_ENC_ERR: dict = {}
+
+
 @lru_cache(maxsize=4)
 def _encoder(name: str, revision: str | None) -> Encoder | None:
     try:
         return Encoder(name, revision)
-    except Exception:          # noqa: BLE001 —— 缺 torch／transformers／权重：本方法弃权，不拖垮整步
+    except Exception as e:     # noqa: BLE001 —— 缺 torch／transformers／权重：原因记下，由 judge 报错（或显式关严格时弃权）
+        _ENC_ERR[name] = f"{type(e).__name__}: {' '.join(str(e).split())[:200]}"
         return None
 
 
@@ -121,10 +137,11 @@ def judge(head: dict, left: str, right: str, members, encoder=None) -> GroupVerd
         name = head["encoder"]["name"]
         if name not in _ENC_WARNED:
             _ENC_WARNED.add(name)
-            _log.warning("文意 L2 编码器加载失败（%s）：本进程 ctx_l2 全部弃权 abstain:no_encoder；查网络（huggingface.co）或本地缓存", name)
-        if os.environ.get("GUJI_CV_L2_STRICT", "").lower() not in ("", "0", "false", "no"):
-            raise EncoderUnavailable(f"文意 L2 编码器不可用（{name}）：缺 torch／transformers 或权重拉不到；"
-                                     "GUJI_CV_L2_STRICT 已开，不许悄悄弃权。装 `pip install -e .[torch]`（transformers）并备好 HF 缓存")
+            _log.warning("文意 L2 编码器加载失败（%s：%s）", name, _ENC_ERR.get(name, "?"))
+        if _strict():
+            raise EncoderUnavailable(f"文意 L2 编码器不可用（{name}：{_ENC_ERR.get(name, '?')}）：不许悄悄弃权，本页失败。"
+                                     "先 `guji model fetch` 取回 models/ctx_siku_v1 分片（新 torch 读不了官方旧 .bin），"
+                                     "或装 `pip install -e .[torch]`；确要弃权照跑设 GUJI_CV_L2_STRICT=0")
         # l2_unavailable 进 extra，CtxOnline 覆盖理由后仍留痕（evidence.group.solvers），评测数它
         return GroupVerdict(None, why="abstain:no_encoder", via="ctx_l2", extra={"l2_unavailable": True})
     oth = (head.get("other") or {}).get("chars", "")

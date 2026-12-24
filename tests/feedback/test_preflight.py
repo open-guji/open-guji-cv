@@ -290,3 +290,80 @@ def test_cli_sets_l2_strict_after_passing_preflight(monkeypatch):
     cli_v2._preflight_deps(_eng_ctx(False), [preflight.ADMIT_STEP_ACTIVE])
     import os
     assert os.environ.pop("GUJI_CV_L2_STRICT") == "1"
+def test_ondemand_3c_conflicts(monkeypatch):
+    """按需 3c：与全格 3c 二选一；读 3c 的开关、fuzzy_replace 拒稀疏产物；analyzer／final 要同开。"""
+    monkeypatch.setattr(preflight, "_glyph_candidate_missing", lambda: None)
+    on = {("glyph_candidate_late", "enabled"), ("glyph_candidate", "enabled"), ("align_ref", "read_3c"),
+          ("align_ref", "fuzzy_replace")}
+    monkeypatch.setattr(preflight, "_params", lambda eng, step, field: True if (step, field) in on else None)
+    steps = ["glyph_candidate", "glyph_candidate_late", "glyph_analyzer", "glyph_final", "align_ref"]
+    msgs = preflight._cand_ondemand_problems(None, steps)
+    joined = "\n".join(msgs)
+    assert "二选一" in joined and "read_3c" in joined and "fuzzy_replace" in joined
+    assert "glyph_analyzer 没开" in joined and "glyph_final 没开" in joined
+    on.clear()
+    assert preflight._cand_ondemand_problems(None, steps) == []      # 按需没开＝不管
+    on.update({("glyph_candidate_late", "enabled"), ("glyph_analyzer", "enabled"), ("glyph_final", "enabled")})
+    assert preflight._cand_ondemand_problems(None, steps) == []      # 正确配法
+
+
+def test_ondemand_conflicts_also_found_on_single_step_run(monkeypatch):
+    """只跑 glyph_candidate_late 一步（steps 里没有别的步）也要查出读 3c／全格同开（脉经 2 真跑时漏过一次）。"""
+    monkeypatch.setattr(preflight, "_glyph_candidate_missing", lambda: None)
+    on = {("glyph_candidate_late", "enabled"), ("glyph_candidate", "enabled"), ("char_decide", "read_3c"),
+          ("glyph_final", "enabled"), ("glyph_analyzer", "enabled")}
+    monkeypatch.setattr(preflight, "_params", lambda eng, step, field: True if (step, field) in on else None)
+    joined = "\n".join(preflight._cand_ondemand_problems(None, ["glyph_candidate_late"]))
+    assert "二选一" in joined and "char_decide.read_3c" in joined
+
+
+def _corpus_registry(monkeypatch, tmp_path, files: dict[str, bytes], reg_override: dict | None = None):
+    import hashlib
+    from open_guji_cv.core import corpus_files as cf
+    items = []
+    for rel, data in files.items():
+        p = tmp_path / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+        items.append({"path": rel, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+    for it in items:
+        it.update((reg_override or {}).get(it["path"], {}))
+    monkeypatch.setattr(cf, "_root", lambda: tmp_path)
+    monkeypatch.setattr(cf, "load_registry", lambda: items)
+    return items
+
+
+def _eng_corpus(gdir="corpus/external"):
+    vals = {"context_decide": SimpleNamespace(general_corpus_dir=gdir)}
+    return SimpleNamespace(_params=lambda step: vals.get(step.spec.id, SimpleNamespace()))
+
+
+def test_hard_corpus_missing_refuses_for_context_decide(monkeypatch, tmp_path):
+    """4b 泛语料缺了：语言模型悄悄只剩本册整理本（史記16 回放基线缺语料，量出假的 审→放）。对所有书生效。"""
+    _corpus_registry(monkeypatch, tmp_path, {"corpus/external/a.txt": "文".encode() * 10})
+    (tmp_path / "corpus/external/a.txt").unlink()
+    [m] = preflight.check_hard(_eng_corpus(), ["context_decide"])
+    assert "corpus/external/a.txt（缺）" in m and "guji corpus fetch" in m
+    assert preflight.check_hard(_eng_corpus(), ["border_detect"]) == []              # 这次不跑 context_decide
+
+
+def test_hard_corpus_changed_or_present(monkeypatch, tmp_path):
+    _corpus_registry(monkeypatch, tmp_path, {"corpus/external/a.txt": b"abc", "config/x.json": b"{}"})
+    assert preflight.check_hard(_eng_corpus(), ["context_decide"]) == []             # 齐了；非 external 的登记不查
+    (tmp_path / "corpus/external/a.txt").write_bytes(b"abd")                         # 同大小不同内容
+    [m] = preflight.check_hard(_eng_corpus(), ["context_decide"])
+    assert "内容与登记表不符" in m
+
+
+def test_hard_corpus_custom_dir_not_checked(monkeypatch, tmp_path):
+    """自带语料目录（测试／特殊册）不是登记表管的那份：不查。"""
+    _corpus_registry(monkeypatch, tmp_path, {"corpus/external/a.txt": b"abc"})
+    (tmp_path / "corpus/external/a.txt").unlink()
+    assert preflight.check_hard(_eng_corpus(gdir="/tmp/mine"), ["context_decide"]) == []
+
+
+def test_deps_status_records_corpus(monkeypatch, tmp_path):
+    _corpus_registry(monkeypatch, tmp_path, {"corpus/external/a.txt": b"abc"})
+    assert preflight.deps_status(_eng_corpus(), ["context_decide"])["corpus"] == "ok"
+    (tmp_path / "corpus/external/a.txt").unlink()
+    assert "缺" in preflight.deps_status(_eng_corpus(), ["context_decide"])["corpus"]

@@ -34,6 +34,7 @@ import hashlib
 import time
 from pathlib import Path
 
+from ..clustering.col_order import sort_cols
 from .events import EventLog, EventTarget, make_event, replay_key
 
 KIND = "wenyi_glyph"
@@ -298,7 +299,7 @@ def reading_order(columns, char_of=None) -> list[tuple[str, str]]:
     格有 `id`、`slot`、`sub`、`char`。没字的格记 `CTX_BLANK`。
     `char_of`：`格 id → 字或 None`，给了就用它取字、不看格的 `char`（算键用 `stable_char_of`）；不给用格的 `char`（给模型看的上下文）。"""
     out: list[tuple[str, str]] = []
-    for c in sorted(columns, key=lambda c: _get(c, "col")):
+    for c in sort_cols(columns, key=lambda c: _get(c, "col")):
         cells = sorted(_get(c, "chars") or [], key=lambda x: (_get(x, "slot"), _get(x, "sub") or ""))
         if any(len(_get(x, "sub") or "") > 1 for x in cells):
             # 有嵌套小注（两字母子列，2026-12-11）：按 utils/jiazhu_order 逐层递归排；没有的列照旧走下面

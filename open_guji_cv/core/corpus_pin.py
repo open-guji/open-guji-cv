@@ -508,11 +508,43 @@ CORPUS_STEPS: frozenset[str] = frozenset({
 NEAR_GROUPS_PREFIX = "config/near_groups/"
 
 
-def step_pin_token(step_id: str, book) -> str | None:
-    """这一步这册书该带的语料库内容串；没钉或这步不读语料 → None（指纹不变）。"""
-    v = getattr(book, "corpus", None)
-    if not v or step_id not in CORPUS_STEPS:
+#: 没钉语料的册，读语料的步指纹里带它读的那几张活表的内容哈希（pairkind、形近字组登记表）：它们没有别的内容指纹，不带的话
+#: 登记一改输出变了、产物却不过期（CV0 12-23）。钉了的册（含 corpus_dev）不走这里，指纹逐位不变。
+#: **按步分**（CV4 12-23 核代码依赖：谁读才带，不读的不白白过期）：pairkind 只有 align_ref／char_decide／group_decision 读（经 variants、
+#: seed_admit_veto、glyph_signals）；形近字组登记表还有 glyph_match／glyph_near／glyph_analyzer 读；context_decide、rare_candidates 两张都不读。
+_PAIRKIND = "config/dicts/variants.pairkind.tsv"
+_NEAR_GROUPS = "config/near_groups/*.json"
+UNPINNED_LIVE_ITEMS: dict[str, tuple[str, ...]] = {
+    "align_ref": (_PAIRKIND, _NEAR_GROUPS),
+    ADMIT_STEP_ACTIVE: (_PAIRKIND, _NEAR_GROUPS),
+    "group_decision": (_PAIRKIND, _NEAR_GROUPS),
+    "glyph_match": (_NEAR_GROUPS,),
+    "glyph_near": (_NEAR_GROUPS,),
+    "glyph_analyzer": (_NEAR_GROUPS,),
+}
+
+
+def unpinned_live_token(step_id: str) -> str | None:
+    """没钉语料的册、这一步读的活表内容串：`unpinned-<哈希>`；这步不读这些表 → None（指纹不变）。表文件按 (路径, sha256) 排序后取哈希。"""
+    pats = UNPINNED_LIVE_ITEMS.get(step_id)
+    if not pats:
         return None
+    items = []
+    for pat in pats:
+        for p in sorted(REPO_ROOT.glob(pat)):
+            if p.is_file() and not _not_corpus("repo", p.relative_to(REPO_ROOT).as_posix()):
+                items.append({"root": "repo", "path": p.relative_to(REPO_ROOT).as_posix(), "sha256": _sha256_stat_cached(p)})
+    return "unpinned-" + items_digest(items).removeprefix("corpus-")
+
+
+def step_pin_token(step_id: str, book) -> str | None:
+    """这一步这册书该带的语料库内容串；这步不读语料 → None（指纹不变）。
+    没钉语料的册：带活表（pairkind、形近字组登记表）的内容哈希 `unpinned-…`；钉了的册（含 corpus_dev）不变。"""
+    if step_id not in CORPUS_STEPS:
+        return None
+    v = getattr(book, "corpus", None)
+    if not v:
+        return unpinned_live_token(step_id)
     from .workspace import workspace_root
     return corpus_token(workspace_root(), v, getattr(book, "id", None), getattr(book, "corpus_dev", False))
 

@@ -193,6 +193,25 @@ def test_gate_flags_dense_guess_and_skips_slot_count_for_roster_columns(tmp_path
     assert any(f.startswith("roster_dense_guess") for f in gm.columns[1].flags)
 
 
+def test_gate_flags_layout_cuts_stale_columns_without_blocking(tmp_path):
+    """格位表配了 cuts 却没套上（layout_cuts_stale）：闸给列旗待人核，但不拦（12-22 全唐文 001 p51:5 丢「聖」后加）。"""
+    from helpers import make_ctx, make_gate1
+    ctx = make_ctx(tmp_path, make_book(expected_cols=2))
+    ctx.store.write(ctx.book.id, "border_detect_gate", "p0001",
+                    {"border_detect_gate_manifest": make_gate1(1, n_cols=2, expected_cols=2)})
+    cell = [CellRec(slot=k, pos=k, y0=60 * k, y1=60 * k + 50, x0=0, x1=50, kind="char", order=k) for k in range(1, 22)]
+    cells = PageCells(page=1, period=60.0, ref_w=100.0, columns=[
+        ColumnCells(col=1, ok=True, n_body_slots=21, cells=cell, flags=["layout_cuts：格线按表"]),
+        ColumnCells(col=2, ok=True, n_body_slots=21, cells=cell,
+                    flags=["layout_cuts_stale：表的格线与列图高或格号对不上，没套"]),
+    ])
+    ctx.store.write(ctx.book.id, "row_segment", "p0001", {"cells": cells})
+    gm = STEPS["row_segment_gate"].run_page(ctx, 1)["row_segment_gate_manifest"]
+    assert all(c.admitted for c in gm.columns)
+    assert not gm.columns[0].flags
+    assert any(f.startswith("layout_cuts_stale") for f in gm.columns[1].flags)
+
+
 def test_isolated_speck_between_spread_glyphs_is_dropped_but_chen_is_kept():
     g, ys = _roster_column()
     g[1300:1312, 70:110] = 0                                # 两字之间一条孤立短划（40×12）
@@ -538,3 +557,47 @@ def test_grid_slots_second_dense_run_keeps_gap_after_first():
     slots, _ = grid_slots(a1 + b1 + a2 + b2, 0, 2100, 21)
     assert slots[:7] == [2, 3, 4, 5, 3, 4, 5]
     assert slots[7:] == [7, 8, 9, 7, 8, 9]                       # 第 6 号两行都空＝两段之间
+
+
+# ── 「二」「三」的横画不拆成多格（全上古文目录页「西漢文紀二十四卷」，2026-12-23）────────────
+def _bar(g, y, w=90, h=9, x=45):
+    g[y:y + h, x:x + w] = 0
+
+
+def _col_with_bars(bars, glyph_ys=(100, 900)):
+    g = _column()
+    for y in glyph_ys:
+        _glyph(g, y, 35, EM)
+    for y in bars:
+        _bar(g, y)
+    return g
+
+
+def test_two_bars_with_wide_gap_are_one_char_er():
+    """二：两横间空 0.45em（> RUN_GAP 0.35em）仍是一个字。"""
+    g = _col_with_bars([400, 400 + 9 + 50])
+    rc = _seg_one(g)
+    assert len(rc.items) == 3
+    er = rc.items[1]
+    assert er.y0 == 400 and er.y1 == 400 + 9 + 50 + 9
+
+
+def test_three_bars_are_one_char_san():
+    g = _col_with_bars([400, 400 + 9 + 35, 400 + 2 * (9 + 35)])
+    rc = _seg_one(g)
+    assert len(rc.items) == 3
+    assert rc.items[1].y1 - rc.items[1].y0 >= 2 * 44
+
+
+def test_yi_then_er_stay_separate_chars():
+    """一＋二 相邻（字距 ≈ 一字高）：横与横的间隙 ≥ 0.6em 或并后总高 > 1em，不并成「三」。"""
+    y = 400
+    g = _col_with_bars([y, y + 120, y + 120 + 59])            # 一 | 二（两横间空 50）
+    rc = _seg_one(g)
+    assert len(rc.items) == 4
+
+
+def test_yi_yi_adjacent_stay_separate():
+    g = _col_with_bars([400, 400 + 130])
+    rc = _seg_one(g)
+    assert len(rc.items) == 4

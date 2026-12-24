@@ -529,6 +529,19 @@ def test_anchor_neighbor_recovers_page_between_anchored_neighbors(tmp_path, monk
     assert "錯" not in got.values()
 
 
+def test_anchor_neighbor_works_when_volume_is_declared_text(tmp_path, monkeypatch, ws):
+    """册声明了 `reference_profile: {default: text}`（整篇文本、不分列）：邻页照样能推；声明无参照的邻页不推。"""
+    from open_guji_cv.core.ref_profile import load_reference_profile
+    refs = [{"file": "x.txt"}]
+    ctx = _nb_ctx(tmp_path, monkeypatch, anchor_neighbor=3)
+    ctx.book.reference_profile = load_reference_profile({"default": "text"}, refs)
+    ar = STEPS["align_ref"].run_page(ctx, 3)["align_ref"]
+    assert ar.anchored and ar.anchor_via == "neighbor"
+    ctx.book.reference_profile = load_reference_profile(
+        {"default": "text", "segments": [{"pages": [1, 2, 4, 5], "kind": "none"}]}, refs)
+    assert not STEPS["align_ref"].run_page(ctx, 3)["align_ref"].anchored
+
+
 def test_anchor_neighbor_leaves_anchored_page_alone(tmp_path, monkeypatch, ws):
     ctx = _nb_ctx(tmp_path, monkeypatch, anchor_neighbor=3)
     a = STEPS["align_ref"].run_page(ctx, 2)["align_ref"]

@@ -385,3 +385,13 @@ def test_bottom_pad_zero_restores_old_behaviour():
     res = _result_with_tilted_top()
     for w in page_column_windows(res, bottom_pad=0.0):
         assert abs(w.bottom_y - w.border_bottom_y) < 1e-6
+
+
+def test_inset_char_veto_does_not_keep_a_ragged_bottom_frame_blob_near_the_end():
+    """脉经第1册下端内缩框线黑块（离端点 ~26 行、厚 20、跨度 0.5）：下端要离端点 ≥0.22 带宽才认作字，这块照旧按版框削。"""
+    img = _column_with_head_stroke(blank=26, thick=20, x0=40, x1=135)[::-1].copy()   # 翻过来＝块在下端
+    _, (bot_px, bot_case) = column_border_trim(img, inset_char_veto=True)
+    assert bot_case == "d" and bot_px > 0
+    far = _column_with_head_stroke(blank=51, thick=17)[::-1].copy()                  # 真「一」离下端 51 行：留着
+    _, (bot_px, bot_case) = column_border_trim(far, inset_char_veto=True)
+    assert (bot_case, bot_px) == ("c", 0)

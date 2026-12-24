@@ -53,12 +53,17 @@ class BorderDetectGateManifest(BaseModel):
     pagetype_model: dict | None = None
     """页型模型闸（`pagetype_model` 开着才有）的证据：reason / scores / model。None 时不进 dump，
     旧产物与关着时的新产物逐字节相同。"""
+    table_grid: dict | None = None
+    """表格页格窗口（`border_detect_gate.table_grid` 开着、且本页被 `page_kinds.table` 点名才有；格式见
+    doc/formats/table_grid.md，右上原点）。None 时不进 dump，旧产物与关着时的新产物逐字节相同。"""
 
     @model_serializer(mode="wrap")
     def _drop_none_pagetype(self, handler):
         d = handler(self)
         if isinstance(d, dict) and d.get("pagetype_model") is None:
             d.pop("pagetype_model", None)
+        if isinstance(d, dict) and d.get("table_grid") is None:
+            d.pop("table_grid", None)
         return d
 
 

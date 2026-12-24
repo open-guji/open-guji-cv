@@ -372,7 +372,7 @@ def test_committed_v2_two_types_and_handling():
     assert set(raw["types"]) == {"near", "variant"} and set(raw["n_by_type"]) == {"near", "variant"}
     assert {g["type"] for g in raw["groups"].values()} == {"near", "variant"}
     reg = NR.load()
-    old_fold = {"guan", "hou", "kgc", "tsh", "xz", "zh"}
+    old_fold = {"guan", "hou", "kgc", "tsh", "xz"}      # zh 2026-12-22 起不再有 fold（㑹 移出）
     assert {g.id for g in reg.groups.values() if g.fold and g.registered} == old_fold
     assert all(reg.get(gid).type == "near" for gid in old_fold)
     assert reg.get("guan").fold == {"宮": "宫"}
@@ -406,7 +406,7 @@ def test_type_and_handling_feed_no_current_reader(tmp_path):
     p_old = tmp_path / "old.json"
     p_old.write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")
     new, legacy = NR.load(), NR.load(p_old)
-    assert sum(g["type"] == "fold" for g in old["groups"].values()) == 6
+    assert sum(g["type"] == "fold" for g in old["groups"].values()) == 5
     assert all(g.type == "near" for g in legacy.groups.values() if g.fold and g.registered)   # 旧表的 fold 读成 near
     assert legacy.handling_of("jys") == NR.DEFAULT_HANDLING                                  # 没写 handling：缺省
     for src in ("hand", "human", "font", "near_groups", "shape"):

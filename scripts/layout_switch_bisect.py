@@ -10,12 +10,9 @@ from __future__ import annotations
 import argparse, json, os, subprocess, sys, tempfile
 from pathlib import Path
 
-DEFAULT_SWITCHES = [
-    "border_detect.edge_half_col", "border_detect.bottom_bar_reslope", "border_detect.head_raise_notch",
-    "border_detect.bottom_lock_reslope", "border_detect.top_edge_reslope", "border_detect.edge_half_first",
-    "border_detect.top_snap_bar", "border_detect.head_raise_clip", "border_detect.vline_override_robust_slope",
-    "border_detect.snap_revert_straight", "border_detect.bottom_open_edge", "border_detect.grid_lattice_fallback",
-    "border_detect.grid_text_fit", "column_geometry.col_kind_relax",
+DEFAULT_SWITCHES = [      # 12-23 开关清理后还在的版面开关（已退役固定的不再列）
+    "border_detect.bottom_bar_reslope", "border_detect.top_edge_reslope",
+    "border_detect.snap_revert_straight", "column_geometry.col_kind_relax",
 ]
 
 

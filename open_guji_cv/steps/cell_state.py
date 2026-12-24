@@ -176,7 +176,7 @@ class CellStateStep(Step):
         produces=("cell_state",),
         params=CellStateParams,
         code_deps=(  # 探测器住在 seed_admit_cell_state，它与 seed_admit 同属 code_equiv.SPLITS 的一组，守卫要求整组都列（test_seg_move）
-                   "open_guji_cv.steps.seed_admit", "open_guji_cv.steps.seed_admit_prep", "open_guji_cv.steps.seed_admit_cell",
+                   "open_guji_cv.steps.seed_admit", "open_guji_cv.steps.seed_admit_prep", "open_guji_cv.clustering.col_order", "open_guji_cv.steps.seed_admit_cell",
                    "open_guji_cv.steps.seed_admit_post", "open_guji_cv.steps.seed_admit_cell_state", "open_guji_cv.steps.seed_admit_groups",
                    "open_guji_cv.steps.seed_admit_pick", "open_guji_cv.steps.seed_admit_veto", "open_guji_cv.steps.seed_admit_altcut",
                    "open_guji_cv.steps.seed_admit_reasons", "open_guji_cv.steps.seed_admit_page_params", "open_guji_cv.steps.decide",

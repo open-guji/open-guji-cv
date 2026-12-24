@@ -178,7 +178,7 @@ class GroupSpec:
 
 
 #: 两段判的族（见 `FlowSpec.families`）：先按文意定哪一族，族内不止一形再按刻形定（sheldon 2026-10-22）。
-FAMILIES: dict[str, tuple] = {"zh": ("曾", "會㑹"), "xz": ("彖", "象𧰼")}
+FAMILIES: dict[str, tuple] = {"xz": ("彖", "象𧰼")}
 
 
 
@@ -293,7 +293,7 @@ _GROUPS_FLOWS: dict[str, FlowSpec] = {
     # —— 第三批形近不同义组（2026-10-19 sheldon 定）：按文意定（L1 规则＋haiku 查表）。只补放，不复核；
     #    L1 零冲突于整理本，其余格由逐册 L2 表（haiku，只收 conf=high）决定，弃权送人审。
     **{gid: FlowSpec((CTX, *_g2(gid), *((IDS,) if gid == "dt" else ())), review=True, families=FAMILIES.get(gid, ()),
-                      **({"form_methods": (FREQ, FORM_TOP1)} if gid == "zh" else {}))
+                      **({"form_methods": (FREQ, FORM_TOP1)} if gid == "zh" and FAMILIES.get("zh") else {}))
        for gid in ("ly", "dt",
                                "wj", "zh",
                                "yh")},
@@ -581,6 +581,11 @@ _OPT_IN_FLOWS: dict[str, FlowSpec] = {
     #   123 格是 嗚呼／嗚乎／嗚咽／喑嗚），只能靠文意：L1 规则（嗚＝叹词哭声，鳴＝鸟兽乐器之声）→ L2/L3 裁定库（管线不在线问，
     #   留痕 ask 进 llm_queue）。补放、复核都跑；文意 strong 才改已放行的字、才越过整理本（同 日曰／刺剌）。需点名才开（全唐文册配置 group_flow 加 wu）。
     "wu": FlowSpec((CTX,), review=True, review_fix_strong=True, strong_over_ref=True),
+    # 形近异义字对只登记（2026-12-22，CV4：康熙04 夹注半格二证落字，KX／GM4）：manager 放行闸按 FLOW_GROUPS 里 kind=near_form 的成员认「组友」，
+    # 没有字组流程判法（methods 为空，也不进缺省 group_flow），放不放行归第四步统一门槛。烏鳥 原来只是登记表里的单对组 p:烏鳥，一并进来。
+    "nf_zhizheng": FlowSpec(()), "nf_shidi": FlowSpec(()), "nf_xiaxia": FlowSpec(()),
+    "nf_yanyan": FlowSpec(()), "nf_wuniao": FlowSpec(()),
+    "nf_wanjiu": FlowSpec(()), "nf_yangeng": FlowSpec(()),   # 九丸、堰堩：康熙03 KX 看图（12-22）
 }
 
 # 字块图像＋文意 L4（`vis_llm`，A24 2026-11-01 第 2 轮）：形近不同义、字形库与文意各自常定不下来的几个组，字组流程没放成（或要降审）时
@@ -596,7 +601,7 @@ for _d in (_GROUPS_FLOWS, _CODEPOINT_FLOWS, _SHAPE_FLOWS):
 DATA_PATH = cv_root() / "config" / "near_groups" / "registry.json"
 #: registry.json 内容的指纹（`data_sha`，按解析后的内容算，不受换行符影响）。**改了组数据必须同步改这一行**：数据不在代码里，
 #: 靠这一行让组数据的改动进各步代码指纹（产物照常判过期）；载入时核对，对不上报错。
-DATA_SHA = "8b5548c493c2d0f2"
+DATA_SHA = "3e199bf8bd38585c"
 _FLOW_TABLES: dict[str, dict[str, FlowSpec]] = {
     "GROUPS": _GROUPS_FLOWS, "CODEPOINT_GROUPS": _CODEPOINT_FLOWS, "SHAPE_GROUPS": _SHAPE_FLOWS, "OPT_IN_GROUPS": _OPT_IN_FLOWS}
 _ROW_KEYS = {"id", "order", "table", "name", "members", "kind", "backends", "solvers", "config_dir", "overlaps", "ref_free", "note",

@@ -43,8 +43,8 @@
   },
   {
    "path": "config/dicts/variants.pairkind.tsv",
-   "size": 7024,
-   "sha256": "d22f7d55f2570d509686a932faa868d58f147d4a778ce167323688ce19b8b264"
+   "size": 13376,
+   "sha256": "b06e79b8e7b74b6e8b62a675acd55448befb7ea15af556699e45f6bcd97371d5"
   },
   {
    "path": "config/dicts/variants.tsv",
@@ -298,28 +298,28 @@
   },
   {
    "path": "config/near_groups/registry.json",
-   "size": 79049,
-   "sha256": "22d4384262e2f6f8ea76e0f80f312163c7fe9bc0f6a9b5c9bc6d0b02fa6a3d2e"
+   "size": 83406,
+   "sha256": "36550fa5e33a7d848d682593767fbf8ff99b6a562aae4658816a38e0e073f4b1"
   },
   {
    "path": "config/near_groups/shape_pairs.json",
-   "size": 31417,
-   "sha256": "3e19c810b34ca9b338d6b9cf1684f3d38d824174496d1b10c9d3a5932f71ba5d"
+   "size": 185233,
+   "sha256": "cd49dac8a64a2a4fb20892d15277b6191a164ccb7fc2e6561dcefe9b8806a793"
   },
   {
    "path": "config/near_groups/type_override.json",
-   "size": 10655,
-   "sha256": "f4e845f50c2dad6f148416954e82a9af095431caf4ffadcde003f19277542762"
+   "size": 56813,
+   "sha256": "86b23a43882282367e26a9d03a0391c0350b3989c3a0c03112fc654fa902d9bd"
   },
   {
    "path": "config/near_groups/v2.json",
-   "size": 520959,
-   "sha256": "3cc1cbcfd7f2187fec33ab6077ad2d65284c9ba3830bb24a472cd44bd7ece937"
+   "size": 824097,
+   "sha256": "82bb7940f89728122edb6a09639c26cc4d15a25b285b31c9887efaf8704a519b"
   },
   {
    "path": "config/near_groups/wenyi.json",
-   "size": 5107,
-   "sha256": "57e977bcababcb557d16ccb1ea3666a7e4ed955205f078bc675a2536c7d3a6bc"
+   "size": 5522,
+   "sha256": "017ebaff082c50cccd774bbe958fe3a02aa9836b81b5a7bf60170c35c5debca6"
   },
   {
    "path": "config/variants/books/wuyingdian_zongmu.json",
@@ -345,6 +345,16 @@
    "path": "config/variants/variants.json",
    "size": 3313588,
    "sha256": "72a94c82e4a1bd6709c5cf42d3265bfa13b6fba4cfdee3ee625e9f8d5a3bbd76"
+  },
+  {
+   "path": "corpus/external/daizhige_ru_yi.txt",
+   "size": 15306314,
+   "sha256": "a8040566a551276ef35280240462de89f7e0bf954432b3dfd58fe57c3f555cbc"
+  },
+  {
+   "path": "corpus/external/daizhige_zhaoling.txt",
+   "size": 15352928,
+   "sha256": "9e94cb0569329ea194ef7f33364587d96000d9b6132576db98e4dbb25552f315"
   }
  ]
 }

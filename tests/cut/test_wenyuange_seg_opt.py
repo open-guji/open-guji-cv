@@ -93,7 +93,8 @@ def test_char_bottom_dead_white_clamp_preserves_ink():
 
 
 def test_boundary_net_rejects_low_confidence_destination(monkeypatch):
-    """目标候选线判官分 < P_NEW_MIN(0.5) 时不挪线（防止跨字体粗墨本从 0.02 挪到 0.05）。"""
+    """pmin=0.5（写本组层新规则）时目标候选线判官分 <0.5 不挪线（防止跨字体粗墨本从 0.02 挪到 0.05）；
+    缺省 pmin=0（6d788f3 之前的旧规则）不设下限——脉经册 2–6 靠 0.23–0.43 的低分挪线救回 39 处。"""
     img = np.full((700, 60), 255, dtype=np.uint8)
     for a, b in [(10, 90), (110, 150), (170, 200), (212, 290), (310, 390), (410, 490)]:
         img[a:b, 10:50] = 0
@@ -106,7 +107,7 @@ def test_boundary_net_rejects_low_confidence_destination(monkeypatch):
         return np.array([0.02 if abs(y - 206) <= 3 else (0.15 if 110 <= y <= 290 else 0.99) for y in ys])
 
     monkeypatch.setattr(bn, "score", low_conf_score)
-    assert bn.refine_bounds("x", img, (0, 60), cells, 100.0, p_old=0.05) is None
+    assert bn.refine_bounds("x", img, (0, 60), cells, 100.0, p_old=0.05, pmin=0.5) is None
 
 
 def test_find_vertical_seam_and_fit_row_cuts_with_cut_cost():
@@ -161,9 +162,13 @@ def test_col_feats_v2_and_compat():
 def test_global_default_on_switches():
     """验证全局生效的默认开关均默认开启。"""
     assert ColumnWarpParams().head_extend == 360.0
-    assert ColumnBandParams().side_cut_keep_blobs is True
+    # 12-22 CV2：side_cut_keep_blobs 与夹注 cut_cost 缺省改回关（康熙03 23:8、59:3、后汉书09 50:2:20b 切坏，三臂 A/B 无净收益）
+    assert ColumnBandParams().side_cut_keep_blobs is False
+    assert "side_cut_keep_blobs" not in ColumnBandParams().model_dump()
     assert ColumnGeometryParams().period_frame_check == 0.12
     rs = RowSegmentParams()
+    assert rs.jiazhu_cut_cost == 0.0 and "jiazhu_cut_cost" not in rs.model_dump()
+    assert RowSegmentParams(jiazhu_cut_cost=0.25).model_dump()["jiazhu_cut_cost"] == 0.25
     assert rs.no_table_raise_guard is True
     assert rs.period_frame_check == 0.12
     assert rs.tall_cell_veto == 1.55
@@ -174,9 +179,16 @@ def test_global_default_on_switches():
     assert rs.forced_jz_net_veto is True
     assert rs.jiazhu_wide_guard is True
     assert rs.jiazhu_seam_snap == 0.10
-    assert rs.boundary_net == "boundary_net_shiji_v1"
+    # boundary_net 12-22 退回缺省关（朱楓林集刻本缺省开只有负收益）；门槛／换格门槛缺省＝6d788f3 之前的旧规则，写本组层写新值
+    assert rs.boundary_net == ""
     assert rs.boundary_net_mixed is True
-    assert rs.boundary_net_swap == 1
+    assert rs.boundary_net_swap == 0
+    assert rs.boundary_net_pmin == 0.0 and rs.boundary_net_swap_padd == 0.3
+    d = rs.model_dump()
+    assert "boundary_net" not in d and "boundary_net_pmin" not in d and "boundary_net_swap_padd" not in d
+    on = RowSegmentParams(boundary_net="boundary_net_shiji_v1", boundary_net_pmin=0.5, boundary_net_swap=1, boundary_net_swap_padd=0.5)
+    d2 = on.model_dump()
+    assert d2["boundary_net"] == "boundary_net_shiji_v1" and d2["boundary_net_pmin"] == 0.5 and d2["boundary_net_swap_padd"] == 0.5
     cs = CellShrinkParams()
     assert cs.jiazhu_tail_whole is True
     assert cs.jiazhu_empty_half is True

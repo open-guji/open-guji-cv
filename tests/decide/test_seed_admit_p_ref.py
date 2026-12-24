@@ -28,7 +28,7 @@ def test_admits_isolated_p_cell():
 
 def test_leaves_alone():
     ok = {"admit": True, "char": "甲"}
-    assert _run({"1": ok, "2": {"char": "機"}, "3": {"char": "誤"}}, {"2": "整", "3": "正"})[0] == 0          # 相邻成片
+    assert _run({"1": ok, "2": {"char": "機"}, "3": {"char": "誤"}}, {"2": "整", "3": "端"})[0] == 0          # 相邻成片
     assert _run({"1": ok, "2a": {"char": "機"}}, {"2a": "整"})[0] == 0                                        # 半格
     assert _run({"1": ok, "2": {"char": "機", "doubts": ["occluded"]}}, {"2": "整"})[0] == 0
     assert _run({"1": ok, "2": {"char": "機", "provenance": "human", "channel": "human"}}, {"2": "整"})[0] == 0
@@ -54,15 +54,15 @@ def test_max_cov_only_below_ceiling():
 def test_adjacent_and_jiazhu_switches():
     ok = {"admit": True, "char": "甲"}
     adj = {"1": ok, "2": {"char": "機"}, "3": {"char": "誤"}}
-    assert _run(adj, {"2": "整", "3": "正"})[0] == 0
-    assert _run(adj, {"2": "整", "3": "正"}, p_ref_adjacent=True)[0] == 2        # 放开成片
+    assert _run(adj, {"2": "整", "3": "端"})[0] == 0
+    assert _run(adj, {"2": "整", "3": "端"}, p_ref_adjacent=True)[0] == 2        # 放开成片
     half = {"1": ok, "2a": {"char": "機"}}
     assert _run(half, {"2a": "整"})[0] == 0
     assert _run(half, {"2a": "整"}, p_ref_jiazhu=True)[0] == 1                    # 放开夹注半格
     # 相邻判断不含 cov：旁边那格 cov 高也算成片，除非放开相邻
     mix = {"1": ok, "2": {"char": "機", "ev": {"cov": 0.90}}, "3": {"char": "誤", "ev": {"cov": 0.99}}}
-    assert _run(mix, {"2": "整", "3": "正"}, p_ref_max_cov=0.93)[0] == 0
-    assert _run(mix, {"2": "整", "3": "正"}, p_ref_max_cov=0.93, p_ref_adjacent=True)[0] == 1
+    assert _run(mix, {"2": "整", "3": "端"}, p_ref_max_cov=0.93)[0] == 0
+    assert _run(mix, {"2": "整", "3": "端"}, p_ref_max_cov=0.93, p_ref_adjacent=True)[0] == 1
 
 
 def test_knobs_not_in_dump_when_default():
@@ -103,7 +103,7 @@ def test_irregular_ref_gap_bypasses_cov_cap_only_for_variant_form_refs():
     assert _run(cells("概", 0.97), {"2": "槪"}, mmap={"2": [("概", 0.97), ("槪", 0.96)]}, p_ref_irregular_gap=0.03, **kw)[0] == 0
     # 相邻旋钮仍管
     adj = {"1": ok, "2": {"char": "慨", "ev": {"cov": 0.973}}, "3": {"char": "誤", "ev": {"cov": 0.9}}}
-    assert _run(adj, {"2": "槪", "3": "正"}, mmap=mm, p_ref_irregular_gap=0.03, **kw)[0] == 0
+    assert _run(adj, {"2": "槪", "3": "端"}, mmap=mm, p_ref_irregular_gap=0.03, **kw)[0] == 0
     n, r = _run(cells("慨", 0.973), {"2": "槪"}, mmap=mm, p_ref_irregular_gap=0.03, **kw)
     assert (r["2"].char, r["2"].channel) == ("槪", "p_ref")
     d = SeedAdmitParams(db_path="x", p_ref_admit=True).model_dump()

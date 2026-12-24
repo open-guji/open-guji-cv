@@ -9,6 +9,8 @@
 | 4c 格况 | `cell_state`（缺省开，收尾必需上游；2026-11-28） | 这一格有没有要定的字：有字／空白／遮挡／印章／切坏／非字 |
 | 4d 字组 | `group_decision`（缺省开，收尾必需上游；只出原料、不定字） | 已登记字组里的格：入口归属、3b 看图判法快照、字框宽高比，供收尾合证据 |
 | 收尾 | `char_decide`（旧名 `seed_admit`，新旧名并认，见 [pending_reason.md](pending_reason.md)） | 每格最后判断：自动放行（带通道）或落人审（带待审原因）；进库走裁定事件 |
+| 按需候选 | `glyph_candidate_late` | 3c 按需候选（2026-12-21，CV3）：放在 `char_decide` 之后，只给「未放行＋放行通道不在强通道名单」的格（规则 `post_decide_v2`，强通道＝match_ref）算 3c，页头 `trigger` 记触发集合，判缺走 `PageCand.expects`；缺省关，与全格 3c（`glyph_candidate`）书层二选一。方案与约定见 ai-team `domain/CV/CV3/3c按需触发-2026-12-21/3c规则.md` |
+| 候选合并 | `glyph_final` | 把按需 3c 并进收尾：同一个 `merge_cell` 重合触发格，产物同收尾（带 `evidence.c`／`cand_src`）；缺省关，随按需 3c 开 |
 | gate | `decide_gate` | **只检测、不判断**（2026-11-28）：读第四步全部产物，每页出检测清单（`fail`／`flag` 两级）；不改任何格、不挡别的步骤、不进任何步骤的指纹。挂在 `char_decide` 出口，永远最后跑；检测项见 [decide_gate.md](decide_gate.md) |
 
 - **子步、收尾与 gate 的划分（2026-11-28 用户定）**、与现有代码的对应、分期：[子步.md](子步.md)。4c、4d 已是独立 Step 且缺省开（2026-11-28 Sheldon 定，收尾必需上游）、gate 缺省关；验收按 [../验收标准.md](../验收标准.md)。

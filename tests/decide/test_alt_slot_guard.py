@@ -67,7 +67,17 @@ def test_mid_column_shift_not_flagged():
     assert shifted_alt_cols(_page(main, alt), {10}) == set()
 
 
-def test_param_off_not_in_dump():
-    d = SeedAdmitParams().model_dump()
-    assert "alt_slot_guard" not in d
-    assert "alt_slot_guard" in SeedAdmitParams(alt_slot_guard=True).model_dump()
+def test_param_default_on_not_in_dump():
+    """缺省开（2026-12-22）：缺省不进参数 dump（没写的书指纹不因这个键变），写 false 才进。"""
+    assert SeedAdmitParams().alt_slot_guard is True
+    assert "alt_slot_guard" not in SeedAdmitParams().model_dump()
+    assert SeedAdmitParams(alt_slot_guard=False).model_dump()["alt_slot_guard"] is False
+
+
+def test_model_origin_column_not_flagged():
+    """模型切的备选列不查格号错位；同一列换成旧来源照拦。"""
+    main = _col(20, top=100)
+    pg = _page(main, [_cell(1, None, 0, 101)] + [_cell(i + 2, None, 100 + i * 100, 200 + i * 100) for i in range(20)])
+    assert shifted_alt_cols(pg, {10}) == {10}
+    pg.alt_columns[0].origin = "model"
+    assert shifted_alt_cols(pg, {10}) == set()

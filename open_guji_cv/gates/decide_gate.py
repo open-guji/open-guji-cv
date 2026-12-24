@@ -26,7 +26,6 @@
 | fail | 格 | `human_conflict` | 有**带 u 锚**的人裁没绑到这格、且绑丢的人裁字与放行字不同：有人裁的格终字≠人裁字（2026-11-29 CV0 定，原为 flag） |
 | flag | 格 | `human_conflict_unanchored` | 同上但人裁**无 u 锚**（`status=unanchored`，多为按旧格号落到邻格的错位人裁，不绑是对的）；单列计数 |
 | flag | 格 | `human_unbound` | 有一条人裁没绑到这一格（字相同或没带字，位置过期？） |
-| flag | 格 | `group_without_4d` | 放行字在本书启用的字组里，却没经字组流程（缺省关，见 `check_group`） |
 | flag | 页 | `upstream_error` | 识字或上下文的某列报错、带着缺证据放行 |
 
 所有阈值在 `DecideGateParams`，量法与误报率见 ai-team `domain/CV/A24/decide-bench/`。
@@ -36,7 +35,6 @@ from __future__ import annotations
 
 from open_guji_cv.cv_root import cv_root
 from functools import lru_cache
-from typing import Iterable
 
 from pydantic import BaseModel, model_serializer
 
@@ -55,26 +53,18 @@ REF_LANES = frozenset({"context", "coord_fallback", "witness3", "edge_pair", "fo
 UPSTREAM_CUT_ERRORS = ("未过交接闸", "弹性 DP 无解")
 
 
+#: 2026-12-23 开关清理（CV4）：下面四个门槛、`check_invariants`（开）、`check_group`（关）从参数收成常量，全库 1365 册同值；
+#: 参数指纹由 `core/retired_params.RETIRED` 的 decide_gate.* 项补回，各册 decide_gate 不过期。
+SHIFT_RUN_MIN = 3            # `ref_shift`：连续这么多个放行字等于参校本错开一位的字，才报 fail
+UNANCHORED_MIN = 3           # `unanchored_ref_admit`：参校本没锚上又没坐标对位的页，靠参校本／上下文通道放行 ≥ 这么多格才标
+RARE_FREQ_MAX = 5            # `rare_codepoint`：放行字在 `form_freq.tsv` 里次数 < 这个值才算罕用
+PARTNER_FREQ_MIN = 20        # ……且参校本字（它的异体）的字频 ≥ 这个值
+
+
 class DecideGateParams(BaseModel):
-    shift_run_min: int = 3
-    """`ref_shift`：连续这么多个放行字等于参校本错开一位的字，才报 fail。"""
-    unanchored_min: int = 3
-    """`unanchored_ref_admit`：参校本没锚上又没坐标对位的页，靠参校本／上下文通道放行 ≥ 这么多格才标。"""
-    rare_freq_max: int = 5
-    """`rare_codepoint`：放行字在 `form_freq.tsv`（已放行字频）里的次数 < 这个值才算罕用。"""
-    partner_freq_min: int = 20
-    """……且参校本字（它的异体）的字频 ≥ 这个值（有常用形）。"""
     carve_pairs: list[list[str]] = []
     """`carve_pair_admit`：本书的刻形对（每项两字，如 ["卷","巻"]；manager `tools/dianjiao/carve_pairs/<书>.tsv`）。**缺省空＝不检**；
     非人裁放行字与其证据里另一个字同属一对时报 fail（史記 34 册 u17914：match_ref 把「觧」放成「解」，2026-11-29 SJ／CV0 定）。"""
-    check_group: bool = False
-    """是否做 `group_without_4d`。**缺省关**：殿本 vol04 实测 50 页 8,006 个非人裁放行格里 855 格（10.7%）命中，
-    绝大多数是字组没触发条件（库 same、整理本一致）的正常放行，不是漏判；等 4d `group_decision` 独立成产物、
-    能分清「触发了没经流程」时再开。
-    【不缺省开·适用范围（12-21 开关扫描，CV4）】check_group 误报：殿本 vol04 855/8006(10.7%) 非人裁放行格命中，多数是正常放行；要 4d 快照能分清「触发了没经流程」才开（待复测）"""
-    check_invariants: bool = True
-    """单格不变量检测（`review_without_reason`／`provenance_inconsistent`／`simplified_strong_admit`／`slot_key_unparseable`，CV4 12-17 复盘 P0-3）。
-    **缺省关、关时不进参数 dump、产物逐字节不变**（各册 decide_gate 不过期，批 D 不混版）；要开的写在整套配置（组层／基础配置），随 wenyuange 一起升。"""
     hanzi: str = ""
     """`variant_ok` 等读的单字对 variant 边那一片关系库内容的摘要（`hanzi.slices.variant_digest`；`_edge_variants` 读的 `config/hanzi/core/edges.tsv`
     就是这一片），**自动填**，yaml 里不用写；与接入时的基线（`BASELINE_VARIANT`）相同就不进参数指纹，库的这一片变了才进、本步产物才过期
@@ -89,8 +79,6 @@ class DecideGateParams(BaseModel):
         d = handler(self)
         if isinstance(d, dict) and d.get("hanzi", "") in ("", BASELINE_VARIANT):
             d.pop("hanzi", None)
-        if isinstance(d, dict) and d.get("check_invariants"):      # 缺省开（12-21）：缺省不进 dump
-            d.pop("check_invariants", None)
         if isinstance(d, dict) and not d.get("pending_edges"):
             d.pop("pending_edges", None)
         return d
@@ -297,7 +285,7 @@ def _shift_runs(cells: list, refs: dict[tuple[int, str, int], str], k: int) -> l
 
 
 def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=None,
-                group_chars: Iterable[str] = (), params: DecideGateParams | None = None,
+                params: DecideGateParams | None = None,
                 u_events: frozenset | None = None, u_mismatch: list | None = None) -> PageDecideGate:
     """纯函数：一页的第四步产物 → 检测清单。不碰磁盘、不改入参。
 
@@ -316,7 +304,6 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
     if chars is not None:
         cc = (chars.with_alt(alt_cols) if alt_ids is None else chars.with_alt(alt_cols, alt_ids)) if alt_cols else chars
         blank = {r.id: r for c in cc.columns for r in c.chars if r.cell_type == "empty" or r.step3_kind == "blank"}
-    gset = frozenset(group_chars)
     carve = frozenset(frozenset(x) for x in p.carve_pairs if len(x) == 2 and x[0] != x[1])
 
     def add(name, level, unit, key, reason, **m):
@@ -326,7 +313,7 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
     n_ref_lane = 0
     freq = None
     from ..clustering.seeding import simplified_strong
-    strong = simplified_strong() if p.check_invariants else frozenset()
+    strong = simplified_strong()
     for col in admit.columns:
         if col.error:
             if any(k in col.error for k in UPSTREAM_CUT_ERRORS):
@@ -338,7 +325,7 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
         for rec in col.chars:
             n_cells += 1
             # ── 不变量（CV4 12-17，复盘 13 件事故里 benchmark 事前抓不到的几类；只读本格自己的字段，不读别的产物）
-            _inv = _invariants(rec, strong) if p.check_invariants else ()
+            _inv = _invariants(rec, strong)
             for nm, lv, why, mm in _inv:
                 add(nm, lv, "cell", rec.id, why, **mm)
             if not rec.admit:
@@ -396,19 +383,13 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
                     if freq is None:
                         from ..groups import edge_pairs
                         freq = edge_pairs._freq()
-                    if (freq.get(rec.char, 0) < p.rare_freq_max and freq.get(ref, 0) >= p.partner_freq_min
+                    if (freq.get(rec.char, 0) < RARE_FREQ_MAX and freq.get(ref, 0) >= PARTNER_FREQ_MIN
                             and _is_variant(rec.char, ref)):
                         add("rare_codepoint", "flag", "cell", rec.id,
                             f"放行字「{rec.char}」是罕用码位（已放行字频 {freq.get(rec.char, 0)}），参校本作其常用异体「{ref}」（{freq.get(ref, 0)}）",
                             char=rec.char, ref=ref, channel=rec.channel)
-            # ── 格：字组漏判
-            if (p.check_group and not human and rec.char in gset and "group" not in ev
-                    and rec.channel != "group_flow"):
-                add("group_without_4d", "flag", "cell", rec.id,
-                    f"放行字「{rec.char}」在本书启用的字组里，证据里却没有字组判定（通道 {rec.channel}）",
-                    char=rec.char, channel=rec.channel)
         # ── 列：错开一位
-        if p.shift_run_min > 0 and (text_ref or coord_ref):
+        if (text_ref or coord_ref):
             refs: dict[tuple[int, str, int], str] = {}
             for src in (text_ref, coord_ref):                   # 坐标对位每个字位都有，后写覆盖；缺的位用 8-gram 的
                 for rid, ch in src.items():
@@ -418,7 +399,7 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
                             refs[(col.col, sn[1], sn[0])] = ch
             for sub, cells in by_sub.items():
                 cells.sort(key=lambda r: r.slot)
-                for run in _shift_runs(cells, refs, p.shift_run_min):
+                for run in _shift_runs(cells, refs, SHIFT_RUN_MIN):
                     add("ref_shift", "fail", "col", col.col,
                         f"第 {run['slots'][0]}–{run['slots'][1]} 格连续 {run['run']} 个放行字等于参校本"
                         f"{'后' if run['shift'] > 0 else '前'}一位的字（对位疑似错开一位）",
@@ -434,7 +415,7 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
                               ("char_index", chars)) if v is None]
     if align is None:
         add("no_align_ref", "flag", "page", page, "参校本对位产物缺席，本页按降级读")
-    elif (not align.anchored and not align.coord_cols and n_ref_lane >= p.unanchored_min):
+    elif (not align.anchored and not align.coord_cols and n_ref_lane >= UNANCHORED_MIN):
         add("unanchored_ref_admit", "flag", "page", page,
             f"参校本没锚上也没坐标对位，却有 {n_ref_lane} 格靠参校本／上下文通道放行", n=n_ref_lane)
     bad = [f"{n}:{c.col}" for n, pr in (("glyph_match", match), ("context_decision", ctxdec)) if pr is not None
@@ -518,15 +499,10 @@ class DecideGateStep(Step):
         p: DecideGateParams = ctx.params_for(self)  # type: ignore[assignment]
         opt = {k: (ctx.product(k, page) if ctx.has_product(k, page) else None)
                for k in ("align_ref", "glyph_match", "context_decision", "char_index")}
-        gset: frozenset[str] = frozenset()
-        if p.check_group:
-            from ..groups.registry import FLOW_GROUPS, flow_names
-            names = flow_names(getattr(ctx.params_for(STEPS[ADMIT_STEP_ACTIVE]), "group_flow", ()) or ())
-            gset = frozenset(c for g in names if g in FLOW_GROUPS for c in FLOW_GROUPS[g].members)
         admit = ctx.product(ADMIT_STEP_ACTIVE, page)
         u_events = _u_event_ids(ctx.book.id, admit)
         res = detect_page(page, admit, align=opt["align_ref"], match=opt["glyph_match"],
-                          ctxdec=opt["context_decision"], chars=opt["char_index"], group_chars=gset, params=p,
+                          ctxdec=opt["context_decision"], chars=opt["char_index"], params=p,
                           u_events=u_events, u_mismatch=_u_mismatch_rows(ctx.book.id, page))
         return {"decide_gate": res}
 
@@ -542,7 +518,7 @@ DECIDE_GATE_SPEC = GateSpec(
         GateLevel(id="G6", unit="column", name="col_coord_fallback", desc="整列坐标退回／改用备选切法——flag"),
         GateLevel(id="G7", unit="cell", name="rare_codepoint", desc="放行字≠参校本字，且是参校本常用字的罕用异体码位——flag"),
         GateLevel(id="G8", unit="cell", name="human_unbound", desc="人裁绑丢或与放行字冲突——flag"),
-        GateLevel(id="G9", unit="cell", name="group_without_4d", desc="放行字在启用的字组里却没经字组流程——flag"),
+        # G9 group_without_4d 2026-12-23 随 check_group 删（误报 10.7%，要 4d 快照才分得清；编号留空不重排）
         GateLevel(id="G10", unit="cell", name="rebound_u_mismatch", desc="人裁按框绑到的格与 u 所指格不同（包与 book-text 格号不一致）——flag，只报不改"),
     ),
 )

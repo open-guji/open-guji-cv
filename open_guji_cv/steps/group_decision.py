@@ -165,7 +165,7 @@ class GroupDecisionStep(Step):
         produces=("group_decision",),
         params=GroupDecisionParams,
         code_deps=(  # 与 cell_state 一样：入口与读 3b 的函数住在 seed_admit 各块，那一组 code_equiv.SPLITS 要整组列（test_seg_move）
-                   "open_guji_cv.steps.seed_admit", "open_guji_cv.steps.seed_admit_prep", "open_guji_cv.steps.seed_admit_cell",
+                   "open_guji_cv.steps.seed_admit", "open_guji_cv.steps.seed_admit_prep", "open_guji_cv.clustering.col_order", "open_guji_cv.steps.seed_admit_cell",
                    "open_guji_cv.steps.seed_admit_post", "open_guji_cv.steps.seed_admit_cell_state", "open_guji_cv.steps.seed_admit_groups",
                    "open_guji_cv.steps.seed_admit_pick", "open_guji_cv.steps.seed_admit_veto", "open_guji_cv.steps.seed_admit_altcut",
                    "open_guji_cv.steps.seed_admit_reasons", "open_guji_cv.steps.seed_admit_page_params", "open_guji_cv.steps.decide",

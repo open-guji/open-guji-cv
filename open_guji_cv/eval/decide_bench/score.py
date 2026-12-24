@@ -28,13 +28,25 @@ def main() -> None:
     ap.add_argument("--rebind", action="store_true", help="按金标原图框对现行切分的格（IoU≥0.5、次格<0.2），动态层用")
     ap.add_argument("--only-present", action="store_true", help="只评产物里有这一页的金标格（中途停掉的部分跑用；缺页的格不计缺格）")
     ap.add_argument("--no-substeps", action="store_true", help="不出子步指标与错因位置列（只出收尾口径）")
-    ap.add_argument("--max-missing", type=float, default=0.01, help="缺格率上限（缺省 1%%）：超了就不算通过，打印后以退出码 3 结束。收尾大面积失败时 wrong_admit=0 是假通过")
+    ap.add_argument("--max-missing", type=float, default=float(os.environ.get("GUJI_BENCH_MAX_MISSING", "0.01")), help="缺格率上限（缺省 1%%，环境变量 GUJI_BENCH_MAX_MISSING 可改缺省；任务库的 --env 用它，退出码 3 的行为不变）：超了就不算通过，打印后以退出码 3 结束。收尾大面积失败时 wrong_admit=0 是假通过")
+    ap.add_argument("--canon-sha", action="append", default=[], help="工作区id=sha256：基线记的本书码位表 codepoints.yaml 的 sha256（也可用环境变量 GUJI_CANON_SHA=id=sha,…）；实际读到的不符就红字报出，不改退出码")
     ap.add_argument("--cover", action="append", default=[], help="工作区id=裁定快照.json（ruling_cover 起跑前拍的）：金标格被裁定覆盖的另列覆盖档，主分只算没被覆盖的；不给＝不分档")
+    ap.add_argument("--model-batches", help="模型批次名单 batches.tsv（缺省从 --items 往上找 dataset 根的 human-review/model-batches/v1/batches.tsv；读不到＝未区分，行里记 unresolved）")
     ap.add_argument("--cv", default=os.environ.get("GUJI_CV_REPO", str(cv_root())))
     ap.add_argument("--ws", action="append", default=[], help="工作区id=目录：读其 config/codepoints.yaml，金标字与产物字都按本书码位表规范化再比（score_rev 6）；不给＝严格原样比")
     a = ap.parse_args()
     from open_guji_cv.eval.decide_bench.canon import load_canons
     CANONS = load_canons(a.ws)
+    from open_guji_cv.eval.decide_bench.canon import canon_sha_report
+    _canon_info, _canon_bad = canon_sha_report(a.ws, a.canon_sha)
+    for _l in _canon_info:
+        print(_l)
+    for _l in _canon_bad:
+        print("\033[31m✗ " + _l + "\033[0m")
+    from open_guji_cv.eval.gold_origin import ModelBatches, classify_ex as _src_ex
+    MB = ModelBatches.load(path=a.model_batches) if a.model_batches else ModelBatches.from_gold_path(a.items)
+    if not MB.ok:
+        print(f"⚠ 模型批次名单没读到（{MB.error}）：金标来源标 unresolved（未区分），不当作 0 个模型写的", file=sys.stderr)
 
     FOLD = [set("己已巳"), set("日曰")]
     same = lambda x, y: x == y or any(x in g and y in g for g in FOLD)
@@ -79,6 +91,8 @@ def main() -> None:
 
     FALLBACK = []   # 退回读 seed_admit 的产物根（报告里标 fallback）
     algo = {}
+    AEV = {}        # (册, 主切法格号) → 产物里该格的证据摘要（错放对账用，不含上下文图文）
+    AFROM = {}      # 备选列换号的格：(册, 主切法格号) → 产物里的原号（错放对账用，12-22）
     WIN = {}     # (册, 格) → 看图判窗口键（待审格 evidence.vis_ctx 的 ctx_hash），被覆盖档判窗口命中用
     #: 人裁泄漏（CV4 2026-12-01，CV0 定口径）：被评产物里这一格走了人裁来源——放行通道／provenance 是 human，或 evidence.vis_ruling.level＝human
     #: （看图判通道读到人判裁定；需 seed_admit `vis_ruling_mark_human` 开着才有这个标记）。评测应当 0；金标格才算（行里记 leak，指标 human_leak 在 bench 里数）。
@@ -109,6 +123,11 @@ def main() -> None:
                     rule = f"admit:{x.get('channel')}" if adm else \
                         "review:" + str(((ev.get("demoted_from") or {}).get("by")) or ((x.get("doubts") or ["?"])[0]))
                     algo[(vnum(vol), ck(_remap.get(x["id"], x["id"])))] = (x.get("char"), adm, rule)
+                    AEV[(vnum(vol), ck(_remap.get(x["id"], x["id"])))] = json.dumps(
+                        {"id": x["id"], "doubts": x.get("doubts"), "prov": x.get("provenance"),
+                         "ev": {k: v for k, v in ev.items() if k not in ("vis_ctx", "ocr", "demoted_from")}}, ensure_ascii=False)[:900]
+                    if _remap.get(x["id"], x["id"]) != x["id"]:
+                        AFROM[(vnum(vol), ck(_remap[x["id"]]))] = x["id"]
                     _vc = ev.get("vis_ctx")
                     if _vc and (_vc.get("left") is not None or _vc.get("right") is not None):
                         from open_guji_cv.feedback.rulings import ctx_hash as _ch
@@ -191,9 +210,42 @@ def main() -> None:
                      "covered": cov, "fallback": roots[vk] in FALLBACK,
                      "loose_variant": bool(oc == "放错字" and loose_only(ch, truth)), "canon_flip": canon_flip,
                      "leak": LEAK.get((vk, ck(key))) if key else None,
-                     "stratum": it.get("stratum"), "_vk": vk, "_key": key})
+                     "stratum": it.get("stratum"), "origin": it.get("label_origin"), "src": (_sx := _src_ex(it, MB))[0], "src_sub": _sx[1], "by": it.get("by"), "alt_from": AFROM.get((vk, ck(key))) if key else None, "ev_note": AEV.get((vk, ck(key))) if key else None, "_vk": vk, "_key": key})
         if cov in (None, "unknown"):
             M[bk][oc] += 1          # 主分只算没被裁定覆盖的格；覆盖档在下面单报
+
+    # ───────── 自匹配标记（CV4 2026-12-22）：金标格在交付包 glyph_match 里匹配到的是自己（旧册名键等排不掉自身）→ 放对率虚高 ─────────
+    # 只读包里的 matched_id，按物理坐标比（册名数字按数值，02＝2；`eval/physical_cell.parse_cell_id`），不依赖册 aliases。
+    # 只标不剔：主表照旧；下面另报「去自匹配」后的数。同图不同键（要 sha）这里不管，记在 SELF_NOTE。
+    from open_guji_cv.eval.physical_cell import is_self_match as _is_self
+    _GM = {}
+
+    def _gm_cell(vk, key):
+        k = key[4:] if key.startswith("alt!") else key
+        try:
+            page = int(k.split(":")[1])
+        except (IndexError, ValueError):
+            return None
+        if (vk, page) not in _GM:
+            f = Path(roots[vk]) / "glyph_match" / f"p{page:04d}.json"
+            m = {}
+            if f.exists():
+                try:
+                    for col in (json.load(open(f)).get("glyph_match") or {}).get("columns") or []:
+                        for c in col.get("chars") or []:
+                            m[ck(c["id"])] = c
+                except (OSError, ValueError, KeyError):
+                    m = {}
+            _GM[(vk, page)] = m
+        return _GM[(vk, page)].get(ck(key))
+
+    for r in rows:
+        r["self_match"] = None
+        if r["outcome"] == "缺格" or not r.get("_key"):
+            continue
+        g = _gm_cell(r["_vk"], r["_key"])
+        if g is not None:
+            r["self_match"] = _is_self(r["_key"], g.get("matched_id"))
 
     cols = ["放对", "放成异体", "放错字", "拦住·首选对", "拦住·首选错", "缺格"]
     print("书\t" + "\t".join(cols) + "\t放行率\t人审首选对率")
@@ -222,6 +274,19 @@ def main() -> None:
     print(f"缺格 {_miss}／{len(rows)}（{_miss_rate:.2%}，上限 {a.max_missing:.2%}）" + ("  ✗ 收尾没跑出这些格，wrong_admit=0 不可信" if MISS_FAIL else "  ✓"))
     for r in bad[:20]:
         print("  放错字", r["id"], r["truth"], "→", r["algo"], r["rule"])
+    _sm = [r for r in rows if r.get("self_match")]
+    _have_gm = sum(1 for r in rows if r.get("self_match") is not None)
+    if _sm:
+        _oc = collections.Counter(r["outcome"] for r in _sm)
+        _adm = sum(_oc[k] for k in ("放对", "放成异体", "放错字"))
+        _all = [r for r in rows if r["outcome"] in ("放对", "放成异体", "放错字") and r.get("covered") in (None, "unknown")]
+        _ok_all = sum(1 for r in _all if r["outcome"] == "放对")
+        _rest = [r for r in _all if not r.get("self_match")]
+        _ok_rest = sum(1 for r in _rest if r["outcome"] == "放对")
+        print(f"⚠ 自匹配 {len(_sm)} 格（金标格在 glyph_match 里匹配到自己，按物理坐标；放行 {_adm}，{dict(_oc)}）："
+              f"放对率 {_ok_all}/{len(_all)}={_ok_all / max(1, len(_all)):.4f} → 去自匹配 {_ok_rest}/{len(_rest)}={_ok_rest / max(1, len(_rest)):.4f}（只看，不改主表；同图不同键没算，要 sha）")
+    else:
+        print(f"自匹配 0 格（读到 glyph_match 的金标格 {_have_gm}／{len(rows)}；{'' if _have_gm else '产物根里没有 glyph_match，未检查；'}按物理坐标）")
 
     # ───────── 子步指标（P1b，CV4 2026-11-28；设计见 第四步定字-子步重构设计-2026-11-28.md）─────────
     # 只读产物：align_ref（4a）、context_decide（4b）、seed_admit evidence（4c/4d/收尾）、glyph_match（第三步候选）。
@@ -380,6 +445,7 @@ def main() -> None:
 
     if a.out:
         Path(a.out).write_text("".join(json.dumps({k: v for k, v in r.items() if not k.startswith("_")}, ensure_ascii=False) + "\n" for r in rows))
+        (Path(a.out).parent / "gold_origin.json").write_text(json.dumps(MB.info(), ensure_ascii=False), encoding="utf-8")   # 名单文件／sha／批次数／错误，decide bench 读进 result.extra
 
     if a.against:
         RANK = {"放对": 3, "放成异体": 2, "拦住·首选对": 1, "拦住·首选错": 1, "放错字": 0, "缺格": -1}
@@ -398,6 +464,11 @@ def main() -> None:
             Path(a.flips).write_text("类\t格\t金标\t前字\t前结果\t前规则\t后字\t后结果\t后规则\n" + "".join(
                 f"{k}\t{r['id']}\t{r['truth']}\t{o['algo']}\t{o['outcome']}\t{o['rule']}\t{r['algo']}\t{r['outcome']}\t{r['rule']}\n" for k, r, o in fl))
 
+    if _miss:
+        _mp = collections.Counter((r["id"].split(":")[1], r["id"].split(":")[2]) for r in rows if r["outcome"] == "缺格" and r["id"].count(":") >= 3)
+        print(f"缺格明细（册，页×格数；打在末尾，任务库 reason 截尾能看到）：{_miss} 格／{len(_mp)} 页：" + "，".join(f"{v}p{p}×{n}" for (v, p), n in sorted(_mp.items(), key=lambda t: (t[0][0], int(t[0][1]) if t[0][1].isdigit() else 0))))
+    for _l in _canon_bad:
+        print("\033[31m✗ " + _l + "\033[0m")        # 最后一行再报一次（任务库 reason 只截尾）
     if MISS_FAIL:
         sys.exit(3)
 

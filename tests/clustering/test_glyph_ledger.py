@@ -125,3 +125,10 @@ def test_set_book_edition_merges_and_routes_new_admits(tmp_path, db):
     g2 = GlyphDB(tmp_path / "re.db")
     assert g2.book_edition() == "my-book"
     g2.close()
+
+
+def test_prov_class_revoked_not_human():
+    from open_guji_cv.clustering.glyph_ledger import _prov_class
+    assert _prov_class("human") == "human" and _prov_class("human_stale_1201") == "human"
+    assert _prov_class("human_revoked_20261223") == "revoked"
+    assert _prov_class("auto") == "auto" and _prov_class(None) == "unknown"

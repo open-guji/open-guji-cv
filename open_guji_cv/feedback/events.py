@@ -155,17 +155,16 @@ LEVEL_BATCH_OVERRIDES = ("SJ-settle-1127-", "SJ-circle-1127-", "SJ-lac-1129-", "
                          "SJ-tail-1201-")
 
 
-#: 2026-11-29（清理审计第 5 步，用户定「人裁>AI>pipeline」缺省生效）：这些批次的 AI 事件**有意**改正更早的人裁（复审、归一、改锚、重做），
-#: `human_chars` 的「AI 不压人裁」规则对它们放行（等同 `payload.override_human=true`）。按批次名 `~` 前的部分认：前缀 `AI_OVERRIDE_BATCH_PREFIXES`，
-#: 或名字里带 `-codepoint-unify-`。其余 AI 批次（如 `SJ-ai-release-1127`、`MJ-ai-release-1127`）不放行，压不过先到的人裁。
-#: 以后新批次要改正旧人裁，在事件 `payload.override_human=true`，不要再往这里加。清单来源：中心库 11-29 实查「人裁之后被 AI 写成不同字」的 104 格所属批次。
+#: 2026-11-29（清理审计第 5 步）立的 AI 放行批次名单。**2026-12-23 起 `human_chars` 不再看它**：任何 AI 事件都压不过人裁
+#: （口径：用户本人裁定＞已确认读者票＞AI）；用户看过并批准的 AI 改字写成 `level=human`，按时间取最新。
+#: 名单与 `ai_may_override_human` 只剩撤排除（manager `crop_exclude`）这类**不改人裁字**的用途，不要再往里加。
 AI_OVERRIDE_BATCH_PREFIXES = (
     "confirm-recheck-", "confirm-ya-", "hc-fix-1104-redo", "r65-diff", "r18-misanchor-fix-", "r16-104-8-fix",
 )
 
 
 def ai_may_override_human(e) -> bool:
-    """AI 事件能不能压已有的人裁字：`payload.override_human` 为真，或批次在放行名单里（见 `AI_OVERRIDE_BATCH_PREFIXES`）。"""
+    """事件带没带「可越过人裁」的声明：`payload.override_human` 为真，或批次在 `AI_OVERRIDE_BATCH_PREFIXES`。定字（`human_chars`）不认它。"""
     p = getattr(e, "payload", None) or {}
     if p.get("override_human"):
         return True
@@ -275,15 +274,9 @@ def counts_as_pin(e) -> bool:
     return event_level(e) is not None
 
 
-#: 按 u 绑格（`bindings.compute_page` 的 `umap`／`u_prefer`，seed_admit `human_by_u`／`human_u_prefer`）只认的人裁里，
-#: `payload.by` 以 `anon:` 开头的一律不认（CV0 12-02：`SJ-cmp-1201` 这类批量落定写成 actor=user＋level=human＋by=anon:…，
-#: 是不是真人投票待核）。这里放**白名单**：`by` 或批次名（`~` 前部分）以表中任一前缀开头的 anon 事件照认。
-#: 12-02 定（CV0 最终定案；SJ-unrec-1130 经用户 06:17Z 本人确认）：史記 SJ-3a-1130（9 格）、SJ-unrec-1130（40 格）算人裁。
-#: 其余仍不认：SJ-cmp-1201、SJ-wiki-1130（GM2 核实为 SJ 自判）、SJ-ref2-1130、SJ-ref2b-1130、SJ-tail-1201、SJ-lac-1129、SJ-pua-1129，
-#: 殿本 H-newchar-1201-f8 的 by=anon:sheldon（6 条）是用户本人票，照认（CV0 12-02 定：白名单三项，不是缺省空）。要加由 CV0 定。
-#: 12-05 加网站匿名投票号 anon:010088dcf43c462b（用户 12-05 经 CV0 确认是本人；中心库 12-05 实查 by=该号 17 条：
-#: 史記 7、殿本 6、全唐文 3、脉经 1，17 格各一条，账里 u 现格都与事件格号相同，加入不改任何格的字）。
-U_BIND_ANON_ALLOW: tuple[str, ...] = ("anon:sheldon", "anon:SJ-3a-1130", "anon:SJ-unrec-1130", "anon:010088dcf43c462b")
+# 白名单与用户本人匿名号移到 `core.voters`（CV0 2026-12-23：`core.decision_rows` 读口也要用，core 不许 import feedback）；这里重导出，读法不变。
+from ..core import voters as _voters
+from ..core.voters import OWNER_ANON_SHA256, U_BIND_ANON_ALLOW, is_owner_anon  # noqa: F401,E402
 
 #: 按 u 绑格是否要求 `payload.level` 明写 `human`。CV0 12-02 定（更正稿）：人裁＝actor=user 且 level 为 human 或缺失，
 #: 故缺省 False：actor=user 而没写 level 的按 `event_level` 认作人裁（与中心库 `events.level` 虚拟列同口径）——
@@ -313,8 +306,7 @@ def is_user_ruling(e) -> bool:
         return False
     by = str(p.get("by") or "")
     if by.startswith("anon:"):
-        base = str(getattr(e, "batch", "") or "").split("~", 1)[0]
-        return any(by.startswith(x) or base.startswith(x) for x in U_BIND_ANON_ALLOW)
+        return _voters.anon_allowed(by, getattr(e, "batch", ""))
     return True
 
 
@@ -709,6 +701,17 @@ class EventLog:
         if dec:
             have = {e.id for e in out}
             out += [_clone_event(e) for e in dec if e.id not in have]
+            # 同 id 两边都有：以 events/ 为准，但带上决定读口补的页表锚（`decision_rows.stamped_target`，康熙 03 #30900）
+            dup = {e.id: e for e in dec if e.id in have}
+            if dup:
+                from ..core.decision_rows import stamped_target
+                for j, e in enumerate(out):
+                    d = dup.get(e.id)
+                    if d is None:
+                        continue
+                    nt = stamped_target(e.target.model_dump(), d.target.model_dump())
+                    if nt is not None:
+                        out[j] = e.model_copy(update={"target": EventTarget.model_validate(nt)})
         return out
 
     def _read_file(self, batch: str) -> list[Event]:

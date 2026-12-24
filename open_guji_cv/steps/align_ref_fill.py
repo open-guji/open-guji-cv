@@ -29,13 +29,14 @@ import difflib
 from collections import Counter
 from functools import lru_cache
 
+from ..core.table_cols import is_table_col
 from ..core.workspace import corpus_path  # noqa: F401  (同族模块的路径约定)
 from ..products.kinds.recog import AlignRec
 from ..utils.cjk_compat import fold_compat
 
 PLACEHOLDERS = frozenset("〓□▣■◎○")
 #: `cell_ref_kind` 取值。
-KINDS = ("blank", "missing", "diff", "none")
+KINDS = ("blank", "missing", "diff", "none", "gap")
 
 
 @lru_cache(maxsize=2)
@@ -82,6 +83,8 @@ def _leaf_bounds(lines, i: int) -> tuple[int, int]:
 def _by_col(slots) -> dict[int, list[tuple[int, str, str, str]]]:
     out: dict[int, list] = {}
     for col, slot, sub, ch in slots:
+        if is_table_col(col):
+            continue
         out.setdefault(col, []).append((col, slot, sub, ch))
     return out
 
@@ -195,13 +198,13 @@ def _dedupe(scored, lines):
 
 
 def _slot(i: str) -> int:
-    s = i.split(":")[3]
-    return int(s[:-1] if s[-1:] in ("a", "b") else s)
+    from .align_ref_coord import cell_slot_sub
+    return cell_slot_sub(i)[0]
 
 
 def _sub(i: str) -> str | None:
-    s = i.split(":")[3]
-    return s[-1] if s[-1:] in ("a", "b") else None
+    from .align_ref_coord import cell_slot_sub
+    return cell_slot_sub(i)[1] or None
 
 
 def _pin_row_offset(p, book: str, page: int) -> int:

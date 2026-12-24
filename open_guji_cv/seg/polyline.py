@@ -29,6 +29,9 @@ BEND_W80_MED = 7.0        # 页级 w80 中位 >= 这个 => 整页三段。
                           # 射影；每条线另有"折线得分不比直线高就退回"的保险。
 BEND_W80_MAX = 24.0       # 或任一条线 w80 >= 这个（单条线跑飞的那一型：vol01/11
                           # 页级中位只有 9.5 但单条到 64，只看中位会漏）
+BEND_RULE_COV = 0.55         # 离群线偏出去的那段，沿线墨覆盖 ≥ 这个才认作真印线（字笔画勾走的 0.1–0.5）
+BEND_REF_PITCH = 250.0        # `bend_outlier_px` 的参照列距（全上古文约 250px）；按本页中位列距等比缩放
+BEND_OUTLIER_MIN_LINES = 5   # 离群判据至少要这么多条线才有「同页中位」可比
 KNOT_SEARCH = 40          # 每个折点在直线估计的 ±这么多 px 里找。
                           # 24 不够：vol01/119 L3 段3 真墨离直线中位 23px（到 33）、
                           # L4 段1 中位 18.5px（到 55），折点够不着。扫 24/40/60：
@@ -450,3 +453,72 @@ def fit_vlines_polyline(mask: np.ndarray, top: HLine, bottom: HLine,
                 done.add(k)
 
     return out, 3, w80_med, w80_max
+
+
+def fix_bend_outliers(verticals: list[VLine], straight: list[VLine], top: HLine, bottom: HLine,
+                      binm: np.ndarray, outlier_px: float,
+                      filled: list[bool] | None = None) -> tuple[list[VLine], int]:
+    """同页离群护栏（`border_detect.bend_outlier_px`，2026-12-22，CV1）。折线拟合之后、按**拟合前的直线**
+    （`straight`）量每条线四个折点的位移（折线 − 直线，没弯的线位移 0），同页的线是一起弯的，
+    所以某条**内线**的位移跟同页中位位移差 > `outlier_px`，说明这条线被字笔画勾走了
+    （淡界行页顶区域没有印线、直线位本是字缝空白，折线反贴字：脈經 5:46 右三列页顶推偏 44–51px，
+    列首大字被切成夹注；全上古文 001 p74 / p118 最左几条插值线），改为「直线 + 同页中位位移」。
+    偏出去的那段沿线墨覆盖 ≥ `BEND_RULE_COV`（连续印线，不是断续笔画）的不动；外框线不动；
+    线数 < `BEND_OUTLIER_MIN_LINES` 或不是三段格式不动。返回 (新线表, 换了几条)。
+
+    放在 `col_ink_recenter` 之后、且重定过的页不走：重定的触发判据看折线首段斜率抖动，
+    先修离群线会把触发证据修没（001 p137）。"""
+    n = len(verticals)
+    if outlier_px <= 0 or n < BEND_OUTLIER_MIN_LINES or len(straight) != n:
+        return verticals, 0
+    h, w = binm.shape
+    xs_mid = sorted(s.x_at(h / 2.0) for s in straight)
+    pitch = float(np.median(np.diff(xs_mid)))
+    if pitch > 20:                                  # 阈值按列距缩放（参照 全上古文 列距 250px），小图/窄列距按比例收
+        outlier_px = outlier_px * pitch / BEND_REF_PITCH
+    shifts, kys = [], []
+    for v, s in zip(verticals, straight):
+        if v.segments != 3:
+            return verticals, 0
+        xc = s.x_at(h / 2.0)
+        yt, yb = float(top.y_at(xc)), float(bottom.y_at(xc))
+        ky = [yt, yt + (yb - yt) / 3.0, yt + 2.0 * (yb - yt) / 3.0, yb]
+        kys.append(ky)
+        shifts.append([v.x_at(y) - s.x_at(y) for y in ky])
+    arr = np.array(shifts)
+    med = np.median(arr, axis=0)
+    # 直线自己跟同页其它直线是否平行：各折点相对本线中高处的偏移，跟同页中位偏移差 > 半个阈值＝这条直线本身歪了
+    # （斜率拟错，如脈經 mj01:47 第 7 线直线位 1027→972 而邻线平直），折线把它掰回来是对的，不能退回直线
+    par = np.array([[st.x_at(y) - st.x_at(h / 2.0) for y in ky] for st, ky in zip(straight, kys)])
+    par_med = np.median(par, axis=0)
+    out = list(verticals)
+    changed = 0
+    for i in range(1, n - 1):                       # 外框线本来就可以跟内线不一起弯（粗条、黑边）
+        dev = np.abs(arr[i] - med)
+        if float(np.max(dev)) <= outlier_px:
+            continue
+        ky, s, cand = kys[i], straight[i], verticals[i]
+        kx = [cand.x_at(y) for y in ky]
+        moved = False
+        for j in range(4):                          # 只改离群的折点，其余折点保留（真印线那一段不被牵动）
+            if dev[j] <= outlier_px:
+                continue
+            real = bool(abs(par[i][j] - par_med[j]) > 0.5 * outlier_px) and not (filled and filled[i])   # 直线本身歪了：保留折线（插值线的直线位是按邻线内插的、不算「拟错」，不走这条）
+            for a_, c_ in ((ky[j - 1], ky[j]) if j > 0 else (None, None), (ky[j], ky[j + 1]) if j < 3 else (None, None)):
+                if a_ is None:
+                    continue
+                lo = int(a_) + (30 if a_ == ky[0] else 0)
+                hi = int(c_) - (30 if c_ == ky[3] else 0)
+                ys_ = np.arange(lo, hi, 3)
+                if len(ys_) < 20:
+                    continue
+                xs_ = np.clip(np.round((w - 1) - np.array([cand.x_at(float(y)) for y in ys_])).astype(int), 1, w - 2)
+                if float((binm[ys_, xs_] | binm[ys_, xs_ - 1] | binm[ys_, xs_ + 1]).mean()) >= BEND_RULE_COV:
+                    real = True                       # 这个折点相邻的一段确有连续印线：真弯
+            if not real:
+                kx[j] = s.x_at(ky[j]) + med[j]
+                moved = True
+        if moved:
+            out[i] = _from_knots(kx, ky)
+            changed += 1
+    return out, changed

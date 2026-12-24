@@ -189,6 +189,21 @@ def test_resolved_forced_main_takes_sub_keys_and_latest_wins(tmp_path):
     assert resolved_forced_main("vol01", log) == {}
 
 
+def test_resolved_forced_main_nested_two_letter_sub_not_silently_dropped(tmp_path):
+    """嵌套小注两字母子列 key（18aa／18ab）也归到整格：此前只削一个字母，剩 "18a" 过不了 isdigit，被静默丢弃（CV4 审计 12-22）。"""
+    from open_guji_cv.feedback.events import EventLog
+    from open_guji_cv.feedback.lookup import resolved_forced_jiazhu, resolved_forced_main
+    log = EventLog(tmp_path)
+    log.append([
+        _ev(1, "vol02:56:3:18aa", MAIN, "2026-10-06T00:00:01Z"),
+        _ev(2, "vol02:56:3:19ab", MAIN, "2026-10-06T00:00:02Z"),
+        _ev(3, "vol02:12:7:9aa", {"v": "seg_defect", "quality": "truncated", "reason": "jiazhu_as_main"},
+            "2026-10-06T00:00:03Z"),
+    ])
+    assert resolved_forced_main("vol02", log) == {(56, 3): {18, 19}}
+    assert resolved_forced_jiazhu("vol02", log) == {}      # jiazhu_as_main 不收子格 key（原行为：带 sub 的不算）
+
+
 def test_returns_classify_main_as_jiazhu_split():
     from open_guji_cv.feedback.returns import classify_return
     assert classify_return(_ev(1, "vol02:100:4:17a", MAIN, "2026-10-06T00:00:01Z")) == \

@@ -128,9 +128,9 @@ def test_entry_jys_tolerates_ba():
 
 
 def test_zh_xz_include_variant_forms():
-    """sheldon 10-22：㑹 并入曾會、𧰼 并入象彖（异体写法，文意定字）。"""
-    assert {"曾", "會", "㑹"} <= GROUPS["zh"].members and {"象", "彖", "𧰼"} <= GROUPS["xz"].members
-    assert entry(Rec("a"), [("會", 0.98), ("㑹", 0.97)], None, FlowConfig(groups=("zh",))) == ("zh", "lift")
+    """sheldon 10-22：𧰼 并入象彖（异体写法，文意定字）。㑹 2026-12-22 起移出 zh（會㑹 登记 variant，CV0 定），zh 只管曾／會。"""
+    assert {"曾", "會"} == GROUPS["zh"].members and "㑹" not in GROUPS["zh"].members and {"象", "彖", "𧰼"} <= GROUPS["xz"].members
+    assert entry(Rec("a"), [("會", 0.98), ("曾", 0.97)], None, FlowConfig(groups=("zh",))) == ("zh", "lift")
 
 
 def test_two_stage_form_pick():
@@ -1093,23 +1093,8 @@ def test_abstain_ref_ok_not_in_params_dump():
     assert d["group_flow_abstain_ref_ok"] == ["jys"]
 
 
-def test_abstain_ref_ok_lift_takes_ref_form(monkeypatch):
-    """书级 `abstain_ref_ok` 补放一支：曾會㑹 字形定到 會 族、族内刻形拆不开 → 取整理本形 㑹；整理本是族外字（曾）不放。"""
-    from open_guji_cv.groups import flow
-    from open_guji_cv.groups.protocol import GroupVerdict
-    monkeypatch.setattr(flow, "_solve", lambda name, g, r, *a, **k: GroupVerdict(
-        "會" if name == "ids" else None, why="agree" if name == "ids" else "abstain:x", via=name))
-    cands = lambda cid: [("㑹", 0.99), ("會", 0.975)]
-    on = FlowConfig(groups=("zh",), abstain_ref_ok=frozenset({"zh"}))
-    r = Rec("x")
-    group_flow_pass([r], {"x": ("㑹", "equal")}, cands, lambda r: False, FlowConfig(groups=("zh",)))
-    assert not r.admit                                                         # 缺省照旧
-    r = Rec("x")
-    group_flow_pass([r], {"x": ("㑹", "equal")}, cands, lambda r: False, on)
-    assert r.admit and r.char == "㑹"
-    r = Rec("x")
-    group_flow_pass([r], {"x": ("曾", "equal")}, cands, lambda r: False, on)
-    assert not r.admit
+# test_abstain_ref_ok_lift_takes_ref_form 2026-12-22 删：它靠 曾會㑹 的族内两段判（㑹 取整理本形），㑹 移出 zh 后没有对应的组（xz 有 provisional 兜底，缺省就放，测不出「缺省照旧」）。
+#   `abstain_ref_ok` 补放一支在 jys／zh 上仍有效（zh 只剩曾會，族外字不放这条规矩不变），书级用到再补新测试。
 
 
 def test_shape_ref_ok_book_level(monkeypatch):

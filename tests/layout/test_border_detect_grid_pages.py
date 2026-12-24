@@ -125,24 +125,12 @@ def test_head_raise_scale_passed_through_and_dropped_when_default(tmp_path, monk
     assert BorderDetectParams(head_raise_scale=0.7).model_dump()["head_raise_scale"] == 0.7
 
 
-def test_grid_lattice_fallback_only_on_grid_pages_and_dropped_when_off(tmp_path, monkeypatch):
-    """GUJI-748 vol12 p139：`grid_lattice_fallback` 只在点名网格页传给 detect_borders；
-    缺省关不进参数 dump，也不出现在调用参数里（与加字段前的调用一模一样）。"""
-    on = {"border_detect": {"column_grid_pages": [PAGE], "grid_col_pitch": 133,
-                            "grid_lattice_fallback": True}}
+def test_grid_lattice_fallback_only_on_grid_pages(tmp_path, monkeypatch):
+    """GUJI-748 vol12 p139：`grid_lattice_fallback` 只在点名网格页传给 detect_borders（2026-12-23 起固定为开，字段已退役）。"""
+    on = {"border_detect": {"column_grid_pages": [PAGE], "grid_col_pitch": 133}}
     assert _grid_kwargs(tmp_path / "a", monkeypatch, on)["grid_lattice_fallback"] is True
-    other = {"border_detect": {"column_grid_pages": [PAGE + 1], "grid_col_pitch": 133,
-                               "grid_lattice_fallback": True}}
+    other = {"border_detect": {"column_grid_pages": [PAGE + 1], "grid_col_pitch": 133}}
     assert "grid_lattice_fallback" not in _grid_kwargs(tmp_path / "b", monkeypatch, other)
-    # 2026-12-21 起缺省开：不写也传；显式关才不传、才进参数 dump
-    dflt = {"border_detect": {"column_grid_pages": [PAGE], "grid_col_pitch": 133}}
-    assert _grid_kwargs(tmp_path / "c", monkeypatch, dflt)["grid_lattice_fallback"] is True
-    off = {"border_detect": {"column_grid_pages": [PAGE], "grid_col_pitch": 133,
-                             "grid_lattice_fallback": False}}
-    assert "grid_lattice_fallback" not in _grid_kwargs(tmp_path / "d", monkeypatch, off)
-    assert "grid_lattice_fallback" not in BorderDetectParams().model_dump()
-    assert BorderDetectParams(column_grid_pages=[139], grid_lattice_fallback=False
-                              ).model_dump()["grid_lattice_fallback"] is False
 
 
 def _text_page(width, height, x_new_cols, char_w=150):
@@ -261,7 +249,7 @@ def test_grid_outer_fix_runs_column_fit_in_grid_mode(tmp_path, monkeypatch):
         seen.clear()
         monkeypatch.setattr(bd, "detect_borders", lambda gray, _xs=xs, **kw: _res(_xs))
         monkeypatch.setattr(bd, "pitch_rescue", lambda r, *a, **k: (seen.append(
-            {x: k[x] for x in ("n_lines", "keep_guard") if x in k}), (r, None))[1])
+            {x: k[x] for x in ("n_lines", "keep_guard") if x in k}), (r, "stub"))[1])
         ctx = make_ctx(tmp_path / f"{fix}{len(seen)}{xs[5]}", make_book(
             params={"border_detect": {"grid_outer_fix": fix}}, column_grid=True, col_pitch=192, expected_cols=10),
             raw={PAGE: _text_page(2300, 3000, _GF_CENTERS)})

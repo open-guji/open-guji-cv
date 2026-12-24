@@ -18,7 +18,7 @@
 ## 样本来源（都是**真刻例**，不掺字体渲染）
 
 1. **字形库 `instances`**，`sources.kind='woodblock'` 且 `label` 非空；
-2. **用户裁决** `feedback/events/*.jsonl` 的 `actor=user, kind=confirm`
+2. **用户裁决** `feedback/events/*.jsonl` 的 `kind=confirm`、按 level 认人裁（`eval.human_truth.is_human_truth`）
    （`payload.reading`/`shape`），图块取 `cache/<book>/char_patch/`。
 
 两路都过 `config/crop_exclusions.jsonl`（坏图块一律排除，2026-08-25 用户定的口径）。
@@ -99,9 +99,10 @@ def from_user_verdicts(ws: Path, book: str, S: set[str], excl: set[str]) -> list
     if not ev.exists():
         return []
     gold: dict[str, str] = {}
+    from open_guji_cv.eval.human_truth import is_human_truth   # 按 level 认人裁（CV0 12-22：AI 写成 actor=user 的不算）
     from open_guji_cv.core.event_files import iter_event_records   # 连 decisions/ 里的单字决定（12-12 起）
     for _f, d in iter_event_records(ev, gate=False):
-            if d.get("kind") != "confirm" or d.get("actor") != "user":
+            if d.get("kind") != "confirm" or not is_human_truth(d):
                 continue
             k = (d.get("target") or {}).get("key")
             r = (d.get("payload") or {}).get("reading") or (d.get("payload") or {}).get("shape")

@@ -104,8 +104,12 @@ def load_human(db: Path, v2_only: bool) -> list[dict]:
          "where a.provenance='human' and i.patch_png is not null")
     if has_b:
         q += " and a.instance_id not in (select instance_id from borrowed)"
+    from open_guji_cv.eval.gold_filter import not_gold_ids
+    skip = not_gold_ids(con)          # 整簇点选入库（evidence.not_gold）：不能当训练标签（GM2 2026-12-23）
     rows = []
     for iid, ch, blob in con.execute(q):
+        if iid in skip:
+            continue
         if v2_only and not iid.startswith("v2:"):
             continue
         if not ch or len(ch) != 1:

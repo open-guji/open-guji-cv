@@ -192,7 +192,28 @@ def main(argv=None) -> int:
     ap.add_argument("--max-changed", type=int)
     ap.add_argument("--max-new-admit", type=int)
     ap.add_argument("--allow-lib-diff", action="store_true", help="两臂字形库刻例数不同也照比（只提醒）")
+    ap.add_argument("--expect-lib", choices=("same", "differ", "any"), default="same",
+                    help="两臂字形库本意：same（缺省，指纹不同报错）／differ（换库对照，指纹相同报错）／any 不比（A/B 自检，ab_guard）")
+    ap.add_argument("--switch", action="append", default=[], metavar="参数名",
+                    help="声明本次对照要换的开关（可重复）：两臂参数哈希须不同、且产物里至少一臂有格触发，否则报错（无信息）")
+    ap.add_argument("--env-out", help="把两臂 env 记录（bench可比字段）写到这个 json")
     a = ap.parse_args(argv)
+    from . import ab_guard
+    books = a.book or sorted({p.name for p in Path(a.old).iterdir() if p.is_dir()} & {p.name for p in Path(a.new).iterdir() if p.is_dir()})
+    if a.expect_lib != "any" or a.switch:
+        errs, warns = ab_guard.check_arms(a.old, a.new, books, a.expect_lib, tuple(a.switch))
+        if a.expect_lib == "differ":
+            a.allow_lib_diff = True                 # 本意就是换库，刻例数不同不是错
+        for m in warns:
+            print(f"⚠ {m}", file=sys.stderr)
+        if errs:
+            for m in errs:
+                print(f"✗ {m}", file=sys.stderr)
+            print("A/B 自检不过：无法证明两臂确实不同／可比，翻转数不可信（不出『0 翻转』）", file=sys.stderr)
+            return 2
+    if a.env_out:
+        Path(a.env_out).write_text(json.dumps({t: {b: ab_guard.env_record(r, b, tuple(a.switch)) for b in books}
+                                               for t, r in (("old", a.old), ("new", a.new))}, ensure_ascii=False, indent=1), encoding="utf-8")
     bad_lib = lib_problems(a.old, a.new, a.book)
     if bad_lib and not a.allow_lib_diff:
         for m in bad_lib:

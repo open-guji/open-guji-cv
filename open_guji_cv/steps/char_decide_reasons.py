@@ -23,6 +23,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Callable
 
+from ..core.table_cols import is_table_col
+
 #: 本模块拿 `PendingReason` 的取值与优先级：cv 存的 manager enum 副本（测试核对两边一致）。
 SPEC_PATH = Path(__file__).resolve().parents[1] / "ops" / "pending_reasons.json"
 OWNER = "CV4"
@@ -138,6 +140,9 @@ class Cell:
     col_agree: float | None = None
     bleed: bool = False
     ref_by_design: bool = False
+    #: 参校本在这一位有字、只是没对进链（align_ref `gap_hint`：两侧实锚、载体格数＝参校字数，`cell_ref_kind=gap`），且本列没有夹注格／切分疑问信号。
+    #: 这样的格不是「整页／整列没对上」（S01／S02），落 ref_gap；字只作点校候选，不是放行证据。
+    gap_fill: bool = False
     frag: bool = False
     wide: bool = False
     #: 本格所在页的管线缺件（C01 detail）：ref_corpus（align_ref `ref_unreadable`）；空＝无。字组缺件（group_*）、alt_cols 由 manager 判（要书层配置／整书对位）。
@@ -233,7 +238,7 @@ def build_context(cells: list[Cell], **kw) -> Context:
     for c in cells:
         if c.has_ref and c.char != c.ref:
             ctx.col_diff.setdefault(_col(c.id), set()).add(_row(c.id))
-        if not c.has_ref and not c.ref_by_design:
+        if not c.has_ref and not c.ref_by_design and not c.gap_fill:
             if c.ref is None or not ref_missing(c.ref):
                 ctx.page_noref[_page(c.id)] += 1
                 ctx.col_noref[_col(c.id)] += 1
@@ -341,8 +346,8 @@ def _hard_pair(c: Cell, x: Context) -> bool:
 
 
 def _near_form(c: Cell, x: Context) -> bool:
-    if "iron_near_pair" in (getattr(c, "codes", None) or ()):         # 铁证近形对近平手闸（CV4 12-22）：不新增原因码，落近形护栏
-        return True
+    if "iron_near_pair" in (getattr(c, "codes", None) or ()) or "near_agree_conflict" in (getattr(c, "codes", None) or ()):
+        return True          # 铁证近形对近平手闸、3b 近字组结论冲突闸（CV4 12-22）：不新增原因码，落近形护栏
     g = c.evidence.get("guard")
     if g in ("conflict", "never_match", "open_set"):
         return True
@@ -370,11 +375,11 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
     "symbol_cell": lambda c, x: is_symbol_cell(c),
     "occluded_with_ref": lambda c, x: _occluded(c) and c.has_ref and not _occluded_hard_ref(c),
     "occluded_no_ref": lambda c, x: _occluded(c) and not _occluded_hard_ref(c),
-    "seg_page_unaligned": lambda c, x: c.page_kind is None and not c.ref_by_design and (
+    "seg_page_unaligned": lambda c, x: c.page_kind is None and not c.ref_by_design and not c.gap_fill and (
         (not c.has_ref and not ref_missing(c.ref) and x.page_noref[_page(c.id)] >= PAGE_MIN)
         or (c.has_ref and c.char != c.ref and not c.group and (c.col_agree is None or c.col_agree < COL_AGREE_MAX)
             and x.page_weak[_page(c.id)] >= PAGE_MIN)),
-    "seg_col_unaligned": lambda c, x: not c.ref and not c.ref_by_design and x.col_noref[_col(c.id)] >= COL_MIN,
+    "seg_col_unaligned": lambda c, x: not c.ref and not c.ref_by_design and not c.gap_fill and x.col_noref[_col(c.id)] >= COL_MIN,
     "hard_pair": _hard_pair,
     "group_abstain": lambda c, x: _group_kind(c, x) == "group_abstain",
     "group_conflict": lambda c, x: _group_kind(c, x) == "group_conflict",
@@ -563,6 +568,8 @@ def _align_for_seed(alt_cols, align: dict | None) -> dict | None:
     out["coord"] = [c for c in align.get("coord") or [] if col_of(c["id"]) not in cols] + \
                    [c for aid, d in sorted(drafts.items()) for c in d.get("coord") or []
                     if col_of(c["id"]) in cols and amap[col_of(c["id"])] == aid]
+    if align.get("cell_ref_kind"):       # 格级参校成因按主切法的格号写，备选列的格不适用（`gap_fill` 不认备选列）
+        out["cell_ref_kind"] = {k: v for k, v in align["cell_ref_kind"].items() if col_of(k) not in cols}
     return out
 
 
@@ -614,6 +621,35 @@ def _shrink_sets(shr: dict | None) -> tuple[set[str], set[str], set[str]]:
     return frag, bleed, wide
 
 
+#: 本列有这些切分疑问信号就不认 `gap_fill`（整列仍按 S01／S02 报）：切歪、夹注不匀、切分类细分。
+_GAP_SEG_CODES = frozenset({"seg_defect", "jiazhu_uneven"})
+_GAP_SEG_KINDS = ("jiazhu_uneven", "merged", "clipped", "bleed", "frame_residue")
+
+
+def _is_sub(ch: dict) -> bool:
+    return bool(ch.get("sub")) or ch["id"].rsplit(":", 1)[-1][-1:].isalpha()
+
+
+def _gap_ok_ids(col: dict, gap_ids, frags, bleeds, wides) -> set[str]:
+    """`gap_fill` 认的格（本列里 `cell_ref_kind=gap` 的格中）：①本列没有切分疑问信号（含已放行的格：seg_defect／jiazhu_uneven 码、seg_kind 细分）；
+    ②本格不是夹注半格、列内前后各一格也不是夹注（夹注段不认）；③本格和前后各一格没有半截格／宽扁格／溢墨旗。同 manager `_gap_ok_ids`。"""
+    chars = col.get("chars", [])
+    for ch in chars:
+        if _GAP_SEG_CODES & set(doubt_codes(ch.get("doubts") or [])) or ((ch.get("evidence") or {}).get("seg_kind")) in _GAP_SEG_KINDS:
+            return set()
+    order = sorted(range(len(chars)), key=lambda i: (chars[i].get("slot") or 0, chars[i].get("sub") or ""))
+    ok: set[str] = set()
+    for k, i in enumerate(order):
+        ch = chars[i]
+        if ch["id"] not in gap_ids:
+            continue
+        near = [chars[j] for j in order[max(0, k - 1):k + 2]]
+        if any(_is_sub(c) or c["id"] in frags or c["id"] in bleeds or c["id"] in wides for c in near):
+            continue
+        ok.add(ch["id"])
+    return ok
+
+
 def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
     """本页没放行的格（排除名单除外）→ `Cell`。读法同 manager `book_cells`，只是 `seed` 取刚算出的 `page_admit`。"""
     seed = page_admit.model_dump(mode="json") if hasattr(page_admit, "model_dump") else page_admit
@@ -634,8 +670,10 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
     seq = [(ch["id"], (ref.get(ch["id"], (None, None))[0] or "□")) for col in seed.get("columns", [])
            for ch in col.get("chars", []) if "excluded" not in (ch.get("doubts") or [])]
     at = {cid: i for i, (cid, _) in enumerate(seq)}
+    gap_ids = {k for k, v in (align.get("cell_ref_kind") or {}).items() if v == "gap"}
     out: dict[str, Cell] = {}
     for col in seed.get("columns", []):
+        gap_ok = _gap_ok_ids(col, gap_ids, frags, bleeds, wides) if gap_ids else set()
         hit = [ch.get("char") == ref[ch["id"]][0] for ch in col.get("chars", [])
                if "excluded" not in (ch.get("doubts") or []) and ref.get(ch["id"], (None,))[0]
                and not ref_missing(ref[ch["id"]][0])]
@@ -651,8 +689,9 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
                             evidence=dict(ch.get("evidence") or {}),
                             pua_code=(ch.get("evidence") or {}).get("pua_code") or ch.get("pua_code"),
                             col_agree=agree, page_kind=kind,
-                            ref_by_design=by_design or int(col.get("col", -1)) in none_cols,
+                            ref_by_design=by_design or int(col.get("col", -1)) in none_cols or is_table_col(int(col.get("col", -1))),
                             frag=cid in frags, bleed=cid in bleeds, wide=cid in wides,
+                            gap_fill=cid in gap_ok and not r,
                             stage_gap="ref_corpus" if unreadable and not r else "")
             if cid in at:
                 i = at[cid]
@@ -818,4 +857,176 @@ def stamp_page(ctx, page: int, page_admit, *, glyph_db: str | None = None) -> Co
                 rec.pending_reason = r
                 rec.pending_reason_detail = detail_of(r, c, x) or None
                 rec.pending_reason_kind = kind_of(r, c, x) or None
+    # PATCH A（CV4 2026-12-22）：放行证据账，只记不判（见下面「放行证据账」一节）。挂在这里而不在 seed_admit.py／参数表里，
+    # 是为了不动 cell_state／group_decision 也依赖的模块，免得它们的指纹跟着过期；没有开关——只往放行格的 evidence 加一个键，写不出不拦放行。
+    try:
+        stamp_ledger(ctx, page, page_admit, glyph_db=glyph_db)
+    except Exception as e:      # noqa: BLE001
+        if hasattr(ctx, "log"):
+            ctx.log(f"seed_admit p{page}: evidence.ledger 没写出（{type(e).__name__}: {e}）")
     return n
+
+# ── 放行证据账 evidence.ledger（PATCH A，CV4 2026-12-22）──────────────────────────
+# 放行证据账（`evidence.ledger`，PATCH A，CV4 2026-12-22）：只记不判，不改任何放行、不改任何字。
+#
+# 给每个**已放行**格写一份「这个字靠什么放的」：库首位与分、对位字、两者是否与放行字相同（精确／同语义），
+# 字对类别（放行字≠库首位／对位字时），以及缺哪一路证据的原因。后置闸收敛（`admit_gate.final_gate`）与第二证据闸都读这份账，
+# 所以这里**只用现有产物里已有的字段推**（glyph_match 候选、align_ref 对位字），不重判、不读库、不读网。
+#
+# 形状（版本 v=2，字段只增不改；v=1 只在 dev 上存在过半天，不再产出）::
+#
+#     {"v": 2, "lib": ["雲", 0.98], "ref": ["雲", "equal"], "c": ["lib", "ref"], "s": ["lib", "ref"], "pair": {...}, "missing": [...]}
+#
+# - `lib`：库首位字与分（没有候选则无此键）；`ref`：对位字与对位操作（没有对位字则无此键）。放行字、通道、provenance 不重复写（rec 本身有）。
+# - `c`：与放行字**精确相同**的证据类（只有 lib、ref 两类；文意／人裁走各自通道，不在此推）。
+# - `s`：同语义（码位异体）也算的版本；**与 `c` 相同时不写**，读的人缺省取 `c`。
+# - `pair`：放行字≠该路字时的字对类别（`{"lib"|"ref": {"registry","pairkind"}}`，登记表／字对关系表）。
+# - `missing`：缺哪路的原因：no_cands／no_ref／ref_unreadable／no_char。无则不写。
+#
+# `lib` 第 3 项（CV3 2026-12-22，只增不改）：库匹配判 same（glyph_match 有 matched_id）时记命中刻例的来源 `human|ai|auto|voided|unknown`（voided＝写这条刻例的来源事件已作废；读本册钉住的字形库 admissions，整页一次只读查；
+# 读不到＝unknown，不报错、不影响放行），命中的就是本格自己（自证）记 `self`；没有 matched_id（共识升档、无 same）不加第 3 项。
+# 覆盖口径：放行格（非 `excluded`）都写；`missing` 非空也写。没有开关（挂在 `char_decide_reasons.stamp_page` 末尾，不动 seed_admit.py 与参数表，免得 cell_state／group_decision 的指纹跟着变）。
+
+LEDGER_VERSION = 2
+
+
+def build_ledger(rec: dict, cands: list | None, ref: str | None, ref_op: str | None,
+                 *, ref_unreadable: bool = False, pair_fn=None, lib_origin: str | None = None) -> dict:
+    """一个放行格的账。`rec` 是 AdmitRec 的 dict（只读 char）。纯函数。"""
+    ch = rec.get("char")
+    led: dict = {"v": LEDGER_VERSION}
+    missing: list[str] = []
+    classes: list[str] = []
+    sem: list[str] = []
+    pair: dict = {}
+    if not ch:
+        missing.append("no_char")
+    if cands:
+        top, cov = cands[0][0], cands[0][1]
+        led["lib"] = [top, cov] if lib_origin is None else [top, cov, lib_origin]
+        if ch and top == ch:
+            classes.append("lib")
+        if ch and _same_sem(ch, top):
+            sem.append("lib")
+        if ch and top != ch and pair_fn is not None:
+            pair["lib"] = pair_fn(ch, top)
+    else:
+        missing.append("no_cands")
+    if ref and not ref_missing(ref):
+        led["ref"] = [ref, ref_op]
+        if ch and ref == ch:
+            classes.append("ref")
+        if ch and _same_sem(ch, ref):
+            sem.append("ref")
+        if ch and ref != ch and pair_fn is not None:
+            pair["ref"] = pair_fn(ch, ref)
+    else:
+        missing.append("ref_unreadable" if ref_unreadable else "no_ref")
+    led["c"] = classes
+    if sem != classes:
+        led["s"] = sem
+    if pair:
+        led["pair"] = pair
+    if missing:
+        led["missing"] = missing
+    return led
+
+
+def _is_self(cell_id: str, matched_id: str) -> bool:
+    """命中的刻例就是本格自己（同一物理格；口径同 `GlyphMatcher._same_cell_rows`：两边精确格号差 0，有一边是 v1 idx 坐标留 ±2）。"""
+    if cell_id == matched_id:
+        return True
+    try:
+        from ..clustering.match import _cell_parts
+        from ..core.volume_alias import alias_map
+        am = alias_map(None)
+        a, b = _cell_parts(cell_id, am), _cell_parts(matched_id, am)
+    except Exception:       # noqa: BLE001
+        return False
+    if a is None or b is None or a[:3] != b[:3]:
+        return False
+    return abs(a[3] - b[3]) <= (0 if (a[4] and b[4]) else 2)
+
+
+def _revoked_events() -> frozenset:
+    """已作废的来源事件 id（u_void＋钉已删），口径与开关同 `seed_admit_prep`（GUJI_VOIDS=0 关）；没有工作区／读不到＝空。"""
+    import os
+    if os.environ.get("GUJI_VOIDS", "").strip().lower() in ("0", "false", "no", "off"):
+        return frozenset()
+    try:
+        from ..core.workspace import feedback_root
+        from ..feedback.bindings import removed_pin_events, voided_event_ids
+        root = feedback_root()
+        return frozenset(voided_event_ids(root) | removed_pin_events(root))
+    except Exception:       # noqa: BLE001
+        return frozenset()
+
+
+def _origins_for(glyph_db: str | None, ids: set) -> dict:
+    """本页命中的刻例 id → 来源；整页一次只读查本册字形库 admissions，读不到（没库、没表、坏库）返回空（调用方当 unknown）。"""
+    if not glyph_db or not ids:
+        return {}
+    import sqlite3
+    from pathlib import Path
+    if not Path(glyph_db).exists():
+        return {}
+    try:
+        from .glyph_signals import origin_of
+        revoked = _revoked_events()
+        out: dict = {}
+        with sqlite3.connect(f"file:{glyph_db}?mode=ro", uri=True) as c:
+            L = sorted(ids)
+            for i in range(0, len(L), 500):
+                ch = L[i:i + 500]
+                q = ",".join("?" * len(ch))
+                for iid, prov, ev in c.execute(f"SELECT instance_id, provenance, evidence FROM admissions WHERE instance_id IN ({q})", ch):
+                    out[iid] = origin_of(prov, ev, revoked)
+        return out
+    except Exception:       # noqa: BLE001
+        return {}
+
+
+def _pair_fn():
+    try:
+        from .glyph_signals import pair_class
+    except Exception:       # noqa: BLE001 —— 读不到字对表不拦账
+        return None
+    return pair_class
+
+
+def stamp_from_dumps(page_admit, align: dict | None, gm: dict | None, glyph_db: str | None = None) -> Counter:
+    """就地给 `page_admit` 里每个放行格写 `evidence["ledger"]`，返回计数（written／missing_*）。不改 admit、char、channel。"""
+    n: Counter = Counter()
+    align = align or {}
+    gm = gm or {}
+    ref = {c["id"]: (c.get("align_char"), c.get("align_op")) for c in align.get("chars", [])}
+    for c in align.get("coord") or []:
+        if c.get("ref_char") and c["id"] not in ref:
+            ref[c["id"]] = (c["ref_char"], "coord")
+    cand = {c["id"]: c.get("candidates") or [] for col in gm.get("columns", []) for c in col.get("chars", [])}
+    unreadable = bool(align.get("ref_unreadable")) and align.get("ref_kind") != "none"
+    pf = _pair_fn()
+    mid = {c["id"]: c.get("matched_id") for col in gm.get("columns", []) for c in col.get("chars", []) if c.get("matched_id")}
+    org = _origins_for(glyph_db, set(mid.values())) if mid else {}
+    for col in page_admit.columns:
+        for rec in col.chars:
+            if not rec.admit or "excluded" in (rec.doubts or []):
+                continue
+            cs = cand.get(rec.id, [])
+            r, op = ref.get(rec.id, (None, None))
+            d = rec.model_dump(mode="json") if hasattr(rec, "model_dump") else dict(rec)
+            lo = None
+            if rec.id in mid:
+                lo = "self" if _is_self(rec.id, mid[rec.id]) else org.get(mid[rec.id], "unknown")
+            led = build_ledger(d, cs, r, op, ref_unreadable=unreadable and not r, pair_fn=pf, lib_origin=lo)
+            rec.evidence = {**(rec.evidence or {}), "ledger": led}
+            n["written"] += 1
+            for m in led.get("missing", []):
+                n["missing_" + m] += 1
+    return n
+
+
+def stamp_ledger(ctx, page: int, page_admit, *, glyph_db: str | None = None) -> Counter:
+    """读本页 align_ref／glyph_match 产物，给放行格写账。"""
+    align = _align_for_seed(getattr(page_admit, "alt_cols", None), _dump(ctx, "align_ref", page)) or {}
+    return stamp_from_dumps(page_admit, align, _dump(ctx, "glyph_match", page), glyph_db)

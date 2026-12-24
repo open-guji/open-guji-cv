@@ -60,6 +60,7 @@ def test_other_class_is_abstain_other_high():
 
 def test_no_encoder(monkeypatch):
     monkeypatch.setattr(ctx_l2, "_encoder", lambda n, r: None)
+    monkeypatch.setenv("GUJI_CV_L2_STRICT", "0")          # 显式关严格才弃权；缺省报错（见 test_groups_ctx_l2_encoder）
     assert ctx_l2.judge(head(), "某乙", "", frozenset("日曰"), None).why == "abstain:no_encoder"
 
 

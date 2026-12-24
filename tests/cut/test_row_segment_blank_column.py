@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from open_guji_cv.impl.keben import row_boundaries as RB
-from open_guji_cv.steps.row_segment import RowSegmentParams, _blank_column, _blank_grid
+from open_guji_cv.steps.row_segment import RowSegmentParams, _blank_column, _blank_grid, _dp_cells_on_blank_column
 
 
 def _gc(h=3200, w=190):
@@ -58,3 +58,28 @@ def test_blank_column_bars_default_on_keeps_hash():
     assert a.blank_column_bars is True and "blank_column_bars" not in a.model_dump()
     assert off.model_dump()["blank_column_bars"] is False and type(off)(**off.model_dump()).blank_column_bars is False
     assert params_hash(a) != params_hash(off)
+
+
+def test_dp_cells_on_blank_column():
+    """空栏列（无字墨）DP 有解、却把版框下沿残墨出成一格 → 判要改出空格网；真有字的列、已是全空格的列不动（后汉书 02:70:5/6、04:48:5/6）。"""
+    from open_guji_cv.impl.keben.row_boundaries import Cell
+    blank = _blank_grid(RB, _gc(), 20, 190)
+    cells = list(blank.cells)
+    cells[-1] = Cell(slot=20, y0=cells[-1].y0, y1=cells[-1].y1, x0=4.0, x1=186.0, kind="char", order=20)
+    dp = SimpleNamespace(cells=cells)
+    g = np.full((3200, 190), 255, np.uint8)
+    g[3150:3154, 20:60] = 0                    # 版框下沿残墨（小碎墨）
+    assert _dp_cells_on_blank_column(dp, g, _gc(), 183.0, 128)
+    assert not _dp_cells_on_blank_column(blank, g, _gc(), 183.0, 128)          # 本来就是全空格：不用改
+    g[3000:3012, 30:160] = 0                   # 列尾「一」：130×12＝1560px，不是空栏
+    assert not _dp_cells_on_blank_column(dp, g, _gc(), 183.0, 128)
+
+
+def test_blank_column_bars_keeps_wide_sparse_glyph_pair():
+    """史記 01 p110/p126 第 3 列只有「犀首」「灌夫」两字：笔画连成一块（宽 0.6–0.86 字宽、高 1.2–1.4 字宽、填充 <0.3），
+    不是虚线框边，不能被去竖条后判空（CV0 rc 对 v0.12.12 丢真字，f39ce17a0）。"""
+    g = np.full((3200, 190), 255, np.uint8)
+    g[800:1060, 40:160] = 0
+    g[812:1048, 52:148] = 255                  # 空心宽块：宽 120（0.66 字宽）、高 260（1.42 字宽）、填充低
+    g[860:1000, 90:100] = 0                    # 里面一竖，连成一块
+    assert not _blank_column(g, _gc(), 183.0, 128, skip_bars=True)

@@ -172,6 +172,10 @@ TOP_NEXT_INK = 32
 #: 窗口顶按 top_layers=1 落在内框线上后，列首「一」离窗口顶 51~56 行、薄 16~17 行、跨度 ~0.6，旧判据把它当内缩线削掉，
 #: 邻字被补成重复字（换包后「各一等」→「各等等」，CV2 12-22）。尺度按带宽的比例记，不写死像素。
 INSET_CHAR_BLANK_W = 0.10
+#: 下端（`glued=True` 那一支）要离端点更远才算字：脉经第1册下端内缩框线的黑块离端点 22~32 行（0.12~0.18 带宽，厚 13~29、跨度 0.2~0.65、峰 <0.6，
+#: 与「一」的数字重叠，只有离端点的距离分得开），被上面的判据当字留下，底框黑块带进末格（1:44:10:20、22:5:20 等 7 列，CV2 12-22）；
+#: 真「一」离端点 ≥51 行（≥0.26 带宽）。取 0.22。上端不变。
+INSET_CHAR_BLANK_W_BOTTOM = 0.22
 INSET_CHAR_EXT = 0.75
 #: 墨段厚度 ≥ 这么多带宽才算字的横画（后汉书「一」薄 14~21 行、带宽 ~195）；磨细的内缩框线只有 5~10 行（01 p24 三列 7~10 行，按版框留着）。
 INSET_CHAR_THICK_W = 0.06
@@ -401,7 +405,7 @@ def column_border_trim(warped_gray: np.ndarray, band: tuple[int, int] | None = N
             bw_ = ink2.shape[1]
             cols_ = np.where(ink2[s0:px].any(axis=0))[0]
             ext_ = (cols_[-1] - cols_[0] + 1) / max(1, bw_) if len(cols_) else 0.0
-            if s0 > INSET_CHAR_BLANK_W * bw_ and px - s0 >= INSET_CHAR_THICK_W * bw_ and ext_ < INSET_CHAR_EXT \
+            if s0 > (INSET_CHAR_BLANK_W_BOTTOM if glued else INSET_CHAR_BLANK_W) * bw_ and px - s0 >= INSET_CHAR_THICK_W * bw_ and ext_ < INSET_CHAR_EXT \
                     and float(p[s0:px].max()) < LAYER2_BOLD:
                 return 0, "c"
         if n_layers >= 2 and not glued and case == "d" and px and int(np.argmax(p > ink_eps)) > FLUSH_MAX \

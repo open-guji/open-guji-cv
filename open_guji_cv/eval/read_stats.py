@@ -6,7 +6,7 @@
 
 口径：
 - 比率一律 0–1 的小数（unit `rate`），不是百分数（bench 结果里的 `same 率` 是百分数，换算别搞混）。
-- 只数主切法的列（`columns`），不数 `alt_columns`。
+- 取定字步采用的那份切法：`char_decide`／`seed_admit`／`align_ref` 的 `alt_cols` 里的列读 `alt_columns` 同列，其余列读 `columns`（12-22 起；原来只读主切法）。
 - 步的产物不在就不出该 section 的键（不写 0，免得「没跑」被读成「全是 0」）。
 - 键名登记在数据定义；键一经登记不改，要改加别名。
 """
@@ -33,10 +33,41 @@ def _pages(vol_dir: Path, step: str) -> list[Path]:
     return sorted((vol_dir / step).glob("p[0-9][0-9][0-9][0-9].json"))
 
 
+def _alt_use(f: Path) -> dict[int, str]:
+    """这一页定字步换用备选切法的列 `{列: alt_id}`：读 char_decide／seed_admit 的 `alt_cols`，没有再读 align_ref 的
+    （同 `products.alt_view.alt_cols_of` 的次序）。形状新旧都认（`[列]` 读作 a1）。"""
+    from ..products.alt_id import alt_cols_map
+    for step in ("char_decide", "seed_admit", "align_ref"):
+        g = f.parent.parent / step / f.name
+        if g.is_file():
+            d = json.loads(g.read_text(encoding="utf-8"))
+            d = d.get(step, d)
+            if d.get("alt_cols"):
+                return alt_cols_map(d["alt_cols"])
+    return {}
+
+
+def _col_of(cell_id) -> int | None:
+    try:
+        return int(str(cell_id).split(":")[2])
+    except (IndexError, ValueError):
+        return None
+
+
+def _doc_cells(d: dict, use: dict[int, str]) -> list[dict]:
+    cols = [col for col in d.get("columns", []) if col.get("col") not in use]
+    for col in d.get("alt_columns", []) or []:
+        if use.get(col.get("col")) == (col.get("alt_id") or "a1"):
+            cols.append(col)
+    return [c for col in cols for c in col.get("chars", [])]
+
+
 def _cells(f: Path, step: str) -> list[dict]:
+    """一页的格记录，**取定字步采用的那份切法**：换用备选的列读 `alt_columns` 同列（按 alt_id，缺省 a1），其余列读 `columns`。
+    （脉经 4 有 3.6% 的列换了备选，格编号在备选格网里重编，不能按主切法同号 id 混读。）"""
     d = json.loads(f.read_text(encoding="utf-8"))
     d = d.get(step, d)
-    return [c for col in d.get("columns", []) for c in col.get("chars", [])]
+    return _doc_cells(d, _alt_use(f))
 
 
 def _rate(a: int, b: int) -> float | None:
@@ -64,10 +95,11 @@ def read_stats(vol_dir: str | Path, pages: list[int] | None = None) -> dict[tupl
                 dr = json.loads(fr.read_text(encoding="utf-8"))
                 dr = dr.get("align_ref", dr)
                 ref = {x["id"]: x["ref_char"] for x in dr.get("coord") or [] if x.get("ref_char")}
+            use = _alt_use(f)
             for c in _cells(f, "glyph_match"):
                 v = c.get("verdict") or "none"
                 verd[v] += 1
-                r = ref.get(c.get("id"))
+                r = None if _col_of(c.get("id")) in use else ref.get(c.get("id"))   # 换列的格编号在备选格网里重编，不拿主切法的参校字对它
                 if v == "same" and r:
                     ref_n += 1
                     ref_bad += c.get("char") != r
@@ -100,7 +132,7 @@ def read_stats(vol_dir: str | Path, pages: list[int] | None = None) -> dict[tupl
         for f in fc:
             d = json.loads(f.read_text(encoding="utf-8"))
             d = d.get("glyph_candidate", d)
-            recs = {c.get("id"): c for col in d.get("columns", []) for c in col.get("chars", [])}
+            recs = {c.get("id"): c for c in _doc_cells(d, _alt_use(f))}
             tg = d.get("trigger")
             if tg is None:
                 expect += len(recs)

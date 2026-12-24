@@ -83,6 +83,10 @@ COL_SHIFT_MIN = 3     # R3 整列同量偏移：同页同列 rebound ≥ 这么�
 COL_SHIFT_EQUAL_OK = 2  # …且其中 ctx=equal 的旁证少于这么多条 → 整列回待审
 #: 补锚档里「cellvotes rebase 迁移事件无框、取迁移目标版同编号格的框」补的锚（2026-11-13 殿本写入）。
 #: 那一版的格号可能与事件迁移时的格号差一格，框就是邻格的——见 `_migrated_prev_anchor`。
+#: 换页图后按平移表补的锚（新图坐标；manager `guji uid anchor-shift` 写进补锚档，原事件不改，2026-12-23）。
+#: 锚里带 `source_rev`＝补锚时对应的新页表版本：**只在现行产物的页表 rev 与它相同时**才用，且与事件自带框冲突时**以它为准**
+#: （自带框是旧图坐标：三国志 14 实测不补有 9/29 静默绑错，补了 26/26 绑对）。
+SHIFT_SOURCE = "shift:revs"
 MIGRATED_SOURCE = "backfill:migrated"
 
 
@@ -533,6 +537,10 @@ def _patch_renderer(book: str, store, cache):
     return render
 
 
+#: 公开名（manager 经 manager_api 取；GM2 12-23：缓存没有的字块现切，供 glyphdb_admit 退路）
+patch_renderer = _patch_renderer
+
+
 def _migrated_prev_anchor(ev, backfill: dict) -> dict | None:
     """`backfill:migrated` 补锚的「上一版锚」：事件 `target.anchor.migrated_from.id` 那条事件在补锚档里的框。
 
@@ -657,12 +665,21 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
     u_inv = _u_inverse(umap)
     from .events import event_level, is_user_ruling
     rows = []
+    shifted: dict = {}           # 用了换图补锚的事件 id → 事件（末尾与按 u 找到的格互核）
+    rev_of = getattr(store, "source_rev", None)
+    cur_rev = rev_of(book) if rev_of else None      # 现行产物所依页表的 rev（旧包没带来历 → None）
     for ev in events:
         _, _, col, slot, sub = parse_cell_key(ev.target.key)
         anchor = ev.target.anchor if (ev.target.anchor and ev.target.anchor.get("bbox")) else None
         evid = (ev.target.anchor or {}).get("evidence")
-        if anchor is None:
-            anchor = backfill.get(ev.id)
+        sp = backfill.get(ev.id)
+        if sp and sp.get("source") == SHIFT_SOURCE:
+            # 页表 rev 对不上（补锚写的是另一版图）→ 当没有这行；对得上 → 覆盖旧图上的框和图指纹
+            if sp.get("bbox") and cur_rev is not None and sp.get("source_rev") == cur_rev:
+                anchor, evid = sp, None
+                shifted[ev.id] = ev
+        elif anchor is None:
+            anchor = sp
         # 只有人裁（`events.is_user_ruling`：actor=user、level 为 human 或缺失、非 anon）才按 u 绑格（CV4 2026-12-02，
         # 脉经 2:26:12:18：MJ-ai-1201-look 只带 u 的 level=ai「鼠」被 u 绑上、走了 human 通道）。AI 钉等其余事件
         # 照 human_by_u 关时的老路径（框／补锚／格号）；只带 u 的 AI 钉见下（12-16 起按 u 找格）。
@@ -671,8 +688,13 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
         # 与谁裁的无关；按 u 找现格（`anchor="u"`、`u_who="pin"`），不再走时间戳老路径（裁于现行切分之前 → 不采信）。
         # 谁说了算照旧由 `lookup.human_chars` 按级别管（AI 不压人裁、同格更晚的人跳过盖过 AI 钉，脉经 2:26:12:18 仍不放「鼠」）；
         # 带框的 AI 钉仍按框绑、不受 `u_prefer` 影响；不在白名单的 anon 等其余非人裁照旧不按 u 绑（12-02 口径不变）。
+        # 网站票（`decision_rows.row_to_event_dict` 无信封行，`target.step="web"`：只带 u、没有框）同理（CV0 2026-12-23，脉经 2:10:7:15b 等
+        # 编辑已确认的匿名读者票判 unanchored、一直没生效）：能当钉的（`counts_as_pin`，级别照读口给的，不改）一律按 u 找格，记 `u_who="web"`；
+        # 未确认读者票（level=reader）不是钉，照旧不进来。账里没有这个 u 照旧走老路径、报没绑上，不强配。
+        _lv = event_level(ev)
+        _web = getattr(ev.target, "step", None) == "web" and _lv is not None
         uc_pin = (_u_cell(ev, u_inv, cur_idx)
-                  if (u_inv and uc_all is None and event_level(ev) == "ai") else None)
+                  if (u_inv and uc_all is None and (_lv == "ai" or _web)) else None)
         if u_prefer and uc_all is not None and anchor is not None and anchor.get("bbox"):
             bkey = f"{book}:{page}:{uc_all[0]}:{uc_all[1]}{uc_all[2]}"
             row = {"event": ev.id, "key": ev.target.key, "ts": ev.ts, "bound": bkey,
@@ -694,7 +716,7 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
                 rows.append({"event": ev.id, "key": ev.target.key, "ts": ev.ts, "bound": bkey,
                              "shape": (ev.payload or {}).get("shape") or None,
                              "status": "valid" if uc == (col, slot, sub) else "rebound", "iou": 0.0, "sim": None,
-                             "anchor": "u", **({"u_who": "pin"} if uc_all is None else {})})
+                             "anchor": "u", **({"u_who": "web" if _web else "pin"} if uc_all is None else {})})
                 continue
         if anchor is None:
             anchor = _legacy_anchor(ev, book, page, col, slot, sub, versions, glyph_db, hist=_hist())
@@ -799,13 +821,27 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
             if r.get("anchor") == "u" or not r.get("bound"):
                 continue
             e_ = ev_by_id.get(r["event"])
-            uc = _u_cell(e_, u_inv, cur_idx) if (e_ is not None and is_user_ruling(e_)) else None
+            # 带框的 AI 钉也核（换页图后框指到邻位会静默绑错，2026-12-23 协调者定），同样只报不改
+            boxed_pin = e_ is not None and event_level(e_) == "ai" and bool((e_.target.anchor or {}).get("bbox"))
+            uc = _u_cell(e_, u_inv, cur_idx) if (e_ is not None and (is_user_ruling(e_) or boxed_pin)) else None
             if uc is None:
                 continue
             ukey = f"{book}:{page}:{uc[0]}:{uc[1]}{uc[2]}"
             if ukey != r["bound"]:
                 r["warn"] = "rebound_u_mismatch"
                 r["u_bound"] = ukey
+
+    if u_inv and shifted:
+        # 换图补锚：按新框落到的格与按 u 找到的格对不上 → 不采信、退待审并报出来（不分级别）
+        for r in rows:
+            e_ = shifted.get(r["event"])
+            uc = _u_cell(e_, u_inv, cur_idx) if e_ is not None else None
+            if uc is None:
+                continue
+            ukey = f"{book}:{page}:{uc[0]}:{uc[1]}{uc[2]}"
+            boxed = r.get("box_bound") if r.get("anchor") == "u" else r.get("bound")
+            if boxed and boxed != ukey:
+                r["status"], r["why"], r["warn"], r["u_bound"] = "review", "shift_u_mismatch", "rebound_u_mismatch", ukey
 
     if strict:
         _col_shift_gate(rows)
@@ -1013,12 +1049,17 @@ def usable(row: dict | None, event_ts: str | None = None) -> str | None:
 
 def rebind_library_shapes(book: str, shapes: dict[str, str], log=None,
                           lost: dict[str, dict] | None = None,
-                          relabeled_at: dict[str, str] | None = None, by_u: bool | str = False) -> dict[str, str]:
+                          relabeled_at: dict[str, str] | None = None, by_u: bool | str = False,
+                          origin: dict[str, str] | None = None, lib_ts: dict[str, str] | None = None,
+                          machine: frozenset | set | None = None) -> dict[str, str]:
     """字形库人裁（`seed_admit._human_shapes`，按入库时的编号）→ 现在该落的编号。
 
     以该编号**最后一条**裁决事件的绑定状态为准：仍有效照旧、顺移了改绑、其余丢掉。
     最后一条裁决的字与库里不同（人后来改判了，库因「同一实例只准入一次」没跟上）→ 库里这份丢掉，
     由事件那条路给新字（vol02 `151:9:20` 库里「一」、09-25 改判「二」）。
+    `lib_ts`／`machine`（CV4 12-22，史記01:32:2:9）：`{入库编号: 人裁时刻}`、机器规则改标的入库编号集合。「最后一条裁决的字与库里不同」时，若库里那份是**真人**（不在 `machine`）且
+    时刻**晚于**那条事件，库里这份才是后到的人裁（11-03 点「告」、11-30 用户看图改「竣」），保留，不当「旧裁决」丢掉；比先后交给 `seed_admit_prep.lib_event_conflicts`。
+    传 `origin`（空 dict）时，落到每个现格号的刻例按入库时的编号记进去（`{现格号: 入库编号}`，供取库里那张图核对是不是同一格）。
     库里有而事件日志里没有的（很老的数据）原样保留——没有依据就不动，与 09-25 之前一致。
     传 `lost`（空 dict）时，因绑定不可用而丢掉的那些按原编号记进去（同 `lookup.human_chars` 的 `lost`）；
     「人后来改判」那种不算丢。
@@ -1065,12 +1106,19 @@ def rebind_library_shapes(book: str, shapes: dict[str, str], log=None,
                 continue
         if r is None:
             out[k] = ch
+            if origin is not None:
+                origin[k] = k
             continue
         if r.get("shape") and r["shape"] != ch and not fresh:
-            continue       # 库里是旧裁决，之后人改判了：让事件那条路（human_chars）给新字，库里这份作废
+            lt = str((lib_ts or {}).get(k) or "")[:19]
+            et = str(r.get("ts") or "")[:19]
+            if not (lt and et and lt > et and k not in (machine or ())):
+                continue       # 库里是旧裁决，之后人改判了：让事件那条路（human_chars）给新字，库里这份作废
         nk = usable(r)
         if nk:
             out[nk] = ch
+            if origin is not None:
+                origin[nk] = k
         elif lost is not None:
             lost[k] = {"char": ch, "status": r.get("status"), "event": r.get("event"),
                        "ts": r.get("ts"), "src": "glyph_db"}

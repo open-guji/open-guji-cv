@@ -83,6 +83,7 @@ from pathlib import Path
 
 #: 与 `align_ref._NON_HAN_RE` 同一口径：8-gram 索引/`_corpus_text` 只留这一段汉字，
 #: 偏移 → 行号的换算必须按同一把尺子数。
+from ..core.table_cols import is_table_col  # noqa: E402
 from ..utils.han_ranges import HAN_RE as _HAN_RE  # noqa: E402  （2026-11-06 起含扩展区）
 _NOTE_OPEN, _NOTE_CLOSE = "<", ">"
 
@@ -132,6 +133,22 @@ class RefLine:
         """[(格位, 单元)]：格位是在本行里的序号（含空格位），逐列本即 daizhige 的格位。"""
         return [(i, u) for i, u in enumerate(self.units) if u.kind != "b"]
 
+
+def ref_line_len(line: RefLine, grid: bool) -> dict:
+    """整理本一行的字数（`PageAlignRef.col_ref_len` 的 n）：正文一字算一个，夹注右行 a／左行 b 各一个字算一个，
+    缺字占位（□〓▣■）算字（刻本这一位有格），空格位不算（刻本没有字）。
+
+    n = n_c + n_a + n_b。光盘版小注没有 `|`，a/b 是按「前一半右行」猜的切法，右行／左行各几个不可信，
+    n_a、n_b 写 None（总数 n 仍可信）；逐列本 a/b 是整理本原样，照给。"""
+    n_c = sum(1 for u in line.units if u.kind == "c")
+    n_a = sum(1 for u in line.units if u.kind == "n" and u.a)
+    n_b = sum(1 for u in line.units if u.kind == "n" and u.b)
+    guess = (not grid) and (n_a + n_b) > 0
+    return {"n": n_c + n_a + n_b, "n_c": n_c, "n_a": None if guess else n_a, "n_b": None if guess else n_b}
+
+
+#: 坐标对位退回原因的前缀：列的格数比整理本一行的字数少（列尾被削、漏切）。`col_ref_len` 认这句，别改字。
+COORD_COL_SHORT = "格数少于整理本字数"
 
 GRID_HEADER = "#@"
 _BLANK = "\u3000"
@@ -315,7 +332,7 @@ def leaf_col_shift(carriers: list[tuple[int, str]], lines: list[RefLine], base: 
     from collections import Counter
     votes: Counter[int] = Counter()
     for col, c in carriers:
-        if len(c) < 2:
+        if len(c) < 2 or is_table_col(col):
             continue
         sims = {d: line_sim(c, lines[base + col - 1 + d]) for d in (-1, 0, 1)
                 if 0 <= base + col - 1 + d < len(lines)}
@@ -338,6 +355,7 @@ def map_columns(carriers: list[tuple[int, str]], lines: list[RefLine],
 
     光盘版：第 i 个**非空列**对第 d+i 行（空列在光盘版里没有行）。
     逐列本（`grid`）：第 c 列对第 d+c−1 行（空列也有行），d 只取半叶的第一列。"""
+    carriers = [x for x in carriers if not is_table_col(x[0])]     # 表格列（≥100000）不对整理本行
     if not carriers:
         return PageMap(None, note="没有非空列")
     lo, hi = max(0, lo), min(len(lines), hi)
@@ -400,6 +418,19 @@ def _is_circle(r, ext: bool = False) -> bool:
 
 
 # ── 列内按坐标配字 ──────────────────────────────────────────────────────
+_SLOT_TAIL = re.compile(r"(-?\d+)([ab]{0,2})")
+
+
+def cell_slot_sub(instance_id: str) -> tuple[int, str]:
+    """整格号 → (数字, 子列)：`18`→(18,"")、`18b`→(18,"b")、`18aa`→(18,"aa")（嵌套小注，子列 0–2 个字母）。
+    口径同 `utils.cellkey.split_slot`；这里自带一份是为了不给 align_ref 新增 code_deps（那会让各书 align_ref 过期）。认不出抛 ValueError。"""
+    tail = instance_id.split(":")[3]
+    m = _SLOT_TAIL.fullmatch(tail)
+    if m is None:
+        raise ValueError(f"格号末段认不出：{instance_id!r}")
+    return int(m.group(1)), m.group(2)
+
+
 @dataclass
 class CellUnit:
     """列内一个格单元：正文格一个；同一 slot 的夹注 a/b 合成一个。"""
@@ -830,7 +861,7 @@ def coord_column(units: list[CellUnit], line: RefLine,
         if r is not None:
             return r
     if len(units) < L:
-        return ColumnCoord(False, f"格数少于整理本字数（{len(units)} < {L}）")
+        return ColumnCoord(False, f"{COORD_COL_SHORT}（{len(units)} < {L}）")
     kinds = [u.kind for _p, u in text]
     pos = [p for p, _u in text]
     cands: list[tuple[int, int, float]] = []   # (吻合数, j, b)
@@ -1129,6 +1160,8 @@ def column_units(book: str, page: int, col: int, match_col, cells_col,
     circ: dict[int, list[bool]] = {}
     for r in match_col.chars:
         sub = r.sub or ""
+        if len(sub) > 1:
+            return []                  # 嵌套小注（两字母子列 `18aa`）：坐标对位只认 a/b 两行，整列放弃、走文字对位（2026-12-22）
         g = geo.get((r.slot, sub))
         if g is None:
             return []

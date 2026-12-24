@@ -1,0 +1,71 @@
+"""A/B 自检 ab_guard（CV4 2026-12-22）：只用合成产物根，不碰真书。三类事故：两臂读同一个库、开关没真换、开关一格没触发。"""
+import json
+
+from open_guji_cv.eval.decide_bench import ab_guard as ag
+from open_guji_cv.eval.decide_bench import pack_flip as pf
+
+
+def _arm(root, book="b1", fp="aaaa", n=100, path="/x/glyph-g24.db", parts=None, hits=0, commit="c" * 40, deps=True):
+    b = root / book
+    (b / "char_decide").mkdir(parents=True)
+    if deps:
+        (b / "_deps.json").write_text(json.dumps({"glyph_db": {"path": path, "exemplars": n, "fingerprint": fp, "store_has_exemplars": True}}), "utf-8")
+    ent = {"key": "p0001", "status": "ok", "self_hash": "h1", "cv_commit": commit, "cv_version": "0.12.12", "param_parts": parts or {"sw": "s0"}}
+    (b / "char_decide" / "_manifest.jsonl").write_text(json.dumps(ent) + "\n", "utf-8")
+    chars = [{"id": f"{book}:1:1:{i}", "slot": i, "admit": True, "char": "甲", "channel": "match_ref", "provenance": "match",
+              "doubts": [], "evidence": ({"my_switch": 1} if i <= hits else {})} for i in range(1, 4)]
+    (b / "char_decide" / "p0001.json").write_text(json.dumps({"char_decide": {"page": 1, "columns": [{"col": 1, "chars": chars}]}}), "utf-8")
+
+
+def test_same_lib_when_differ_expected_is_error(tmp_path):
+    old, new = tmp_path / "o", tmp_path / "n"
+    _arm(old); _arm(new)                                   # 同指纹
+    errs, _ = ag.check_arms(old, new, ["b1"], expect_lib="differ")
+    assert errs and "同一个库" in errs[0] and "glyph_pin" in errs[0]
+
+
+def test_differ_ok_and_same_mismatch(tmp_path):
+    old, new = tmp_path / "o", tmp_path / "n"
+    _arm(old, fp="aaaa", path="/x/glyph-g24.db"); _arm(new, fp="bbbb", path="/x/glyph-g28.db", n=90)
+    assert ag.check_arms(old, new, ["b1"], expect_lib="differ")[0] == []
+    errs, _ = ag.check_arms(old, new, ["b1"], expect_lib="same")
+    assert errs and "指纹不同" in errs[0]
+    assert ag.check_arms(old, new, ["b1"], expect_lib="any")[0] == []
+
+
+def test_missing_env_cannot_prove_differ(tmp_path):
+    old, new = tmp_path / "o", tmp_path / "n"
+    _arm(old, deps=False); _arm(new, deps=False)
+    errs, _ = ag.check_arms(old, new, ["b1"], expect_lib="differ")
+    assert errs and "无法证明" in errs[0]
+
+
+def test_switch_must_differ_and_fire(tmp_path):
+    old, new = tmp_path / "o", tmp_path / "n"
+    _arm(old, parts={"my_switch": "x"}); _arm(new, parts={"my_switch": "x"})
+    errs, _ = ag.check_arms(old, new, ["b1"], "any", ("my_switch",))
+    assert any("参数哈希相同" in e for e in errs) and any("一格都没触发" in e for e in errs)
+    old2, new2 = tmp_path / "o2", tmp_path / "n2"
+    _arm(old2, parts={"my_switch": "x"}); _arm(new2, parts={"my_switch": "y"}, hits=2)
+    assert ag.check_arms(old2, new2, ["b1"], "any", ("my_switch",))[0] == []
+
+
+def test_env_record_comparable(tmp_path):
+    root = tmp_path / "r"
+    _arm(root, hits=1)
+    e = ag.env_record(root, "b1", ("my_switch",))
+    assert e["switch_hits"] == {"my_switch": 1} and e["cv_commit"] == "c" * 40 and e["glyph_db"]["file"] == "glyph-g24.db"
+    ok, miss = ag.comparable(e)
+    assert ok and not miss
+    (root / "b1" / "_deps.json").unlink()
+    ok, miss = ag.comparable(ag.env_record(root, "b1"))
+    assert not ok and "glyph_db.db_fingerprint" in miss
+
+
+def test_pack_flip_cli_stops_with_exit2(tmp_path, capsys):
+    old, new = tmp_path / "o", tmp_path / "n"
+    _arm(old); _arm(new)
+    rc = pf.main(["--old", str(old), "--new", str(new), "--expect-lib", "differ"])
+    assert rc == 2 and "A/B 自检不过" in capsys.readouterr().err
+    rc = pf.main(["--old", str(old), "--new", str(new)])      # 缺省（同库对照）：同库照比，不拦
+    assert rc == 0

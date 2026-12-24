@@ -176,3 +176,29 @@ def test_edge_pair_follow_ref_skips_new_forms():
 def test_edge_pair_follow_ref_default_not_dumped():
     assert "edge_pair_follow_ref" not in SeedAdmitParams(db_path="x").model_dump()
     assert SeedAdmitParams(db_path="x", edge_pair_follow_ref=False).model_dump()["edge_pair_follow_ref"] is False
+
+
+_WEAK = ["库 unsure(cov=0.972)", "上下文 margin 不足(0.55)", "replace_align"]
+
+
+def test_variant_lane_weak_hold_pure_and_param():
+    """脉经1 1:48:8:13（金标疾、放喉）：库 unsure＋上下文 margin 不足＋replace_align 三条同时在 → 判官命中；少一条不命中。"""
+    from open_guji_cv.steps.seed_admit_lanes import weak_variant_evidence as w
+    assert w(_WEAK, "unsure") and w(["上下文 margin 不足(0.2)", "replace_align"], "unsure")   # 库不确定可以只靠 verdict
+    assert not w(["库 unsure(cov=0.9)", "replace_align"], "unsure")                           # 缺上下文 margin
+    assert not w(["库 unsure(cov=0.9)", "上下文 margin 不足(0.5)"], "unsure")                  # 缺 replace_align
+    assert not w(["上下文 margin 不足(0.5)", "replace_align"], "same")                         # 库判 same
+    assert not w(None, None)
+    assert SeedAdmitParams().variant_lane_weak_hold is True and "variant_lane_weak_hold" not in SeedAdmitParams().model_dump()
+    assert "variant_lane_weak_hold" in SeedAdmitParams(variant_lane_weak_hold=False).model_dump()
+
+
+def test_edge_pair_weak_evidence_held_and_switchable():
+    cells = {1: {"doubts": _WEAK}, 2: {"doubts": ["库 unsure(cov=0.972)", "replace_align"]}}
+    lib = {1: ([("婚", 0.96), ("昏", 0.80)],), 2: ([("婚", 0.96), ("昏", 0.80)],)}
+    n, r = _run(cells, lib, {1: "㛰", 2: "㛰"})
+    assert n == 1 and not r[1].admit and r[2].admit                       # 三条齐＝不放；缺一条照放
+    assert r[1].evidence["lane_skip"] == {"lane": "edge_pair", "why": "weak_variant", "ref": "㛰", "lib": "婚"}
+    assert r[1].doubts == _WEAK                                           # 不加新疑问码
+    n, r = _run(cells, lib, {1: "㛰", 2: "㛰"}, variant_lane_weak_hold=False)
+    assert n == 2 and r[1].admit and r[2].admit

@@ -79,6 +79,8 @@ class MatchRec(BaseModel):
     candidates: list[tuple[str, float]] = Field(default_factory=list)
     #                                        # unsure 档：字 → cov 先验，降序
     guard: str | None = None                 # never_match | conflict
+    #: 库首位候选（`candidates[0]`）的分是哪条刻例（instance_id）给的；首位不是库里验到的（对家补进、库外首位）或没命中时为 None，None 时整个键不落盘
+    cand_id: str | None = None
     #: 库里这个字已确认的刻例数（判 same 时的佐证）
     n_verified: int = 0
     via: str | None = None                   # same 档的来源：None = 匹配器直接判；"consensus:<n>" = 共识升档（见 steps/glyph_match.consensus_same）；unsure 档的 "borrowed:<条目 id>" = 只有借来的刻例判了 same、降一档（共享方案 S6）
@@ -116,6 +118,8 @@ class MatchRec(BaseModel):
             d.pop("agree", None)
         if isinstance(d, dict) and d.get("stage") is None:
             d.pop("stage", None)
+        if isinstance(d, dict) and d.get("cand_id") is None:
+            d.pop("cand_id", None)
         return d
 
 
@@ -328,6 +332,16 @@ class DecisionRec(BaseModel):
     """Step6-AI 三层证据里的判断层（方案 §三）。只加可选字段，不改既有字段
     （2026-09-26 并行分工 §65 定的口径），四庫等未接这段的书留空。"""
 
+    #: 弃权标记：`ctx_empty`＝上下文为空（列首或前文都没定），margin 只来自先验，不当上下文证据放行。None＝没有（不落盘）。
+    abstain: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_none_abstain(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and d.get("abstain") is None:
+            d.pop("abstain", None)
+        return d
+
 
     _fold_char = field_validator("char", mode="after")(_fold_char)
 
@@ -497,12 +511,18 @@ class AlignRec(BaseModel):
     ref_run: int = 1
     #: 页级补位来源（`page_fill`｜`title_whole`）；空＝现役 8-gram 对位，不落盘（旧产物逐字节不变）。
     src: str = ""
+    #: 这一位的整理本字是简体转繁转出来的（`utils.ref_script`，册配置 `references[].script` 开了才有；False 不落盘，旧产物逐字节不变）。
+    #: 转出的字只用于对位，不能单独决定字形：`seed_admit.ref_conv_hold` 要字形库那一路证据。
+    conv: bool = False
 
     @model_serializer(mode="wrap")
     def _drop_empty_src(self, handler):
         d = handler(self)
-        if isinstance(d, dict) and not d.get("src"):
-            d.pop("src", None)
+        if isinstance(d, dict):
+            if not d.get("src"):
+                d.pop("src", None)
+            if not d.get("conv"):
+                d.pop("conv", None)
         return d
 
 
@@ -522,6 +542,24 @@ class CoordRec(BaseModel):
     #: 坐标对位给出的整理本字；空串＝整理本这一位是空格。
     ref_char: str
     row: float = 0.0                         # 几何行号（1 起，格中心 y / period + 0.5）
+
+
+class ColRefLen(BaseModel):
+    """整理本某一列的字数（`PageAlignRef.col_ref_len` 的值）。`n` 是 None 就是「不知道」（绝不写 0），`src` 说明来由或原因。"""
+    #: 整理本这一列的字数 = n_c + n_a + n_b（含缺字占位 □〓▣■；空格位、标点不算）；不知道＝None。
+    n: int | None = None
+    #: 正文字数；夹注右行（a）字数；夹注左行（b）字数。n 是 None 时都是 None；光盘版夹注 a/b 是猜的切法，n_a、n_b 写 None。
+    n_c: int | None = None
+    n_a: int | None = None
+    n_b: int | None = None
+    #: 这一列对上的整理本行号（整理本行表的下标；逐列本与光盘版一行＝刻本一列）。n 是 None 时一般也是 None；整理本空列（n=0）写 line 加 n=None。
+    line: int | None = None
+    #: 与上一个有 `line` 的列之间，整理本跳过的行里一共有多少个字位（那些行的 n 之和；整理本空列 n=0 不计）。
+    #: 0＝两列在整理本里紧挨着；>0＝整理本在这两列之间还有字、这一页没有对应的列（漏切，或整理本多出一段）。
+    #: 第一个有 `line` 的列、或上一列没有 `line` 时是 None；行号倒退（`line` 不比上一列大）也是 None（不是紧挨的次序，不判）。
+    skip_before: int | None = None
+    #: 来由：`coord`／`coord_dp`／`coord_pair`（该列走了坐标对位，n 取对上的整理本行）；n 为 None 时是原因（列退回原因、整理本不分行等）。
+    src: str = ""
 
 
 class PageAlignRef(BaseModel):
@@ -578,15 +616,18 @@ class PageAlignRef(BaseModel):
     # 补缺本按上下文找到的字 {格 id → RefFillRec}。只作点校候选，不是放行证据；没配补缺本或空不落盘。
     #: 主参校本缺字位上补缺本给的字 `{格 id: RefFillRec}`；只作点校候选，不是放行证据。
     ref_fill: dict[str, "RefFillRec"] = Field(default_factory=dict)
-    #: 格级参校成因 `{格 id: blank|missing|diff|none}`（`page_fill`／`title_whole_match` 开着才出）：blank＝参校本这一位是〓／□，
-    #: missing＝参校脱字，diff＝参校字与机器字不同，none＝没找到参校字。页级的 `ref_kind` 是另一回事（本页参照形态）。空不落盘。
+    #: 格级参校成因 `{格 id: blank|missing|diff|none|gap}`（`page_fill`／`title_whole_match`／`gap_hint` 开着才出）：blank＝参校本这一位是〓／□，
+    #: missing＝参校脱字，diff＝参校字与机器字不同，none＝没找到参校字，gap＝两侧实锚、格数＝参校字数的缺口区按位置给的字（`gap_hint`，只作候选）。页级的 `ref_kind` 是另一回事（本页参照形态）。空不落盘。
     cell_ref_kind: dict[str, str] = Field(default_factory=dict)
+    #: 整理本每列的字数 `{列号字符串: ColRefLen}`（2026-12-22，GM2 换包拦截要的「整理本该有几个字」）。只给走了坐标对位的列写整数 n，
+    #: 其余（列退回、没对上、夹注单行段、本列有圈号格……）写 n=None 加原因；没写这一列＝没覆盖，一样「判不出」。空不落盘。
+    col_ref_len: dict[str, ColRefLen] = Field(default_factory=dict)
 
     @model_serializer(mode="wrap")
     def _drop_empty_alt(self, handler):
         d = handler(self)
         if isinstance(d, dict):
-            for k in ("alt_cols", "alt_cand", "alt_draft", "alt_more", "ref_kind", "ref_unreadable", "ref_hint", "none_cols", "ref_fill", "cell_ref_kind"):
+            for k in ("alt_cols", "alt_cand", "alt_draft", "alt_more", "ref_kind", "ref_unreadable", "ref_hint", "none_cols", "ref_fill", "cell_ref_kind", "col_ref_len"):
                 if not d.get(k):
                     d.pop(k, None)
         return d

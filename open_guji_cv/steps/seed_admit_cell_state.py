@@ -13,6 +13,7 @@ from ..products.kinds.recog import PageMatch
 from ..utils.gap import is_gap
 from .decide import _opt
 from .seed_admit_common import _LANE_HARD
+from ..core.table_cols import is_table_col
 from .seed_admit_common import _demote
 from .seed_admit_params import SeedAdmitParams
 import re
@@ -511,6 +512,72 @@ def _symbol_shape_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: li
     return n
 
 
+#: 圈形守卫放过的字（真字形可能判成圈的方环字＋圈号本身；CV3 12-23 名单）：放行字在这里面的格不碰。
+RING_GUARD_KEEP = frozenset("○〇◯口囗□日曰四")
+
+
+def _ring_guard_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: list, amap: dict, coord: dict,
+                     mmap: dict, patch_missing: dict) -> tuple[int, int]:
+    """圈形守卫（2026-12-23 CV4，汉书圆圈 ○ 被字形库里标成「宋」的圆圈刻例放成「宋」，247 格；恒开、不进参数）：
+    非人裁、已放行、放行字不在 `RING_GUARD_KEEP` 的格，字块图判为圈（`utils.symbol_guard.classify_symbol`＝ring，断弧也算）时不许当字放行：
+    ①整理本此位无字（缺／空格位）或就是符号 → 改放 ○（通道 `symbol_shape`，`evidence.ring_guard.via` 记 ref_empty／ref_symbol）；
+    ②整理本此位有别的字 r：下一格（同列同半格、格号+1）的最终字或库首位恰是 r ＝ 参校字错开一格 → 改放 ○（via=ref_shift）；
+    ③其余（参校字没落到下一格）→ 退待审（doubt `symbol`，同 `symbol_review`），不改字。
+    不碰人裁、occluded／excluded 格。→ (新增放行格数——改放的格原本已放行，不计；退待审格数)。"""
+    from ..utils.symbol_guard import RING, classify_symbol
+    from .seed_admit_common import PatchUnavailable, _page_patch
+    n_back = n_skip = 0
+    for col in out:
+        by_pos = {(r.slot, r.sub or ""): r for r in (col.chars or [])}
+        for rec in col.chars or []:
+            if not rec.admit or rec.provenance == "human" or rec.channel == "human":
+                continue
+            if not rec.char or rec.char in RING_GUARD_KEEP:
+                continue
+            ds = {d for d in (rec.doubts or []) if isinstance(d, str)}
+            if "occluded" in ds or "excluded" in ds or (rec.evidence or {}).get("occluded"):
+                continue
+            try:
+                img = _page_patch(ctx, page, col.col, rec.slot, rec.sub)
+            except PatchUnavailable:             # 守卫只处理圈格：读不到字块不停页、也不记 patch_missing（要字块的别的遍自会按 patch_missing 处理），只在页尾打一行日志
+                n_skip += 1
+                continue
+            kind, feat = classify_symbol(img)
+            if kind != RING:
+                continue
+            ref = (amap.get(rec.id) or (None,))[0] or coord.get(rec.id)
+            if ref and (ref in RING_GUARD_KEEP and ref not in "○〇◯"):
+                continue                       # 整理本此位是口囗日曰四：圈形像这些字，留给原放行判
+            prev = rec.char
+            if not ref or is_gap(ref) or ref in "○〇◯":
+                via = "ref_empty" if not ref or is_gap(ref) else "ref_symbol"
+            else:
+                nxt = by_pos.get((rec.slot + 1, rec.sub or ""))
+                nm = mmap.get(nxt.id) if nxt is not None else None
+                nxt_chars = {c for c in (getattr(nxt, "char", None), getattr(nm, "char", None)) if c}
+                via = "ref_shift" if ref in nxt_chars else None
+            _demote(rec, "ring_guard")
+            ev = dict(rec.evidence or {})
+            ring = {"via": via or "hold", "prev": prev, "ref": ref,
+                    **{k: round(float(v), 3) for k, v in feat.items()}}
+            if via:
+                ev["symbol_shape"] = {"sym": "○", "shape": "ring", "prev": prev}
+                ev["ring_guard"] = ring
+                rec.evidence = ev
+                rec.admit, rec.channel, rec.provenance, rec.char = True, "symbol_shape", "match", "○"
+                rec.doubts = []
+            else:
+                ev["ring_guard"] = ring
+                ev["symbol"] = "○"
+                rec.evidence = ev
+                rec.admit, rec.channel, rec.provenance = False, None, ""
+                rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["symbol"]))
+                n_back += 1
+    if n_skip and hasattr(ctx, "log"):
+        ctx.log(f"seed_admit p{page}: 圈形守卫 {n_skip} 格读不到字块、没判")
+    return 0, n_back
+
+
 def _blank_ink_pass(p: "SeedAdmitParams", out: list, mmap: dict, coord: dict, conflict: frozenset, vmap) -> int:
     """`blank_ink_nonchar`：整理本空格位上有墨、库认不出的格判非字放行。→ 放行格数。只升不降。"""
     n = 0
@@ -712,10 +779,14 @@ def _seg_box_pass(ctx: RunContext, page: int, out: list, kinds,
 #: 回放：字貫坏格拦 148/206，真字误拦 1/201；其余五本 3,758 格误拦 13（0.35%）。本侧不足 4 格的不判（中位数不稳）。
 FLAT_BAR_CHARS = "一二三丁"
 FLAT_BAR_THIN_H, FLAT_BAR_END_H, FLAT_BAR_NARROW_W, FLAT_BAR_LONG_AR, FLAT_BAR_MIN_LANE = 0.10, 0.15, 0.6, 9.0, 4
+#: thick_bar（CV4 2026-12-22，001 无整理本字的 context 放行 233 格看图：22 格页下缘黑条／边线被放成「一」，全错；同书无整理本字的 group_flow／match_solo 又有 10 格同型，全错）：只判**没有整理本字（文字对位／坐标对位都没有）的放行**格（非人裁的任何通道）——这类格没有整理本背书。宽高比 >2.5 且墨比 ≥0.4：真「一」（字形／整理本通道放行的 3,333 格）
+#: 宽高比中位数 4.6、墨比 95% 分位 0.40（≥0.4 仅 6%），黑条墨比中位数 0.52（18/21 ≥0.4）。有整理本字的格不判（整理本同意的「一」是真的）。
+FLAT_BAR_THICK_AR, FLAT_BAR_THICK_INK = 2.5, 0.4
 
 
-def flat_bar_defects(char_cols, ids) -> dict[str, list[str]]:
-    """放行字是单横类的格 `ids`（格号集合）里，字框像框线残段的 → {格 id: [判据…]}。纯函数，`char_index.columns`（或其 dict）。"""
+def flat_bar_defects(char_cols, ids, thick_ids=frozenset()) -> dict[str, list[str]]:
+    """放行字是单横类的格 `ids`（格号集合）里，字框像框线残段的 → {格 id: [判据…]}。纯函数，`char_index.columns`（或其 dict）。
+    `thick_ids`＝其中「文意通道放行且无整理本字」的格，另判 thick_bar（宽扁且墨浓的黑条）。"""
     out: dict[str, list[str]] = {}
     want = set(ids)
     if not want:
@@ -750,6 +821,13 @@ def flat_bar_defects(char_cols, ids) -> dict[str, list[str]]:
                     why.append("long_bar")
                 if why:
                     out[cid] = why
+    for c in char_cols or []:                    # thick_bar 只看自己的宽高比与墨比，不要本侧中位数：列里几乎全是夹注（本侧不足 4 格）也判（001:65:4:25）
+        for x in _g(c, "chars") or []:
+            cid = str(_g(x, "id"))
+            if cid in thick_ids and cid in want and _g(x, "cell_type") == "char" and not _g(x, "sub"):
+                h, w = float(_g(x, "height") or 0.0), float(_g(x, "width") or 0.0)
+                if h > 0 and w / h > FLAT_BAR_THICK_AR and float(_g(x, "ink_ratio") or 0.0) >= FLAT_BAR_THICK_INK:
+                    out[cid] = [*out.get(cid, []), "thick_bar"]
     return out
 
 
@@ -765,7 +843,16 @@ def _flat_bar_pass(ctx: RunContext, page: int, out: list, chars: str = FLAT_BAR_
         ci = ctx.product("char_index", page)
     except Exception:                     # noqa: BLE001
         return 0
-    bad = flat_bar_defects(_g(ci, "columns"), cand)
+    thick = {rec.id for col in out for rec in (col.chars or []) if rec.id in cand and rec.channel}     # 非人裁的任何通道（cand 已排除人裁）：无整理本字的放行都没有对位背书
+    if thick:
+        try:
+            ar = ctx.product("align_ref", page)
+            have = {str(_g(x, "id")) for k in ("chars", "coord") for x in (_g(ar, k) or [])}
+        except Exception:                 # noqa: BLE001 — 读不到对位就不判 thick_bar
+            thick = set()
+        else:
+            thick -= have
+    bad = flat_bar_defects(_g(ci, "columns"), cand, thick)
     if not bad:
         return 0
     n = 0
@@ -783,6 +870,52 @@ def _flat_bar_pass(ctx: RunContext, page: int, out: list, chars: str = FLAT_BAR_
             n += 1
     if hits:
         ctx.log(f"seed_admit p{page}: 扁条闸 {len(hits)} 格退回待审（doubt seg_defect／flat_bar）：{'；'.join(hits)}")
+    return n
+
+
+def near_agree_pass(ctx: RunContext, page: int, out: list, p: SeedAdmitParams) -> int:
+    """3b 近字组量形结论冲突闸（只降级，`SeedAdmitParams.near_agree_veto`，缺省开）。→ 降级格数。已放行、非人裁的格，放行字 c 在 3b `glyph_near`
+    某近字组（`near_agree_groups`，缺省 ts＝土士）的候选里（`sims`），而该组**量形解法**（`near_agree_solvers`，缺省 bars＝上下横长比，
+    只认 `agree`）的结论是另一个字 X（语义不同，异体不算）→ 退回待审：doubt `near_agree_conflict`（待审原因落 near_form_guard），
+    `evidence.near_agree={group, char, solver, score, method}`。成因：库首位在近字组里只差零点零几（饱和后是噪声）、再叠上参校字，两路「互证」放了，
+    3b 的量形结论却没人理（001:166:1:7 图是士、放成土）。不认 `ids`（结构码）解法：全册 13 个包里它与放行字冲突 400 余格，抽看的 ts／ss 都是 3b 错
+    （土／十 放对）；ss_bars 对 十 也常说士。只认主切法列（3b 只算主切法）；读不到 3b 当没有；人裁不动。只收紧，不增加放行。"""
+    cand = {rec.id: rec for col in out for rec in (col.chars or [])
+            if rec.admit and rec.char and rec.provenance != "human" and rec.channel != "human" and rec.channel}
+    if not cand:
+        return 0
+    pn = _opt(ctx, "glyph_near", page)
+    if pn is None:
+        return 0
+    alt = ctx.alt_cols(page) if hasattr(ctx, "alt_cols") else frozenset()
+    skip = {rec.id for col in out if col.col in alt for rec in (col.chars or [])}
+    from ..clustering.variants import VariantMap
+    sem = VariantMap.load(p.variants or None).semantic
+    groups, solvers = set(p.near_agree_groups), set(p.near_agree_solvers)
+    n = 0
+    hits: list[str] = []
+    for cn in getattr(pn, "columns", None) or []:
+        for nr in cn.chars or []:
+            rec = cand.get(nr.id)
+            if rec is None or rec.id in skip or not rec.admit or nr.group not in groups:
+                continue
+            for mo in nr.methods or []:
+                ev = mo.evidence or {}
+                if "error" in ev or rec.char not in (mo.sims or {}):          # 放行字不在这个组的候选里：不是同组另一个字
+                    continue
+                hit = next((s for s in (ev.get("solvers") or []) if len(s) >= 4 and s[3] == "agree" and s[0] in solvers and s[1]
+                            and s[1] != rec.char and sem(s[1]) != sem(rec.char)), None)
+                if hit is None:
+                    continue
+                _demote(rec, "near_agree")
+                rec.evidence = {**(rec.evidence or {}), "near_agree": {"group": nr.group, "char": hit[1], "solver": hit[0], "score": hit[2], "method": mo.method}}
+                rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["near_agree_conflict"]))
+                hits.append(f"{rec.id}「{rec.char}」≠3b {nr.group}.{hit[0]}:{hit[1]}")
+                rec.admit, rec.channel, rec.provenance = False, None, ""
+                n += 1
+                break
+    if hits:
+        ctx.log(f"seed_admit p{page}: 3b 近字组量形冲突闸 {len(hits)} 格退回待审（doubt near_agree_conflict）：{'；'.join(hits)}")
     return n
 
 
@@ -842,6 +975,70 @@ def alt_hold_pass(ctx: RunContext, page: int, res, amap: dict, detail: bool) -> 
     qh = {q.char_id: max(heads, key=lambda h: float(getattr(q, h, 0.0) or 0.0))
           for r in recs for q in r.cells_quality if getattr(q, "hold", False) and q.char_id} if detail else None
     return _foreign_hold_pass(ctx, page, res.columns, holds, qh)
+
+
+#: 备选列无对位字格的非 ref 通道（CV4 2026-12-22，脉经备选列 20 格看图：明确错 4、存疑 4、对 12；其余通道本就靠对位字或字形背书）。
+ALT_NOREF_CHANNELS = frozenset({"iron", "match_solo", "coord_fallback", "group_flow", "context"})
+
+
+def table_hold_pass(ctx: RunContext, page: int, res) -> int:
+    """表格页格（列号 ≥100000，`core.table_cols`）一律不自动放行：表格格没有整理本行可对（`align_ref` 不对位它们），
+    不看整理本的通道（iron／match_solo／group_flow／context…）在表格里没有「读序连续」这个前提，宁可送审。
+    已放行、非人裁的退回待审（`evidence.table_hold`＝放行时的通道，不加疑问码；待审原因由 `char_decide_reasons` 按
+    无整理本页（`ref_by_design`）落）。人裁不动。→ 降级格数。正文列没有这个列号，逐字节不变。"""
+    n = 0
+    for col in res.columns:
+        if not is_table_col(col.col):
+            continue
+        for rec in col.chars or []:
+            if not rec.admit or rec.provenance == "human" or rec.channel == "human":
+                continue
+            _demote(rec, "table_hold")
+            rec.evidence = {**(rec.evidence or {}), "table_hold": rec.channel}
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if n:
+        ctx.log(f"seed_admit p{page}: 表格格不放行，{n} 格退回待审（evidence.table_hold）")
+    return n
+
+
+def alt_noref_pass(ctx: RunContext, page: int, res, ref, channels=ALT_NOREF_CHANNELS) -> int:
+    """备选列无对位字闸（`SeedAdmitParams.alt_noref_hold`，缺省开）。→ 降级格数。选定的备选列（`res.alt_cols`）里已放行、非人裁、
+    走 `channels`（不看整理本的通道：iron／match_solo／coord_fallback／group_flow／context）放的格，若备选那份对位（`ref`＝备选视图的
+    align_ref）在这一格没有对位字（文字对位与坐标对位都没有），退回待审：doubt `seg_defect`，`evidence.alt_noref`＝放行时的通道，
+    `evidence.seg_kind`＝`alt_noref`。依据：备选劈字后 difflib 局部错位，邻格没对位，只剩这些不看整理本的通道在放
+    （脉经 4:40:3:5a 土＝吐的半个、4:40:3:6 卜＝下、5:46:3:1a 一、6:39:4:4 會＝两字并格）。
+    本页没有参照（`ref_kind` 为 none／没有对位记录）不判；人裁不动。"""
+    amap = set(_alt_col_ids(res))
+    if not amap or ref is None or getattr(ref, "ref_kind", "") == "none":
+        return 0
+    have = {r.id for r in (getattr(ref, "chars", None) or []) if getattr(r, "align_char", None)}
+    have |= {r.id for r in (getattr(ref, "coord", None) or []) if getattr(r, "ref_char", None)}
+    if not have:
+        return 0
+    n = 0
+    hits: list[str] = []
+    for col in res.columns:
+        if col.col not in amap:
+            continue
+        for rec in col.chars or []:
+            if (not rec.admit or rec.id in have or rec.channel not in channels
+                    or rec.provenance == "human" or rec.channel == "human" or "excluded" in (rec.evidence or {})):
+                continue
+            _demote(rec, "alt_noref")
+            rec.evidence = {**(rec.evidence or {}), "alt_noref": rec.channel, "seg_kind": "alt_noref"}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect"]))
+            hits.append(f"{rec.id}「{rec.char}」{rec.channel}")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: 备选列无对位字闸 {len(hits)} 格退回待审（doubt seg_defect／alt_noref）：{'；'.join(hits)}")
+    return n
+
+
+def _alt_col_ids(res):
+    from ..products.alt_id import alt_cols_map
+    return alt_cols_map(getattr(res, "alt_cols", None)).keys()
 
 
 def _alt_quality_cols(ctx: RunContext, page: int, man, alt_cols) -> list:
@@ -1005,3 +1202,10 @@ def _ink_mark_pass(ctx: RunContext, page: int, out: list, amap: dict,
     if n:
         ctx.log(f"seed_admit p{page}: 墨迹记号 放行净增 {n} 格")
     return n
+
+
+# 证据计分（CV0 12-23）：alt_hold_pass 在本模块里直接调本遍，包上后外来墨这一步记在 foreign_hold 名下（不并进 alt_hold），
+# 二期放开 alt_hold 不会连外来墨一起放（CV4 12-23 复核提醒）。
+from . import admit_score as _score  # noqa: E402
+
+_foreign_hold_pass = _score.traced("foreign_hold", _foreign_hold_pass)

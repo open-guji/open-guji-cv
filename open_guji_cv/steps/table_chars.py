@@ -1,0 +1,85 @@
+"""表格页适配器 Step（缺省关，不在任何缺省管线里）：`table_grid` → 合成列字框 `table_char_index` 与字块 `table_char_patch`。
+
+设计：doc/formats/table_cells.md 第 5、5a 节；算法在 `impl/table/table_chars.py`（只读 border_detect_gate 产物里的
+`table_grid`——该开关 `border_detect_gate.table_grid` 开着且页被 `page_kinds.table` 点名才有）。
+不写 `char_index`／`char_patch`（那是 cell_shrink 的产物），下游经 `RunContext` 读口合并，见 `core/step.py`。
+`enabled=false`（缺省）或本页没有 table_grid → 产出空 `PageChars`（读口忽略空表），不产字块。
+清边：不做（清边误删横画未修好）。
+"""
+from __future__ import annotations
+
+import numpy as np
+from pydantic import BaseModel, model_serializer
+
+from ..core.spec import StepSpec
+from ..core.step import RunContext, Step, register_step
+from ..impl.table.table_chars import table_page_chars
+from ..products.kinds.chars import PageChars
+
+
+class TableCharsParams(BaseModel):
+    enabled: bool = False
+    """缺省关：关着时每页产出空 `PageChars`、不写字块，且不进参数 dump。"""
+
+    @model_serializer(mode="wrap")
+    def _drop_default(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and not self.enabled:
+            d.pop("enabled", None)
+        return d
+
+
+@register_step
+class TableCharsStep(Step):
+    spec = StepSpec(
+        id="table_chars", title="表格页字框适配（合成列）", version="1.0", unit="page",
+        consumes=("raw_page", "border_detect_gate_manifest"), produces=("table_char_index", "table_char_patch"),
+        params=TableCharsParams,
+        code_deps=("open_guji_cv.impl.table.table_chars", "open_guji_cv.impl.table.table_cut",
+                   "open_guji_cv.impl.table.grid", "open_guji_cv.clustering.ids", "open_guji_cv.core.table_cols"),
+    )
+
+    def _grid(self, ctx: RunContext, page: int) -> dict | None:
+        if not ctx.params_for(self).enabled:   # type: ignore[attr-defined]
+            return None
+        m = ctx.product("border_detect_gate_manifest", page)
+        return getattr(m, "table_grid", None)
+
+    def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
+        grid = self._grid(ctx, page)
+        res = None if not grid else table_page_chars(ctx.book.id, page, _gray(ctx.raw_page(page)), grid)
+        if res is None:
+            return {"table_char_index": PageChars(page=page, columns=[])}
+        pc, patches = res
+        pc = pc.model_copy(update={"table_src": self._src(ctx, page)})
+        for key, img in patches.items():
+            ctx.cache.put(ctx.book.id, "table_char_patch", key, img)
+        return {"table_char_index": pc}
+
+    def _src(self, ctx: RunContext, page: int) -> dict:
+        """重画所需的三样：原图文件 sha256、代码指纹与版本、参数（步参数＋切格参数）。"""
+        import dataclasses
+        import hashlib
+        from ..core.engine import code_hash
+        from ..impl.table.table_cut import TableCutParams
+        try:
+            sha = hashlib.sha256(ctx.book.raw_path(page).read_bytes()).hexdigest()
+        except OSError:
+            sha = None
+        return {"img_sha256": sha, "code": code_hash(self, ctx.book), "version": self.spec.version,
+                "params": {"step": ctx.params_for(self).model_dump(mode="json"),
+                           "cut": dataclasses.asdict(TableCutParams())}}
+
+    def render(self, ctx: RunContext, kind_id: str, key: str) -> np.ndarray:
+        """缓存丢了就整页重算，取这个键的字块。"""
+        from ..core.spec import parse_key
+        page = parse_key(key)[0]
+        grid = self._grid(ctx, page)
+        res = None if not grid else table_page_chars(ctx.book.id, page, _gray(ctx.raw_page(page)), grid)
+        if res is None or key not in res[1]:
+            raise FileNotFoundError(f"表格字块现算不出: {key}")
+        return res[1][key]
+
+
+def _gray(a: np.ndarray) -> np.ndarray:
+    return a if a.ndim == 2 else a.mean(axis=2).astype(np.uint8)

@@ -14,15 +14,18 @@ from ..core.spec import StepSpec, column_key, parse_key
 from ..core.step import RunContext, Step, register_step
 from ..impl.keben.column import band_strip
 from ..seg.profile import INNER_BAR_NARROW
-from ..seg.side_cut import side_cut_points
+from ..seg.side_cut import restore_cut_blobs, side_cut_points
 from ..products.kinds.columns import ColumnBandRec, PageBands, PageWindows
 
 #: `tight_rule_band`：内侧孤立窄条峰到这么高才当第二道线（写本「以」的左竖一条 240 行里峰 0.16~0.33）
 TIGHT_INNER_BAR_PEAK = 0.5
 
 
+#: 开关清理 12-23（CV2）：下面这些原是 `ColumnBandParams` 字段，全库没有一册改过，收成代码常量；退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
+INK_THRESHOLD = 128   # 二值门槛：灰度 < 此值算墨（竖直墨量投影用）
+
+
 class ColumnBandParams(BaseModel):
-    ink_threshold: int = 128          # 二值门槛：灰度 < 此值算墨（竖直墨量投影用）
     tight_rule_band: bool = False
     """两侧界行判带收紧（写本开，史記）：贴边界行取衰减后的第一个谷（`column_text_band` first_valley），
     内侧孤立窄条峰到 TIGHT_INNER_BAR_PEAK 才当第二道线抹（缺省 0.10，殿本页边列内框淡到 0.12）。缺省关＝殿本旧行为。
@@ -59,8 +62,18 @@ class ColumnBandParams(BaseModel):
     """`stroke_guard` 开着时「窄条＝界行」的宽度上限 px（缺省 11，点线界行的脉经）。实线界行的书（殿本）写 0：
     只凭上下文峰判，不再因为窄就当界行——扌的竖干 9px 宽、也过窄条判据，被连界行一起抹白（殿本 85:108:9）。"""
 
-    side_cut_keep_blobs: bool = True
-    """切点别切进字里（CV2 2026-12-03，CV0 派；`seg.side_cut.keep_blob_cut`；2026-12-21 起缺省开）。雙行小注右行的字贴着界行、字笔一路连到界行时，
+    rule_keep_blobs: bool = True
+    """抹界行别抹掉字笔（CV2 2026-12-22，同日验后缺省开）：`strip_column_rules` 按 240 行横条各判一次带，贴边档遇到字笔一路伸到列图边
+    （没有界行、字压着窗口缘）时，把边上那截连字笔一起抹白（全上古文 001:65:6:1a「大」的右捺、96:5:19a「隋」），后面 `cell_shrink`
+    就把框收在被抹处，a 半右缘／b 半左缘少一截。开了：抹完在整列图上找连通墨块，**跨着抹白边界**、高度 ≤ 列高 12%、宽 ≤ 60% 列宽、
+    留下的部分 ≥ 一半、被抹面积够大的，把被抹的那一角还回去；整块都在被抹区、离留下的墨约 2% 列宽内、宽 ≥ 5% 列宽的（字笔中间断开的一截）也还。
+    界行连着字成一整条高墨块（>12% 列高）、横贯的版框带、邻列伸来的半个字（大半在被抹区）都不还。
+    001 抽 34 页 37577 格变 42 格（右缘外扩 17、左缘外扩 20，其余 ±6px 内）；后汉书 06／08 变 1／2 格；脉经4 变 5／15788、全唐文054 变 1／29749、汉书20 变 2／31262、
+    康熙殿本04 变 40／43157（大字「節」被劈两格合回一格）、三国志10 变 4／35694、史記02 变 28／50714（含一枚 5px 高的碎条格消失）；用 cut-lr-frame 的像素量法逐格查变化格，界行带入 0。
+    没写键的书缺省开且不进指纹（同 `inner_bar_span`）；写 false 退回旧行为。"""
+
+    side_cut_keep_blobs: bool = False
+    """切点别切进字里（CV2 2026-12-03，CV0 派；`seg.side_cut.keep_blob_cut`；2026-12-21 随 6d788f3 缺省开，12-22 CV2 改回缺省关：康熙03 23:8「古文圭」头两格线错位、59:3「韻」顶被切，关掉复原）。雙行小注右行的字贴着界行、字笔一路连到界行时，
     「框线内侧第一个够低处」会落在字笔之间的缝里，把贴界行的那几笔整块抹白（殿本 43:86:5:7a–10a）。开了：先把框线那几列抹掉，
     再看有没有跨着切点的连通墨块（切点外一半、保留区内一半，保留区内面积够大、高度不超过列高 12%），有就把切点外移到这块墨的最外缘，
     不越过框线。阈值按列图面积的比例记。"""
@@ -68,7 +81,7 @@ class ColumnBandParams(BaseModel):
     side_cut: bool = True
     """左右切掉位置用新算法（`seg.side_cut`，2026-11-25 用户定、缺省开）：只取上下边框之间（各让 60 行）的行做竖直墨量
     投影，认出框线后在框线内侧 15% 列宽内取第一个够低处、往里缩 2px，切点以外整列抹白（在旧算法抹界行的基础上再抹），
-    切点记在 `column_bands` 的 `cut`。**文字带 `band` 仍是旧算法的值**：2d 切字对字带宽度很敏感——史記 42 册测试集
+    切点只用来抹列图，**不写进 `column_bands`**（只影响缓存图 `column_banded`；下游靠图摘要判过期，`core/image_sha.py`）。**文字带 `band` 仍是旧算法的值**：2d 切字对字带宽度很敏感——史記 42 册测试集
     带每边窄 3px 列全对 287→264、窄 1px 也 →274，把带的数值换回旧值、列图照用新抹的，切线就和原来一样（CV2 11-25）。
     关＝完全旧行为。以旧算法当金标比 4 套书 1460 列，开 CV1 的 `vline_track`+`outer_bar` 后不一致 60 列，新算法多丢墨 6 列
     （史記卷首页噪点 4、脉经 1 列笔尖）；已知短处：点线／双线里的细内线（墨占比 < 0.3）认不出（全唐文 053:87:6、
@@ -83,17 +96,15 @@ class ColumnBandParams(BaseModel):
         d = handler(self)
         hashing = bool((info.context or {}).get("hash"))
         if isinstance(d, dict):
-            for k in ("inner_bar_span", "stroke_guard"):
+            for k in ("inner_bar_span", "stroke_guard", "rule_keep_blobs"):
                 v = getattr(self, k)
                 if v and k not in self.model_fields_set:
                     d.pop(k, None)
                 elif not v and hashing:
                     d.pop(k, None)
-            for k in ("tight_rule_band", "first_valley"):
+            for k in ("tight_rule_band", "first_valley", "side_cut_keep_blobs"):
                 if not getattr(self, k):
                     d.pop(k, None)
-            if self.side_cut_keep_blobs:
-                d.pop("side_cut_keep_blobs", None)
             if not self.stroke_guard or self.stroke_guard_narrow == INNER_BAR_NARROW:
                 d.pop("stroke_guard_narrow", None)
             if not self.stroke_guard or not self.stroke_guard_rows:
@@ -108,10 +119,12 @@ class ColumnBandParams(BaseModel):
 def band_and_strip(p: ColumnBandParams, w, raw: np.ndarray
                    ) -> tuple[tuple[int, int], tuple[int, int] | None, np.ndarray]:
     """一列的文字带 `band`（半开，旧算法）、左右切点 `cut`（半开，`side_cut` 关或算不出为 None）与抹白后的列图。"""
-    den, band, no_rules = band_strip(raw, p.ink_threshold, **bar_kwargs(p))
+    den, band, no_rules = band_strip(raw, INK_THRESHOLD, **bar_kwargs(p))
+    if p.rule_keep_blobs:
+        no_rules = restore_cut_blobs(den, no_rules, INK_THRESHOLD)
     cut = None
     if p.side_cut:
-        cut = side_cut_points(den, w.border_top_in_column, w.border_bottom_in_column, p.ink_threshold,
+        cut = side_cut_points(den, w.border_top_in_column, w.border_bottom_in_column, INK_THRESHOLD,
                               keep_blobs=p.side_cut_keep_blobs)
         if cut is not None:
             no_rules = no_rules.copy()
@@ -160,7 +173,7 @@ class ColumnBandStep(Step):
         只在内存里，不写包、不进 `column_banded` 缓存。本步现行参数（写本 `tight_rule_band`、全唐文 `inner_bar_span`）照用，
         `side_cut`（拆分后 #1900 才加、缺省开）不用——旧包的列图与格坐标都是没有它时出的。"""
         p: ColumnBandParams = ctx.params_for(self)  # type: ignore[assignment]
-        denoised, _band, no_rules = band_strip(raw, p.ink_threshold, **bar_kwargs(p))
+        denoised, _band, no_rules = band_strip(raw, INK_THRESHOLD, **bar_kwargs(p))
         return denoised, no_rules
 
     def render(self, ctx: RunContext, kind_id: str, key: str) -> np.ndarray:

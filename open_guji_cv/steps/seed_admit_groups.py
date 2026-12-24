@@ -179,6 +179,7 @@ def _is_alt_col_id(cid: str, cols) -> bool:
 
 
 from pathlib import Path  # noqa: E402
+from ..clustering.col_order import sort_cols  # noqa: E402
 
 
 class _Layered:
@@ -448,7 +449,7 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
     from ..groups.context import WIDTH
     from ..utils.jiazhu_order import sort_by_reading
     store = store if store is not None else _vis_cache().store_
-    seq = [r for c in sorted(out, key=lambda c: c.col) for r in sort_by_reading(c.chars)
+    seq = [r for c in sort_cols(out) for r in sort_by_reading(c.chars)
            if not (r.doubts and "excluded" in r.doubts)]
     todo, adm = [], []
     for i, r in enumerate(seq):
@@ -751,7 +752,7 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
     if p.fold_ruling_first or no_ref:
         from ..groups.context import WIDTH
         from ..utils.jiazhu_order import sort_by_reading
-        seq = [r for c in sorted(out, key=lambda c: c.col) for r in sort_by_reading(c.chars)
+        seq = [r for c in sort_cols(out) for r in sort_by_reading(c.chars)
                if not (r.doubts and "excluded" in r.doubts)]
         wins = {r.id: (_clf_ctx(seq, amap, i, -1, WIDTH), _clf_ctx(seq, amap, i, 1, WIDTH)) for i, r in enumerate(seq)}
         store = store if store is not None else _vis_cache().store_
@@ -1070,7 +1071,7 @@ def _group_flow_pass(p, out: list, amap: dict, mmap: dict, ctx=None, page: int =
     from ..groups.registry import FLOW_GROUPS as GROUPS
     from ..utils.jiazhu_order import sort_by_reading
     # 读序展平，剔除排除名单格（与建 L2 表的 `research/m7/ctx/l2_make_book.py` 同一取法，表键才对得上）
-    seq = [r for c in sorted(out, key=lambda c: c.col) for r in sort_by_reading(c.chars)
+    seq = [r for c in sort_cols(out) for r in sort_by_reading(c.chars)
            if not (r.doubts and "excluded" in r.doubts)]
     # 2026-10-31（A24 查 ctx_l2 没挂上）：本进程记一次文意各层的挂载情况（L2 小头、L3 在线、密钥有无），
     # 日志里一眼看得出 L2 小头／L3 在线有没有进来
@@ -1181,6 +1182,239 @@ def _human_relabeled_at(db_path: str) -> dict[str, str]:
             via = None
         if via == "glyph_audit" and at:
             out[iid[3:]] = str(at)
+    return out
+
+
+def _lib_key_parts(key: str):
+    """`册:页:列:格[子列]` → (册, 页, 列, 格, 子列)；认不出 None（子列口径走 utils.cellkey）。"""
+    head, _, tail = key.rpartition(":")
+    parts = head.split(":")
+    sp = _cellkey.split_slot(tail)
+    if sp is None or len(parts) < 3 or not (parts[-1].lstrip("-").isdigit() and parts[-2].isdigit()):
+        return None
+    return ":".join(parts[:-2]), int(parts[-2]), int(parts[-1]), sp[0], sp[1]
+
+
+def _lib_cell_sims(ctx, page: int, db_path: str, shapes: dict, origin: dict) -> dict[str, float]:
+    """字形库人裁刻例 vs 现格：本页每个库人裁位，库里存的那张图 与 现格字块 的 elastic 相似度。`{现格号: sim}`。
+
+    （CV4 2026-12-22，殿本01:87:5:2 閶／八、史記03 164/39/94 页 9 格）库里按「格号」存的人裁刻例，重切后格号可能指到别的字——
+    库里还是旧图旧标，却被当成这一格的人裁一票定案。判「是不是同一格」要拿图比：库里那张图（instances.patch_png）
+    对现格字块（char_patch）。任一侧读不到图（缺字块、库里没图、格号不合形）就不报，调用方当「查不了、照旧」。
+    相似度口径同 `feedback.bindings._similar`（normalize_patch ＋ verify_pair_elastic.f1）。"""
+    import sqlite3
+
+    import cv2
+    import numpy as np
+
+    from ..clustering.normalize import normalize_patch
+    from ..clustering.verify import verify_pair_elastic
+    _SC = _C
+
+    todo: list[tuple[str, str, int, str, str]] = []
+    for nk in shapes:
+        kp = _lib_key_parts(nk)
+        if kp is None or kp[1] != page or kp[0] != str(ctx.book.id):
+            continue                         # 别册的刻例（借库、同工作区别的册）本册不用，不核
+        todo.append((nk, origin.get(nk, nk), kp[2], kp[3], kp[4]))
+    if not todo:
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    out: dict[str, float] = {}
+    try:
+        for nk, ok_, col, slot, sub in todo:
+            try:
+                row = conn.execute("SELECT patch_png FROM instances WHERE instance_id IN (?, ?)", (f"v2:{ok_}", ok_)).fetchone()
+            except sqlite3.Error:
+                return out
+            if not row or not row[0]:
+                continue
+            try:
+                cur = _SC._page_patch(ctx, page, col, slot, sub)
+            except Exception:                        # noqa: BLE001 —— 缺字块／读不出：查不了
+                continue
+            old = cv2.imdecode(np.frombuffer(row[0], np.uint8), cv2.IMREAD_GRAYSCALE)
+            if old is None or cur is None:
+                continue
+            if cur.ndim == 3:
+                cur = cv2.cvtColor(cur, cv2.COLOR_BGR2GRAY)
+            try:
+                out[nk] = float(verify_pair_elastic(normalize_patch(cur), normalize_patch(old)).f1)
+            except Exception:                        # noqa: BLE001
+                continue
+    finally:
+        conn.close()
+    return out
+
+
+#: 库人裁刻例的来路批次名前缀：机器规则改标（`selfcheck-1128:auto_rule` 等）事后被回填成 level=human，并不是人逐条点的；不算「同格再裁一次」
+_MACHINE_LIB_BATCHES = ("selfcheck-", "H-auto-")
+
+
+@lru_cache(maxsize=4)
+def _human_machine_rule_ids(db_path: str) -> frozenset[str]:
+    """字形库 provenance=human 的刻例里，来路是机器规则改标（admissions.evidence.batch 以 `selfcheck-`／`H-auto-` 开头）的 → {裸 id}（去 v2:）。
+    （CV4 2026-12-22，全唐文104:50:1:21：用户 11-17 看图改标 訏→訝 是真人裁；`selfcheck-1128:auto_rule` 那批是机器规则、只是回填成 human。）"""
+    import json
+    import sqlite3
+    from pathlib import Path
+    if not Path(db_path).exists():
+        return frozenset()
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return frozenset()
+    out: set[str] = set()
+    try:
+        for iid, ev in conn.execute("SELECT instance_id, evidence FROM admissions WHERE provenance='human' AND evidence LIKE '%batch%'"):
+            try:
+                b = str((json.loads(ev) or {}).get("batch") or "")
+            except (ValueError, TypeError):
+                continue
+            if b.startswith(_MACHINE_LIB_BATCHES):
+                out.add(iid[3:] if iid.startswith("v2:") else iid)
+    except sqlite3.Error:
+        return frozenset()
+    finally:
+        conn.close()
+    return frozenset(out)
+
+
+@lru_cache(maxsize=4)
+def _human_lib_events(db_path: str) -> dict[str, str]:
+    """字形库 provenance=human 刻例是哪条事件写进来的：`{裸 id: 事件 id}`（admissions.evidence.event；没记的不出现）。
+    给「事件已作废／钉已删，库里的 human 刻例却还在」那一类用（CV0 12-22，康熙 03：KX 撤了 12-10 的 AI 确认，u_void 写了，
+    库刻例没撤，`_human_shapes` 照旧当人裁，56 格 provenance 仍是 human）。"""
+    import json
+    import sqlite3
+    from pathlib import Path
+    if not Path(db_path).exists():
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    out: dict[str, str] = {}
+    try:
+        for iid, ev in conn.execute("SELECT instance_id, evidence FROM admissions WHERE provenance='human' AND evidence LIKE '%event%'"):
+            try:
+                eid = str((json.loads(ev) or {}).get("event") or "")
+            except (ValueError, TypeError, AttributeError):
+                continue
+            if eid:
+                out[iid[3:] if iid.startswith("v2:") else iid] = eid
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+    return out
+
+
+def drop_revoked_library(human_shapes: dict, lib_events: dict, revoked) -> tuple[dict, list[str]]:
+    """库人裁刻例里，写它的事件已作废（u_void）或钉已删（pins removed）的去掉：`(留下的, 去掉的裸 id)`。
+    撤销只记了事件、没撤库刻例时，库这一路不能再当人裁一票定案；同格之后另有人裁的，由事件那一路（`human_chars`）照常采信。"""
+    if not revoked or not lib_events:
+        return human_shapes, []
+    gone = [k for k in human_shapes if lib_events.get(k) in revoked]
+    if not gone:
+        return human_shapes, []
+    g = set(gone)
+    return {k: v for k, v in human_shapes.items() if k not in g}, gone
+
+
+@lru_cache(maxsize=4)
+def revoked_lib_cells(db_path: str, revoked: frozenset) -> dict[str, dict]:
+    """来源事件已作废／钉已删的库刻例格 → `{裸 id: {"char", "event", "revoked": True}}`（CV0 12-22）。
+    认 `provenance` 为 human 或 human_*（撤库只改来路、行留着的，如 human_revoked_<日期>），按 admissions.evidence.event ∈ `revoked` 认，
+    不看来路是否仍是 human——撤库后这道「来源被撤→待审」闸照样认得出。行整条删掉的由 `revoked_event_cells` 按事件兜底。"""
+    import json
+    import sqlite3
+    from pathlib import Path
+    if not revoked or not Path(db_path).exists():
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    out: dict[str, dict] = {}
+    try:
+        for iid, ch, ev in conn.execute("SELECT instance_id, char, evidence FROM admissions "
+                                        "WHERE provenance LIKE 'human%' AND evidence LIKE '%event%'"):
+            try:
+                eid = str((json.loads(ev) or {}).get("event") or "")
+            except (ValueError, TypeError, AttributeError):
+                continue
+            if eid and eid in revoked:
+                out[iid[3:] if iid.startswith("v2:") else iid] = {"char": ch, "event": eid, "revoked": True}
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+    return out
+
+
+_REV_EV_MEMO: dict = {}
+
+
+def revoked_event_cells(book: str, revoked, log=None) -> dict[str, dict]:
+    """已作废／钉已删的 **AI 级**定字事件（event_level=ai）所指的格 → `{格号: {"char", "event", "revoked": True}}`（CV0 12-22）。
+    库刻例被整行撤掉后，靠这张表仍认得出「这格来源被撤过」。只收 AI 级：页表 rev 不符等作废的人裁另有补锚，不在这里退审。"""
+    if not revoked:
+        return {}
+    mk = (book, frozenset(revoked)) if log is None else None
+    if mk is not None and mk in _REV_EV_MEMO:
+        return _REV_EV_MEMO[mk]
+    from ..feedback.events import EventLog, event_level, iter_events_readonly
+    try:
+        evs = iter_events_readonly(log or EventLog())
+    except FileNotFoundError:
+        return {}
+    pre = f"{book}:"
+    out: dict[str, dict] = {}
+    for e in evs:
+        if e.id not in revoked or event_level(e) != "ai":
+            continue
+        key = str(getattr(e.target, "key", "") or "")
+        ch = (e.payload or {}).get("char")
+        if key.startswith(pre) and ch:
+            out[key] = {"char": ch, "event": e.id, "revoked": True}
+    if mk is not None:
+        _REV_EV_MEMO.clear()
+        _REV_EV_MEMO[mk] = out
+    return out
+
+
+@lru_cache(maxsize=4)
+def _human_lib_ts(db_path: str) -> dict[str, str]:
+    """字形库 provenance=human 刻例的「人裁时刻」：`{裸 id: 'YYYY-MM-DDTHH:MM:SS'}`。取 admissions.evidence.ts（点选／事件时刻），没有就取 admitted_at（入库时刻；批量回库时只是回库时刻，
+    调用方只在「真人批次」上用它定先后）。"""
+    import json
+    import sqlite3
+    from pathlib import Path
+    if not Path(db_path).exists():
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return {}
+    out: dict[str, str] = {}
+    try:
+        for iid, ev, at in conn.execute("SELECT instance_id, evidence, admitted_at FROM admissions WHERE provenance='human'"):
+            ts = ""
+            try:
+                ts = str((json.loads(ev) or {}).get("ts") or "") if ev else ""
+            except (ValueError, TypeError):
+                ts = ""
+            ts = (ts or str(at or ""))[:19]
+            if ts:
+                out[iid[3:] if iid.startswith("v2:") else iid] = ts
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
     return out
 
 

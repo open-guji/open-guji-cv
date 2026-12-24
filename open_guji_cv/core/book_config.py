@@ -323,6 +323,16 @@ def _fold_admit_layer(ly: dict) -> dict:
     return ly
 
 
+def _strip_retired(ly: dict, where: str) -> dict:
+    """退役参数（`core/retired_params.py`）：这层 `params:` 写了登记值就去掉，写了别的值报错。"""
+    from .retired_params import check_layer
+    ps = ly.get("params") if isinstance(ly, dict) else None
+    if not isinstance(ps, dict):
+        return ly
+    new = check_layer(ps, where)
+    return ly if new is ps else {**ly, "params": new}
+
+
 def effective_book_dict(book_yaml: Path, *, apply_override: bool = True) -> dict:
     """册 yaml 合上基础配置与运行覆盖后的生效字典（`load_book` 的入口）。"""
     from .page_kinds import fold_layer, reject_old_syntax
@@ -338,6 +348,7 @@ def effective_book_dict(book_yaml: Path, *, apply_override: bool = True) -> dict
               for n, ly in raw_ls]
     except ValueError as e:
         raise BookConfigError(str(e)) from None
+    ls = [(n, _strip_retired(ly, f"{Path(book_yaml).name}（{n}）")) for n, ly in ls]
     # 组里的 codepoints 不走一般合并（否则会压过书的 config/codepoints.yaml）：由 load_book 垫在书级码位最底下
     ls = [(n, {k: v for k, v in ly.items() if k != "codepoints"} if n.startswith("组 ") else ly) for n, ly in ls]
     if len(ls) == 1:

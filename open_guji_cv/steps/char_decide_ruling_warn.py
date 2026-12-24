@@ -149,3 +149,4 @@ def newer_rulings(engine, step, page: int, entry_ts: float) -> list[dict]:
 
 stale_hooks.register_warn("char_decide", newer_rulings)
 stale_hooks.register_warn("seed_admit", newer_rulings)      # 旧步名
+
