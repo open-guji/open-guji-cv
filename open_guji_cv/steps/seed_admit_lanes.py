@@ -1148,7 +1148,9 @@ def _edge_pair_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
             if p.variant_lane_weak_hold and weak_variant_evidence(rec.doubts, getattr(m, "verdict", None)):
                 rec.evidence = {**(rec.evidence or {}), "lane_skip": {"lane": "edge_pair", "why": "weak_variant", "ref": ref, "lib": top}}
                 continue
-            to = top if p.edge_pair_to == "lib" else ref if p.edge_pair_to == "ref" else pair_to(ref, top, lib_top=top)
+            # 12-24 CV4（用户 12-23「含义相同的异体字只能按字形判」，GUJI-869）：缺省 `freq` 不再按字频选形，放库首位的刻形（同 lib）；
+            # 照录参校本异体的书仍走下面的 follow 分支放整理本字。字频只剩 decide_gate 的罕用标记不再用，edge_pairs.pair_to 不再被调用。
+            to = ref if p.edge_pair_to == "ref" else top
             follow = False
             if p.edge_pair_to == "freq" and p.edge_pair_follow_ref and p.follow_ref_variants and to != ref:
                 # 照录参校本异体的书：放整理本字（与 follow_ref 同源判据同一结果），不按字频换形（脉经 糓→穀，CV4 12-12）。
@@ -1160,7 +1162,7 @@ def _edge_pair_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
             rec.evidence = {**(rec.evidence or {}),
                             "lane": {"lane": "edge_pair", "lib": top, "cov": round(cov, 4), "ref": ref,
                                      "prev_doubts": list(rec.doubts or [])},
-                            "edge_pair": {"decision": "ref" if follow else {"lib": "keben", "ref": "ref"}.get(p.edge_pair_to, "provisional"),
+                            "edge_pair": {"decision": "ref" if follow else {"lib": "keben", "ref": "ref"}.get(p.edge_pair_to, "keben"),
                                           "pair": [ref, top], "to": to,
                                           **({"via": "follow_ref_variants"} if follow else {}),
                                           **({"seam": seam} if seam else {})}}

@@ -93,6 +93,15 @@ def test_rare_codepoint_flag():
     assert "rare_codepoint" not in _names(detect_page(PAGE, _page([_rec(1, "𬽠")]), align=al2, match=mt))
 
 
+def test_rare_codepoint_not_for_same_meaning_variants():
+    """含义相同的异体（刊刋、即卽……）不标罕用码位：字频表只来自殿本一书，不能说别的书放的另一形「罕用」（12-24，GUJI-869）。"""
+    for ch, ref in (("刊", "刋"), ("既", "旣"), ("虚", "虛")):
+        al = PageAlignRef(page=PAGE, anchored=True, coord=[CoordRec(id=f"v:{PAGE}:1:1", col=1, slot=1, ref_char=ref)])
+        mt = PageMatch(page=PAGE, columns=[ColumnMatch(col=1, chars=[MatchRec(id=f"v:{PAGE}:1:1", slot=1, verdict="same",
+                                                                               char=ch, candidates=[(ch, 0.99)])])])
+        assert "rare_codepoint" not in _names(detect_page(PAGE, _page([_rec(1, ch)]), align=al, match=mt)), (ch, ref)
+
+
 def test_review_cells_are_not_checked():
     recs = [_rec(1, TEXT[0]), _rec(2, "龘", admit=False, channel=None).model_copy(update={"doubts": ["no_top"]})]
     assert detect_page(PAGE, _page(recs), align=_align(), match=_match()).checks == []

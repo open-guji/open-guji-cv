@@ -216,6 +216,24 @@ def _is_variant(a: str, b: str) -> bool:
     return (a, b) in _edge_variants() or are_variants(a, b)
 
 
+def _same_meaning_variant(a: str, b: str) -> bool:
+    """含义相同的异体对（pairkind V、语义表同一字、注册表 variant 类组同组）：字频表只来自殿本一书，用它说另一书的放行字「罕用」没有依据
+    （刊 0／刋 2089、即 0／卽 3435……史記用即、殿本用卽，会把对的常用形标成罕用）；含义相同的异体只能按字形判（GUJI-869）。
+    `rare_codepoint` 只用于不在这类对里的字对。"""
+    from ..groups import near_registry as _nr
+    from ..pair_kind import V, pair_kind
+    if pair_kind(a, b) == V or _vm().semantic(a) == _vm().semantic(b):
+        return True
+    reg = _nr.load()
+    return bool({g.id for g in reg.groups_of(a, types="variant")} & {g.id for g in reg.groups_of(b, types="variant")})
+
+
+@lru_cache(maxsize=1)
+def _vm():
+    from ..clustering.variants import VariantMap
+    return VariantMap.load()
+
+
 def _is_human(rec) -> bool:
     return rec.channel == "human" or rec.provenance == "human" or bool((rec.evidence or {}).get("human") is True)
 
@@ -384,7 +402,7 @@ def detect_page(page: int, admit, *, align=None, match=None, ctxdec=None, chars=
                         from ..groups import edge_pairs
                         freq = edge_pairs._freq()
                     if (freq.get(rec.char, 0) < RARE_FREQ_MAX and freq.get(ref, 0) >= PARTNER_FREQ_MIN
-                            and _is_variant(rec.char, ref)):
+                            and _is_variant(rec.char, ref) and not _same_meaning_variant(rec.char, ref)):
                         add("rare_codepoint", "flag", "cell", rec.id,
                             f"放行字「{rec.char}」是罕用码位（已放行字频 {freq.get(rec.char, 0)}），参校本作其常用异体「{ref}」（{freq.get(ref, 0)}）",
                             char=rec.char, ref=ref, channel=rec.channel)

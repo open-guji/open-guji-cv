@@ -21,7 +21,7 @@
 | flag | 页 | `upstream_error` | 识字或上下文有列报错 |
 | flag | 列 | `col_coord_fallback` | 整列坐标对位退回（附原因） |
 | flag | 列 | `col_alt_cut` | 这列准入后改用备选切法 |
-| flag | 格 | `rare_codepoint` | 放行字≠参校本字，放行字是罕用码位（`form_freq.tsv` 字频 <5），参校本字是它的常用异体形（≥20；边表 variant 或 variants 图） |
+| flag | 格 | `rare_codepoint` | 放行字≠参校本字，放行字是罕用码位（`form_freq.tsv` 字频 <5），参校本字是它的常用异体形（≥20；边表 variant 或 variants 图） |**；2026-12-24 起含义相同的异体对（pairkind V／语义表同字／注册表 variant 组）不标**：字频表只来自殿本一书，跨书用来说「罕用」没有依据（刊 0／刋 2089、即 0／卽 3435 等 9 组一形为 0，史記用即既青清会被误标），含义相同的异体只能按字形判（GUJI-869）。
 | fail | 格 | `human_conflict` | 有带 u 锚的人裁没绑到这格，绑丢的人裁字与放行字不同（有人裁的格终字≠人裁字；2026-11-29 起 fail，原 flag） |
 | flag | 格 | `human_conflict_unanchored` | 同上但人裁无 u 锚（`unanchored`，多为错位的旧人裁，不绑是对的）；单列计数，不进护栏 |
 | flag | 格 | `human_unbound` | 有一条人裁没绑到这一格（字相同或没带字） |

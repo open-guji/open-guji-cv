@@ -53,18 +53,19 @@ def test_pair_to_prefers_common_form():
     assert edge_pairs.pair_to("㨿", "據", lib_top="㨿") in ("據", "㨿")
 
 
-def test_admits_common_form_and_marks_provisional():
+def test_admits_lib_form_not_by_frequency():
+    """缺省不再按字频选形（12-24，GUJI-869）：放库首位的刻形，库首位是常见形还是少见形都一样。"""
     n, r = _run({1: {}}, {1: ([("婚", 0.96), ("昏", 0.90)],)}, {1: "㛰"})
     assert n == 1
     assert (r[1].admit, r[1].channel, r[1].provenance, r[1].char) == (True, "edge_pair", "match", "婚")
-    assert r[1].evidence["edge_pair"] == {"decision": "provisional", "pair": ["㛰", "婚"], "to": "婚"}
+    assert r[1].evidence["edge_pair"] == {"decision": "keben", "pair": ["㛰", "婚"], "to": "婚"}
     assert r[1].doubts == ["lane_edge_pair"]
 
 
-def test_ref_is_common_form_top_is_rare():
-    """库首位是少见形、整理本是常见形 → 放常见形。"""
+def test_top_is_rare_still_lib_form():
+    """库首位是少见形、整理本是常见形 → 仍放库首位的刻形（不按字频换成常见形）。"""
     n, r = _run({1: {}}, {1: ([("㛰", 0.95), ("昏", 0.90)],)}, {1: "婚"})
-    assert n == 1 and r[1].char == "婚"
+    assert n == 1 and r[1].char == "㛰"
 
 
 @pytest.mark.parametrize("lib,why", [
@@ -139,7 +140,7 @@ def test_group_seam_never_for_weak_or_non_variant_edges():
 @pytest.mark.parametrize("to,ref,lib,want,dec", [
     ("lib", "婚", "㛰", "㛰", "keben"),     # 按刻形转写的书（殿本）：放库首位，不写暂归一
     ("ref", "㛰", "婚", "㛰", "ref"),       # 按整理本录的书（史記、全唐文）：放整理本字
-    ("freq", "婚", "㛰", "婚", "provisional"),
+    ("freq", "婚", "㛰", "㛰", "keben"),     # 缺省：不再按字频（12-24，GUJI-869），放库首位刻形
 ])
 def test_edge_pair_to(to, ref, lib, want, dec):
     """`edge_pair_to`（A24 V01 定案 11-09）：同字只表示可以不人审，放哪一形按书定。"""

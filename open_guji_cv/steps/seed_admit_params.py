@@ -1703,10 +1703,12 @@ class SeedAdmitParams(BaseModel):
     # 只升不降、不改已放行格、不碰人裁。r5 回放（vol07–99 产物包）看图 94 格全对。False＝照旧留人审。
     edge_pair_to: str = "freq"
     """`edge_pair` 放哪一形（A24 V01 定案 11-09，sheldon 经 ZM GUJI-756）：
-    - `freq`（缺省，旧行为）：`edge_pairs.pair_to`，两形里已放行字频较高的一形（同义异体暂归一）；
+    - `freq`（缺省）：2026-12-24 起**不再按字频选形**（含义相同的异体只能按字形判，GUJI-869）：放库首位的刻形，同 `lib`；
+      照录参校本异体的书（`edge_pair_follow_ref` 见下）仍放整理本字。名字沿用 `freq` 只为不动指纹与各书配置；
+    
     - `lib`：放库首位（刻形证据）——按刻形转写的书（殿本）用，「同字」只表示这格可以不人审、不写暂归一；
     - `ref`：放整理本字——按整理本录的书（史記、全唐文）用。
-    缺省 `freq` 逐字节不变、不进参数 dump。"""
+    缺省 `freq` 不进参数 dump（行为 12-24 起变，见上，产物要重算）。"""
     edge_pair_follow_ref: bool = True
     """`edge_pair_to=freq` 时，书若照录参校本异体（`follow_ref_variants` 开，即参校本 high 档以上、`script: faithful`）则 `edge_pair` 放整理本字、
     不按字频换成另一形（缺省开，2026-12-12 CV4；关＝旧行为按字频）。依据：脉经 v0.10.61 重标后 3:46:12:12、4:9:1:3、4:56:6:11、4:66:10:8
