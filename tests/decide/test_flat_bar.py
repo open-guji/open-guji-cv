@@ -129,3 +129,18 @@ def test_thick_bar_judged_even_when_lane_short():
     for c in cells:
         c["ink_ratio"] = 0.6
     assert flat_bar_defects(_cols(cells), {"v:1:1:2"}, thick_ids={"v:1:1:2"}) == {"v:1:1:2": ["thick_bar"]}
+
+
+def test_qtw_101_176_9_19_seal_border_must_stay_blocked():
+    """全唐文 101:176:9:19（印章上边框被切成「一」，h33 w295、本列 4 格）必须拦（QTW／CV4 12-24）。
+    它只靠主列 lane_end：h/中位数＝33/223＝0.148（线 0.15）、宽高比 8.9（long_bar 线 9）——以后动 lane_end／FLAT_BAR_END_H／
+    long_bar／夹注半格收窄时，这条必须仍过。几何取自该册 cell_shrink 真值，有整理本字也一样拦（主列）。"""
+    rows = [(19, 33.0, 295.0), (20, 198.0, 290.0), (21, 237.0, 230.0), (22, 223.0, 291.0)]
+    cells, y = [], 0.0
+    for i, h, w in rows:
+        cells.append({"id": f"101:176:9:{i}", "cell_type": "char", "sub": None, "height": h, "width": w,
+                      "bbox_page": [0, y, w, y + h]})
+        y += h + 20.0
+    cid = "101:176:9:19"
+    assert flat_bar_defects(_cols(cells), {cid}) == {cid: ["lane_end"]}
+    assert flat_bar_defects(_cols(cells), {cid}, ref_ids={cid}) == {cid: ["lane_end"]}
