@@ -23,6 +23,7 @@ from pathlib import Path
 
 from .. import cut_frame as CF
 from .. import cut_ink as CI
+from ..bench import CUT_STEPS
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 from ..bench import gold_rows as _gold_rows
 from . import cut as C
@@ -95,7 +96,7 @@ def _gate_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="cut-gate", title="2 切字出口闸 cut_gate：坏列检出率、好列误报率（真值＝最终产物的格对金标列全对）", steps=("cut_gate",),
+    id="cut-gate", params=CUT_STEPS, title="2 切字出口闸 cut_gate：坏列检出率、好列误报率（真值＝最终产物的格对金标列全对）", steps=("cut_gate",),
     owner="CV2", gold=C.GOLD, needs=("gold", "config", "code", "raw", "products", "models"), primary="any_recall", primary_dir="min",
     run=C.run, score=_gate_score, guards=(Guard("flip_worse", "max", 0),), suites=("cut", "layout-change"), plan=C.plan,
     score_rev=2,  # 2：真值按最终产物（cell_shrink 判空的格不算字；金标是字而产物清空记丢字坏列），旧口径留 *_rs（CV0 12-03，不可与旧值直比）
@@ -122,7 +123,7 @@ def _alt_cover_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="cut-alt-cover", title="2d 备选够不够好（A 层候选覆盖）：主切法切错的列里，备选 alt_columns 含一份全对切法的比例（目标 ≥0.9）",
+    id="cut-alt-cover", params=CUT_STEPS, title="2d 备选够不够好（A 层候选覆盖）：主切法切错的列里，备选 alt_columns 含一份全对切法的比例（目标 ≥0.9）",
     steps=("row_segment",), owner="CV2", gold=C.GOLD, needs=("gold", "config", "code", "raw", "products", "models"),
     primary="cover", run=C.run, score=_alt_cover_score, guards=(Guard("flip_worse", "max", 0),), suites=("cut",),
     plan=C.plan, primary_none_ok="主切法没有切错的列时覆盖率无定义（如朱楓林集 2d 列全对）"))
@@ -159,7 +160,7 @@ IOU_FLOOR = {"cut-2e-frame": 0.6, "cut-2e-ink": 0.8}
 _GOLD_F = dict(C.GOLD)   # cut-frame 六书全有：另有汉书、脉经、殿本（11-29，0.4.1）
 
 register(BenchSpec(
-    id="cut-2e-frame", title="2e 字框压缩·列首列尾紧框（不带框线、不切笔；2c 的结果）", steps=("column_end", "cell_shrink"),
+    id="cut-2e-frame", params=CUT_STEPS, title="2e 字框压缩·列首列尾紧框（不带框线、不切笔；2c 的结果）", steps=("column_end", "cell_shrink"),
     owner="CV2", gold=_GOLD_F, needs=("gold", "config", "code", "raw", "products", "models"), primary="iou90", primary_dir="min",
     run=_run_pages(_P_FRAME), gold_extra=("char-segmentation/cut-frame",), score=_frame_score("cut-2e-frame", "cut-frame", None),
     guards=(Guard("iou90", "min", IOU_FLOOR["cut-2e-frame"]), Guard("flip_worse", "max", 0)), suites=("cut",), plan=_P_FRAME))
@@ -177,13 +178,13 @@ def _tb_frame_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="cut-tb-frame", title="2e 列首列尾字框带没带上下版框线（按像素量，1px 也算；cut-frame 分片的页、全部列端格）",
+    id="cut-tb-frame", params=CUT_STEPS, title="2e 列首列尾字框带没带上下版框线（按像素量，1px 也算；cut-frame 分片的页、全部列端格）",
     steps=("column_end", "cell_shrink"), owner="CV2", gold=_GOLD_F, needs=("gold", "config", "code", "raw", "products", "models"),
     primary="framed", run=_run_pages(_P_FRAME), gold_extra=("char-segmentation/cut-frame",), score=_tb_frame_score,
     guards=(Guard("flip_worse", "max", 0),), suites=("cut",), plan=_P_FRAME))
 
 register(BenchSpec(
-    id="cut-2e-ink", title="2e 字框压缩·列中干净字紧框（切笔／带渣，金标 v0.1 由人核格界＋连通域推出）", steps=("cell_shrink",),
+    id="cut-2e-ink", params=CUT_STEPS, title="2e 字框压缩·列中干净字紧框（切笔／带渣，金标 v0.1 由人核格界＋连通域推出）", steps=("cell_shrink",),
     owner="CV2", gold=_GOLD2, needs=("gold", "config", "code", "raw", "products", "models"), primary="iou90", primary_dir="min",
     run=_run_pages(_P_INK), gold_extra=("char-segmentation/shrink-ink",), score=_frame_score("cut-2e-ink", "shrink-ink", 6.0),
     guards=(Guard("iou90", "min", IOU_FLOOR["cut-2e-ink"]), Guard("flip_worse", "max", 0)), suites=("cut",), plan=_P_INK))
@@ -201,7 +202,7 @@ def _band_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="cut-2b-band", title="2b 字带左右边：列中干净字的字身墨有没有被抹（金标 v0.1）", steps=("column_band",),
+    id="cut-2b-band", params=CUT_STEPS, title="2b 字带左右边：列中干净字的字身墨有没有被抹（金标 v0.1）", steps=("column_band",),
     owner="CV2", gold=_GOLD2, needs=("gold", "config", "code", "raw", "products", "models"), primary="erase",
     run=_run_pages(_P_BAND), gold_extra=("char-segmentation/band-ink",), score=_band_score,
     guards=(Guard("erase", "max", 0), Guard("flip_worse", "max", 0)), suites=("cut",), plan=_P_BAND))
@@ -249,7 +250,7 @@ def _rulers_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="cut-rulers", title="切字体检四把尺子 R1–R4（R2 格线穿字、R3 首格上残墨、R4 紧框切字；无金标）", steps=STEPS,
+    id="cut-rulers", params=CUT_STEPS, title="切字体检四把尺子 R1–R4（R2 格线穿字、R3 首格上残墨、R4 紧框切字；无金标）", steps=STEPS,
     owner="CV2", gold=C.GOLD, needs=("gold", "config", "code", "raw", "products", "models"), primary="R2",
     run=C.run, score=_rulers_score, guards=(Guard("flip_worse", "max", 0),), suites=("cut",), plan=C.plan))
 
@@ -321,7 +322,7 @@ def _lattice_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 _GOLD_L = {k: v for k, v in C.GOLD.items()}       # cut-lattice 四书都有（史記、全唐文、殿本、脉经）
 
 register(BenchSpec(
-    id="cut-lattice", title="2d 字间逐线：cut-lattice 金标切线对上几条（错列修回／好列保住；--arg split=tune|blind|all）",
+    id="cut-lattice", params=CUT_STEPS, title="2d 字间逐线：cut-lattice 金标切线对上几条（错列修回／好列保住；--arg split=tune|blind|all）",
     steps=("row_segment",), owner="CV2", gold=_GOLD_L, needs=("gold", "config", "code", "raw", "products", "models"),
     primary="lines_ok", run=_run_pages(_plan_lattice), score=_lattice_score,
     guards=(Guard("flip_worse", "max", 0),), suites=("cut",), plan=_plan_lattice,       # good 组是 11-25 冻结时的现役，现役已变，不设绝对护栏
@@ -465,7 +466,7 @@ def _lattice_cover_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="cut-lattice-cover",
+    id="cut-lattice-cover", params=CUT_STEPS,
     title="2d 逐线候选够不够（A 层）：现役切错的列里，每条金标线附近都有 lattice 候选线的列占比（目标 ≥0.9，候选 ≤4×现役线；--arg split）",
     steps=("row_segment",), owner="CV2", gold=_GOLD_L, needs=("gold", "config", "code", "raw", "products", "models"),
     primary="cover", run=_run_pages(_plan_lattice), score=_lattice_cover_score,

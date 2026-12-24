@@ -196,7 +196,7 @@ def advset_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-3a-advset", title="3a 库外拒识（库里没有的字被判 same，形近层题数）", steps=("glyph_match",), owner="CV3",
+    id="read-3a-advset", params=("glyph_match.sim_model",), title="3a 库外拒识（库里没有的字被判 same，形近层题数）", steps=("glyph_match",), owner="CV3",
     gold=ADVSET, needs=("gold", "config"), primary="形近误认", run=advset_run, score=advset_score, mode="run", cost="light",
     guards=(Guard("flip_worse", "max", 0),), suites=("read", "read-3a"), item_key="id", item_ok="ok",
     args={"sim_model": "点名相似度模型权重（缺省读书配置 glyph_match.sim_model；cov＝只覆盖分）", "cfg_vol": "取哪一册的配置（缺省这次跑的第一册）",
@@ -344,7 +344,7 @@ def e2e_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 #: cost light：11-28 执行机实跑 e2e 三书各约 4.5 分、nearform 6 分、sim 6 分（含备字形库），都在 10 分钟内（CV0 核）
 register(BenchSpec(
-    id="read-3a-e2e", title="3a 端到端比对（三书人裁冻结分片×本书册钉字形库，留一；answerable／novel 分报，另加受控扰动）",
+    id="read-3a-e2e", params=("glyph_match",), title="3a 端到端比对（三书人裁冻结分片×本书册钉字形库，留一；answerable／novel 分报，另加受控扰动）",
     steps=("glyph_match",), owner="CV3", gold={b: "char-clustering" for b in E2E_SHARD},
     needs=("gold", "config", "glyph_lib", "torch"), primary="same 精度", run=e2e_run, score=e2e_score, mode="run",
     cost="light", plan=_lib_plan(lambda b: f"samples/{E2E_SHARD.get(b, '')}/rare.jsonl"),
@@ -383,7 +383,7 @@ def openset_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 #: cost：12-01 云端 4 核实测殿本 g24（覆盖分）全量约 5 分；史記（CNN＋fuse）10.5 分，全唐文库更大，两本记 heavy
 register(BenchSpec(
-    id="read-3a-openset", title="3a 库外模拟（三书人裁冻结分片；把金标字整个字头从库里摘掉后重查库重判，判 same 即库外误认）",
+    id="read-3a-openset", params=("glyph_match",), title="3a 库外模拟（三书人裁冻结分片；把金标字整个字头从库里摘掉后重查库重判，判 same 即库外误认）",
     steps=("glyph_match",), owner="CV3", gold={b: "char-clustering" for b in E2E_SHARD},
     needs=("gold", "config", "glyph_lib", "torch"), primary="库外误认", run=openset_run, score=openset_score, mode="run",
     cost={SHIJI: "heavy", QTW: "heavy", "default": "light"}, plan=_lib_plan(lambda b: f"samples/{E2E_SHARD.get(b, '')}/rare.jsonl"),
@@ -434,7 +434,7 @@ def nearform_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-3a-nearform", title="3a 形近字组·全唐文（118 对、三轮人裁；生产嵌入对全库近邻，量首位是对家字）",
+    id="read-3a-nearform", params=("glyph_match.sim_model",), title="3a 形近字组·全唐文（118 对、三轮人裁；生产嵌入对全库近邻，量首位是对家字）",
     steps=("glyph_match",), owner="CV3", gold=NEARFORM, needs=("gold", "config", "glyph_lib", "torch"),
     primary="对家误认", run=nearform_run, score=nearform_score, mode="run", cost="light",
     plan=_lib_plan(lambda b: "items.jsonl"), suites=("read", "read-3a"),
@@ -472,7 +472,7 @@ def sim_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-3a-sim", title="3a 逐对相似度·全唐文（固定候选池、只换相似度函数：生产覆盖分、τ3、融合、CNN）",
+    id="read-3a-sim", params=("glyph_match.sim_model",), title="3a 逐对相似度·全唐文（固定候选池、只换相似度函数：生产覆盖分、τ3、融合、CNN）",
     steps=("glyph_match",), owner="CV3", gold={QTW: "char-clustering"}, needs=("gold", "config", "glyph_lib", "torch"),
     primary="cnn_qtw auroc", run=sim_run, score=sim_score, mode="run", cost="light",
     plan=_lib_plan(lambda b: f"samples/{E2E_SHARD[QTW]}/rare.jsonl"), suites=("read", "read-3a"),
@@ -519,7 +519,7 @@ def damaged_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-3a-damaged", title="3a 真实残损格（误放、首位、放行，分残笔／细笔／对照）", steps=("glyph_match",),
+    id="read-3a-damaged", params=("glyph_match.sim_model",), title="3a 真实残损格（误放、首位、放行，分残笔／细笔／对照）", steps=("glyph_match",),
     owner="CV3", gold=DAMAGED, needs=("gold", "config"), primary="误放", run=damaged_run, score=damaged_score, mode="run",
     guards=(Guard("flip_worse", "max", 0),), suites=("read", "read-3a"), item_key="id", item_ok="ok",
     args={"sim_model": "同 read-3a-advset", "workers": "进程数（缺省 4）"}))
@@ -619,7 +619,7 @@ def near_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-3b-near", title="3b 形近字组整体（组内误判、判对、弃权、覆盖、ECE、耗时）", steps=("glyph_near",),
+    id="read-3b-near", params=("near_knn_pick",), title="3b 形近字组整体（组内误判、判对、弃权、覆盖、ECE、耗时）", steps=("glyph_near",),
     owner="CV3", gold={SIKU: NEAR_SHARD, SHIJI: NEAR_SHARD, QTW: NEAR_SHARD}, needs=("gold", "config"),
     primary="组内误判", run=near_run, score=near_score, mode="run", plan=near_plan,
     guards=(Guard("flip_worse", "max", 0), Guard("缺模型", "max", 0)), suites=("read", "near"),
@@ -911,7 +911,7 @@ def vis_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-3e-vis", title="3e 看图大模型 glyph_vis（缺省参数下的触发量；最小测试集 50 格的候选覆盖与答对率，答案缺省读冻结的 vis3e/answers.jsonl）",
+    id="read-3e-vis", params=("glyph_vis", "flat:glyph_vis"), title="3e 看图大模型 glyph_vis（缺省参数下的触发量；最小测试集 50 格的候选覆盖与答对率，答案缺省读冻结的 vis3e/answers.jsonl）",
     steps=("glyph_vis",), owner="CV3", gold={SIKU: NEAR_SHARD, "siku-zongmu": NEAR_SHARD, SHIJI: NEAR_SHARD, QTW: NEAR_SHARD},
     needs=("gold", "config"), primary="触发格", run=vis_run, score=vis_score, mode="run", plan=near_plan,
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
@@ -1040,9 +1040,7 @@ def _final_e(ctx: BenchCtx) -> tuple[list[dict] | None, str | None]:
 
 
 def final_run(ctx: BenchCtx) -> Path:
-    if ctx.params:
-        raise NotImplementedError("read-final 不吃 --params；比改代码前后用 --against")
-    u = _final_u(ctx)
+    u = _final_u(ctx)       # --params 只作用在未定格这一路，且只有 _final_u 真读的键：收尾 topk、3c 的 topk／fam_top／fam_after
     try:
         e, why = _final_e(ctx)
     except RuntimeError as ex:                           # 3b 那一路跑崩不连累未定格那一路，记下原因
@@ -1139,7 +1137,7 @@ def final_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-final", title="识字收尾 glyph_analyzer 整步（未定格前 1／前 10、p 的 ECE）", steps=("glyph_analyzer",),
+    id="read-final", params=("glyph_analyzer.topk", "glyph_candidate.topk", "glyph_candidate.fam_top", "glyph_candidate.fam_after"), title="识字收尾 glyph_analyzer 整步（未定格前 1／前 10、p 的 ECE）", steps=("glyph_analyzer",),
     owner="CV3", gold={SIKU: FINAL_GOLD, "siku-zongmu": FINAL_GOLD, SHIJI: FINAL_GOLD, QTW: FINAL_GOLD},
     gold_extra=(*FINAL_CROPS, NEAR_SHARD), needs=("gold", "torch", "config"), primary="未定格 前10", run=final_run, score=final_score, mode="run",
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
@@ -1294,7 +1292,7 @@ def traits_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-3d-traits", title="3d 其他特征 cell_traits（最小测试集：殿本列端尺子＋三书待审卡人裁非字格；原始分 ≥0.5 的检出／误报）",
+    id="read-3d-traits", params=("residue_touch", "cell_traits.residue_touch"), title="3d 其他特征 cell_traits（最小测试集：殿本列端尺子＋三书待审卡人裁非字格；原始分 ≥0.5 的检出／误报）",
     steps=("cell_traits",), owner="CV3", gold={SIKU: TRAITS_FEC, "siku-zongmu": TRAITS_FEC, SHIJI: FINAL_GOLD, QTW: FINAL_GOLD},
     gold_extra=(FINAL_GOLD, *FINAL_CROPS, TRAITS_GOLD), needs=("gold", "config"), primary="卡·误报率", run=traits_run, score=traits_score, mode="run",
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",

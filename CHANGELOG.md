@@ -5,11 +5,15 @@
 
 - PATCH（CV1 12-24，开关清理·合并①，CV0 定等 v0.12.21 发后合；指纹逐位不变，不让产物过期）：退役 `border_detect_gate.expected_cols`（全库 1,340 册都没设，None＝取书级 `expected_cols`），闸只读页表或书级；写了值会报错，指纹里补回原值 None（`core/retired_params.py` always）。`retired_check` 本机 4 个工作区 174 册 5046 步次 params_hash 不同 0 处。`expected_cols_pages` 各步各存一份的统一要碰 `core/book.py`／CV2 的列几何与闸，不在本 PR。
 下加一行（档位写明）。
+下- PATCH（CV0 12-23；**指纹变更：有，char_decide、decide_gate 起过期**；没有新开关）：无框的 **AI 钉**（level=ai）不再拿图兜底——没有 u（或账里查不到 u）时只剩旧格号，同号现格多半是邻字、图像又像会误判通过（全上古文 001–003 认错 12 格）。比不了的回待审（绑定行 `why=ai_no_image`，裁于现行切分之后的照旧按号用）。补过 `~u` 抄件的无框无 u AI 原件整条不再用（绑定表与 `human_chars` 都跳过），同一裁定只按 `~u` 生效。人裁（含会员票）与带框的钉不变。测试：tests/feedback/test_ai_pin_no_image_fallback.py。
+加一行（档位写明）。
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
 
+- PATCH（CV0 12-23；**指纹变更：无**，只动 `eval/`）：`read-final` 的 `--params` 只收它真读的键（`glyph_analyzer.topk`、`glyph_candidate.topk／fam_top／fam_after`）；`enabled`、`font_rerank` 等传了两臂会一样，现在直接 failed。
+- PATCH（CV0 12-23，协调者定；**指纹变更：无**，只动 `eval/`）：`guji bench run` 收到这个 bench 用不上或不认识的 `--params` 键直接 `failed`，不再静默忽略（以前两臂会一样、看着像「无差」）。每个 bench 在 `BenchSpec.params` 声明自己认的键，缺省不收。
 - 修：并行 worker 同时判到一页字块缓存过期时一起删图，后删的 `FileNotFoundError`、整页记失败（`products/cache.py`；v0.12.20 同样代码）。
 
 - PATCH（CV1 12-24，CV0 定 v0.12.21；**指纹变更：border_detect 起过期**，只对开着 `col_ink_recenter`（缺省开）的册，`INK_CENTER_REV` 6→7，出过 v0.1 的册不重跑）：`seg.ink_center` 给重定加护栏——重定前内界行沿线「有墨」占比（中位数）≥ `COVER_OK_MIN`＝0.45（旧线本来就贴着真界行，哪怕中段有断口）就整页不重定，不按书开关。缺陷例脈經 1:36（界行中段 40–55% 断口，重定把 11 条内界行整体挪 26–40px 离开真界行，沿线墨覆盖 0.64→0.16；v0.12.17 缺省开 0.07 起）。影响面：本机脈經 01 册 66 页只有 p36 一页受影响（恢复）；全上古文 023 要重定的 19 页（重定前该值 ≤0.34）护栏后与原重定逐位同、收益全在；全上古文 003 前 60 页、CV2 抽样 390 页本就 0 变（护栏只会少动不会多动）。

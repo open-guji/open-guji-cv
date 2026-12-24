@@ -30,6 +30,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from ..bench import CUT_STEPS
 from ..bench import BenchCtx, BenchResult, BenchSpec, register
 from . import cut as C
 
@@ -252,7 +253,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="cut-2a-perturb", title="切字对第一步线位的敏感度：竖线、版框挪 1–2px 后，原本列全对的列仍全对的比例",
+    id="cut-2a-perturb", params=CUT_STEPS, title="切字对第一步线位的敏感度：竖线、版框挪 1–2px 后，原本列全对的列仍全对的比例",
     steps=("column_warp", "column_band", "column_end", "column_geometry", "row_segment"),
     owner="CV2", gold=C.GOLD, needs=("gold", "config", "code", "raw", "products", "models"), primary="keep",
     run=run, score=score, cost="heavy", suites=(),

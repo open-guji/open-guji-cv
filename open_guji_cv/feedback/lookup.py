@@ -803,7 +803,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                                    "或悄悄丢掉；先查原因（原图／glyph.db／字块缓存），确知可忽略时设 GUJI_LOOKUP_LENIENT=1") from e
             _logger.warning("human_chars(%s)：绑定表算不出来，退回按格号（GUJI_LOOKUP_LENIENT）：%r", book, e)
             bound = {}
-    from .events import EventLog, counts_as_pin, event_level, is_seed_event, is_user_ruling, iter_events_readonly
+    from .events import (EventLog, counts_as_pin, event_level, is_seed_event, is_user_ruling, iter_events_readonly,
+                         u_shadowed_ids)
     seed_at: dict[str, dict] = {}           # 现役字是冷启动种子的格（`seeds` 参数）
     n_bound = [0, 0]                        # 过绑定表的定字事件数、其中没绑上的数（产物缺失告警用）
     out: dict[str, tuple[str, str | None]] = {}
@@ -827,6 +828,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         evs = sorted(iter_events_readonly(_log), key=lambda e: (e.ts, e.batch, e.seq))
     except FileNotFoundError:
         return out
+    shadowed = u_shadowed_ids(evs)      # 补过 ~u 的无框 AI 钉原件：只按 ~u 生效
+    evs = [e for e in evs if e.id not in shadowed]
     gone = sum(n for d in (getattr(_log, "dropped", None) or {}).values() for b, n in d.items() if b == book)
     if gone:                  # 换图源：旧页号的事件不采信，要看得见（GUJI-748 §六）
         _logger.warning("human_chars(%s)：%d 条事件锚里页表 rev 与册 yaml 的 source_rev 不符，不采信", book, gone)

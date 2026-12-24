@@ -25,6 +25,7 @@ from .. import layout_metrics as lm
 from .. import seal_bench as sb
 from .. import survey_bench as vb
 from ...detectors.special_page import classify_special, page_features
+from ..bench import LAYOUT_STEPS
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register, vol_fn
 from .cut_gate_cell import raw_path
 
@@ -312,20 +313,20 @@ def score_special(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 _G = {ws: "layout/items.jsonl" for ws in PREFIX}
 register(BenchSpec(
-    id="layout", title="1b 版框界行（界行偏差、框、列数、页型）", steps=("border_detect", "border_detect_gate"),
+    id="layout", params=LAYOUT_STEPS, title="1b 版框界行（界行偏差、框、列数、页型）", steps=("border_detect", "border_detect_gate"),
     owner="CV1", gold=_G, needs=("gold", "config", "code", "raw"), primary="line_ok_rate", primary_dir="min",
     run=run_layout, score=score_layout, guards=(Guard("wrong_skip", "max", 0), Guard("flip_worse", "max", 0)),
     score_rev=2,  # 2：金标框型 none 的边不计框线位置偏差，只计框型（CV1 12-22，脈經 mj01:4／全唐文 qtw060:93 封面空白页；top/bottom_frame_p95 不可与旧值直比，旧基线按新算法重标）
     suites=("layout", "layout-change"), args={"pipeline": "管线（缺省 guji_default）", "keep": "排查用：把现跑产物拷到这个目录"}, plan=plan_layout))
 
 register(BenchSpec(
-    id="page-survey", title="1a 页面预检（尺寸异常页）", steps=("page_survey",),
+    id="page-survey", params=LAYOUT_STEPS, title="1a 页面预检（尺寸异常页）", steps=("page_survey",),
     owner="CV1", gold={ws: "page-survey/items.jsonl" for ws in PREFIX}, needs=("gold",), primary="agree", primary_dir="min",
     run=run_survey, score=score_survey, guards=(Guard("false_alarm", "max", 0), Guard("flip_worse", "max", 0)),
     suites=("layout", "layout-change"), plan=lambda gold, book, vols: _plan(gold, book, vols)))
 
 register(BenchSpec(
-    id="seal-box", title="1c 印章定位（框 IoU）", steps=("seal_detect",),
+    id="seal-box", params=LAYOUT_STEPS, title="1c 印章定位（框 IoU）", steps=("seal_detect",),
     owner="CV1", gold={ws: "seal-box/items.jsonl" for ws in PREFIX if ws != "99k3i35yww"},
     # 脈經整项移出护栏（CV0 11-30，印章不再追；bench登记表）
     needs=("gold", "config", "code", "raw"),
@@ -349,7 +350,7 @@ register(BenchSpec(
     suites=("layout", "layout-change"), args={"iou": "IoU 门限（缺省 0.5）", "pipeline": "管线（缺省 guji_default）"}, plan=plan_seal))
 
 register(BenchSpec(
-    id="page-type-special", title="写本特殊版式页探测（表页／目录职名页召回）", steps=("border_detect",),
+    id="page-type-special", params=LAYOUT_STEPS, title="写本特殊版式页探测（表页／目录职名页召回）", steps=("border_detect",),
     owner="CV1", gold={"988g89tszv": "page-type-silver/hanshu/items.jsonl"},
     needs=("gold", "config", "code", "raw"), primary="special_recall", run=run_special, score=score_special,
     # 汉书 694 页实测（CV1 #2616）：表页 117/117、目录页 58/58、未点名 515 页 0 判特殊
@@ -396,7 +397,7 @@ def score_dianben_sha(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="layout-dianben-sha", title="殿本 border_detect 产物与 main 包逐字节同（第一步产物变更护栏）",
+    id="layout-dianben-sha", params=LAYOUT_STEPS, title="殿本 border_detect 产物与 main 包逐字节同（第一步产物变更护栏）",
     steps=("border_detect",), owner="CV1", gold={"siku-zongmu": "layout/items.jsonl"},
     needs=("gold", "config", "code", "raw", "products"), primary="same_rate", run=run_layout, score=score_dianben_sha,
     guards=(Guard("flip_worse", "max", 0),), suites=("layout", "layout-change"),

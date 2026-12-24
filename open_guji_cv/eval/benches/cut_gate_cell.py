@@ -224,7 +224,7 @@ def gate_cell_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="cut-gate-cell",
+    id="cut-gate-cell", params=("cut_gate",),
     title="2 切字出口闸·格级检测（字框外来墨规则＋字框质量模型）：人判过的字框上的检出率、误报率、查准（冻结切分结果，不重跑切分）",
     steps=("cut_gate",), owner="CV2", gold=GOLD, needs=("gold", "config", "raw", "models"), primary="recall",
     run=gate_cell_run, score=gate_cell_score, mode="run", plan=plan,
