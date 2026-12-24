@@ -2438,6 +2438,8 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
         spans = C.left_solo_spans(getattr(ccells, "flags", None)) if ccells is not None else []
         if spans:        # 左行单行小注段（列旗 jiazhu_left_solo）：整理本对应的夹注压平成逐字的 b 单元再配（没有旗不动）
             ln = C.left_solo_line(ln, C.left_solo_lens(units, spans))
+        if circle_ext and relaxed:        # 夹注一行圈号、一行字：整理本该行在圈号位补空位，免得后一格的字落到圈上（汉书 41:10:6）
+            ln = C.circle_sub_line(ln, units)
         work.append((cc, units, ln, C.coord_column(units, ln, relaxed=relaxed,
                                                    order_ok=cc.col in roster_cols, gap=blank_ink,
                                                    circle_ext=circle_ext)))
