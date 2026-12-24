@@ -11,7 +11,7 @@ from open_guji_cv.clustering import ctx_ngram as cn
 from open_guji_cv.core.pipeline import load_pipeline
 from open_guji_cv.errors import MissingDependency
 from open_guji_cv.steps import context_layered as cl
-from open_guji_cv.steps.admit_risks import CTX_OPPOSE_GAP, ctx_oppose_pass
+from open_guji_cv.steps.admit_risks import CTX_OPPOSE_GAP, ctx_oppose_pairs, ctx_oppose_pass
 
 GROUPS = ["干千于", "天夭"]
 
@@ -93,10 +93,10 @@ def test_order_in_pipeline():
     assert d.index("align_ref") < d.index("context_layered") < d.index("char_decide")
 
 
-def _pass(cands=(("干", 0.95), ("千", 0.945)), p=0.995, **kw):
+def _pass(cands=(("干", 0.95), ("千", 0.945)), p=0.995, group="干千于", pick="千", **kw):
     rec = NS(**{**dict(id="c1", admit=True, channel="match_ref", provenance="match", char="干", doubts=[], evidence={}), **kw})
     gm = {"columns": [{"chars": [{"id": "c1", "candidates": [list(c) for c in cands]}]}]}
-    lay = {"columns": [{"chars": [{"id": "c1", "group": "干千于", "char": "千", "p": p, "ctx": "二？石", "seen": [0, 9, 0]}]}]}
+    lay = {"columns": [{"chars": [{"id": "c1", "group": group, "char": pick, "p": p, "ctx": "二？石", "seen": [0, 9, 0]}]}]}
     return rec, ctx_oppose_pass(NS(columns=[NS(chars=[rec])]), gm, lay)
 
 
@@ -115,6 +115,15 @@ def test_oppose_demotes_only():
 def test_oppose_leaves_alone(kw):
     rec, n = _pass(**kw)
     assert n == 0 and rec.admit
+
+
+def test_only_context_groups():
+    """只拦登记为看上下文的组：异体（陳陣）、只按字形的组（楊揚）、没登记的组（州洲）不拦；混用字组登记表里的天夭照拦（用户 12-23 定按文意）。"""
+    allowed = ctx_oppose_pairs()
+    assert {frozenset(x) for x in ("己已", "日曰", "天夭", "土士", "王玉")} <= allowed
+    assert not {frozenset(x) for x in ("陳陣", "楊揚", "州洲", "王壬")} & allowed
+    assert _pass(cands=(("天", .95), ("夭", .95)), group="天夭", pick="夭", char="天")[1] == 1
+    assert _pass(cands=(("楊", .95), ("揚", .95)), group="楊揚", pick="揚", char="楊")[1] == 0
 
 
 def test_no_product_no_change():
