@@ -174,6 +174,32 @@ def margins_of(rec: CharInstance) -> tuple[int, int]:
             max(0, int(round((bw - rec.width) / 2))))
 
 
+def gold_pending_ids(conn) -> set[str]:
+    """字形库里准入证据带 `gold_pending=true`（金标待更正：字或图有疑、等人重看）的实例号。
+
+    这类刻例暂不参与 3a 匹配，免得有疑的图（如汉书圆圈标成「宋」）继续拿走首位；人裁事件和准入行都留着，
+    去掉标记即恢复。字段也认字符串 "true"；证据读不了当没有；库没有 admissions 表就是空集。
+
+    **两条限制（CV0 审，2026-12-23）**：①借库（`--others`／borrow）装载时不装别书的 admissions，借进来的别书刻例
+    即使在它本书库里打了 `gold_pending` 也不生效，要在借入侧另行处理；②标记集合已并进 `glyph_match.db_fingerprint`
+    （有标记时追加 `|gp=<条数>:<短哈希>`，无标记逐位不变），打标、去标记都会让 glyph_match 判过期。
+    """
+    import json
+    try:
+        rows = conn.execute("SELECT instance_id, evidence FROM admissions WHERE evidence LIKE '%gold_pending%'").fetchall()
+    except Exception:
+        return set()
+    out: set[str] = set()
+    for iid, ev in rows:
+        try:
+            d = json.loads(ev) if isinstance(ev, str) else ev
+        except ValueError:
+            continue
+        if isinstance(d, dict) and str(d.get("gold_pending")).lower() == "true":
+            out.add(str(iid))
+    return out
+
+
 def load_matcher_from_db(db: GlyphDB, edition: str | None = None,
                          knn_k: int = 10, norm_stroke: int | None = None,
                          local_shape_rerank: bool = False,
@@ -217,6 +243,9 @@ def load_matcher_from_db(db: GlyphDB, edition: str | None = None,
         sql += " WHERE g.edition_tag = ?"
         args = (edition,)
     rows = cur.execute(sql, args).fetchall()
+    pending = gold_pending_ids(db.conn)
+    if pending:                       # 「金标待更正」的刻例暂不参与匹配（CV3 2026-12-23；字段 evidence.gold_pending=true）
+        rows = [r for r in rows if str(r[1]) not in pending]
     if not norm_stroke:
         # 刻本链：特征与解码后的归一图按内容缓存在盘上（`_matcher_arrays`），逐条与现算的相同
         try:

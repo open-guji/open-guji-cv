@@ -48,7 +48,7 @@ STRONG_AGREE_COV = 0.95
 SYMBOL_CELL_CHARS = "口囗□日四"
 SYMBOL_CIRCLE = "○"
 _GARBLE = {"ctx_garble_shape", "shadow_veto", "ctx_garble_rare"}
-_VARIANT = {"ref_lib_variant", "variant_indirect", "replace_form", "channel_off"}
+_VARIANT = {"ref_lib_variant", "ref_lib_variant_unsure", "variant_indirect", "replace_form", "channel_off"}
 PIN_REMAPPED_DOUBT = "manual_cells_remapped"
 JIAZHU_UNEVEN = "jiazhu_uneven"
 EVICT_REVIEW = "evict_review"
@@ -932,20 +932,18 @@ def build_ledger(rec: dict, cands: list | None, ref: str | None, ref_op: str | N
     return led
 
 
-def _is_self(cell_id: str, matched_id: str) -> bool:
-    """命中的刻例就是本格自己（同一物理格；口径同 `GlyphMatcher._same_cell_rows`：两边精确格号差 0，有一边是 v1 idx 坐标留 ±2）。"""
-    if cell_id == matched_id:
-        return True
+def _is_self(cell_id: str, matched_id: str, cell_u=None, meta=None) -> bool:
+    """命中的刻例就是本格自己：与摘自证同一个判定函数 `match.same_physical_cell`（两边都有 u 只按 u；
+    否则刻例 id 的格号或 `evidence.cell_now` 命中本格——格号口径同旧：两边精确格号差 0，有一边是 v1 idx 坐标留 ±2）。
+    `cell_u`＝本格现行 u，`meta`＝{实例号: (u, cell_now)}（`match.row_meta_from_db`）；都不给＝只按格号，与旧行为逐位相同。"""
     try:
-        from ..clustering.match import _cell_parts
+        from ..clustering.match import parse_u, same_physical_cell
         from ..core.volume_alias import alias_map
         am = alias_map(None)
-        a, b = _cell_parts(cell_id, am), _cell_parts(matched_id, am)
     except Exception:       # noqa: BLE001
-        return False
-    if a is None or b is None or a[:3] != b[:3]:
-        return False
-    return abs(a[3] - b[3]) <= (0 if (a[4] and b[4]) else 2)
+        return cell_id == matched_id
+    m = (meta or {}).get(matched_id)
+    return same_physical_cell(cell_id, parse_u(cell_u), matched_id, m[0] if m else None, m[1] if m else None, am)
 
 
 def _revoked_events() -> frozenset:
@@ -994,7 +992,8 @@ def _pair_fn():
     return pair_class
 
 
-def stamp_from_dumps(page_admit, align: dict | None, gm: dict | None, glyph_db: str | None = None) -> Counter:
+def stamp_from_dumps(page_admit, align: dict | None, gm: dict | None, glyph_db: str | None = None,
+                     cell_u: dict | None = None, event_u: dict | None = None) -> Counter:
     """就地给 `page_admit` 里每个放行格写 `evidence["ledger"]`，返回计数（written／missing_*）。不改 admit、char、channel。"""
     n: Counter = Counter()
     align = align or {}
@@ -1008,6 +1007,11 @@ def stamp_from_dumps(page_admit, align: dict | None, gm: dict | None, glyph_db: 
     pf = _pair_fn()
     mid = {c["id"]: c.get("matched_id") for col in gm.get("columns", []) for c in col.get("chars", []) if c.get("matched_id")}
     org = _origins_for(glyph_db, set(mid.values())) if mid else {}
+    meta = {}
+    if mid and (cell_u or event_u is not None):
+        from ..clustering.match import row_meta_from_db
+        meta = row_meta_from_db(glyph_db, event_u, ids=set(mid.values()))
+    cell_u = cell_u or {}
     for col in page_admit.columns:
         for rec in col.chars:
             if not rec.admit or "excluded" in (rec.doubts or []):
@@ -1017,7 +1021,7 @@ def stamp_from_dumps(page_admit, align: dict | None, gm: dict | None, glyph_db: 
             d = rec.model_dump(mode="json") if hasattr(rec, "model_dump") else dict(rec)
             lo = None
             if rec.id in mid:
-                lo = "self" if _is_self(rec.id, mid[rec.id]) else org.get(mid[rec.id], "unknown")
+                lo = "self" if _is_self(rec.id, mid[rec.id], cell_u.get(rec.id), meta) else org.get(mid[rec.id], "unknown")
             led = build_ledger(d, cs, r, op, ref_unreadable=unreadable and not r, pair_fn=pf, lib_origin=lo)
             rec.evidence = {**(rec.evidence or {}), "ledger": led}
             n["written"] += 1
@@ -1029,4 +1033,9 @@ def stamp_from_dumps(page_admit, align: dict | None, gm: dict | None, glyph_db: 
 def stamp_ledger(ctx, page: int, page_admit, *, glyph_db: str | None = None) -> Counter:
     """读本页 align_ref／glyph_match 产物，给放行格写账。"""
     align = _align_for_seed(getattr(page_admit, "alt_cols", None), _dump(ctx, "align_ref", page)) or {}
-    return stamp_from_dumps(page_admit, align, _dump(ctx, "glyph_match", page), glyph_db)
+    from ..feedback.cell_identity import event_uids, page_cell_uids
+    try:
+        cell_u, event_u = page_cell_uids(ctx.book.id, page, ctx.store), event_uids()
+    except AttributeError:          # 测试替身的 ctx 没有 book／store：不认 u，只按格号
+        cell_u = event_u = None
+    return stamp_from_dumps(page_admit, align, _dump(ctx, "glyph_match", page), glyph_db, cell_u=cell_u, event_u=event_u)

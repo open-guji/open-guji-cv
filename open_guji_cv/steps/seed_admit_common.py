@@ -164,7 +164,10 @@ _LANE_HARD = frozenset({"context_blank_cell", "context_tall_cell", "form_open", 
                         # 坐标对位与 match_solo 系放行字不一致拦下的格（`solo_coord_dissent`）：同理
                         "solo_coord_dissent",
                         # match_solo 系的刻例就在本页本列（`solo_self_exemplar`）：同理
-                        "solo_self_exemplar"})
+                        "solo_self_exemplar",
+                        # ref_lib／context 放库里的异体字、整理本字面不同、库判 unsure 拦下的格：补放通道（edge_pair／follow_ref）不按整理本字放回
+                        # （全上古文 008／020：霍→靃 等 20 格全错，CV4 12-23）
+                        "ref_lib_variant_unsure"})
 
 
 #: R1/R4 另外不碰的：context 乱码护栏拦下过格的**整列**（overview#427：列切窄、整列字块是
