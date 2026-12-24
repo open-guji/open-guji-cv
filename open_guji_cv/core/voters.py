@@ -34,18 +34,31 @@ def anon_allowed(by, batch="") -> bool:
 SEG_CHOICES: tuple[str, ...] = ("cut", "jiazhu", "main")
 
 
-def seg_vote_char(vote) -> str:
-    """网站票（`_vote`）上**算数的字**。cv 读口（`core.decision_rows`）与 manager land-web（`guji_manager.feedback.web_votes.vote_char`）
-    用同一口径，两边的测试都跑 `VOTE_CHAR_CASES`：
-    - 切分档带 `pick_src=machine`：字是页面自己显示的机器字，不算（CV0 12-22）；
-    - 切分档带的字与提交时页面现字 `shown` 不同：按页面默认带出的候选算，不落字、留待审（用户 12-23 01:10 PST 答，脉经 1:48:8:13 疾→㗋；
-      manager 757962d0）。字与现字相同的照算（落了也是原字）；
-    - 没有 `shown` 的老票、`char` 档：照旧。放宽（例如 `pick_src` 为 custom／alt 的另算）等用户定，改时两边一起改。"""
+#: 切分档票里字算数的点选来源（kaiyuanguji-web ProofingPanel：cand 候选按钮、alt 相似字、custom 自己写、symbol 旧版特殊符号行）；
+#: machine（机器读字按钮）、preselect（「以前有人判为 X」的预勾确认按钮）是页面默认给的字，不算。与 manager `web_votes` 同名常量一致。
+SEG_PICK_LAND: tuple[str, ...] = ("cand", "alt", "custom", "symbol")
+SEG_PICK_NOLAND: tuple[str, ...] = ("machine", "preselect")
+
+
+def seg_vote_char(vote, by="") -> str:
+    """网站票（`_vote`，`by`＝决定表行的 `submitted_by`）上**算数的字**。cv 读口（`core.decision_rows`）与 manager land-web
+    （`guji_manager.feedback.web_votes.vote_char`）用同一口径。切分档（cut／jiazhu／main）：
+
+    - `pick_src` 是 machine／preselect（页面默认给的字）：不算，只当切坏（字与现字相同也不算）；
+    - `pick_src` 是 cand／alt／custom／symbol 且投票人是用户本人：照落，与页面现字不同也落（用户 12-23 在 GM4 决定卡上选「照 12-05 落字」）；
+      早于已有人裁的票由「同格取最新」让位；
+    - 其余（非本人的票、没有 `pick_src` 的旧票）：字与提交时页面现字 `shown` 不同就按默认候选算、不落字（脉经 1:48:8:13 疾→㗋）。
+
+    `char` 等其余档不受影响。本人判法：本人匿名号（`is_owner_anon`），或票上服务端记的会员角色 `role` 是 admin（cv 是公开仓，
+    不存会员号；12-12 前没记 `role` 的本人会员票这里认不出，按旧规矩走，manager 落库后有 value 行照样生效）。"""
     v = vote if isinstance(vote, dict) else {}
     ch = str(v.get("char") or "")
     if v.get("choice") in SEG_CHOICES:
-        if v.get("pick_src") == "machine":
+        src = v.get("pick_src")
+        if src in SEG_PICK_NOLAND:
             return ""
+        if ch and src in SEG_PICK_LAND and (v.get("role") == "admin" or is_owner_anon(by)):
+            return ch
         shown = v.get("shown")
         if ch and shown and ch != shown:
             return ""
@@ -64,4 +77,17 @@ VOTE_CHAR_CASES: tuple[tuple[dict, str], ...] = (
     ({"choice": "cut", "char": "", "shown": "疾"}, ""),
     ({"choice": "char", "char": "㗋", "shown": "疾", "pick_src": "cand"}, "㗋"),
     ({"choice": "char", "char": "疾", "shown": "疾", "pick_src": "machine"}, "疾"),
+    # 本人（role=admin）点选的字照落；与 manager tests/test_seg_pick_src_land.py 同一组
+    ({"choice": "cut", "char": "㕘", "shown": "昇", "pick_src": "cand", "role": "admin"}, "㕘"),
+    ({"choice": "cut", "char": "㕘", "shown": "昇", "pick_src": "alt", "role": "admin"}, "㕘"),
+    ({"choice": "jiazhu", "char": "㕘", "shown": "昇", "pick_src": "custom", "role": "admin"}, "㕘"),
+    ({"choice": "main", "char": "㕘", "shown": "昇", "pick_src": "symbol", "role": "admin"}, "㕘"),
+    ({"choice": "cut", "char": "㕘", "shown": "昇", "pick_src": "machine", "role": "admin"}, ""),
+    ({"choice": "cut", "char": "㕘", "shown": "㕘", "pick_src": "machine", "role": "admin"}, ""),
+    ({"choice": "cut", "char": "㕘", "shown": "昇", "pick_src": "preselect", "role": "admin"}, ""),
+    ({"choice": "cut", "char": "㕘", "shown": "㕘", "pick_src": "preselect", "role": "admin"}, ""),
+    ({"choice": "cut", "char": "㕘", "shown": "昇", "pick_src": "cand", "role": "reader"}, ""),
+    ({"choice": "cut", "char": "㕘", "shown": "㕘", "pick_src": "cand", "role": "reader"}, "㕘"),
+    ({"choice": "cut", "char": "㕘", "shown": "昇", "role": "admin"}, ""),                 # 没有 pick_src 的旧票
+    ({"choice": "char", "char": "字", "shown": "x", "pick_src": "machine"}, "字"),
 )

@@ -120,9 +120,9 @@ def row_to_event_dict(row: dict) -> dict:
     if not payload.get("shape") and payload["v"] == "seg_defect" and level == "human":
         # 网站「切坏」读者票把字写在 extra._vote.char、专列 value 为空（脉经 002 册 39 条已确认的 36 条）：带字的切坏也算定了字
         # （同 human_chars 对 seg_defect＋shape 的口径）。只认已确认／人裁级；v 仍是 seg_defect，「切坏」标记不丢、仍进重切清单（CV4 12-22）。
-        # 字按 `voters.seg_vote_char` 取（与 manager land-web 同口径）：机器字、与页面现字不同的默认候选不算，转待审（12-23）
+        # 字按 `voters.seg_vote_char` 取（与 manager land-web 同口径）：页面默认给的字不算、本人点选的照落、其余与现字不同的转待审（12-23）
         from .voters import seg_vote_char
-        ch = seg_vote_char(extra.get("_vote"))
+        ch = seg_vote_char(extra.get("_vote"), row.get("submitted_by"))
         if ch:
             payload["shape"] = ch
     if level:
