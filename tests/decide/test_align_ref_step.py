@@ -674,3 +674,33 @@ def test_ref2_ignores_fill_references_and_single_reference_keeps_params_hash(tmp
     p = ctx.params_for(STEPS["align_ref"])
     assert p.ref2_fingerprint == ""
     assert "ref2_fingerprint" not in p.model_dump()
+
+
+def _ref2_gap_ctx(tmp_path, monkeypatch, ws, *, fill):
+    col = "文華殿大學士臣紀昀等奉敕撰欽定四庫全書總目卷一經部易類一提要"
+    refs = [{"file": "prim.txt"}, {"file": "alt.txt"}]
+    _write_corpus(ws, "prim.txt", (col.replace("昀等奉", "") + "毫不相干的占位") * 20)   # 主本缺「昀等奉」
+    _write_corpus(ws, "alt.txt", (col + "毫不相干的占位") * 20)
+    ctx = make_ctx(tmp_path, make_book(BOOK, references=refs), monkeypatch=monkeypatch)
+    ctx.params["align_ref"] = AlignRefParams(corpus=str(Path(ws) / "corpus" / "prim.txt"), ref2_fill_gaps=fill)
+    recs = [dict(slot=i + 1, verdict="same", char=ch, cov=0.999, matched_id=f"g{i}") for i, ch in enumerate(col)]
+    write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(PAGE, BOOK, recs=recs, col=COL))
+    return ctx, col
+
+
+def test_ref2_fill_gaps_gives_chars_only_to_cells_primary_lacks(tmp_path, monkeypatch, ws):
+    ctx, col = _ref2_gap_ctx(tmp_path, monkeypatch, ws, fill=True)
+    ar = STEPS["align_ref"].run_page(ctx, PAGE)["align_ref"]
+    c1 = {c.slot: c for c in ar.chars if c.col == COL}
+    assert ar.anchored and ar.anchor_via == "ngram"
+    assert "".join(c1[i].align_char for i in range(9, 12)) == "昀等奉"
+    assert all(c1[i].src == "ref2" for i in range(9, 12))
+    assert all(not c1[i].src for i in range(1, 9)), "主本已对上的格不动"
+
+
+def test_ref2_fill_gaps_off_by_default_keeps_gap_and_params_hash(tmp_path, monkeypatch, ws):
+    ctx, col = _ref2_gap_ctx(tmp_path, monkeypatch, ws, fill=False)
+    ar = STEPS["align_ref"].run_page(ctx, PAGE)["align_ref"]
+    c1 = {c.slot: c for c in ar.chars if c.col == COL}
+    assert not any(i in c1 for i in range(9, 12))
+    assert "ref2_fill_gaps" not in AlignRefParams().model_dump()

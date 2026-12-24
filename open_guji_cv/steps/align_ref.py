@@ -449,6 +449,11 @@ class AlignRefParams(BaseModel):
     采信闸同主本（`label_page`：equal 全收、等长 replace 被夹住且 ≤`replace_max_len`），另要 equal 字占载体串 ≥`REF2_MIN_EQUAL_FRAC`（防锚错页）；
     产出的 `AlignRec.src="ref2"`、`PageAlignRef.anchor_via="ref2"`；下游按转繁字位同等对待（`seed_admit.ref_conv_hold`：要字形库首位＝该字才放，
     备用本不能单独决定字形）。"""
+    ref2_fill_gaps: bool = False
+    """备用参校本补空（CV4 2026-12-24，朱楓林集册2 p62:4）：主参校本整页锚上了、但某些格没有参校字（主本整句缺／文不同），
+    再用备用参校本（同 `ref2_fingerprint` 那组）把本页重锚一遍，**只给主本没有对位字的格补字**（`AlignRec.src="ref2"`）。
+    采信闸：备用本整页要锚上、equal ≥`REF2_MIN_EQUAL_FRAC`，且两本在**都有字的格**上同字率 ≥`REF2_FILL_AGREE`（防锚错）。缺省关（不进参数哈希）。
+    只多给参校字，放行照旧要字形库首位同意（`ref_conv_hold`、`lib_gate`）。"""
     fill_fingerprint: str = ""
     """补缺本（册配置 `references[].use: fill`，GUJI-778）的文件指纹：册里有补缺本时由
     `core/step.py::_with_fill_fingerprint` 自动填，非空才在主参校本缺字位上找补缺字（`PageAlignRef.ref_fill`）。
@@ -870,6 +875,8 @@ class AlignRefParams(BaseModel):
             d.pop("fill_fingerprint", None)
         if isinstance(d, dict) and not self.ref2_fingerprint:
             d.pop("ref2_fingerprint", None)
+        if isinstance(d, dict) and not self.ref2_fill_gaps:
+            d.pop("ref2_fill_gaps", None)
         if isinstance(d, dict) and not self.coord_legacy_line_guard:
             d.pop("coord_legacy_line_guard", None)
         if isinstance(d, dict) and self.alt_select == "align":
@@ -1502,6 +1509,10 @@ class AlignRefStep(Step):
                 n_grams=diag.n_grams, n_votes=diag.n_votes,
                 vote_frac=diag.vote_frac, dominance=diag.dominance)}
 
+        if p.ref2_fill_gaps and p.ref2_fingerprint and not ref2_path:
+            labs, ref2_ids = _ref2_fill_gaps(ctx, p, page, slots, labs)
+        else:
+            ref2_ids = frozenset()
         if p.replace_edge_relax:
             labs = edge_corroborate(labs, match)
         n_dropped = 0
@@ -1510,7 +1521,7 @@ class AlignRefStep(Step):
         chars = [AlignRec(id=lab.instance_id, col=_col_of(lab.instance_id),
                           slot=_slot_of(lab.instance_id), sub=_sub_of(lab.instance_id),
                           align_char=lab.char, align_op=lab.op, ref_run=lab.op_run, conv=lab.conv,
-                          src="ref2" if ref2_path else "")
+                          src="ref2" if (ref2_path or lab.instance_id in ref2_ids) else "")
                  for lab in labs]
         return {"align_ref": PageAlignRef(
             page=page, anchored=True, corpus_fingerprint=p.corpus_fingerprint,
@@ -1551,6 +1562,32 @@ def _ref2_fallback(ctx, p: "AlignRefParams", page: int, slots: list[tuple]):
             continue
         return labs, path
     return None
+
+
+#: 备用参校本补空：两本在都有字的格上同字率下限、至少几个共有格。
+REF2_FILL_AGREE = 0.9
+REF2_FILL_MIN_SHARED = 10
+
+
+def _ref2_fill_gaps(ctx, p: "AlignRefParams", page: int, slots: list[tuple], labs: list):
+    """`AlignRefParams.ref2_fill_gaps`：给主本没有对位字的格，用备用本重锚的结果补。返回 `(labs, 补进来的格 id 集)`。"""
+    alt = _ref2_fallback(ctx, p, page, slots)
+    if not alt:
+        return labs, frozenset()
+    alabs = alt[0]
+    have = {lab.instance_id: lab for lab in labs}
+    shared = same = 0
+    for lab in alabs:
+        m = have.get(lab.instance_id)
+        if m is not None:
+            shared += 1
+            same += int(m.char == lab.char)
+    if shared < REF2_FILL_MIN_SHARED or same < REF2_FILL_AGREE * shared:
+        return labs, frozenset()
+    add = [lab for lab in alabs if lab.instance_id not in have]
+    if not add:
+        return labs, frozenset()
+    return [*labs, *add], frozenset(lab.instance_id for lab in add)
 
 
 def _pin_holds(labs: list, slots: list[tuple], p: "AlignRefParams") -> bool:
