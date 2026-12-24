@@ -13,6 +13,8 @@
 - PATCH（CV2 12-24，修 v0.12.17 起的回归：脉经 2:69、3:18 整页 `ValueError: grid_bounds 要 21 条格线，给了 22`；**指纹变更：row_segment 起，代码哈希；产物仅在原来整页失败的列上变（原来出不了结果），其余逐字节不变，待 CV0 定是否登 code_equiv**）：`boundary_net_mixed` 缺省开（9acb93a70）后，字间判官在试切结果上挪线，试切格线比 `n_body+n_raised+1` 多（夹注拆格等）时原样当 `grid_bounds` 重切而抛错；现在条数对不上就不挪线（`row_segment._bnet_bounds_fit`，＝v0.12.16 缺省关时的结果）。不加开关。
 （下面写「随 v0.12.22」「排 v0.12.22」的条目实际没进 v0.12.22，排 v0.12.23。）
 - PATCH（CV1／CV0 12-24；**指纹变更：无**，缺省开不进 dump）：`border_detect.head_raise_notch` 从退役常量恢复成参数，缺省仍开，书层／页层写 false 可关。起因：汉书 47:20 上框被它下移压到列首字。
+- PATCH（CV0 12-24；**指纹变更：无**，缺省开不进 dump）：`border_detect.bottom_lock_reslope` 从退役常量恢复成参数，缺省仍开，写 false 可关。起因：开关两臂对照里新唐书 12:156 开着下框线被拧斜（没丢字）。
+
 
 
 - PATCH（CV3 12-24，3c `font_rerank` 加 `font_rerank_keep_top1`，缺省关；**指纹变更：glyph_candidate_late 起过期**（代码哈希：按需步的沿用键表加了本键；缺省关时产物不变）；`glyph_candidate` 无变更，缺省关时不进指纹，`code_equiv` 汉书01、朱楓林集1 各 6 页 glyph_candidate 逐字节同）：开着时 `font_rerank` 重排不动原首位，只重排其余，且分不超过原首位原分；用于消掉 `font_rerank=max` 唯一的代价（首位被换掉）。bench `read-3c-cands` 认 `font_rerank_keep_top1`。
