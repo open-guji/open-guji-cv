@@ -271,11 +271,12 @@ class BorderDetectGateStep(Step):
         n_cols = max(0, len(b.verticals) - 1)   # verticals 是 N+1 条外边框线
         grid_from = None
         grid_long_only = False
-        if policy == "skip" and table_from is None and cover_from is None and n_cols == expected and \
-                (_full_grid(b, raw, p.grid_width_tol, GRID_LINE_COVER) or _long_rule_grid(b, _rule_luma(ctx, page, raw))):
-            grid_from = f"{page_type}/{policy}"
-            grid_long_only = not _full_grid(b, raw, p.grid_width_tol, GRID_LINE_COVER)
-            page_type, policy = "body", "standard"
+        if policy == "skip" and table_from is None and cover_from is None and n_cols == expected:
+            full_grid = _full_grid(b, raw, p.grid_width_tol, GRID_LINE_COVER)
+            if full_grid or _long_rule_grid(b, _rule_luma(ctx, page, raw)):
+                grid_from = f"{page_type}/{policy}"
+                grid_long_only = not full_grid
+                page_type, policy = "body", "standard"
         no_frame_from = None
         if policy != "skip" and table_from is None and cover_from is None and \
                 not (p.body_pages and page in set(_expand_pages(p.body_pages))):
