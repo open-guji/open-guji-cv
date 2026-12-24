@@ -173,7 +173,32 @@ def db_fingerprint(path: str | Path | None = None) -> str:
     （`refresh_instance_patch` 会碰 `exemplars.added_at`）都会变；复制文件、VACUUM、
     只读打开、mtime 被 touch 都不变。
     """
-    return _db_stamp(path, _CONTENT_SQL)
+    base = _db_stamp(path, _CONTENT_SQL)
+    gp = _gold_pending_stamp(path)
+    if not gp:
+        return base              # 没有 gold_pending 标记：与改动前逐位相同，现有产物不过期
+    return hashlib.sha256(f"{base}|gp={gp}".encode()).hexdigest()[:16]
+
+
+def _gold_pending_stamp(path: str | Path | None) -> str:
+    """`evidence.gold_pending=true` 的刻例（暂不参与匹配）戳：`<条数>:<排序后实例号的短哈希>`；没有返回空串。
+
+    打标记只改 admissions.evidence，不动条数／rowid／时间戳，四张表的聚合戳看不见；不并进来，
+    打了标记 3a 还会沿用旧匹配（CV0 审，2026-12-24）。去掉标记集合变回空，指纹回到无标记的值。"""
+    p = Path(path or _default_db())
+    if not p.exists():
+        return ""
+    try:
+        import sqlite3
+
+        from ..clustering.seeding import gold_pending_ids
+        with sqlite3.connect(f"file:{p}?mode=ro", uri=True) as c:
+            ids = sorted(gold_pending_ids(c))
+    except Exception:
+        return ""
+    if not ids:
+        return ""
+    return f"{len(ids)}:{hashlib.sha256(chr(10).join(ids).encode()).hexdigest()[:12]}"
 
 
 def human_verdicts_fingerprint(path: str | Path | None = None) -> str:

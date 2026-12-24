@@ -181,8 +181,8 @@ def gold_pending_ids(conn) -> set[str]:
     去掉标记即恢复。字段也认字符串 "true"；证据读不了当没有；库没有 admissions 表就是空集。
 
     **两条限制（CV0 审，2026-12-23）**：①借库（`--others`／borrow）装载时不装别书的 admissions，借进来的别书刻例
-    即使在它本书库里打了 `gold_pending` 也不生效，要在借入侧另行处理；②打标记本身不改 db 指纹，glyph_match 不会
-    因此自动过期，标记之后相关册要主动重跑才会变。
+    即使在它本书库里打了 `gold_pending` 也不生效，要在借入侧另行处理；②标记集合已并进 `glyph_match.db_fingerprint`
+    （有标记时追加 `|gp=<条数>:<短哈希>`，无标记逐位不变），打标、去标记都会让 glyph_match 判过期。
     """
     import json
     try:
