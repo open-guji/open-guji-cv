@@ -784,9 +784,12 @@ FLAT_BAR_THIN_H, FLAT_BAR_END_H, FLAT_BAR_NARROW_W, FLAT_BAR_LONG_AR, FLAT_BAR_M
 FLAT_BAR_THICK_AR, FLAT_BAR_THICK_INK = 2.5, 0.4
 
 
-def flat_bar_defects(char_cols, ids, thick_ids=frozenset()) -> dict[str, list[str]]:
+def flat_bar_defects(char_cols, ids, thick_ids=frozenset(), ref_ids=frozenset()) -> dict[str, list[str]]:
     """放行字是单横类的格 `ids`（格号集合）里，字框像框线残段的 → {格 id: [判据…]}。纯函数，`char_index.columns`（或其 dict）。
-    `thick_ids`＝其中「文意通道放行且无整理本字」的格，另判 thick_bar（宽扁且墨浓的黑条）。"""
+    `thick_ids`＝其中「文意通道放行且无整理本字」的格，另判 thick_bar（宽扁且墨浓的黑条）。
+    `ref_ids`＝有整理本字（文字对位／坐标对位）的格：夹注半格（有 sub）且有整理本字的，**不判 lane_end**——夹注行首的小「一」
+    （「一作…」）高度本来就低于 0.15×本侧中位数，列端判据对它没有判别力（CV4 12-24：全唐文 53 格夹注行首格逐个看图全是真「一」；
+    001 框渣全是主列格）。其余判据（thin／narrow／long_bar／thick_bar）照判；主列照拦。"""
     out: dict[str, list[str]] = {}
     want = set(ids)
     if not want:
@@ -813,7 +816,7 @@ def flat_bar_defects(char_cols, ids, thick_ids=frozenset()) -> dict[str, list[st
                 why: list[str] = []
                 if h / mh < FLAT_BAR_THIN_H:
                     why.append("thin")
-                elif (i == 0 or i == len(lane) - 1) and h / mh < FLAT_BAR_END_H:
+                elif (i == 0 or i == len(lane) - 1) and h / mh < FLAT_BAR_END_H and not (_g(x, "sub") and cid in ref_ids):
                     why.append("lane_end")
                 if w / mw < FLAT_BAR_NARROW_W:
                     why.append("narrow")
@@ -844,15 +847,15 @@ def _flat_bar_pass(ctx: RunContext, page: int, out: list, chars: str = FLAT_BAR_
     except Exception:                     # noqa: BLE001
         return 0
     thick = {rec.id for col in out for rec in (col.chars or []) if rec.id in cand and rec.channel}     # 非人裁的任何通道（cand 已排除人裁）：无整理本字的放行都没有对位背书
-    if thick:
-        try:
-            ar = ctx.product("align_ref", page)
-            have = {str(_g(x, "id")) for k in ("chars", "coord") for x in (_g(ar, k) or [])}
-        except Exception:                 # noqa: BLE001 — 读不到对位就不判 thick_bar
-            thick = set()
-        else:
-            thick -= have
-    bad = flat_bar_defects(_g(ci, "columns"), cand, thick)
+    have: set[str] = set()                # 有整理本字（文字对位／坐标对位）的格：thick_bar 不判、夹注半格不判 lane_end
+    try:
+        ar = ctx.product("align_ref", page)
+        have = {str(_g(x, "id")) for k in ("chars", "coord") for x in (_g(ar, k) or [])}
+    except Exception:                     # noqa: BLE001 — 读不到对位就不判 thick_bar，lane_end 照拦
+        thick = set()
+    else:
+        thick -= have
+    bad = flat_bar_defects(_g(ci, "columns"), cand, thick, have)
     if not bad:
         return 0
     n = 0

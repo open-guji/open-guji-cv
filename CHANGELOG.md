@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- PATCH（CV4 12-24，CV0 定排 **v0.12.22**，不进 v0.12.21；全唐文 27 册 `lane_end` 拦了 89 格「一」，其中 53 格是夹注 a／b 半格列首「一作…」的真「一」；**指纹变更：char_decide、cell_state、group_decision 起过期（代码哈希：`seed_admit_cell_state` 的一横扁条闸）；没有新开关**）：`flat_bar` 的 `lane_end`（列首／列尾格 h/mh<0.15）对**夹注半格（sub=a／b）且有整理本字**的格不再判；主列照拦，thin／narrow／long_bar／thick_bar 不动，整理本读失败时仍按 lane_end 拦。回放：新旧代码对比全库当前 ★ 包（全唐文 27、后汉书 32、汉书 53、史記 19 册＋全上古文 001／023／024，汉书 0 变），拦截只少不多（新增拦 0），放开的 58 格（全唐文 50、全上古文 6、后汉书 1、史記 1）1 倍原图逐格看过全是真「一」；全上古文 001 框渣 24 格拦截不变；CV2 提的汉书 3 个窄横条（23:4:7:3b、35:115:8:19b、35:11:2:19a）本来被 thin／narrow 拦，仍拦。同时登记主列 2 格真错（全唐文 094:112:9:19、060:92:9:19 印章上边框）已交书线。测试：`tests/decide/test_flat_bar.py`。证据：ai-team `domain/CV/CV4/一横放行回放-1224/`。
+
 - PATCH（CV0 12-23；**指纹变更：无**，只动 `eval/`）：`read-final` 的 `--params` 只收它真读的键（`glyph_analyzer.topk`、`glyph_candidate.topk／fam_top／fam_after`）；`enabled`、`font_rerank` 等传了两臂会一样，现在直接 failed。
 - PATCH（CV0 12-23，协调者定；**指纹变更：无**，只动 `eval/`）：`guji bench run` 收到这个 bench 用不上或不认识的 `--params` 键直接 `failed`，不再静默忽略（以前两臂会一样、看着像「无差」）。每个 bench 在 `BenchSpec.params` 声明自己认的键，缺省不收。
 - 修：并行 worker 同时判到一页字块缓存过期时一起删图，后删的 `FileNotFoundError`、整页记失败（`products/cache.py`；v0.12.20 同样代码）。

@@ -35,6 +35,25 @@ def test_lane_end_thin_flagged_only_at_end():
     assert flat_bar_defects(_cols(cells), {"v:1:1:1", "v:1:1:5"}) == {"v:1:1:1": ["lane_end"]}
 
 
+def _sub_lane_with_thin_head():
+    a = [_cell(i, i * 60.0, 50.0, w=50.0, sub="a") for i in range(1, 7)]
+    a[0] = {**_cell(1, 60.0, 6.0, w=50.0, sub="a"), "id": "v:1:1:1a"}      # 夹注行首的小「一」：0.12×中位数
+    for i, x in enumerate(a[1:], 2):
+        x["id"] = f"v:1:1:{i}a"
+    return a
+
+
+def test_lane_end_skips_jiazhu_half_cell_only_with_ref():
+    """夹注半格（有 sub）且有整理本字：lane_end 不判；没有整理本字照判；主列（无 sub）照拦（CV4 12-24）。"""
+    a = _sub_lane_with_thin_head()
+    assert flat_bar_defects(_cols(a), {"v:1:1:1a"}) == {"v:1:1:1a": ["lane_end"]}                       # 没传整理本字：照拦
+    assert flat_bar_defects(_cols(a), {"v:1:1:1a"}, ref_ids={"v:1:1:1a"}) == {}                          # 有整理本字：不拦
+    main = _lane(); main[0] = _cell(1, 0.0, 13.0)
+    assert flat_bar_defects(_cols(main), {"v:1:1:1"}, ref_ids={"v:1:1:1"}) == {"v:1:1:1": ["lane_end"]}   # 主列照拦
+    thin = _sub_lane_with_thin_head(); thin[0]["height"] = 3.0; thin[0]["bbox_page"] = [0, 60.0, 50.0, 63.0]
+    assert flat_bar_defects(_cols(thin), {"v:1:1:1a"}, ref_ids={"v:1:1:1a"}) == {"v:1:1:1a": ["thin", "long_bar"]}   # 更薄的仍按 thin／long_bar 拦
+
+
 def test_long_bar_and_narrow():
     cells = _lane(); cells[2] = _cell(3, 240.0, 12.0, w=130.0)   # 宽高比 10.8
     cells[5] = _cell(6, 600.0, 30.0, w=40.0)                      # 宽 0.4×中位数
