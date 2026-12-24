@@ -1542,13 +1542,14 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "boundary_net": ("boundary_net_p", "boundary_net_pmin", "boundary_net_swap_padd"), "boundary_net_swap": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (),
     "manual_follow_window": (), "cut_glyph_line": (), "adopt_rel": (), "adopt_rel_min": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "jiazhu_seam_prior": (), "jiazhu_tail_widen": (), "jiazhu_left_solo": (), "page_map_overrides": (),
+    "blank_column_bars": (),   # 2026-12-24 改回缺省关（CV0 定）：缺省关不进 dump，同原缺省开的哈希
 }
 #: 缺省开的开关：开着不进 dump。
 _DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect", "frame_edge_rules", "end_band_clamp",
                # 2026-12-21 改缺省开：开着不进 dump／指纹（指纹随之变，不登 code_equiv）；写 false 才进 dump，重建参数不落回缺省开
                "no_table_raise_guard", "thin_strip_fix", "end_ink_absorb", "short_cell_retry", "boundary_net_mixed",
                "jiazhu_wide_guard", "slots_frame_period", "header_ref_flag", "roster_title_dp", "roster_title_dp_guard",
-               "forced_jz_net_veto", "straight_seam_ink", "blank_column_bars", "dp_fail_ink_cut")
+               "forced_jz_net_veto", "straight_seam_ink", "dp_fail_ink_cut")
 #: 等于缺省值就去键。
 _DROP_IF_DEFAULT: dict[str, object] = {
     "jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_seam_snap": 0.10, "jiazhu_cut_cost": 0.0, "row_pitch": "uniform",
@@ -1996,8 +1997,9 @@ class RowSegmentParams(BaseModel):
     #: **空栏列里的界行／虚线框边不算字墨**（2026-12-22 CV2，汉书 27:119:6：整列无字、只有「彊社稷」虚线框的左边线，列旗 layout_frame_junk 只管列端 2 格，
     #: 列中间的格被表认成字，cell_shrink 把竖线切成字块、出待审卡）：`_blank_column` 判空时先去掉「细长竖条」连通墨（宽 ≤ `BLANK_BAR_MAX_W`×ref_w 且高 ≥ `BLANK_BAR_MIN_H`×ref_w，
     #: 或高 ≥ `BLANK_BAR_TALL`×ref_w 且宽 ≤ `BLANK_BAR_TALL_W`×ref_w 且填充 < `BLANK_BAR_FILL`）；只在「带竖条才不判空、去竖条后判空」的列上，DP 有解时也改出空格网（列旗 blank_column，去掉 layout_frame_junk 旗）。
-    #: 缺省开：开着不进 dump／指纹，写 false 关。
-    blank_column_bars: bool = True
+    #: **2026-12-24 起缺省关（CV0 定）**：新唐书12 164:5「數」、133:3「燄」、脉经5 58:11「不」、汉书 38:59:2「谷」、全唐文 009「戶」共 5 处孤字／近空白列被判整列空而丢字；
+    #: 关掉多出的假框（后汉书02、三国志13、新唐书12、脉经5 共 16 个，列线／版框残墨）在旧包里都被 cell_shrink／定字拦下，没进书文。缺省关不进 dump／指纹（同原缺省开的哈希）；写 true 开。
+    blank_column_bars: bool = False
     #: **弹性 DP 无解的短列按墨迹分格**（2026-12-22 CV2，后汉书 09:36:4「廣衍」、09:37:7「故屬鴈門」、26:103:6「劉虞傳」、29:5:6「張升傳」整列 0 格、线上缺字）：
     #: DP 无解、列也不是空栏时，若有墨的行只占列高 ≤ `INK_CUT_MAX_SPAN`、墨段 ≤ `INK_CUT_MAX_RUNS` 段（短列：列传子目、人名、卷题），
     #: 按墨段出格：段间空白 < `INK_CUT_JOIN`×字距的并成一段，每段按段高÷字距取整等分成 n 格（至少 1 格），格号按距版框上沿的字距数定；

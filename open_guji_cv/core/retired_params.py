@@ -100,13 +100,10 @@ RETIRED: dict[str, Retired] = {
     "border_detect.grid_text_fit": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.grid_pitch_auto": Retired(False, "never", "1.22", "0.12.20", _BDET),
     "border_detect.edge_text_wide": Retired(True, "never", "1.22", "0.12.20", _BDET),
-    "border_detect.head_raise_notch": Retired(True, "never", "1.22", "0.12.20", _BDET),
-    "border_detect.bottom_lock_reslope": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.edge_half_col": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.top_snap_bar": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.head_raise_clip": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.vline_override_robust_slope": Retired(True, "never", "1.22", "0.12.20", _BDET),
-    "border_detect.bend_outlier_px": Retired(36.0, "never", "1.22", "0.12.20", _BDET),
     "border_detect.bottom_open_edge": Retired(True, "never", "1.22", "0.12.20", _BDET),
     # --- seal_detect（CV1 12-23 开关清理第一批：缺省时不进 dump、全库 1340 册生效值＝缺省）---
     "seal_detect.halftone": Retired(True, "never", "1.5", "0.12.20", _SDET),
