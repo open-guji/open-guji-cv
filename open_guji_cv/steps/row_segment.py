@@ -545,13 +545,20 @@ SEAL_OVERLAP, SEAL_STROKE = 0.5, 0.7
 STAIN_GRID_MARGIN = 2
 
 
-def _page_seals(ctx, page: int) -> list[tuple]:
-    """本页的印 [(规范空间印框 x0, y0, x1, y1, 小印笔画掩码或 None)]，掩码是左上原点整页的；读不到产物就是空表。"""
+def _is_halftone_seal(s) -> bool:
+    """网点斑块印（seal_detect.halftone，v0.12.15 起缺省开）：kind=crisp、source=density、无模板。框由网格密度拉出，边界不准。"""
+    return s.kind == "crisp" and s.source == "density" and not s.template
+
+
+def _page_seals(ctx, page: int, halftone: bool = True) -> list[tuple]:
+    """本页的印 [(规范空间印框 x0, y0, x1, y1, 小印笔画掩码或 None)]，掩码是左上原点整页的；读不到产物就是空表。
+    `halftone=False` 不要网点斑块印：职名列路径按框重叠丢「落在印里的字」，网点印框会盖住压在印上的整列职名字
+    （脉经 6:5:2 丢「聞檢院上護」5 字，v0.12.15–v0.12.30）；职名页本就不靠网点印（≤v0.12.14 没有这路印）。"""
     from .seal_detect import stroke_mask
     if not ctx.has_product("seals", page):
         return []
     ps = ctx.product("seals", page)
-    return [(*s.bbox, stroke_mask(s, ps.height, ps.width)) for s in ps.seals]
+    return [(*s.bbox, stroke_mask(s, ps.height, ps.width)) for s in ps.seals if halftone or not _is_halftone_seal(s)]
 
 
 def _seal_rim_residue(items, img, mapper, seals, ink_threshold: int = 128,
@@ -3801,7 +3808,7 @@ class RowSegmentStep(Step):
                 kw["refs"] = [refs.get(gc.col) for gc in admitted]
                 ref_of = {gc.col: refs.get(gc.col) for gc in admitted}
                 # 按整理本重切前先丢印里的块（同下面切完后的印过滤）：印文笔画会被数成字，字数就对不上
-                seals_pre = ([] if (p.roster_em and chen_fallback) else _page_seals(ctx, page))
+                seals_pre = ([] if (p.roster_em and chen_fallback) else _page_seals(ctx, page, halftone=False))
                 drops = []
                 for gc, (im, _cx) in zip(admitted, imgs):
                     wrec = wins.column(gc.col)
@@ -3832,7 +3839,7 @@ class RowSegmentStep(Step):
         results = dict(zip((gc.col for gc in admitted),
                            segment_roster_page(imgs, ink_threshold=p.ink_threshold, scorer=scorer, **kw)))
         col_img = {gc.col: im for gc, (im, _cx) in zip(admitted, imgs)}
-        seals = ([] if (p.roster_em and chen_fallback) else _page_seals(ctx, page))
+        seals = ([] if (p.roster_em and chen_fallback) else _page_seals(ctx, page, halftone=False))
         out: list[ColumnCells] = []
         for gc in gate.columns:
             if only is not None and gc.col not in only:
