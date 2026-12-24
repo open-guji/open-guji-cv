@@ -386,7 +386,7 @@ def _apply_vline_override(res, xs: list[float], chord_slope: bool = False, robus
 
 #: 开关清理 12-23（CV1 盘点、CV0 汇总）：下面这些原是 `BorderDetectParams` 字段，全库 1340 册生效值全相同，收成代码常量。
 #: 退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
-#: 其余同批固定为「开」的（grid_lattice_fallback、grid_text_fit、edge_text_wide、bottom_lock_reslope、edge_half_col、
+#: 其余同批固定为「开」的（grid_lattice_fallback、grid_text_fit、edge_text_wide、edge_half_col、
 #: top_snap_bar、head_raise_clip、vline_override_robust_slope、bottom_open_edge）分支已去掉；关着的 grid_pitch_auto 连分支一起删；edge_half_first 保留（三国志页级开关表有 15 行写 true，归页型，CV0 12-23 退回 #2848）。
 
 
@@ -450,6 +450,8 @@ class BorderDetectParams(BaseModel):
     """列距救援按原线数拟不出时，再少 N 条线（1..N）重拟（`pitch_rescue.rescue(drop_max)`）：夹注页两行小字中缝被当界行、一列劈成两个半列，线数虚多，
     按原线数怎么拟都进不了列宽带（汉书 12 册 6/12/14/30/38/44/46、13 册 24/26/32 页，整列 0 格）。缺省 0＝关，不进参数 dump。"""
 
+    bottom_lock_reslope: bool = True
+    """下框线挪到锁定的框条上时连倾角一起重找。12-21 改缺省开、12-23 固定开，12-24 恢复成参数：对照页新唐书 12:156（表页）开着下框线被拧成 -0.044 的斜线（没丢字），殿本 38:7 开着更好。写 false 关，开着不进 dump。"""
     head_raise_notch: bool = True
     """一个抬头框都没认出的页，查主上框是不是认在了抬头框上（`notch_top`）；缺省开。写 false 关（进 dump）。
     12-24 汉书 47:20 被它把上框下移 118px 压到列首字（v0.12.17 起缺省开所致）；要对某册／某页关时用本参数，
@@ -572,6 +574,10 @@ class BorderDetectParams(BaseModel):
     def _drop_off_merge(self, handler, info):
         """缺省关的开关关着时不进 dump：没开的书 `params_hash` 与加这个字段之前逐位相同。"""
         d = handler(self)
+        if isinstance(d, dict) and self.bottom_lock_reslope:
+            d.pop("bottom_lock_reslope", None)
+        if isinstance(d, dict) and self.bottom_lock_reslope:   # 同上
+            d.pop("bottom_lock_reslope", None)
         if isinstance(d, dict) and self.head_raise_notch:   # 缺省开不进 dump（与退役期逐位相同）；写 false 才进
             d.pop("head_raise_notch", None)
         if isinstance(d, dict) and not self.snap_revert_straight:
@@ -735,7 +741,7 @@ class BorderDetectStep(Step):
                                   head_raise_scale=p.head_raise_scale,
                                   top_weak_ratio=p.top_weak_ratio, top_weak_floor=p.top_weak_floor,
                                   **({"bottom_weak_ratio": p.bottom_weak_ratio} if p.bottom_weak_ratio else {}),
-                                  bottom_lock_reslope=True,
+                                  bottom_lock_reslope=p.bottom_lock_reslope,
                                   **({"top_edge_reslope": True} if p.top_edge_reslope else {}),
                                   inner_pull=True,
                                   head_raise_notch=p.head_raise_notch,
