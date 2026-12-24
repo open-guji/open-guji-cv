@@ -345,6 +345,7 @@ from . import admit_score as _score
 alt_hold_pass = _score.traced("alt_hold", alt_hold_pass)        # 证据计分一期：收尾三道闸也记 trail
 alt_noref_pass = _score.traced("alt_noref", alt_noref_pass)
 table_hold_pass = _score.traced("table_hold", table_hold_pass)
+from .seed_admit_altcut import model_marks_pass  # noqa: E402
 from .seed_admit_altcut import model_ref_only_pass as _model_ref_only_pass  # noqa: E402
 model_ref_only_pass = _score.traced("model_ref_only", _model_ref_only_pass)   # CV2 54a768c9 模型切法列
 from .seed_admit_common import _edge_pair_excluded, _page_patch  # noqa: F401  只供 import；本模块经 _C 调用，测试换它要 setattr(seed_admit_common, …)
@@ -413,6 +414,7 @@ class SeedAdmitStep(Step):
                    "open_guji_cv.groups.context", "open_guji_cv.groups.textlayer_ref",
                    "open_guji_cv.groups.bars", "open_guji_cv.groups.aspect", "open_guji_cv.utils.ji_yi_si_clf", "open_guji_cv.utils.rr_clf",
                    "open_guji_cv.utils.gap",                   # 整理本缺字占位 〓／▣（is_gap，2026-11-16）
+                   "open_guji_cv.utils.symbol_guard",          # 圈形守卫判圈（_ring_guard_pass，2026-12-23 CV3 判别＋CV4 接线）
                    # 其 `ids` 解法（方案 S7）：在线判别＋它用到的 IDS 路模块
                    "open_guji_cv.groups.ids_online", "open_guji_cv.groups.ids", "open_guji_cv.groups.ids_two",
                    "open_guji_cv.groups.ids_parts", "open_guji_cv.groups.ids_segment", "open_guji_cv.groups.ids_solver",
@@ -507,6 +509,10 @@ class SeedAdmitStep(Step):
         n = _score.traced("ref_only_form", ref_only_form_pass)(res, align, gm, origins, **kw)
         if n:
             ctx.log(f"seed_admit p{page}: 整理本不能单独证明字形（ref_only_form）{n} 格送审")
+        from .admit_risks import pair_opposite_pass
+        k = _score.traced("pair_clf_opposite", pair_opposite_pass)(res, align, gm)
+        if k:
+            ctx.log(f"seed_admit p{page}: 3b 与整理本同指一形、放行字相反（pair_clf_opposite）{k} 格送审")
         if p.tie_pairs:
             from .admit_risks import tie_pair_pass
             m = _score.traced("lib_tie_pair", tie_pair_pass)(res, align, gm, p.tie_pairs)
@@ -692,6 +698,10 @@ class SeedAdmitStep(Step):
                                            str(ctx.params_for(self).db_path))
                 res.n_auto -= d_mr
                 res.n_review += d_mr
+                d_mk, n_back = model_marks_pass(ctx, page, res, m_cols, main, _opt_product(ctx, "char_index", page), ci_alt)
+                res.n_auto -= d_mk
+                res.n_review += d_mk + n_back
+                res.n_excluded -= n_back
         return {ADMIT_STEP_ACTIVE: res}
 
     def _run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:

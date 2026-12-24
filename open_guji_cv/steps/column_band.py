@@ -21,8 +21,11 @@ from ..products.kinds.columns import ColumnBandRec, PageBands, PageWindows
 TIGHT_INNER_BAR_PEAK = 0.5
 
 
+#: 开关清理 12-23（CV2）：下面这些原是 `ColumnBandParams` 字段，全库没有一册改过，收成代码常量；退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
+INK_THRESHOLD = 128   # 二值门槛：灰度 < 此值算墨（竖直墨量投影用）
+
+
 class ColumnBandParams(BaseModel):
-    ink_threshold: int = 128          # 二值门槛：灰度 < 此值算墨（竖直墨量投影用）
     tight_rule_band: bool = False
     """两侧界行判带收紧（写本开，史記）：贴边界行取衰减后的第一个谷（`column_text_band` first_valley），
     内侧孤立窄条峰到 TIGHT_INNER_BAR_PEAK 才当第二道线抹（缺省 0.10，殿本页边列内框淡到 0.12）。缺省关＝殿本旧行为。
@@ -78,7 +81,7 @@ class ColumnBandParams(BaseModel):
     side_cut: bool = True
     """左右切掉位置用新算法（`seg.side_cut`，2026-11-25 用户定、缺省开）：只取上下边框之间（各让 60 行）的行做竖直墨量
     投影，认出框线后在框线内侧 15% 列宽内取第一个够低处、往里缩 2px，切点以外整列抹白（在旧算法抹界行的基础上再抹），
-    切点记在 `column_bands` 的 `cut`。**文字带 `band` 仍是旧算法的值**：2d 切字对字带宽度很敏感——史記 42 册测试集
+    切点只用来抹列图，**不写进 `column_bands`**（只影响缓存图 `column_banded`；下游靠图摘要判过期，`core/image_sha.py`）。**文字带 `band` 仍是旧算法的值**：2d 切字对字带宽度很敏感——史記 42 册测试集
     带每边窄 3px 列全对 287→264、窄 1px 也 →274，把带的数值换回旧值、列图照用新抹的，切线就和原来一样（CV2 11-25）。
     关＝完全旧行为。以旧算法当金标比 4 套书 1460 列，开 CV1 的 `vline_track`+`outer_bar` 后不一致 60 列，新算法多丢墨 6 列
     （史記卷首页噪点 4、脉经 1 列笔尖）；已知短处：点线／双线里的细内线（墨占比 < 0.3）认不出（全唐文 053:87:6、
@@ -116,12 +119,12 @@ class ColumnBandParams(BaseModel):
 def band_and_strip(p: ColumnBandParams, w, raw: np.ndarray
                    ) -> tuple[tuple[int, int], tuple[int, int] | None, np.ndarray]:
     """一列的文字带 `band`（半开，旧算法）、左右切点 `cut`（半开，`side_cut` 关或算不出为 None）与抹白后的列图。"""
-    den, band, no_rules = band_strip(raw, p.ink_threshold, **bar_kwargs(p))
+    den, band, no_rules = band_strip(raw, INK_THRESHOLD, **bar_kwargs(p))
     if p.rule_keep_blobs:
-        no_rules = restore_cut_blobs(den, no_rules, p.ink_threshold)
+        no_rules = restore_cut_blobs(den, no_rules, INK_THRESHOLD)
     cut = None
     if p.side_cut:
-        cut = side_cut_points(den, w.border_top_in_column, w.border_bottom_in_column, p.ink_threshold,
+        cut = side_cut_points(den, w.border_top_in_column, w.border_bottom_in_column, INK_THRESHOLD,
                               keep_blobs=p.side_cut_keep_blobs)
         if cut is not None:
             no_rules = no_rules.copy()
@@ -170,7 +173,7 @@ class ColumnBandStep(Step):
         只在内存里，不写包、不进 `column_banded` 缓存。本步现行参数（写本 `tight_rule_band`、全唐文 `inner_bar_span`）照用，
         `side_cut`（拆分后 #1900 才加、缺省开）不用——旧包的列图与格坐标都是没有它时出的。"""
         p: ColumnBandParams = ctx.params_for(self)  # type: ignore[assignment]
-        denoised, _band, no_rules = band_strip(raw, p.ink_threshold, **bar_kwargs(p))
+        denoised, _band, no_rules = band_strip(raw, INK_THRESHOLD, **bar_kwargs(p))
         return denoised, no_rules
 
     def render(self, ctx: RunContext, kind_id: str, key: str) -> np.ndarray:

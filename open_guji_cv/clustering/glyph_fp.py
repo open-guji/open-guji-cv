@@ -23,13 +23,36 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 from pathlib import Path
+
+#: AI 判的刻例不当人裁（归类表 A8，12-23）：`evidence.level` 记 ai／model／machine 的，来路（provenance）即使是 human 也不按人裁读；
+#: 来路字段原样留作记录，不改写。level 缺失／unknown 照旧按人裁（与人裁钉同口径）。值与 `steps.glyph_signals._NON_HUMAN` 一致。
+NON_HUMAN_LEVELS = ("ai", "model", "machine")
+
+
+def not_ai_sql(col: str = "evidence") -> str:
+    """接在 `provenance='human'` 后面的 SQL 条件。"""
+    vals = ",".join(f"'{v}'" for v in NON_HUMAN_LEVELS)
+    return (f" AND lower(coalesce(CASE WHEN json_valid({col}) THEN json_extract({col}, '$.level') END, ''))"
+            f" NOT IN ({vals})")
+
+
+def is_ai_evidence(evidence) -> bool:
+    if isinstance(evidence, str):
+        try:
+            evidence = json.loads(evidence)
+        except ValueError:
+            return False
+    lv = evidence.get("level") if isinstance(evidence, dict) else None
+    return str(lv or "").strip().lower() in NON_HUMAN_LEVELS
+
 
 HUMAN_SQL = ("SELECT a.instance_id, g.char FROM admissions a "
              "  JOIN exemplars e ON e.instance_id = a.instance_id "
              "  JOIN glyphs g ON g.glyph_id = e.glyph_id "
-             " WHERE a.provenance = 'human' AND a.instance_id LIKE 'v2:%'")
+             " WHERE a.provenance = 'human' AND a.instance_id LIKE 'v2:%'" + not_ai_sql("a.evidence"))
 FONT_TABLE = "font_manifests"
 FONT_TABLE_SQL = (f"CREATE TABLE IF NOT EXISTS {FONT_TABLE} "
                   "(edition_tag TEXT PRIMARY KEY, manifest TEXT NOT NULL)")
@@ -37,6 +60,47 @@ FONT_TABLE_SQL = (f"CREATE TABLE IF NOT EXISTS {FONT_TABLE} "
 
 def _ro(path: str | Path):
     return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+
+
+#: 识字侧的撤销过滤总开关。只算真撤（stale 仍算人裁），故可开着。
+REVOKED_FILTER_ON = True
+
+
+def revoked_events() -> frozenset[str]:
+    """本工作区**真撤**（u_void，页表／切分变动造成的 stale 不算）或钉已删的事件 id；`GUJI_VOIDS=0` 关，没有工作区就是空。"""
+    if not REVOKED_FILTER_ON:
+        return frozenset()
+    if os.environ.get("GUJI_VOIDS", "").strip().lower() in ("0", "false", "no", "off"):
+        return frozenset()
+    try:
+        from ..core.workspace import feedback_root
+        from ..core.voids import removed_pin_events, voided_event_ids
+        root = feedback_root()
+        return voided_event_ids(root, real_only=True) | removed_pin_events(root)
+    except Exception:  # noqa: BLE001  没有工作区（单测等）就不过滤
+        return frozenset()
+
+
+def is_revoked_evidence(evidence, revoked) -> bool:
+    if not revoked:
+        return False
+    if isinstance(evidence, str):
+        try:
+            evidence = json.loads(evidence)
+        except ValueError:
+            return False
+    return isinstance(evidence, dict) and str(evidence.get("event") or "") in revoked
+
+
+def unhuman_ids(conn, revoked: frozenset | None = None) -> frozenset[str]:
+    """来路记 human、但不该当人裁的刻例 id：AI 判的（A8），或写它的事件已作废／钉已删。
+    只看来路标记（`label_status`／`provenance`）的识字侧读口拿它再滤一道。"""
+    revoked = revoked_events() if revoked is None else revoked
+    try:
+        rows = conn.execute("SELECT instance_id, evidence FROM admissions WHERE provenance = 'human'").fetchall()
+    except sqlite3.Error:
+        return frozenset()
+    return frozenset(str(i) for i, ev in rows if is_ai_evidence(ev) or is_revoked_evidence(ev, revoked))
 
 
 def _digest(rows) -> str:
@@ -54,7 +118,8 @@ def human_shapes_fingerprint(path: str | Path) -> str:
         return "nodb"
     try:
         with _ro(p) as c:
-            rows = sorted(set(c.execute(HUMAN_SQL).fetchall()))
+            gone = unhuman_ids(c)          # 来源事件撤了的刻例也算掉（指纹随撤销变）；没有撤销时与以前同
+            rows = sorted(r for r in set(c.execute(HUMAN_SQL).fetchall()) if r[0] not in gone)
     except sqlite3.Error:
         return "unreadable"
     return f"h1:{len(rows)}:{_digest(rows)}"

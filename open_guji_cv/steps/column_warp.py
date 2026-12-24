@@ -21,13 +21,16 @@ from ..seg.edge_expand import expand_windows
 from ..seg.warp import ColumnWindow, page_column_windows, warp_column
 
 
+#: 开关清理 12-23（CV2）：下面这些原是 `ColumnWarpParams` 字段，全库没有一册改过，收成代码常量；退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
+BODY_PAD = 0.0   # 列窗上界在版框线之上再开的余量（px，原图尺度），见 seg.warp.page_column_windows
+BOTTOM_PAD = 40.0   # 下界额外开的余量，见 column_projection.BOTTOM_PAD
+HEAD_PAD = 30.0   # 抬头列上界在抬头框线心之上再开的余量，见 column_projection.HEAD_PAD
+INK_THRESHOLD = 128   # 二值门槛：灰度 < 此值算墨（去噪、两侧墨量都用）
+MIN_BLOB_AREA = 6   # denoise_column
+SIDE_FLOOR_LOOK = 0.25   # 交接闸 L2 用：两侧各看进去多少比例的宽度
+
+
 class ColumnWarpParams(BaseModel):
-    body_pad: float = 0.0             # 列窗上界在版框线之上再开的余量（px，原图尺度），见 seg.warp.page_column_windows
-    bottom_pad: float = 40.0          # 下界额外开的余量，见 column_projection.BOTTOM_PAD
-    head_pad: float = 30.0            # 抬头列上界在抬头框线心之上再开的余量，见 column_projection.HEAD_PAD
-    ink_threshold: int = 128          # 二值门槛：灰度 < 此值算墨（去噪、两侧墨量都用）
-    min_blob_area: int = 6            # denoise_column
-    side_floor_look: float = 0.25     # 交接闸 L2 用：两侧各看进去多少比例的宽度
     det_warp: bool = True
     """列射影改用跨 CPU 逐位确定的 numpy 双精度实现（`seg.warp._warp_perspective_det`，S9 2026-11-05）。
     cv2.warpPerspective 在 OpenCV 5 走浮点 SIMD，执行机与本机列图差 1 级灰度（册12 p99 每列 100+ 像素），
@@ -137,8 +140,8 @@ class ColumnWarpStep(Step):
         p: ColumnWarpParams = ctx.params_for(self)  # type: ignore[assignment]
         gray = ctx.raw_page(page)
         borders: Borders = ctx.product("borders", page)
-        wins = page_column_windows(borders.to_result(), body_pad=p.body_pad,
-                                   bottom_pad=p.bottom_pad, head_pad=p.head_pad)
+        wins = page_column_windows(borders.to_result(), body_pad=BODY_PAD,
+                                   bottom_pad=BOTTOM_PAD, head_pad=HEAD_PAD)
         # 上界之上还看得见版框、框与上界之间夹着字墨的列：把上界提到框下沿
         # （Step1 的整页直线落到真框之下时首字顶部整块不在列图里，见函数注释）
         # 双线版框的册不做：内框是细虚线、满宽段判据认不出，refine 会越过它去抓上面那道粗外框，
@@ -153,13 +156,13 @@ class ColumnWarpStep(Step):
                 seals = [s.bbox for s in ctx.product("seals", page).seals]
             except Exception:  # noqa: BLE001  没跑印章定位就当没有
                 seals = []
-            expand_windows(gray, wins, p.edge_expand, p.ink_threshold, det=p.det_warp, ruled=p.ruled_warp, avoid=seals,
+            expand_windows(gray, wins, p.edge_expand, INK_THRESHOLD, det=p.det_warp, ruled=p.ruled_warp, avoid=seals,
                            min_gain_frac=p.edge_expand_min or None, bar_flat=p.edge_expand_flat_bar)
         if p.head_extend:
             from ..seg.head_extend import head_extension
             for win in wins:
                 if win.raised:
-                    up = head_extension(gray, win, p.head_extend, p.ink_threshold, det=p.det_warp, ruled=p.ruled_warp)
+                    up = head_extension(gray, win, p.head_extend, INK_THRESHOLD, det=p.det_warp, ruled=p.ruled_warp)
                     if up > 0:
                         win.top_y = float(win.top_y - up)
         return gray, borders, wins
@@ -169,8 +172,8 @@ class ColumnWarpStep(Step):
         p: ColumnWarpParams = ctx.params_for(self)  # type: ignore[assignment]
         warped = warp_column(gray, win.left, win.right, win.top_y, win.bottom_y, det=p.det_warp, ruled=p.ruled_warp)
         if p.rebinarize and is_two_valued(gray):
-            warped = rebinarize(warped, p.ink_threshold)
-        raw = denoise_column(warped, ink_threshold=p.ink_threshold, min_blob_area=p.min_blob_area)
+            warped = rebinarize(warped, INK_THRESHOLD)
+        raw = denoise_column(warped, ink_threshold=INK_THRESHOLD, min_blob_area=MIN_BLOB_AREA)
         return raw, warped
 
     # ── Step 接口 ───────────────────────────────────────────────────
@@ -205,8 +208,8 @@ class ColumnWarpStep(Step):
                 warped_size=(int(raw.shape[1]), int(raw.shape[0])),
                 **({"ruled": True} if p.ruled_warp else {}),
                 **({"rebinarized": True} if rebin else {}),
-                side_floor=round(side_floor(raw, p.side_floor_look, p.ink_threshold), 4),
-                stamp_noise=round(stamp_noise_density(warped, p.ink_threshold), 4),
+                side_floor=round(side_floor(raw, SIDE_FLOOR_LOOK, INK_THRESHOLD), 4),
+                stamp_noise=round(stamp_noise_density(warped, INK_THRESHOLD), 4),
             ))
         h, w = gray.shape[:2]
         return {"column_windows": PageWindows(

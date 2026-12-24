@@ -45,6 +45,8 @@ def pins_of(items: Iterable, book: str) -> dict[tuple[int, int], list[dict]]:
         anc = d.get("anchor") or {}
         if d.get("status", "active") != "active" or str(anc.get("book")) != str(book):
             continue
+        if (d.get("expected") or {}).get("layout") == "free":      # 页面坐标的钉，格网链不读（同 lookup.resolved_manual_cells）
+            continue
         cells = (d.get("expected") or {}).get("cells")
         if anc.get("page") is None or anc.get("col") is None or not isinstance(cells, list) or not cells:
             continue

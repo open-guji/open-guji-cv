@@ -39,6 +39,16 @@ def upstream_closure(pipeline, step_id: str) -> list[str]:
     return [s for s in pipeline.steps if s in seen]
 
 
+def slice_steps(pipeline, from_step: str, ups: list[str]) -> list[str]:
+    """预检用的管线切片：管线里排在 `from_step` **之前**的全部步（并上它的上游闭包 `ups`，按管线序）；`from_step` 自己和下游排除。
+
+    不能只取上游闭包：出口闸（border_detect_gate 等）的指纹里有它自己的可选上游（page_survey 等，不在 column_warp 的上游闭包里），
+    切掉它们闸的指纹口径变了，整册底包全判「上游产物变了」。`from_step` 不在管线里就退回 `ups`。"""
+    order = list(pipeline.steps)
+    keep = set(ups) | (set(order[:order.index(from_step)]) if from_step in order else set())
+    return [s for s in order if s in keep]
+
+
 def _pack_pages(root: Path, book_id: str, steps: list[str]) -> list[int]:
     """底包里这些步产物有的页（按 manifest 键 `pNNNN`）。"""
     import re
@@ -111,7 +121,11 @@ def stale_upstream(book_id: str, base_root: str | Path, from_step: str, pages: l
         # 管线切到只含上游步：`Engine._enabled`／`status` 会逐步取参数，下游步（char_decide 等）的参数要读语料包等，
         # 与「上游过期没有」无关，不该因它们缺件拦住预检；上游的上游仍全在切片里，过期传播不受影响
         import dataclasses
-        eng = Engine(book, dataclasses.replace(pl, steps=list(ups)), store=store, cache=cache, log=quiet)
+        # 切片要含「本步之前的全部步」，不能只含上游闭包：出口闸（border_detect_gate 等）的指纹里有它自己的可选上游
+        # （page_survey 等，不在 column_warp 的上游闭包里）；切掉它们闸的指纹口径就变了，整册底包全判「上游产物变了」
+        # （12-23 汉书 swap20 包，#31349 等 6 张单被误拦）。下游步（from_step 起）仍排除在外。
+        eng = Engine(book, dataclasses.replace(pl, steps=slice_steps(pl, from_step, ups)),
+                     store=store, cache=cache, log=quiet)
         if pages is None:
             pages = _pack_pages(base_root, book.id, ups) or book.resolve_pages("dev_set")
         pages = sorted(set(pages))
