@@ -72,7 +72,7 @@ def test_tall_and_lone_jiazhu():
     img[220:280, 30:48] = 0
     man = RowSegmentGateManifest(page=1, admitted=True, columns=[RowSegmentGateColumn(col=1, admitted=True),
                                                                  RowSegmentGateColumn(col=2, admitted=True)])
-    book_flag_thresholds(man, cells, CutGateParams(tall_cell_ratio=1.25, jiazhu_lone=True),
+    book_flag_thresholds(man, cells, CutGateParams(tall_cell_ratio=1.25),
                          lambda col: img if col == 2 else np.full((340, 50), 255, np.uint8))
     assert man.columns[0].flags == [man.columns[0].flags[0]] and man.columns[0].flags[0].startswith("cell_tall：最高字格 slot 2")
     assert man.columns[1].flags[0].startswith("jiazhu_lone：正文字格 slot 3")

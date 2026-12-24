@@ -117,9 +117,9 @@ def test_lib_gate_drops_confident_non_variant_replace_but_keeps_variants(tmp_pat
     ref = ("文人華殿大學士臣紀昀等奉敕撰已欽定四庫全書總目卷一經部易類一") * 30
     corpus = tmp_path / "ref.txt"; corpus.write_text(ref, encoding="utf-8")
 
-    def run(cov3: float, gate: bool = True):
+    def run(cov3: float):
         ctx = make_ctx(tmp_path, make_book(BOOK), monkeypatch=monkeypatch)
-        ctx.params["align_ref"] = P(corpus=str(corpus), lib_gate=gate)
+        ctx.params["align_ref"] = P(corpus=str(corpus))
         recs = [dict(slot=i + 1, verdict="same", char=ch, cov=(cov3 if i == 1 else 0.9995),
                      matched_id=f"g{i}") for i, ch in enumerate(col)]
         write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(PAGE, BOOK, recs=recs, col=COL))
@@ -133,8 +133,6 @@ def test_lib_gate_drops_confident_non_variant_replace_but_keeps_variants(tmp_pat
     assert ar.n_lib_dropped == 1
     _, got = run(0.95)
     assert got.get(2) == ("人", "replace"), "库不够信时长度闸说了算"
-    ar, got = run(0.9995, gate=False)
-    assert got.get(2) == ("人", "replace") and ar.n_lib_dropped == 0
 
 
 def test_lib_gate_near_keeps_same_group_pairs_only(tmp_path, monkeypatch, ws):
@@ -586,11 +584,6 @@ def _edge_ctx(tmp_path, monkeypatch, *, alien=(1,), pages=(1, 2, 3, 4, 5), **par
     return ctx
 
 
-def test_edge_noref_default_on_and_not_in_dump():
-    p = AlignRefParams()
-    assert p.edge_noref is True
-    assert "edge_noref" not in p.model_dump(), "缺省开时不进参数 dump（没改过的书 params_hash 不变）"
-    assert AlignRefParams(edge_noref=False).model_dump()["edge_noref"] is False
 
 
 def test_edge_noref_front_and_back_pages_become_none(tmp_path, monkeypatch, ws):
@@ -602,10 +595,6 @@ def test_edge_noref_front_and_back_pages_become_none(tmp_path, monkeypatch, ws):
     assert body.anchored and not body.ref_kind
 
 
-def test_edge_noref_off_keeps_old_report(tmp_path, monkeypatch, ws):
-    ctx = _edge_ctx(tmp_path, monkeypatch, alien=(1,), edge_noref=False)
-    ar = STEPS["align_ref"].run_page(ctx, 1)["align_ref"]
-    assert not ar.anchored and not ar.ref_kind and ar.note.startswith("8-gram 锚定失败")
 
 
 def test_edge_noref_leaves_mid_volume_page_alone(tmp_path, monkeypatch, ws):
