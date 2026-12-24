@@ -61,13 +61,16 @@ def test_leaves_alone(tmp_path):
     assert _run(tmp_path, {"1": {"rows": two}})[0] == 0
 
 
-def test_conflict_with_ref_or_lib_top_stays_pending(tmp_path):
+def test_conflict_third_char_ref_or_lib_top_other_stays_pending(tmp_path):
     cell = {"1": {"char": "高", "rows": [_row()]}}
-    n, r = _run(tmp_path, cell, amap={f"{B}:1:1": ("高",)})                                                   # 整理本是另一字
-    assert n == 0 and not r["1"].admit and r["1"].evidence["pair_clf_admit_conflict"]["ref"] == "高"
-    assert _run(tmp_path, cell, coord={f"{B}:1:1": "高"})[0] == 0                                              # 坐标对位是另一字
-    assert _run(tmp_path, {"1": {"rows": [_row()], "cands": [("高", 0.5)]}})[0] == 0                          # 库首位是另一字
-    assert _run(tmp_path, cell, amap={f"{B}:1:1": ("髙",)})[0] == 1                                            # 整理本与模型同字：不冲突
+    assert _run(tmp_path, cell, amap={f"{B}:1:1": ("高",)})[0] == 1                                            # 整理本是这对里的另一字：不算冲突（只看刻形）
+    n, r = _run(tmp_path, cell, amap={f"{B}:1:1": ("商",)})                                                   # 整理本是第三个字：冲突
+    assert n == 0 and not r["1"].admit and r["1"].evidence["pair_clf_admit_conflict"]["kinds"] == ["ref_third"]
+    assert _run(tmp_path, cell, coord={f"{B}:1:1": "商"})[0] == 0                                              # 坐标对位是第三个字
+    n, r = _run(tmp_path, {"1": {"rows": [_row()], "cands": [("高", 0.5)]}})                                  # 库首位是另一字：先保留的冲突
+    assert n == 0 and r["1"].evidence["pair_clf_admit_conflict"]["kinds"] == ["lib_top_other"]
+    assert _run(tmp_path, {"1": {"rows": [_row()], "cands": [("商", 0.5)]}})[0] == 1                          # 库首位是第三个字：不算
+    assert _run(tmp_path, cell, amap={f"{B}:1:1": ("髙",)})[0] == 1                                            # 整理本与模型同字
 
 
 def test_unlisted_book_never_released(tmp_path):
