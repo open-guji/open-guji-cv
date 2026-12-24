@@ -15,6 +15,8 @@
 - PATCH（CV2 12-24，修 v0.12.17 起的回归：脉经 2:69、3:18 整页 `ValueError: grid_bounds 要 21 条格线，给了 22`；**指纹变更：row_segment 起，代码哈希；产物仅在原来整页失败的列上变（原来出不了结果），其余逐字节不变，待 CV0 定是否登 code_equiv**）：`boundary_net_mixed` 缺省开（9acb93a70）后，字间判官在试切结果上挪线，试切格线比 `n_body+n_raised+1` 多（夹注拆格等）时原样当 `grid_bounds` 重切而抛错；现在条数对不上就不挪线（`row_segment._bnet_bounds_fit`，＝v0.12.16 缺省关时的结果）。不加开关。
 （下面写「随 v0.12.22」「排 v0.12.22」的条目实际没进 v0.12.22，排 v0.12.23。）
 - PATCH（CV1／CV0 12-24；**指纹变更：无**，缺省开不进 dump）：`border_detect.head_raise_notch` 从退役常量恢复成参数，缺省仍开，书层／页层写 false 可关。起因：汉书 47:20 上框被它下移压到列首字。
+
+- PATCH（CV2 12-24，v0.12.17 起缺省开的 `cell_shrink.scratch_empty` 判据收紧，**不加开关**；**指纹变更：cell_shrink、cell_traits 起过期**）：细长竖条不再一律记空。只有「一道直线」（墨 ≥92% 落在一条竖带里、外接框宽 ≤2.2 笔粗、逐行宽最大 ≤2.05 倍中位）才记空、旗 `scratch_only`（界栏线、点线）；带分叉／撇／点的留框（char）、打旗 `scratch_suspect`，经 `cell_traits`（blank 0.6）和 `instance_quality` 疑似层进待审。起因：脉経 2:23:5:12b「中」左半（竖＋腰撇＋点）v0.12.17 起被判划痕置空。正例：868 范围 180 页 v0.12.23 命中 13 格里 11 格界栏线／点线仍置空，3 格转待审；全上古 024 八页 39 格里 8 格字笔（大字拆半格的竖笔）转待审。title_bar（單行小注整格书名框上沿）不动。
 - PATCH（CV0 12-24；**指纹变更：无**，缺省开不进 dump）：`border_detect.bottom_lock_reslope` 从退役常量恢复成参数，缺省仍开，写 false 可关。起因：开关两臂对照里新唐书 12:156 开着下框线被拧斜（没丢字）。
 
 
