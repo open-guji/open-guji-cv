@@ -7,7 +7,7 @@
 
 ## [未发版]
 
-- PATCH（CV0 2026-12-24，单形刻例异体对，草稿）：新增 `char_decide.one_form_hold_pairs`，缺省两对（黑黒 宜冝，MJ 按笔画看过确有错放）：放行字在本书字形库有刻例、对手形零刻例时退回待审（只降不升、不改字、不动人裁）。
+- PATCH（CV0 2026-12-24，单形刻例异体对，草稿）：新增 `char_decide.one_form_hold_pairs`，缺省两对（黑黒 宜冝，MJ 按笔画看过确有错放）。指纹变更：char_decide、cell_state、group_decision 起过期（随统一重跑）。：放行字在本书字形库有刻例、对手形零刻例时退回待审（只降不升、不改字、不动人裁）。
 
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
 - PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
@@ -1305,7 +1305,7 @@
 - 清理 B5（12-04，CV0；汇 CV1–3、GM2 意见＋五仓扫引用，总表 ai-team `domain/CV/规划/cv深度清理-B5出仓总表-2026-12-04.md`）：零引用或负责线点名的 `scripts/_from_overview/`、`artifacts/` 13 项、`research/` 14 个目录、`output/ocr_summary.md`、6 个散脚本出仓，存进分支 `archive/repo-cruft-2026-12`；人裁结果（`*_verdicts.jsonl`、`marks/`、`qtw_solo_replace` 真值）与有引用的一律留；`research/touch_resolve`、`cutline_eval` 挪到 `scripts/`（CV2 定，留重训能力），`y1_admit/remap_gold.py` 挪成 `scripts/remap_gold.py`、y1_admit 其余脚本出仓（金标／标注数据留，`doc/exp` 按路径读），引用处（`config/model-provenance.json`、文档、测试 docstring）同步改。不改产物、不改指纹。
 ## [未发版]
 
-- PATCH（CV0 2026-12-24，单形刻例异体对，草稿）：新增 `char_decide.one_form_hold_pairs`，缺省两对（黑黒 宜冝，MJ 按笔画看过确有错放）：放行字在本书字形库有刻例、对手形零刻例时退回待审（只降不升、不改字、不动人裁）。
+- PATCH（CV0 2026-12-24，单形刻例异体对，草稿）：新增 `char_decide.one_form_hold_pairs`，缺省两对（黑黒 宜冝，MJ 按笔画看过确有错放）。指纹变更：char_decide、cell_state、group_decision 起过期（随统一重跑）。：放行字在本书字形库有刻例、对手形零刻例时退回待审（只降不升、不改字、不动人裁）。
 
 ## [0.10.54] - 2026-12-09
 
@@ -1907,7 +1907,7 @@
 
 ## [未发版]
 
-- PATCH（CV0 2026-12-24，单形刻例异体对，草稿）：新增 `char_decide.one_form_hold_pairs`，缺省两对（黑黒 宜冝，MJ 按笔画看过确有错放）：放行字在本书字形库有刻例、对手形零刻例时退回待审（只降不升、不改字、不动人裁）。
+- PATCH（CV0 2026-12-24，单形刻例异体对，草稿）：新增 `char_decide.one_form_hold_pairs`，缺省两对（黑黒 宜冝，MJ 按笔画看过确有错放）。指纹变更：char_decide、cell_state、group_decision 起过期（随统一重跑）。：放行字在本书字形库有刻例、对手形零刻例时退回待审（只降不升、不改字、不动人裁）。
 
 - PATCH：删死开关 `row_segment.grid_end_fit` 及 `fit_grid_end`（无书在用；关时逐字节不变，已登 code_equiv）。
 
@@ -1915,7 +1915,7 @@
 
 ## [未发版]
 
-- PATCH（CV0 2026-12-24，单形刻例异体对，草稿）：新增 `char_decide.one_form_hold_pairs`，缺省两对（黑黒 宜冝，MJ 按笔画看过确有错放）：放行字在本书字形库有刻例、对手形零刻例时退回待审（只降不升、不改字、不动人裁）。
+- PATCH（CV0 2026-12-24，单形刻例异体对，草稿）：新增 `char_decide.one_form_hold_pairs`，缺省两对（黑黒 宜冝，MJ 按笔画看过确有错放）。指纹变更：char_decide、cell_state、group_decision 起过期（随统一重跑）。：放行字在本书字形库有刻例、对手形零刻例时退回待审（只降不升、不改字、不动人裁）。
 
 - PATCH：删死开关 `row_segment.grid_end_fit` 及 `fit_grid_end`（无书在用；关时逐字节不变，已登 code_equiv）。
 
