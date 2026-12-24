@@ -28,3 +28,40 @@ def anon_allowed(by, batch="") -> bool:
     b = str(by or "")
     base = str(batch or "").split("~", 1)[0]
     return is_owner_anon(b) or any(b.startswith(x) or base.startswith(x) for x in U_BIND_ANON_ALLOW)
+
+
+#: 网站「切坏」一类的档（字框切分错误／小注或其他格式／正文被当小注）。这类票主要报切分，带的字是附带的。
+SEG_CHOICES: tuple[str, ...] = ("cut", "jiazhu", "main")
+
+
+def seg_vote_char(vote) -> str:
+    """网站票（`_vote`）上**算数的字**。cv 读口（`core.decision_rows`）与 manager land-web（`guji_manager.feedback.web_votes.vote_char`）
+    用同一口径，两边的测试都跑 `VOTE_CHAR_CASES`：
+    - 切分档带 `pick_src=machine`：字是页面自己显示的机器字，不算（CV0 12-22）；
+    - 切分档带的字与提交时页面现字 `shown` 不同：按页面默认带出的候选算，不落字、留待审（用户 12-23 01:10 PST 答，脉经 1:48:8:13 疾→㗋；
+      manager 757962d0）。字与现字相同的照算（落了也是原字）；
+    - 没有 `shown` 的老票、`char` 档：照旧。放宽（例如 `pick_src` 为 custom／alt 的另算）等用户定，改时两边一起改。"""
+    v = vote if isinstance(vote, dict) else {}
+    ch = str(v.get("char") or "")
+    if v.get("choice") in SEG_CHOICES:
+        if v.get("pick_src") == "machine":
+            return ""
+        shown = v.get("shown")
+        if ch and shown and ch != shown:
+            return ""
+    return ch
+
+
+#: `seg_vote_char` 的共用用例：(票, 期望的字)。manager 的 `vote_char` 测试也逐条跑（`from open_guji_cv.core.voters import VOTE_CHAR_CASES`）。
+VOTE_CHAR_CASES: tuple[tuple[dict, str], ...] = (
+    ({"choice": "cut", "char": "㗋", "shown": "疾", "pick_src": "cand"}, ""),
+    ({"choice": "cut", "char": "疾", "shown": "疾", "pick_src": "cand"}, "疾"),
+    ({"choice": "jiazhu", "char": "乗", "shown": "乘", "pick_src": "cand", "pick_rank": 2}, ""),
+    ({"choice": "main", "char": "以", "shown": "又", "pick_src": "custom"}, ""),
+    ({"choice": "cut", "char": "黃", "shown": "黄", "pick_src": "alt"}, ""),
+    ({"choice": "cut", "char": "疾", "shown": "疾", "pick_src": "machine"}, ""),
+    ({"choice": "cut", "char": "㗋", "pick_src": "cand"}, "㗋"),          # 没有 shown 的老票保持旧口径
+    ({"choice": "cut", "char": "", "shown": "疾"}, ""),
+    ({"choice": "char", "char": "㗋", "shown": "疾", "pick_src": "cand"}, "㗋"),
+    ({"choice": "char", "char": "疾", "shown": "疾", "pick_src": "machine"}, "疾"),
+)
