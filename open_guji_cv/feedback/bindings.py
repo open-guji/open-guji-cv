@@ -70,9 +70,10 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from ..core.voids import _PIN_STATE_MEMO, _VOID_MEMO, removed_pin_events, voided_event_ids
 from ..gold.drift import FP_TOL
 from .anchor import parse_cell_key, patch_key, patch_path, quad_bbox
-from .events import counts_as_pin
+from .events import counts_as_pin, u_shadowed_ids
 
 IOU_SAME = 0.85       # 框几乎没动：原图上同一块像素，必是同一个字，不再看图块（图块会因 Step4 去噪/收紧而变）
 IOU_OK = 0.6          # 重合到这个程度、且图块也像，才算「还是那一格」
@@ -387,84 +388,7 @@ def _sorted_events(log) -> list:
     return sorted(iter_events_readonly(log), key=lambda e: (e.ts, e.batch, e.seq))
 
 
-# ── 删钉垫片 `pin_removed`（GM4 方案第九节，2026-11-26 定 A）───────────────────────────
-# manager 删钉只写钉状态流 `pin_state`（本机 `<feedback>/pins/<册>.state.jsonl`，只追加，一行一条）：
-# 每个 `pin_id` 取最后一条，`payload.v == "removed"` 的，它 `payload.events` 列的答案事件 cv 不再当钉用
-# （不进 human_chars、不进绑定表）；`expired`（仍照套）／`reactivated` 不删。没有这些文件时行为与原来逐字节同。
-# 钉状态和事件一样是数据、不进指纹：写了 removed 要从 seed_admit 起 force 重放。cv 改读编好的钉表后去掉。
-_PIN_STATE_MEMO: dict = {}
-
-
-def removed_pin_events(root) -> frozenset[str]:
-    """`<root>/pins/*.state.jsonl` 里最后状态为 removed 的钉所列答案事件 id。"""
-    d = Path(root) / "pins"
-    try:
-        files = sorted(d.glob("*.state.jsonl"))
-    except OSError:
-        return frozenset()
-    if not files:
-        return frozenset()
-    sig = tuple((f.name, f.stat().st_mtime_ns, f.stat().st_size) for f in files)
-    hit = _PIN_STATE_MEMO.get(str(d))
-    if hit and hit[0] == sig:
-        return hit[1]
-    last: dict[str, tuple[tuple, dict]] = {}
-    n = 0
-    for f in files:
-        for line in f.read_text(encoding="utf-8").splitlines():
-            if not line.strip():
-                continue
-            row = json.loads(line)
-            p = row.get("payload") if isinstance(row.get("payload"), dict) else row
-            pid = p.get("pin_id")
-            if not pid:
-                continue
-            n += 1
-            key = (str(p.get("at") or row.get("ts") or ""), n)      # 同一钉后到覆盖先到；同刻按文件顺序
-            if pid not in last or key >= last[pid][0]:
-                last[pid] = (key, p)
-    out = frozenset(str(x) for _, p in last.values() if p.get("v") == "removed" for x in (p.get("events") or ()))
-    _PIN_STATE_MEMO[str(d)] = (sig, out)
-    return out
-
-
-_VOID_MEMO: dict[str, tuple[tuple, frozenset]] = {}
-
-
-def voided_event_ids(root) -> frozenset[str]:
-    """`<root>/lists/u_void/*.jsonl`（manager `guji uid migrate-plan --close` 的作废记档）里**现在有效**的作废事件 id：
-    `kind=u_void` 且 `stream=events` 的 `id`，被后面同 id 的 `kind=u_unvoid` 撤销的不算（按文件名、行序后到覆盖）。
-    `kind=u_review`（转待审）不算作废。作废不删原事件，读口按这张表跳过（清理审计 3.3，2026-11-29）；
-    绝大多数是「页表 rev 不符」（`RevGate` 本来就不采信），其余是格号不在账、没字可比且重切过的，原事件不能再当钉用。"""
-    d = Path(root) / "lists" / "u_void"
-    try:
-        files = sorted(d.glob("*.jsonl"))
-    except OSError:
-        return frozenset()
-    if not files:
-        return frozenset()
-    sig = tuple((f.name, f.stat().st_mtime_ns, f.stat().st_size) for f in files)
-    hit = _VOID_MEMO.get(str(d))
-    if hit and hit[0] == sig:
-        return hit[1]
-    live: set[str] = set()
-    for f in files:
-        for line in f.read_text(encoding="utf-8").splitlines():
-            if not line.strip():
-                continue
-            row = json.loads(line)
-            eid = row.get("id")
-            if not eid or row.get("stream", "events") != "events":
-                continue
-            if row.get("kind") == "u_void":
-                live.add(str(eid))
-            elif row.get("kind") == "u_unvoid":
-                live.discard(str(eid))
-    out = frozenset(live)
-    _VOID_MEMO[str(d)] = (sig, out)
-    return out
-
-
+# 删钉与作废记档的读口在 `core/voids.py`（识字侧 `clustering` 层也要用，低层不能 import feedback）
 def _log_root(log):
     r = getattr(log, "root", None)
     if r is None:
@@ -477,7 +401,9 @@ def _verdict_events(book: str, log, evs: list | None = None) -> dict[int, list]:
     """本书逐格裁决事件（confirm 类），按页分组、按时间排序。`evs`：已排好的 `_sorted_events(log)`。"""
     out: dict[int, list] = {}
     gone = removed_pin_events(_log_root(log))
-    for e in (evs if evs is not None else _sorted_events(log)):
+    evs = evs if evs is not None else _sorted_events(log)
+    gone = gone | u_shadowed_ids(evs)
+    for e in evs:
         if e.kind != "confirm" or e.target.unit != "cell" or not counts_as_pin(e) or e.id in gone:
             continue                  # 看图结论不进绑定表（overview#428）：绑定表只给人裁找回格；删了的钉也不进
         pk = parse_cell_key(e.target.key)
@@ -744,7 +670,13 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
         if anchor is None or not anchor.get("bbox"):
             # 补不出几何：裁于现行切分之后 → 同编号照用；之前 → 回待审（宁可重看不可错用）
             same = (col, slot, sub) in cur_idx
-            d0 = _fp_diff(evid, _patch(col, slot, sub)) if same else None
+            # 无框的 AI 钉不拿图兜底（CV0 2026-12-23，全上古文 001–003 认错格）：它没 u（或账里查不到这个 u）也没框，
+            # 只剩旧格号，同号现格多半是邻字，「图像还像」会误判通过。比不了就回待审；裁于现行切分之后的照旧按号用。
+            # `~u` 抄件也只按 u 认（它的格号照抄原件；账里查不到、本页没账同样回待审；没开按 u 认 `umap=None` 时照旧）。
+            # 本来就带 u 写的 AI 钉格号与 u 同源，照旧。人裁（含会员票）不走这条。
+            no_img = _lv == "ai" and ((ev.target.anchor or {}).get("u") is None
+                                      or (ev.id.endswith("~u") and umap is not None))
+            d0 = _fp_diff(evid, _patch(col, slot, sub)) if same and not no_img else None
             if d0 is not None:
                 row["fp_diff"] = round(d0, 1)
                 row["bound"] = ev.target.key
@@ -752,7 +684,7 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
                 rows.append(row)
                 continue
             sim = (_similar(anchor, book, _patch(col, slot, sub))
-                   if anchor is not None and same else None)
+                   if anchor is not None and same and not no_img else None)
             row["sim"] = None if sim is None else round(sim, 4)
             if sim is not None:
                 # 没有框、但有当时的图：同编号现格的图还像 → 仍有效；不像 → 回待审
@@ -761,7 +693,9 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
             else:
                 row["status"] = "unanchored"
                 row["bound"] = ev.target.key if (same and _ts(ev.ts) >= cur_start) else None
-                if (row["bound"] is None and same and anchor is not None
+                if row["bound"] is None and same and no_img:
+                    row["why"] = "ai_no_image"   # 不记 no_patch：不是缺产物，别触发 human_chars 的缺图上限
+                elif (row["bound"] is None and same and anchor is not None
                         and (anchor.get("content_png") or anchor.get("content_sha"))):
                     row["why"] = "no_patch"   # 有当时的图、现格字块图拿不到：比不了，不是「对不上」
             rows.append(row)
@@ -950,7 +884,7 @@ def page_bindings(book: str, page: int, events: list, store=None, cache=None, gl
     if backfill is None:
         from .anchor_backfill import load_backfill
         backfill = load_backfill(book)
-    umap = page_umap(book, page, events, cells_sha) if by_u else {}
+    umap = page_umap(book, page, events, cells_sha) if by_u else None   # None＝没开按 u 认；{}＝开了、本页没账
     sig = _sig(events, return_events, backfill)
     u_prefer = by_u == "prefer"
     if umap:

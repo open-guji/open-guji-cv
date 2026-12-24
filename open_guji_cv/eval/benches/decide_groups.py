@@ -12,6 +12,7 @@ import collections
 import json
 from pathlib import Path
 
+from ..bench import DECIDE_STEPS
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 from . import decide as D
 
@@ -148,7 +149,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 register(BenchSpec(
     score_rev=6,  # 6：anchored_inputs 按 canon_flip 把本书码位表同字的算同字（殿本 策→䇿，12-22，decide-groups 放错字 1→0）；5：缺页缺格记 missing 进缺样本率，收尾缺／空不再退读快照 seed_admit（CV0 12-02，不可与旧值直比）；2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）；4：异体只认生产图（12-02）
-    id="decide-groups", title="形近字组 benchmark（组内首选对率、弃权率、放错字必须 0；按书按组）",
+    id="decide-groups", params=DECIDE_STEPS, title="形近字组 benchmark（组内首选对率、弃权率、放错字必须 0；按书按组）",
     steps=("group_decision", "char_decide"), owner="CV4", gold=dict(D.GOLD), gold_extra=("decide-bench/large",),
     needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"), primary="wrong_admit", run=run, score=score,
     cost="heavy", guards=(Guard("wrong_admit", "max", 0), Guard("l2_unavailable", "max", 0), Guard("flip_worse", "max", 0)),

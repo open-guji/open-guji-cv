@@ -21,8 +21,12 @@ def resolved_free_pins(book: str) -> dict[tuple[int, int], list[dict]]:
         items = store.list(MANUAL_CELLS_SHARD, legacy=False)
     except Exception:  # noqa: BLE001
         items = _manual_items_lenient(store.items_path(MANUAL_CELLS_SHARD))
+    grid = 0
     for it in items:
-        if it.status != "active" or str(it.anchor.book) != book or it.expected.get("layout") != "free":
+        if it.status != "active" or str(it.anchor.book) != book:
+            continue
+        if it.expected.get("layout") != "free":
+            grid += 1
             continue
         cells = it.expected.get("cells")
         bad = check_free_cells(cells)
@@ -30,5 +34,7 @@ def resolved_free_pins(book: str) -> dict[tuple[int, int], list[dict]]:
             print(f"⚠️ free 钉 {it.id}：{'没有页／列' if not bad else '；'.join(bad[:3])}，这一列不生效", file=sys.stderr)
             continue
         out[(it.anchor.page, it.anchor.col)] = cells
+    if grid:
+        print(f"⚠️ free 钉读口 {book}：跳过 {grid} 条没标 layout=free 的整列钉（列图坐标，free 链不读）", file=sys.stderr)
     return out
 

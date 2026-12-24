@@ -152,6 +152,7 @@ def resolved_head_raise(book: str) -> dict[tuple[int, int], int]:
 
 
 MANUAL_CELLS_SHARD = "char-segmentation/manual-cells"
+_FREE_PINS_SAID: set[tuple[str, int]] = set()      # 同一进程里同一册同样条数只报一次（本函数一页读好几遍）
 
 
 def resolved_manual_cells(book: str) -> dict[tuple[int, int], list[dict]]:
@@ -171,8 +172,13 @@ def resolved_manual_cells(book: str) -> dict[tuple[int, int], list[dict]]:
         # 以前这里静默返回空表：一行格式不对（如 history 少了 ts/change），整个分片作废、所有人工指定的列
         # 悄悄退回自动切分（册2、3 收尾清单 §三，M10·D5）。现在逐行读、跳过坏行并报出来。
         items = _manual_items_lenient(store.items_path(MANUAL_CELLS_SHARD))
+    free: list[str] = []
     for it in items:
         if it.status != "active" or str(it.anchor.book) != book:
+            continue
+        if it.expected.get("layout") == "free":
+            # free 版式的钉（`feedback/free_pins`）：y 是页面坐标、x 只是占位 0/1，当列图整列钉用会切出反框或窄条（字貫 vol01，ZG 12-23）
+            free.append(str(it.id))
             continue
         page, col = it.anchor.page, it.anchor.col
         cells = it.expected.get("cells")
@@ -180,6 +186,11 @@ def resolved_manual_cells(book: str) -> dict[tuple[int, int], list[dict]]:
             print(f"⚠️ manual-cells {it.id}：没有页／列或 cells 为空，这一列不生效", file=sys.stderr)
             continue
         out[(page, col)] = cells
+    if free and (book, len(free)) not in _FREE_PINS_SAID:
+        _FREE_PINS_SAID.add((book, len(free)))
+        print(f"⚠️ manual-cells {book}：跳过 {len(free)} 条 layout=free 的钉（页面坐标，只有 free 链读；"
+              f"本册按格网链切时它们不生效，要保住请按列图坐标重钉）：{', '.join(free[:8])}{' …' if len(free) > 8 else ''}",
+              file=sys.stderr)
     return out
 
 
@@ -770,7 +781,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     （模型看图判这格不是字／放行字不对，`actor=model`、`level=ai`、`shape`＝被否的字，可带 `why`）。**不当人裁、不当排除名单、不当钉**：
     不进返回值，只是让这格之前的 AI 钉／种子作废，并记进 `ai_veto`（传空 dict 时按现格号记 `{格号: {"event", "ts", "shape", "why", "prev", "orig"}}`），
     `seed_admit` 的 `_ai_veto_pass` 据此把这格机器放行的字退回待审（doubt `vision_flag`＝X02「看图觉得不对」＋`ai_not_a_char`）。
-    同格（绑定后现格）之后的人裁／AI 钉照常盖过它；之前已有人裁钉（level=human）的格不理它（人裁永远优先，除非 `ai_may_override_human`）；
+    同格（绑定后现格）之后的人裁／AI 钉照常盖过它；之前已有人裁钉（level=human）的格不理它（人裁永远优先，任何 AI 批次都不例外）；
     同格已被人跳过／人判无字的也不记。`human_by_u` 开不开都读（按绑定表找现格，绑不上的不采信）。
     """
     if stale is None:
@@ -792,7 +803,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                                    "或悄悄丢掉；先查原因（原图／glyph.db／字块缓存），确知可忽略时设 GUJI_LOOKUP_LENIENT=1") from e
             _logger.warning("human_chars(%s)：绑定表算不出来，退回按格号（GUJI_LOOKUP_LENIENT）：%r", book, e)
             bound = {}
-    from .events import EventLog, ai_may_override_human, counts_as_pin, event_level, is_seed_event, is_user_ruling, iter_events_readonly
+    from .events import (EventLog, counts_as_pin, event_level, is_seed_event, is_user_ruling, iter_events_readonly,
+                         u_shadowed_ids)
     seed_at: dict[str, dict] = {}           # 现役字是冷启动种子的格（`seeds` 参数）
     n_bound = [0, 0]                        # 过绑定表的定字事件数、其中没绑上的数（产物缺失告警用）
     out: dict[str, tuple[str, str | None]] = {}
@@ -816,6 +828,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         evs = sorted(iter_events_readonly(_log), key=lambda e: (e.ts, e.batch, e.seq))
     except FileNotFoundError:
         return out
+    shadowed = u_shadowed_ids(evs)      # 补过 ~u 的无框 AI 钉原件：只按 ~u 生效
+    evs = [e for e in evs if e.id not in shadowed]
     gone = sum(n for d in (getattr(_log, "dropped", None) or {}).values() for b, n in d.items() if b == book)
     if gone:                  # 换图源：旧页号的事件不采信，要看得见（GUJI-748 §六）
         _logger.warning("human_chars(%s)：%d 条事件锚里页表 rev 与册 yaml 的 source_rev 不符，不采信", book, gone)
@@ -876,7 +890,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 vk = usable(bound.get(e.id)) if e.id in bound else vk
             if vk is None or vk in skip_at or vk in nochar_at:
                 continue
-            if levels_on and lv_of.get(vk) == "human" and not ai_may_override_human(e):
+            if levels_on and lv_of.get(vk) == "human":
                 continue
             prev = out.pop(vk, None)
             lv_of.pop(vk, None)
@@ -967,8 +981,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
             continue                # 种子级别最低：晚到的种子不覆盖已有人裁／AI 钉（也不覆盖别的现役字）
         if levels_on:
             lv = event_level(e)
-            if lv == "ai" and lv_of.get(key) == "human" and not ai_may_override_human(e):
-                continue            # 后写的 AI 不压人裁
+            if lv == "ai" and lv_of.get(key) == "human":
+                continue            # 后写的 AI 不压人裁（`override_human`／放行批次也不压，12-23；用户批准的 AI 改字要写成 level=human）
             lv_of[key] = "seed" if seed else (lv or "ai")
         if seed:
             seed_at[key] = {"event": e.id, "ts": e.ts, "char": ch}

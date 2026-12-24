@@ -20,6 +20,7 @@ import os
 from collections import Counter
 from pathlib import Path
 
+from ..bench import LAYOUT_STEPS
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register, vol_fn
 
 BOOK = "siku-zongmu"
@@ -214,6 +215,10 @@ def score_pagetype_prod(ctx: BenchCtx, pred: Path) -> BenchResult:
     m = {"policy_accuracy": rep["policy_accuracy"], "lost_pages": rep["lost_pages"], "lost_rate": rep["lost_rate"],
          "junk_pages": rep["junk_pages"], "skip_recall": rep["skip_recall"], "pages": rep["n_pages"],
          "pages_no_image": len(missing), "pages_sha_mismatch": len(sha_bad), "blank_skipped": len(blank_skipped),
+         # 缺样本率＝(缺闸产物＋原图 sha 对不上)／金标页数（分母是金标行数，不是 n：sha 对不上的页不进 gold／n）。
+         # 超 spec.max_missing（缺省 0.05）由 `bench.trust_check` 判 failed（脈經 12-20：金标 32 页只量 2 页仍 ok）。
+         # 只覆盖「非殿本读闸产物」这条路；殿本 score_pagetype（nosrc／sha_bad）与下版框 bench 的 pages_no_image 没接。
+         "missing_rate": round((len(missing) + len(sha_bad)) / len(rows), 4),
          "wrong_skip": rep["wrong_skip"], "wrong_keep": rep["wrong_keep"]}
     return BenchResult("page-type", ctx.book, ctx.vols, m, "policy_accuracy", items=items, n=len(items))
 
@@ -423,7 +428,7 @@ def score_geometry(ctx: BenchCtx, pred: Path) -> BenchResult:
 _ONLY = lambda path: {BOOK: path}                                    # noqa: E731
 
 register(BenchSpec(
-    id="page-type", title="1a 页型闸门（该切却跳过必须 0）", steps=("page_survey",),
+    id="page-type", params=LAYOUT_STEPS, title="1a 页型闸门（该切却跳过必须 0）", steps=("page_survey",),
     owner="CV1", gold={**_ONLY("page-type/expected.json"), **{ws: "page-type/items.jsonl" for ws in NEW_BOOKS}},
     needs=("gold", "config", "code", "raw"), primary="policy_accuracy", run=run_pagetype, score=score_pagetype,
     guards=(Guard("lost_pages", "max", 0), Guard("flip_worse", "max", 0)), suites=("layout", "layout-change"), plan=plan_pt,

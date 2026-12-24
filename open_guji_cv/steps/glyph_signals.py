@@ -36,11 +36,15 @@ def pair_class(a: str, b: str) -> dict:
     return {"registry": reg, "pairkind": pair_kind(a, b)}
 
 
+#: 机器入库的来路（align／match／context 是老刻例的写法，CV3 12-23）
+MACHINE_PROVENANCE = ("auto", "align", "match", "context")
+
+
 def origin_of(provenance: str | None, evidence, revoked=frozenset()) -> str:
     """"voided"：写它的事件（evidence.event）已作废（u_void）或钉已删（`revoked`＝作废事件 id 集合，口径同
     `seed_admit_groups.drop_revoked_library`；**不看 provenance**），或 provenance 以 `human_revoked` 开头（GM4 撤库后的来路）——来源作废，不是人裁，也不混进 ai／unknown 的统计；
     "human"：provenance=human 且 evidence.level 写明 human；"ai"：level 为 ai／model／machine；
-    "auto"：provenance=auto（机器入库）；其余（含 human 但没记 level）一律 "unknown"。"""
+    "auto"：provenance=auto／align／match／context（机器入库，后三个是老刻例的写法）；其余（含 human 但没记 level）一律 "unknown"。"""
     if isinstance(evidence, str):
         try:
             evidence = json.loads(evidence)
@@ -53,7 +57,7 @@ def origin_of(provenance: str | None, evidence, revoked=frozenset()) -> str:
         return "voided"         # 撤库行：来路已标撤销（事件号可能不在本机作废集里）
     if lv in _NON_HUMAN:
         return "ai"
-    if provenance == "auto":
+    if provenance in MACHINE_PROVENANCE:
         return "auto"
     if provenance == "human" and lv == "human":
         return "human"

@@ -117,3 +117,11 @@ def test_widen_self_exclusion_frame_changed_same_u():
     assert m._same_cell_rows("01:5:4:7") == {0}
     widen_self_exclusion(_FakeMatcher(["v2:01:5:3:7"]))                       # 不给 u 时只按坐标：摘不到
     assert _FakeMatcher(["v2:01:5:3:7"])._same_cell_rows("01:5:4:7") == set()
+
+
+def test_u_match_needs_same_volume():
+    """u 每册各自发号：别册同号的 u 不能算同一格（字形库自检线程 12-23 提醒）。"""
+    ids = ["v2:vol01:5:1:1", "v2:vol02:9:3:4"]
+    idx = PhysicalCellIndex(ids, inst_u=lambda i: "u7")
+    assert idx.same("v2:vol01:77:2:2", u="u7") == {"v2:vol01:5:1:1"}
+    assert idx.same("v2:vol02:77:2:2", u="u7") == {"v2:vol02:9:3:4"}
