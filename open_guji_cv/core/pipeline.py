@@ -490,8 +490,9 @@ def rehome_params(layer: dict[str, dict]) -> dict[str, dict]:
 def base_params(pipeline: Pipeline, book) -> dict[str, dict]:
     """`base_param_layers` 按字段合并（上层优先；写 `null` = 去掉下层的值）。"""
     merged: dict[str, dict] = {}
-    for _, layer in base_param_layers(pipeline, book):
-        for sid, kv in rehome_params(layer).items():
+    from .retired_params import check_layer
+    for name, layer in base_param_layers(pipeline, book):
+        for sid, kv in check_layer(rehome_params(layer), name).items():
             tgt = merged.setdefault(sid, {})
             for k, v in kv.items():
                 if v is None:
@@ -517,7 +518,8 @@ def resolve_params(pipeline: Pipeline, book, overrides: dict[str, dict] | None =
                 tgt.pop(k, None)
             else:
                 tgt[k] = v
-    for sid, override in rehome_params(overrides or {}).items():
+    from .retired_params import check_layer
+    for sid, override in check_layer(rehome_params(overrides or {}), "运行覆盖（--params／交单 params）").items():
         tgt = merged.setdefault(sid, {})
         for k, v in override.items():
             if v is None:           # 运行覆盖写 null = 去掉下层同名键（回 Step 默认），与册配置层、params_provenance 口径一致

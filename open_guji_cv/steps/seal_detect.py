@@ -96,10 +96,13 @@ BIG_AR_LO = 0.8
 BIG_AR_HI = 1.25
 
 
+#: 12-23 开关清理：下面三个原是 `SealDetectParams` 字段，全库无人改过，收成常量（测试要关掉小印就 monkeypatch `MIN_COVER`）。
+MIN_PEAK = 20.0    # 大印：网格里中等墨点密度的峰值下限
+MIN_COVER = 0.5    # 小印：模板笔画处有墨的比例下限
+MIN_SCORE = 0.25   # 小印：覆盖率减底色墨率的分数下限
+
+
 class SealDetectParams(BaseModel):
-    min_peak: float = 20.0   # 大印：网格里中等墨点密度的峰值下限
-    min_cover: float = 0.5   # 小印：模板笔画处有墨的比例下限
-    min_score: float = 0.25   # 小印：覆盖率减底色墨率的分数下限
     overrides: dict[int, list[dict]] = Field(default_factory=dict)
     """页号 → 人核的印列表 `[{"kind": "stain"|"crisp", "bbox": [x0, y0, x1, y1]}]`（规范空间）；空表＝无印。"""
     stain_pages: list[int] | None = None
@@ -114,13 +117,6 @@ class SealDetectParams(BaseModel):
     的「乾隆御覽之寶」），分数 ≥ `BIG_MIN_SCORE` 且笔画覆盖 ≥ `BIG_MIN_COVER` 记一方 `stain`（不带 template，下游据此分大小印），
     取代同页的密度大印与重叠的小印；旧路径已按殿本小印模板认出同一方 crisp 的页不动。关着时所有书逐字节同旧版。
     缺省开不进参数 dump：没写键、写 false 的书指纹与缺省关时相同（不判过期；证据见 `code_equiv` 登记），书层／组层显式写 true 的书照常进指纹。"""
-    halftone: bool = True
-    """**2026-12-21 起缺省开（用户令；关写 `halftone: false`；缺省开不进参数 dump，指纹变更：seal_detect 起过期，只有真检出新印的页产物会变）。误报扫描：全上古文 002+012 全册 5 方全真、0 误报；010 前 40 页新检 1 方（010:40 列尾淡印，叠图核过为真）；新唐书12 前 40 页（185 页产物）、三国志03、汉书12 前 40 页 0 变。史記、脈經、殿本没有原图数据，未扫。**
-    网点斑块印（，2026-12-17，CV1，CV2 转来：全上古文 002 p88、012 p2 列尾）：印色淡、扫描时被网点化，二值后成一团网点斑块，
-    形不成殿本那种碎点大印（不在页顶）、也不是殿本小印模板（模板分数 < `SMALL_SCORE`），旧路径漏检。开着时只数**版框里**的中等墨点
-    （版框外的黑边、书脊阴影不算），100px 网格 3×3 平滑，密度 ≥ `HT_HOT` 的格连块，块峰值 ≥ `HT_PEAK`、
-    宽高都 ≥ `HT_MIN_SIDE`×版框宽、不比 `HT_MAX_SIDE`×版框宽大、填充率 ≥ `HT_FILL` 记一方 `crisp`（source=`density`、无 template：
-    下游按印框重叠量，不触发整页「大印页」标记）。与已有的印重叠过半的不重复记。"""
     stain_fit: bool = False
     """**2026-12-22 缺省开复测仍保持关**：史記 83 页 seal-box 金标开后 iou_median 0.80→0.92、过覆盖印 70→30、recall 不变，汉书 15 页过覆盖 6→3；但 SJ 把 19:2／23:2／25:2／29:2 重放到 char_decide（cv 0.11.23、清 overrides），开后印框四边内缩 70–140px，第 1、8 列落到框外、印色沾到的字读乱（23:2「欽定四庫全書」→瞰定擲驪全驕，25:2 第 8 列错 7 字，四页待审合计 4→24）：框更贴人标，坏的是下游对框外列不做去印处理。大印压正文的页框贴得越准、框外被印色沾到的列反而读坏。要开，先让下游对印框外沾色的列去印。大印外框贴真污迹（**缺省关**，2026-12-06 CV0／总管改回；2026-11-30 起曾缺省开，CV1，CV0 定汉书 01:38；要贴污迹的书层写 `stain_fit: true`）：大印本来取版框右上角起、边长＝版框宽的正方形（殿本约定）；
     写本卷首污迹比版框正方形小一圈（汉书 3 页人核框：左缘少约 105px、右缘少约 60–75px、底边少约 100–165px），多出来的边会
@@ -131,10 +127,6 @@ class SealDetectParams(BaseModel):
     big_seal: bool = False
     """**已退役**（原书级开关，并入 `unified`）：旧键 `big_seal: true` 当 `unified: true` 的别名（组配置 wenyuange@4 还钉着），
     与 `unified` 同写且矛盾报错；不进参数 dump。其余四个 `big_seal_*` 键读了不用。"""
-    big_seal_min_score: float = 0.28
-    big_seal_min_cover: float = 0.5
-    big_seal_width: tuple[float, float] = (0.28, 0.44)
-    big_seal_top: float = 0.075
 
     @model_validator(mode="before")
     @classmethod
@@ -153,8 +145,6 @@ class SealDetectParams(BaseModel):
     def _drop_default(self, handler, info):
         d = handler(self)
         if isinstance(d, dict):
-            if self.halftone:
-                d.pop("halftone", None)                  # 缺省开不进参数哈希（12-21 起）；写 false 的书进 dump
             if self.stain_pages is None:
                 d.pop("stain_pages", None)          # 缺省不进参数哈希，殿本等书产物不过期
             if "unified" not in self.model_fields_set or not self.unified:
@@ -162,9 +152,7 @@ class SealDetectParams(BaseModel):
                 # 显式写 true 的书（史記、汉书）进指纹。写 false 的只在算指纹时去键：普通 dump 留着，重建参数时才不会落回缺省开。
                 if self.unified or (info.context or {}).get("hash"):
                     d.pop("unified", None)
-            # `big_seal*` 五个键已退役（并入 `unified`）：读了不用，组配置 wenyuange@4 还写着，不能让它报错；不进参数 dump
-            for k in ("big_seal", "big_seal_min_score", "big_seal_min_cover", "big_seal_width", "big_seal_top"):
-                d.pop(k, None)
+            d.pop("big_seal", None)      # 旧键 `big_seal` 并入 `unified`（别名，组配置 wenyuange@4 还写着），不进参数 dump
         return d
 
 
@@ -489,22 +477,21 @@ def halftone_seals(gray: np.ndarray, borders) -> list[tuple[tuple[int, int, int,
 
 def detect_seals(gray: np.ndarray, p: SealDetectParams, borders=None) -> list[Seal]:
     out = _detect_seals(gray, p, borders)
-    if p.halftone:
-        W = gray.shape[1]
-        for b, s in halftone_seals(gray, borders):
-            box = bbox_tl_to_tr(b, W)
-            if not any(_overlap(box, x.bbox) >= 0.5 or _overlap(x.bbox, box) >= 0.5 for x in out):
-                out.append(Seal(kind="crisp", bbox=box, score=s, source="density"))
+    W = gray.shape[1]
+    for b, s in halftone_seals(gray, borders):
+        box = bbox_tl_to_tr(b, W)
+        if not any(_overlap(box, x.bbox) >= 0.5 or _overlap(x.bbox, box) >= 0.5 for x in out):
+            out.append(Seal(kind="crisp", bbox=box, score=s, source="density"))
     return out
 
 
 def _detect_seals(gray: np.ndarray, p: SealDetectParams, borders=None) -> list[Seal]:
     W = gray.shape[1]
     dots = ink_dots(gray)
-    stains = stain_seals(gray, min_peak=p.min_peak, dots=dots)
+    stains = stain_seals(gray, min_peak=MIN_PEAK, dots=dots)
     full = stain_square(borders)
     k = frame_scale(full)
-    crisp = crisp_seals(gray, min_cover=p.min_cover, min_score=p.min_score, k=k)
+    crisp = crisp_seals(gray, min_cover=MIN_COVER, min_score=MIN_SCORE, k=k)
     square = full if stains else None
     out = []
     if square is None:

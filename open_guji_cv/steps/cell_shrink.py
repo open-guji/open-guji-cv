@@ -739,8 +739,8 @@ _DROP_IF_ON = ("frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules",
                "inner_frame_fit2", "inner_frame_snap", "jiazhu_keep_residue", "jiazhu_tail_whole",
                "jiazhu_empty_half", "scratch_empty", "partition_head_keep")
 #: 11-30 改缺省开的几项：关着只在算指纹时去键（书层写关＝与改缺省前逐位相同）；普通 dump 留着关的值，重建参数时才不会落回缺省开。
-_DROP_IF_OFF_HASHING = ("long_rule_outer_only", "tail_one_abs", "ink_blob_empty", "end_dash_row", "manual_ink_fit",
-                        "frame_band_dense", "frame_line_tail_all", "own_ink_trim", "blank_frame_keep")
+_DROP_IF_OFF_HASHING = ("ink_blob_empty", "end_dash_row", "manual_ink_fit",
+                        "frame_band_dense", "frame_line_tail_all", "blank_frame_keep")
 
 
 def frame_band_placeholder(cells) -> tuple[list, set[int]]:
@@ -767,6 +767,14 @@ def frame_band_placeholder(cells) -> tuple[list, set[int]]:
     return out, band
 
 
+#: 开关清理 12-23（CV2）：下面这些原是 `CellShrinkParams` 字段，全库没有一册改过，收成代码常量；退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
+MIN_INK_RATIO = 0.01   # 格内墨占比低于此当空格，不出紧框
+TAIL_ONE_ABS = True
+JIAZHU_FROM_STEP3 = True
+LONG_RULE_OUTER_ONLY = True
+OWN_INK_TRIM = True
+
+
 class CellShrinkParams(BaseModel):
     strategy: str = "component_owner"     # | padding_box
     padding_ratio: float = 0.08          # 紧框收好后四周外扩 这个比例×格高（字块留边）
@@ -775,12 +783,10 @@ class CellShrinkParams(BaseModel):
     """（2026-12-09，缺省关）2e 读列图时先二值化（<128 记 0、其余 255，已两值的不变）：字块 `char_patch` 全是 0／255，
     没有灰边。只动 2e 读到的图，2d 之前仍读灰度（boundary_net 等按灰度训练，整条链二值会让个别格的折线缝丢，见 NOTES）。
     关着不进 dump。"""
-    own_ink_trim: bool = True
     """（2026-12-03，缺省开）框只留本格自己的墨：紧框里的连通墨按**整块**判归属——高≥0.12 格高、质心落在本格行区间之外、整块大半（>70%）在框外的，
     算邻字拖进来的，抹白；框只收被抹的墨探出的那几边、
     各边收缩都不到 0.03 格高的不动；抹后剩余墨不到原来 0.8 的不动。只收不放。
     A/B（cut-2e-frame，本版）：史記 42、汉书 02/26、朱楓林集 1、全唐文 053、脉经 1 变坏 0。"""
-    min_ink_ratio: float = 0.01          # 格内墨占比低于此当空格，不出紧框
     seal_flag: bool = True
     """印章／大片污损遮挡格打 `seal_region` 旗（2026-09-30 L2，overview#318）：判据就是
     `steps/occlusion.page_occluded`（与 seed_admit 入库闸同一入口、同一组默认阈值），**只打标不改几何**——
@@ -789,7 +795,6 @@ class CellShrinkParams(BaseModel):
     frame_guard: bool = True
     """首/末格端区抹「版框横条行」（extractor.mask_frame_bars_outside）。刻本开；现代排印本
     （modern_body.yaml）关——没有版框，列末字的底横会被当框线抹掉（2026-09-15 北行日錄）。"""
-    jiazhu_from_step3: bool = True
     """雙行小注拆哪几格、每格发哪几半，**一律照 Step3**（2026-10-06，overview#436）。此前 extractor 在
     清理后的图块上把 v1 判据（段端收编、桥接）再跑一遍，两步各留一套格位：Step3 记整格、这里拆 a/b
     （#434 vol04 p218c2:13/21），下游用的是这里那套，Step3 的产物就成了错的。关掉 = 旧行为（两套判据
@@ -803,7 +808,7 @@ class CellShrinkParams(BaseModel):
     """**2026-12-21 起缺省开**（CV2 扫描：单开关 A/B 与全开对比变坏 0；写 `false` 关，开着不进 dump／指纹）。以下是旧说明，「缺省关」指 12-21 之前。列首／列尾的雙行小注格剥框渣、曲线切边时左右两半各算（extractor 同名开关）。缺省关＝整格算（刻本旧行为）。
     写本列尾小注两个小字各有字身，整格只认最大连通体，另一半字与之分离的下半截被当框渣抹掉。"""
     jiazhu_strip_rules: bool = True
-    """**2026-12-21 起缺省开**（CV2 扫描：单开关 A/B 与全开对比变坏 0；写 `false` 关，开着不进 dump／指纹）。以下是旧说明，「缺省关」指 12-21 之前。列首／列尾的雙行小注格也剥版框横线（extractor `jiazhu_rules`）。缺省关＝旧行为（刻本）：量得出两行之间缝的
+    """**2026-12-21 起缺省开**（CV2 扫描：单开关 A/B 与全开对比变坏 0；写 `false` 关，开着不进 dump／指纹）。12-23：按半格线位认出的横条先问共用判据 `bar_rules`，是字自己的横画就不剥（全上古文 020 剥 51 处、47 处是「三」「不」「百」的横）。以下是旧说明，「缺省关」指 12-21 之前。列首／列尾的雙行小注格也剥版框横线（extractor `jiazhu_rules`）。缺省关＝旧行为（刻本）：量得出两行之间缝的
     夹注格不剥横框线（两行小字横画并排连成满宽，会被当线）。开（写本）：照剥，但只认离版框 0.12 格高以内的线
     （`FRAME_LINE_JZ_REACH`；并排的横画离框总有一段）；侧边竖条挪到剥完横框之后剥，列首拐角的竖框才剥得掉
     （史記列首半格顶上框线、外侧竖框留着，SJ r5）。"""
@@ -826,7 +831,6 @@ class CellShrinkParams(BaseModel):
     `grow`）。缺省关＝旧行为。开（全唐文嘉慶本）：版框粗到 20 行，只有中间几行跨度满宽，毛边当「线外有墨」，
     第 1 列、列首、列尾格的字块整条带着框线，库首选认歪（功→可、明→所；Sheldon 11-03 标 9 格）。"""
 
-    long_rule_outer_only: bool = True
     """剥界行／版框竖线（extractor.strip_long_rule）只认贴着图块外沿 LONG_RULE_OUTER 宽以内的一段。缺省关＝旧行为。
     开（全唐文）：单字成列（「制」「敕」）时字缘就是这个字自己，刂 落在字缘外、列首又是列尾，长竖钩连到格底，
     被当拐角框线整条抹掉（009:33:7:5、009:40:4:5，台账 R038）。"""
@@ -898,7 +902,6 @@ class CellShrinkParams(BaseModel):
     带格不在了画布少一截，末对 a/b 发不出、只剩一个整宽空壳（新唐书12 105:8「疾」）。占位后两者与记空前逐位一致。
     关着只在算指纹时去键。"""
 
-    tail_one_abs: bool = True
     """列端渣格闸的孤「一」逃生口加一道不看格高的绝对量判据（extractor `is_end_cell_junk(one_abs=True)`，
     见 `TAIL_ONE_ABS_*`）。缺省关＝旧行为。开（全唐文嘉慶本）：列端格高 205–240px，列尾、列首的「一」只高
     25–32px，过不了按格高算的两道逃生口，被当框渣记空，整列少一字（切分线，2026-11-05）。"""
@@ -1635,7 +1638,7 @@ class CellShrinkStep(Step):
         # ⚠️ 读了 `ctx.book.frame_bar_strategy` 就必须在这里声明，否则换了策略
         # 产物还报「新鲜、跳过」，改了等于没改（feedback_fingerprint_book_deps）。
         book_deps=("frame_bar_strategy",),
-        code_deps=("open_guji_cv.clustering.extractor", "open_guji_cv.clustering.crop_quality",
+        code_deps=("open_guji_cv.clustering.extractor", "open_guji_cv.clustering.bar_rules", "open_guji_cv.clustering.crop_quality",
                    "open_guji_cv.clustering.frame_bar_strategy", "open_guji_cv.seg.seam", "open_guji_cv.seg.frame_line", "open_guji_cv.seg.end_rule", "open_guji_cv.seg.frame_strip", "open_guji_cv.seg.frame_detect", "open_guji_cv.seg.patch_line", "open_guji_cv.seg.ring_read",
                    "open_guji_cv.steps.occlusion", "open_guji_cv.steps.seal_detect",
                    "open_guji_cv.impl.keben.patch_clean", "open_guji_cv.steps._colview"),
@@ -1827,7 +1830,7 @@ class CellShrinkStep(Step):
                      # 落在 y≈0 与 y≈border_bottom 附近。
                      "frame_bar_strategy": getattr(ctx.book, "frame_bar_strategy", "side_gap"),
                      **{k: v.get(cc.col, []) for k, v in (frame_lines or {}).items()},
-                     **({"jiazhu_authority": "step3"} if p.jiazhu_from_step3 else {}),
+                     **({"jiazhu_authority": "step3"} if JIAZHU_FROM_STEP3 else {}),
                      **({"jiazhu_end_halves": True} if p.jiazhu_end_halves else {}),
                      **({"jiazhu_rules": True} if p.jiazhu_strip_rules else {}),
                      **({"bracket_vline": float(merged_windows(ctx, page).page_size[0])} if p.bracket_vline_cut else {}),
@@ -1836,8 +1839,8 @@ class CellShrinkStep(Step):
                      **({"jiazhu_empty_half": True} if p.jiazhu_empty_half else {}),
                      **({"frame_line_reach": p.frame_line_max_off} if p.frame_line_max_off else {}),
                      **({"frame_line_grow": True} if p.frame_line_grow else {}),
-                     **({"long_rule_outer": True} if p.long_rule_outer_only else {}),
-                     **({"tail_one_abs": True} if p.tail_one_abs else {}),
+                     **({"long_rule_outer": True} if LONG_RULE_OUTER_ONLY else {}),
+                     **({"tail_one_abs": True} if TAIL_ONE_ABS else {}),
                      **({"ink_blob_empty": True} if p.ink_blob_empty else {}),
                      **({"scratch_empty": True} if p.scratch_empty else {}),
                      **({"partition_head_keep": True} if p.partition_head_keep else {}),
@@ -1847,7 +1850,7 @@ class CellShrinkStep(Step):
             "columns": [{"index": cc.col, "left_x": float(x0), "right_x": float(x1),
                          "cell_left_x": float(x0), "cell_right_x": float(x1), "cells": cells}],
         }
-        ex = CharExtractor(padding_ratio=p.padding_ratio, min_ink_ratio=p.min_ink_ratio,
+        ex = CharExtractor(padding_ratio=p.padding_ratio, min_ink_ratio=MIN_INK_RATIO,
                            strategy=p.strategy, frame_guard=p.frame_guard)
         pairs = ex.extract_page(img, grid, ctx.book.id, str(page))
         if band_pos:
@@ -2141,7 +2144,7 @@ class CellShrinkStep(Step):
                 multi_below[pa] = cp    # pa 是切点的上格 → 切点在 pa 下方
             if pb is not None:
                 multi_above[pb] = cp    # pb 是切点的下格 → 切点在 pb 上方
-        own_trim = bool(ctx.params_for(self).own_ink_trim)  # type: ignore[attr-defined]
+        own_trim = OWN_INK_TRIM
         cell_by_pos = {c.pos: c for c in cc.cells if c.kind == "char"}
         cell_any = {c.pos: c for c in cc.cells}
         own_comps = _column_comps(img) if own_trim else None
@@ -2339,7 +2342,7 @@ class CellShrinkStep(Step):
         pos_to_slot = {c.pos: c.slot for c in cc.cells}
         seams = {c.pos: (c.seam_top, c.seam_bottom, c.x0) for c in cc.cells
                  if c.kind == "char" and (c.seam_top or c.seam_bottom)}
-        own_trim = bool(ctx.params_for(self).own_ink_trim)  # type: ignore[attr-defined]
+        own_trim = OWN_INK_TRIM
         cell_by_pos = {c.pos: c for c in cc.cells if c.kind == "char"}
         own_comps = None
         for inst, patch in self._extracted(ctx, page, col, cc, img, cells, alt):

@@ -600,12 +600,6 @@ class SeedAdmitParams(BaseModel):
     证据换成「参校位无字」＋判形（环带、方圆、空心、四角）两路独立；真字口囗回日曰四判圈 0（见 `symbol_shape`），圈里有字（圈增／圈二）中心有墨判形不过、仍留审。
     整理本此位是别的字的格照旧不碰；人裁、occluded／excluded 照旧不动。只放 `symbol_shape` 名单里的首个符号（○）。缺省关（不进 dump）；按书开，书层写 `params.char_decide.symbol_shape_gap: true`。
     【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：闭合/断口圈放行；康熙字典 14 格，未到 30 格"""
-    symbol_coord_dup: bool = False
-    """符号通道把「坐标兜底字＝相邻格锚定对位字」的无锚格当空格位（P0-K，WYG 汉书02线 2026-12-21）。汉书 36–53 的「○宋祁曰」：○ 圈号整理本不录，
-    锚定对位对 ○ 无字（插入位），坐标兜底顺着往后数、借了下一格的「宋」，`symbol_ref_blank`（要求坐标位是空格）、`symbol_shape`（整理本此位是别的字一律不碰）
-    都不认，约 708 格库首位 ○ cov 0.98–0.99 的圈号进 `ref_final_diff` 待审。开了：无锚定对位字、坐标字非空、且这个字恰是同列同行相邻格（±1）的锚定对位字 → 对符号通道当空格位。
-    只影响 `symbol_ref_blank`／`symbol_shape` 两条通道看到的坐标表（它们仍要库首位是 ○ 且 cov≥0.97／字块判形为圈）。缺省关（不进 dump）；组层／书层写 `params.char_decide.symbol_coord_dup: true`。
-    【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：圈号(○)借邻格字的坐标兜底（汉书 36–53 约 708 格）；已由 wenyuange@25 在文渊阁整套打开，别的书无「整理本不录圈号」的先例"""
     symbol_shape_in_band: float = 0.85
     """判形阈值：环带 [0.7r,1.3r] 内的墨占全部墨 ≥ 此值（圈外无别的字或大块噪点）。"""
     symbol_shape_center_max: float = 0.05
@@ -1106,6 +1100,10 @@ class SeedAdmitParams(BaseModel):
     admit_rules: dict = Field(default_factory=dict)
     """证据计分规则表覆盖（CV0 2026-12-23）：`{遍名或风险标记: "hold"|"pass"}`，盖过 `steps/admit_rules.RISKS`；人裁类（LOCKED）写了也不认。
     缺省空＝按表（不进参数 dump）。回放量翻转时用来开关一条规则，如 `{"ref_only_form": "pass"}`＝不拦。"""
+    tie_pairs: list[dict] = Field(default_factory=list)
+    """本书「分不开字对」表（CV4 2026-12-23，CV0 定；离线脚本 ai-team domain/CV/CV4/分不开字对表-1223/tie_pairs.py 产 candidate，人定 active 才写这里）：
+    `[{a: 㑹, b: 會, basis: …, note: 日期＋依据}, …]`，只列 active。命中（放行字＝整理本字＝库首位、次位是对手形、分差<0.02、看整理本的通道）退待审，
+    疑问码 `lib_tie_pair`（admit_risks.tie_pair_pass，走证据计分规则表）。人裁、种子格、已出版放行格不动。缺省空＝不进参数 dump／指纹，行为不变。"""
     alt_noref_hold: bool = True
     """备选列无对位字闸（CV4 2026-12-22，脉经备选列放行格看图；用户令「修复要对所有书生效」）：缺省**开**（关写 `false`；缺省不进参数 dump）。
     选定的备选列（`PageAdmit.alt_cols`）里，已放行、非人裁、走不看整理本的通道（iron／match_solo／coord_fallback／group_flow／context）的格，

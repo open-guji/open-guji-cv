@@ -126,6 +126,7 @@ def test_glyph_final_remerges_only_alt_cells_with_late_cands(monkeypatch):
     from open_guji_cv.core.step import STEPS
 
     monkeypatch.setattr(gf, "match_algo", lambda p: "algo")
+    monkeypatch.setattr(gf, "_lib_counts", lambda p: {})
     from open_guji_cv.products.kinds.read import FinalRec
     monkeypatch.setattr(gf, "merge_cell", lambda r, near, cal, topk, algo, cand, **kw: FinalRec(id=r.id, slot=1, p_src="merged"))
     rec = lambda i: NS(id=i)
@@ -148,8 +149,39 @@ def test_glyph_final_remerges_only_alt_cells_with_late_cands(monkeypatch):
         if kind == "glyph_candidate_late":
             return NS(by_id=lambda: {}, alt_columns=[late_alt], alt_ran=True)
         raise KeyError(kind)
-    ctx = NS(product=product, params_for=lambda step: NS(fuse=None, cand_src=False, topk=5, oog_norm=None))
+    ctx = NS(product=product, params_for=lambda step: NS(fuse=None))
     out = gf.GlyphFinalStep().run_page(ctx, 1)["glyph_final"]
     ids = {r.id: r for c in out.alt_columns for r in c.chars}
     assert ids["b:1:2:1"].p_src == "merged"        # 触发格：带 3c 重合
     assert ids["b:1:2:2"].p_src == "base"          # 没触发：收尾原记录
+
+
+def test_glyph_final_runs_with_real_analyzer_params_and_retired_constants(monkeypatch):
+    """glyph_final 走按需路时拿的是**真的** glyph_analyzer 参数（不是只有 fuse 的假对象）：开关清理退役 topk／oog_norm／cand_src／carve
+    之后，这里再读已退役的键就 AttributeError（12-23 dev 上出过）。merge_cell 收到的必须是退役前缺省值：TOPK=5、oog=True、cand_src=True、刻形表空。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps import glyph_final as gf
+    from open_guji_cv.core.step import STEPS
+    from open_guji_cv.products.kinds.read import FinalRec
+
+    seen = []
+    monkeypatch.setattr(gf, "match_algo", lambda p: "algo")
+    monkeypatch.setattr(gf, "_lib_counts", lambda p: {})
+    def fake_merge(r, near, cal, topk, algo, cand, **kw):
+        seen.append((topk, kw["cand_src"], kw["oog"], kw["carve_map"]))
+        return FinalRec(id=r.id, slot=1, p_src="merged")
+    monkeypatch.setattr(gf, "merge_cell", fake_merge)
+    rec = lambda i: NS(id=i)
+    match = NS(columns=[NS(col=1, alt_id=None, chars=[rec("b:1:1:1"), rec("b:1:1:2")])], alt_columns=[])
+    base = NS(columns=[NS(col=1, chars=[FinalRec(id="b:1:1:2", slot=2, p_src="base")])], alt_columns=[], alt_ran=False)
+    late = NS(by_id=lambda: {"b:1:1:1": rec("b:1:1:1")}, alt_columns=[], alt_ran=False)
+    prods = {"glyph_match": match, "glyph_analyzer": base, "glyph_candidate_late": late}
+    def product(kind, page):
+        if kind in prods:
+            return prods[kind]
+        raise KeyError(kind)
+    real = {sid: STEPS[sid].spec.params() for sid in ("glyph_analyzer", "glyph_match", "glyph_near")}
+    ctx = NS(product=product, params_for=lambda step: real[step.spec.id])
+    out = gf.GlyphFinalStep().run_page(ctx, 1)["glyph_final"]
+    assert [r.p_src for c in out.columns for r in c.chars] == ["merged", "base"]
+    assert seen == [(5, True, True, {})]

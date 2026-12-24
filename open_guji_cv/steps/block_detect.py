@@ -27,34 +27,37 @@ from ..impl.free.free_rectify import fit_frame_curves, make_warp, rectify_gray, 
 from ..utils.layout_hints import parse_layout_hints
 
 
+#: 开关清理 12-23（CV0 汇总、CV1 认领）：下面这些原是 `BlockDetectParams` 字段，全库 25 册（自由版式）没有一册改过，
+#: 收成代码常量。退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
+BG_WIN = 51               # 背景中值窗（px）
+INK_RATIO = 0.72          # 比背景暗过这个比例算墨
+N_STRIPS = 8              # 找长线的条带数
+FILL = 0.8                # 条带里一行墨占比 ≥ 此值、
+RUN = 0.65                # 且最长连续墨段 ≥ 此 × 条带宽，算「这一行是线」
+MIN_VOTES = 3             # 成线最少条带票数
+FRAME_VOTES = 4           # 当版框的线最少条带票数
+DIV_REACH = 0.95          # 分栏线要首尾贯穿当前区（版心以内）的比例（1.3 起；原 div_span 0.6 会把混排页的半截线当分栏）
+DIV_COV = 0.4             # 细线像素至少盖住区宽的比例，才当一条线
+DIV_GAP = 150             # 量贯穿时容许的断口（px；木版磨损、字贴线）
+AUTO_VSPLIT = False       # 没人标时不试左右切（混排页由人标 tree）
+SPLIT_DEPTH = 3           # auto_vsplit 时递归切的层数（AUTO_VSPLIT 关着，留给 SplitParams）
+BANXIN_MIN = 20           # 版心线离框边的距离范围（px）
+BANXIN_LINE = 0.04        # 细竖线强度（框内列均值）够这个才算版心线
+BANXIN_PAD = 1            # 块裁到版心线里面再让几 px（1.9 起 4→1：字常贴着版心线，让多了切字，Sheldon 10-28 p32）
+BANXIN_GAP = 0.35         # 线探不到时，书脊侧最空竖缝的墨 ≤ 此 × 框内中位才算版心分界
+BANXIN_GAP_MAX = 100      # 退路只在框边往里这么远内找缝（再远就是正文列缝了）
+FRAME_PAD = 2             # 块边离框线内沿（1.6 起 12→2：本书「边框就是起点」）
+SPLIT_PAD = 0             # 分栏线两边块边离线中心（1.5 起 0：上下两块在分隔线处相接，Sheldon 10-27）
+SPLIT_SNAP = 80           # 人标 splits 吸附的范围（px）
+# 1.6–1.8 起缺省开、无人关过的三项（框线吸内沿、按框拉正、人标分栏线也拉平）固定为开，分支已去掉。
+# banxin_pick=grid（按 cols×pitch 找版心）仍是参数：字貫册1 12-23 起整册开。
+
+
 class BlockDetectParams(BaseModel):
-    bg_win: int = 51               # 背景中值窗（px）
-    ink_ratio: float = 0.72        # 比背景暗过这个比例算墨
-    n_strips: int = 8              # 找长线的条带数
-    fill: float = 0.8              # 条带里一行墨占比 ≥ 此值、
-    run: float = 0.65              # 且最长连续墨段 ≥ 此 × 条带宽，算「这一行是线」
-    min_votes: int = 3             # 成线最少条带票数
-    frame_votes: int = 4           # 当版框的线最少条带票数
-    div_reach: float = 0.95        # 分栏线要首尾贯穿当前区（版心以内）的比例（1.3 起；原 div_span 0.6 会把混排页的半截线当分栏）
-    div_cov: float = 0.4           # 细线像素至少盖住区宽的比例，才当一条线
-    div_gap: int = 150             # 量贯穿时容许的断口（px；木版磨损、字贴线）
-    auto_vsplit: bool = False      # 没人标时也试左右切（混排页）；缺省关：混排页由人标 tree
-    split_depth: int = 3           # auto_vsplit 时递归切的层数（上下 → 左右 → 上下）
     banxin: str = "auto"           # 版心在哪侧：auto | left | right | odd_left | odd_right | none
-    banxin_min: int = 20           # 版心线离框边的距离范围（px）
     banxin_max: int = 120   # 版心线搜索的最大宽度 px
-    banxin_line: float = 0.04      # 细竖线强度（框内列均值）够这个才算版心线
-    banxin_pick: str = "strongest"   # strongest｜grid：窗内取最强线（旧）｜册里给了 cols 和 pitch 时，只在使块宽≈cols×pitch 的窗内找版心（缺省关）
+    banxin_pick: str = "strongest"   # strongest｜grid：窗内取最强线（缺省）｜册里给了 cols 和 pitch 时，只在使块宽≈cols×pitch 的窗内找版心
     banxin_grid_tol: float = 0.25    # grid：窗宽（块宽容差）＝这个 × 列距；窗内无线取最空竖缝
-    banxin_pad: int = 1            # 块裁到版心线里面再让几 px（1.9 起 4→1：字常贴着版心线，让多了切字，Sheldon 10-28 p32）
-    banxin_gap: float = 0.35       # 线探不到时，书脊侧最空竖缝的墨 ≤ 此 × 框内中位才算版心分界
-    banxin_gap_max: int = 100      # 退路只在框边往里这么远内找缝（再远就是正文列缝了）
-    rectify: bool = True           # 1.7 起：按框线把页面拉正（倾斜、透视、弯框），之后各步都在拉正后的图上做
-    rectify_splits: bool = True    # 1.8 起：人标 splits 处的分栏线也拉成水平（分段 Coons）
-    frame_snap: bool = True        # 1.6 起：框线位置吸到框线墨带的内沿（双线框、粗框线）
-    frame_pad: int = 2             # 块边离框线内沿（1.6 起 12→2：本书「边框就是起点」）
-    split_pad: int = 0             # 分栏线两边块边离线中心（1.5 起 0：上下两块在分隔线处相接，Sheldon 10-27「两块之间只有一条横线」）
-    split_snap: int = 80           # 人标 splits 吸附的范围（px）：范围内有线（不论贯穿与否）吸到盖得最满的线，没有吸到最空的行
 
     @model_serializer(mode="wrap")
     def _drop_off_switches(self, handler):
@@ -86,53 +89,51 @@ class BlockDetectStep(Step):
             out.page_type = "skip"
             return {"layout_blocks": out}
 
-        ink = ink_mask(gray, p.bg_win, p.ink_ratio)
-        hs, vs = find_rules(ink, p.n_strips, p.fill, p.run, min_votes=p.min_votes)
-        frame = find_frame(ink, hs, vs, min_votes=p.frame_votes)
-        if p.frame_snap:
-            frame = snap_frame_edges(ink, frame)
-        if p.rectify:
-            # 拉正：框的四条内沿曲线变成矩形 warp["rect"]（就在原框的平均位置，人标坐标照样吸附），
-            # 框就取这个矩形，不再重找（书脊一侧的「框」常是纸边，拉正后重找会认成版心线）；长线在新图上重找
-            curves = fit_frame_curves(ink, frame, frame.found or {})
-            if curves is not None:
-                mids = None
-                if p.rectify_splits and hint is not None and hint.splits and not hint.tree:
-                    # 人标的分栏线也拉成水平（它常和框不平行，Sheldon 10-28 p12）；量不出（没线、空白分栏）就不管
-                    m = 0.03 * (frame.right - frame.left)
-                    hmap = (thin_vlines(gray.T, p.bg_win, length=11, bridge=41).T > 0.05).astype(np.float32)
-                    mids = [c for c in (trace_hline(hmap, y, frame.left + m, frame.right - m) for y in hint.splits)
-                            if c is not None]
-                out.warp = make_warp(curves, frame, (W, H), mids)
-                gray = rectify_gray(gray, out.warp)
-                ink = ink_mask(gray, p.bg_win, p.ink_ratio)
-                hs, vs = find_rules(ink, p.n_strips, p.fill, p.run, min_votes=p.min_votes)
-                left, top, right, bottom = out.warp["rect"]
-                frame = Frame(top=top, bottom=bottom, left=left, right=right, found=frame.found)
+        ink = ink_mask(gray, BG_WIN, INK_RATIO)
+        hs, vs = find_rules(ink, N_STRIPS, FILL, RUN, min_votes=MIN_VOTES)
+        frame = find_frame(ink, hs, vs, min_votes=FRAME_VOTES)
+        frame = snap_frame_edges(ink, frame)
+        # 按框拉正（1.7 起固定开）：框的四条内沿曲线变成矩形 warp["rect"]（就在原框的平均位置，人标坐标照样吸附），
+        # 框就取这个矩形，不再重找（书脊一侧的「框」常是纸边，拉正后重找会认成版心线）；长线在新图上重找
+        curves = fit_frame_curves(ink, frame, frame.found or {})
+        if curves is not None:
+            mids = None
+            if hint is not None and hint.splits and not hint.tree:
+                # 人标的分栏线也拉成水平（它常和框不平行，Sheldon 10-28 p12）；量不出（没线、空白分栏）就不管
+                m = 0.03 * (frame.right - frame.left)
+                hmap = (thin_vlines(gray.T, BG_WIN, length=11, bridge=41).T > 0.05).astype(np.float32)
+                mids = [c for c in (trace_hline(hmap, y, frame.left + m, frame.right - m) for y in hint.splits)
+                        if c is not None]
+            out.warp = make_warp(curves, frame, (W, H), mids)
+            gray = rectify_gray(gray, out.warp)
+            ink = ink_mask(gray, BG_WIN, INK_RATIO)
+            hs, vs = find_rules(ink, N_STRIPS, FILL, RUN, min_votes=MIN_VOTES)
+            left, top, right, bottom = out.warp["rect"]
+            frame = Frame(top=top, bottom=bottom, left=left, right=right, found=frame.found)
         # 先认版心：分栏线「贯穿」是对版心以内的版面说的（版心线把栏线截在那里）
         if p.banxin not in SPINE_MODES:
             raise ValueError(f"block_detect.banxin 只能是 {SPINE_MODES}，写的是 {p.banxin!r}")
         sides = spine_sides(p.banxin, page)
         spine, bx = None, None
         if sides:
-            prof = thin_vlines(gray, p.bg_win)[int(frame.top):int(frame.bottom)].mean(0)
+            prof = thin_vlines(gray, BG_WIN)[int(frame.top):int(frame.bottom)].mean(0)
             band = ink[int(frame.top):int(frame.bottom)].mean(0).astype(np.float32)
             band = cv2.GaussianBlur(band.reshape(1, -1), (9, 1), 2).ravel()
             cp = None if p.banxin_pick != "grid" or hint is None or hint.manual_blocks else (hint.cols_for(0), hint.pitch_for(0))
             got = (find_banxin_grid(prof, band, frame.left, frame.right, sides, cp[0] * cp[1], cp[1], tol=p.banxin_grid_tol)
                    if cp and cp[0] and cp[1] else None)
-            spine, bx = got if got is not None else find_banxin(prof, frame.left, frame.right, sides, lo=p.banxin_min,
-                                                                hi=p.banxin_max, min_line=p.banxin_line)
+            spine, bx = got if got is not None else find_banxin(prof, frame.left, frame.right, sides, lo=BANXIN_MIN,
+                                                                hi=p.banxin_max, min_line=BANXIN_LINE)
             if got is None and spine is not None and bx is None:     # 线太浅：退到书脊一侧最空的竖缝
-                bx = find_banxin_gap(band, frame.left, frame.right, spine, lo=p.banxin_min,
-                                     hi=p.banxin_gap_max, max_frac=p.banxin_gap)
-        pad = p.frame_pad
+                bx = find_banxin_gap(band, frame.left, frame.right, spine, lo=BANXIN_MIN,
+                                     hi=BANXIN_GAP_MAX, max_frac=BANXIN_GAP)
+        pad = FRAME_PAD
         x0, x1 = int(frame.left + pad), int(frame.right - pad)
         if bx is not None:
             if spine == "left":
-                x0 = max(x0, int(bx) + p.banxin_pad)
+                x0 = max(x0, int(bx) + BANXIN_PAD)
             else:
-                x1 = min(x1, int(bx) - p.banxin_pad)
+                x1 = min(x1, int(bx) - BANXIN_PAD)
         y0, y1 = int(frame.top + pad), int(frame.bottom - pad)
 
         leaves: list[dict] | None = None             # 版面树的叶子提示（与 blocks 一一对应）
@@ -140,15 +141,15 @@ class BlockDetectStep(Step):
             blocks = [Block(*b.box, vrules=block_vrules(vs, *b.box), source="hint")  # type: ignore[misc]
                       for b in hint.blocks]
         else:
-            hl, vl = line_maps(gray, ink, p.bg_win)
-            prm = SplitParams(reach=p.div_reach, min_cov=p.div_cov, gap=p.div_gap, auto_v=p.auto_vsplit,
-                              max_depth=p.split_depth, pad=p.split_pad)
+            hl, vl = line_maps(gray, ink, BG_WIN)
+            prm = SplitParams(reach=DIV_REACH, min_cov=DIV_COV, gap=DIV_GAP, auto_v=AUTO_VSPLIT,
+                              max_depth=SPLIT_DEPTH, pad=SPLIT_PAD)
             if hint is not None and hint.tree:
                 pairs = tree_blocks(hint.tree, hl, vl, ink, x0, y0, x1, y1, prm)
                 blocks, leaves = [b for b, _ in pairs], [n for _, n in pairs]
             elif hint is not None and hint.splits:
                 # 人标说了切几刀就切几刀：每刀吸到附近盖得最满的线，没线吸到最空的行；不再自动加线
-                ys = [snap_cut("h", y, p.split_snap, hl, vl, ink, x0, y0, x1, y1, prm) for y in hint.splits]
+                ys = [snap_cut("h", y, SPLIT_SNAP, hl, vl, ink, x0, y0, x1, y1, prm) for y in hint.splits]
                 blocks = [Block(x0, a, x1, b, source="hint") for a, b in cut_pieces(y0, y1, ys, prm)]
             else:
                 blocks = split_region(hl, vl, x0, y0, x1, y1, prm=prm)

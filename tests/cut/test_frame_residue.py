@@ -157,14 +157,15 @@ def test_restore_trimmed_ends_below_line_only():
 
 
 def test_strip_frame_debris_thin_only_keeps_dots_without_line():
-    """没拟出内线的一端（thin_only）：框渣也只剥薄片，「心」的点留着。"""
+    """没拟出内线的一端（thin_only）：框渣也只剥薄片，「心」的点留着。
+    12-23 起缺省（不开 thin_only）也只剥薄片（DEBRIS_THIN_H），「心」的点两种都留；框渣照剥。"""
     from open_guji_cv.clustering.extractor import strip_frame_debris
     patch = np.full((100, 80), 255, np.uint8)
     patch[10:60, 20:60] = 0              # 字身
     patch[80:94, 22:30] = 0              # 心 的一点：高 14 行
     patch[93:96, 50:60] = 0              # 框渣：高 3 行
     old = strip_frame_debris(patch, 0, 98, 100)
-    assert (old[80:94, 22:30] == 255).all()
+    assert (old[80:94, 22:30] == 0).all() and (old[93:96, 50:60] == 255).all()
     new = strip_frame_debris(patch, 0, 98, 100, thin_only=True)
     assert (new[80:94, 22:30] == 0).all()
     assert (new[93:96, 50:60] == 255).all()
