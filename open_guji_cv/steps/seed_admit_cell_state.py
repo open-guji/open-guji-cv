@@ -1037,8 +1037,13 @@ def _tall_box_pass(ctx: RunContext, page: int, out: list) -> int:
 #:   frame_line  h < 0.12u 且 w ≥ 0.6rw（扁长一条：框线／界行残段）；speck  h < 0.25u 且 w < 0.25rw（墨点）；sliver  h < 0.35u（碎框）。
 #: 豁免：放行字是 一二三 且整理本字（文字对位／坐标对位）也是它——真「一」框本来就扁，整理本背书的 1000 多格看图全是真字（cell_shrink 注释里
 #: 「一」被 frame_line 误当框线的老问题）；没有整理本字的 一二三 不豁免（页边框线碎框放成「一」的错放全在这一类，CV2 看图约 9 成真错）。
-#: 夹注半格相邻对（pair）和 split_pair 不在本闸（CV2 重数，史記 三／等 分两格是对的）。
+#: pair（CV2 12-24 加；split_pair 并入它）：同车道（主列／夹注 a／b 各算）相邻槽号两格各 ≤ 0.85u、合占高 ≤ 1.3u＝一个字劈成两格
+#: （康熙 04:91:3「爲」夹注半格劈开）。三道保险（史記 01:42:6:34、01:42:7:30 的「三」「等」两个字挤在一起、分两格是对的）：
+#:   ① 本车道矮格（≤ 0.85u）占 ≥ 20%＝格高本来就不匀（序文页、一二三成串），整道不判；
+#:   ② 一横的字（宽高比 ≥ 2 且 ≥ 本车道中位 1.5 倍）不进对；
+#:   ③ 两格放行字都与整理本字同字（且是两个不同的字）＝整理本背书是两个字，不判；一二三＋整理本同字的格同上豁免。
 SMALL_BOX_MIN_CELLS = 4
+SMALL_BOX_PAIR_EACH, SMALL_BOX_PAIR_SPAN, SMALL_BOX_PAIR_UNEVEN, SMALL_BOX_FLAT_ASPECT, SMALL_BOX_FLAT_REL = 0.85, 1.3, 0.2, 2.0, 1.5
 SMALL_BOX_FRAME_H, SMALL_BOX_FRAME_W, SMALL_BOX_SPECK, SMALL_BOX_SLIVER = 0.12, 0.6, 0.25, 0.35
 SMALL_BOX_FLAT_CHARS = "一二三"
 _SMALL_BOX_SKIP = frozenset("○〇◯□囗　")
@@ -1076,6 +1081,56 @@ def small_box_defects(columns, ids, ref_of, char_of) -> dict[str, dict]:
             if kind is None or (ch in SMALL_BOX_FLAT_CHARS and ref_of(cid) == ch):
                 continue
             out[cid] = {"kind": kind, "h": round(hu, 3), "w": round(wr, 3)}
+    for cid, why in _small_box_pairs(columns, ids, ref_of, char_of).items():
+        out.setdefault(cid, why)
+    return out
+
+
+def _small_box_pairs(columns, ids, ref_of, char_of) -> dict[str, dict]:
+    """相邻两格合起来是一字（pair，判据与三道保险见上）→ {放行格 id: {"kind": "pair", "h", "w"}}。纯函数。"""
+    import statistics
+    out: dict[str, dict] = {}
+    for col in columns or []:
+        lanes: dict[str, list] = {}
+        for c in _g(col, "chars") or []:
+            if _g(c, "cell_type") == "char" and _g(c, "bbox_page") and (_g(c, "slot") or 0) > 0:
+                lanes.setdefault(_g(c, "sub") or "", []).append(c)
+        for lane in lanes.values():
+            if len(lane) < SMALL_BOX_MIN_CELLS:
+                continue
+            lane.sort(key=lambda c: _g(c, "slot"))
+            bx = [_g(c, "bbox_page") for c in lane]
+            hs = [float(b[3]) - float(b[1]) for b in bx]
+            ws = [float(b[2]) - float(b[0]) for b in bx]
+            u = statistics.median(hs)
+            if u <= 0 or sum(1 for h in hs if h <= SMALL_BOX_PAIR_EACH * u) >= SMALL_BOX_PAIR_UNEVEN * len(lane):
+                continue
+            asp = [w / h if h > 0 else 0.0 for w, h in zip(ws, hs)]
+            ma = statistics.median(asp)
+            flat = [a >= SMALL_BOX_FLAT_ASPECT and a >= SMALL_BOX_FLAT_REL * ma for a in asp]
+
+            def exempt(i):
+                cid = str(_g(lane[i], "id"))
+                ch = char_of(cid) if cid in ids else None
+                return bool(ch) and ch in SMALL_BOX_FLAT_CHARS and ref_of(cid) == ch
+
+            for i in range(len(lane) - 1):
+                a, b = lane[i], lane[i + 1]
+                if _g(b, "slot") != _g(a, "slot") + 1 or flat[i] or flat[i + 1]:
+                    continue
+                if hs[i] > SMALL_BOX_PAIR_EACH * u or hs[i + 1] > SMALL_BOX_PAIR_EACH * u:
+                    continue
+                span = max(float(bx[i][3]), float(bx[i + 1][3])) - min(float(bx[i][1]), float(bx[i + 1][1]))
+                if span > SMALL_BOX_PAIR_SPAN * u or exempt(i) or exempt(i + 1):
+                    continue
+                ia, ib = str(_g(a, "id")), str(_g(b, "id"))
+                ca = char_of(ia) if ia in ids else None
+                cb = char_of(ib) if ib in ids else None
+                if ca and cb and ca != cb and ref_of(ia) == ca and ref_of(ib) == cb:
+                    continue                      # 整理本背书的是两个不同的字：分两格是对的（三／等）
+                for cid, k in ((ia, i), (ib, i + 1)):
+                    if cid in ids:
+                        out.setdefault(cid, {"kind": "pair", "h": round(hs[k] / u, 3), "span": round(span / u, 3)})
     return out
 
 

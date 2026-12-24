@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """过小框闸（CV4 2026-12-24，CV2 过小格盘点转来）：本列相对口径下的扁长条／墨点／碎框已放行格退待审（seg_defect／small_box）；
-放行字是 一二三 且整理本字同字的不判；用户裁定的人裁钉（pin_level == human）不动；split_pair／相邻对不在本闸。"""
+放行字是 一二三 且整理本字同字的不判；用户裁定的人裁钉（pin_level == human）不动；\n相邻两格合起来是一字（pair，CV2 12-24 并入）；split_pair 不在本闸（半截字多为本来就矮的上／大／夫／八）。"""
 from __future__ import annotations
 
 from types import SimpleNamespace as NS
@@ -69,11 +69,38 @@ def test_compressed_column_is_not_flagged():
     assert n == 0 and all(r.admit for r in recs)
 
 
-def test_two_small_adjacent_cells_not_this_gate():
-    """史記 01:42:6:34／01:42:7:30 的「三」「等」分两格是对的：相邻对、split_pair 不在本闸，高 0.55 倍中位不到 sliver 线。"""
-    hs = list(H); hs[3] = hs[4] = 22
-    n, recs = _run(hs, {4: "三", 5: "等"})
-    assert n == 0
+def _pair_hs():
+    hs = [40] * 20
+    hs[8] = hs[9] = 19                 # 相邻两格各 0.475u、合占 ≈ 1.0u；矮格 2/20 = 10% < 20%
+    return hs
+
+
+def test_pair_two_halves_of_one_char_goes_to_review():
+    """康熙 04:91:3「爲」：相邻两格各约半格高、合起来一个字高，没整理本背书 → 两格都退待审。"""
+    n, recs = _run(_pair_hs(), {9: "爲", 10: "有"}, widths={9: 20, 10: 20})
+    assert n == 2 and recs[8].evidence["small_box"]["kind"] == "pair" and not recs[9].admit
+    assert recs[8].doubts == ["seg_defect", "small_box"]
+
+
+def test_pair_counterexample_san_deng_with_ref_not_flagged():
+    """反例（SJ 12-24 核过）：史記 01:42:6:34／01:42:7:30 的「三」「等」两个字挤在一起，分两格是对的。
+    两格放行字都与整理本同字且是两个不同的字 → 不判；一二三＋整理本同字的格同样豁免。"""
+    ref = {"1:1:1:9": "三", "1:1:1:10": "等"}
+    assert _run(_pair_hs(), {9: "三", 10: "等"}, ref=ref, widths={9: 20, 10: 20})[0] == 0
+    assert _run(_pair_hs(), {9: "三", 10: "等"}, ref={"1:1:1:9": "三"}, widths={9: 20, 10: 20})[0] == 0
+
+
+def test_pair_skipped_in_uneven_lane_and_for_flat_cells():
+    hs = _pair_hs(); hs[3] = hs[4] = 19; hs[12] = 19   # 矮格 5/20 = 25% ≥ 20%：格高本来就不匀，整道不判
+    assert _run(hs, {9: "爲"}, widths={9: 20, 10: 20})[0] == 0
+    assert _run(_pair_hs(), {9: "二"}, widths={9: 90, 10: 90})[0] == 0     # 扁块（宽高比 4.7＝本列 4.7 倍）：一横的字不进对
+
+
+def test_pair_needs_adjacent_slots_and_small_span():
+    col = _col(_pair_hs())
+    col["chars"][9]["slot"] = 12                                           # 槽号不相邻
+    recs = [_rec(c["id"], "爲") for c in col["chars"]]
+    assert _small_box_pass(_ctx(col), 1, [NS(chars=recs)]) == 0
 
 
 def test_short_lane_and_symbols_not_judged():
