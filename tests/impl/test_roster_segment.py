@@ -557,3 +557,47 @@ def test_grid_slots_second_dense_run_keeps_gap_after_first():
     slots, _ = grid_slots(a1 + b1 + a2 + b2, 0, 2100, 21)
     assert slots[:7] == [2, 3, 4, 5, 3, 4, 5]
     assert slots[7:] == [7, 8, 9, 7, 8, 9]                       # 第 6 号两行都空＝两段之间
+
+
+# ── 「二」「三」的横画不拆成多格（全上古文目录页「西漢文紀二十四卷」，2026-12-23）────────────
+def _bar(g, y, w=90, h=9, x=45):
+    g[y:y + h, x:x + w] = 0
+
+
+def _col_with_bars(bars, glyph_ys=(100, 900)):
+    g = _column()
+    for y in glyph_ys:
+        _glyph(g, y, 35, EM)
+    for y in bars:
+        _bar(g, y)
+    return g
+
+
+def test_two_bars_with_wide_gap_are_one_char_er():
+    """二：两横间空 0.45em（> RUN_GAP 0.35em）仍是一个字。"""
+    g = _col_with_bars([400, 400 + 9 + 50])
+    rc = _seg_one(g)
+    assert len(rc.items) == 3
+    er = rc.items[1]
+    assert er.y0 == 400 and er.y1 == 400 + 9 + 50 + 9
+
+
+def test_three_bars_are_one_char_san():
+    g = _col_with_bars([400, 400 + 9 + 35, 400 + 2 * (9 + 35)])
+    rc = _seg_one(g)
+    assert len(rc.items) == 3
+    assert rc.items[1].y1 - rc.items[1].y0 >= 2 * 44
+
+
+def test_yi_then_er_stay_separate_chars():
+    """一＋二 相邻（字距 ≈ 一字高）：横与横的间隙 ≥ 0.6em 或并后总高 > 1em，不并成「三」。"""
+    y = 400
+    g = _col_with_bars([y, y + 120, y + 120 + 59])            # 一 | 二（两横间空 50）
+    rc = _seg_one(g)
+    assert len(rc.items) == 4
+
+
+def test_yi_yi_adjacent_stay_separate():
+    g = _col_with_bars([400, 400 + 130])
+    rc = _seg_one(g)
+    assert len(rc.items) == 4

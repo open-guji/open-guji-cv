@@ -285,6 +285,43 @@ def tie_pair_pass(res, align: dict | None, gm: dict | None, tie_pairs, *, gap_li
     return n
 
 
+def pair_opposite_pass(res, align: dict | None, gm: dict | None) -> int:
+    """就地把「反着 3b＋整理本放」的格降成待审，返回降了几格（归类表 B14；CV4 12-23，CV0 定并进形近护栏，不加开关）。
+    命中条件：放行字＝库首位≠整理本字 R、通道看整理本（`REF_CHANNELS`，即库首位替换了整理本字），且 3b（`stage.pair`）对
+    {放行字, R} 这一对有终判档（tier ≥3）、倾向 R。3b 与整理本两路同指一形，库首位单独反对。只放→审、不改字。
+    不动：人裁、provenance=seed 的种子格、疑问码带 excluded 的格、没有整理本字的格。退下的格疑问码 `pair_clf_opposite`
+    （待审原因归 near_form_guard），evidence.pair_clf_opposite 记 {pair, tier, p, ref}。"""
+    from .seed_admit_common import _demote
+    align = align or {}
+    ref = {c["id"]: c.get("align_char") for c in align.get("chars", []) if c.get("align_char")}
+    for c in align.get("coord") or []:
+        if c.get("ref_char") and c["id"] not in ref:
+            ref[c["id"]] = c["ref_char"]
+    cells = {c["id"]: c for col in (gm or {}).get("columns", []) for c in col.get("chars", [])}
+    n = 0
+    for col in res.columns or []:
+        for rec in col.chars or []:
+            if not rec.admit or _is_human(rec) or rec.provenance == "seed" or rec.channel not in REF_CHANNELS \
+                    or "excluded" in (rec.doubts or []):
+                continue
+            r, m = ref.get(rec.id), cells.get(rec.id) or {}
+            cs = m.get("candidates") or []
+            if not r or not rec.char or rec.char == r or not cs or cs[0][0] != rec.char:
+                continue
+            row = next((x for x in ((m.get("stage") or {}).get("pair") or [])
+                        if set(x.get("pair") or "") == {rec.char, r} and x.get("lean") == r
+                        and isinstance(x.get("tier"), int) and x["tier"] >= 3), None)   # tier="context" 是字符串，不是终判档
+            if row is None:
+                continue
+            _demote(rec, "pair_clf_opposite")
+            rec.admit, rec.channel = False, None
+            rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "pair_clf_opposite"]))
+            rec.evidence = {**(rec.evidence or {}), "pair_clf_opposite": {"pair": row.get("pair"), "tier": row["tier"],
+                                                                          "p": row.get("p"), "ref": r}}
+            n += 1
+    return n
+
+
 def count_why(res) -> Counter:
     return Counter(((r.evidence or {}).get("ref_only_form") or {}).get("why")
                    for col in res.columns or [] for r in col.chars or [] if (r.evidence or {}).get("ref_only_form"))

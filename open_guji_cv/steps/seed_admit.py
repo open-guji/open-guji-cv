@@ -414,6 +414,7 @@ class SeedAdmitStep(Step):
                    "open_guji_cv.groups.context", "open_guji_cv.groups.textlayer_ref",
                    "open_guji_cv.groups.bars", "open_guji_cv.groups.aspect", "open_guji_cv.utils.ji_yi_si_clf", "open_guji_cv.utils.rr_clf",
                    "open_guji_cv.utils.gap",                   # 整理本缺字占位 〓／▣（is_gap，2026-11-16）
+                   "open_guji_cv.utils.symbol_guard",          # 圈形守卫判圈（_ring_guard_pass，2026-12-23 CV3 判别＋CV4 接线）
                    # 其 `ids` 解法（方案 S7）：在线判别＋它用到的 IDS 路模块
                    "open_guji_cv.groups.ids_online", "open_guji_cv.groups.ids", "open_guji_cv.groups.ids_two",
                    "open_guji_cv.groups.ids_parts", "open_guji_cv.groups.ids_segment", "open_guji_cv.groups.ids_solver",
@@ -508,6 +509,10 @@ class SeedAdmitStep(Step):
         n = _score.traced("ref_only_form", ref_only_form_pass)(res, align, gm, origins, **kw)
         if n:
             ctx.log(f"seed_admit p{page}: 整理本不能单独证明字形（ref_only_form）{n} 格送审")
+        from .admit_risks import pair_opposite_pass
+        k = _score.traced("pair_clf_opposite", pair_opposite_pass)(res, align, gm)
+        if k:
+            ctx.log(f"seed_admit p{page}: 3b 与整理本同指一形、放行字相反（pair_clf_opposite）{k} 格送审")
         if p.tie_pairs:
             from .admit_risks import tie_pair_pass
             m = _score.traced("lib_tie_pair", tie_pair_pass)(res, align, gm, p.tie_pairs)

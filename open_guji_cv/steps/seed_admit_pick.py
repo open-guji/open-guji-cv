@@ -246,10 +246,13 @@ def _iron_context(db_path: str, norm_stroke: int | None):
     partners_map = _confusable_partners()
     db = GlyphDB(db_path)
     human_ids: dict[str, list[str]] = {}
+    from ..clustering.glyph_fp import unhuman_ids
+    gone = unhuman_ids(db.conn)
     for ch, iid in db.conn.execute(
             """SELECT g.char, e.instance_id FROM exemplars e JOIN glyphs g ON g.glyph_id=e.glyph_id
                JOIN instances i ON i.instance_id=e.instance_id WHERE i.label_status='human'"""):
-        human_ids.setdefault(ch, []).append(iid.replace("v2:", ""))
+        if iid not in gone:
+            human_ids.setdefault(ch, []).append(iid.replace("v2:", ""))
     return matcher, human_chars_set, partners_map, human_ids
 
 
