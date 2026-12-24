@@ -31,7 +31,7 @@ def _run(tmp_path, monkeypatch, gray, recenter, book_kw, bd_params, tag):
         return got["r"]
 
     monkeypatch.setattr(ink_center, "recenter_lines", spy)
-    params = {"border_detect": dict(bd_params, col_ink_recenter=recenter)}
+    params = {"border_detect": dict(bd_params, **({} if recenter is None else {"col_ink_recenter": recenter}))}
     ctx = make_ctx(tmp_path / tag, make_book(params=params, **book_kw), raw={1: gray})
     out = STEPS["border_detect"].run_page(ctx, 1)
     verts = [(round(v.x_at_top, 2), round(v.slope, 5)) for v in out["borders"].verticals]
@@ -73,3 +73,19 @@ def test_other_layout_grid_page_untouched(tmp_path, monkeypatch, fixture_page):
     off, _ = _run(tmp_path, monkeypatch, fixture_page, 0, kw, {}, "off")
     on, r = _run(tmp_path, monkeypatch, fixture_page, 0.07, kw, {}, "on")
     assert not r and on == off
+
+
+def test_default_is_off_and_grid_books_skip_bend_guard(tmp_path, monkeypatch):
+    """2026-12-24（CV0 定）：col_ink_recenter 缺省关；离群折线护栏只对非 column_grid 的书生效。
+    全上古文 023 的 20 个重定页里，缺省开的重定把边列收窄成版心（p10 首列、p55 末列整列丢）、护栏把夹注列线退回直线位，
+    两处都关与 v0.12.16 逐项相同（CV2 四臂表）。冻结真页 001 p137（重定会触发的页）按网格书缺省跑：重定不跑、护栏不跑、线与显式关逐位相同。"""
+    import open_guji_cv.seg.polyline as polyline
+    called = []
+    real = polyline.fix_bend_outliers
+    monkeypatch.setattr(polyline, "fix_bend_outliers", lambda *a, **k: (called.append(1), real(*a, **k))[1])
+    g = _gray("sgw001_p137.png")
+    bd = {"fat_edge": True, "bottom_weak_ratio": 0.3, "hline_hints": {1: {"top": 645}}}
+    dflt, r_d = _run(tmp_path, monkeypatch, g, None, _SGW, bd, "dflt")
+    off, _ = _run(tmp_path, monkeypatch, g, 0, _SGW, bd, "off")
+    assert not r_d and dflt == off                 # 缺省＝关
+    assert not called                              # 网格书：护栏不走

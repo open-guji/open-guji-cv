@@ -2,14 +2,13 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
-
-- `border_detect.col_ink_recenter` 缺省改回 0（关）：开着时全上古文 023 的 20 个重定页里 15 页结果不同，重定把首／末列收窄成版心（023:10、023:4）、把夹注列窗挪偏丢夹注（023:15、55、5、65 等），v0.12.17–v0.12.20 的缺省 0.07 有误；023:4、023:145 这类靠重定才不被闸拒的页用页级开。指纹变更：border_detect 参数 dump 不再带 col_ink_recenter_rev（回到 v0.12.16 行为，缺省 0.07 期间算的产物判过期）。
 下加一行（档位写明）。
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [0.12.22] - 未发版
 
+- PATCH（12-24，CV1，**版面**，**指纹变更：border_detect 起过期**，仅 column_grid 书实际变）：①`border_detect.col_ink_recenter` 缺省改回 0（关；写 0.07 才开）；②离群折线护栏 `bend_outlier_px`（固定 36）只对非 column_grid 的书／页生效。原因：v0.12.17 起缺省开的重定和 v0.12.20 的护栏在全上古文 023 的 20 个重定页里让 17 页夹注大减、p10 首列、p55 末列整列丢（重定把边列收窄成版心；护栏把夹注列的线退回直线位），两处都关与 v0.12.16 逐项相同（CV2 四臂表，ai-team domain/CV/A22/全上古文023重定20页三臂对照-1224/）。脈經 5:46、1:36 等非网格书不变。023 p4、p145 原线被出口闸拒，要书线钉线；001 p74 若退步同样钉线。
 - PATCH（CV3 12-24，开关清理批 4；**指纹变更：无**，`check_fp_change` 0 步变，退役键补回原值 true、全库 1365 册 × 39510 步次 params_hash 0 差）：`glyph_match.exclude_self`（恒摘自己）、`batch_knn`（恒整页合批）退役成常量，登记在 `core/retired_params.py`；册配置写 true 照常读（丢掉），写别的值报错。`code_equiv`：汉书01、朱楓林集1 各 6 页逐字节同。
 
 - PATCH（CV2 12-24，开关清理·切字第七批，**指纹变更：无**——缺省开本来不进 dump，`params_hash` 逐位不变，产物逐字节同，已登 code_equiv（刻本全唐文 053＋抄本后汉书 05 各 20 页）；CV0 同意）：`cut_gate.jiazhu_lone`／`jiazhu_lone_roster` 收成固定开（代码常量），退役键 2 个；写 false 的配置或运行覆盖会报错「这个键已退役，删掉这一行即可」（全库各册写的都是 true、近 7000 单交单没有带它的）。

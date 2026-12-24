@@ -388,7 +388,7 @@ def _apply_vline_override(res, xs: list[float], chord_slope: bool = False, robus
 #: 退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
 #: 其余同批固定为「开」的（grid_lattice_fallback、grid_text_fit、edge_text_wide、head_raise_notch、bottom_lock_reslope、edge_half_col、
 #: top_snap_bar、head_raise_clip、vline_override_robust_slope、bottom_open_edge）分支已去掉；关着的 grid_pitch_auto 连分支一起删；edge_half_first 保留（三国志页级开关表有 15 行写 true，归页型，CV0 12-23 退回 #2848）。
-BEND_OUTLIER_PX = 36.0     # 同页离群折线退回同页中位位移的阈值（px，见 `seg/polyline.fix_bend_outliers`）
+BEND_OUTLIER_PX = 36.0     # 同页离群折线退回同页中位位移的阈值（px，见 `seg/polyline.fix_bend_outliers`）。12-24 起只对非 column_grid 的书／页生效：网格书（全上古文）上它把夹注列的线退回直线位，023 的 20 页里 10/55/150 等页夹注大减或整字误拆（CV2 四臂表），脈經 5:46 这类非网格折线书照旧
 
 
 class BorderDetectParams(BaseModel):
@@ -842,7 +842,7 @@ class BorderDetectStep(Step):
             _xs0 = [float(v.x_at((float(res.top.y_at(0.0)) + float(res.bottom.y_at(0.0))) / 2.0)) for v in res.verticals]
             _body = [c.col for c in classify_columns(_xs0, leaf_layout=ctx.book.leaf_layout) if c.kind == "body"]
             recentered = recenter_lines(res, gray, p.ink_threshold, _body, p.col_ink_recenter)
-        if (not recentered and res.vline_segments == 3 and page not in p.vline_overrides
+        if (not recentered and not grid and res.vline_segments == 3 and page not in p.vline_overrides
                 and page not in _nonbody
                 and res.top is not None and res.bottom is not None and res.verticals_straight):
             import numpy as np
