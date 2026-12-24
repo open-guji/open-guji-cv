@@ -141,3 +141,12 @@ def test_tall_box_local_gate_skips_run_of_big_cells():
     """整串大字（卷题）：列中位被小字拉低，但这格不比邻格高 → 不判。"""
     cols = _col([100, 100, 100, 100, 100, 100, 100, 100, 160, 160, 160, 160, 160, 160, 160, 160])
     assert tall_box_defects(cols, {"v:1:1:11"}, lambda i: False) == {}
+
+
+def test_tall_box_run_of_merged_boxes_all_caught():
+    """连着 4 个吞两字的高框（夹注 a/b 连着切坏）：任一侧邻格矮就算，4 个都拦；比 3 格宽的整串大字不拦。"""
+    cols = _col([100] * 8 + [160] * 4 + [100] * 8)
+    got = tall_box_defects(cols, {f"v:1:1:{i}" for i in range(9, 13)}, lambda i: False)
+    assert set(got) == {"v:1:1:9", "v:1:1:10", "v:1:1:11", "v:1:1:12"}
+    big = _col([100] * 8 + [160] * 8)
+    assert tall_box_defects(big, {"v:1:1:12", "v:1:1:13"}, lambda i: False) == {}
