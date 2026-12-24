@@ -89,6 +89,7 @@ def test_default_recenter_off_and_bend_guard_switch(tmp_path, monkeypatch):
     dflt, r_d = _run(tmp_path, monkeypatch, g, None, _SGW, bd, "dflt")
     off, _ = _run(tmp_path, monkeypatch, g, 0, _SGW, bd, "off")
     assert not r_d and dflt == off                 # 缺省＝关
+    assert called                                  # 缺省 36＝护栏开：确实被调用
     called.clear()
     _run(tmp_path, monkeypatch, g, None, _SGW, dict(bd, bend_outlier_px=0), "bend0")
     assert not called                              # 写 0＝护栏不走
