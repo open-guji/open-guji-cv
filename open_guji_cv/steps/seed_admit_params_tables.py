@@ -383,6 +383,10 @@ _DUMP_DROP: tuple = (
     (lambda p: p.alt_select_skip_held, ("alt_select_skip_held",)),    # 缺省开（12-22）：缺省不进 dump／指纹，写 false 才进
     (lambda p: p.variant_lane_weak_hold, ("variant_lane_weak_hold",)),    # 缺省开（12-22）：缺省不进 dump／指纹，写 false 才进
     (lambda p: p.ref_simp_tie_hold, ("ref_simp_tie_hold",)),    # 缺省开（12-22）：缺省不进 dump／指纹，写 false 才进
+    (lambda p: p.match_replace_variant_blind_hold, ("match_replace_variant_blind_hold",)),
+    (lambda p: p.ai_pin_variant_hold, ("ai_pin_variant_hold",)),    # 缺省开（12-24）：缺省不进 dump／指纹，写 false 才进
+    (lambda p: not p.ai_pin_require_basis, ("ai_pin_require_basis",)),
+    (lambda p: not p.ai_pin_exempt_batches, ("ai_pin_exempt_batches",)),
     (lambda p: p.variant_tie_top_gap == 0.0, ("variant_tie_top_gap",)),    # 缺省开（12-22）：缺省值不进 dump／指纹，改值才进
     (lambda p: not p.hold_cols, ("hold_cols",)),
     (lambda p: not p.context_lib_dissent_gap_book, ("context_lib_dissent_gap_book",)),

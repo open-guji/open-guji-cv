@@ -1000,6 +1000,18 @@ class SeedAdmitParams(BaseModel):
     与 `ref_simplified_veto` 方向相反、互不重叠：那边管「放行字＝整理本字且它是简体」，这边管「放行字是繁体、库首位是它的简笔形」。
     不碰人裁与 group_flow；书级 `ref_carved_pairs`／`follow_ref` 里的对、书层 `codepoints` 同码的对不动。缺省开（全书通用）；写 false 退回旧行为，缺省不进 dump／指纹。
     【适用范围】所有书。依据：旧包回放 6 部书 1,000 万放行格里命中约 470 格（0.005%）。"""
+    ai_pin_variant_hold: bool = True
+    """AI 级钉（level=ai）的字有登记异体伴字（`seed_admit_pick.variant_partners`，本书码位表归一后同字的不算）→ 不当一票定案，退待审（doubt `variant_tie`、
+    `evidence.ai_pin_hold`）。起因：脉经 6:14:5:2 宜是两路看图 AI 钉当人裁放行，图上像 冝（CV0 2026-12-24）。用户同日：AI 只看图认字不算放行依据；
+    同义异体只按字形判（GUJI-869）。用户裁定、用户确认过的归一批次、`ai_pin_exempt_batches` 点名批次不动。缺省开、缺省值不进参数 dump。"""
+    ai_pin_require_basis: bool = False
+    """开后：AI 级钉没有看图以外的依据（事件 payload 的 `basis` 是 wenyi*／glyph_wenyi，或 `ref`／`machine` 与钉的字相同）→ 退待审（doubt `ai_no_basis`）。
+    缺省关：各书线先给旧事件补 `basis`（协调者 2026-12-24），补完再开。关时不进参数 dump。"""
+    ai_pin_exempt_batches: str = ""
+    """逗号分隔的批名：这些 AI 批次用户单独答应过，上面两条不退。缺省空、不进参数 dump。"""
+    match_replace_variant_blind_hold: bool = True
+    """`match_replace` 放的字有登记异体伴字、库首位却是第三个字（这对里哪一形都没认出）→ 退待审（doubt `variant_tie`、`side="blind"`）：
+    同义异体只按字形判，整理本用哪个字形说明不了刻的是哪个（GUJI-869）。`variant_tie_gap`≤0 时一起关。缺省开、缺省值不进参数 dump。"""
     variant_tie_top_gap: float = 0.0
     """`variant_tie_gap` 的另一向（CV4 2026-12-22；缺省 0＝关，缺省值不进参数 dump）：放行字本身就是库首位，但库第二名与它互为异体、cov 只落后 ≤ 本值（库 cov 饱和，首位是噪声）→ 同样退待审，
     doubt `variant_tie`、`evidence.variant_tie.side="top"`。依据：汉书 17:133:2:8 禄／祿 cov 0.9714 对 0.9713，库首位恰好是整理本形，看图应放禄；库首位与整理本字哪个在前都是噪声。

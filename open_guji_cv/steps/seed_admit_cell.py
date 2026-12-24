@@ -7,7 +7,10 @@
 
 from __future__ import annotations
 
+import functools
+import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from . import seed_admit_common as _C
@@ -92,6 +95,44 @@ def _pin_level_ev(human_texts, cell_id, ht) -> dict:
         return {"pin_level": "library"}
     lv = (getattr(human_texts, "levels", None) or {}).get(cell_id)
     return {"pin_level": lv} if lv else {}
+
+
+NON_VARIANT_PATH = Path(__file__).resolve().parents[2] / "config" / "dicts" / "non_variant_pairs.json"
+
+
+@functools.lru_cache(maxsize=1)
+def non_variant_pairs() -> frozenset:
+    """`config/dicts/non_variant_pairs.json`：异体关系图有边、实为通假／异义（按文意判）的字对，不当同义异体拦。guji-manager 读同一份。"""
+    try:
+        cfg = json.loads(NON_VARIANT_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return frozenset()
+    return frozenset(frozenset(it["pair"]) for it in cfg.get("pairs") or [] if len(it.get("pair") or "") == 2)
+
+
+def ai_pin_hold(p, human_texts, cell_id: str, ch: str, canon=None, lib_top: str | None = None) -> dict | None:
+    """`cell_id` 的现役 AI 钉该不该退待审；该退返回 `{doubt, why, batch}`。用户确认过／点名豁免的批次不退；文意组（己已巳、日曰）不算异体对。"""
+    from ..feedback.lookup import USER_CONFIRMED_AI_BATCHES
+    pin = (getattr(human_texts, "ai_pins", None) or {}).get(cell_id)
+    if not pin or pin[0] != ch:
+        return None
+    _, payload, batch = pin
+    exempt = set(USER_CONFIRMED_AI_BATCHES) | {x.strip() for x in str(getattr(p, "ai_pin_exempt_batches", "") or "").split(",") if x.strip()}
+    if batch in exempt:
+        return None
+    if getattr(p, "ai_pin_variant_hold", True):
+        from .seed_admit_pick import variant_partners
+        partners = [c for c in variant_partners(ch) if not (canon and canon(c) == canon(ch)) and frozenset((c, ch)) not in non_variant_pairs()]
+        if partners:
+            return {"doubt": "variant_tie", "why": "登记异体对上的 AI 钉", "batch": batch, "rival": sorted(partners)[:4]}
+    if getattr(p, "ai_pin_variant_hold", True) and lib_top and lib_top != ch and frozenset((ch, lib_top)) in non_variant_pairs():
+        # 通假／异义对：刻本常刻「解」而意思是「懈」，按文意会把刻的字改成本字；识字首选是另一个就按刻的字挂待审
+        return {"doubt": "variant_tie", "why": "通假对上的 AI 钉与识字首选不同", "batch": batch, "rival": [lib_top]}
+    if getattr(p, "ai_pin_require_basis", False):
+        basis = str(payload.get("basis") or "")
+        if not (basis == "glyph_wenyi" or basis.startswith("wenyi") or payload.get("ref") == ch or payload.get("machine") == ch):
+            return {"doubt": "ai_no_basis", "why": "AI 钉没有看图以外的依据", "batch": batch, "basis": basis}
+    return None
 
 
 def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_excluded, n_seed):
@@ -187,6 +228,16 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
     # 「对你的裁决」掉到 210/211。放在排除名单之后、其余通道之前。
     hs = human_shapes.get(r.id)
     ht = human_texts.get(r.id)
+    # AI 级钉（level=ai）不当人裁一票定案：登记异体对上一律退待审；开了 `ai_pin_require_basis` 时没有看图以外依据的也退（CV0 2026-12-24，用户同日「AI 只看图不算依据」）。
+    if ht and not hs and r.id not in seed_cells:
+        why = ai_pin_hold(env.p, human_texts, r.id, ht, getattr(getattr(env.ctx, "book", None), "canonical_char", None),
+                          (r.candidates[0][0] if r.candidates else None))
+        if why:
+            n_review += 1
+            recs.append(AdmitRec(
+                id=r.id, slot=r.slot, sub=r.sub, admit=False, channel=None, char=ht, provenance="",
+                doubts=[why["doubt"]], evidence={"pin_level": "ai", "ai_pin_hold": why}))
+            return n_auto, n_review, n_excluded, n_seed
     if hs or ht:
         n_auto += 1
         # 字优先取库里那份（进库时经过清洗）；库里没有（人勾了不入库）就取事件里的。

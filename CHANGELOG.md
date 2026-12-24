@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下加一行（档位写明）。
 
+- PATCH（证据计分线 CV0 2026-12-24，拟随 v0.12.32；**指纹变更：char_decide 定字结果有变（放→审），缺省值不进参数 dump**）：AI 级钉的字有登记异体伴字（通假／异义对除外，清单 `config/dicts/non_variant_pairs.json`）不再当人裁一票定案，退待审（`ai_pin_variant_hold`，缺省开）；通假对上 AI 钉与识字首选不同也退；`ai_pin_require_basis`（没有看图以外依据的退）缺省关、等书线补 `basis`；`match_replace` 补进来的字有异体伴字而识字首选是第三个字时退待审（`match_replace_variant_blind_hold`，缺省开）。估量：AI 钉约 0.8% 以内、match_replace 盲补 ≤0.05%。
+
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
