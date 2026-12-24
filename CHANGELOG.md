@@ -2,7 +2,8 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
-下加一行（档位写明）。
+下- PATCH（CV4 12-23，全上古文 008／020 换包核对：`ref_lib`／`context` 放库里的异体字、整理本才是刻的字——霍→靃、眾→衆、壽→夀、隱→隠、歷→厯，两册能判的 20 格全错；**指纹变更：有，char_decide、cell_state、group_decision 起过期（代码哈希），无新开关**）：放行字≠整理本字、两字语义同（异体）、库判不是 same，且通道是 `ref_lib` 或 `context` → 退待审，疑问码 `ref_lib_variant_unsure`（待审原因并进 `ref_lib_variant` 那组异体原因，补放通道 edge_pair／follow_ref 不放回，进 `_LANE_HARD`）。库判 same 的异体放行、match_ref／match_replace 放整理本字本身都不变。本机旧包（后汉书、汉书 4 册、康熙 03 04、脉经 6 册、三国志）同条件共 26 格／约 46 万放行。原先「可信双向边／margin 过线照放」的 4 条测试改成库判 same 才放，库判 unsure 的补了反例。测试：tests/decide/test_seed_admit_ref_lib_variant_unsure.py。
+加一行（档位写明）。
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
