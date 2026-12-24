@@ -2,7 +2,9 @@
 """生成 config/dicts/variants.pairkind.tsv（字对关系表，见 open_guji_cv/pair_kind.py）。
 
 来源优先级：已有「人定」行（原样保留）> never_group.json（C）> CV4判 > A31初判（下面两张名单，按字义自动定）。
-用法：python scripts/build_pair_kind.py   （重生成；人定行不丢）
+用法：python scripts/build_pair_kind.py           （重生成；表里已有的行一行不丢：脚本名单里没有的行——人定、CV3／CV4 登记、字典＋用户口头等——原样保留）
+      python scripts/build_pair_kind.py --check   （只读：只报脚本会新增或改写哪些行，不写文件；有出入退出码 1）
+（2026-12-24：以前脚本不认 --check、照样重写，把表从 368 行写成 236 行，丢了整批 V 登记。）
 """
 import json
 from pathlib import Path
@@ -60,8 +62,19 @@ CV3_V = {
 }
 
 
-def main():
+def main(argv=None):
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--check", action="store_true", help="只读：只报会改什么，不写文件；有出入退出码 1")
+    args = ap.parse_args(argv)
     rows = {}
+    existing_kept: set = set()
+    old_keys: set = set()
+    if OUT.exists():
+        for line in OUT.read_text(encoding="utf-8").splitlines():
+            f = line.split("\t")
+            if len(f) >= 4 and not line.startswith("#"):
+                old_keys.add(tuple(sorted((f[0], f[1]))))
     for s in V:
         rows[_pair(s)] = ("V", "A31初判", "")
     for s in C:
@@ -79,8 +92,11 @@ def main():
     if OUT.exists():
         for line in OUT.read_text(encoding="utf-8").splitlines():
             f = line.split("\t")
-            if len(f) >= 4 and f[3] == "人定":
-                rows[tuple(sorted((f[0], f[1])))] = (f[2], "人定", f[4] if len(f) > 4 else "")
+            if len(f) >= 4 and not line.startswith("#"):
+                key = tuple(sorted((f[0], f[1])))
+                if True:                                        # 表里已有的行一律压过脚本名单（人定、别人登记的、改过说明的），脚本只补缺行
+                    rows[key] = (f[2], f[3], f[4] if len(f) > 4 else "")
+                    existing_kept.add(key)
     # 与手工语义表（variants.tsv，人工确认）直接矛盾的 C 对不写，留给人定（例：回/迴，never_group 说不是、手工表说是）
     manual = {}
     for line in (ROOT / "config" / "dicts" / "variants.tsv").read_text(encoding="utf-8").splitlines():
@@ -91,8 +107,26 @@ def main():
                 and (manual.get(k[0]) == k[1] or manual.get(k[1]) == k[0])]:
         print("与手工表矛盾，未写入:", "".join(key))
         del rows[key]
-    lines = [HEAD] + [f"{a}\t{b}\t{k}\t{s}\t{n}\n" for (a, b), (k, s, n) in sorted(rows.items())]
-    OUT.write_text("".join(lines), encoding="utf-8")
+    lost = old_keys - set(rows)                                  # 「与手工表矛盾」删的是脚本自己生成的 C 行；表里已有的行只许增不许减
+    orient = {}
+    order = {}                                                   # 保持现表的行序，新增的行排在后面（不为排序制造整表 diff）
+    if OUT.exists():
+        for line in OUT.read_text(encoding="utf-8").splitlines():
+            f = line.split("\t")
+            if len(f) >= 4 and not line.startswith("#"):
+                order.setdefault(tuple(sorted((f[0], f[1]))), len(order))
+                orient.setdefault(tuple(sorted((f[0], f[1]))), (f[0], f[1]))
+    keys = sorted(rows, key=lambda k: (order.get(k, len(order)), k))
+    lines = [HEAD] + [f"{orient.get(k, k)[0]}\t{orient.get(k, k)[1]}\t{rows[k][0]}\t{rows[k][1]}\t{rows[k][2]}\n" for k in keys]
+    text = "".join(lines)
+    if lost:
+        print("会丢掉表里已有的行，不写：", " ".join("".join(k) for k in sorted(lost)))
+        raise SystemExit(1)
+    if args.check:
+        same = OUT.exists() and OUT.read_text(encoding="utf-8") == text
+        print(f"{OUT.name}: {'与现表一致' if same else '与现表有出入（只读，未写）'}；现 {len(old_keys)} 行、生成后 {len(rows)} 行")
+        raise SystemExit(0 if same else 1)
+    OUT.write_text(text, encoding="utf-8")
     nv = sum(1 for v in rows.values() if v[0] == "V")
     print(f"{OUT.name}: V {nv}、C {len(rows) - nv}")
 

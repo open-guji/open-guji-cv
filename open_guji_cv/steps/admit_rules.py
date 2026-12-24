@@ -34,6 +34,7 @@ RISKS: dict[str, str] = {
     "book_knn": HOLD,              # 混
     "near_knn": HOLD,              # 混
     "p_ref": HOLD,                 # 混
+    "pair_clf_admit": HOLD,        # 升（CV4 12-24）：异体字对分类器按字对×书放行待审格；升级照做不看表，登记只为表覆盖全部遍
     "fold": HOLD,                  # 混
     # —— lanes 阶段 ——
     "rare_ref": HOLD,              # 升为主；通道内 rare_ref_wenyi_hold／rare_ref_variant_hold 见 CHANNEL_HOLDS（A 表「收紧批」「rare_ref_variant_hold」）
