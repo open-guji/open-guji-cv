@@ -8,6 +8,7 @@
 ## [未发版]
 
 - PATCH（EXE1 12-24，CV0 审；**指纹变更：char_decide、cell_state、group_decision 起过期（代码哈希，所有册）**；产物实际只变有字卡种子被打回过的格，现有包里只朱楓林集 32 格）：字卡页点过的种子（`provenance="seed"`）不再被影子闸、字组、异体／简体并列、整理本分歧等「字对不对」的遍打回待审；框／切分类闸与 AI 压种子不变。（#2911）
+- PATCH（CV2 12-24，朱楓林集册2 对位漏 15 列的边列框线；**指纹变更：column_band 起各步过期（side_cut.py 是代码依赖）；已出 v0.1 的册不因此重跑**）：`seg/side_cut.py` 的框线判据 `side_rule_inner_edge` 原只认贴窗口缘的框线，窗口比别列宽、粗版框离缘 45–65px 时线被当字留下、框进字框（册2 第 9 列字框宽 140 对 100）；现在缘上没线时，若白边后陡起一条峰值≥0.6 的粗线（宽≤列宽 15%）就按框线切。不加开关、不加参数；册2 的 11 列字框宽恢复，其余书逐列比对只变去浮线的列（见 PR）。
 - PATCH（CV4 12-24，朱楓林集册2 p35：OCR 稿漏半叶、第二本参校本 SimpleLits 有；**指纹变更：align_ref、char_decide、cell_state、group_decision 起过期，只含册里配了备用参校本（`references[1:]` 非 `use: fill`）的册——目前朱楓林集、脉经；单本参校册逐字节不变**，不加书级开关、各书缺省生效）：主参校本整页 8-gram 锚不上（没页钉位、低票／合并／邻页兜底都没救回）时，按 `references` 顺序换下一本重锚，采信闸不变，另要 equal 字≥载体串 50%；产出 `AlignRec.src="ref2"`、`anchor_via="ref2"`，备用本的字同转繁字位一样不能单独定字形（要库首位同意才放，`ref_simplified` via=ref2）。验证：朱楓林集册2 80 页只 p35 变、两本都锚上的 78 页字一致率≥0.907；脉经册1／册6 两本都锚上 86 页一致率≥0.76，锚错页（册1 p11，equal 0.17）被闸挡掉。详见 ai-team CV4/备用参校本重锚-1224/
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
 - PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
