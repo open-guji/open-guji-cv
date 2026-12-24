@@ -23,7 +23,6 @@ from __future__ import annotations
 
 from open_guji_cv.cv_root import cv_root
 import dataclasses
-import os
 import time
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -363,8 +362,7 @@ class GlyphMatcher:
         # （vol01:43:1:4 干←千、vol02:145:6:17 長←畏）**全是这个形态**，
         # 而 干/千、長/畏 两对在形近表里都在（0.999 / 0.9915），表没漏，
         # 是这个 `& self._char_set` 把护栏关掉了。
-        # 默认改成不要求；GUJI_GUARD_IN_DB=1 可切回老行为做对照。
-        self.guard_needs_partner_in_db = os.environ.get("GUJI_GUARD_IN_DB") == "1"
+        # 现在恒不要求（2026-12-24 起删掉了 GUJI_GUARD_IN_DB=1 切回老行为的对照开关）。
         # 按形区分四对的局部部件决胜（模块头「按形区分四对」）。缺省关——
         # 任务书要求「别动全局阈值」，这条只在显式开启时改候选排序，且只
         # 影响候选首位落在这 8 个字上的那些查询，别的字一格都不碰。
@@ -722,8 +720,6 @@ class GlyphMatcher:
                     sorted(cands.items(), key=lambda t: -t[1]),
                     guard="conflict", n_verified=n_verified, cand_ids={c: i for c, (_, i) in vbest.items()}), norm, exclude_id)
             partners = _PARTNER.get(char, frozenset())
-            if self.guard_needs_partner_in_db:
-                partners = partners & self._char_set
             if partners:                                       # 护栏 1
                 # sorted：frozenset 的迭代顺序随进程哈希种子变，同分（0.0）候选的先后
                 # 原来每次跑都不一样，产物逐字节不可复现（2026-09-14 对比时发现）。

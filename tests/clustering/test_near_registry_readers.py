@@ -96,21 +96,19 @@ def test_manager_never_match_hash_unchanged():
     assert h(C.NEVER_MATCH_FAMILIES) == h(OLD_HAND)
 
 
-@pytest.mark.parametrize("env", ["", "off", "hand+human", "nofont", "0.988", "0.99", "0.98"])
 @pytest.mark.parametrize("tau", [C.FONT_TAU, None, 0.99, 0.95])
-def test_partners_equals_old(monkeypatch, env, tau):
-    """`partners()` 在各种 τ 与 `GUJI_CONFUSABLE` 取值下与旧实现逐字逐对手相等。"""
-    monkeypatch.setattr(C, "_ENV", env)
+def test_partners_equals_old(tau):
+    """`partners()` 在各种 τ 下与旧实现逐字逐对手相等。"""
     C.partners.cache_clear()
     try:
-        assert C.partners(tau) == _old_partners(tau, None, env)
+        assert C.partners(tau) == _old_partners(tau, None, "")
     finally:
         C.partners.cache_clear()
 
 
 def test_partners_default_and_guard_map_equal_old():
-    """缺省调用（`match._PARTNER`、seed_admit 三处、shadow/signals 都这么调）与旧实现相等；按现进程的 `GUJI_CONFUSABLE`。"""
-    old = _old_partners(C.FONT_TAU, None, C._ENV)
+    """缺省调用（`match._PARTNER`、seed_admit 三处、shadow/signals 都这么调）与旧实现相等；"""
+    old = _old_partners(C.FONT_TAU, None, "")
     assert C.partners() == old
     from open_guji_cv.clustering import match
     assert match._PARTNER == old
@@ -120,10 +118,8 @@ def test_partners_other_font_table_reads_file(tmp_path):
     """给了别的字体表（`path`）照旧读那张表，不拿登记表里的字体对顶替。"""
     p = tmp_path / "font.json"
     p.write_text(json.dumps({"pairs": {"甲由": 0.999}}, ensure_ascii=False), encoding="utf-8")
-    if C._ENV in ("off", "hand+human", "nofont"):
-        pytest.skip("GUJI_CONFUSABLE 关了字体表")
     got = C.partners(C.FONT_TAU, str(p))
-    assert got == _old_partners(C.FONT_TAU, str(p), C._ENV)
+    assert got == _old_partners(C.FONT_TAU, str(p), "")
     assert got["甲"] == {"由"}
 
 

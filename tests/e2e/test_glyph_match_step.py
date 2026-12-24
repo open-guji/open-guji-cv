@@ -162,7 +162,7 @@ def test_diff_verdict_still_reports_best_candidate():
     m._feature = type("F", (), {"extract": staticmethod(
         lambda x: np.array([[1.0, 0.0]], dtype=np.float32))})()
     m.k, m.cov_high, m.miss_wmax = 2, 0.996, 12
-    m.guard_needs_partner_in_db, m._char_set = False, {"傅", "則"}
+    m._char_set = {"傅", "則"}
 
     # 两对都判 diff（wmax 超标），best 是 傅@0.991
     seq = iter([("diff", 0.991), ("diff", 0.930)])
