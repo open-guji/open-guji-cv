@@ -90,10 +90,6 @@ KINDS: tuple[Kind, ...] = (
     # 没有再联网取官方仓。不挂消费者：指纹仍由 ctx_fill.LM_REV 定，换读法不让各书产物过期
     Kind("ctx_siku", "repo", "models/ctx_siku_v1/*", "global", "global",
          (), "SikuRoBERTa（bb25260d）的 safetensors 转存：config.json＋tokenizer＋model.safetensors；4b 填空读它，缺了联网取官方仓"),
-    # 4b 语料上下文意见（`clustering/ctx_ngram.py`，2026-12-24）：全库形近字组邻字计数，按 scripts/ctx_ngram/ 重建。
-    # 目录名带版本。不挂消费者：索引摘要已进 context_layered 的参数指纹
-    Kind("ctx_ngram", "repo", "models/ctx_ngram_v*/index.npz", "global", "global",
-         (), "book-text 全库（剔除自整理书及其同作品）形近字组邻字计数索引＋权重"),
     # 5a 相似度 CNN 的跨书通用底座：几本书的字形库合训一份（同码位跨书合一类），新书开书直接用。多书混合归 global。
     # 目录名带版本 `glyph_sim_base_v<N>`：重训（并进新书）出下一个目录，旧目录不动，钉着旧版的书不受影响
     Kind("glyph_sim_base", "repo", "models/glyph_sim_base_v*/*", "global", "global",
