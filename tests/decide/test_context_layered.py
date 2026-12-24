@@ -83,6 +83,17 @@ def test_step_failed_column_breaks_context(monkeypatch, lm):
     assert _run(monkeypatch, lm, m).columns[0].chars[0].p < 0.5
 
 
+def test_index_fetched_mid_process_is_used(monkeypatch, tmp_path):
+    """起跑前自动取回索引：同一进程里取回前查过版本，取回后不能还记着「缺」。"""
+    f = tmp_path / "index.npz"
+    monkeypatch.setattr(cn, "index_path", lambda: f)
+    assert cn.model_version() == "ctx_ngram@missing" and cn.shared() is None
+    f.write_bytes(b"x")
+    monkeypatch.setattr(cn, "CtxNgram", lambda p: ("loaded", p))
+    assert cn.model_version() != "ctx_ngram@missing" and cn.shared() == ("loaded", f)
+    cn._load.cache_clear(), cn._version.cache_clear()
+
+
 def test_missing_index_fails_loudly(monkeypatch):
     with pytest.raises(MissingDependency, match="guji model fetch"):
         _run(monkeypatch, None, _match())
