@@ -532,7 +532,12 @@ def unused_params(spec: BenchSpec, params: dict | None) -> list[str]:
     if not spec.params and not spec.run.__module__.startswith("open_guji_cv."):
         return []          # 仓外登记的 bench（manager 测试的假件等）没声明就不查
     from .. import steps as _steps  # noqa: F401  —— 触发 Step 注册
+    from ..core.pipeline import rehome_params
     from ..core.step import STEPS
+    # 旧键名照生产认（`seed_admit` → `char_decide` 等）
+    params = {**params, **rehome_params({k: v for k, v in params.items() if k in STEPS or k == "seed_admit" or k == "column_gate"
+                                          if isinstance(v, dict)})}
+    params.pop("seed_admit", None)
 
     def fields(step: str) -> set:
         return set(STEPS[step].spec.params.model_fields) if step in STEPS else set()

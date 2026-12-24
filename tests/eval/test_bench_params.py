@@ -14,6 +14,8 @@ from open_guji_cv.eval import bench as B
     ("read-3d-traits", {"cell_traits": {"residue_touch": True}}, []),
     ("cut-2e-denoise", {"speck_clean": {}}, []),
     ("cut-2d", {"row_segment": {}}, []),
+    ("cut-2d", {"border_detect": {"vline_track": False}}, ["border_detect"]),   # 切字 bench 不重算版面，两臂一样
+    ("decide", {"seed_admit": {"symbol_shape": True}}, []),                     # 旧键名照生产认
 ])
 def test_unused_params(bench, params, bad):
     assert B.unused_params(B.get(bench), params) == bad
