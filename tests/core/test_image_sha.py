@@ -99,16 +99,29 @@ def test_same_image_rerun_stays_fresh(world):
     assert e.page_status(STEPS["t_is_step_b"], 1)[0] == FRESH
 
 
-@pytest.mark.parametrize("drop", ["upstream", "producer"])
-def test_old_entries_without_digest_are_unknown_not_stale(world, drop):
-    e = _engine(world)
-    e.run(pages=[1])
-    sid, field = ("t_is_step_b", "upstream_images") if drop == "upstream" else ("t_is_step_a", "images")
+def _drop(e, sid, field):
     m = e.store.manifest("tis", sid)
     m.put(dataclasses.replace(m.get("p0001"), **{field: None}))
-    if drop == "upstream":
-        e = _engine(world, fill=100)
-        e.run(pages=[1], steps=["t_is_step_a"])
+
+
+def test_producer_without_digest_is_unknown_not_stale(world):
+    e = _engine(world)
+    e.run(pages=[1])
+    _drop(e, "t_is_step_a", "images")
+    assert e.page_status(STEPS["t_is_step_b"], 1)[0] == FRESH
+
+
+def test_consumer_without_digest_reruns_once_producer_rewrites_images(world):
+    """旧底的下游没记摘要、上游重写过图（记了摘要）→ 重算，不整页跳过。"""
+    e = _engine(world)
+    e.run(pages=[1])
+    before = _b(world)
+    _drop(e, "t_is_step_b", "upstream_images")
+    e = _engine(world, fill=100)
+    e.run(pages=[1], steps=["t_is_step_a"])
+    assert e.page_status(STEPS["t_is_step_b"], 1)[0] == STALE
+    e.run(pages=[1])
+    assert _b(world) != before
     assert e.page_status(STEPS["t_is_step_b"], 1)[0] == FRESH
 
 
