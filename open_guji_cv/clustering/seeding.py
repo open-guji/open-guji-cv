@@ -179,6 +179,10 @@ def gold_pending_ids(conn) -> set[str]:
 
     这类刻例暂不参与 3a 匹配，免得有疑的图（如汉书圆圈标成「宋」）继续拿走首位；人裁事件和准入行都留着，
     去掉标记即恢复。字段也认字符串 "true"；证据读不了当没有；库没有 admissions 表就是空集。
+
+    **两条限制（CV0 审，2026-12-23）**：①借库（`--others`／borrow）装载时不装别书的 admissions，借进来的别书刻例
+    即使在它本书库里打了 `gold_pending` 也不生效，要在借入侧另行处理；②打标记本身不改 db 指纹，glyph_match 不会
+    因此自动过期，标记之后相关册要主动重跑才会变。
     """
     import json
     try:
