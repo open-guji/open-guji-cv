@@ -1748,6 +1748,21 @@ def _ref_conv_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coor
             cands = list(getattr(m, "candidates", None) or [])
             top = cands[0][0] if cands else (getattr(m, "char", None) if m is not None else None)
             if top == ch:
+                # 备用参校本补来的字（src=ref2）：库首位同意也不够——这个字有登记异体伴字（吳／吴、既／旣），形只能看图，参校本的形不算证据 → 退待审（CV4 12-24，MJ 脉经1 1:9:12:19）
+                if isinstance(conv_ids, dict) and conv_ids.get(rec.id) == "ref2" and rec.channel == "match_ref":
+                    from .seed_admit_pick import variant_partners
+                    from .seed_admit_common import _parse_follow_ref
+                    parts = variant_partners(ch)
+                    carved = _parse_carved_pairs(p.ref_carved_pairs) if getattr(p, "ref_carved_pairs", "") else {}
+                    follow = _parse_follow_ref(getattr(p, "follow_ref", "") or "")
+                    parts = frozenset(x for x in parts if frozenset((x, ch)) not in carved and follow.get(ch) != x)
+                    if parts:
+                        chan = rec.channel
+                        _demote(rec, "variant_tie")
+                        rec.admit, rec.channel, rec.provenance = False, None, ""
+                        rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "variant_tie"]))
+                        rec.evidence = {**(rec.evidence or {}), "variant_tie": {"char": ch, "lib_top": top, "via": "ref2", "partners": sorted(parts)[:6], "channel": chan}}
+                        n += 1
                 continue
             chan = rec.channel
             _demote(rec, "ref_simplified")

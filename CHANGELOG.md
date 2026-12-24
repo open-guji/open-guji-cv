@@ -7,6 +7,7 @@
 
 ## [未发版]
 
+- PATCH（CV4 12-24，朱楓林集册2 p62:4：主参校本整句缺、备用本有；**指纹变更：无**——新参数 `ref2_fill_gaps` 缺省关，不进参数哈希）：`align_ref` 新增 `ref2_fill_gaps`：主参校本整页锚上了，但有格没有对位字时，用备用参校本重锚本页、只给这些格补字（`AlignRec.src="ref2"`）；备用本整页要锚上且两本在共有格上同字率 ≥0.9。只多给参校字，放行照旧要库证据；另：备用参校本补来的字（src=ref2）经 match_ref 放行时，字有登记异体伴字（吳／吴、既／旣）一律退待审（variant_tie，只收紧，挂在 ref_conv_hold 下，不进参数哈希）。
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
 - PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
 - MINOR（分层语料模型线 2026-12-24，用户在决定卡上选「记录和拦错一起上」；**指纹变更：char_decide、cell_state、group_decision 起过期**（代码哈希＋新上游 `context_layered`；v0.12.21 里这三步本来就要过期，赶同一轮），缺省开）：第四步新增 4b `context_layered`，给登记形近字组的每一格记「同样的左右邻字，全库别的书里写哪个字、把握多大」；收尾新增风险遍 `ctx_oppose`，上下文把握 ≥0.99 选了同组另一字、且两字 3a 字形分差 ≤0.01 的放行格退回待审（只放→审、不改字、不动人裁）。70 册识别稿回放退回 84 格（每册约 1.2），看图真错 45、没错 33、存疑 6。新模型 `models/ctx_ngram_v1/index.npz`（47 MB，已传 R2，`guji model fetch` 自动取）。关法：书层 `context_layered.enabled: false` 或 `char_decide.ctx_oppose: false`。见 `doc/4-定字/上下文意见.md`。
