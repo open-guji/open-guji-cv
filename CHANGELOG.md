@@ -6,6 +6,7 @@
 - PATCH（CV1 12-24，开关清理·合并⑥，CV0 定等 v0.12.21 发后合；**指纹不变**，`core/page_kinds.py` 不在任何 Step 的 code_deps）：`page_kinds` 加页型 `column_grid`（列网格页），翻成 `border_detect.column_grid_pages`，值一字不改、与老写法逐位相同，新旧两处写不同页报错；殿本 12 册＋朱楓林集 1 册现在可以改写 page_kinds。`grid_col_pitch`（这些页的列距先验）仍是 `params.border_detect` 原参数，不在本 PR 合并；老写法照旧能读（`OLD_SYNTAX_EXEMPT` 豁免 `reject_old_syntax`，同 layout_off；殿本 14 册＋朱楓林集 1 册现用老写法，中心库册配置迁完再收紧）。
 下加一行（档位写明）。
 下- PATCH（CV0 12-23；**指纹变更：有，char_decide、decide_gate 起过期**；没有新开关）：无框的 **AI 钉**（level=ai）不再拿图兜底——没有 u（或账里查不到 u）时只剩旧格号，同号现格多半是邻字、图像又像会误判通过（全上古文 001–003 认错 12 格）。比不了的回待审（绑定行 `why=ai_no_image`，裁于现行切分之后的照旧按号用）。补过 `~u` 抄件的无框无 u AI 原件整条不再用（绑定表与 `human_chars` 都跳过），同一裁定只按 `~u` 生效。人裁（含会员票）与带框的钉不变。测试：tests/feedback/test_ai_pin_no_image_fallback.py。
+下- PATCH（CV0 12-23；**指纹变更：有，char_decide、decide_gate 起过期**；没有新开关）：无框的 **AI 钉**（level=ai）不再拿图兜底——没有 u 时只剩旧格号，同号现格多半是邻字、图像又像会误判通过（全上古文 001–003 认错 12 格）。比不了的回待审（绑定行 `why=ai_no_image`，裁于现行切分之后的照旧按号用）。补过 `~u` 抄件的无框无 u AI 原件整条不再用（绑定表与 `human_chars` 都跳过），同一裁定只按 `~u` 生效（抄件的 u 在账里查不到、本页没账时也回待审，不按抄来的旧格号比图）。人裁（含会员票）与带框的钉不变。测试：tests/feedback/test_ai_pin_no_image_fallback.py。
 加一行（档位写明）。
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
