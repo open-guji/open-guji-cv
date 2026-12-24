@@ -3,6 +3,7 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- PATCH（CV2 12-24，**指纹变更：row_segment 起过期**；已出 v0.1 的册不重跑）：row_segment 职名列路径（`_run_roster` 的「落在印里的字丢掉」）不再用网点斑块印（seal_detect.halftone 的 crisp／density／无模板印）。v0.12.15 起 halftone 缺省开，脉经 6:5 一方淡印压着第 2 列整列职名字，网点印框 [227,2300,627,2800] 盖住整列，职名路径按框重叠≥0.5 丢格（25→20，缺「聞檢院上護」）；≤v0.12.14 没有这路印，职名页本就不靠它。只影响职名列路径，其它路径与网点印照旧。（曾试把 halftone 的大连通块占比上限 0.65→0.6：6:5 为 0.633 可挡，但全上古文 001 p44 的真印也在 0.6–0.65 间被挡，放弃。）
 - PATCH（CV1 12-24，开关清理·合并①，CV0 定等 v0.12.21 发后合；指纹逐位不变，不让产物过期）：退役 `border_detect_gate.expected_cols`（全库 1,340 册都没设，None＝取书级 `expected_cols`），闸只读页表或书级；写了值会报错，指纹里补回原值 None（`core/retired_params.py` always）。`retired_check` 本机 4 个工作区 174 册 5046 步次 params_hash 不同 0 处。`expected_cols_pages` 各步各存一份的统一要碰 `core/book.py`／CV2 的列几何与闸，不在本 PR。
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
 - PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
