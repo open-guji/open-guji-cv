@@ -66,6 +66,10 @@ class GlyphCandidateParams(BaseModel):
     font_rerank_fonts: str = ""
     """参与取最大的字体，逗号分隔的字体文件名前缀（`FONT_ORDER` 里的 iming／jigmo／kangxi／genmin）；空＝全部。
     康熙体（TypeLand）是商业字体、授权待定，书层可在此去掉。只在 font_rerank 非空时进指纹。"""
+    font_rerank_keep_top1: bool = False
+    """（2026-12-24）`font_rerank` 开着时原首位不动，只重排其余：重排前 3a 前的 r5 余弦首位那个字仍排第 1，其余前 k 名按
+    逐字体最大分重排，且分不超过原首位的原分（不抬高首位的分）。缺省关；**只在 font_rerank 非空且本键为真时进参数指纹**。
+    史記 02 离线估计：整体重排 @1 −1.1pt，保首位后 @1 回到原样、@10 保住约 2/3 以上；精确数见 bench。"""
     hanzi: str = ""
     """异体族展开读的那一片库内容的摘要（`hanzi.slices.family_digest`），**自动填**（开着才填），yaml 里不用写；
     与接入时的基线相同就不进参数指纹（已有产物逐位不变），库的这一片变了才进、产物才过期。"""
@@ -79,8 +83,10 @@ class GlyphCandidateParams(BaseModel):
         if isinstance(d, dict) and not d.get("ocr_fuse"):
             d.pop("ocr_fuse", None)
         if isinstance(d, dict) and not d.get("font_rerank"):
-            for k in ("font_rerank", "font_rerank_k", "font_rerank_fonts"):
+            for k in ("font_rerank", "font_rerank_k", "font_rerank_fonts", "font_rerank_keep_top1"):
                 d.pop(k, None)
+        if isinstance(d, dict) and not d.get("font_rerank_keep_top1"):
+            d.pop("font_rerank_keep_top1", None)
         if isinstance(d, dict) and d.get("hanzi", "") in ("", BASELINE_FAMILY):
             d.pop("hanzi", None)
         return d
@@ -186,7 +192,7 @@ def font_files(spec: str) -> list[str]:
     return fs
 
 
-def font_rerank_sims(L: dict, q, s, k: int, files: list[str]):
+def font_rerank_sims(L: dict, q, s, k: int, files: list[str], keep_top1: bool = False):
     """前 k 名的分换成 max(自己的 r5 余弦, 逐字体最大余弦)，其余位置不动；返回新的 sims 向量。
 
     `rank_cell` 照旧按 sims 排序、族展开读各字 sims，所以输出的次序与分一致（下游再按分排也不变）。纯函数部分见 `overlay_head`。
@@ -200,14 +206,25 @@ def font_rerank_sims(L: dict, q, s, k: int, files: list[str]):
         v = _char_font_embs(L, L["chars"][int(j)], files)
         if len(v):
             m[i] = float((v @ q).max())
-    return overlay_head(s, top, m)
+    return overlay_head(s, top, m, keep_top1)
 
 
-def overlay_head(s, top, m):
-    """`top`（行号）里每字的分取 max(s, m)；m=-1（该字没有任何字体渲染）时等于原分；其余位置不动。"""
+def overlay_head(s, top, m, keep_top1: bool = False):
+    """`top`（行号）里每字的分取 max(s, m)；m=-1（该字没有任何字体渲染）时等于原分；其余位置不动。
+
+    `keep_top1`：`top` 已按原分降序，`top[0]` 是原首位，保持它排第 1 且分不变；其余前 k 名里分超过「原首位原分 − 1e-6」的，
+    按重排后的次序压到略低于它（每名再低 1e-7），次序不变。"""
     import numpy as np
     out = np.array(s, copy=True)
     out[top] = np.maximum(out[top], np.asarray(m, out.dtype))
+    if keep_top1 and len(top) > 1:
+        j0, rest = top[0], np.asarray(top[1:])
+        cap = out.dtype.type(s[j0] - 1e-6)
+        out[j0] = s[j0]
+        over = rest[out[rest] > cap]
+        if len(over):
+            for r, j in enumerate(over[np.argsort(-out[over], kind="stable")]):
+                out[j] = cap - out.dtype.type(1e-7) * r
     return out
 
 
@@ -316,7 +333,7 @@ class GlyphCandidateStep(Step):
             files = font_files(p.font_rerank_fonts) if p.font_rerank == "max" else []
             for qi, ((col, r), s) in enumerate(zip(queue, sims)):
                 s = np.asarray(s)
-                s_rank = font_rerank_sims(L, q[qi], s, p.font_rerank_k, files) if files else s
+                s_rank = font_rerank_sims(L, q[qi], s, p.font_rerank_k, files, p.font_rerank_keep_top1) if files else s
                 cands, fam_of = rank_cell(s_rank, L["chars"], L["index"], L["family"],
                                           p.topk, p.fam_top, p.fam_after)
                 o = (ocr_by or {}).get(r.id)
