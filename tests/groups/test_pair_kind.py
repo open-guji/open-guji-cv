@@ -72,7 +72,8 @@ def test_every_registered_v_row_is_visible_to_variant_hold():
     例外只许在下面登记，新增例外要写原因。"""
     from open_guji_cv.steps.seed_admit_pick import is_variant_pair
     NEAR_FIRST = {"賓賔", "宫宮", "塡填", "宼寇", "候𠉀"}  # 同属 near 组，设计上 near 优先
-    LEGACY = {"㓂寇", "侯𠋫", "象𧰼", "隸𨽻"}  # 早于 #2915 的 V 行，v2 里不在 variant 组（待 CV0 定）
+    LEGACY = {"㓂寇", "侯𠋫", "象𧰼", "隸𨽻",  # 早于 #2915 的 V 行，v2 里不在 variant 组（待 CV0 定）
+              "㸔看", "被𬒳", "踳蹖"}  # 同上；若让 build_near_groups_v2 把 V 行都当候选，这三对会进异体拦（CV3 建议 4，待 CV0 定）
     bad = []
     for key, kind in load_pair_kinds().items():
         a, b = sorted(key)
