@@ -134,7 +134,8 @@ def score_3c(ctx: BenchCtx, pred: Path) -> BenchResult:
     m["extB_n"] = len(ext)
     m["nonchar"] = meta["nonchar"]
     _origin_split(m, per, ctx)
-    items = [{"id": x["id"], "layer": x["layer"], "ok": bool(x["r_cand"] and x["r_cand"] <= 10), "rank": x["r_cand"]}
+    items = [{"id": x["id"], "layer": x["layer"], "ok": bool(x["r_cand"] and x["r_cand"] <= 10), "rank": x["r_cand"],
+              "s_top1": x.get("s_top1"), "s_gap12": x.get("s_gap12")}      # 原首位的 r5 余弦、与第 2 名的差（定保首位阈用）
              for x in per]
     # 金标是 char-candidates（按书），不随 --vol 变：不贴册标签，免得误导（CV3 12-22）
     return BenchResult("read-3c-cands", ctx.book, [], m, "recall_at_10", items=items, n=len(per),

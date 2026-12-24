@@ -231,7 +231,10 @@ def compute(a, log=print) -> dict:
         s_rank = GC.font_rerank_sims(GC._load(), img.Q[r["id"]], s, gp.font_rerank_k, ffiles, gp.font_rerank_keep_top1) if ffiles else s
         cand50, _fo = rank_cell(s_rank, img.chars, img.pack.index, img.family, gp.topk, gp.fam_top, gp.fam_after)
         x = {"r_cand": rank([c for c, _ in cand50], g), "id": r["id"], "layer": r["layer"], "book": r["book_title"], "st": r["stratum"],
-             "r_lib": rank(lib, g), "r_rare": rank(rare, g), "r_full": rank([c for c, _ in full], g)}
+             "r_lib": rank(lib, g), "r_rare": rank(rare, g), "r_full": rank([c for c, _ in full], g),
+             # 原首位的 r5 余弦与它和第 2 名的差（2026-12-24：定「原分低于某值才许 font_rerank 换首位」的阈用）
+             "s_top1": round(full[0][1], 5) if full else None,
+             "s_gap12": round(full[0][1] - full[1][1], 5) if len(full) > 1 else None}
         # 固定池：产线 3a 前 5 ∪ 3b（原序：3a 在前），图像分现场算
         fixed = list(dict.fromkeys(lib + rare))
         libs = {c: float(v) for c, v in pool_in.get("lib") or []}
