@@ -7,6 +7,12 @@
 
 ## [未发版]
 
+## [0.12.29] - 2026-12-24
+
+**指纹变更（对 v0.12.28）：align_ref、char_decide、cell_state、group_decision 起过期（所有册）。同义异体登记让各套书放行格多退待审 ≤0.05%。已出 v0.1 的册不重跑。** 脉经册6 重放从本版起。分层语料模型线（`context_layered`）本版不带。
+
+- PATCH（CV3／CV4 12-24，CV0 定；**指纹变更：align_ref、char_decide、cell_state、group_decision 起过期（所有册）**；实际多退待审各套书 ≤0.05%）：同义异体登记批 133 行进 `variants.pairkind.tsv`（冝／宜、棃／梨、襃／褒等；不含 厡／原、即／𭅺；隐／隱 行未登，但经 隐–隠–隱 仍算异体），重建 `near_groups/v2.json`；V 对改用并查集合并（一字多伙伴不再互相盖掉）。（#2915）
+
 ## [0.12.28] - 2026-12-24
 
 **指纹变更（对 v0.12.27）：align_ref、char_decide、cell_state、group_decision 起过期（代码变，所有册）；实际产物只变配了备用参校本的书（朱楓林集、脉经）：备用本补来的字遇异体伴字退待审，#2910 朱楓林集册2 p35 由放行回待审 16 格。`ref2_fill_gaps` 缺省关。已出 v0.1 的册不重跑。** 分层语料模型线（`context_layered`）本版不带。

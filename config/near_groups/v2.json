@@ -44,8 +44,8 @@
   "shape": 679
  },
  "n_pairs_by_class": {
-  "same": 603,
-  "one": 175,
+  "same": 609,
+  "one": 169,
   "related": 62,
   "veto": 102,
   "none": 321
@@ -2126,6 +2126,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -2713,6 +2714,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -2874,6 +2876,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -3127,6 +3130,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -3222,6 +3226,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -3317,6 +3322,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -3445,6 +3451,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -4045,6 +4052,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -4189,6 +4197,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -4721,6 +4730,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -4950,6 +4960,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -5305,6 +5316,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -5658,6 +5670,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -6753,6 +6766,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -6924,6 +6938,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -9587,6 +9602,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -9912,6 +9928,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -10939,6 +10956,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -11349,6 +11367,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -11432,6 +11451,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -11791,6 +11811,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -12733,6 +12754,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -12813,6 +12835,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -13009,6 +13032,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -13220,6 +13244,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -13266,6 +13291,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -13306,6 +13332,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -13585,10 +13612,11 @@
    "pairs": {
     "䦨闌": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -14495,6 +14523,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -14752,6 +14781,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -15948,6 +15978,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -16551,6 +16582,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -20143,10 +20175,11 @@
    "pairs": {
     "刧刼": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "variant?"
       ]
@@ -22340,6 +22373,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -22843,6 +22877,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -22936,6 +22971,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -23426,6 +23462,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -23509,6 +23546,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -23863,6 +23901,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -25888,6 +25927,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "variant?"
       ]
@@ -25928,6 +25968,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -27392,6 +27433,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -28127,6 +28169,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -28791,6 +28834,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -29116,6 +29160,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -29675,6 +29720,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -29955,6 +30001,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -30073,6 +30120,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -30767,6 +30815,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -32647,6 +32696,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -33812,6 +33862,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -34147,6 +34198,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -34970,6 +35022,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -36759,6 +36812,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -37270,6 +37324,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -38447,6 +38502,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -38738,6 +38794,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -41760,6 +41817,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -41803,6 +41861,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -43182,10 +43241,11 @@
    "pairs": {
     "禇褚": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -43463,6 +43523,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -43962,6 +44023,7 @@
        "hydzd",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -44740,6 +44802,7 @@
        "hydzd",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -44871,6 +44934,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -45483,10 +45547,11 @@
    "pairs": {
     "絲𢇁": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -45640,6 +45705,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -45797,6 +45863,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -46256,6 +46323,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -46884,10 +46952,11 @@
    "pairs": {
     "聴聼": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "yitizi"
-      ]
+      ],
+      "human": "V"
      },
      "scope": "hand",
      "src": [
@@ -46974,6 +47043,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -47538,6 +47608,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -47580,6 +47651,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -47801,10 +47873,11 @@
    "pairs": {
     "苖苗": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "moe"
       ],
+      "human": "V",
       "other": [
        "variant?"
       ]
@@ -49621,6 +49694,7 @@
        "hydzd",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -49906,6 +49980,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -50461,6 +50536,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "variant?"
       ]
@@ -51202,6 +51278,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -51987,6 +52064,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -52067,6 +52145,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -52114,6 +52193,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -52202,6 +52282,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -52582,6 +52663,7 @@
        "hydzd",
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -53201,6 +53283,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -53496,6 +53579,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -53661,6 +53745,7 @@
        "hydzd",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -53700,7 +53785,8 @@
       "fams": [
        "unihan",
        "yitizi"
-      ]
+      ],
+      "human": "V"
      },
      "scope": "hand",
      "src": [
@@ -54276,6 +54362,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -54316,7 +54403,8 @@
       "fams": [
        "unihan",
        "yitizi"
-      ]
+      ],
+      "human": "V"
      },
      "scope": "hand",
      "src": [
@@ -56049,6 +56137,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -56091,6 +56180,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
