@@ -449,11 +449,11 @@ class AlignRefParams(BaseModel):
     采信闸同主本（`label_page`：equal 全收、等长 replace 被夹住且 ≤`replace_max_len`），另要 equal 字占载体串 ≥`REF2_MIN_EQUAL_FRAC`（防锚错页）；
     产出的 `AlignRec.src="ref2"`、`PageAlignRef.anchor_via="ref2"`；下游按转繁字位同等对待（`seed_admit.ref_conv_hold`：要字形库首位＝该字才放，
     备用本不能单独决定字形）。"""
-    ref2_fill_gaps: bool = False
+    ref2_fill_gaps: bool = True
     """备用参校本补空（CV4 2026-12-24，朱楓林集册2 p62:4）：主参校本整页锚上了、但某些格没有参校字（主本整句缺／文不同），
     再用备用参校本（同 `ref2_fingerprint` 那组）把本页重锚一遍，**只给主本没有对位字的格补字**（`AlignRec.src="ref2"`）。
-    采信闸：备用本整页要锚上、equal ≥`REF2_MIN_EQUAL_FRAC`，且两本在**都有字的格**上同字率 ≥`REF2_FILL_AGREE`（防锚错）。缺省关（不进参数哈希）。
-    只多给参校字，放行照旧要字形库首位同意（`ref_conv_hold`、`lib_gate`）。"""
+    采信闸：备用本整页要锚上、equal ≥`REF2_MIN_EQUAL_FRAC`，且两本在**都有字的格**上同字率 ≥`REF2_FILL_AGREE`（防锚错）。缺省**开**（2026-12-24 起；只对册里配了备用参校本的书起作用——`ref2_fingerprint` 为空时整个不进参数 dump，没有备用本的书参数哈希不变；有备用本的书哈希变，align_ref 起过期）。
+    只多给参校字，放行照旧要字形库首位同意（`ref_conv_hold`、`lib_gate`）；补来的字有登记异体伴字一律退待审。"""
     fill_fingerprint: str = ""
     """补缺本（册配置 `references[].use: fill`，GUJI-778）的文件指纹：册里有补缺本时由
     `core/step.py::_with_fill_fingerprint` 自动填，非空才在主参校本缺字位上找补缺字（`PageAlignRef.ref_fill`）。
@@ -875,8 +875,8 @@ class AlignRefParams(BaseModel):
             d.pop("fill_fingerprint", None)
         if isinstance(d, dict) and not self.ref2_fingerprint:
             d.pop("ref2_fingerprint", None)
-        if isinstance(d, dict) and not self.ref2_fill_gaps:
-            d.pop("ref2_fill_gaps", None)
+        if isinstance(d, dict) and not self.ref2_fingerprint and self.ref2_fill_gaps:
+            d.pop("ref2_fill_gaps", None)          # 没有备用参校本且取缺省（开）＝不进 dump／指纹；写 false 的照进 dump，免得重建参数时被缺省盖掉
         if isinstance(d, dict) and not self.coord_legacy_line_guard:
             d.pop("coord_legacy_line_guard", None)
         if isinstance(d, dict) and self.alt_select == "align":
