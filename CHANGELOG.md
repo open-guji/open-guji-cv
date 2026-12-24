@@ -1,14 +1,14 @@
 # Changelog
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
-本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [0.12.22] - 未发版
-
-- PATCH（CV0 12-23，开关清理·定字第一批；**指纹变更：有，align_ref 起过期（代码哈希），合前按逐字节比对结果登 code_equiv**）：align_ref 八个固定开的开关退役并删掉关的分支：agree_as_unsure、alt_more、coord_neighbor、coord_ref_hint、edge_noref、gap_hint、gap_noref、lib_gate。书层写 true 照读不报错，写 false 报错（core/retired_params.py）。
-
-## [未发版]
+本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 下加一行（档位写明）。
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
+
+## [0.12.22] - 未发版
+
+- PATCH（CV0 12-23，开关清理·定字第一批；**指纹变更：有，align_ref 起过期（代码哈希），合前按逐字节比对结果登 code_equiv**）：align_ref 八个固定开的开关退役并删掉关的分支：agree_as_unsure、alt_more、coord_neighbor、coord_ref_hint、edge_noref、gap_hint、gap_noref、lib_gate。书层写 true 照读不报错，写 false 报错（core/retired_params.py）。
 
 ## [未发版]
 
