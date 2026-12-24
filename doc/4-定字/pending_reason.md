@@ -13,6 +13,7 @@
   判法在 `steps/char_decide_reasons.py`，逐条搬自 manager `review/reasons.py::classify`：按 priority 从小到大试，第一个命中的是这一格的原因；
   **第一个命中的若归别人**（切分 S、遮挡 D、库刻例 L02／L04、复审 X02–X04……），这格写 `None`，manager 自判类照旧覆盖，缺或 `unknown` 回退 `reasons_for_pending`。
 - 已放行的格、排除名单上的格：`pending_reason` 恒 `None`。
+- **空 `pending_reason` 的未放行格是约定，不是漏写**（2026-12-24，全上古文 001 job31445 的 697 格核过）：第一个命中的原因归别人（切分 CV2：seg_defect／seg_col_unaligned／seg_page_unaligned／manual_cells_remapped，符号 GM2：symbol_cell，遮挡 GM4：occluded_*，库刻例 manager：lib_sparse_dissent／lib_unrecognized）时 cv 写 `None`，原因由 manager 按 doubts 与产物反推（`reasons_for_pending`），待审单照常开出。遮挡格在收尾前就被跳过（也没有 `form_src`）。用真字形库对 697 格逐格重放，cv 的分类与 manager 一致（313／154／124／68／库刻例 26／遮挡 11／其他 1），没有哪个闸漏写。**没有字形库时**（`lib_own_counts` 读不到）`lib_missing` 分支会落 `stage_missing`，那是缺库的标记，不是管线缺步骤；别在没库的机器上拿重放结果判漏写。要让 cv 也写他人名下的原因，等于加字段，会让全书 char_decide 过期（`char_decide_reasons` 在 `code_deps` 里，`code_equiv` 只认逐字节不变），暂不做。
 - `pending_reason_detail`：同 manager `detail_of`（组 id、字对、码位），不是判定依据；依据在格的 `evidence`／`doubts`。
 - `form_src`：这一格放字（或默认字）的来源，`human`（人裁）｜`code_table`（私用码表）｜`group`（字组流程放行）｜`ref`（整理本，provenance=align／context 或通道带 ref）｜`lib`（字形库）；没放字（□、空）为 None。
 - 过渡期两边都算，用 ai-team `domain/CV/A24/decide-bench/diff_pending_reason.py` 出逐格差异表（GM4 方案）；一两轮后 manager 切到读产物。
