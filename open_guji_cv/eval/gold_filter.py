@@ -24,7 +24,13 @@ def evidence_not_gold(evidence: Any) -> bool:
     if not isinstance(evidence, dict):
         return False
     v = evidence.get("not_gold")
-    return v is True or (isinstance(v, str) and v.strip().lower() == "true")
+    if v is True or (isinstance(v, str) and v.strip().lower() == "true"):
+        return True
+    # 12-24（GM4/GM2）：整簇点选入库的刻例里有一批没带 not_gold（三国志、后汉书、汉书共 383 条，GM2 在补）；
+    # 证据里写着整簇点选或 cluster_judge 通道的，不管带没带 not_gold 一律不当金标
+    if str(evidence.get("selection") or "").strip() == "整簇点选":
+        return True
+    return any(str(evidence.get(k) or "").strip() == "cluster_judge" for k in ("channel", "source_channel", "via", "来源通道"))
 
 
 def event_not_gold(e: Any) -> bool:
@@ -44,9 +50,36 @@ def event_not_gold(e: Any) -> bool:
 
 
 def not_gold_ids(conn: sqlite3.Connection) -> set[str]:
-    """字形库里 `evidence.not_gold=true` 的实例号。库没有 evidence 列或没有这样的行就是空集。"""
+    """字形库里 `evidence.not_gold=true`、或 `selection=整簇点选`、或 cluster_judge 通道的实例号。库没有 evidence 列或没有这样的行就是空集。"""
     try:
-        rows = conn.execute("SELECT instance_id, evidence FROM admissions WHERE evidence LIKE '%not_gold%'").fetchall()
+        rows = conn.execute("SELECT instance_id, evidence FROM admissions WHERE evidence LIKE '%not_gold%' OR evidence LIKE '%selection%' OR evidence LIKE '%cluster_judge%'").fetchall()
     except sqlite3.Error:
         return set()
     return {iid for iid, ev in rows if evidence_not_gold(ev)}
+
+
+def _cell_key(iid: str, u: Any) -> tuple[str, Any, str] | None:
+    """(册, u, a/b) —— 双行小字 a、b 两半共用 u，不带 a/b 会把另一半误跳。"""
+    parts = str(iid).split(":")
+    if u is None or len(parts) < 5:
+        return None
+    vol = parts[1] if parts[0] in ("v1", "v2") else parts[0]
+    last = parts[-1]
+    sub = "".join(ch for ch in last if ch in "ab") if last[:1].isdigit() or last[:1] == "-" else ""
+    return (vol.lstrip("0") or "0", u, sub)
+
+
+def not_gold_cell_keys(conn: sqlite3.Connection, inst_u) -> set[tuple[str, Any, str]]:
+    """库里 not_gold 刻例所在的格（册＋u＋a/b）。`inst_u(instance_id)` 取该刻例的 u（`eval/physical_cell.build_u_hooks()['inst_u']`）。
+    评测留出里的格可能是另一个实例号（重切、换号），要按格对，不能只按实例号。"""
+    out = set()
+    for iid in not_gold_ids(conn):
+        k = _cell_key(iid, inst_u(iid))
+        if k:
+            out.add(k)
+    return out
+
+
+def in_not_gold_cells(keys: set, iid: str, inst_u) -> bool:
+    k = _cell_key(iid, inst_u(iid))
+    return bool(k and k in keys)

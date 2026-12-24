@@ -116,18 +116,26 @@ def index_path() -> Path:
 
 
 @lru_cache(maxsize=1)
-def shared() -> CtxNgram | None:
-    """进程内单例；索引没取回返回 None。"""
-    p = index_path()
-    if not p.is_file():
-        _log.warning("4b 语料计数索引没取回（%s）：先 `guji model fetch`", REL_PATH)
-        return None
+def _load(p: Path) -> CtxNgram:
     return CtxNgram(p)
 
 
 @lru_cache(maxsize=1)
-def model_version() -> str:
-    """索引内容摘要，进参数指纹：索引换了，产物才过期。"""
+def _version(p: Path) -> str:
     from ..core.model_pack import _sha_cached
+    return f"ctx_ngram@{_sha_cached(p)[:12]}"
+
+
+def shared() -> CtxNgram | None:
+    """进程内单例；索引没取回返回 None（不缓存：起跑前会自动取回，取回后同一进程要能用上）。"""
     p = index_path()
-    return f"ctx_ngram@{_sha_cached(p)[:12]}" if p.is_file() else "ctx_ngram@missing"
+    if not p.is_file():
+        _log.warning("4b 语料计数索引没取回（%s）：先 `guji model fetch`", REL_PATH)
+        return None
+    return _load(p)
+
+
+def model_version() -> str:
+    """索引内容摘要，进参数指纹：索引换了，产物才过期。没取回时不缓存，同 `shared`。"""
+    p = index_path()
+    return _version(p) if p.is_file() else "ctx_ngram@missing"
