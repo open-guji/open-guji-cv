@@ -656,32 +656,40 @@ def _log_root_of(log):
     return _log_root(log)
 
 
-def _dangling_count(book: str, log) -> tuple[int, int] | None:
-    """被闸丢的人裁里「真悬空（同 u 没有别的行顶着）」与「已有顶替」条数；算不出返回 None（调用方按老口径全算丢）。"""
+def _dangling_count(book: str, log) -> tuple[int, int, int, int] | None:
+    """被闸丢的人裁里 `(裁定悬空, 裁定顶替字不同, 有顶替且字相同, 切分意见类悬空／字不同)` 条数；算不出返回 None（调用方按老口径全算丢）。
+    裁定＝有字的 confirm 和格级「无字」类（figure／unrec／not_a_char／damaged），`core.dropped_rulings.is_ruling`；
+    切分意见（cutline、seg_defect、skip、collate、页级 verdict 等）换图源后作废是正常的，只提示不拦（CV0 12-24）。
+    顶替字不同＝同事件／同 u 的过闸人裁合起来都没有同字，且被丢的不比它们早（CV4 加时间比较）。"""
     if log is None:
         return None
     try:
-        from ..core.dropped_rulings import dropped_rulings
-        dang, covered = dropped_rulings(book, _log_root_of(log))
-        return len(dang), covered
+        from ..core.dropped_rulings import dropped_rulings_split
+        dang, conflict, same = dropped_rulings_split(book, _log_root_of(log))
+        r = lambda xs: sum(1 for x in xs if x.get("ruling"))
+        return r(dang), r(conflict), same, (len(dang) - r(dang)) + (len(conflict) - r(conflict))
     except Exception:  # noqa: BLE001
         return None
 
 
 def _warn_revgate_loud(book: str, gone: int, log=None) -> None:
     """页表 rev 闸丢掉事件时醒目报一次（每进程每册一次，写 stderr；2026-12-22 CV0：康熙 03 丢 185 条人裁只在普通日志里）。
-    给了 ``log`` 就分开报（GM2 12-24，EXE1 殿本跑单日志吓人）：**真悬空**（人裁被丢、同 u 没有别的行顶着）才报「人裁可能丢失」，
-    ``GUJI_REVGATE_STRICT=1`` 也只在真悬空>0 时报错让出包单失败；全有顶替的只提示一行。算不出悬空（没给 log／读不了）按老口径：全算丢。
-    只报不改产物。"""
+    给了 ``log`` 就分开报（GM2 12-24，EXE1 殿本跑单日志吓人）：**裁定真悬空**（人裁被丢、同事件／同 u 没有别的行顶着）和**顶替字不同**才报
+    「人裁可能丢失」，``GUJI_REVGATE_STRICT=1`` 也只在这两类>0 时报错让出包单失败；全有同字顶替、或只剩切分意见类的只提示一行。
+    算不出悬空（没给 log／读不了）按老口径：全算丢。只报不改产物。"""
     strict = os.environ.get("GUJI_REVGATE_STRICT", "").strip() in ("1", "true", "on")
     split = _dangling_count(book, log)
-    if split is not None and split[0] == 0:
+    if split is not None and split[0] == 0 and split[1] == 0:
         if book not in _REVGATE_WARNED:
             _REVGATE_WARNED.add(book)
-            print(f"ℹ {book} 有 {gone} 条事件因页表 rev 与册 yaml 的 source_rev 不符没被采信；其中人裁无真悬空（{split[1]} 条已有同 u 的过闸行顶替）", file=sys.stderr)
+            print(f"ℹ {book} 有 {gone} 条事件因页表 rev 与册 yaml 的 source_rev 不符没被采信；其中裁定无真悬空（{split[2]} 条已有同字顶替；"
+                  f"{split[3]} 条切分意见类悬空／字不同，换图源后作废属正常，不拦）", file=sys.stderr)
         return
-    n = split[0] if split is not None else gone
-    what = f"真悬空人裁 {n} 条（另 {split[1]} 条已有顶替）" if split is not None else f"{gone} 条事件"
+    if split is not None:
+        what = (f"真悬空裁定 {split[0]} 条、顶替字不同的 {split[1]} 条（另 {split[2]} 条已有同字顶替，"
+                f"{split[3]} 条切分意见类不计）")
+    else:
+        what = f"{gone} 条事件"
     if strict:
         raise RuntimeError(f"页表 rev 闸丢了 {book} 的 {what}（锚里 rev 与册 yaml source_rev 不符）；"
                            "GUJI_REVGATE_STRICT=1 不许静默丢人裁，先补锚（guji decision reanchor）或核 source_rev")

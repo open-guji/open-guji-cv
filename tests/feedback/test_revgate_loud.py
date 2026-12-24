@@ -56,7 +56,7 @@ def test_write_and_clear_sidecar(tmp_path, monkeypatch):
 def test_split_report_covered_only_is_quiet(monkeypatch, capsys):
     from open_guji_cv.feedback import lookup
     monkeypatch.setattr(lookup, "_REVGATE_WARNED", set())
-    monkeypatch.setattr(lookup, "_dangling_count", lambda book, log: (0, 120))
+    monkeypatch.setattr(lookup, "_dangling_count", lambda book, log: (0, 0, 120, 0))
     monkeypatch.setenv("GUJI_REVGATE_STRICT", "1")
     lookup._warn_revgate_loud("01", 4493, object())          # 全有顶替：STRICT 也不报错
     assert "无真悬空" in capsys.readouterr().err
@@ -66,7 +66,32 @@ def test_split_report_dangling_strict_raises(monkeypatch):
     import pytest
     from open_guji_cv.feedback import lookup
     monkeypatch.setattr(lookup, "_REVGATE_WARNED", set())
-    monkeypatch.setattr(lookup, "_dangling_count", lambda book, log: (3, 100))
+    monkeypatch.setattr(lookup, "_dangling_count", lambda book, log: (3, 0, 100, 0))
     monkeypatch.setenv("GUJI_REVGATE_STRICT", "1")
-    with pytest.raises(RuntimeError, match="真悬空人裁 3 条"):
+    with pytest.raises(RuntimeError, match="真悬空裁定 3 条"):
         lookup._warn_revgate_loud("01", 4493, object())
+
+
+def test_split_report_conflict_strict_raises(monkeypatch, capsys):
+    """顶替行字与被丢人裁不同：不当「已顶替」放过，STRICT 下拦（CV2 12-24）。"""
+    import pytest
+    from open_guji_cv.feedback import lookup
+    monkeypatch.setattr(lookup, "_REVGATE_WARNED", set())
+    monkeypatch.setattr(lookup, "_dangling_count", lambda book, log: (0, 2, 100, 0))
+    monkeypatch.setenv("GUJI_REVGATE_STRICT", "1")
+    with pytest.raises(RuntimeError, match="顶替字不同的 2 条"):
+        lookup._warn_revgate_loud("01", 4493, object())
+    monkeypatch.delenv("GUJI_REVGATE_STRICT")
+    lookup._warn_revgate_loud("01", 4493, object())          # 非 STRICT 只醒目告警
+    assert "人裁可能丢失" in capsys.readouterr().err
+
+
+def test_split_report_only_nonruling_is_quiet_even_strict(monkeypatch, capsys):
+    """只剩切分意见类悬空（cutline、seg_defect…）：STRICT 也不拦，只提示（CV0 12-24 ④）。"""
+    from open_guji_cv.feedback import lookup
+    monkeypatch.setattr(lookup, "_REVGATE_WARNED", set())
+    monkeypatch.setattr(lookup, "_dangling_count", lambda book, log: (0, 0, 98, 1715))
+    monkeypatch.setenv("GUJI_REVGATE_STRICT", "1")
+    lookup._warn_revgate_loud("01", 4493, object())
+    err = capsys.readouterr().err
+    assert "切分意见类" in err and "1715" in err
