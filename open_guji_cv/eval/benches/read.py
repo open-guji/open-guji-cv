@@ -339,6 +339,10 @@ def e2e_score(ctx: BenchCtx, pred: Path) -> BenchResult:
                 continue
             ok = (x["verdict"] == "same" and x.get("char") == x["gold"]) if x["answerable"] else x["verdict"] != "same"
             items.append({"id": x["id"], "ok": bool(ok), "answerable": x["answerable"], "verdict": x["verdict"]})
+    # 上面的「same 错格／精度」是 headline 口径：不含 hard_pair（形近字对）与体检标记格。
+    # 这两类认错恰是最要看的，另按全部格记一项（含库外误放），判开关零错以它和逐格结果为准（12-24 near_shape 漏格）。
+    if items:
+        m["错 same·全部格"] = sum(x["verdict"] == "same" and not x["ok"] for x in items)
     return BenchResult("read-3a-e2e", ctx.book, ctx.vols, m, "same 精度", items=items, n=len(items) or None)
 
 
