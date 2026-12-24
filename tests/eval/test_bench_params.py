@@ -5,9 +5,11 @@ from open_guji_cv.eval import bench as B
 
 
 @pytest.mark.parametrize("bench, params, bad", [
-    ("read-final", {"glyph_analyzer": {"enabled": True}}, ["glyph_analyzer"]),
+    ("read-normalize", {"glyph_analyzer": {"enabled": True}}, ["glyph_analyzer"]),
     ("read-3b-near", {"glyph_near": {"universal": True}}, ["glyph_near"]),
     ("read-3b-near", {"near_knn_pick": "vote"}, []),
+    ("read-final", {"glyph_analyzer": {"topk": 3}}, []),
+    ("read-final", {"glyph_analyzer": {"enabled": True}}, ["glyph_analyzer.enabled"]),     # _final_u 不读它，两臂会一样
     ("read-3a-e2e", {"glyph_match": {"near_shape": True}}, []),
     ("read-3a-e2e", {"glyph_match": {"no_such": 1}}, ["glyph_match.no_such"]),
     ("read-3a-e2e", {"glyph_candidate": {"font_rerank": "max"}}, ["glyph_candidate"]),
@@ -32,7 +34,7 @@ def test_declared_params_are_real_steps():
 
 
 def test_execute_fails_on_unused_params(tmp_path):
-    spec = B.get("read-final")
+    spec = B.get("read-normalize")
     ctx = B.BenchCtx("988g3f0wsu", [], tmp_path, {"data": str(tmp_path)}, params={"glyph_analyzer": {"enabled": True}})
     r = B.execute(spec, ctx)
     assert r.status == "failed" and "用不上" in r.reason
