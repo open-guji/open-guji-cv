@@ -2,7 +2,9 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
-下- PATCH（CV0 12-23；**指纹变更：有，char_decide、decide_gate 起过期**；没有新开关）：无框的 **AI 钉**（level=ai）不再拿图兜底——没有 u 时只剩旧格号，同号现格多半是邻字、图像又像会误判通过（全上古文 001–003 认错 12 格）。比不了的回待审（绑定行 `why=ai_no_image`，裁于现行切分之后的照旧按号用）。补过 `~u` 抄件的无框无 u AI 原件整条不再用（绑定表与 `human_chars` 都跳过），同一裁定只按 `~u` 生效（抄件的 u 在账里查不到、本页没账时也回待审，不按抄来的旧格号比图）。人裁（含会员票）与带框的钉不变。测试：tests/feedback/test_ai_pin_no_image_fallback.py。**升级前置（全上古文、史記、殿本）：重切前在现行 main 包上跑 `guji uid anchor-fill <册> --ai --write` 补框并推库**，否则无框 `~u` 抄件在账没续到新切分时回待审、要重放两遍。
+下- PATCH（CV0 12-24；**指纹变更：无**，只动 `eval/`）：`read-3a-e2e` 多记一项「错 same·全部格」。原「same 错格／精度」不含 hard_pair 与体检标记格，史記 near_shape 回放因此漏报 1 格新错（汇总 0→0）。
+
+- PATCH（CV0 12-23；**指纹变更：有，char_decide、decide_gate 起过期**；没有新开关）：无框的 **AI 钉**（level=ai）不再拿图兜底——没有 u 时只剩旧格号，同号现格多半是邻字、图像又像会误判通过（全上古文 001–003 认错 12 格）。比不了的回待审（绑定行 `why=ai_no_image`，裁于现行切分之后的照旧按号用）。补过 `~u` 抄件的无框无 u AI 原件整条不再用（绑定表与 `human_chars` 都跳过），同一裁定只按 `~u` 生效（抄件的 u 在账里查不到、本页没账时也回待审，不按抄来的旧格号比图）。人裁（含会员票）与带框的钉不变。测试：tests/feedback/test_ai_pin_no_image_fallback.py。**升级前置（全上古文、史記、殿本）：重切前在现行 main 包上跑 `guji uid anchor-fill <册> --ai --write` 补框并推库**，否则无框 `~u` 抄件在账没续到新切分时回待审、要重放两遍。
 加一行（档位写明）。
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
