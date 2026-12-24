@@ -113,13 +113,13 @@ class ImageCache:
         tmp.write_text(json.dumps(d, sort_keys=True), encoding="utf-8")
         os.replace(tmp, p)
 
-    def _drop_stale_page(self, book: str, kind_id: str, key: str, stamp: str) -> None:
+    def _drop_stale_page(self, book: str, kind_id: str, key: str, stamp: str | None = None) -> None:
         m = self._PAGE_RE.match(key)
         # 整个「查戳—删图—摘戳」在锁里做，进锁后重读戳（2026-12-24）：并行的几个 worker 会同时判到同一页过期，
         # 不加锁会一起删同一批文件（后删的 FileNotFoundError、整页记失败），或把先到者刚现切的新图又删掉。
         with self._stamps_lock(book, kind_id):
             d = self._read_stamps(book, kind_id)
-            if d.get(m.group(0)) in (None, stamp):
+            if stamp is not None and d.get(m.group(0)) in (None, stamp):
                 return                      # 别的 worker 已经清过／换成现行戳了
             self.invalidate(book, kind_id, key_prefix=m.group(0))
             d.pop(m.group(0), None)
