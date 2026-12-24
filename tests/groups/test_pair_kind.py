@@ -67,8 +67,15 @@ def test_yuan_is_registered_variant_of_yuan_for_the_variant_hold():
     assert "厡" in variant_partners("原") and "原" in variant_partners("厡")
 
 
-def test_registered_v_rows_are_visible_to_variant_hold_unless_shared_near_group():
-    """#2915 登记批 V 行：除同属 near 组的五对外，都要被 is_variant_pair 认（否则异体拦、#2433 待核池看不到）。"""
+def test_every_registered_v_row_is_visible_to_variant_hold():
+    """variants.pairkind.tsv 的每个 V 行，is_variant_pair 都要认（登了却不生效会让异体拦、#2433 待核池悄悄漏掉）。
+    例外只许在下面登记，新增例外要写原因。"""
     from open_guji_cv.steps.seed_admit_pick import is_variant_pair
-    for a, b in ("冝宜", "休𫹎", "棘𣗥", "暴𭧂", "原厡", "氣𰚾", "旨𭥍", "畝𤱔"):
-        assert is_variant_pair(a, b), (a, b)
+    NEAR_FIRST = {"賓賔", "宫宮", "塡填", "宼寇", "候𠉀"}  # 同属 near 组，设计上 near 优先
+    LEGACY = {"㓂寇", "侯𠋫", "象𧰼", "隸𨽻"}  # 早于 #2915 的 V 行，v2 里不在 variant 组（待 CV0 定）
+    bad = []
+    for key, kind in load_pair_kinds().items():
+        a, b = sorted(key)
+        if kind == V and not ({a + b, b + a} & (NEAR_FIRST | LEGACY)) and not is_variant_pair(a, b):
+            bad.append(a + b)
+    assert not bad, bad
