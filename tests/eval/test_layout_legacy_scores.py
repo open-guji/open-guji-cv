@@ -121,3 +121,35 @@ def test_page_geometry(ws, prod, tmp_path):
     assert "金标不在原图帧" in r.reason and "缺 column_windows" in r.reason
     assert r.metrics["clean_rate"] in (0.0, 1.0)
     assert LL.score_geometry(_ctx(tmp_path, ws, d, products=str(tmp_path / "none")), tmp_path).status == "failed"
+
+
+def _fake_pt(monkeypatch, tmp_path, n_gold, n_have):
+    """金标 n_gold 页（body），只有前 n_have 页有闸产物；不碰真图。"""
+    from open_guji_cv.eval import layout_bench as lb
+    rows = [{"book": "x", "page": i + 1, "page_type": "body", "label_origin": "human", "note": ""} for i in range(n_gold)]
+    monkeypatch.setattr(LL, "_gold_pt_items", lambda *a, **k: rows)
+    monkeypatch.setattr(LL, "_ws", lambda ctx: __import__("contextlib").nullcontext())
+    monkeypatch.setattr("open_guji_cv.core.book.load_book", lambda b: object())
+    monkeypatch.setattr(lb, "pred_doc", lambda root, book, page: {"page_type": "body", "policy": "standard"} if page <= n_have else None)
+    return BenchCtx("x", ["1"], tmp_path / "w", {"gold": "g", "ws": "w"})
+
+
+def _trusted(r):
+    from open_guji_cv.eval.bench import trust_check
+    class S:                                     # trust_check 只读这三项
+        primary = "policy_accuracy"; primary_none_ok = False; max_missing = 0.05
+    return trust_check(S, r)  # type: ignore[arg-type]
+
+
+def test_pagetype_prod_missing_rate_uses_gold_rows(monkeypatch, tmp_path):
+    """金标 32 页只量到 2 页：metrics 报 missing_rate＝30/32，可信门判 failed。"""
+    r = LL.score_pagetype_prod(_fake_pt(monkeypatch, tmp_path, 32, 2), tmp_path)
+    assert r.metrics["missing_rate"] == round(30 / 32, 4) and r.status == "ok"
+    r = _trusted(r)
+    assert r.status == "failed" and r.trust["ok"] is False
+
+
+def test_pagetype_prod_missing_within_threshold_ok(monkeypatch, tmp_path):
+    """金标 40 页缺 2 页（5.0%，恰在 max_missing 内）仍 ok。"""
+    r = _trusted(LL.score_pagetype_prod(_fake_pt(monkeypatch, tmp_path, 40, 38), tmp_path))
+    assert r.metrics["missing_rate"] == 0.05 and r.status == "ok" and r.trust["ok"] is True
