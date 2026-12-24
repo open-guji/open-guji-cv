@@ -2,6 +2,8 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
+
+- PATCH（CV1 12-24，开关清理·合并⑥，CV0 定等 v0.12.21 发后合；**指纹不变**，`core/page_kinds.py` 不在任何 Step 的 code_deps）：`page_kinds` 加页型 `column_grid`（列网格页），翻成 `border_detect.column_grid_pages`，值一字不改、与老写法逐位相同，新旧两处写不同页报错；殿本 12 册＋朱楓林集 1 册现在可以改写 page_kinds。`grid_col_pitch`（这些页的列距先验）仍是 `params.border_detect` 原参数，不在本 PR 合并；老写法照旧能用，中心库册配置迁完再删。
 下加一行（档位写明）。
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。

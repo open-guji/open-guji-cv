@@ -176,3 +176,23 @@ def test_no_ref_params_also_on_reference_profile_none_pages():
     assert no_ref_page_params(p, 6, undeclared) is p
     bare = SeedAdmitParams()
     assert no_ref_page_params(bare, 6, book) is bare               # 没配 no_ref_params
+
+
+def test_column_grid_kind_equals_old_params_and_fingerprint(tmp_path):
+    """合并⑥（12-24）：page_kinds.column_grid ≡ params.border_detect.column_grid_pages，进指纹的 dump 逐位相同；grid_col_pitch 仍是原参数。"""
+    from open_guji_cv.core.engine import Engine
+    from open_guji_cv.core.pipeline import load_pipeline
+    from open_guji_cv.products.cache import ImageCache
+    from open_guji_cv.products.store import ProductStore
+
+    def eng(book):
+        return Engine(book, load_pipeline("keben_body_v2"), store=ProductStore(tmp_path / "p"),
+                      cache=ImageCache(tmp_path / "c"), log=lambda s: None)
+    old = make_book(params={"border_detect": {"column_grid_pages": [19, "113-115"], "grid_col_pitch": 187.0}})
+    new = make_book(page_kinds={"column_grid": [19, "113-115"]}, params={"border_detect": {"grid_col_pitch": 187.0}})
+    assert new.params == old.params
+    po, pn = eng(old).ctx.params_for(STEPS["border_detect"]), eng(new).ctx.params_for(STEPS["border_detect"])
+    assert po.model_dump() == pn.model_dump() and pn.column_grid_pages == [19, "113-115"] and pn.grid_col_pitch == 187.0
+    import pytest
+    with pytest.raises(ValueError):                         # 新旧两处写不同的页：报错，不猜
+        make_book(page_kinds={"column_grid": [19]}, params={"border_detect": {"column_grid_pages": [20]}})
