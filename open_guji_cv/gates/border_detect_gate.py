@@ -52,7 +52,6 @@ LONG_RULE_FRAC_LOOSE, LONG_RULE_MIN_LOOSE = 0.1, 10      # 或 ≥0.1 倍的 ≥
 
 
 class BorderDetectGateParams(BaseModel):
-    expected_cols: int | None = None    # None = Book.expected_cols
     page_survey_block: bool = False
     """任务卡 #54 第22条：`page_survey`（Step0）判定尺寸异常且不在白名单的页要不要拦。
     缺省 False——先观察、只记 flag，不拦；书级 `params: {border_detect_gate:
@@ -244,7 +243,7 @@ class BorderDetectGateStep(Step):
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         p: BorderDetectGateParams = ctx.params_for(self)  # type: ignore[assignment]
-        expected = p.expected_cols_pages.get(page) or p.expected_cols or ctx.book.expected_cols
+        expected = p.expected_cols_pages.get(page) or ctx.book.expected_cols
         if not ctx.has_product("borders", page):
             # borders 缺失时不读原图判页型——上游缺产物往往就是因为原图本身
             # 缺失（`raw_page` 会抛 FileNotFoundError），这条分支要的是宽容
@@ -289,7 +288,7 @@ class BorderDetectGateStep(Step):
                 page_type, policy = "cover", "skip"
         # 窄对合并（`impl/keben/column_pair_merge`）：Step1 用 expected−1 重探，在 `line_index` 的合并列上打
         # `pair_merged` 旗、并把页上列数记在 `Borders.expected_cols`。**显式认旗，不靠两个数相等去猜**。
-        # 期望列数对着**本闸自己的**期望（`p.expected_cols or 书级`）减一：旗＋探出列数＝Step1 记的列数＝
+        # 期望列数对着**本闸自己的**期望（页表或书级 `expected_cols`）减一：旗＋探出列数＝Step1 记的列数＝
         # 闸期望−1 三者都对得上才放宽；只要有一个对不上（产物不自洽：旗是别的版本留的、闸参数与 Step1 不同…），
         # **不放宽**，仍按本闸期望判（多半落成 `column_count` 拒收），并留一条 `pair_merged_inconsistent` 旗说明。
         # `line_index` 是可选上游：老产物／造数据的用例没有它（`FileNotFoundError`）就当没合并过；别的异常不吞。
