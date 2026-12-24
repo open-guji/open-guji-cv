@@ -25,6 +25,8 @@
     cover  → params.border_detect_gate.cover_pages   （2026-11-04 加：书衣／封面，整页跳过，网站出占位）
     roster → params.row_segment.roster_pages
     no_ref → params.seed_admit.no_ref_pages      （2026-11-19 加：无参校本页，配书级 `seed_admit.no_ref_params` 换放行参数）
+    juanti → params.border_detect_gate.juanti_pages （2026-12-24 加：卷题页，有版框只 1–2 列有字，按正文出字；新参数，空时不进 dump，没有老写法）
+    guanxian → params.border_detect_gate.guanxian_pages （2026-12-24 加：欽定四庫全書＋校官衔名页，无版框，按正文出字、列窗按墨带；同上）
     juanshou → params.column_geometry.juanshou_pages （2026-12-17 加：卷首题名页，`period_prior_tol_kinds` 开着时不回拉先验；新参数，软参数、按页进指纹，没有老写法）
     layout_off → params.row_segment.layout_off_pages （2026-12-17 加：本页版式与逐页格位表不符、关表更好，该页纯几何切；值展开成升序整数，老写法照旧能用）
     table_cols → params.column_gate.table_cols   （2026-11-16 加，GUJI-772：页内按列标表；新参数，没有老写法）
@@ -53,6 +55,8 @@ KIND_PARAM: dict[str, tuple[str, str]] = {
     "no_ref": (ADMIT_STEP_ACTIVE, "no_ref_pages"),
     "layout_off": ("row_segment", "layout_off_pages"),
     "juanshou": ("column_geometry", "juanshou_pages"),
+    "juanti": ("border_detect_gate", "juanti_pages"),
+    "guanxian": ("border_detect_gate", "guanxian_pages"),
 }
 #: 值是整数页号表（Step 参数 `list[int]`）的页型：翻成参数时展开成升序整数（"8-20" 也能写），老写法 `layout_off_pages` 照旧能用、不报错。
 INT_PAGE_KINDS = frozenset({"layout_off"})
@@ -137,6 +141,13 @@ def load_page_kinds(raw) -> dict[str, list]:
         if pages:
             out[kind] = list(pages)
     # 封面页不许同时点名成别的页型（新页型，没有历史包袱；body 与 table 同页的老配置照旧放行，闸里表格优先）
+    for new in ("juanti", "guanxian"):
+        if new in out:
+            mine = set(_expand_pages(out[new]))
+            for kind in ("cover", "table", "roster", "body") + tuple(k for k in ("juanti", "guanxian") if k != new):
+                both = sorted(mine & set(_expand_pages(out.get(kind) or [])))
+                if both:
+                    raise ValueError(f"page_kinds: 第 {both[0]} 页同时写在 {new} 和 {kind} 里，一页只能是一种页型")
     if "cover" in out:
         cov = set(_expand_pages(out["cover"]))
         for kind in ("body", "table"):
