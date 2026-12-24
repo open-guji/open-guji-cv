@@ -65,20 +65,45 @@ def _drop_never(mapping: dict[str, str], never: frozenset[frozenset[str]]) -> No
             del mapping[b]
 
 
-def _apply_pair_kinds(mapping: dict[str, str]) -> None:
-    """字对关系表套到语义表上：C 对拆开（同 `_drop_never`）；V 对语义不同的并到一起（码位大的字归到码位小的字的语义正字上）。"""
+def _apply_pair_kinds(mapping: dict[str, str], kinds: dict | None = None) -> None:
+    """字对关系表套到语义表上：C 对拆开（同 `_drop_never`）；V 对并到一起。
+
+    V 对用并查集合并（CV4 12-24）：一个字有两个以上 V 伙伴（㦲哉＋㢤哉）时，旧写法按排序逐对 `mapping[b] = sa`，
+    后一对会把前一对的归并盖掉（哉 先归㦲、再被改归㢤，㦲 与 哉 又分开）。现在先把所有 V 对连成连通块（节点是各字当前的语义正字），
+    每块取「块里码位最小的那个字」的语义正字作代表，块里所有语义正字、以及原来指向它们的全部字形一并归到代表上；与结果无关于表里行序。
+    只有一对时与旧写法一致（码位大的字归到码位小的字的语义正字上）。
+    """
     from ..pair_kind import C, V, load_pair_kinds
-    kinds = load_pair_kinds()
+    kinds = load_pair_kinds() if kinds is None else kinds
     if not kinds:
         return
     _drop_never(mapping, frozenset(k for k, v in kinds.items() if v == C))
-    for key, v in sorted(kinds.items(), key=lambda kv: sorted(kv[0])):
-        if v != V:
-            continue
-        a, b = sorted(key)
-        sa, sb = mapping.get(a, a), mapping.get(b, b)
-        if sa != sb:
-            mapping[b] = sa
+    parent: dict[str, str] = {}
+
+    def find(x: str) -> str:
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    chars: dict[str, set[str]] = {}               # 连通块根 → 块里涉及的 V 对字（用来取最小码位字）
+    base = dict(mapping)                          # 开始时的语义表快照：各字的「当前语义正字」
+    vpairs = [sorted(k) for k, v in kinds.items() if v == V]
+    for a, b in vpairs:
+        ra, rb = find(base.get(a, a)), find(base.get(b, b))
+        if ra != rb:
+            parent[rb] = ra
+    for a, b in vpairs:
+        chars.setdefault(find(base.get(a, a)), set()).update((a, b))
+    rep: dict[str, str] = {r: base.get(min(cs), min(cs)) for r, cs in chars.items()}
+    for c, s in list(mapping.items()):             # 原来指向块内某个语义正字的全部字形
+        if s in parent and rep.get(find(s)) not in (None, s):
+            mapping[c] = rep[find(s)]
+    for s in list(parent):                         # 块内各语义正字自己
+        r = rep.get(find(s))
+        if r is not None and s != r:
+            mapping[s] = r
 
 
 class VariantMap:
