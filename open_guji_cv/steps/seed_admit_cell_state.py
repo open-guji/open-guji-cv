@@ -961,13 +961,13 @@ def _scratch_suspect_pass(ctx: RunContext, page: int, out: list) -> int:
 
 #: 一框吞两字闸（CV4 2026-12-24，合框扫 A1 档）：框高 ≥ 本列（去首末格）中位的 1.5 倍、cell_type=char、整理本字空的已放行格不放行（竖向版的「并格」）。
 TALL_BOX_RATIO, TALL_BOX_MIN_CELLS = 1.5, 5
-#: 局部闸：还要比前后各 `TALL_BOX_NEAR` 格（不含自己）的框高中位数高 ≥`TALL_BOX_LOCAL` 倍——整串大字（全上古文 001 卷题页「鮑照集十卷」那种大字题）
+#: 局部闸：还要比前侧或后侧 `TALL_BOX_NEAR` 格（不含自己，哪一侧都行）的框高中位数高 ≥`TALL_BOX_LOCAL` 倍——整串大字（全上古文 001 卷题页「鮑照集十卷」那种大字题）
 #: 本列中位数被下面的小字拉低，单看列中位会误中，但它不比邻格高。回放：脉经 2／5 的 A1 放行格 17 格局部比 ≥1.15（全拦），全上古文 001 误中 7 格里 5 格 ≤1.10（不再拦）。
 TALL_BOX_NEAR, TALL_BOX_LOCAL = 3, 1.12
 
 
 def tall_box_defects(columns, ids, has_ref) -> dict[str, dict]:
-    """列（`char_index` 的列视图）里框高 ≥ `TALL_BOX_RATIO`×本列去首末格的中位且 ≥`TALL_BOX_LOCAL`×前后 `TALL_BOX_NEAR` 格的中位、cell_type=char、整理本字空（`has_ref(id)` 假）、在 `ids` 里的格
+    """列（`char_index` 的列视图）里框高 ≥ `TALL_BOX_RATIO`×本列去首末格的中位且 ≥`TALL_BOX_LOCAL`×前侧或后侧 `TALL_BOX_NEAR` 格的中位、cell_type=char、整理本字空（`has_ref(id)` 假）、在 `ids` 里的格
     → {id: {"ratio", "med", "h"}}。列里有框的格不足 `TALL_BOX_MIN_CELLS` 个不判（中位没意义）。与合框扫 stageA 同口径（该扫描 A1 档精确率约 7 成、放行格约 9 成是吞两字）。"""
     import statistics
     out: dict[str, dict] = {}
@@ -983,8 +983,8 @@ def tall_box_defects(columns, ids, has_ref) -> dict[str, dict]:
         for k, (c, h) in enumerate(zip(ch, hs)):
             cid = str(_g(c, "id"))
             if cid in ids and _g(c, "cell_type") == "char" and h / med >= TALL_BOX_RATIO and not has_ref(cid):
-                nb = [hs[j] for j in range(max(0, k - TALL_BOX_NEAR), min(len(hs), k + TALL_BOX_NEAR + 1)) if j != k]
-                loc = h / statistics.median(nb) if nb else 0.0
+                sides = [hs[max(0, k - TALL_BOX_NEAR):k], hs[k + 1:k + 1 + TALL_BOX_NEAR]]
+                loc = max((h / statistics.median(sd) for sd in sides if sd), default=0.0)     # 任一侧邻格明显矮就算（连着几个高框时中间的也拦得住）
                 if loc >= TALL_BOX_LOCAL:
                     out[cid] = {"ratio": round(h / med, 2), "local": round(loc, 2), "med": round(med, 1), "h": round(h, 1)}
     return out
