@@ -321,6 +321,8 @@ class ColumnGateStep(Step):
             if table_cols:     # 半文半表页：门槛扣掉表格列数 k，下限 1（正文只剩一列也照估，估不出用 period_prior 兜底）
                 k = len(table_cols & {c.col for c in cols})
                 need = max(1, ((len(cols) if p.count_mode == "detected" else expected) - k) // 2)
+            if any(str(x).startswith("page_kind_") for x in getattr(page_type_gate, "flags", ())):
+                need = min(need, max(1, len(cols)))     # 册配置点名的特殊页型（官衔页书名叶只有一栏）：栏数少于常规门槛也照估
             if len(projs) < need:
                 page_reject.append(
                     f"period_fallback：几何正常的列只剩 {len(projs)} 条，不足以定页级先验")
