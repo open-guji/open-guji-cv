@@ -85,6 +85,7 @@ RISKS: dict[str, str] = {
     "seg_box": HOLD,
     "flat_bar": HOLD,
     "tall_box": HOLD,              # 一框吞两字闸（CV4 12-24）：框高≥本列中位1.5倍、整理本字空、cell_type=char 的已放行格（用户裁定人裁钉除外）→退待审
+    "small_box": HOLD,             # 过小框闸（CV4 12-24，CV2 盘点转来）：本列相对口径下的扁长条／墨点／碎框已放行格（一二三＋整理本同字、用户裁定人裁钉除外）→退待审
     "scratch_suspect": HOLD,       # 细长竖条旗闸（CV4 12-24，CV0 定）：cell_shrink 打 scratch_suspect 的已放行格（用户裁定人裁钉除外）→退待审
     "near_agree": HOLD,
     "foreign_hold": HOLD,          # 字框外来墨／质量模型

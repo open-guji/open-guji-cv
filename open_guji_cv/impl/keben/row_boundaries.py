@@ -2659,6 +2659,10 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
         char_hs = sorted(c.y1 - c.y0 for c in cells if c.kind == "char" and c.sub is None)
         med_h = float(char_hs[len(char_hs) // 2]) if char_hs else 0.0
         content_w = max(1, x_hi - x_lo)
+        # 走廊半宽按字高约 110px 的刻本标定；格距更小的图照格距缩，否则缝会走进邻字的身子（格距 48px 时 ±40px 是大半格）
+        fit = min(1.0, period / _seam.SEAM_REF_PITCH) if period > 0 else 1.0
+        band_n, band_w, band_g = (int(round(b * fit)) for b in (seam_band, _seam.SEAM_BAND_WIDE, _seam.SEAM_BAND_GUIDED))
+        band_p = int(round(_seam.SEAM_BAND * fit))
         _cc_memo: list = []
 
         def _cc():
@@ -2786,14 +2790,15 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             extra: list[tuple[str, np.ndarray]] = []
             gs = getattr(cut_judge, "guided_seam", None)
             if gs is not None:
-                sm = gs(col_gray, x_lo, x_hi, int(round(up_c.y0)), int(round(dn_c.y1)), y_line, ink_threshold=ink_threshold)
+                sm = gs(col_gray, x_lo, x_hi, int(round(up_c.y0)), int(round(dn_c.y1)), y_line, ink_threshold=ink_threshold,
+                        band=band_g)
                 if sm is not None and len(sm) == n:
                     extra.append(("unet_seam", np.asarray(sm, dtype=int)))
             if med_h > 0:
                 from ...seg import seam as _seam2
                 for kind, center in (("period_up", int(round(up_c.y0 + med_h))), ("period_dn", int(round(dn_c.y1 - med_h)))):
                     if 0 < center < h and abs(center - y_line) >= 4:
-                        sm = _seam2.find_seam(ink_bin, center, band=_seam2.SEAM_BAND)
+                        sm = _seam2.find_seam(ink_bin, center, band=band_p)
                         extra.append((kind, np.asarray(sm, dtype=int)))
             have = [tuple(int(v) for v in (c.y if c.y is not None else np.full(n, int(round(y_line))))) for c in cands]
             new_c: list[SeamCandidate] = []
@@ -2848,14 +2853,14 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             straight_ink = int(ink_bin[y].sum())
             s_ink = straight_ink if straight_seam_ink else 0
             cands = [SeamCandidate(kind="straight", y=None, seam_ink=s_ink, dev_max=0)]
-            sm = _seam.find_seam(ink_bin, y, band=seam_band)
+            sm = _seam.find_seam(ink_bin, y, band=band_n)
             if int(np.abs(sm - y).max()) > 0:
                 cands.append(SeamCandidate(kind="seam_narrow", y=sm.tolist(),
                                            seam_ink=int(_seam.seam_ink(ink_bin, sm)),
                                            dev_max=int(np.abs(sm - y).max())))
             if _seam.seam_ink(ink_bin, sm) > _seam.SEAM_MAX_INK and seam_band < _seam.SEAM_BAND_WIDE:
                 # 分级走廊：窄走廊绕不开就到宽走廊再找一次（只对"本来要放弃"的格线放宽）
-                sm = _seam.find_seam(ink_bin, y, band=_seam.SEAM_BAND_WIDE)
+                sm = _seam.find_seam(ink_bin, y, band=band_w)
                 if int(np.abs(sm - y).max()) > 0:
                     cands.append(SeamCandidate(kind="seam_wide", y=sm.tolist(),
                                                seam_ink=int(_seam.seam_ink(ink_bin, sm)),

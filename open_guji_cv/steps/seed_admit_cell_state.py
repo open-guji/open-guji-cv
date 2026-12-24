@@ -1031,6 +1031,153 @@ def _tall_box_pass(ctx: RunContext, page: int, out: list) -> int:
     return n
 
 
+#: 过小框闸（CV4 2026-12-24，CV2 过小格盘点转来；`seg_box_check` 的 sliver／frame_line／speck 三条改成**本列相对**口径后缺省开）：
+#: 单位不用页 period，用**本车道（主列／夹注 a／b 各算）框高中位数** u（车道不足 `SMALL_BOX_MIN_CELLS` 格不判）——题名列整列挤小的页
+#: （史記 01:40:4 學士事 列，框高都只有页 period 的 0.55）不再被整列判碎。判据（主列格，宽按本页主列框宽中位数 rw）：
+#:   frame_line  h < 0.12u 且 w ≥ 0.6rw（扁长一条：框线／界行残段）；speck  h < 0.25u 且 w < 0.25rw（墨点）；sliver  h < 0.35u（碎框）。
+#: 豁免：放行字是 一二三 且整理本字（文字对位／坐标对位）也是它——真「一」框本来就扁，整理本背书的 1000 多格看图全是真字（cell_shrink 注释里
+#: 「一」被 frame_line 误当框线的老问题）；没有整理本字的 一二三 不豁免（页边框线碎框放成「一」的错放全在这一类，CV2 看图约 9 成真错）。
+#: pair（CV2 12-24 加；split_pair 并入它）：同车道（主列／夹注 a／b 各算）相邻槽号两格各 ≤ 0.85u、合占高 ≤ 1.3u＝一个字劈成两格
+#: （康熙 04:91:3「爲」夹注半格劈开）。三道保险（史記 01:42:6:34、01:42:7:30 的「三」「等」两个字挤在一起、分两格是对的）：
+#:   ① 本车道矮格（≤ 0.85u）占 ≥ 20%＝格高本来就不匀（序文页、一二三成串），整道不判；
+#:   ② 一横的字（宽高比 ≥ 2 且 ≥ 本车道中位 1.5 倍）不进对；
+#:   ③ 两格放行字都与整理本字同字（且是两个不同的字）＝整理本背书是两个字，不判；一二三＋整理本同字的格同上豁免。
+SMALL_BOX_MIN_CELLS = 4
+SMALL_BOX_PAIR_EACH, SMALL_BOX_PAIR_SPAN, SMALL_BOX_PAIR_UNEVEN, SMALL_BOX_FLAT_ASPECT, SMALL_BOX_FLAT_REL = 0.85, 1.3, 0.2, 2.0, 1.5
+SMALL_BOX_FRAME_H, SMALL_BOX_FRAME_W, SMALL_BOX_SPECK, SMALL_BOX_SLIVER = 0.12, 0.6, 0.25, 0.35
+SMALL_BOX_FLAT_CHARS = "一二三"
+_SMALL_BOX_SKIP = frozenset("○〇◯□囗　")
+
+
+def small_box_defects(columns, ids, ref_of, char_of) -> dict[str, dict]:
+    """列视图里在 `ids` 内、cell_type=char 的主列格 → {id: {"kind", "h", "w"}}（判据见上）。`ref_of(id)` 取整理本字（无则 None），
+    `char_of(id)` 取放行字。放行字不是汉字（空／○／符号）的不判；一二三 且整理本字同字的不判。纯函数。"""
+    import statistics
+    boxes = [_g(c, "bbox_page") for col in columns or [] for c in (_g(col, "chars") or [])
+             if _g(c, "cell_type") == "char" and not _g(c, "sub") and _g(c, "bbox_page")]
+    ws = sorted(float(b[2]) - float(b[0]) for b in boxes)
+    rw = ws[len(ws) // 2] if ws else 0.0
+    out: dict[str, dict] = {}
+    if rw <= 0:
+        return out
+    for col in columns or []:
+        main = [c for c in (_g(col, "chars") or []) if _g(c, "cell_type") == "char" and not _g(c, "sub") and _g(c, "bbox_page")]
+        if len(main) < SMALL_BOX_MIN_CELLS:
+            continue
+        hs = [float(_g(c, "bbox_page")[3]) - float(_g(c, "bbox_page")[1]) for c in main]
+        u = statistics.median(hs)
+        if u <= 0:
+            continue
+        for c, h in zip(main, hs):
+            cid = str(_g(c, "id"))
+            ch = char_of(cid) if cid in ids else None
+            if not ch or ch in _SMALL_BOX_SKIP or ord(ch[0]) < 0x3400:
+                continue
+            b = _g(c, "bbox_page")
+            hu, wr = h / u, (float(b[2]) - float(b[0])) / rw
+            kind = ("frame_line" if hu < SMALL_BOX_FRAME_H and wr >= SMALL_BOX_FRAME_W else
+                    "speck" if hu < SMALL_BOX_SPECK and wr < SMALL_BOX_SPECK else
+                    "sliver" if hu < SMALL_BOX_SLIVER else None)
+            if kind is None or (ch in SMALL_BOX_FLAT_CHARS and ref_of(cid) == ch):
+                continue
+            out[cid] = {"kind": kind, "h": round(hu, 3), "w": round(wr, 3)}
+    for cid, why in _small_box_pairs(columns, ids, ref_of, char_of).items():
+        out.setdefault(cid, why)
+    return out
+
+
+def _small_box_pairs(columns, ids, ref_of, char_of) -> dict[str, dict]:
+    """相邻两格合起来是一字（pair，判据与三道保险见上）→ {放行格 id: {"kind": "pair", "h", "w"}}。纯函数。"""
+    import statistics
+    out: dict[str, dict] = {}
+    for col in columns or []:
+        lanes: dict[str, list] = {}
+        for c in _g(col, "chars") or []:
+            if _g(c, "cell_type") == "char" and _g(c, "bbox_page") and (_g(c, "slot") or 0) > 0:
+                lanes.setdefault(_g(c, "sub") or "", []).append(c)
+        for lane in lanes.values():
+            if len(lane) < SMALL_BOX_MIN_CELLS:
+                continue
+            lane.sort(key=lambda c: _g(c, "slot"))
+            bx = [_g(c, "bbox_page") for c in lane]
+            hs = [float(b[3]) - float(b[1]) for b in bx]
+            ws = [float(b[2]) - float(b[0]) for b in bx]
+            u = statistics.median(hs)
+            if u <= 0 or sum(1 for h in hs if h <= SMALL_BOX_PAIR_EACH * u) >= SMALL_BOX_PAIR_UNEVEN * len(lane):
+                continue
+            asp = [w / h if h > 0 else 0.0 for w, h in zip(ws, hs)]
+            ma = statistics.median(asp)
+            flat = [a >= SMALL_BOX_FLAT_ASPECT and a >= SMALL_BOX_FLAT_REL * ma for a in asp]
+
+            def exempt(i):
+                cid = str(_g(lane[i], "id"))
+                ch = char_of(cid) if cid in ids else None
+                return bool(ch) and ch in SMALL_BOX_FLAT_CHARS and ref_of(cid) == ch
+
+            for i in range(len(lane) - 1):
+                a, b = lane[i], lane[i + 1]
+                if _g(b, "slot") != _g(a, "slot") + 1 or flat[i] or flat[i + 1]:
+                    continue
+                if hs[i] > SMALL_BOX_PAIR_EACH * u or hs[i + 1] > SMALL_BOX_PAIR_EACH * u:
+                    continue
+                span = max(float(bx[i][3]), float(bx[i + 1][3])) - min(float(bx[i][1]), float(bx[i + 1][1]))
+                if span > SMALL_BOX_PAIR_SPAN * u or exempt(i) or exempt(i + 1):
+                    continue
+                ia, ib = str(_g(a, "id")), str(_g(b, "id"))
+                ca = char_of(ia) if ia in ids else None
+                cb = char_of(ib) if ib in ids else None
+                if ca and cb and ca != cb and ref_of(ia) == ca and ref_of(ib) == cb:
+                    continue                      # 整理本背书的是两个不同的字：分两格是对的（三／等）
+                for cid, k in ((ia, i), (ib, i + 1)):
+                    if cid in ids:
+                        out.setdefault(cid, {"kind": "pair", "h": round(hs[k] / u, 3), "span": round(span / u, 3)})
+    return out
+
+
+def _small_box_pass(ctx: RunContext, page: int, out: list) -> int:
+    """过小框闸（只降级，恒开、不分书，CV4 2026-12-24，CV2 盘点转来）：已放行、框在本列相对口径下过小（frame_line／speck／sliver，见 `small_box_defects`）、
+    且不是「一二三＋整理本字同字」的格退回待审：doubt `seg_defect`＋`small_box`（待审原因仍归 seg_defect，不新增原因码），`evidence.small_box` 记判据与比值、
+    `evidence.seg_kind=frame_residue`。用户裁定的人裁钉（`evidence.pin_level == "human"`）不动。读不到 char_index 当没有；备选切法的列按备选对位判。→ 降级格数。"""
+    cand = {rec.id: rec.char for col in out for rec in (col.chars or []) if rec.admit and rec.char and not _scratch_pin_exempt(rec)}
+    if not cand:
+        return 0
+    try:
+        ci = ctx.product("char_index", page)
+    except Exception:                     # noqa: BLE001
+        return 0
+    try:
+        ar = ctx.product("align_ref", page)
+    except Exception:                     # noqa: BLE001
+        ar = None
+    alt = ctx.alt_cols(page) if hasattr(ctx, "alt_cols") else frozenset()
+    ref = {str(_g(x, "id")): _g(x, "align_char") for x in (_g(ar, "chars") or []) if _g(x, "align_char")}
+    ref.update({str(_g(x, "id")): _g(x, "ref_char") for x in (_g(ar, "coord") or []) if _g(x, "ref_char")})
+    alt_ref = {str(_g(x, "id")): _g(x, "ref_char") for x in (_g(_g(ar, "alt_draft") or {}, "coord") or []) if _g(x, "ref_char")} if alt else {}
+    cols = _view_columns(ctx, page, ci)
+    main_cols = [c for c in cols if _g(c, "col") not in alt]
+    alt_cols = [c for c in cols if _g(c, "col") in alt]
+    bad = small_box_defects(main_cols, cand, ref.get, cand.get)
+    bad.update(small_box_defects(alt_cols, cand, lambda i: alt_ref.get(i) or ref.get(i), cand.get))
+    if not bad:
+        return 0
+    n = 0
+    hits: list[str] = []
+    for col in out:
+        for rec in col.chars or []:
+            why = bad.get(rec.id)
+            if not why:
+                continue
+            rec.evidence = {**(rec.evidence or {}), "small_box": why, "seg_kind": "frame_residue"}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect", "small_box"]))
+            _demote(rec, "small_box")
+            hits.append(f"{rec.id}「{rec.char}」{why['kind']}")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: 过小框闸 {len(hits)} 格退回待审（doubt seg_defect／small_box）：{'；'.join(hits)}")
+    return n
+
+
 def near_agree_pass(ctx: RunContext, page: int, out: list, p: SeedAdmitParams) -> int:
     """3b 近字组量形结论冲突闸（只降级，`SeedAdmitParams.near_agree_veto`，缺省开）。→ 降级格数。已放行、非人裁的格，放行字 c 在 3b `glyph_near`
     某近字组（`near_agree_groups`，缺省 ts＝土士）的候选里（`sims`），而该组**量形解法**（`near_agree_solvers`，缺省 bars＝上下横长比，
