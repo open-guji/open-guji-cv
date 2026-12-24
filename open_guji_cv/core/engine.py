@@ -580,11 +580,15 @@ class Engine:
         return out or None
 
     def images_changed(self, step: Step, page: int, entry: ManifestEntry | None) -> list[str]:
-        """条目记着的上游图摘要与上游现在记的不同的种类。任一边没记 → 不算。"""
-        if entry is None or not entry.upstream_images:
+        """上游现在记着图摘要、而本条目记的不同**或没记**的种类。上游没记 → 不算（未知）。
+
+        「本条目没记」也算：上游记了摘要＝它用带摘要的版本重写过图，本条目是那之前的结果，对着哪版图不知道
+        （CV2 12-23：020 旧底 30 页里 22 页列图重写后仍整页跳过，定字差 20 格）。"""
+        if entry is None:
             return []
         now = self._upstream_images(step, page_key(page)) or {}
-        return sorted(k for k, v in entry.upstream_images.items() if k in now and now[k] != v)
+        old = entry.upstream_images or {}
+        return sorted(k for k, v in now.items() if old.get(k) != v)
 
     def _stamp_cache(self, step: Step, key: str, sha: str, images: dict[str, str] | None = None) -> None:
         """这一步刚写完一页产物：它顺手 `cache.put` 的图像类缓存，记上「对着这版产物切的」戳。"""

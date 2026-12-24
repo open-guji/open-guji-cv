@@ -4,8 +4,8 @@
 `column_bands` 逐字节同 → `column_end`／`row_segment` 判「新鲜，跳过」，沿用旧列图切出来的结果。
 
 做法：产图的步跑完一页，把这一页每种图的内容摘要记进 manifest（`ManifestEntry.images`）；读图的步记下跑时对着的那份
-（`ManifestEntry.upstream_images`）。两边**都记着且不相等**才判过期；任一边没记（本改动之前的旧条目、没在本机产过图）
-按「未知」处理，不判过期。摘要**不进指纹**，现有产物一页都不会因为这个改动过期。
+（`ManifestEntry.upstream_images`）。上游记着、下游记的不同或没记 → 判过期（下游没记＝它是上游重写图之前的结果）；
+上游没记（本改动之前的旧条目、没在本机产过图）按「未知」处理，不判过期。摘要**不进指纹**，现有产物一页都不会因为这个改动过期。
 """
 from __future__ import annotations
 

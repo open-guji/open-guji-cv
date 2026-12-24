@@ -33,6 +33,10 @@ def test_demotes_same_in_pairs(tmp_path, monkeypatch, ws, fixture_page, pairs, w
 
     @dataclass
     class _StubMatcher:
+        def library_matrix(self):          # 批 4：整页合批恒开；空库 = 逐格判
+            import numpy as _np
+            return _np.zeros((0, 0), _np.float32)
+
         def match(self, img, exclude_id=None):
             return MatchResult(verdict="same", char="甲", matched_id="v2:lib:1:1:1",
                                cov=0.997, wmax=3.0, candidates=[("甲", 0.997)], n_verified=1)
@@ -40,7 +44,7 @@ def test_demotes_same_in_pairs(tmp_path, monkeypatch, ws, fixture_page, pairs, w
     ctx, _ = run_keben_from_raw(tmp_path, monkeypatch, book=load_book("keben"), gray=fixture_page)
     step = STEPS["glyph_match"]
     monkeypatch.setattr(type(step), "_matcher", lambda self, p: _StubMatcher())
-    ctx.params["glyph_match"] = GlyphMatchParams(db_fingerprint="testfp", font_tier=False, batch_knn=False,
+    ctx.params["glyph_match"] = GlyphMatchParams(db_fingerprint="testfp", font_tier=False,
                                                  guard_pairs=pairs)
     recs = [r for cc in step.run_page(ctx, 1)["glyph_match"].columns for r in cc.chars]
     assert recs
