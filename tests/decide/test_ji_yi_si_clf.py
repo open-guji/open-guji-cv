@@ -183,3 +183,10 @@ def _run(ctx, left, right, ref):
     return {r.slot: r for cc in sa.columns for r in cc.chars}[2]
 
 
+
+
+def test_two_ganzhi_in_a_row_abstains():
+    """全上古文 020:78:5:18「甲寅己巳前已施行」：两个干支连书，本字是巳；「已經类」只看后字「前」会判成已 → 弃权。"""
+    from open_guji_cv.utils.ji_yi_si_clf import classify
+    assert classify("甲寅己", "前") == (None, "例外:干支连书")
+    assert classify("嘉定己", "前")[0] == "已"        # 不是干支连书的照旧

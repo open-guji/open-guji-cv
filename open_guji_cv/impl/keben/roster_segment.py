@@ -65,11 +65,6 @@ from scipy import ndimage as ndi
 BAND_GAP_PX = 2            # 行间空白 ≤ 此像素不断带
 RUN_GAP = 0.35             # 同一密排段内相邻带间隙上限
 FRAG_MAX_ASPECT = 1.2      # 碎块并字：并后高 ≤ 此 × max(宽, 0.5em)
-BAR_MAX_H = 0.3            # 横画带：带高 ≤ 此 × em 且宽 ≥ BAR_MIN_W × em（「二」「三」的每一横单成一带）
-BAR_MIN_W = 0.4
-BAR_GAP = 0.6              # 横画带之间并字的间隙上限（× em）：二／三的横间空 0.3–0.5em，比 RUN_GAP 宽；
-                           # 真「一一」相邻（间隙≈字距−横高，≥0.8em）够不着
-BAR_SPAN = 1.0             # 并后总高上限（× em）：三 ≈0.9em；最多并 3 横
 LR_MIN_H = 1.25            # 带高 > 此 × em 才试左右分栏
 LR_GAP_INK = 0.04          # 分栏缝墨量 ≤ 此 × 带高
 LR_SIDE_MIN = 0.15         # 分栏后每侧墨量至少占带墨量的比例
@@ -242,38 +237,23 @@ def _is_side(box: tuple[int, int, int, int], em: float, col_x: tuple[int, int]) 
 
 
 def _merge_frags(m: np.ndarray, bs: list[list[int]], em: float) -> list[list[int]]:
-    """碎块并字，每次并间隙最小的一对，直到没有可并的。
-
-    两条路：①上下两块（思、吉、文）：间隙 < RUN_GAP×em 且并后不比一字高；②「二」「三」的横画：每一横自成一带、
-    横间空 0.3–0.5em（> RUN_GAP），两侧都是横画带（扁而宽）、间隙 < BAR_GAP×em、并后总高 ≤ BAR_SPAN×em、最多 3 横
-    才并（全上古文目录页「西漢文紀二十四卷」的「二」被切成两格各读成「一」，2026-12-23）。"""
+    """碎块并字，每次并间隙最小的一对，直到没有可并的。"""
     bs = [list(b) for b in bs]
-    nbar = [(1 if _is_bar(m, b, em) else 0) for b in bs]       # 这一带是几横画并成的；0＝不是横画带
     while len(bs) > 1:
         best = None
         for i in range(len(bs) - 1):
             a, b = bs[i], bs[i + 1]
             gap = b[0] - a[1]
             x0, x1 = _xext(m, a[0], b[1])
-            ok = gap < RUN_GAP * em and b[1] - a[0] <= FRAG_MAX_ASPECT * max(x1 - x0, 0.5 * em)
-            if (not ok and nbar[i] and nbar[i + 1] and nbar[i] + nbar[i + 1] <= 3
-                    and gap < BAR_GAP * em and b[1] - a[0] <= BAR_SPAN * em):
-                ok = True
-            if ok and (best is None or gap < best[0]):
-                best = (gap, i)
+            if gap < RUN_GAP * em and b[1] - a[0] <= FRAG_MAX_ASPECT * max(x1 - x0, 0.5 * em):
+                if best is None or gap < best[0]:
+                    best = (gap, i)
         if best is None:
             break
         i = best[1]
         bs[i] = [bs[i][0], bs[i + 1][1]]
-        nbar[i] = (nbar[i] + nbar[i + 1]) if (nbar[i] and nbar[i + 1]) else 0
-        del bs[i + 1], nbar[i + 1]
+        del bs[i + 1]
     return bs
-
-
-def _is_bar(m: np.ndarray, b: list[int], em: float) -> bool:
-    """横画带：带高不超过 BAR_MAX_H×em、宽不小于 BAR_MIN_W×em（「一」「二」「三」的单横）。"""
-    x0, x1 = _xext(m, b[0], b[1])
-    return (b[1] - b[0]) <= BAR_MAX_H * em and (x1 - x0) >= BAR_MIN_W * em
 
 
 def _split_lr(band: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:

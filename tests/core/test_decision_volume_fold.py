@@ -249,6 +249,20 @@ def test_seg_vote_char_differs_from_shown_held_and_listed(tmp_path, monkeypatch)
     assert any("[切分票带字不算]" in x and "2:48:8:13" in x for x in lines)
 
 
+def test_seg_vote_char_owner_pick_lands(tmp_path, monkeypatch):
+    """用户本人点选的字（role=admin，或本人匿名号）与页面现字不同也落；同样的票别人投的不落。"""
+    from open_guji_cv.core import voters
+    rows = [_seg_row("cr:own", char="㕘", shown="昇", pick_src="custom", role="admin", key="2:48:8:13", u=8113),
+            _seg_row("cr:other", char="㕘", shown="昇", pick_src="custom", role="reader", key="2:48:8:14", u=8114)]
+    fb = _setup(tmp_path, monkeypatch, ["2"], {"a.jsonl": rows})
+    evs = {e["id"]: e for e in _evs(fb)}
+    assert evs["cr:own"]["payload"]["shape"] == "㕘" and evs["cr:own"]["payload"]["v"] == "seg_defect"
+    assert "shape" not in evs["cr:other"]["payload"]
+    vote = {"choice": "cut", "char": "㕘", "shown": "昇", "pick_src": "cand"}
+    monkeypatch.setattr(voters, "is_owner_anon", lambda by: by == "anon:me")
+    assert voters.seg_vote_char(vote, "anon:me") == "㕘" and voters.seg_vote_char(vote, "anon:x") == ""
+
+
 def test_seg_defect_vote_char_becomes_shape_but_stays_seg_defect(tmp_path, monkeypatch):
     """脉经 002 册：已确认的「切坏」读者票字在 extra._vote.char、value 空：当 shape 用，v 仍是 seg_defect（重切标记不丢）；未确认的不算。"""
     from open_guji_cv.feedback.events import EventLog
