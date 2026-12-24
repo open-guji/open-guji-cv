@@ -60,3 +60,67 @@ def test_band_follows_floating_rule_cut():
     assert cut is not None and b0 >= cut[0] >= 68 and b1 <= 215
     (c0, _c1), _cut2, _ = band_and_strip(p, w, _col(rule_x=(0, 14)))
     assert c0 < 20
+
+
+# ── 端到端：带浮线的边列，文字带收窄后夹注判据的结果（比格是整框还是半框）──────────────────────
+# 实际出事的是 jiazhu_split 的單行小注判据读「窗口」：窗口 229 宽、字偏右时整字被判 a 半格。这里用 `band_and_strip`
+# 真产出的文字带和抹白图，切成格后跑同一组判据（gap_center／solo_notes），既要整字不被判夹注，也要真夹注照样认出。
+REF_W = 148.5
+
+
+def _edge_col(kind: str, w=229, h=1200, rule_x=(50, 68), period=110) -> np.ndarray:
+    g = np.full((h, w), 255, np.uint8)
+    g[:, rule_x[0]:rule_x[1]] = 0
+    rng = np.random.default_rng(3)
+    spans = {"whole": [(110, 190)],                    # 整字：约 0.54 个列距宽（窄字），居在线内侧
+             "pair": [(80, 138), (150, 208)],          # 双行夹注：两个子列，中缝 12px
+             "solo": [(150, 208)]}[kind]               # 單行小注：只有右子列
+    for y in range(90, h - 90, period):
+        for x0, x1 in spans:
+            g[y:y + 90, x0:x1][rng.random((90, x1 - x0)) < 0.55] = 0
+    return g
+
+
+def _cells(kind: str):
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.column_band import ColumnBandParams, band_and_strip
+    g = _edge_col(kind)
+    w = NS(border_top_in_column=0.0, border_bottom_in_column=float(g.shape[0]))
+    (b0, b1), cut, img = band_and_strip(ColumnBandParams(), w, g)
+    patches = {i + 1: img[y:y + 100, b0:b1] for i, y in enumerate(range(85, g.shape[0] - 100, 110))}
+    return (b0, b1), patches
+
+
+def _flags(patches):
+    from open_guji_cv.impl.keben import jiazhu_split as jz
+    pair = {p for p, x in patches.items() if jz.gap_center(x, REF_W) is not None}
+    solo = set(jz.solo_notes(patches, {p: 0.0 for p in pair}, REF_W))
+    return pair, solo
+
+
+def test_whole_chars_next_to_floating_rule_stay_whole_cells():
+    (b0, b1), patches = _cells("whole")
+    assert b0 >= 68 and b1 - b0 <= 160                       # 文字带收到线内侧，不再是 229 的整窗
+    pair, solo = _flags(patches)
+    assert not pair and not solo, f"整字被判夹注：pair={sorted(pair)} solo={sorted(solo)}"
+
+
+def test_whole_chars_with_unnarrowed_window_would_be_solo_flagged():
+    """对照：文字带还是整窗（旧行为），同样的字就被判成 a 半格——说明上一条测的是这个回归。"""
+    from open_guji_cv.steps.column_band import ColumnBandParams, band_and_strip
+    from types import SimpleNamespace as NS
+    g = _edge_col("whole")
+    w = NS(border_top_in_column=0.0, border_bottom_in_column=float(g.shape[0]))
+    _b, _cut, img = band_and_strip(ColumnBandParams(), w, g)
+    patches = {i + 1: img[y:y + 100, 0:229] for i, y in enumerate(range(85, g.shape[0] - 100, 110))}
+    _pair, solo = _flags(patches)
+    assert solo, "整窗下整字应被當成單行小注（这条是对照，失败说明判据变了，上一条要重新审）"
+
+
+def test_true_jiazhu_next_to_floating_rule_still_detected():
+    _bands, pair_patches = _cells("pair")
+    pair, _solo = _flags(pair_patches)
+    assert len(pair) >= len(pair_patches) - 1, f"双行夹注被压成整框：{sorted(pair)}"
+    _bands, solo_patches = _cells("solo")
+    _pair, solo = _flags(solo_patches)
+    assert len(solo) >= len(solo_patches) - 1, f"單行小注被压成整框：{sorted(solo)}"
