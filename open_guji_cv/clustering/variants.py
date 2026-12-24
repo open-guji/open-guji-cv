@@ -66,19 +66,36 @@ def _drop_never(mapping: dict[str, str], never: frozenset[frozenset[str]]) -> No
 
 
 def _apply_pair_kinds(mapping: dict[str, str]) -> None:
-    """字对关系表套到语义表上：C 对拆开（同 `_drop_never`）；V 对语义不同的并到一起（码位大的字归到码位小的字的语义正字上）。"""
+    """字对关系表套到语义表上：C 对拆开（同 `_drop_never`）；V 对语义不同的并到一起（码位小的语义正字为准）。
+
+    V 对用并查集合并（2026-12-24）：旧写法按字对排序逐对 ``mapping[b]=sa``，一个字有两个以上 V 伙伴、且它是两对里码位大的一方时，
+    后一对会把前一对覆盖掉（㦲哉＋㢤哉：哉 先归 㢤、再归 㦲，㢤 与 哉 又分开），表里的 V 行就漏认了。并查集只在 V 行涉及的字之间传递
+    （甲=乙、乙=丙 ⇒ 甲=丙），不改别的字的映射；没有冲突的表结果与旧写法逐字相同。"""
     from ..pair_kind import C, V, load_pair_kinds
     kinds = load_pair_kinds()
     if not kinds:
         return
     _drop_never(mapping, frozenset(k for k, v in kinds.items() if v == C))
-    for key, v in sorted(kinds.items(), key=lambda kv: sorted(kv[0])):
-        if v != V:
-            continue
-        a, b = sorted(key)
-        sa, sb = mapping.get(a, a), mapping.get(b, b)
-        if sa != sb:
-            mapping[b] = sa
+    par: dict[str, str] = {}
+
+    def find(x: str) -> str:
+        par.setdefault(x, x)
+        while par[x] != x:
+            par[x] = par[par[x]]
+            x = par[x]
+        return x
+
+    vpairs = [tuple(sorted(k)) for k, v in kinds.items() if v == V]
+    for a, b in sorted(vpairs):
+        ra, rb = find(mapping.get(a, a)), find(mapping.get(b, b))
+        if ra != rb:
+            lo, hi = sorted((ra, rb))
+            par[hi] = lo
+    for a, b in vpairs:
+        for c in (a, b):
+            r = find(mapping.get(c, c))
+            if r != c or c in mapping:
+                mapping[c] = r
 
 
 class VariantMap:
