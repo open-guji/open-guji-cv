@@ -231,7 +231,7 @@ def _ctx_bad_pixels(tmp_path, monkeypatch, *, rare_topk: int):
     corpus = tmp_path / "ref.txt"
     corpus.write_text(REF_TEXT * 30, encoding="utf-8")
     ctx = make_ctx(tmp_path, make_book(BOOK), monkeypatch=monkeypatch)
-    ctx.params["align_ref"] = AlignRefParams(corpus=str(corpus), rare_topk=rare_topk, lib_gate=False)
+    ctx.params["align_ref"] = AlignRefParams(corpus=str(corpus), rare_topk=rare_topk)
     recs = [dict(slot=i + 1, verdict="unsure", cov=0.97, candidates=[(w, 0.97), (c, 0.95)])
             for i, (c, w) in enumerate(zip(COLUMN, WRONG))]
     write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(PAGE, BOOK, recs=recs))
