@@ -223,6 +223,7 @@ _with_book_corpus = _step_param_hook("_with_book_corpus")          # steps/align
 _with_book_real_proto = _step_param_hook("_with_book_real_proto")
 _with_witness_fingerprint = _step_param_hook("_with_witness_fingerprint")
 _with_fill_fingerprint = _step_param_hook("_with_fill_fingerprint")
+_with_ref2_fingerprint = _step_param_hook("_with_ref2_fingerprint")
 _with_book_gw = _step_param_hook("_with_book_gw")
 
 
@@ -404,6 +405,7 @@ class RunContext:
         p = _with_book_real_proto(p, self)
         p = _with_witness_fingerprint(p, self)
         p = _with_fill_fingerprint(p, self)
+        p = _with_ref2_fingerprint(p, self)   # 备用参校本重锚（CV4 12-24）：册里有备用参校本才非空
         p = _with_book_gw(p, self)
         p = _with_book_step6_ai(p, self)
         p = _with_book_ledger(p, self)  # 用字账按书选（缺省键是殿本的账）

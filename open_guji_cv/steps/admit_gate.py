@@ -68,7 +68,9 @@ def checks_downgrade_block(ctx, page, p, *, gate, out, patch_missing, mmap, mmap
         # 转繁出来的整理本字要有字形这一路证据（CV4 12-23，缺省开）：对位产物标了 conv 的字位，放行字＝整理本字而库首位不是它（且不是 rare_ref）→ 退回待审
         from .decide import _opt
         _ar = _opt(ctx, "align_ref", page)
-        _conv = frozenset(c.id for c in (getattr(_ar, "chars", None) or []) if getattr(c, "conv", False))
+        # 备用参校本（align_ref `src="ref2"`，主本整页锚不上时换本重锚）的字位同样只对位、不单独定字形（CV4 12-24）
+        _conv = {c.id: ("ref2" if getattr(c, "src", "") == "ref2" else "conv") for c in (getattr(_ar, "chars", None) or [])
+                 if getattr(c, "conv", False) or getattr(c, "src", "") == "ref2"}
         if _conv:
             d_rc = _ref_conv_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache), _conv)
             n_auto -= d_rc
