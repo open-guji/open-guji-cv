@@ -80,3 +80,21 @@ def test_every_registered_v_row_is_visible_to_variant_hold():
         if kind == V and not ({a + b, b + a} & (NEAR_FIRST | LEGACY)) and not is_variant_pair(a, b):
             bad.append(a + b)
     assert not bad, bad
+
+
+# 要删、要改类的已登记字对：{字对(两字): 原因（谁定、哪天）}。没写在这里的行少了或改了类，下面的测试就红。
+INTENDED_CHANGES: dict = {}
+
+
+def test_registered_pairkind_rows_are_never_dropped_or_reclassified():
+    """防 pairkind 被旧文件整批覆盖（12-24 #2924 一个提交把 136 行删掉）：地板表 pairkind_registered.tsv 里的每一对，现行表里都要在、类也一样；
+    例外只许写进 INTENDED_CHANGES 并写明原因。新登记的行不用写进地板（要锁就追加到地板表里）。"""
+    from pathlib import Path
+    floor = {}
+    for ln in (Path(__file__).parent / "data" / "pairkind_registered.tsv").read_text(encoding="utf-8").splitlines():
+        if ln.strip() and not ln.startswith("#"):
+            p, k = ln.split("\t")
+            floor[frozenset(p)] = k
+    cur = load_pair_kinds()
+    gone = [("".join(sorted(k)), k2, cur.get(k)) for k, k2 in floor.items() if cur.get(k) != k2 and "".join(sorted(k)) not in INTENDED_CHANGES]
+    assert not gone, f"已登记的字对被删或改类（字对, 原类, 现类）：{gone}；要改请写进 INTENDED_CHANGES 并说明原因"
