@@ -591,6 +591,17 @@ def is_variant_pair(a: str, b: str) -> bool:
     return bool(va & vb)
 
 
+# 同属 near 组、但字义相同的登记异体（pairkind V 行）：`is_variant_pair` 按设计让 near 优先，不算异体，异体拦就看不到它们。
+# 这里按对白名单补拦（只退不放）：只给「异体拦」各路用（`is_variant_hold_pair`），不动 `is_variant_pair` 总规则。
+# 码位归一表（book-text codepoints.json）已把两字并到一个码位的对不进来（五对都未归一）。（CV0 12-24 定，CV3 量格数）
+NEAR_VARIANT_HOLD_PAIRS = frozenset(frozenset(p) for p in ("賓賔", "宫宮", "塡填", "宼寇", "候𠉀"))
+
+
+def is_variant_hold_pair(a: str, b: str) -> bool:
+    """异体拦用的判法：`is_variant_pair` 或在 `NEAR_VARIANT_HOLD_PAIRS` 白名单里。`tie_to_ref` 等「换字」各路仍用 `is_variant_pair`。"""
+    return is_variant_pair(a, b) or frozenset((a, b)) in NEAR_VARIANT_HOLD_PAIRS
+
+
 def variant_partners(ch: str) -> frozenset:
     """`ch` 的登记异体伴字（`is_variant_pair` 同一个判法）：登记表 `variant` 组与注册字组 `kind=="variant"` 里和它同组的字，去掉文意组／同属 near 组的对。
     没有伴字 → 空集。备用参校本补来的字用它判「这个字有没有异体，没法只凭参校本定形」。"""
@@ -604,7 +615,8 @@ def variant_partners(ch: str) -> frozenset:
         if g.kind == "variant":
             mem |= set(g.members)
     mem.discard(ch)
-    return frozenset(m for m in mem if is_variant_pair(ch, m))
+    mem |= {c for pr in NEAR_VARIANT_HOLD_PAIRS if ch in pr for c in pr if c != ch}
+    return frozenset(m for m in mem if is_variant_hold_pair(ch, m))
 
 
 def tie_to_ref(match: PageMatch, refs: dict, gap: float) -> tuple[PageMatch, int]:

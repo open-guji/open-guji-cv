@@ -1534,8 +1534,9 @@ def _pair_clf_admit_pass(p, out: list, amap: dict, mmap: dict, coord: dict | Non
 
     只放**待审格**（含整理本缺字的格）；已放行、人裁／种子、夹注半格、专名、遮挡／排除格一律不碰。条件：5a.3 的证据行
     `glyph_match.stage.pair` 里该格有一行 {pair, tier, p, char}，pair 在名单里、`tier` ≥ 名单档、`p` ≥ 名单 `min_p`（有的话）、带 `char`
-    （分类器自己的 p_min 已过）；同一格里名单内的几对给了不同的字 → 不放。整理本字（对位或坐标对位）或库首位若是该对的**另一个字**＝冲突，
-    不放，`evidence.pair_clf_admit_conflict` 留 {pair, model, ref, lib_top}；一致或没有只表示没发现冲突，不加分。
+    （分类器自己的 p_min 已过）；同一格里名单内的几对给了不同的字 → 不放。冲突不放（留待审，`evidence.pair_clf_admit_conflict` 记 {pair, model, ref, coord, lib_top, kinds}）：①整理本字（对位或坐标对位）是
+    这一对**以外**的第三个字（`ref_third`；整理本是这对里的另一个字不算冲突，同义异体只看刻形）；②库首位是这对里的另一个字（`lib_top_other`，先保留）。
+    整理本缺字、与模型同字、库首位不是另一个字：没发现冲突，不加分。
     放行：`channel="pair_clf"`、`provenance="match"`、`evidence.pair_clf_admit = {clf, pair, tier, p, p_min, char}`（`clf` 是名单记的权重指纹，
     按它或按 pair 能整批撤回）。"""
     from ..groups import pair_clf_admit as _pca
@@ -1578,8 +1579,16 @@ def _pair_clf_admit_pass(p, out: list, amap: dict, mmap: dict, coord: dict | Non
             lib_top = cands[0][0] if cands else None
             ref = (amap.get(rec.id) or (None,))[0] or None
             cref = (coord or {}).get(rec.id) or None
-            if other in (ref, cref, lib_top):
-                rec.evidence = {**(rec.evidence or {}), "pair_clf_admit_conflict": {"pair": pr, "model": new, "ref": ref, "coord": cref, "lib_top": lib_top}}
+            # 冲突（CV0 12-24 定）：①整理本字／坐标对位字是这一对以外的第三个字（整理本是这对里的另一个字不算：同义异体只看刻形）；
+            # ②库首位是这一对里的另一个字（先保留，回放按两种分开报再定留不留）。
+            conf = {}
+            for who, ch in (("ref", ref), ("coord", cref)):
+                if ch and ch not in pr:
+                    conf["ref_third"] = {"who": who, "char": ch}
+            if lib_top == other:
+                conf["lib_top_other"] = lib_top
+            if conf:
+                rec.evidence = {**(rec.evidence or {}), "pair_clf_admit_conflict": {"pair": pr, "model": new, "ref": ref, "coord": cref, "lib_top": lib_top, "kinds": sorted(conf)}}
                 continue
             rec.evidence = {**(rec.evidence or {}),
                             "pair_clf_admit": {"clf": clf, "pair": pr, "tier": row.get("tier"), "p": row.get("p"), "char": new},
@@ -1639,7 +1648,7 @@ def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, c
     gap_top = float(getattr(p, "variant_tie_top_gap", 0.0) or 0.0)
     if gap_all <= 0 and gap_w3 <= 0 and gap_top <= 0:
         return 0
-    from .seed_admit_pick import is_variant_pair
+    from .seed_admit_pick import is_variant_hold_pair as is_variant_pair   # 异体拦：含同属 near 的五对白名单
     carved = _parse_carved_pairs(p.ref_carved_pairs) if getattr(p, "ref_carved_pairs", "") else {}
     from .seed_admit_common import _parse_follow_ref
     follow = _parse_follow_ref(getattr(p, "follow_ref", "") or "")      # 书级已定「照录整理本形」的对（全唐文五对、殿本）
