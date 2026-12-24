@@ -95,6 +95,7 @@ RISKS: dict[str, str] = {
     "table_hold": HOLD,            # 表格格不放行
     "model_ref_only": HOLD,        # 模型切法列：框变了又没有人裁刻例作证（CV2 54a768c9）
     # —— 二期风险标记（steps/admit_risks.py）——
+    "pair_clf_opposite": HOLD,     # 降；库首位替换了整理本字，而 3b 终判档与整理本同指另一形（归类表 B14）
     "lib_tie_pair": HOLD,          # 降；本书登记异体对两形平局（书层表 char_decide.tie_pairs 的 active 字对；CV4 12-23），表空＝不动
     "ref_only_form": HOLD,         # 整理本不能单独证明字形：U1（库首位是同对另一形）＋自动刻例不独立＋match_ref 只差字形，合成一条
 }

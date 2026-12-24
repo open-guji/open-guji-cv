@@ -38,6 +38,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .glyph_fp import unhuman_ids
 from .align_eval import build_ngram_index
 from .align_label import (carrier_slots, clean_labels, is_han, label_book,
                           page_reference)
@@ -196,8 +197,10 @@ def load_matcher_from_db(db: GlyphDB, edition: str | None = None,
     if near_shape is not None:
         # 近形决胜只拿**人裁**刻例建原型（near_shape.py 模块头：机器 align/match 进库的
         # 「蒙」5/8 其实是「𫎇」形）。口径同 steps/glyph_match.human_confirmed_counts。
-        matcher.trusted_ids = {str(r[0]) for r in cur.execute(
-            "SELECT DISTINCT instance_id FROM admissions WHERE provenance = 'human'")}
+        gone = unhuman_ids(db.conn)
+        all_human = {str(r[0]) for r in cur.execute("SELECT DISTINCT instance_id FROM admissions WHERE provenance = 'human'")}
+        matcher.trusted_ids = {i for i in all_human if i not in gone}
+        matcher.block_ids = all_human       # AI 判／已撤的只能拿来查拦截（glyph_match「影子升档」），不能放行
     if norm_stroke:
         from .normalize import normalize_patch
         sql = """SELECT g.char, e.instance_id, i.patch_png, g.edition_tag
