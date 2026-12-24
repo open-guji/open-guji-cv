@@ -20,6 +20,8 @@
 
 - PATCH（CV4 12-24，CV0／协调者定排 **v0.12.23**；**指纹变更：char_decide、cell_state、group_decision 起过期（代码哈希：`seed_admit_cell_state` 的扁条闸）；没有新开关**，并进 `flat_bar_veto`）：扁条闸加竖条判据 `vbar`——放行字是 十／卜、非人裁、字框宽高比 <0.3（只剩一竖）→ 退待审（疑问码 `flat_bar`，`evidence.flat_bar=["vbar"]`）。全库当前★包只读回放 42 格：必拦 11 格里 10 格拦住（1 格人裁不动）；其余 31 格逐格 1 倍原图看过（23＋6＋2＝31），23 格是别字一笔／版框线／墨渣（真错），6 格字对框只包竖画、退审一次，2 格拿不准。上、丶、亅、丨不动。测试 `tests/decide/test_vbar.py`；明细 `doc/4-定字/扁条闸.md`、ai-team `domain/CV/CV4/竖条判据-1224/`。
 
+- PATCH（同义异体守卫 PR #2893 c5296067e，12-24，随 **v0.12.23**；**指纹变更：char_decide、cell_state、group_decision 起过期**（`check_fp_change` c5296067e~1→c5296067e：default、keben 版式都是这三步）；没有新开关）：`char_decide.variant_tie_gap` 缺省改 1.0——放行字＝整理本字≠库首位、互为异体、库没判 same 的格一律退待审（疑问 `variant_tie`），所有通道；书层 `follow_ref`／`ref_carved_pairs`／codepoints 同码对豁免，出过 v0.1 的册不重跑。（CHANGELOG 条目 12-24 CV4 补记：原提交只在提交说明写了「随 v0.12.23」，漏登这一行。）
+
 - PATCH（CV0 12-24；**指纹变更：无**，只动 `eval/`）：`read-3a-e2e` 多记一项「错 same·全部格」。原「same 错格／精度」不含 hard_pair 与体检标记格，史記 near_shape 回放因此漏报 1 格新错（汇总 0→0）。
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.23；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
 - PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.23；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
