@@ -11,6 +11,7 @@
 
 ## [0.12.32] - 2026-12-24
 
+- PATCH（CV3 12-24，CV0 定，已随 v0.12.32 发出；**指纹变更：glyph_match 起过期**，对所有书缺省开）：3a 摘自证除按 u／格号外**再按图摘**——相似度前 5 里归一图与本格近乎逐像素相同（整图相等或差异像素 ≤1%）的**机器／AI 来的**刻例（`glyph_signals.origin_of` ∈ auto／ai）也摘掉，错绑到别格的刻例不再给图所属的格自证；用户点过的同图刻例不摘（日志与 `GUJI_IMG_SELF_DUMP` 列出，给 GM2 改绑）。回放对照 `GUJI_IMG_SELF=0` 关（仅对照）。脉经册 2 78 页 1.5 万格、殿本册 01 10 页 1,547 格 char_decide 0 格不同。
 **指纹变更（对 v0.12.31）：char_decide、cell_state、group_decision 起过期（五对同属 near 的登记异体进异体拦，只含放行字是 賓賔 宫宮 塡填 宼寇 候𠉀 之一、库首位是另一形的格；㸔看 被𬒳 踳蹖 进异体拦）；已出 v0.1 的册不重跑。** 分层语料模型线（`context_layered`）、页型 juanti／guanxian（d455251f3，border_detect 指纹变且未登记 code_equiv）本版不带。
 
 - PATCH（CV4 12-24，CV0 定、CV3 登的 V 行；**指纹变更：char_decide、cell_state、group_decision 起过期**（`check_fp_change` 实测；已出 v0.1 的册不重跑），只含放行字是 賓賔 宫宮 塡填 宼寇 候𠉀 之一、库首位是另一形的格，各套多退待审 ≤0.04%、只退不放）：这五对 V 行同属 near 组，`is_variant_pair` 按设计 near 优先、异体拦看不到；新增白名单 `NEAR_VARIANT_HOLD_PAIRS` 与 `is_variant_hold_pair`，只给 `_variant_tie_pass`、`variant_partners`（异体拦各路）用，`is_variant_pair` 总规则不动、五对都不在码位归一表里。
@@ -22,7 +23,6 @@
 
 **指纹变更（对 v0.12.30）：column_geometry、row_segment、cell_shrink、column_gate 起过期（只有格距小于 110px 的书产物会变）；align_ref、char_decide、cell_state、group_decision 起过期（所有册：`small_box` 闸、原／厡 登记）。`ref2_fill_gaps` 缺省开只影响配了备用参校本的书。已出 v0.1 的册不因此重跑。**
 
-- PATCH（CV3 12-24，CV0 定，目标 v0.12.32；**指纹变更：glyph_match 起过期**，对所有书缺省开）：3a 摘自证除按 u／格号外**再按图摘**——相似度前 5 里归一图与本格近乎逐像素相同（整图相等或差异像素 ≤1%）的**机器／AI 来的**刻例（`glyph_signals.origin_of` ∈ auto／ai）也摘掉，错绑到别格的刻例不再给图所属的格自证；用户点过的同图刻例不摘（日志与 `GUJI_IMG_SELF_DUMP` 列出，给 GM2 改绑）。回放对照 `GUJI_IMG_SELF=0` 关（仅对照）。脉经册 2 78 页 1.5 万格、殿本册 01 10 页 1,547 格 char_decide 0 格不同。
 - PATCH（CV4 12-24；用户 12-24 13:44 PST 定默认打开；**指纹变更：align_ref、cell_state、group_decision、char_decide、decide_gate 等 align_ref 下游，只含册配置里配了备用参校本的书（朱楓林集、脉经）；其余书无**）：`align_ref.ref2_fill_gaps` 缺省改**开**（备用参校本补空，见 12-24 PATCH 行）；没有备用参校本的书参数哈希不变，已出 v0.1 的册不重跑；写 false 可关。
 - PATCH（CV4 12-24，CV0 20:26Z 要求；**指纹变更：align_ref 起过期**，只含放行字有 原／厡 的格，影响面见下，按册重跑才生效）：登记 原／厡 为同义异体（pairkind V＋登记表 shape_pairs 单对组，hydzd、twedu 两家字典）。防脉经册6 6:41:2:15b「原」在 ref2_fill_gaps 缺省开（#2914）后漏放。影响面：三国志2册、后汉书2册、汉书1册、史記2册现行包放行格重放 `_variant_tie_pass`，新增退审 0 格（厡 在各书字形库刻例 0 枚，书文里 原 共占各书约 0.04–0.06% 的格，是上界）。另：#2915 登的 133 对里有 23 对不在登记表 v2 的候选字对里（隙隟 駢騈 壻婿 恥耻 䧏降 烽𤇺 袒𥘵 暴𭧂 激𰜹 棘𣗥 裕𥙿 夔虁 笑𥬒 氣𰚾 休𫹎 旨𭥍 仇𬽦 畝𤱔 滿𫞜 䪺頓 誔誕 㭑株 冝宜），`is_variant_pair`／`variant_partners` 看不到、异体拦不生效（含 宜／冝），一并补进 shape_pairs 单对组；賓賔 宫宮 塡填 宼寇 候𠉀 五对同属 near 组，按「near 优先」设计仍不算异体，没动。
 - PATCH（CV4 12-24，CV2 过小格盘点转来；**指纹变更：char_decide、cell_state、group_decision 起过期**，无新开关／疑问码）：`small_box` 闸——已放行格、框高相对**本列车道中位数**过小（frame_line：高<0.12 且宽≥0.6 页框宽中位；speck：高<0.25 且宽<0.25；sliver：高<0.35）→ 退回待审，疑问码 `seg_defect`＋`small_box`、`evidence.seg_kind=frame_residue`；放行字是一二三且整理本字同字的不判，非汉字不判，用户级人裁钉不动。不用页 period（题名列整列挤小会整列判碎），**相邻对 pair（CV2 12-24 并入）**：同车道相邻槽号两格各 ≤0.85 中位、合占 ≤1.3 中位＝一字劈两格（康熙 04:91:3「爲」），保险三道：车道矮格占 ≥20%（格高不匀）不判、一横的字（宽高比 ≥2 且 ≥本车道中位 1.5 倍）不进对、两格放行字都与整理本同字且是两个不同字不判（史記「三」「等」分两格是对的）；split_pair 不并（命中多为本来就矮的上／大／夫／八）。恒开、不分书。回放（19 册 57.7 万放行格）76 格转待审，加 pair 后 17 册本机回放多 1 格（康熙 04:91:3:23a「爲」）、另 023:57:12:10 1 格，其中全上古 61、康熙 03／04 共 5（含「二」被劈）、三国志 7、汉书 3；汉书 12／40／41、三国志 09／14／15、脉经 2／3、全唐文 105／024、史記 03 零命中；看图精确率约 9 成。
