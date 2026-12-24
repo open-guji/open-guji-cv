@@ -271,6 +271,8 @@ def guanxian_kind(f: dict | None) -> str | None:
         return None
     if f["frame_x"] is not None and f["wh"] >= GX_SPREAD_WH and f["short_cols"] >= GX_MIN_SHORT_COLS:
         return "spread"
+    if f["frame_x"] is not None and f["wh"] < GX_SPREAD_WH and f.get("double_frame") and f["short_cols"] >= 2:
+        return "spread"        # 窄幅双叶页（后汉书 20 p61：书名叶＋两条衔名短列，宽高比 0.64）
     if f["frame_x"] is None and f["n_lines"] == 0 and f["wh"] < GX_SPREAD_WH and f["ink"] < 0.05 \
             and f["short_cols"] >= GX_MIN_SHORT_COLS and f["short_cols"] == len(f["cols"]):
         return "names"
