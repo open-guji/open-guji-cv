@@ -9,6 +9,7 @@
 ## [未发版]
 
 - PATCH（CV3 12-24，开关清理批 4；**指纹变更：无**，`check_fp_change` 0 步变，退役键补回原值 true、全库 1365 册 × 39510 步次 params_hash 0 差）：`glyph_match.exclude_self`（恒摘自己）、`batch_knn`（恒整页合批）退役成常量，登记在 `core/retired_params.py`；册配置写 true 照常读（丢掉），写别的值报错。`code_equiv`：汉书01、朱楓林集1 各 6 页逐字节同。
+- PATCH（CV0 12-23；**指纹变更：无**，只动 `eval/`）：`read-final` 的 `--params` 只收它真读的键（`glyph_analyzer.topk`、`glyph_candidate.topk／fam_top／fam_after`）；`enabled`、`font_rerank` 等传了两臂会一样，现在直接 failed。
 - PATCH（CV0 12-23，协调者定；**指纹变更：无**，只动 `eval/`）：`guji bench run` 收到这个 bench 用不上或不认识的 `--params` 键直接 `failed`，不再静默忽略（以前两臂会一样、看着像「无差」）。每个 bench 在 `BenchSpec.params` 声明自己认的键，缺省不收。
 - 修：并行 worker 同时判到一页字块缓存过期时一起删图，后删的 `FileNotFoundError`、整页记失败（`products/cache.py`；v0.12.20 同样代码）。
 
