@@ -33,7 +33,7 @@ CUT_STEPS = {"column_warp", "column_band", "column_end", "column_geometry", "row
              "free_to_cells", "column_gate", "cut_gate", "column_trace", "column_crop", "line_ocr",
              "border_detect", "border_detect_gate", "line_detect", "line_detect_gate", "page_survey", "seal_detect",
              "invert_detect"}
-DECIDE_STEPS = {"context_decide", "align_ref", "char_decide", "cell_state", "group_decision", "decide_gate", "context_rank"}
+DECIDE_STEPS = {"context_decide", "context_layered", "align_ref", "char_decide", "cell_state", "group_decision", "decide_gate", "context_rank"}
 DECIDE_BOOKS = {"988g3f0wsu": "史記", "99k3i35yww": "脉经", "96mid1ogzk": "殿本", "995ejelvk0": "全唐文"}
 DECIDE_BENCH = ("decide", "decide-gate", "decide-groups", "decide-guards")
 

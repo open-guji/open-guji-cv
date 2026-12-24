@@ -44,7 +44,7 @@ class Guard:
 #: `BenchSpec.params` 常用的步骤组（`--from cut --to cut`／`--from layout --to layout`／定字那一段）
 CUT_STEPS = ('column_warp', 'column_band', 'column_end', 'column_geometry', 'column_gate', 'column_crop', 'column_trace', 'line_ocr', 'row_segment', 'row_segment_gate', 'row_segment_runs', 'cell_shrink', 'cell_cut', 'free_to_cells', 'table_pre', 'cut_gate')
 LAYOUT_STEPS = ('page_survey', 'invert_detect', 'border_detect', 'border_detect_gate', 'seal_detect', 'line_detect', 'line_detect_gate', 'block_detect', 'gap_detect', 'gap_detect_gate')
-DECIDE_STEPS = ('align_ref', 'context_decide', 'context_rank', 'cell_state', 'group_decision', 'char_decide', 'glyph_match', 'glyph_ocr', 'glyph_near', 'glyph_candidate', 'glyph_candidate_late', 'glyph_vis', 'glyph_final', 'glyph_analyzer', 'cell_traits') + CUT_STEPS
+DECIDE_STEPS = ('align_ref', 'context_decide', 'context_layered', 'context_rank', 'cell_state', 'group_decision', 'char_decide', 'glyph_match', 'glyph_ocr', 'glyph_near', 'glyph_candidate', 'glyph_candidate_late', 'glyph_vis', 'glyph_final', 'glyph_analyzer', 'cell_traits') + CUT_STEPS
 
 
 @dataclass(frozen=True)

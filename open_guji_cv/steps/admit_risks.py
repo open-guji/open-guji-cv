@@ -322,6 +322,61 @@ def pair_opposite_pass(res, align: dict | None, gm: dict | None) -> int:
     return n
 
 
+#: 上下文强烈反对的把握线
+CTX_OPPOSE_P = 0.99
+#: 两字的字形分最多差多少还算「字形也说得通」（放行字−上下文选的字，3a 候选分）。70 册回放、按已看书影的格算：
+#: ≤0.01 真错 31／刻本如此 15，≤0.02 是 37／42，不设是 42／67
+CTX_OPPOSE_GAP = 0.01
+
+
+@lru_cache(maxsize=1)
+def ctx_oppose_pairs() -> frozenset:
+    """上下文可以拦的字对（无序对）：近形登记表 `handling.context` 为真的组，加混用字组登记表（`wenyi.json`，用户定按文意判的，如天夭）。
+    登记成异体的对、`VariantMap` 同语义的对不算：同义异体只按字形判（用户 12-23）；没登记的组缺省不拦（CV0／CV4 12-24）。"""
+    from ..clustering.variants import VariantMap
+    from ..groups import near_registry, wenyi
+    groups = [g.chars for g in near_registry.load().groups.values() if g.type != "variant" and g.handling["context"]]
+    groups += wenyi.groups().values()
+    sem, var = VariantMap.load().semantic, _pairs()[1]
+    return frozenset(p for cs in groups for a in cs for b in cs if a != b
+                     for p in [frozenset((a, b))] if p not in var and sem(a) != sem(b))
+
+
+def ctx_oppose_pass(res, gm: dict | None, layered: dict | None) -> int:
+    """就地把「语料上下文强烈反对、字形也说得通」的放行格降成待审，返回降了几格（2026-12-24，用户定「记录和拦错一起上」）。
+    命中条件：`context_layered` 对放行字所在字组选了另一个字、把握 ≥ `CTX_OPPOSE_P`，且那个字也在 3a 候选里、
+    字形分最多比放行字低 `CTX_OPPOSE_GAP`，两字是 `ctx_oppose_pairs` 里的对。只放→审、不改字；不看放行通道（整理本与刻本不同的格正是要找的）。
+    不动：人裁、已有看图裁定（`vis_ruling`）、provenance=seed 的种子格、疑问码带 excluded 的格。
+    退下的格疑问码 `ctx_oppose`（待审原因归 near_form_guard），evidence.ctx_oppose 记 {char, p, gap, ctx, seen}。"""
+    from .seed_admit_common import _demote
+    said = {(c["id"], ch): c for col in (layered or {}).get("columns", []) for c in col.get("chars", [])
+            if c["p"] >= CTX_OPPOSE_P for ch in c["group"] if ch != c["char"]}
+    if not said:
+        return 0
+    allowed = ctx_oppose_pairs()
+    cands = {c["id"]: c.get("candidates") or [] for col in (gm or {}).get("columns", []) for c in col.get("chars", [])}
+    n = 0
+    for col in res.columns or []:
+        for rec in col.chars or []:
+            if not rec.admit or _is_human(rec) or rec.channel == "vis_ruling" or rec.provenance == "seed" \
+                    or "excluded" in (rec.doubts or []):
+                continue
+            o = said.get((rec.id, rec.char))
+            sims = {c: float(s) for c, s in cands.get(rec.id) or []}
+            if o is None or frozenset((rec.char, o["char"])) not in allowed or rec.char not in sims or o["char"] not in sims:
+                continue
+            gap = round(sims[rec.char] - sims[o["char"]], 4)      # 候选分本身是四位小数，取整只去浮点尾差
+            if gap > CTX_OPPOSE_GAP:
+                continue
+            _demote(rec, "ctx_oppose")
+            rec.admit, rec.channel = False, None
+            rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "ctx_oppose"]))
+            rec.evidence = {**(rec.evidence or {}), "ctx_oppose": {"char": o["char"], "p": o["p"], "gap": gap,
+                                                                    "ctx": o.get("ctx"), "seen": dict(zip(o["group"], o.get("seen") or []))}}
+            n += 1
+    return n
+
+
 def count_why(res) -> Counter:
     return Counter(((r.evidence or {}).get("ref_only_form") or {}).get("why")
                    for col in res.columns or [] for r in col.chars or [] if (r.evidence or {}).get("ref_only_form"))
