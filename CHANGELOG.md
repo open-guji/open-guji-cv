@@ -14,7 +14,7 @@
 - **组成**：rc＝dev cb0de1154 再摘 1cf80f70c、5c1f43fbd、82e4961e0、a98823117、4b846add6、5e4bf8ca0、74aedca9a。不带 context_layered（07927e590）与 v0.12.22 的开关清理等。底库 b47（与 b46 逐文件相同）。验收时中心库 rev 3458915（刻例在中心库表里，跑单读现值，这个号是本版验收用的刻例快照）。
 - **指纹变更（对 v0.12.20）：glyph_match、glyph_near、char_decide、cell_state、group_decision、border_detect_gate、decide_gate 起过期**；另有开着 `col_ink_recenter`／`row_segment` 相关项，见各条。
 - **升级要做的**：
-  - 钉底库的书改钉 b47（否则 CorpusDrift）；执行机配 guji-manager ≥0.8.127（字块缓存按书分目录）。
+  - 钉底库的书改钉 b47（否则 CorpusDrift）；执行机配 guji-manager ≥0.8.129（字块缓存按书分目录；待核 0 字页写结果不再失败）。
   - **从旧包换版一律带 `--force`**（旧包没记图摘要，只改图的改动仍可能整页沿用旧结果）。
   - 全上古文、史記、殿本重切前，先在现行 main 包上 `guji uid anchor-fill <册> --ai --write` 补框并推库。
 - **已知问题**：**夹注多的书先别用 v0.12.17–21 从切分起重跑**（v0.12.17 的 `col_ink_recenter` 缺省 0.07 与 `bend_outlier_px` 护栏会切坏部分夹注，例：全上古文 023:10）。修复排下一个 PATCH。
