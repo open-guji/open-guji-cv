@@ -490,12 +490,20 @@ def _jz_runs(units) -> list[tuple[int, int]]:
     return runs
 
 
+def _row_keep_gaps(row: list[str]) -> list[str]:
+    """夹注一行的整理本字位：只去掉尾部的空位（两行不等长补的），**中间的空位原样保留**（该位对应一个空格，不能把后面的字往前挪）。"""
+    row = list(row)
+    while row and not row[-1]:
+        row.pop()
+    return row
+
+
 def circle_sub_line(line: RefLine, units: list[CellUnit]) -> RefLine:
     """夹注一行是圈号「○」、另一行是字的格（`CellUnit.circ`）：整理本不录圈号，这一行的字位对不上，圈号格拿走了本该
     属于后一格的字（汉书 41:10:6：20a 是圈、21a 是楊，整理本 a 行只有「楊」，坐标把楊给了 20a、21a 记空）。
     在整理本对应夹注段的该行字里，圈号格的位置插一个空位（同 `symbol_ref_blank` 认的「整理本这一位是空」），其后字位后移一格。
 
-    只在把握足够时动：格这边的夹注段数与整理本的夹注段数相等；该段该行的整理本字数 ＝ 该行格数 − 圈号格数。
+    只在把握足够时动：格这边的夹注段数与整理本的夹注段数相等；该段该行的整理本字位数（去掉尾部补位、中间空位算一位）＝ 该行格数 − 圈号格数。
     不符的段原样不动（行为与加这个函数之前逐位相同）。没有 `circ` 格时返回同一对象。逐段各行单独处理，不碰另一行。"""
     cell_runs = _jz_runs(units)
     if not any(units[k].circ for a, b in cell_runs for k in range(a, b)):
@@ -512,8 +520,8 @@ def circle_sub_line(line: RefLine, units: list[CellUnit]) -> RefLine:
         seg = units[ca:cb]
         a_cells = [u for u in seg if "a" in u.ids]
         b_cells = [u for u in seg if "b" in u.ids]
-        a_ref = [u.a for u in line.units[ra:rb] if u.a]
-        b_ref = [u.b for u in line.units[ra:rb] if u.b]
+        a_ref = _row_keep_gaps([u.a for u in line.units[ra:rb]])
+        b_ref = _row_keep_gaps([u.b for u in line.units[ra:rb]])
         ok = True
         for cells, ref, sub in ((a_cells, a_ref, "a"), (b_cells, b_ref, "b")):
             circ_idx = [i for i, u in enumerate(cells) if sub in u.circ]
