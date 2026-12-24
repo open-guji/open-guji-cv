@@ -39,3 +39,21 @@ def test_look_alike_covers_c_pairs():
     assert look_alike("會", "㑹") and not look_alike("甲", "乙") and not look_alike("沖", "沖")
     kw = dict(doubts=[], guard=None, verdict="unsure", lib_char=None, lib_top="冲", ref="沖", op="replace", rare_top="沖")
     assert rare_ref_decide(**kw, are_variants=look_alike) is None
+
+
+def test_v_pairs_sharing_larger_char_are_all_recognized(tmp_path, monkeypatch):
+    """一个字有两个 V 伙伴、且是两对里码位大的一方（㦲哉＋㢤哉）：并查集合并，不能互相覆盖（2026-12-24）。"""
+    from open_guji_cv import pair_kind as PK
+    from open_guji_cv.clustering import variants as VM
+    p = tmp_path / "pk.tsv"
+    p.write_text("㦲\t哉\tV\t测试\t\n㢤\t哉\tV\t测试\t\n", encoding="utf-8")
+    monkeypatch.setattr(PK, "PAIR_KIND_PATH", p)
+    PK._load.cache_clear()
+    try:
+        m: dict[str, str] = {}
+        VM._apply_pair_kinds(m)
+        assert len({m.get(c, c) for c in "㦲㢤哉"}) == 1
+        # 没有冲突的表：与旧写法一致（只有 V 行涉及的字被改）
+        assert set(m) <= set("㦲㢤哉")
+    finally:
+        PK._load.cache_clear()
