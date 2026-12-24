@@ -2740,6 +2740,8 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                         n_old = len(cands)
                         cands = _expand_pool(cands, up_c, dn_c, k_)
                         adopt = _adopt_expanded(cands, n_old, dis[chosen], 0 if clean else ADOPT_INK)
+                        if clean and adopt is not None and _bar_swells(ink_bin, up_c.y0, dn_c.y1, float(bounds[k_]), cands[adopt].y, period):
+                            adopt = None
                         if adopt is not None:
                             chosen, chosen_by = adopt, "unet"
                         elif dis[chosen] >= ESCALATE_BLOB:
@@ -2955,6 +2957,8 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
     return result
 
 
+BAR_CELL_H = 0.3      # 格里的墨高不超过这么多格高就当「一」这类矮横。U-Net 常把上字的点脚分给下面的「一」（北行日錄 27:8「寒／一」，
+                      # 2026-12-24）；列首列尾的版框残线也是一道矮横，但折线把残线划走后白缝变宽，靠白缝宽窄分开（三国志 05 三列）
 GAP_CORRIDOR_Q = 10   # 白走廊取逐列白段长的这个百分位（容几个霉点、毛边列）
 GAP_INK_COLS = 0.02   # 切线压墨的列数 > max(2, 内容宽 × 这么多) 就不算在白缝里
 
@@ -3001,6 +3005,27 @@ def _gap_corridor(ink_bin: np.ndarray, ys, y_line: float, cap: int, clean: bool 
             b += 1
         runs[x] = b - a + 1
     return float(np.percentile(runs, GAP_CORRIDOR_Q))
+
+
+def _bar_swells(ink_bin: np.ndarray, top: float, bottom: float, y_line: float, ys, period: float) -> bool:
+    """干净直线 `y_line` 上下两格（`top`–`bottom`）有一格只有一道矮横（「一」，见 `BAR_CELL_H`），换成折线 `ys` 就不再是矮横，
+    而且折线所在的白缝比直线的窄：邻字的点脚被划给了「一」，这条折线不该换。"""
+    h, w = ink_bin.shape
+    a, b = max(0, int(round(top))), min(h, int(round(bottom)))
+    if b <= a or w == 0:
+        return False
+    win, rows_y = ink_bin[a:b], np.arange(a, b)[:, None]
+    need = max(2, GAP_INK_COLS * w)
+
+    def is_bar(m: np.ndarray) -> bool:
+        rows = np.nonzero(m.sum(axis=1) > need)[0]
+        return len(rows) > 0 and rows[-1] - rows[0] + 1 <= BAR_CELL_H * period
+
+    up0, up1 = rows_y < int(round(y_line)), rows_y < _line_ys(ys, y_line, w)[None, :]
+    if not any(is_bar(win & m0) and not is_bar(win & m1) for m0, m1 in ((up0, up1), (~up0, ~up1))):
+        return False
+    cap = int(np.ceil(period))
+    return _gap_corridor(ink_bin, ys, y_line, cap) < _gap_corridor(ink_bin, None, y_line, cap)
 
 
 def _gap_guard(cands, chosen: int, chosen_by: str, ink_bin: np.ndarray, y_line: float, period: float,

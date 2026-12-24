@@ -189,3 +189,15 @@ def test_old_code_products_only_named_page_param_stale(world, registered, monkey
     reasons = {pg: more.stale_reason(STEPS["t_pp_a"], pg, man.get(f"p000{pg}")) for pg in (1, 2, 3, 4)}
     assert reasons[1] == reasons[2] == reasons[4] == "代码或版本变了", reasons
     assert reasons[3].startswith("本页页级参数变了"), reasons
+
+
+def test_special_kind_pages_are_per_page_tokens():
+    """juanti_pages／guanxian_pages 点名：只让被点名的页的指纹变（要重算），别的页逐位不变；没点名时和没有这两个字段的旧指纹相同。"""
+    from open_guji_cv.gates.border_detect_gate import BorderDetectGateParams as P
+    base = P()
+    on = P(guanxian_pages=[1], juanti_pages=["164-165"])
+    assert params_hash(pp.core_params("border_detect_gate", on)) == params_hash(pp.core_params("border_detect_gate", base))
+    assert pp.page_token("border_detect_gate", on, 1) is not None
+    assert pp.page_token("border_detect_gate", on, 164) is not None
+    assert pp.page_token("border_detect_gate", on, 2) is None
+    assert pp.page_token("border_detect_gate", base, 1) is None
