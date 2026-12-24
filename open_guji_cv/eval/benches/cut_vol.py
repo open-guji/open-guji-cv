@@ -18,6 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from ..bench import CUT_STEPS
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 from . import cut as C
 
@@ -185,7 +186,7 @@ def _rulers(pred: Path, plan: dict) -> dict:
 
 
 register(BenchSpec(
-    id="cut-vol", title="切字整册体检（无金标）：闸放行率、旗率、与产物包现役一致率、R1–R4；要 --vol",
+    id="cut-vol", params=CUT_STEPS, title="切字整册体检（无金标）：闸放行率、旗率、与产物包现役一致率、R1–R4；要 --vol",
     steps=("column_warp", "column_band", "column_end", "row_segment", "cell_shrink", "cut_gate"), owner="CV2",
     gold={}, needs=("config", "code", "raw", "products", "models"), primary="clean", run=run, score=score,
     cost="heavy", nogold=True, guards=(Guard("flip_worse", "max", 0),), suites=("cut",), plan=_plan,

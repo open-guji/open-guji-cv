@@ -11,6 +11,7 @@ import json
 import sys
 from pathlib import Path
 
+from ..bench import DECIDE_STEPS
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 from . import decide as D
 
@@ -97,7 +98,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 register(BenchSpec(
     score_rev=7,  # 7：金标字与产物字按本书码位表规范化再比（CV4 12-14，不可与旧值直比）；6：缺页的金标格记 missing 并入缺样本率，char_decide 缺／空不再退读快照 seed_admit（CV0 12-02，不可与旧值直比）；2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）；4：gate_bench 改读本次 char_decide（之前读到快照带进来的旧 seed_admit）并按备选列换格号（CV4 12-02）；5：异体只认生产图（12-02）
-    id="decide-gate", title="decide_gate 检测（放错字检出率、放对误报率）",
+    id="decide-gate", params=DECIDE_STEPS, title="decide_gate 检测（放错字检出率、放对误报率）",
     steps=("decide_gate",), owner="CV4", gold=dict(D.GOLD),
     needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"), primary="detect_rate", run=run, score=score,
     cost="heavy", guards=(Guard("false_alarm_rate", "max", 0.005), Guard("missing_rate", "max", 0.01), Guard("human_conflict_cells", "max", 0)),
