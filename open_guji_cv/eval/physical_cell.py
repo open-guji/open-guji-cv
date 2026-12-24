@@ -227,3 +227,33 @@ def load_uid_ledger(paths: Iterable) -> UidLedger:
             if line.strip():
                 rows.append(json.loads(line))
     return UidLedger(rows)
+
+
+def build_u_hooks(db_path) -> dict:
+    """评测按 u 摘自己用的钩子：`{"u_of": 格号→现行 u, "inst_u": 实例号→入库时的 u, "ledger": UidLedger}`；缺身份账返回 {}。
+    身份账 `<数据目录>/feedback/uid/*.jsonl`，入库时间取 `<数据目录>/output/glyph_store/admissions.jsonl`（db_path 在 `<数据目录>/output/` 下）。
+    u 每册各自发号：`PhysicalCellIndex` 的 u 匹配已按（册，u）。只读，不改库。"""
+    import json
+    from pathlib import Path
+    import os
+    out_dir = Path(db_path).parent
+    ledger_files = sorted((out_dir.parent / "feedback" / "uid").glob("*.jsonl"))
+    if not ledger_files and os.environ.get("GUJI_DATA_HOME"):
+        # 库在工作区（`<工作区>/output/glyph-gN.db`）、身份账和字形库在数据目录 `$GUJI_DATA_HOME/<分支>/<工作区 id>/`
+        for br in ("main", "dev"):
+            cand = Path(os.environ["GUJI_DATA_HOME"]) / br / out_dir.parent.name
+            fs = sorted((cand / "feedback" / "uid").glob("*.jsonl"))
+            if fs:
+                ledger_files, out_dir = fs, cand / "output"
+                break
+    if not ledger_files:
+        return {}
+    ledger = load_uid_ledger(ledger_files)
+    adm_at: dict[str, str] = {}
+    adm = out_dir / "glyph_store" / "admissions.jsonl"
+    if adm.exists():
+        for line in adm.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                r = json.loads(line)
+                adm_at[r["instance_id"]] = r.get("admitted_at")
+    return {"u_of": ledger.u_current, "inst_u": lambda iid: ledger.u_at(iid, adm_at.get(iid)), "ledger": ledger}
