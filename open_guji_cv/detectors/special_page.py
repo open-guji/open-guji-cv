@@ -310,3 +310,68 @@ def guanxian_layout(gray: np.ndarray) -> dict | None:
         return None
     vl = sorted(round(W - x) for x in cuts)                  # 右上原点
     return {"vlines": vl, "n_cols": len(vl) - 1, "kind": kind, "frame_x": f["frame_x"], "bands": cols}
+
+
+# ── 书名叶（官衔页 title 形态）逐字框：大字一栏＋小字（史部、书名卷次）在旁 ──────────
+TL_DILATE = 15          # 笔画合成字块的膨胀核（像素）：欽、庫这类左右分离的字合成一块，字间空隙（≥30px）不合并
+TL_MIN_SIDE = 50        # 字块最长边小于它当污点
+TL_BIG_W = 0.40         # 宽度 ≥ 框内宽的这个比例算大字
+
+
+def title_leaf_boxes(gray: np.ndarray) -> list[dict] | None:
+    """书名叶逐字框（页面坐标，左上原点）。返回按读序排好的 ``[{"kind": "big"|"small", "x0","y0","x1","y1"}]``；
+    不是书名叶（``guanxian_layout`` 的 kind 不是 title）返回 None。
+
+    大字（欽定四庫全書）自上而下；小字按竖行分组，右行先、左行后，行内自上而下。相连的几个小字（高远大于宽）
+    按字宽等分。叠图人眼核过：三国志 01 p1／p177、后汉书 06 p83。"""
+    import cv2
+    lay = guanxian_layout(gray)
+    if not lay or lay.get("kind") != "title" or not lay.get("frame_x"):
+        return None
+    H, W = gray.shape
+    fx0, fx1 = int(lay["frame_x"][0]) + 30, int(lay["frame_x"][1]) - 30
+    if fx1 - fx0 < 100:
+        return None
+    ink = (gray[:, fx0:fx1] < 128).astype(np.uint8)
+    ink[:int(0.04 * H)] = 0
+    ink[int(0.96 * H):] = 0
+    ink[:, ink.mean(0) > 0.5] = 0                       # 框的竖线
+    d = cv2.dilate(ink, np.ones((TL_DILATE, TL_DILATE), np.uint8))
+    n, _, st, _ = cv2.connectedComponentsWithStats(d)
+    boxes = []
+    inner_w0 = fx1 - fx0
+    for x, y, w, h, a in st[1:]:
+        if max(w, h) < TL_MIN_SIDE or (h < 40 and w > 0.6 * inner_w0):     # 污点；整宽的扁条是框边（单横「一」不过滤）
+            continue
+        boxes.append([int(x) + fx0, int(y), int(x) + fx0 + int(w), int(y) + int(h)])
+    if not boxes:
+        return None
+    inner_w = fx1 - fx0
+    big = [b for b in boxes if b[2] - b[0] >= TL_BIG_W * inner_w]
+    small = [b for b in boxes if b not in big]
+    big.sort(key=lambda b: b[1])
+    out = [{"kind": "big", "x0": b[0], "y0": b[1], "x1": b[2], "y1": b[3]} for b in big]
+    # 相连小字按字宽等分
+    parts = []
+    for b in small:
+        w, h = b[2] - b[0], b[3] - b[1]
+        k = max(1, int(round(h / max(w, 1)))) if h > 1.6 * w else 1
+        for i in range(k):
+            parts.append([b[0], b[1] + h * i // k, b[2], b[1] + h * (i + 1) // k])
+    if parts:
+        mw = float(np.median([p[2] - p[0] for p in parts]))
+        parts = [p for p in parts if (p[2] - p[0]) >= 0.5 * mw]            # 比常见字窄一半以下的多半是污点／纸边
+        lines: list[list[list[int]]] = []
+        for p in sorted(parts, key=lambda p: -(p[0] + p[2])):       # 右→左
+            cx = (p[0] + p[2]) / 2
+            for ln in lines:
+                if abs(cx - float(np.mean([(q[0] + q[2]) / 2 for q in ln]))) <= 0.6 * mw:
+                    ln.append(p)
+                    break
+            else:
+                lines.append([p])
+        lines.sort(key=lambda ln: -float(np.mean([(q[0] + q[2]) / 2 for q in ln])))
+        for ln in lines:
+            for p in sorted(ln, key=lambda q: q[1]):
+                out.append({"kind": "small", "x0": p[0], "y0": p[1], "x1": p[2], "y1": p[3]})
+    return out
