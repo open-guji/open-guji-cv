@@ -167,7 +167,7 @@ def check_layer(params: dict | None, where: str) -> dict | None:
             if v is not None and not _same(v, r.value):
                 raise RetiredParamError(
                     f"{where}：{sid}.{k} 从 cv {r.since} 起已退役，行为固定为 {r.value!r}（{r.why}）；"
-                    f"这层写的是 {v!r}，不再生效。删掉这一行；确实要这个值的书请找 CV0（改归「按书属性」）。")
+                    f"这层写的是 {v!r}，不再生效。这个键已退役，删掉这一行即可；确实要这个值的书请找 CV0（改归「按书属性」）。")
             if out is None:
                 out = {s: dict(x) if isinstance(x, dict) else x for s, x in params.items()}
             out[sid].pop(k, None)
@@ -333,4 +333,10 @@ RETIRED.update({
     "column_geometry.width_tol": Retired(0.15, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
     "column_geometry.col_kind_guess": Retired(True, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
     "column_geometry.col_kind_route": Retired(True, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+})
+
+_JL = "开关清理 12-24（CV2）：全库各册显式写的都是 true（与缺省同值）、近 7000 单交单没有带它的，固定为开；写 false 会报错（这个键已退役，删掉即可）（ai-team domain/CV/A22/开关清理-1223/jiazhu_lone系与height_dev-处理清单-1224.md）"
+RETIRED.update({
+    "cut_gate.jiazhu_lone": Retired(True, "never", "1.0", "0.12.20", _JL),
+    "cut_gate.jiazhu_lone_roster": Retired(True, "never", "1.0", "0.12.20", _JL),
 })
