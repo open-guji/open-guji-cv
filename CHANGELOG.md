@@ -7,6 +7,7 @@
 
 ## [未发版]
 
+- PATCH（CV4 12-24，CV0 定草稿、等用户定后合；**指纹变更：align_ref、cell_state、group_decision、char_decide、decide_gate 等 align_ref 下游，只含册配置里配了备用参校本的书（朱楓林集、脉经）；其余书无**）：`align_ref.ref2_fill_gaps` 缺省改**开**（备用参校本补空，见 12-24 PATCH 行）；没有备用参校本的书参数哈希不变，已出 v0.1 的册不重跑；写 false 可关。
 - PATCH（CV4 12-24，朱楓林集册2 p62:4：主参校本整句缺、备用本有；**指纹变更：无**——新参数 `ref2_fill_gaps` 缺省关，不进参数哈希）：`align_ref` 新增 `ref2_fill_gaps`：主参校本整页锚上了，但有格没有对位字时，用备用参校本重锚本页、只给这些格补字（`AlignRec.src="ref2"`）；备用本整页要锚上且两本在共有格上同字率 ≥0.9。只多给参校字，放行照旧要库证据；另：备用参校本补来的字（src=ref2）经 match_ref 放行时，字有登记异体伴字（吳／吴、既／旣）一律退待审（variant_tie，只收紧，挂在 ref_conv_hold 下，不进参数哈希）。
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
 - PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
