@@ -17,6 +17,7 @@ import numpy as np
 
 from ...steps.cell_shrink import rule_cols_extend
 from .. import cut_frame as CF
+from ..bench import CUT_STEPS
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 from . import cut as C
 from .cut_parts import _plan_from, _products, _run_pages, _shard, gold_rows
@@ -182,7 +183,7 @@ def _score(ctx: BenchCtx, pred: Path) -> BenchResult:
 _P_LR = _plan_from(SHARD)
 
 register(BenchSpec(
-    id="cut-lr-frame", title="2 切字·字框左右边带没带界行／版框竖线（1px 也算；按像素量，金标 cut-lr-frame 人判 190 格）",
+    id="cut-lr-frame", params=CUT_STEPS, title="2 切字·字框左右边带没带界行／版框竖线（1px 也算；按像素量，金标 cut-lr-frame 人判 190 格）",
     steps=("column_band", "cell_shrink"), owner="CV2", gold=dict(C.GOLD), needs=("gold", "config", "code", "raw", "products", "models"),
     primary="frame", run=_run_pages(_P_LR), gold_extra=(f"char-segmentation/{SHARD}",), score=_score,
     guards=(Guard("cut", "max", 0), Guard("flip_worse", "max", 0)), suites=("cut",), plan=_P_LR,

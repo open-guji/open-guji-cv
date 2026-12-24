@@ -20,6 +20,7 @@ import os
 from collections import Counter
 from pathlib import Path
 
+from ..bench import LAYOUT_STEPS
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register, vol_fn
 
 BOOK = "siku-zongmu"
@@ -427,7 +428,7 @@ def score_geometry(ctx: BenchCtx, pred: Path) -> BenchResult:
 _ONLY = lambda path: {BOOK: path}                                    # noqa: E731
 
 register(BenchSpec(
-    id="page-type", title="1a 页型闸门（该切却跳过必须 0）", steps=("page_survey",),
+    id="page-type", params=LAYOUT_STEPS, title="1a 页型闸门（该切却跳过必须 0）", steps=("page_survey",),
     owner="CV1", gold={**_ONLY("page-type/expected.json"), **{ws: "page-type/items.jsonl" for ws in NEW_BOOKS}},
     needs=("gold", "config", "code", "raw"), primary="policy_accuracy", run=run_pagetype, score=score_pagetype,
     guards=(Guard("lost_pages", "max", 0), Guard("flip_worse", "max", 0)), suites=("layout", "layout-change"), plan=plan_pt,

@@ -32,6 +32,7 @@ from pathlib import Path
 
 from ...core.volume_alias import alias_map
 from .. import char_fold as CF
+from ..bench import CUT_STEPS
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 from . import read_vol as RV
 from .cut import GOLD
@@ -255,7 +256,7 @@ def _group(rows: list[dict], key) -> dict:
 
 
 register(BenchSpec(
-    id="read-3a-page", title="实页端到端识字（cut-bench 页单＋字金标，严格码位）：same 覆盖／精度、首位／前五、切线越界分层；"
+    id="read-3a-page", params=("glyph_match", *CUT_STEPS), title="实页端到端识字（cut-bench 页单＋字金标，严格码位）：same 覆盖／精度、首位／前五、切线越界分层；"
                              "--arg cut=pack|rerun、lib=heldout|current",
     steps=("glyph_match",), owner="CV3", gold=GOLD,
     needs=("gold", "config", "code", "raw", "products", "glyph_lib", "models", "torch"),

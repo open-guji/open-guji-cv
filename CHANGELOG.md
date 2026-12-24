@@ -2,14 +2,18 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
-下- PATCH（CV4 12-23，全上古文 008／020 换包核对：`ref_lib`／`context` 放库里的异体字、整理本才是刻的字——霍→靃、眾→衆、壽→夀、隱→隠、歷→厯，两册能判的 20 格全错；**指纹变更：有，char_decide、cell_state、group_decision 起过期（代码哈希），无新开关**）：放行字≠整理本字、两字语义同（异体）、库判不是 same，且通道是 `ref_lib` 或 `context` → 退待审，疑问码 `ref_lib_variant_unsure`（待审原因并进 `ref_lib_variant` 那组异体原因，补放通道 edge_pair／follow_ref 不放回，进 `_LANE_HARD`）。库判 same 的异体放行、match_ref／match_replace 放整理本字本身都不变。本机旧包（后汉书、汉书 4 册、康熙 03 04、脉经 6 册、三国志）同条件共 26 格／约 46 万放行。原先「可信双向边／margin 过线照放」的 4 条测试改成库判 same 才放，库判 unsure 的补了反例。测试：tests/decide/test_seed_admit_ref_lib_variant_unsure.py。
-加一行（档位写明）。
+下加一行（档位写明）。
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
 ## [未发版]
 
 - PATCH（CV2 12-24，开关清理·切字第六批，**指纹变更：无**——缺省 360 本来不进 dump、`head_extend_rev` 一直带，`params_hash` 逐位不变，产物逐字节同，已登 code_equiv（刻本全唐文 053＋抄本后汉书 05 各 20 页）；WYG 同意）：`column_warp.head_extend` 收成代码常量 `HEAD_EXTEND = 360.0`，退役键 1 个（`core/retired_params.py`，写 360 照读、写别的值报错）。
+- PATCH（CV0 12-23，协调者定；**指纹变更：无**，只动 `eval/`）：`guji bench run` 收到这个 bench 用不上或不认识的 `--params` 键直接 `failed`，不再静默忽略（以前两臂会一样、看着像「无差」）。每个 bench 在 `BenchSpec.params` 声明自己认的键，缺省不收。
+- 修：并行 worker 同时判到一页字块缓存过期时一起删图，后删的 `FileNotFoundError`、整页记失败（`products/cache.py`；v0.12.20 同样代码）。
+
+- PATCH（CV1 12-24，CV0 定 v0.12.21；**指纹变更：border_detect 起过期**，只对开着 `col_ink_recenter`（缺省开）的册，`INK_CENTER_REV` 6→7，出过 v0.1 的册不重跑）：`seg.ink_center` 给重定加护栏——重定前内界行沿线「有墨」占比（中位数）≥ `COVER_OK_MIN`＝0.45（旧线本来就贴着真界行，哪怕中段有断口）就整页不重定，不按书开关。缺陷例脈經 1:36（界行中段 40–55% 断口，重定把 11 条内界行整体挪 26–40px 离开真界行，沿线墨覆盖 0.64→0.16；v0.12.17 缺省开 0.07 起）。影响面：本机脈經 01 册 66 页只有 p36 一页受影响（恢复）；全上古文 023 要重定的 19 页（重定前该值 ≤0.34）护栏后与原重定逐位同、收益全在；全上古文 003 前 60 页、CV2 抽样 390 页本就 0 变（护栏只会少动不会多动）。
+- PATCH（CV4 12-23，全上古文 008／020 换包核对：`ref_lib`／`context` 放库里的异体字、整理本才是刻的字——霍→靃、眾→衆、壽→夀、隱→隠、歷→厯，两册能判的 20 格全错；**指纹变更：有，char_decide、cell_state、group_decision 起过期（代码哈希），无新开关**）：放行字≠整理本字、两字语义同（异体）、库判不是 same，且通道是 `ref_lib` 或 `context` → 退待审，疑问码 `ref_lib_variant_unsure`（待审原因并进 `ref_lib_variant` 那组异体原因，补放通道 edge_pair／follow_ref 不放回，进 `_LANE_HARD`）。库判 same 的异体放行、match_ref／match_replace 放整理本字本身都不变。本机旧包（后汉书、汉书 4 册、康熙 03 04、脉经 6 册、三国志）同条件共 26 格／约 46 万放行。原先「可信双向边／margin 过线照放」的 4 条测试改成库判 same 才放，库判 unsure 的补了反例。测试：tests/decide/test_seed_admit_ref_lib_variant_unsure.py。
 - PATCH（CV1 12-23，全唐文 062:189／024:154／032:68 三页卷末短页丢正文、全上古文 001–024 约 32 页同类；**指纹变更：border_detect_gate 起过期（页型判定变了，随 v0.12.21，CV0 定；出过 v0.1 的册不整册重跑，用页级补跑）**；没有新开关）：`border_detect_gate` 页型判 label／cover 时，原先只在「完整等宽栏格且每条界行从上到下一半行有墨」才救回按正文走；只有 2–3 列字的短页界行淡而断，过不了这道覆盖门槛，整页被跳过、字全丢。加一条判据 `_long_rule_grid`：探出的竖线（列数仍须等于版式列数）里，原图上附近有 ≥ 版框高×0.2 竖向连续墨段的 ≥6 条，或 ≥0.1 倍的 ≥10 条，就按正文走，flag `page_type_grid`（文字注明是长竖线救回）。书签、书衣、职名页是一条竖长带，数不到这么多条；插值补的线、框线残留在原图上没有墨段，不算数。验证：正例 21 页（全上古文 18＋全唐文 3）全救回，反例 93 页（后汉书 37 label、脈經 35、三国志 19、全上古文 2，看图核过书签／书衣／职名）只多放行 3 页，都是有界行没字的空栏框页或卷题页（按「有界行＝正文」放行无害）；真跑闸：全唐文 062:189、024:154、全上古文 003:51/67、023:156 由 label 改判 body 并过闸。受影响页（会改判）：全唐文 062:189／024:154／032:68、全上古文 001–024 约 32 页、朱楓林集 2:80；离线另有会放行的空栏框页脈經 1:36、全上古文 007:93（放行无害）、三国志 06:176（真卷题页，本来就被 `_full_grid` 救回）；全上古文 001:15 数到 5 条、不放行。**其余页产物逐字节不变，只显示指纹过期；出过 v0.1 的册不整册重跑。** 阈值余量很小（全唐文 032:68 刚好 6 条、全上古文 023:156 靠 0.1 档 12≥10），样本小，上新架构前用全库 label／cover 页再验。数据与脚本见 ai-team `domain/CV/A21/短页判label-1223/`。
 
 - PATCH（CV0 12-23，GM4 提、用户在决定卡上选「照 12-05 落字」；**指纹变更：无**（`check_fp_change` 为准）；随 v0.12.21）：网站「切坏」一类票带的字怎么算（`core.voters.seg_vote_char`，与 manager d4cc48a8 同口径）：页面默认给的字（`pick_src` machine／preselect）不算；用户本人点选的（cand／alt／custom／symbol）照落，与页面现字不同也落；别人的票、没有 `pick_src` 的旧票仍按「与现字不同不落」。本人＝本人匿名号或票上角色 admin；取代 f24571a43 的口径。同格仍取最新的裁定。
