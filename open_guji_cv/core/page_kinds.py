@@ -143,11 +143,12 @@ def load_page_kinds(raw) -> dict[str, list]:
             raise ValueError(f"page_kinds.{kind}: 页号写错了：{e}") from None
         if pages:
             out[kind] = list(pages)
+    # juanti／guanxian 与 roster 可同页（官衔页走职名页分支，GM2 12-24）；与 cover／table／body 及彼此仍互斥。
     # 封面页不许同时点名成别的页型（新页型，没有历史包袱；body 与 table 同页的老配置照旧放行，闸里表格优先）
     for new in ("juanti", "guanxian"):
         if new in out:
             mine = set(_expand_pages(out[new]))
-            for kind in ("cover", "table", "roster", "body") + tuple(k for k in ("juanti", "guanxian") if k != new):
+            for kind in ("cover", "table", "body") + tuple(k for k in ("juanti", "guanxian") if k != new):
                 both = sorted(mine & set(_expand_pages(out.get(kind) or [])))
                 if both:
                     raise ValueError(f"page_kinds: 第 {both[0]} 页同时写在 {new} 和 {kind} 里，一页只能是一种页型")
