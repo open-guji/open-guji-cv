@@ -475,6 +475,11 @@ class RunContext:
             img = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         if getattr(self.book, "writing_mode", "vertical-rl") == "horizontal-tb":
             img = np.rot90(img, -1).copy()   # -1 = 顺时针；copy 保证内存连续
+        fb = getattr(self.book, "faint_binarize", ())
+        if fb and page in fb:
+            # 点名页（册 `faint_binarize`）淡墨灰度页读图时转黑白（utils/faint_ink；放在旋转之后，只换读进来的图）
+            from ..utils.faint_ink import binarize_faint
+            img = binarize_faint(img, int(getattr(self.book, "faint_binarize_thr", 185)))
         if getattr(self.book, "binarized_input", False):
             # 整页二值副本（`book.binarized_input`）。放在旋转**之后**：
             # Sauvola 的窗口是各向同性的，先转后转结果一样，但纸缘护栏

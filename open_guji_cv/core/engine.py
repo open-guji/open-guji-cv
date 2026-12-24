@@ -393,6 +393,8 @@ def _self_payload(step: Step, book: BookSpec, ph: str) -> dict:
         payload["ink"] = book.ink.token()
     elif getattr(book, "binarized_input", False):
         payload["bin_input"] = True
+    if getattr(book, "faint_binarize", ()) and getattr(book, "ink", None) is None:
+        payload["faint_bin"] = [sorted(book.faint_binarize), int(book.faint_binarize_thr)]   # 点名页淡印转黑白（utils/faint_ink）；没写的册指纹逐位不变
     # 左右外框规则 `side_frame`（版面，2026-11-23）：只给 border_detect、且写了的册加键，没写的册指纹逐位不变
     # （不进 `book_deps`，同 rare_charset，见 core/ref_profile.py 模块头）。
     if step.spec.id == "border_detect" and getattr(book, "side_frame", None):
