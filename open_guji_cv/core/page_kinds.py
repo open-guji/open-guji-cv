@@ -254,7 +254,9 @@ def fold_layer(name: str, layer: dict) -> dict:
 
 
 #: 老写法登记：(Step id, 参数名) → 页型。`reject_old_syntax` 用。
-_OLD = {v: k for k, v in KIND_PARAM.items() if k not in INT_PAGE_KINDS}      # layout_off 老写法（已有册在用）不报错
+#: 老写法暂不报错的页型（已有册在用；中心库册配置迁完再收紧）：layout_off、column_grid（殿本 14 册＋朱楓林集 1 册，12-24 CV2 实测）。
+OLD_SYNTAX_EXEMPT = frozenset(INT_PAGE_KINDS | {"column_grid"})
+_OLD = {v: k for k, v in KIND_PARAM.items() if k not in OLD_SYNTAX_EXEMPT}
 _OLD[TABLE_COLS_PARAM] = TABLE_COLS       # 新参数也只许经 page_kinds 写（册 yaml／基础配置直接写 params 报错，运行覆盖放行）
 _OLD[ROSTER_COLS_PARAM] = ROSTER_COLS
 #: 老写法 2026-11-04 起警告，2026-11-13 起报错（扫过中心库 391 册，没有册还在用）
