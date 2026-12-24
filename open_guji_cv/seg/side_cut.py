@@ -177,3 +177,24 @@ def side_cut_points(raw: np.ndarray, top: float, bottom: float, ink_threshold: i
         out.append(x if side == "L" else w - 1 - x)
     xl, xr = out[0], out[1] + 1
     return (xl, xr) if xr > xl else None
+
+
+def floating_rule_sides(raw: np.ndarray, top: float, bottom: float, ink_threshold: int = 128,
+                        row_margin: int = 60) -> tuple[bool, bool]:
+    """`(左, 右)` 哪一侧的框线是「浮线」（不贴窗口缘、与缘之间隔着一段白，见 `_floating_rule_start`）。
+
+    文字带 `band` 用的是旧算法，认不出浮线：窗口把线外那段白边和线一起算进文字带（朱楓林集册2 第 9 列窗 229 宽，
+    字只占右侧约 150）。下游夹注判据按窗口量字的跨度与左右偏置，窗口宽出一截、字偏在一侧，整字被当成靠右的
+    單行小注（`jiazhu_split.solo_notes`，v0.12.27 起 7 页 27 格误成 a 半格）。取景范围与投影行范围同 `side_cut_points`。"""
+    h, w = raw.shape[:2]
+    y0 = int(max(0, top)) + row_margin
+    y1 = int(min(h, bottom)) - row_margin
+    if y1 - y0 < 200:
+        return (False, False)
+    p = (raw[y0:y1] < ink_threshold).mean(axis=0)
+    out = []
+    for side in ("L", "R"):
+        q = p if side == "L" else p[::-1]
+        out.append(len(q) > 0 and q[0] < RULE_INK and _floating_rule_start(q, RULE_INK, RULE_CAP) >= 0
+                   and side_rule_inner_edge(p, side) > 0)
+    return (out[0], out[1])

@@ -14,7 +14,7 @@ from ..core.spec import StepSpec, column_key, parse_key
 from ..core.step import RunContext, Step, register_step
 from ..impl.keben.column import band_strip
 from ..seg.profile import INNER_BAR_NARROW
-from ..seg.side_cut import restore_cut_blobs, side_cut_points
+from ..seg.side_cut import floating_rule_sides, restore_cut_blobs, side_cut_points
 from ..products.kinds.columns import ColumnBandRec, PageBands, PageWindows
 
 #: `tight_rule_band`：内侧孤立窄条峰到这么高才当第二道线（写本「以」的左竖一条 240 行里峰 0.16~0.33）
@@ -131,6 +131,13 @@ def band_and_strip(p: ColumnBandParams, w, raw: np.ndarray
             no_rules[:, :cut[0]] = 255
             no_rules[:, cut[1]:] = 255
             cut = (int(cut[0]), int(cut[1]))
+            # 浮线（线外隔着白边）旧算法认不出，文字带把白边算进去；带收到线内侧的切点，下游按窗口量字才不偏
+            fl, fr = floating_rule_sides(den, w.border_top_in_column, w.border_bottom_in_column, INK_THRESHOLD)
+            if fl or fr:
+                b0 = max(int(band[0]), cut[0]) if fl else int(band[0])
+                b1 = min(int(band[1]), cut[1]) if fr else int(band[1])
+                if b1 > b0:
+                    band = (b0, b1)
     return (int(band[0]), int(band[1])), cut, no_rules
 
 

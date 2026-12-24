@@ -37,3 +37,26 @@ def test_plain_text_window_without_rule_not_treated_as_rule():
         g[y:y + 90, 30:130][rng.random((90, 100)) < 0.45] = 0   # 字密度 0.45，投影到不了 0.6
     prof = (g[60:-60] < 128).mean(axis=0)
     assert side_rule_inner_edge(prof, "L") == 0 and side_rule_inner_edge(prof, "R") == 0
+
+
+def test_floating_rule_sides_only_floating():
+    from open_guji_cv.seg.side_cut import floating_rule_sides
+    assert floating_rule_sides(_col(), 0, 1200) == (True, False)             # 线离左缘 50px：浮线
+    assert floating_rule_sides(_col(rule_x=(0, 14)), 0, 1200) == (False, False)   # 贴缘线不算浮线
+    g = np.full((1200, 160), 255, np.uint8)
+    rng = np.random.default_rng(1)
+    for y in range(80, 1100, 110):
+        g[y:y + 90, 30:130][rng.random((90, 100)) < 0.45] = 0
+    assert floating_rule_sides(g, 0, 1200) == (False, False)                  # 纯字窗口
+
+
+def test_band_follows_floating_rule_cut():
+    """浮线：文字带收到线内侧切点（窗口不再带着线外白边，字不偏在窗口一侧）；贴缘线的文字带不动。"""
+    from open_guji_cv.steps.column_band import ColumnBandParams, band_and_strip
+    from types import SimpleNamespace as NS
+    w = NS(border_top_in_column=0.0, border_bottom_in_column=1200.0)
+    p = ColumnBandParams()
+    (b0, b1), cut, _ = band_and_strip(p, w, _col())
+    assert cut is not None and b0 >= cut[0] >= 68 and b1 <= 215
+    (c0, _c1), _cut2, _ = band_and_strip(p, w, _col(rule_x=(0, 14)))
+    assert c0 < 20
