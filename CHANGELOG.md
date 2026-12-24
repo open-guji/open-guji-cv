@@ -14,6 +14,7 @@
 （下面写「随 v0.12.22」「排 v0.12.22」的条目实际没进 v0.12.22，排 v0.12.23。）
 - PATCH（CV1／CV0 12-24；**指纹变更：无**，缺省开不进 dump）：`border_detect.head_raise_notch` 从退役常量恢复成参数，缺省仍开，书层／页层写 false 可关。起因：汉书 47:20 上框被它下移压到列首字。
 
+
 - PATCH（CV3 12-24，3c `font_rerank` 加 `font_rerank_keep_top1`，缺省关；**指纹变更：glyph_candidate_late 起过期**（代码哈希：按需步的沿用键表加了本键；缺省关时产物不变）；`glyph_candidate` 无变更，缺省关时不进指纹，`code_equiv` 汉书01、朱楓林集1 各 6 页 glyph_candidate 逐字节同）：开着时 `font_rerank` 重排不动原首位，只重排其余，且分不超过原首位原分；用于消掉 `font_rerank=max` 唯一的代价（首位被换掉）。bench `read-3c-cands` 认 `font_rerank_keep_top1`。
 
 - PATCH（CV3 12-24，开关清理批 4；**指纹变更：无**，`check_fp_change` 0 步变，退役键补回原值 true、全库 1365 册 × 39510 步次 params_hash 0 差）：`glyph_match.exclude_self`（恒摘自己）、`batch_knn`（恒整页合批）退役成常量，登记在 `core/retired_params.py`；册配置写 true 照常读（丢掉），写别的值报错。`code_equiv`：汉书01、朱楓林集1 各 6 页逐字节同。
@@ -24,17 +25,24 @@
 
 - PATCH（CV0 12-23，开关清理·定字第一批；**指纹变更：有，align_ref 起过期（代码哈希），合前按逐字节比对结果登 code_equiv**）：align_ref 八个固定开的开关退役并删掉关的分支：agree_as_unsure、alt_more、coord_neighbor、coord_ref_hint、edge_noref、gap_hint、gap_noref、lib_gate。书层写 true 照读不报错，写 false 报错（core/retired_params.py）。
 
-- PATCH（CV4 12-24，CV0／协调者定排 **v0.12.23**；**指纹变更：char_decide、cell_state、group_decision 起过期（代码哈希：`seed_admit_cell_state` 的扁条闸）；没有新开关**，并进 `flat_bar_veto`）：扁条闸加竖条判据 `vbar`——放行字是 十／卜、非人裁、字框宽高比 <0.3（只剩一竖）→ 退待审（疑问码 `flat_bar`，`evidence.flat_bar=["vbar"]`）。全库当前★包只读回放 42 格：必拦 11 格里 10 格拦住（1 格人裁不动）；其余 31 格逐格 1 倍原图看过（23＋6＋2＝31），23 格是别字一笔／版框线／墨渣（真错），6 格字对框只包竖画、退审一次，2 格拿不准。上、丶、亅、丨不动。测试 `tests/decide/test_vbar.py`；明细 `doc/4-定字/扁条闸.md`、ai-team `domain/CV/CV4/竖条判据-1224/`。
+- PATCH（CV4 12-24，CV0／协调者定排 **v0.12.24**；**指纹变更：char_decide、cell_state、group_decision 起过期（代码哈希：`seed_admit_cell_state` 的扁条闸）；没有新开关**，并进 `flat_bar_veto`）：扁条闸加竖条判据 `vbar`——放行字是 十／卜、非人裁、字框宽高比 <0.3（只剩一竖）→ 退待审（疑问码 `flat_bar`，`evidence.flat_bar=["vbar"]`）。全库当前★包只读回放 42 格：必拦 11 格里 10 格拦住（1 格人裁不动）；其余 31 格逐格 1 倍原图看过（23＋6＋2＝31），23 格是别字一笔／版框线／墨渣（真错），6 格字对框只包竖画、退审一次，2 格拿不准。上、丶、亅、丨不动。测试 `tests/decide/test_vbar.py`；明细 `doc/4-定字/扁条闸.md`、ai-team `domain/CV/CV4/竖条判据-1224/`。
 
-- PATCH（同义异体守卫 PR #2893 c5296067e，12-24，随 **v0.12.23**；**指纹变更：char_decide、cell_state、group_decision 起过期**（`check_fp_change` c5296067e~1→c5296067e：default、keben 版式都是这三步）；没有新开关）：`char_decide.variant_tie_gap` 缺省改 1.0——放行字＝整理本字≠库首位、互为异体、库没判 same 的格一律退待审（疑问 `variant_tie`），所有通道；书层 `follow_ref`／`ref_carved_pairs`／codepoints 同码对豁免，出过 v0.1 的册不重跑。（CHANGELOG 条目 12-24 CV4 补记：原提交只在提交说明写了「随 v0.12.23」，漏登这一行。）
+- PATCH（同义异体守卫 PR #2893 c5296067e，12-24，随 **v0.12.24**；**指纹变更：char_decide、cell_state、group_decision 起过期**（`check_fp_change` c5296067e~1→c5296067e：default、keben 版式都是这三步）；没有新开关）：`char_decide.variant_tie_gap` 缺省改 1.0——放行字＝整理本字≠库首位、互为异体、库没判 same 的格一律退待审（疑问 `variant_tie`），所有通道；书层 `follow_ref`／`ref_carved_pairs`／codepoints 同码对豁免，出过 v0.1 的册不重跑。（CHANGELOG 条目 12-24 CV4 补记：原提交只在提交说明写了「随 v0.12.24」，漏登这一行。）
 
 - PATCH（CV0 12-24；**指纹变更：无**，只动 `eval/`）：`read-3a-e2e` 多记一项「错 same·全部格」。原「same 错格／精度」不含 hard_pair 与体检标记格，史記 near_shape 回放因此漏报 1 格新错（汇总 0→0）。
-- PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.23；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
-- PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.23；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
-- PATCH（分层语料模型线 2026-12-24，CV0／CV4 复审要求，随 v0.12.23；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下一条同轮；没有新开关）：`ctx_oppose` 只拦「看上下文」的组——近形登记表 `handling.context` 为真的组加混用字组登记表 `wenyi.json`；登记成异体、异体表同义、没登记的组不拦。70 册回放退审 84→69 格（真错 34、没错 29、存疑 6）；索引外的全上古文 11 册 394,863 放行格退 7 格。
+- PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
+- PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
+- PATCH（分层语料模型线 2026-12-24，CV0／CV4 复审要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下一条同轮；没有新开关）：`ctx_oppose` 只拦「看上下文」的组——近形登记表 `handling.context` 为真的组加混用字组登记表 `wenyi.json`；登记成异体、异体表同义、没登记的组不拦。70 册回放退审 84→69 格（真错 34、没错 29、存疑 6）；索引外的全上古文 11 册 394,863 放行格退 7 格。
 - MINOR（分层语料模型线 2026-12-24，用户在决定卡上选「记录和拦错一起上」；**指纹变更：char_decide、cell_state、group_decision 起过期**（代码哈希＋新上游 `context_layered`；v0.12.21 里这三步本来就要过期，赶同一轮），缺省开）：第四步新增 4b `context_layered`，给登记形近字组的每一格记「同样的左右邻字，全库别的书里写哪个字、把握多大」；收尾新增风险遍 `ctx_oppose`，上下文把握 ≥0.99 选了同组另一字、且两字 3a 字形分差 ≤0.01 的放行格退回待审（只放→审、不改字、不动人裁）。70 册识别稿回放退回 84 格（每册约 1.2），看图真错 45、没错 33、存疑 6。新模型 `models/ctx_ngram_v1/index.npz`（47 MB，已传 R2，`guji model fetch` 自动取）。关法：书层 `context_layered.enabled: false` 或 `char_decide.ctx_oppose: false`。见 `doc/4-定字/上下文意见.md`。
 
 - PATCH（CV0 12-23；**指纹变更：无**，只动 `eval/`）：`read-final` 的 `--params` 只收它真读的键（`glyph_analyzer.topk`、`glyph_candidate.topk／fam_top／fam_after`）；`enabled`、`font_rerank` 等传了两臂会一样，现在直接 failed。
+
+## [0.12.23] - 2026-12-24
+
+- **范围**：只收切分修复（协调者定）。守卫 #2893、font_rerank #2892、#2895、竖条闸、revgate、开关清理、context_layered 排 v0.12.24。
+- **指纹变更（对 v0.12.22）：cell_shrink、cell_traits 起过期**；版框、列、格不过期。
+- PATCH（CV2 12-24，#2897）：列尾夹注格被 `layout_char` 放行后，拆 a/b 不再套「半格孤『一』」放行名单（名单为空会把两半都跳过、退成整格空框＋`lost_patch`，字丢；例三国志 14:112:3:21a/b）。
+- PATCH（CV1／CV0 12-24，#2896；**指纹变更：无**）：`border_detect.head_raise_notch` 从退役常量恢复成参数，缺省仍开，书层／页层写 false 可关（汉书 47:20 上框被它下移压到列首字）。
 
 ## [0.12.22] - 2026-12-24
 
