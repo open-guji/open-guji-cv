@@ -2,6 +2,8 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
+
+- `border_detect.col_ink_recenter` 缺省改回 0（关）：开着时全上古文 023 的 20 个重定页里 15 页结果不同，重定把首／末列收窄成版心（023:10、023:4）、把夹注列窗挪偏丢夹注（023:15、55、5、65 等），v0.12.17–v0.12.20 的缺省 0.07 有误；023:4、023:145 这类靠重定才不被闸拒的页用页级开。指纹变更：border_detect 参数 dump 不再带 col_ink_recenter_rev（回到 v0.12.16 行为，缺省 0.07 期间算的产物判过期）。
 下加一行（档位写明）。
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。

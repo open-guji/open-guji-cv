@@ -416,12 +416,12 @@ class BorderDetectParams(BaseModel):
     网格与自由两种模式都管）；网格模式另把仍落在粗条上的版框位置从条中心挪到内缘再排槽（`to_inner_edge`），
     否则页边列比列距宽出的半个条宽会让靠边几槽的真界行验不上、被插值线顶替。
     `params: {border_detect: {fat_edge: true}}`。缺省关不进参数 dump，产物与加字段前逐字节相同。"""
-    col_ink_recenter: float = 0.07
-    """**网格模式（column_grid）的修复，2026-12-22 起缺省开 0.07（用户 12-21 令；关写 0）。适用：界行淡成发丝、验线抓到字笔画的网格书（目前只有全上古文触发）；别的书不触发＝不变（脉經、殿本、康熙字典、朱楓林集实测 0 页触发，非网格书钩子不执行）。**
+    col_ink_recenter: float = 0.0
+    """**网格模式（column_grid）的修复，缺省关（12-24 CV0 改回：全上古文 023 的 20 个重定页里 15 页开关结果不同，重定会把首／末列收窄成版心、把夹注列的窗挪偏而丢夹注，见 ai-team domain/CV/CV1/开关清理-1223/重定两臂对照-全上古文023.txt；023:4、023:145 这类靠重定才不被闸拒的页用页级开）；开写 0.07。适用：界行淡成发丝、验线抓到字笔画的网格书（目前只有全上古文触发）；别的书不触发＝不变（脉經、殿本、康熙字典、朱楓林集实测 0 页触发，非网格书钩子不执行）。**
     界行淡成发丝、验线抓到字笔画的页（全上古文 CADAL 刻本 023 的 21 页）：页分（正文列窗内墨质心相对窗心偏移/窗宽，CV2 口径）> 本值且界行斜率抖动 > 0.03，
     或列宽出带/交叉 ≥ 3 列，才按字墨把正文列之间的界行重定到列心中线；界行穿字密度低（真发丝线）、重定后穿字密度没降、非正文页（页型表里非 body 的页）、
     旧线斜率大体一致只有个别离群的页（003 p25，rev 6）都不动。
-    不满足触发条件的页逐位不变，非网格书该开关不生效。缺省值不进参数 dump，开着时 dump 带 `col_ink_recenter_rev`。写法 `params: {border_detect: {col_ink_recenter: 0}}` 关。见 `seg/ink_center.py`（改判据升 INK_CENTER_REV）。"""
+    不满足触发条件的页逐位不变，非网格书该开关不生效。关（0，缺省）不进参数 dump，开着时 dump 带值与 `col_ink_recenter_rev`。写法 `params: {border_detect: {col_ink_recenter: 0.07}}` 开。见 `seg/ink_center.py`（改判据升 INK_CENTER_REV）。"""
     grid_outer_trim: float = 0.0
     """网格模式（书级 `column_grid` 或点名页）下，首／末列宽于内列中位这么多倍就把外框线收到「内邻线往外一个
     中位列距」，先就近找细线、找不到按列距平移（`trim_outer_columns`）。给半叶图书口紧贴版框、网格模式把书口
@@ -583,11 +583,9 @@ class BorderDetectParams(BaseModel):
         if isinstance(d, dict) and not self.grid_half_rules:
             d.pop("grid_half_rules", None)
         if isinstance(d, dict) and not self.col_ink_recenter:
-            d.pop("col_ink_recenter", None)      # 显式关（0）不进 dump
+            d.pop("col_ink_recenter", None)      # 关（0，缺省）不进 dump，与 12-22 之前逐字节相同
         elif isinstance(d, dict):    # 开着才写修订号：改 seg/ink_center 判据就升 INK_CENTER_REV，产物判过期
             from ..seg.ink_center import INK_CENTER_REV
-            if self.col_ink_recenter == 0.07:
-                d.pop("col_ink_recenter", None)  # 缺省值不进 dump（显式写 0.07 与缺省同产物）
             d["col_ink_recenter_rev"] = INK_CENTER_REV
         if isinstance(d, dict) and not self.fat_edge:
             d.pop("fat_edge", None)
