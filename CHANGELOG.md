@@ -2,14 +2,32 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
+下加一行（档位写明）。
+
+0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
+
+## [未发版]
 
 - PATCH（CV1 12-23，全唐文 062:189／024:154／032:68 三页卷末短页丢正文、全上古文 001–024 约 32 页同类；**指纹变更：border_detect_gate 起过期（页型判定变了，随 v0.12.21，CV0 定；出过 v0.1 的册不整册重跑，用页级补跑）**；没有新开关）：`border_detect_gate` 页型判 label／cover 时，原先只在「完整等宽栏格且每条界行从上到下一半行有墨」才救回按正文走；只有 2–3 列字的短页界行淡而断，过不了这道覆盖门槛，整页被跳过、字全丢。加一条判据 `_long_rule_grid`：探出的竖线（列数仍须等于版式列数）里，原图上附近有 ≥ 版框高×0.2 竖向连续墨段的 ≥6 条，或 ≥0.1 倍的 ≥10 条，就按正文走，flag `page_type_grid`（文字注明是长竖线救回）。书签、书衣、职名页是一条竖长带，数不到这么多条；插值补的线、框线残留在原图上没有墨段，不算数。验证：正例 21 页（全上古文 18＋全唐文 3）全救回，反例 93 页（后汉书 37 label、脈經 35、三国志 19、全上古文 2，看图核过书签／书衣／职名）只多放行 3 页，都是有界行没字的空栏框页或卷题页（按「有界行＝正文」放行无害）；真跑闸：全唐文 062:189、024:154、全上古文 003:51/67、023:156 由 label 改判 body 并过闸。受影响页（会改判）：全唐文 062:189／024:154／032:68、全上古文 001–024 约 32 页、朱楓林集 2:80；离线另有会放行的空栏框页脈經 1:36、全上古文 007:93（放行无害）、三国志 06:176（真卷题页，本来就被 `_full_grid` 救回）；全上古文 001:15 数到 5 条、不放行。**其余页产物逐字节不变，只显示指纹过期；出过 v0.1 的册不整册重跑。** 阈值余量很小（全唐文 032:68 刚好 6 条、全上古文 023:156 靠 0.1 档 12≥10），样本小，上新架构前用全库 label／cover 页再验。数据与脚本见 ai-team `domain/CV/A21/短页判label-1223/`。
-- PATCH（CV2 12-23，全上古文 001 目录页「西漢文紀二十四卷」的「二」「三」被切成 2–3 个单横格、每格读成「一」；**指纹变更：row_segment 起过期（代码哈希，`impl/keben/roster_segment.py`；只有缺省 keben 职名页分支的书受影响：全上古文、全唐文、康熙、殿本、脉经等，文渊阁组 `seg_impl: wenben` 不变）；没有新开关**）：职名页分支 `_merge_frags` 原来只认上下碎块（间隙 < 0.35em），「二」两横间空 0.3–0.5em 并不上。新增横画带并字：两侧都是横画带（带高 ≤ 0.3em、宽 ≥ 0.4em）、间隙 < 0.6em、并后总高 ≤ 1.0em、最多 3 横才并；真「一一」「一二」相邻（横间隙 ≥ 0.7em）够不着。回放：全上古文 001 职名页 p22–41＋p28/29/31 共 31 处、004/012/003 共 28 处、康熙04 p7 1 处，合并后全部看图是真「二」「三」，没有误并，其余列逐格不变。单测 `tests/impl/test_roster_segment.py` +4。文渊阁组的同型靠整理本的 `roster_frag_fix`，本改动不碰。
+
+- PATCH（CV0 12-23，GM4 提、用户在决定卡上选「照 12-05 落字」；**指纹变更：无**（`check_fp_change` 为准）；随 v0.12.21）：网站「切坏」一类票带的字怎么算（`core.voters.seg_vote_char`，与 manager d4cc48a8 同口径）：页面默认给的字（`pick_src` machine／preselect）不算；用户本人点选的（cand／alt／custom／symbol）照落，与页面现字不同也落；别人的票、没有 `pick_src` 的旧票仍按「与现字不同不落」。本人＝本人匿名号或票上角色 admin；取代 f24571a43 的口径。同格仍取最新的裁定。
+
+- PATCH（CV3 12-24，汉书圆圈标「宋」的刻例拿走识字首位；**指纹变更：char_decide、decide_gate 起过期**（`seeding` 在 `seed_admit` 的 code_deps 里；glyph_match 指纹不变），与 cv3/self-cell-by-u 同版）：3a 建匹配器时跳过准入证据 `evidence.gold_pending=true` 的刻例（金标待更正：字或图有疑、等人重看；人裁事件和准入行留着，去标记即恢复）。限制：借库装载不装别书 admissions，借进来的别书刻例打标无效；打标记不改 db 指纹，**改标记后相关册要主动 recheck/重跑才生效**。
 - PATCH（CV2 12-23，全上古文 001 目录页「西漢文紀二十四卷」的「二」「三」被切成 2–3 个单横格、每格读成「一」；**指纹变更：row_segment 起过期（代码哈希，`impl/keben/roster_segment` 在 row_segment 的 code_deps 里，check_fp_change 逐版式确认：default／keben／free／print／plain 都变，wenben 不变）——所有不走 `seg_impl: wenben` 的册（全上古文、全唐文、殿本、康熙、脉经、纳兰词等，不管有没有职名页）row_segment 起都过期，史記、汉书、后汉书、三国志（文渊阁组，独立副本）不变；出过 v0.1 的册只是显示过期、不重跑；产物逐字节不变的页不改；没有新开关**）：职名页分支 `_merge_frags` 原来只认上下碎块（间隙 < 0.35em），「二」两横间空 0.3–0.5em 并不上。新增横画带并字：两侧都是横画带（带高 ≤ 0.3em、宽 ≥ 0.4em）、间隙 < 0.6em、并后总高 ≤ 1.0em、最多 3 横才并；真「一一」「一二」相邻（横间隙 ≥ 0.7em）够不着。回放：全上古文 001 职名页 p22–41＋p28/29/31 共 31 处、004/012/003 共 28 处、康熙04 p7 1 处，合并后全部看图是真「二」「三」，没有误并，其余列逐格不变（阈值只靠全上古文加康熙一处回放撑着，真「一二」相邻样本仅 001:29:5 一处；考题：「二二」「二三」相邻新旧都并错；全唐文、殿本、脉经没做图上回放，打 rc 时各取一页含「二」「三」的职名页重切看图）。单测 `tests/impl/test_roster_segment.py` +4。文渊阁组的同型靠整理本的 `roster_frag_fix`，本改动不碰。
 
 - PATCH（CV4 12-23，汉书圆圈 ○ 被字形库里圆圈「宋」刻例放成「宋」，A20 清单 247 格；**指纹变更：char_decide、cell_state、group_decision 起过期（随 v0.12.21，CV0 定；代码哈希：seed_admit 新增 `_ring_guard_pass` 与 `utils/symbol_guard` 进 code_deps）；没有新开关、恒开**）：定字收尾新增圈形守卫（紧跟 `symbol_shape`）：已放行、非人裁、放行字不在 `○〇◯口囗□日曰四` 的格，字块图判为圈（CV3 `utils/symbol_guard.classify_symbol`＝ring，断弧也算）时不再当字放行——整理本此位无字或是符号→改放 ○（通道 `symbol_shape`，`evidence.ring_guard.via` ref_empty／ref_symbol）；整理本字落在圆圈格而下一格（同列同半格）的最终字或库首位恰是它（参校错开一格）→改放 ○（ref_shift）；其余退待审（doubt `symbol`，hold）。不碰人裁、occluded／excluded 格；字块读不到只跳过。汉书 38–42 离线回放翻转 241 格（逐格看图全是圆圈或断弧；清单外 1 格 41:3:6:20b 圆圈放成劉），全唐文 024 整册 50155 格翻转 0。证据：ai-team domain/CV/CV4/圆圈检测-汉书-1223/。
 - PATCH（CV0 12-23，CV2 报；**指纹变更：无**，新旧产物一页不过期）：只改图、数值不变的上游改动（如 `column_band.side_cut_keep_blobs`）原先传不到读图的下游。产图步（column_warp／column_crop／column_band／column_end／free_to_cells／cell_shrink／table_chars）现在把每页图的内容摘要记进 manifest，读图步记下读到的那份，两边都有且不同才判过期（「上游图变了」）；旧条目没记按未知、不过期，所以本版之前的产物遇到只改图的改动仍要 `--force`。缓存页戳与字块链指纹同时带上图摘要；格级复用在上游图变了时不复用。
 - PATCH（CV0 12-23；**指纹变更：char_decide 起过期**；没有新开关）：定字时任何 AI 批次都不再压过人裁，包括原放行名单（`confirm-recheck-*`、`confirm-ya-*`、`r65-diff` 等）和 `payload.override_human`。口径：本人裁定＞已确认读者票＞AI；用户看过并批准的 AI 改字写 `level=human`，按时间取最新（`glyph_codepoint_unify` 照此记）。冷启动字卡种子不算对格的人裁，仍可被 AI 压。中心库新旧代码对照只变 28 格（全唐文 27、史記 02 册 1）。配 manager land-web 同改。出过 v0.1 的册不重跑。
+
+## [0.12.20] - 2026-12-23
+
+- **组成**：rc＝dev 04be1e9f，**撤回 f24571a43**（切分档票带字口径，仍等用户在 GM4 卡上点；dev 上保留）。底库 b46。配 manager ≥0.8.112。
+- **指纹变更：cell_shrink、cell_traits、glyph_match、glyph_near、glyph_candidate、glyph_candidate_late、glyph_final、table_pre、char_decide、cell_state、group_decision 起过期**（对 v0.12.19；横画误剥修复、清边保顶横、开关清理、按需 3c 转正合计只过期一轮）。
+- 开关清理：163 个退役键（`core/retired_params.py`，写了同值的配置照读、生效值不变）。
+- PATCH（CV3 审、GM2 修；指纹 0 步变）：从中间步起跑、铺底包的单不再被底包预检误判「底包过期」整册拦下（`base_check` 切片含 from_step 之前全部步）。
+- 已知局限：表格页「未触发」分支没有实跑覆盖（汉书10 table_pre 7 页 535 格两臂 0 差）。
+- 已知问题（v0.12.17 起就有，本版未修）：`column_geometry.col_ink_recenter` 缺省 0.07（7cde98d25）会把个别本来对的竖线重定坏，已知脉经 1:36；9 册 390 页开关对照竖线零变化，字貫、殿本、史記15 等未量。护栏进 v0.12.21。
+- 升级要做的：钉底库的书改钉 b46（否则 CorpusDrift）；配 guji-manager ≥0.8.112。
 - PATCH（CV2 12-23，CV0 指出的缺口：模型切法换列时人打的「非字」「切坏」标记；**没有模型切法的册产物逐字节不变，登 code_equiv；没有新开关**）：①人判非字／图形／残损／认不出的格算进 `_human_lost` 护栏：换过去要有框重合 ≥0.5 的格带同一条裁定，「非字」另许新切法在那里不出字格；落不住的整列不换。②人标切坏／裁坏的格不挡换列（本来就是请重切的）；换后由 `model_marks_pass` 把标记接到相交最多的新格（没有相交的取最近的），送待审，`evidence.recut_mark` 记原格号、理由和人当时给的字；机器闸（`gate:`）标的随新框重判、不搬；框没变的照旧排除。③新切法的格只因格号相同挂上排除标记、框对不上的，放回待审（`evidence.mark_by_key_only`），免得好字被静默排除。④逐字对齐的页补两道只收紧的护栏（全上古文 008 重切 350 列、换 35 列，看图错 4 列，加后 4 列都不换、其余 31 列照换；020 换的 9 列照换）：已和整理本相合的有墨格，模型没盖住的不换（`model_dropped`，008:168:13 列尾「一」）；现行一字一格全对上、模型却多出没对上的格的不换（`model_loose`，008:72:1「府」劈两格、008:89:13 与 008:167:7 压着下版框）。⑤两份切的是同一批字（字格一样多、一对一框重合过半）就不换（`model_same`）：008 有 19 列只差边线几个像素，换过去框变了的格要重新退审，放行反而少 20 格；加后 008 只换 12 列。⑥④的「不许漏」再管夹在模型字格中间的有墨格，不管它对没对上整理本（框线渣只在列两端）：020:27:4 两行小注的头一对「引□」模型没出格、换过去就没人认了。
 - PATCH（CV2 12-23，全上古文 020 换包核对时发现；**没有同时写两个键的册产物逐字节不变，登 code_equiv；没有新开关**）：册声明 `reference_profile: {default: text}` 时，`align_ref.anchor_neighbor`（锚不住的页借邻页外推）一直不生效：邻页只要声明了参照形态就跳过。改成只跳过无参照（`none`）的邻页。020:14 整页 230 字重新对上整理本。
 - PATCH（CV0 12-23；**指纹变更：无**）：撤回 `block_detect.banxin_pick`／`banxin_grid_tol` 的退役（2847）：字貫册1 当天起整册写 `banxin_pick: grid`，删了会让该册跑不起来。参数和 grid 分支按原样恢复。
@@ -154,11 +172,6 @@
 - 删开关 `context_decide.consensus_as_unsure`、`align_ref.coord_consensus_not_same`，行为固化为默认（2026-12-22，CV3，Sheldon 12-21「开关缺省开」令；12-05 已缺省开，中心库 books／files 里没有书写 false，史記／殿本／全唐文／文渊阁组的 book_defaults 仍写 true，被忽略无害，各书可顺手删）。**指纹变更：context_decide、align_ref 起过期（参数 dump 少了这个键；行为与缺省开时逐字节相同，出过 v0.1 的册不重跑）**，随 v0.12.11。
 
 - 识字开关缺省开（2026-12-21，Sheldon「开关缺省开」扫描，CV3）：`glyph_analyzer.cand_src`、四步 `alt_columns`（`glyph_near`／`glyph_candidate`／`cell_traits`／`glyph_analyzer`，四个要同开，缺一整列不出备选版）。缺省不进参数 dump，写 `false` 才进。`cand_src` 只加证据（`evidence.cand_src`、`n_ex`），`carve` 为空不并候选，没有字形库时不写 `n_ex`；`alt_columns` 在上游 `row_segment.alt_cut`（缺省关）没出备选列时产物逐位不变。**指纹变更：glyph_near、glyph_candidate、cell_traits、glyph_analyzer 及下游起过期（缺省开改了参数 dump；出过 v0.1 的册不重跑）**。不开并把原因写进开关注释：`glyph_ocr.enabled`（要外部模型，全唐文 061 起暂停，只康熙字典开）、`glyph_vis.enabled／guard／accept_legacy`（调大模型、放行类须过降人审框架；accept_legacy 只供 A/B）、`rare_candidates.struct_rerank`（要 struct_probe 检查点、效果未量）。`cell_traits.residue_touch` 本次未动。
-下加一行（档位写明）。
-
-0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
-
-## [未发版]
 
 - PATCH（12-23，用户定；**指纹变更：无**，`wenyi.json` 不进任何 Step 指纹）：混用字组登记表加 `p:天夭`（mixed、global）：天、夭刻形太像，所有书只按文意判，不按字形分。`handling.json` 没动，3b 仍出证据。
 

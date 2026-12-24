@@ -509,6 +509,10 @@ class SeedAdmitStep(Step):
         n = _score.traced("ref_only_form", ref_only_form_pass)(res, align, gm, origins, **kw)
         if n:
             ctx.log(f"seed_admit p{page}: 整理本不能单独证明字形（ref_only_form）{n} 格送审")
+        from .admit_risks import pair_opposite_pass
+        k = _score.traced("pair_clf_opposite", pair_opposite_pass)(res, align, gm)
+        if k:
+            ctx.log(f"seed_admit p{page}: 3b 与整理本同指一形、放行字相反（pair_clf_opposite）{k} 格送审")
         if p.tie_pairs:
             from .admit_risks import tie_pair_pass
             m = _score.traced("lib_tie_pair", tie_pair_pass)(res, align, gm, p.tie_pairs)
