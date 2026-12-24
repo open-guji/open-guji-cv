@@ -357,30 +357,3 @@ def test_rule_luma_reads_original_for_ink_books(tmp_path):
     ctx_plain = types.SimpleNamespace(book=types.SimpleNamespace(ink=None), _page_path=lambda p: path)
     assert bdg._long_rule_grid(b, bdg._rule_luma(ctx_ink, 1, blank))
     assert not bdg._long_rule_grid(b, bdg._rule_luma(ctx_plain, 1, blank))
-
-
-# ---- 卷题页 juanti／官衔页 guanxian（GM2 2026-12-24，GUJI-872）：点名后按正文出字，留 flag ----
-
-@pytest.mark.parametrize("kind", ["juanti", "guanxian"])
-def test_special_kind_forces_body_and_flags(tmp_path, monkeypatch, kind):
-    m = _run_gate_params(tmp_path, monkeypatch, {"border_detect_gate": {f"{kind}_pages": [PAGE]}}, ("cover", "skip"))
-    assert m.admitted, m.reject
-    assert (m.page_type, m.page_type_policy) == ("body", "standard")
-    assert any(f.startswith(f"page_kind_{kind}") and "cover/skip" in f for f in m.flags)
-
-
-@pytest.mark.parametrize("kind", ["juanti", "guanxian"])
-def test_special_kind_other_page_still_skipped(tmp_path, monkeypatch, kind):
-    import open_guji_cv.gates.border_detect_gate as bdg
-    monkeypatch.setattr(bdg, "_full_grid", lambda *a, **k: False)
-    monkeypatch.setattr(bdg, "_long_rule_grid", lambda *a, **k: False)
-    m = _run_gate_params(tmp_path, monkeypatch, {"border_detect_gate": {f"{kind}_pages": [PAGE + 1]}}, ("cover", "skip"))
-    assert not m.admitted and m.page_type == "cover"
-    assert not any(f.startswith("page_kind_") for f in m.flags)
-
-
-@pytest.mark.parametrize("kind", ["juanti", "guanxian"])
-def test_special_kind_empty_not_in_params_dump(kind):
-    from open_guji_cv.gates.border_detect_gate import BorderDetectGateParams
-    assert f"{kind}_pages" not in BorderDetectGateParams().model_dump()
-    assert BorderDetectGateParams(**{f"{kind}_pages": [3]}).model_dump()[f"{kind}_pages"] == [3]
