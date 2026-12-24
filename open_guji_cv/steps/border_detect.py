@@ -356,7 +356,7 @@ def apply_head_raise_verdicts(res, verdicts: dict[int, int], n_rows: int, scale:
     return done
 
 
-def _apply_vline_override(res, xs: list[float], chord_slope: bool = False, robust_slope: bool = False) -> None:
+def _apply_vline_override(res, xs: list, chord_slope: bool = False, robust_slope: bool = False) -> None:
     """`vline_overrides`：用人核界行替换探到的竖线（按直线），`vline_filled` 全记人核（False）。
     斜率借最近的探测线。`chord_slope`（`vline_track` 开时传）：借弦斜率（版框上下两端连线），不借第一段斜率——
     折线的第一段斜率套成整条直线会斜出去十几 px（殿本 vol01 p100）。"""
@@ -375,8 +375,13 @@ def _apply_vline_override(res, xs: list[float], chord_slope: bool = False, robus
     else:
         _ok = old
     new = []
-    for x in sorted(float(x) for x in xs):
-        sl = min(_ok, key=lambda t: abs(t[0] - x))[1] if _ok else 0.0
+    # 元素二选一：单个数 x（版框中高处 x，斜率借最近探测线）；或 [x_top, x_bottom]（上／下版框线所在 y 处的 x，斜率直接算）。按线中点排序。
+    items = sorted((((float(e[0]) + float(e[1])) / 2.0 if isinstance(e, (list, tuple)) else float(e)), e) for e in xs)
+    for x, e in items:
+        if isinstance(e, (list, tuple)) and bot_y > top_y:
+            sl = (float(e[1]) - float(e[0])) / (bot_y - top_y)
+        else:
+            sl = min(_ok, key=lambda t: abs(t[0] - x))[1] if _ok else 0.0
         new.append(VLine(x_at_top=x - sl * y_mid, slope=sl))
     res.verticals = new
     res.verticals_straight = list(new)
@@ -519,11 +524,14 @@ class BorderDetectParams(BaseModel):
     """按页列数（2026-11-12，殿本 vol01 p100：图上 10 列、版框只探出 9 列，参校本质检）：`{页: 本页列数}`，覆盖册级 `expected_cols`。
     职名页、个别页列数与册级不同时用；一般同 `vline_overrides` 配用（给出本页全部竖线）。border_detect、border_detect_gate、
     column_gate 三处都要写同一张表。缺省空，空时不进参数 dump，产物与加字段前逐字节相同。"""
-    vline_overrides: dict[int, list[float]] = {}
+    vline_overrides: dict[int, list[float | tuple[float, float]]] = {}
     """页级人核竖线（2026-11-02，史記文淵閣本 06 p63、04 p122 类）：自由／网格模式在右（左）外框被扫描裁掉、
     小注双行带内多出一条假界行的页上都挑不对界行（整列漏掉、小注缝被当成列界）。点名的页用人核给的界行
     **右上原点 x（与 `borders.verticals` 同一空间：离页右缘的距离，版框中高处，升序＝右→左）**整串替换探到的竖线；每条线的斜率取探到的最近一条（没有就 0），一律按直线。
     写法 `params: {border_detect: {vline_overrides: {63: [0, 167, 363, 562, 775, 1055, 1274, 1484, 1735]}}}`。
+    **两点写法**（2026-12-24，CV0 定，斜页用）：元素也可写成 `[x_top, x_bottom]`——x 同上从页右缘量，两个 y 取本页上、下版框线所在 y
+    （`top.y_at(0)`、`bottom.y_at(0)`），斜率由两点直接算、不借邻线；可与单个数混用，按两点中点排序。没用新写法的页逐位不变；
+    旧版 cv 读到两点写法会参数校验报错（拒读，不会读错），写了的册配置要钉 cv ≥ 带这项的版。
     缺省空，空时本字段不进参数 dump，产物与加字段前逐字节相同。"""
 
     hline_hints: dict[int, dict[str, float]] = {}

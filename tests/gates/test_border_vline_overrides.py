@@ -34,3 +34,13 @@ def test_expected_cols_pages_default_not_in_dump():
     for cls in (BorderDetectParams, BorderDetectGateParams, ColumnGateParams):
         assert "expected_cols_pages" not in cls().model_dump()
         assert cls(expected_cols_pages={100: 10}).model_dump()["expected_cols_pages"] == {100: 10}
+
+
+def test_two_point_override():
+    """两点写法 [x_top, x_bottom]：在上／下版框线所在 y 处恰是给定 x，斜率直接算；单个数写法不变，可混用。"""
+    res = _res([500])
+    res.verticals = [VLine(500.0, 0.02)]
+    _apply_vline_override(res, [[300.0, 340.0], 700.0])
+    a, b = res.verticals                           # 按中点排序：320 在前、700 在后
+    assert abs(a.x_at(100.0) - 300.0) < 1e-9 and abs(a.x_at(900.0) - 340.0) < 1e-9
+    assert abs(b.x_at(500.0) - 700.0) < 1e-9 and b.slope == 0.02    # 单个数：中高处 x，借探测线斜率
