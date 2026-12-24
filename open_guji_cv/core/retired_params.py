@@ -49,7 +49,11 @@ _BDET = "开关清理 12-23 CV1 盘点（border_detect，缺省值不进指纹�
 _SDET = "开关清理 12-23 CV1 盘点（seal_detect，缺省值不进指纹、全库生效值＝缺省）"
 _ALW = "开关清理 12-23 CV1 盘点（缺省值进指纹的一组，全库生效值＝缺省）"
 
+_GM = "开关清理 12-23 CV3 批 4（glyph_match，全库 1365 册都取缺省、缺省值进指纹；盘点 ai-team domain/CV/CV3/开关清理-1223/盘点.tsv）"
+
 RETIRED: dict[str, Retired] = {
+    "glyph_match.exclude_self": Retired(True, "always", "1.1", "0.12.21", _GM),
+    "glyph_match.batch_knn": Retired(True, "always", "1.1", "0.12.21", _GM),
     "block_detect.bg_win": Retired(51, "always", "1.10", "0.12.20", _BD),
     "block_detect.ink_ratio": Retired(0.72, "always", "1.10", "0.12.20", _BD),
     "block_detect.n_strips": Retired(8, "always", "1.10", "0.12.20", _BD),
