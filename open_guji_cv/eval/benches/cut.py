@@ -21,6 +21,7 @@ import sys
 from argparse import Namespace
 from pathlib import Path
 
+from ..bench import CUT_STEPS
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 
 #: dataset 里 cut-bench 的子目录名（短名）→ 书 id
@@ -254,7 +255,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="cut-2d", title="第二步切字整步（列全对〔只比 y，小注粗档〕、字数全对、格 F1）", steps=("column_warp", "column_band", "column_end",
+    id="cut-2d", params=CUT_STEPS, title="第二步切字整步（列全对〔只比 y，小注粗档〕、字数全对、格 F1）", steps=("column_warp", "column_band", "column_end",
                                                                     "row_segment", "cell_shrink"),
     owner="CV2", gold=GOLD, needs=("gold", "config", "code", "raw", "products", "models"), primary="col_exact", primary_dir="min",
     run=run, score=score, guards=(Guard("flip_worse", "max", 0), Guard("lost_cols", "max", 0)), suites=("cut", "layout-change"),

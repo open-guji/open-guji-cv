@@ -49,8 +49,10 @@ def test_final_run_and_score(tmp_path, monkeypatch):
     r = RB.final_score(ctx, pred)
     assert r.metrics["未定格 n"] == 1 and r.metrics["难格 n"] == 1 and r.metrics["未定格 只3a 前5"] == 100.0
     assert r.metrics["ECE 跳过"] and {x["id"] for x in r.items} == {"U:a1", "U:b1"}
-    with pytest.raises(NotImplementedError):
-        RB.final_run(BenchCtx(RB.SIKU, ["01"], ctx.work, {"gold": str(shard)}, params={"x": 1}))
+    from open_guji_cv.eval import bench as BB
+    assert BB.unused_params(BB.get("read-final"), {"x": 1})                        # 不认的键：框架层一开跑就 failed
+    assert BB.unused_params(BB.get("read-final"), {"glyph_candidate": {"font_rerank": "max"}})   # rank_cell 不读它
+    assert not BB.unused_params(BB.get("read-final"), {"glyph_candidate": {"topk": 5}})
     empty = BenchCtx(RB.QTW, ["01"], ctx.work, {"gold": str(shard)})
     with pytest.raises(LookupError):
         RB.final_run(empty)
