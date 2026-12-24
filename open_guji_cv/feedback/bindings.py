@@ -672,8 +672,10 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
             same = (col, slot, sub) in cur_idx
             # 无框的 AI 钉不拿图兜底（CV0 2026-12-23，全上古文 001–003 认错格）：它没 u（或账里查不到这个 u）也没框，
             # 只剩旧格号，同号现格多半是邻字，「图像还像」会误判通过。比不了就回待审；裁于现行切分之后的照旧按号用。
-            # 有 u 的只按 u 认（账里查不到、本页没账同样回待审；没开按 u 认 `umap=None` 时照旧）。人裁（含会员票）不走这条。
-            no_img = _lv == "ai" and ((ev.target.anchor or {}).get("u") is None or umap is not None)
+            # `~u` 抄件也只按 u 认（它的格号照抄原件；账里查不到、本页没账同样回待审；没开按 u 认 `umap=None` 时照旧）。
+            # 本来就带 u 写的 AI 钉格号与 u 同源，照旧。人裁（含会员票）不走这条。
+            no_img = _lv == "ai" and ((ev.target.anchor or {}).get("u") is None
+                                      or (ev.id.endswith("~u") and umap is not None))
             d0 = _fp_diff(evid, _patch(col, slot, sub)) if same and not no_img else None
             if d0 is not None:
                 row["fp_diff"] = round(d0, 1)

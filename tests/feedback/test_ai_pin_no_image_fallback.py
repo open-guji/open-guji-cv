@@ -65,10 +65,12 @@ def test_ai_pin_made_after_current_cut_keeps_cell_number(monkeypatch):
     assert r["bound"] == "v:1:1:5"
 
 
-def test_ai_pin_with_unresolvable_u_does_not_use_image(monkeypatch):
+def test_u_copy_with_unresolvable_u_does_not_use_image(monkeypatch):
     """账里查不到它的 u（格被并掉／删掉）：同样不许按旧格号比图。"""
-    r = _run(monkeypatch, _ev(AI, actor="model", u=9), umap={"v:1:1:5": 7})
+    r = _run(monkeypatch, _ev(AI, actor="model", u=9, eid="evt_b_1~u"), umap={"v:1:1:5": 7})
     assert r["bound"] is None
+    # 本来就带 u 写的 AI 钉照旧
+    assert _run(monkeypatch, _ev(AI, actor="model", u=9), umap={"v:1:1:5": 7})["bound"] == "v:1:1:5"
 
 
 def test_u_shadowed_only_boxless_ai_originals():
@@ -91,10 +93,10 @@ def test_human_chars_skips_original_of_u_copy(tmp_path):
     assert dict(human_chars("v", log=log, bind=False)) == {"v:1:1:6": "乙"}
 
 
-def test_ai_pin_with_u_on_page_without_ledger_goes_pending(monkeypatch):
+def test_u_copy_on_page_without_ledger_goes_pending(monkeypatch):
     """开着按 u 认、本页没账（`{}`）：也不拿图认；没开按 u 认（`None`）照旧。"""
-    assert _run(monkeypatch, _ev(AI, actor="model", u=9), umap={})["bound"] is None
-    assert _run(monkeypatch, _ev(AI, actor="model", u=9))["bound"] == "v:1:1:5"
+    assert _run(monkeypatch, _ev(AI, actor="model", u=9, eid="evt_b_1~u"), umap={})["bound"] is None
+    assert _run(monkeypatch, _ev(AI, actor="model", u=9, eid="evt_b_1~u"))["bound"] == "v:1:1:5"
 
 
 def test_user_ruling_with_unresolvable_u_unchanged(monkeypatch):
