@@ -1204,7 +1204,7 @@ class AlignRefStep(Step):
         off = pin[2] if pin else anchor_page("".join(h for *_, h in norm), _corpus_index(p.corpus))
         ends = window_block_ends(ref_lines(p.corpus)[1], len(_corpus_text(p.corpus)), len(norm), off) if off is not None else ()
         got = Z.gap_hints(norm, window, ops, ctx.book.id, str(page), have, anchor_min=p.gap_anchor_min, max_len=p.gap_max_len,
-                          block_ends=ends)
+                          block_ends=ends, conf={r.id: float(r.cov or 0.0) for cc in match.columns for r in cc.chars})
         if not got:
             return
         ar.ref_hint = {**ar.ref_hint, **{cid: rc for cid, rc, _ in got}}

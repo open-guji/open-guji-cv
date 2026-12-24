@@ -59,6 +59,16 @@ def test_window_block_ends_uses_line_starts_in_window_coordinates():
     assert window_block_ends(starts, 100, 12, 5, window_pad=10) == (15,)        # 偏移正好是行首不算本窗口的行末（窗口 [5,27)：20→15）
 
 
+def test_edge_gap_skips_cells_where_machine_is_confident_and_disagrees():
+    q, r = "甲乙丙丁天下大亂四起之時", "春秋戰國天下大亂四起之時"
+    conf = {"b:7:1:1": 0.95, "b:7:1:2": 0.90, "b:7:1:3": 0.97, "b:7:1:4": 0.5}
+    got = _hints(q, r, conf=conf)
+    assert [rc for _, rc, _ in got] == ["秋", "國"]                 # 0.95／0.97 ≥ 0.94 且读字≠参校字的页首格不给
+    assert len(_hints(q, r)) == 4                                    # 没给 conf 不过滤
+    inner = "天下大亂甲乙丙丁戊戈四起之時", "天下大亂春秋戰國時戈四起之時"
+    assert len(_hints(*inner, conf={f"b:7:1:{i}": 0.99 for i in range(1, 20)})) == 5     # 两锚之间的不过滤
+
+
 def test_cells_already_having_a_ref_char_are_kept():
     q = "天下大亂甲乙丙丁戊戈四起之時"
     r = "天下大亂春秋戰國時戈四起之時"
