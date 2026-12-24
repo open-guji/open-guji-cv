@@ -835,7 +835,7 @@ def flat_bar_defects(char_cols, ids, thick_ids=frozenset()) -> dict[str, list[st
 def vbar_defects(char_cols, ids) -> dict[str, list[str]]:
     """放行字是 十／卜 的格 `ids` 里，字框是竖条的（宽／高 <`VBAR_AR`）→ {格 id: ["vbar"]}。纯函数，`char_index.columns`（或其 dict）。
     十 的横画、卜 的点画不在框里，框内只剩一竖：多半是别的字的一笔、版框线或墨渣（CV4 12-24，全上古文／全唐文／三国志／汉书回放，
-    看图 28 格里 23 格是别字的一笔或框线，5 格字对但框只包住竖画）。只看自己的宽高比，不用本侧中位数。"""
+    另 31 格逐格看图：23 格是别字的一笔或框线，6 格字对但框只包住竖画，2 格拿不准）。只看自己的宽高比，不用本侧中位数。"""
     out: dict[str, list[str]] = {}
     want = set(ids)
     if not want:
