@@ -378,7 +378,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.match_ref_nm_gap, ("match_ref_nm_gap",)),
     (lambda p: not p.ref_unsure_min_cov, ("ref_unsure_min_cov",)),
     (lambda p: not p.match_ref_tie_gap, ("match_ref_tie_gap",)),
-    (lambda p: p.variant_tie_gap == 0.003, ("variant_tie_gap",)),
+    (lambda p: p.variant_tie_gap == 1.0, ("variant_tie_gap",)),
     (lambda p: p.variant_tie_gap_witness3 == 1.0, ("variant_tie_gap_witness3",)),
     (lambda p: p.alt_select_skip_held, ("alt_select_skip_held",)),    # 缺省开（12-22）：缺省不进 dump／指纹，写 false 才进
     (lambda p: p.variant_lane_weak_hold, ("variant_lane_weak_hold",)),    # 缺省开（12-22）：缺省不进 dump／指纹，写 false 才进

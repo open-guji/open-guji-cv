@@ -70,7 +70,7 @@ def test_edge_pair_excluded_reads_table():
 # replace_form: lib 摆法同 test_seed_admit_solo_replace_0928（旣/既 不在假边表：照换）
 def test_replace_form_lib_not_excluded_still_swaps(tmp_path, monkeypatch):
     r = _run(tmp_path, monkeypatch, cands=[("既", 0.97), ("當", 0.90)], align_char="旣", align_op="replace",
-             params={"replace_form": "lib", "replace_form_edge_exclude": True})
+             params={"replace_form": "lib", "replace_form_edge_exclude": True, "variant_tie_gap": 0.003})
     assert r.admit and r.channel == "match_replace" and r.char == "既"
 
 
@@ -78,9 +78,9 @@ def test_replace_form_lib_excluded_keeps_align(tmp_path, monkeypatch):
     import open_guji_cv.steps.seed_admit as sa
     monkeypatch.setattr(_sac, "_edge_pair_excluded", lambda a, b: {a, b} == {"既", "旣"})
     kw = dict(cands=[("既", 0.97), ("當", 0.90)], align_char="旣", align_op="replace")
-    r = _run(tmp_path, monkeypatch, **kw, params={"replace_form": "lib", "replace_form_edge_exclude": False})
+    r = _run(tmp_path, monkeypatch, **kw, params={"replace_form": "lib", "replace_form_edge_exclude": False, "variant_tie_gap": 0.003})
     assert r.char == "既"                                     # 开关关（缺省已开，12-21）：照旧换库形
-    r = _run(tmp_path, monkeypatch, **kw, params={"replace_form": "lib", "replace_form_edge_exclude": True})
+    r = _run(tmp_path, monkeypatch, **kw, params={"replace_form": "lib", "replace_form_edge_exclude": True, "variant_tie_gap": 0.003})
     assert r.admit and r.channel == "match_replace" and r.char == "旣"
 
 
