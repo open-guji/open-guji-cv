@@ -7,10 +7,11 @@
 
 ## [未发版]
 
+## [0.12.26] - 2026-12-24
+
+**指纹变更（对 v0.12.25）：只有写了 `faint_binarize` 的册整册过期；没写的册指纹不变。** 分层语料模型线（`context_layered`）本版不带。
+
 - MINOR（CV1 12-24，CV0 定、CV2 审；**指纹变更：没写 `faint_binarize` 的册无；写了的册整册过期**（`ctx.raw_page` 读图变了，border_detect 起全部步骤），目标下一版（CV0 定 v0.12.26））：新册配置 `faint_binarize: [页号…]`／`faint_binarize_thr`（缺省 185）：点名页（如全上古文 023 的 29 页灰度淡印图，淡墨落在灰度 128–200，按 <128 算墨时字被判空）在 `raw_page` 读图（旋转后）按灰度<阈值转黑白，只换读进来的图、页图文件不动；没写的册和没点名的页产物逐字节不变（名单空时指纹无此键），写了 `ink` 的册不能再写它（报错）；写错格式（非列表、非整数元素、页号<1）一律报错不静默变空。`utils/faint_ink.py` 的像素判法只是扫描工具，不在读图时自动用。
-- PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
-- PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
-- MINOR（分层语料模型线 2026-12-24，用户在决定卡上选「记录和拦错一起上」；**指纹变更：char_decide、cell_state、group_decision 起过期**（代码哈希＋新上游 `context_layered`；v0.12.21 里这三步本来就要过期，赶同一轮），缺省开）：第四步新增 4b `context_layered`，给登记形近字组的每一格记「同样的左右邻字，全库别的书里写哪个字、把握多大」；收尾新增风险遍 `ctx_oppose`，上下文把握 ≥0.99 选了同组另一字、且两字 3a 字形分差 ≤0.01 的放行格退回待审（只放→审、不改字、不动人裁）。70 册识别稿回放退回 84 格（每册约 1.2），看图真错 45、没错 33、存疑 6。新模型 `models/ctx_ngram_v1/index.npz`（47 MB，已传 R2，`guji model fetch` 自动取）。关法：书层 `context_layered.enabled: false` 或 `char_decide.ctx_oppose: false`。见 `doc/4-定字/上下文意见.md`。
 
 ## [0.12.25] - 2026-12-24
 
