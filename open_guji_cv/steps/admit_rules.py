@@ -84,6 +84,8 @@ RISKS: dict[str, str] = {
     "jiazhu_uneven": HOLD,
     "seg_box": HOLD,
     "flat_bar": HOLD,
+    "tall_box": HOLD,              # 一框吞两字闸（CV4 12-24）：框高≥本列中位1.5倍、整理本字空、cell_type=char 的已放行格（用户裁定人裁钉除外）→退待审
+    "scratch_suspect": HOLD,       # 细长竖条旗闸（CV4 12-24，CV0 定）：cell_shrink 打 scratch_suspect 的已放行格（用户裁定人裁钉除外）→退待审
     "near_agree": HOLD,
     "foreign_hold": HOLD,          # 字框外来墨／质量模型
     "ink_mark": HOLD,              # 混

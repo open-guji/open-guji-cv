@@ -1,7 +1,11 @@
 # Changelog
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
-本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
+本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下加一行（档位写明）。
+
+0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
+
+## [未发版]
 
 - MINOR（CV1 12-24，CV0 定；**指纹变更：无**，已登 code_equiv，001 前 30 页 border_detect 逐字节相同，目标 v0.12.25）：`border_detect.vline_overrides` 的元素可写成 `[x_top, x_bottom]`（x 从页右缘量，y 取本页上、下版框线 `top.y_at(0)`／`bottom.y_at(0)`），斜率由两点直接算、不借邻线；单个数写法逐位不变、可混用。起因：漏列页旧线倾斜本来就错，借斜率会让下半列偏三十多像素（全上古 023:17）。**旧版 cv 读到两点写法会参数校验报错（拒读，不会读错）**，写了两点的册配置要钉 cv ≥ 带这项的版。
 - PATCH（CV4 12-24，CV0 审 #2899 提的：`circle_sub_line` 重建夹注段时把整理本行中间的空位压掉；**指纹变更：align_ref 起过期（与 #2899 同在 v0.12.24 内，没有新增的过期）**，无新开关）：夹注段里有圈号时，整理本 a／b 两行原来按「非空字」重排，没圈号的那一行（或圈号行自己）中间若有空位，后面的字会往前挪一格、a/b 两行错开；现在只去尾部补位、中间空位原样保留（`_row_keep_gaps`），字位数核对连中间空位一起算。解析器（光盘版、逐列本、`left_solo_line` 压平）产不出行中间有空位的夹注，汉书 8 册（15/26/38/40/41/42/45/46）进圈号补位的约 1670 个夹注段中间空位 0 段，汉书 41、45 对位逐页逐字节不变（217/143 页），所以只是加固；单测 2 条（旧代码下失败）。
@@ -11,11 +15,8 @@
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
 - PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
 - MINOR（分层语料模型线 2026-12-24，用户在决定卡上选「记录和拦错一起上」；**指纹变更：char_decide、cell_state、group_decision 起过期**（代码哈希＋新上游 `context_layered`；v0.12.21 里这三步本来就要过期，赶同一轮），缺省开）：第四步新增 4b `context_layered`，给登记形近字组的每一格记「同样的左右邻字，全库别的书里写哪个字、把握多大」；收尾新增风险遍 `ctx_oppose`，上下文把握 ≥0.99 选了同组另一字、且两字 3a 字形分差 ≤0.01 的放行格退回待审（只放→审、不改字、不动人裁）。70 册识别稿回放退回 84 格（每册约 1.2），看图真错 45、没错 33、存疑 6。新模型 `models/ctx_ngram_v1/index.npz`（47 MB，已传 R2，`guji model fetch` 自动取）。关法：书层 `context_layered.enabled: false` 或 `char_decide.ctx_oppose: false`。见 `doc/4-定字/上下文意见.md`。
-下加一行（档位写明）。
-
-0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
-
-## [未发版]
+- PATCH（CV4 12-24，CV0 定：scratch_suspect 带标放行一律送审；**指纹变更：char_decide、cell_state、group_decision 起过期**（`seed_admit_cell_state`／`admit_gate` 代码），没有新开关、没有新参数、没有新疑问码）：cell_shrink 自 v0.12.24 起把细长竖条留框并打旗 `scratch_suspect`（备选列读 `alt_columns` 里同位置的旗），但放行闸原来不读它，带旗的框可能被直接放行。现在已放行、带旗的格（用户裁定的人裁钉 `evidence.pin_level=human` 除外，AI 钉／级别缺失的不豁免）退回待审，疑问码 `seg_defect`＋`scratch_suspect`、`evidence.seg_kind=frame_residue`。恒开、不分书。冻结包里没有该旗（汉书 41／脉经 2 回放 0 格翻转）。
+- PATCH（CV4 12-24，CV0 令：合框扫 A1 档「一框吞两字」；**指纹变更：同上，char_decide、cell_state、group_decision 起过期**，无新开关／疑问码）：`tall_box` 闸——已放行格、`cell_type=char`、框高 ≥1.5×本列（去首末格、≥5 格）中位数且 ≥1.12×前后各 3 格中位数、整理本字空（`align_ref` 文字对位与坐标对位都没有）→ 退回待审，疑问码 `seg_defect`＋`tall_box`、`evidence.seg_kind=merged`；用户级人裁钉不动。和原 `seg_box_check` 的 `tall`（>1.6×页 period，不看整理本，缺省关）并存：后者在 A1 放行格上只拦 7/18，且史記卷首大字题会误中，本闸按整理本字空收紧。恒开、不分书。回放：脉经 2／5 的 A1 放行格 17 格拦 16（另 1 格该包已不是高框）；汉书 38／40／41／45、史記 03 共 135k 放行格 0 翻转；全上古文 001（31,837 放行格）翻转 2。
 
 ## [0.12.24] - 2026-12-24
 
