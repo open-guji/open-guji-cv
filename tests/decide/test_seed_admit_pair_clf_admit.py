@@ -103,8 +103,12 @@ def test_table_format_and_model_binding(tmp_path):
     assert tab([{**full, "n_wrong": 1}]) == {}                                                 # 错 1 格：不放
     assert tab([{**full, "n_exam": 29}]) == {}
     assert tab([{**full, "exam_sha256": ""}]) == {} and tab([{**full, "exam_sha256": "abc"}]) == {}   # 缺项／sha 不是 64 位
-    assert tab([{**full, "pair": "髙髙"}]) == {}
-    assert tab([full, _row_pass("商商", "wsB", "x")]) == one                                    # 非法字对行丢弃
+    with pytest.raises(ValueError, match="可放行范围"):
+        tab([{**full, "pair": "髙髙"}])                                                         # 同字写错的对也拒收
+    with pytest.raises(ValueError, match="可放行范围"):
+        tab([full, _row_pass("徳德", "wsB", "x")])                                              # 七对以外（徳德先不接）：拒收
+    with pytest.raises(ValueError, match="可放行范围"):
+        tab([_row_pass("爲為", "wsB", "x")])
     assert tab([{**full, "n_exam": 150}, {**full, "book": "wsB", "n_exam": 150}]) != {}         # 合并 N 跨行累计
     assert tab([{**full, "pair": "高髙"}]) == one                                                # 字对不分先后
     with pytest.raises(ValueError):

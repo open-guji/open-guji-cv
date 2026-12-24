@@ -9,6 +9,7 @@
 放行条件（缺一不放；**不信文件里的任何「过关」说法，自己按行重算**）：整份只能有一个 `clf`（行间不同＝拒跑）；行 n_exam≥30 且 n_wrong==0，
 九列齐全、exam_sha256 共 64 位；合格行合计 N≥299（零错时单侧 95% 上界 ≤1%）才放；字对不分先后；书没列的一律不放。
 `clf` 与现用 `pair_clf.json` 指纹不符＝拒跑（权重换了旧清单作废）；开着参数却没有清单文件＝拒跑；参数没开的书不受影响。
+清单里出现 `ALLOWED_PAIRS_RAW` 七对以外的字对＝拒收报出（用户只说过这七对可用分类器放行）。
 放行档固定最高档（tier 3，只认 5a.3 证据里 tier≥3 且带 `char` 的格），不再按对按书配档。
 
 作用（`SeedAdmitParams.pair_clf_admit` 开着时，`seed_admit_lanes._pair_clf_admit_pass`）：**只放待审格**（含整理本缺字的格），
@@ -23,11 +24,15 @@ from pathlib import Path
 
 TIER = 3
 MIN_COMBINED_N = 299       # 合并零错的最小格数：单侧 95% Clopper-Pearson 上界 1−0.05^(1/299)≈0.998% ≤ 1%
+ALLOWED_PAIRS_RAW = ("髙高", "吕呂", "从從", "黃黄", "彙彚", "卽即", "増增")   # 用户说过可用分类器放行的对（协调者 12-24 定；徳德、逺遠先不接）；其他对只备考题、不登记不放
 COLUMNS = ("clf", "pair", "book", "n_exam", "n_wrong", "upper", "exam_path", "exam_sha256", "basis")
 
 
 def pair_key(a: str, b: str) -> str:
     return "".join(sorted((a, b)))
+
+
+ALLOWED_PAIRS = frozenset(pair_key(p[0], p[1]) for p in ALLOWED_PAIRS_RAW)
 
 
 def load(path: str | Path) -> dict:
@@ -41,6 +46,9 @@ def load(path: str | Path) -> dict:
     if len(clfs) > 1:
         raise ValueError(f"pair_clf_admit 清单里权重指纹不唯一 {sorted(clfs)}：整份只能一个指纹（{path}）")
     clf = next(iter(clfs), "")
+    bad = sorted({r["pair"] for r in rows if r.get("pair") and not (len(r["pair"]) == 2 and pair_key(r["pair"][0], r["pair"][1]) in ALLOWED_PAIRS)})
+    if bad:
+        raise ValueError(f"pair_clf_admit 清单里有不在可放行范围内的字对 {bad}（只许 {' '.join(ALLOWED_PAIRS_RAW)}；徳德、逺遠先不接，其他对待协调者问用户）（{path}）")
     good: list[tuple[str, str, int]] = []
     for r in rows:
         if any(not (r.get(k) or "").strip() for k in COLUMNS):
