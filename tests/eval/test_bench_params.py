@@ -8,6 +8,8 @@ from open_guji_cv.eval import bench as B
     ("read-normalize", {"glyph_analyzer": {"enabled": True}}, ["glyph_analyzer"]),
     ("read-3b-near", {"glyph_near": {"universal": True}}, ["glyph_near"]),
     ("read-3b-near", {"near_knn_pick": "vote"}, []),
+    ("read-final", {"glyph_analyzer": {"topk": 3}}, []),
+    ("read-final", {"glyph_analyzer": {"enabled": True}}, ["glyph_analyzer.enabled"]),     # _final_u 不读它，两臂会一样
     ("read-3a-e2e", {"glyph_match": {"near_shape": True}}, []),
     ("read-3a-e2e", {"glyph_match": {"no_such": 1}}, ["glyph_match.no_such"]),
     ("read-3a-e2e", {"glyph_candidate": {"font_rerank": "max"}}, ["glyph_candidate"]),
