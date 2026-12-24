@@ -60,6 +60,7 @@ class Image:
         from open_guji_cv.clustering.emb_pack import load_current
         from open_guji_cv.clustering.normalize import normalize_patch
         self.root, self.norm = root, normalize_patch
+        self.Q: dict = {}
         self.cnn = shared()
         if not self.cnn.available:
             raise SystemExit("r5 模型不可用（要装 torch 并取得权重）")
@@ -97,8 +98,9 @@ class Image:
                 continue
             e = self.cnn.embed([p for _, p in chunk])
             s = e @ self.M.T
-            for (k, _), v in zip(chunk, s):
+            for (k, _), v, ev in zip(chunk, s, e):
                 out[k] = v
+                self.Q[k] = ev                     # 逐字体重排（font_rerank）要查询向量
         return out
 
 
@@ -202,7 +204,12 @@ def compute(a, log=print) -> dict:
 
     from open_guji_cv.steps.glyph_candidate import GlyphCandidateParams, rank_cell
     # 参数模型构造时会现算异体族摘要（`hanzi.slices.family_digest`，每次约 0.3 s），每格建一次 1838 格就是 8 分钟；只建一次（CV0 12-22）
-    gp = GlyphCandidateParams(**{k: getattr(a, k) for k in ("topk", "fam_top", "fam_after") if getattr(a, k, None) is not None})
+    gp = GlyphCandidateParams(**{k: getattr(a, k) for k in ("topk", "fam_top", "fam_after", "font_rerank", "font_rerank_k", "font_rerank_fonts")
+                                 if getattr(a, k, None) is not None})
+    ffiles, GC = [], None
+    if gp.font_rerank == "max":                    # 同产线 glyph_candidate.run：前 k 名分换成逐字体最大余弦（3c 候选路；裸 r_full 不动）
+        from open_guji_cv.steps import glyph_candidate as GC
+        ffiles = GC.font_files(gp.font_rerank_fonts)
     per: list[dict] = []
     for i, r in enumerate(rows):
         g = r["expected"]["char"]
@@ -221,7 +228,8 @@ def compute(a, log=print) -> dict:
         rare = [c[0] for c in pool_in.get("rare") or []]
         order = np.argsort(-s)[:200]
         full = [(img.chars[j], float(s[j])) for j in order]
-        cand50, _fo = rank_cell(s, img.chars, img.pack.index, img.family, gp.topk, gp.fam_top, gp.fam_after)
+        s_rank = GC.font_rerank_sims(GC._load(), img.Q[r["id"]], s, gp.font_rerank_k, ffiles) if ffiles else s
+        cand50, _fo = rank_cell(s_rank, img.chars, img.pack.index, img.family, gp.topk, gp.fam_top, gp.fam_after)
         x = {"r_cand": rank([c for c, _ in cand50], g), "id": r["id"], "layer": r["layer"], "book": r["book_title"], "st": r["stratum"],
              "r_lib": rank(lib, g), "r_rare": rank(rare, g), "r_full": rank([c for c, _ in full], g)}
         # 固定池：产线 3a 前 5 ∪ 3b（原序：3a 在前），图像分现场算

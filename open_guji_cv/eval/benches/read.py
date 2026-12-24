@@ -1040,9 +1040,7 @@ def _final_e(ctx: BenchCtx) -> tuple[list[dict] | None, str | None]:
 
 
 def final_run(ctx: BenchCtx) -> Path:
-    if ctx.params:
-        raise NotImplementedError("read-final 不吃 --params；比改代码前后用 --against")
-    u = _final_u(ctx)
+    u = _final_u(ctx)       # --params 只作用在未定格这一路：{"glyph_analyzer":{…},"glyph_candidate":{…}} 经 real_kv 叠到书配置上
     try:
         e, why = _final_e(ctx)
     except RuntimeError as ex:                           # 3b 那一路跑崩不连累未定格那一路，记下原因
@@ -1139,7 +1137,7 @@ def final_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-final", title="识字收尾 glyph_analyzer 整步（未定格前 1／前 10、p 的 ECE）", steps=("glyph_analyzer",),
+    id="read-final", params=("glyph_analyzer", "glyph_candidate"), title="识字收尾 glyph_analyzer 整步（未定格前 1／前 10、p 的 ECE）", steps=("glyph_analyzer",),
     owner="CV3", gold={SIKU: FINAL_GOLD, "siku-zongmu": FINAL_GOLD, SHIJI: FINAL_GOLD, QTW: FINAL_GOLD},
     gold_extra=(*FINAL_CROPS, NEAR_SHARD), needs=("gold", "torch", "config"), primary="未定格 前10", run=final_run, score=final_score, mode="run",
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
