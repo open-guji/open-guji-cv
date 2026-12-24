@@ -3,6 +3,16 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+
+## [0.12.32] - 2026-12-24
+
+**指纹变更（对 v0.12.31）：char_decide、cell_state、group_decision 起过期（五对同属 near 的登记异体进异体拦，只含放行字是 賓賔 宫宮 塡填 宼寇 候𠉀 之一、库首位是另一形的格；㸔看 被𬒳 踳蹖 进异体拦）；已出 v0.1 的册不重跑。** 分层语料模型线（`context_layered`）、页型 juanti／guanxian（d455251f3，border_detect 指纹变且未登记 code_equiv）本版不带。
+
+- PATCH（CV4 12-24，CV0 定、CV3 登的 V 行；**指纹变更：char_decide、cell_state、group_decision 起过期**（`check_fp_change` 实测；已出 v0.1 的册不重跑），只含放行字是 賓賔 宫宮 塡填 宼寇 候𠉀 之一、库首位是另一形的格，各套多退待审 ≤0.04%、只退不放）：这五对 V 行同属 near 组，`is_variant_pair` 按设计 near 优先、异体拦看不到；新增白名单 `NEAR_VARIANT_HOLD_PAIRS` 与 `is_variant_hold_pair`，只给 `_variant_tie_pass`、`variant_partners`（异体拦各路）用，`is_variant_pair` 总规则不动、五对都不在码位归一表里。
+- PATCH（CV3 12-24，#2924；语料登记文件）：登记表来源 8——`variants.pairkind.tsv` 的 V 行进 v2.json 候选（以前只当证据），㸔看、被𬒳、踳蹖 三对生效进异体拦；登记 彙彚、卽即；`tests/groups/test_pair_kind.py` 加「登记表只增不减」。各套重放（CV4）只退不放，最高 0.0024%。
+- PATCH（CV3 12-24，#2928；不动产物）：`scripts/build_pair_kind.py --check` 改为只读、重写不丢表里已有的行；`variants.pairkind.tsv` 补 帔被、休庥（C，never_group 里有）。
+- PATCH（形近字组线 12-24；缺省关、产物逐字节同、名单空，不放任何格）：`seed_admit.pair_clf_admit`——异体字对分类器按「字对×书」过关清单放行待审格的接法；缺清单拒跑；code_equiv 已登记。
+
 ## [0.12.31] - 2026-12-24
 
 **指纹变更（对 v0.12.30）：column_geometry、row_segment、cell_shrink、column_gate 起过期（只有格距小于 110px 的书产物会变）；align_ref、char_decide、cell_state、group_decision 起过期（所有册：`small_box` 闸、原／厡 登记）。`ref2_fill_gaps` 缺省开只影响配了备用参校本的书。已出 v0.1 的册不因此重跑。**

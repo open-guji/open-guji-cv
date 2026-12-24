@@ -1529,6 +1529,77 @@ def _pair_form_pass(p, out: list, mmap: dict, ctx=None) -> int:
     return n
 
 
+def _pair_clf_admit_pass(p, out: list, amap: dict, mmap: dict, coord: dict | None = None, book: str = "") -> int:
+    """异体字对分类器按「字对×书」放行（`SeedAdmitParams.pair_clf_admit`，缺省关）。→ 放行数净增。
+
+    只放**待审格**（含整理本缺字的格）；已放行、人裁／种子、夹注半格、专名、遮挡／排除格一律不碰。条件：5a.3 的证据行
+    `glyph_match.stage.pair` 里该格有一行 {pair, tier, p, char}，pair 在名单里、`tier` ≥ 名单档、`p` ≥ 名单 `min_p`（有的话）、带 `char`
+    （分类器自己的 p_min 已过）；同一格里名单内的几对给了不同的字 → 不放。冲突不放（留待审，`evidence.pair_clf_admit_conflict` 记 {pair, model, ref, coord, lib_top, kinds}）：①整理本字（对位或坐标对位）是
+    这一对**以外**的第三个字（`ref_third`；整理本是这对里的另一个字不算冲突，同义异体只看刻形）；②库首位是这对里的另一个字（`lib_top_other`，先保留）。
+    整理本缺字、与模型同字、库首位不是另一个字：没发现冲突，不加分。
+    放行：`channel="pair_clf"`、`provenance="match"`、`evidence.pair_clf_admit = {clf, pair, tier, p, p_min, char}`（`clf` 是名单记的权重指纹，
+    按它或按 pair 能整批撤回）。"""
+    from ..groups import pair_clf_admit as _pca
+    tab = _pca.load(p.pair_clf_admit)
+    clf = tab["clf"]
+    pairs = {k: v[book] for k, v in tab["pairs"].items() if book in v}          # 只取本书（工作区 id）列了的对；没列的书一律不放
+    if not pairs:
+        return 0
+    _hard = ("occluded", "excluded", "context_blank_cell", "context_tall_cell")
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            if rec.admit or _pinned_char(rec) or (rec.id or "")[-1:] in ("a", "b"):
+                continue
+            ds = {d for d in (rec.doubts or []) if isinstance(d, str)}
+            if any(d in _hard or d.startswith("护栏:") or "专名" in d or "proper" in d for d in ds) or (rec.evidence or {}).get("occluded"):
+                continue
+            m = mmap.get(rec.id)
+            rows = ((getattr(m, "stage", None) or {}).get("pair") or []) if m is not None else []
+            want: dict[str, dict] = {}
+            for r in rows:
+                pr, ch = r.get("pair"), r.get("char")
+                ent = pairs.get(_pca.pair_key(pr[0], pr[1])) if pr and len(pr) == 2 else None
+                if not ent or not ch or ch not in pr:
+                    continue
+                t = r.get("tier")
+                if not isinstance(t, int) or t < ent["tier"]:
+                    continue
+                if ent["min_p"] is not None:                    # 把握＝max(p, 1−p)（p 是判成乙的概率，char 就是偏向的那个字）
+                    pv = r.get("p")
+                    if pv is None or max(pv, 1 - pv) < ent["min_p"]:
+                        continue
+                want[ch] = r
+            if len(want) != 1:
+                continue
+            new, row = next(iter(want.items()))
+            pr = row["pair"]
+            other = pr[0] if new == pr[1] else pr[1]
+            cands = list(getattr(m, "candidates", None) or [])
+            lib_top = cands[0][0] if cands else None
+            ref = (amap.get(rec.id) or (None,))[0] or None
+            cref = (coord or {}).get(rec.id) or None
+            # 冲突（CV0 12-24 定）：①整理本字／坐标对位字是这一对以外的第三个字（整理本是这对里的另一个字不算：同义异体只看刻形）；
+            # ②库首位是这一对里的另一个字（先保留，回放按两种分开报再定留不留）。
+            conf = {}
+            for who, ch in (("ref", ref), ("coord", cref)):
+                if ch and ch not in pr:
+                    conf["ref_third"] = {"who": who, "char": ch}
+            if lib_top == other:
+                conf["lib_top_other"] = lib_top
+            if conf:
+                rec.evidence = {**(rec.evidence or {}), "pair_clf_admit_conflict": {"pair": pr, "model": new, "ref": ref, "coord": cref, "lib_top": lib_top, "kinds": sorted(conf)}}
+                continue
+            rec.evidence = {**(rec.evidence or {}),
+                            "pair_clf_admit": {"clf": clf, "pair": pr, "tier": row.get("tier"), "p": row.get("p"), "char": new},
+                            # 与 `pair_form` 同键同形：manager 回库（lib_backfill.select）认 evidence.pair_form 不把分类器放的格当刻例回灌（不自我复制）
+                            "pair_form": {"from": rec.char, "to": new, "pair": pr, "tier": row.get("tier"), "p": row.get("p"), "rank": row.get("rank"),
+                                          "via": "pair_clf_admit"}}
+            rec.char, rec.admit, rec.channel, rec.provenance, rec.doubts = new, True, "pair_clf", "match", []
+            n += 1
+    return n
+
+
 def _ref_error_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict) -> int:
     """书级词条字表：整理本系统性错字不按整理本放行（`SeedAdmitParams.ref_error_table`）。→ 降审格数。
 
@@ -1577,7 +1648,7 @@ def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, c
     gap_top = float(getattr(p, "variant_tie_top_gap", 0.0) or 0.0)
     if gap_all <= 0 and gap_w3 <= 0 and gap_top <= 0:
         return 0
-    from .seed_admit_pick import is_variant_pair
+    from .seed_admit_pick import is_variant_hold_pair as is_variant_pair   # 异体拦：含同属 near 的五对白名单
     carved = _parse_carved_pairs(p.ref_carved_pairs) if getattr(p, "ref_carved_pairs", "") else {}
     from .seed_admit_common import _parse_follow_ref
     follow = _parse_follow_ref(getattr(p, "follow_ref", "") or "")      # 书级已定「照录整理本形」的对（全唐文五对、殿本）

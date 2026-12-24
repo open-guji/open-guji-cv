@@ -445,7 +445,7 @@ class SeedAdmitStep(Step):
         # note_fingerprint / exclusions_fingerprint（都只认文件名 + 内容哈希）。
         path_params=("db_path", "variants", "note_lexicon", "exclusions", "shadow_model",
                      "group_flow_freq", "group_flow_tables", "group_flow_models", "group_flow_rr_shape", "group_flow_wu_shape", "group_flow_hou_shape", "group_flow_part_shape", "group_flow_pair_shape", "group_flow_pair_shapes", "group_flow_book_knn", "group_flow_near_knn",
-                     "stroke_veto", "pair_form", "lane_shape_first"),
+                     "stroke_veto", "pair_form", "lane_shape_first", "pair_clf_admit"),
     )
 
     def book_params(self, p: "SeedAdmitParams", ctx: RunContext) -> "SeedAdmitParams":

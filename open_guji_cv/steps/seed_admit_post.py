@@ -68,6 +68,7 @@ from .seed_admit_lanes import (
     _human_unbound_pass,
     _p_ref_pass,
     _pair_form_pass,
+    _pair_clf_admit_pass,
     _pua_rule_pass,
     _rare_ref_pass,
     _rare_ref_sparse_pass,
@@ -178,6 +179,11 @@ def group_flow_phase(ctx, page, p, *, amap, coord_cache, dmap, gate, mmap, n_aut
             d_pr = _p_ref_pass(p, out, amap, mmap)
             n_auto += d_pr
             n_review -= d_pr
+        if p.pair_clf_admit:
+            # 异体字对分类器按「字对×书」放行（CV4 12-24，缺省关）：只放待审格，名单见 groups/pair_clf_admit.py
+            d_pc = _pair_clf_admit_pass(p, out, amap, mmap, _coord_refs(ctx, page, coord_cache), book=_book_ws_id())
+            n_auto += d_pc
+            n_review -= d_pc
         if p.fold_groups:
             # 4d（2026-11-28 起缺省开、必需上游）：字框宽高一律读 `group_decision` 产物，不再从 char_index 现算
             _gd = ctx.product("group_decision", page)
@@ -206,6 +212,13 @@ def _rare_emb_kw(ctx, page, p) -> dict:
            for cc in rare.columns for r in cc.chars}
     folded = frozenset((a, b) for a, b in (ctx.book.codepoints or {}).items())
     return {"emb": emb, "variant_margin": p.rare_ref_variant_margin, "folded": folded}
+
+
+def _book_ws_id() -> str:
+    """书 id（＝工作区 id，`workspace.yaml` 的 id）；没设工作区返回空串（名单里没有空串，不放）。"""
+    from ..core.workspace import _ws_id, workspace_root
+    r = workspace_root()
+    return _ws_id(r) if r else ""
 
 
 def lanes_phase(ctx, page, p, *, amap, coord_cache, cstate, dmap, mmap, mmap_raw, n_auto, n_review, out, rtop, vmap):
