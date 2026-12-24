@@ -111,10 +111,6 @@ AUDITED: dict[str, ParallelAudit] = {
              "模块级状态只有判官／字框质量模型的加载缓存（`boundary_net.load` lru_cache、`cell_quality._NETS`／`_CALIBS`），"
              "加载后只读，每个 worker 各载一份；不写缓存以外的东西、不写别的产物。任务库近 7 天串行 93 h、每页 4 s、只用 1 核。"
              "峰值常驻 1.5 GB（perf_step.peak_rss_mb 最大值）。串行／并行产物等价见任务库 A/B（PR 里列单号）。"),
-    "context_layered": ParallelAudit(
-        mem_gb=0.6, warm_first=True,
-        note="4b 语料上下文意见（2026-12-24）：run_page 只读本页 glyph_match／align_ref；计数索引 `ctx_ngram.shared()` 是 lru_cache 单例、"
-             "加载后只读（约 0.2 GB），查表是纯函数；warm_first：主进程先载好，fork 后共享。不写缓存、不写别的产物。"),
     "context_rank": ParallelAudit(
         mem_gb=3.0, warm_first=True,
         note="4b 按上下文排序（2026-12-08，CV0 性能复查）：run_page 只读本页 glyph_match／glyph_analyzer／context_decision／align_ref，"
