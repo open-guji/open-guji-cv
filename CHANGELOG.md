@@ -7,6 +7,8 @@
 
 ## [未发版]
 
+- PATCH（CV0 2026-12-24，单形刻例异体对，草稿）：新增 `char_decide.one_form_hold_pairs`，缺省两对（黑黒 宜冝，MJ 按笔画看过确有错放）：放行字在本书字形库有刻例、对手形零刻例时退回待审（只降不升、不改字、不动人裁）。
+
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
 - PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
 - MINOR（分层语料模型线 2026-12-24，用户在决定卡上选「记录和拦错一起上」；**指纹变更：char_decide、cell_state、group_decision 起过期**（代码哈希＋新上游 `context_layered`；v0.12.21 里这三步本来就要过期，赶同一轮），缺省开）：第四步新增 4b `context_layered`，给登记形近字组的每一格记「同样的左右邻字，全库别的书里写哪个字、把握多大」；收尾新增风险遍 `ctx_oppose`，上下文把握 ≥0.99 选了同组另一字、且两字 3a 字形分差 ≤0.01 的放行格退回待审（只放→审、不改字、不动人裁）。70 册识别稿回放退回 84 格（每册约 1.2），看图真错 45、没错 33、存疑 6。新模型 `models/ctx_ngram_v1/index.npz`（47 MB，已传 R2，`guji model fetch` 自动取）。关法：书层 `context_layered.enabled: false` 或 `char_decide.ctx_oppose: false`。见 `doc/4-定字/上下文意见.md`。
@@ -1303,6 +1305,8 @@
 - 清理 B5（12-04，CV0；汇 CV1–3、GM2 意见＋五仓扫引用，总表 ai-team `domain/CV/规划/cv深度清理-B5出仓总表-2026-12-04.md`）：零引用或负责线点名的 `scripts/_from_overview/`、`artifacts/` 13 项、`research/` 14 个目录、`output/ocr_summary.md`、6 个散脚本出仓，存进分支 `archive/repo-cruft-2026-12`；人裁结果（`*_verdicts.jsonl`、`marks/`、`qtw_solo_replace` 真值）与有引用的一律留；`research/touch_resolve`、`cutline_eval` 挪到 `scripts/`（CV2 定，留重训能力），`y1_admit/remap_gold.py` 挪成 `scripts/remap_gold.py`、y1_admit 其余脚本出仓（金标／标注数据留，`doc/exp` 按路径读），引用处（`config/model-provenance.json`、文档、测试 docstring）同步改。不改产物、不改指纹。
 ## [未发版]
 
+- PATCH（CV0 2026-12-24，单形刻例异体对，草稿）：新增 `char_decide.one_form_hold_pairs`，缺省两对（黑黒 宜冝，MJ 按笔画看过确有错放）：放行字在本书字形库有刻例、对手形零刻例时退回待审（只降不升、不改字、不动人裁）。
+
 ## [0.10.54] - 2026-12-09
 
 > 发版说明（CV0，KX 要）：PATCH，从 dev dab4e01e 切。配底库 b38、manager ≥0.7.108。
@@ -1903,11 +1907,15 @@
 
 ## [未发版]
 
+- PATCH（CV0 2026-12-24，单形刻例异体对，草稿）：新增 `char_decide.one_form_hold_pairs`，缺省两对（黑黒 宜冝，MJ 按笔画看过确有错放）：放行字在本书字形库有刻例、对手形零刻例时退回待审（只降不升、不改字、不动人裁）。
+
 - PATCH：删死开关 `row_segment.grid_end_fit` 及 `fit_grid_end`（无书在用；关时逐字节不变，已登 code_equiv）。
 
 - PATCH：`guji status` 过期原因分出「语料钉变了」（SJ v0.1 预检 11-16，A31）：读语料的步（glyph_match、rare_candidates、align_ref、context_decide、seed_admit 等 `CORPUS_STEPS`）只因册的 `corpus:` 改钉而过期时，原来报「代码或版本变了」，现在报「语料钉变了：corpus 6→8（代码未变）」；代码也变了报「代码或版本变了；语料钉也变了：…」。新条目在 manifest 记 `corpus_pin`／`corpus`（不进指纹）；老条目没记就拿 `self_hash` 逐个旧总号试。只改原因文案，过期判定、`code_ok` 不变（语料变化不算「只是代码变了」）；不改任何 Step 指纹。
 
 ## [未发版]
+
+- PATCH（CV0 2026-12-24，单形刻例异体对，草稿）：新增 `char_decide.one_form_hold_pairs`，缺省两对（黑黒 宜冝，MJ 按笔画看过确有错放）：放行字在本书字形库有刻例、对手形零刻例时退回待审（只降不升、不改字、不动人裁）。
 
 - PATCH：删死开关 `row_segment.grid_end_fit` 及 `fit_grid_end`（无书在用；关时逐字节不变，已登 code_equiv）。
 

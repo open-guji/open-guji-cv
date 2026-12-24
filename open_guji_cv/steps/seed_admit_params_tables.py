@@ -385,6 +385,7 @@ _DUMP_DROP: tuple = (
     (lambda p: p.ref_simp_tie_hold, ("ref_simp_tie_hold",)),    # 缺省开（12-22）：缺省不进 dump／指纹，写 false 才进
     (lambda p: p.variant_tie_top_gap == 0.0, ("variant_tie_top_gap",)),    # 缺省开（12-22）：缺省值不进 dump／指纹，改值才进
     (lambda p: not p.hold_cols, ("hold_cols",)),
+    (lambda p: p.one_form_hold_pairs == "黑黒,宜冝", ("one_form_hold_pairs",)),
     (lambda p: not p.context_lib_dissent_gap_book, ("context_lib_dissent_gap_book",)),
     (lambda p: p.ref_ctx_lib_dissent, ("ref_ctx_lib_dissent",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
     (lambda p: not p.lane_witness3_carved_gap, ("lane_witness3_carved_gap",)),

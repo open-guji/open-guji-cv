@@ -27,6 +27,7 @@ from .seed_admit_lanes import (
     _ref_error_pass,
     _ref_simplified_pass,
     _simp_tie_pass,
+    _one_form_pass,
     _variant_tie_pass,
 )
 from .seed_admit_shapes import _stroke_veto_pass
@@ -37,7 +38,7 @@ _score.install(globals())     # 证据计分一期：块里各遍的变化记进
 #: 块名 → 说明；`seed_admit_post` 按块名调用
 GATE_BLOCKS = {
     "C2": "holds 阶段：iron_near_pair → near_pair_noref → group_flow_variant_weak → jiazhu_uneven → seg_box → flat_bar → near_agree",
-    "C1": "checks 阶段：stroke_veto → pair_form → ref_error → ref_simplified → variant_tie → simp_tie → ref_diff_hold",
+    "C1": "checks 阶段：stroke_veto → pair_form → ref_error → ref_simplified → variant_tie → one_form → simp_tie → ref_diff_hold",
 }
 
 
@@ -81,6 +82,12 @@ def checks_downgrade_block(ctx, page, p, *, gate, out, patch_missing, mmap, mmap
                                  ctx.book.canonical_char if ctx.book.codepoints else None)
         n_auto -= d_vt
         n_review += d_vt
+    if p.one_form_hold_pairs and p.db_path:
+        # 单形刻例异体对退待审（CV4 12-24）：对手形在本书字形库零刻例时，库首位不能当判别证据
+        from .seed_admit_pick import _keben_counts
+        d_of = _one_form_pass(p, out, _keben_counts(str(p.db_path)), ctx.book.canonical_char if ctx.book.codepoints else None)
+        n_auto -= d_of
+        n_review += d_of
     if p.ref_simp_tie_hold:
         # 库首位是整理本字的简笔俗字不换整理本字（CV4 12-22，缺省开；康熙 03 万→萬、与→與）
         d_st = _simp_tie_pass(p, out, mmap, amap or {}, _coord_refs(ctx, page, coord_cache),
