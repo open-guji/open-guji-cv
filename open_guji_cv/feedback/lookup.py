@@ -1064,7 +1064,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 continue            # 用户点过的字（含字卡种子）不被后来的 AI 钉改成同义异体另一形（用户 12-23：异体只按字形）
             lv_of[key] = "seed" if seed else (lv or "ai")
             if lv_of[key] == "ai":
-                ai_pins[key] = (ch, dict(p), str(e.batch or "").split("~", 1)[0])
+                ai_pins[key] = (ch, dict(p), str(e.batch or "").split("~", 1)[0], (e.target.anchor or {}).get("u"))
         if seed:
             seed_at[key] = {"event": e.id, "ts": e.ts, "char": ch}
         else:

@@ -51,3 +51,19 @@ def test_basis_class():
     assert _hold(_texts("之", {"basis_class": "整理本同字"}), "之", on, ref="之") is None
     assert _hold(_texts("之", {"basis_class": "整理本同字"}), "之", on, ref="乏")
     assert _hold(_texts("之", {"basis_class": "机器首选同字"}), "之", on, cands=["之"]) is None
+
+
+def test_missing_data_holds():
+    t = _texts("宜", {})
+    assert _hold(t, "宜", cands=["且"])["doubt"] == "variant_tie"          # 没有整理本对位
+    assert _hold(t, "宜", ref="宜")["doubt"] == "variant_tie"              # 没有识字候选
+    assert _hold(t, "宜", cands=["宜"]) is None                            # 首选就是钉字
+    assert _hold(_texts("之", {}), "之") is None                            # 没有异体伴字
+
+
+def test_exempt_cell_by_u_and_batch():
+    t = PinTexts({"1:1:1": "嵗"})
+    t.ai_pins = {"1:1:1": ("嵗", {}, "SJ-sui-revert-1202", 1168)}
+    assert _hold(t, "嵗", cands=["歲"]) is None
+    t.ai_pins = {"1:1:1": ("嵗", {}, "other", 1168)}
+    assert _hold(t, "嵗", cands=["歲"])["doubt"] == "variant_tie"
