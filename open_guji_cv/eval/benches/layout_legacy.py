@@ -207,11 +207,6 @@ def score_pagetype_prod(ctx: BenchCtx, pred: Path) -> BenchResult:
             got[g.key] = (d.get("page_type") or "body", d["policy"])
     if not got:
         return _fail("page-type", ctx, f"金标页都没有闸产物：{missing[:5]}")
-    # 缺产物／原图对不上的页占比过高＝这次没量到东西，不能记 ok（脈經 12-20：金标 32 页只量 2 页仍 ok；数据驱动报告 P8）
-    frac = float(ctx.args.get("max_missing_frac", 0.2))
-    lack = len(missing) + len(sha_bad)
-    if rows and lack / len(rows) > frac:
-        return _fail("page-type", ctx, f"{lack}/{len(rows)} 页缺闸产物或原图 sha 对不上（>{frac:.0%}），没量到：{(missing + sha_bad)[:5]}")
     rep = evaluate(gold, got)
     ws, wk = set(rep["wrong_skip"]), set(rep["wrong_keep"])
     items = [{"id": g.key, "ok": g.key in got and g.key not in ws and g.key not in wk, "gold": g.page_type,
@@ -219,6 +214,10 @@ def score_pagetype_prod(ctx: BenchCtx, pred: Path) -> BenchResult:
     m = {"policy_accuracy": rep["policy_accuracy"], "lost_pages": rep["lost_pages"], "lost_rate": rep["lost_rate"],
          "junk_pages": rep["junk_pages"], "skip_recall": rep["skip_recall"], "pages": rep["n_pages"],
          "pages_no_image": len(missing), "pages_sha_mismatch": len(sha_bad), "blank_skipped": len(blank_skipped),
+         # 缺样本率＝(缺闸产物＋原图 sha 对不上)／金标页数（分母是金标行数，不是 n：sha 对不上的页不进 gold／n）。
+         # 超 spec.max_missing（缺省 0.05）由 `bench.trust_check` 判 failed（脈經 12-20：金标 32 页只量 2 页仍 ok）。
+         # 只覆盖「非殿本读闸产物」这条路；殿本 score_pagetype（nosrc／sha_bad）与下版框 bench 的 pages_no_image 没接。
+         "missing_rate": round((len(missing) + len(sha_bad)) / len(rows), 4),
          "wrong_skip": rep["wrong_skip"], "wrong_keep": rep["wrong_keep"]}
     return BenchResult("page-type", ctx.book, ctx.vols, m, "policy_accuracy", items=items, n=len(items))
 
