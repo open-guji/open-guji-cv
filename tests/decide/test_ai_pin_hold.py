@@ -28,6 +28,10 @@ def test_variant_needs_contest_in_cell():
     assert _hold(_texts("宜", {"basis_class": "用户定口径"}), "宜", cands=["冝"]) is None
 
 
+def test_look_alike_not_variant():
+    assert _hold(_texts("畫", {}), "畫", cands=["晝"], ref="晝") is None     # 晝／畫 是两个字，不是异体
+
+
 def test_canon_same_partner_ignored():
     assert _hold(_texts("别", {}), "别", canon=lambda c: "别" if c == "別" else c, cands=["別"]) is None
 
