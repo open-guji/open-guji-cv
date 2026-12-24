@@ -2,6 +2,8 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
+
+- PATCH（CV2 12-24，CV0 定「blank_column_bars 缺省关」；**指纹变更：无**——缺省关不进 dump，`params_hash` 与此前缺省开逐位相同，`check_fp_change` 0 步变；**行为变更：整列判空的条件回到不去竖条**，已出册不过期、重跑才生效）：`row_segment.blank_column_bars` 缺省 True→False。归因（同 cv 8962bfc、整册到 row_segment、8 册×基线／关）：开着丢真孤字 5 处（新唐书12 164:5「數」、133:3「燄」，脉经5 58:11「不」，汉书 38:59:2「谷」，全唐文 009「戶」），关掉多出的假框 20 个（后汉书02 6、三国志13 7、新唐书12 4、脉经5 1、史記42 4，全是列线／版框残墨），旧包验证它们都被 cell_shrink／定字拦下、不进书文。要重认的册不必再写 false；要开的册书层写 true。等全唐文046、全上古文023 的 bars-off 结果再合。
 下加一行（档位写明）。
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。

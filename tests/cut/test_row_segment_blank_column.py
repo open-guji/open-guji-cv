@@ -52,12 +52,13 @@ def test_blank_column_bars_skip():
     assert not _blank_column(h, _gc(), 183.0, 128, skip_bars=True)
 
 
-def test_blank_column_bars_default_on_keeps_hash():
+def test_blank_column_bars_default_off_keeps_hash():
+    """2026-12-24 起缺省关（CV0 定）：缺省关不进 dump，与此前缺省开（也不进 dump）哈希逐位相同；写 true 才进 dump。"""
     from open_guji_cv.core.engine import params_hash
-    a, off = RowSegmentParams(), RowSegmentParams(blank_column_bars=False)
-    assert a.blank_column_bars is True and "blank_column_bars" not in a.model_dump()
-    assert off.model_dump()["blank_column_bars"] is False and type(off)(**off.model_dump()).blank_column_bars is False
-    assert params_hash(a) != params_hash(off)
+    a, on = RowSegmentParams(), RowSegmentParams(blank_column_bars=True)
+    assert a.blank_column_bars is False and "blank_column_bars" not in a.model_dump()
+    assert on.model_dump()["blank_column_bars"] is True and type(on)(**on.model_dump()).blank_column_bars is True
+    assert params_hash(a) != params_hash(on)
 
 
 def test_dp_cells_on_blank_column():
