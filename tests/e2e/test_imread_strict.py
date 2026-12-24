@@ -119,6 +119,10 @@ def test_glyph_match_page_fails_when_patch_unreadable(tmp_path, monkeypatch, ws,
 
     @dataclass
     class _StubMatcher:
+        def library_matrix(self):          # 批 4：整页合批恒开；空库 = 逐格判
+            import numpy as _np
+            return _np.zeros((0, 0), _np.float32)
+
         def match(self, img, exclude_id=None):
             return MatchResult(verdict="diff", char=None, matched_id=None, cov=0.5,
                                wmax=30.0, candidates=[], n_verified=0)
@@ -127,7 +131,7 @@ def test_glyph_match_page_fails_when_patch_unreadable(tmp_path, monkeypatch, ws,
     ctx, _ = run_keben_from_raw(tmp_path, monkeypatch, book=bk, gray=fixture_page)
     step = STEPS["glyph_match"]
     monkeypatch.setattr(type(step), "_matcher", lambda self, p: _StubMatcher())
-    ctx.params["glyph_match"] = GlyphMatchParams(db_fingerprint="testfp", font_tier=False, batch_knn=False)
+    ctx.params["glyph_match"] = GlyphMatchParams(db_fingerprint="testfp", font_tier=False)
 
     # 对照：图读得到时这一页正常出产物
     ok = step.run_page(ctx, 1)["glyph_match"]
