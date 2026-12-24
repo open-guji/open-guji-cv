@@ -3910,8 +3910,11 @@ class CharExtractor:
                     kw_ = {"one_abs": True} if one_abs else {}
                     if i in end_gap and one_abs:
                         kw_["half_gap"] = end_gap[i]
-                    if (i in table_char and has_stroke(info[0])) or not is_end_cell_junk(*info, frame_guard=self.frame_guard, **kw_):
-                        if "half_gap" in kw_ and is_end_cell_junk(*info, frame_guard=self.frame_guard, one_abs=True):
+                    table_kept = i in table_char and has_stroke(info[0])
+                    if table_kept or not is_end_cell_junk(*info, frame_guard=self.frame_guard, **kw_):
+                        # 半格口径名单只记「靠半格孤『一』放行」的格；表认下的字格（layout_char）是另一条放行路，
+                        # 两半都要发（名单为空会把 a、b 都跳过、退成整格空框＋lost_patch，三国志 14:112:3:21）
+                        if "half_gap" in kw_ and not table_kept and is_end_cell_junk(*info, frame_guard=self.frame_guard, one_abs=True):
                             half_rescue[i] = half_one_sides(info[0], kw_["half_gap"], info[1])   # 整格口径判渣、半格口径放行
                         break
                     inst.cell_type = "empty"

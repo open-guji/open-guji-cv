@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- PATCH（CV2 12-24；**指纹变更：cell_shrink 起过期**（extractor 是 cell_shrink 的代码依赖；产物只在被误跳过 a/b 两半的列尾夹注格上变，其余逐字节不变））：列尾夹注格被 `layout_char` 放行后，拆 a/b 不再套「半格孤『一』」放行名单（名单为空会把两半都跳过、退成整格空框＋`lost_patch`，字丢；三国志 14:112:3:21a/b）。
+
 - PATCH（CV1／CV0 12-24；**指纹变更：无**，缺省开不进 dump）：`border_detect.head_raise_notch` 从退役常量恢复成参数，缺省仍开，书层／页层写 false 可关。起因：汉书 47:20 上框被它下移压到列首字。
 
 - PATCH（CV3 12-24，3c `font_rerank` 加 `font_rerank_keep_top1`，缺省关；**指纹变更：glyph_candidate_late 起过期**（代码哈希：按需步的沿用键表加了本键；缺省关时产物不变）；`glyph_candidate` 无变更，缺省关时不进指纹，`code_equiv` 汉书01、朱楓林集1 各 6 页 glyph_candidate 逐字节同）：开着时 `font_rerank` 重排不动原首位，只重排其余，且分不超过原首位原分；用于消掉 `font_rerank=max` 唯一的代价（首位被换掉）。bench `read-3c-cands` 认 `font_rerank_keep_top1`。
