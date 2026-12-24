@@ -51,3 +51,22 @@ def test_write_and_clear_sidecar(tmp_path, monkeypatch):
     monkeypatch.setattr(lookup, "REVGATE_DROPPED_IDS", {})
     g = lookup.write_revgate_dropped(d, "03")
     assert g == f and json.loads(f.read_text(encoding="utf-8"))["n"] == 0 and json.loads(f.read_text(encoding="utf-8"))["event_ids"] == []
+
+
+def test_split_report_covered_only_is_quiet(monkeypatch, capsys):
+    from open_guji_cv.feedback import lookup
+    monkeypatch.setattr(lookup, "_REVGATE_WARNED", set())
+    monkeypatch.setattr(lookup, "_dangling_count", lambda book, log: (0, 120))
+    monkeypatch.setenv("GUJI_REVGATE_STRICT", "1")
+    lookup._warn_revgate_loud("01", 4493, object())          # 全有顶替：STRICT 也不报错
+    assert "无真悬空" in capsys.readouterr().err
+
+
+def test_split_report_dangling_strict_raises(monkeypatch):
+    import pytest
+    from open_guji_cv.feedback import lookup
+    monkeypatch.setattr(lookup, "_REVGATE_WARNED", set())
+    monkeypatch.setattr(lookup, "_dangling_count", lambda book, log: (3, 100))
+    monkeypatch.setenv("GUJI_REVGATE_STRICT", "1")
+    with pytest.raises(RuntimeError, match="真悬空人裁 3 条"):
+        lookup._warn_revgate_loud("01", 4493, object())
