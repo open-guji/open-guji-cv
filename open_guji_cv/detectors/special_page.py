@@ -197,22 +197,31 @@ def _long_vlines(ink: np.ndarray, min_frac: float) -> list[float]:
     return [float(np.mean(c)) for c in out]
 
 
+def _double_frame(lines: list[float], W: int) -> bool:
+    """书名叶的框是「双线框」：4 条长竖线两两相贴（每对相距 ≤3.5% 页宽，扫描糊在一起时只数到 3 条）。
+    版框正文页的长竖线均匀分布、不成对，稀疏正文页（只有一列有字）靠这条与书名叶分开。"""
+    t = 0.035 * W
+    if len(lines) == 4:
+        return lines[1] - lines[0] <= t and lines[3] - lines[2] <= t
+    if len(lines) == 3:
+        return lines[1] - lines[0] <= t or lines[2] - lines[1] <= t
+    return False
+
+
 def guanxian_features(gray: np.ndarray) -> dict:
     """官衔页特征，只读原图灰度，不需要第一步产物（官衔页无版框，第一步探不出线）。
-    ``frame_x``：书名框（右侧两条长竖线）的左右 x（左原点）；``short_cols``：框外左侧墨带里短于半高的列数。"""
+    ``frame_x``：书名框（两条长竖线）的左右 x（左原点）；``cols``：书名框外的墨带；``short_cols``：其中短于 ``GX_SHORT_COL_H`` 页高的条数。
+    ``long_lines``：长竖线总数（版框正文页有 ≥5 条，官衔页只有书名框那两条或没有）。"""
     H, W = gray.shape
     ink = _binarize(gray)
     lines = _long_vlines(ink, GX_FRAME_H)
-    # 书名框：右半页里相距 ≤GX_FRAME_MAX_W×W 的两条（或两簇）长竖线
     frame = None
-    right = [x for x in lines if x > 0.45 * W]
-    for i in range(len(right) - 1):
-        if 0.03 * W <= right[i + 1] - right[i] <= GX_FRAME_MAX_W * W:
-            frame = (right[i], right[i + 1])
+    for i in range(len(lines) - 1):
+        if lines[i] > 0.3 * W and 0.03 * W <= lines[i + 1] - lines[i] <= GX_FRAME_MAX_W * W:
+            frame = (lines[i], lines[i + 1])
             break
-    out = {"wh": W / H, "n_lines": len(lines), "frame_x": frame, "short_cols": 0, "cols": []}
-    if frame is None:
-        return out
+    out = {"wh": W / H, "n_lines": len(lines), "frame_x": frame, "double_frame": _double_frame(lines, W), "short_cols": 0, "cols": [],
+           "ink": float(ink[int(.05 * H):int(.95 * H), int(.03 * W):int(.97 * W)].mean())}
     out["cols"] = guanxian_columns(gray, ink, frame)
     out["short_cols"] = sum(1 for c in out["cols"] if (c[3] - c[2]) <= GX_SHORT_COL_H * H)
     return out
@@ -245,12 +254,57 @@ def guanxian_columns(gray: np.ndarray, ink: np.ndarray | None, frame: tuple[floa
         rows = np.where(ink[int(.04 * H):int(.96 * H), m + a:m + b + 1].sum(1) > 0)[0]
         if len(rows) < 8:
             continue
-        out.append((m + a, m + b, int(.04 * H) + int(rows.min()), int(.04 * H) + int(rows.max())))
+        y0, y1 = int(.04 * H) + int(rows.min()), int(.04 * H) + int(rows.max())
+        if y1 - y0 >= 0.85 * H or y1 - y0 < 0.02 * H:        # 书名框的外粗边线（整页高）与墨点不是衔名列
+            continue
+        out.append((m + a, m + b, y0, y1))
     return out
 
 
+def guanxian_kind(f: dict | None) -> str | None:
+    """官衔页的三种形态（文渊阁三史三国志都有，各书拆页方式不同）：
+    - ``spread``：书名叶＋衔名叶拼成一张的双叶拼页（汉书、史記）：宽高比大、书名框＋框外 ≥3 条短列；
+    - ``names``：只有衔名叶（三国志 01 p2）：无书名框、无长竖线、≥3 条短列且各列不过 ``GX_SHORT_COL_H`` 页高；
+    - ``title``：只有书名叶（三国志 01 p177）：单叶、有书名框、框外无字。
+    都不是返回 None。"""
+    if not f:
+        return None
+    if f["frame_x"] is not None and f["wh"] >= GX_SPREAD_WH and f["short_cols"] >= GX_MIN_SHORT_COLS:
+        return "spread"
+    if f["frame_x"] is None and f["n_lines"] == 0 and f["wh"] < GX_SPREAD_WH and f["ink"] < 0.05 \
+            and f["short_cols"] >= GX_MIN_SHORT_COLS and f["short_cols"] == len(f["cols"]):
+        return "names"
+    if f["frame_x"] is not None and f["wh"] < GX_SPREAD_WH and f.get("double_frame") and not f["cols"] and f["ink"] < 0.06:
+        return "title"
+    return None
+
+
 def classify_guanxian(f: dict | None) -> bool:
-    """官衔页：双叶拼页（宽高比大）＋右侧书名框＋框外至少 ``GX_MIN_SHORT_COLS`` 条短列。"""
-    if not f or f["frame_x"] is None:
-        return False
-    return f["wh"] >= GX_SPREAD_WH and f["short_cols"] >= GX_MIN_SHORT_COLS
+    """官衔页（三种形态任一）。"""
+    return guanxian_kind(f) is not None
+
+
+def guanxian_layout(gray: np.ndarray) -> dict | None:
+    """官衔页的列窗：写进册配置的 ``vline_overrides``（右上原点 x，升序＝右→左）和各步 ``expected_cols_pages``。
+
+    窗口＝（有书名框时）框内部一窗（两竖线各内让 24px；欽定四庫全書、史部、书名卷次大小字同窗，交给职名页分支按墨切）
+    ＋框外每条衔名墨带各一窗（带间中点分界、两头外让 30px，书名框与最右衔名带之间的空白也占一窗，切出来是空列）。
+    认不出返回 None。汉书 05 p1 53 格、史記 05 p1 54 格叠图逐格看过全对。"""
+    H, W = gray.shape
+    f = guanxian_features(gray)
+    kind = guanxian_kind(f)
+    if kind is None:
+        return None
+    cuts: list[float] = []
+    cols = sorted(f["cols"], key=lambda c: c[0])             # 左→右
+    if cols:
+        cuts = [max(0.0, cols[0][0] - 30.0)]
+        cuts += [(a[1] + b[0]) / 2.0 for a, b in zip(cols, cols[1:])]
+        cuts.append(min(float(W), cols[-1][1] + 30.0))
+    if f["frame_x"] is not None:
+        fx0, fx1 = f["frame_x"]
+        cuts += [fx0 + 24.0, fx1 - 24.0]
+    if len(cuts) < 2 or any(b <= a for a, b in zip(cuts, cuts[1:])):
+        return None
+    vl = sorted(round(W - x) for x in cuts)                  # 右上原点
+    return {"vlines": vl, "n_cols": len(vl) - 1, "kind": kind, "frame_x": f["frame_x"], "bands": cols}
