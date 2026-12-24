@@ -7,7 +7,7 @@
 
 ## [未发版]
 
-- PATCH（CV4 12-24，CV0 20:26Z 要求；**指纹变更：align_ref 起过期**，只含放行字有 原／厡 的格，影响面见下，按册重跑才生效）：登记 原／厡 为同义异体（pairkind V＋登记表 shape_pairs 单对组，hydzd、twedu 两家字典）。防脉经册6 6:41:2:15b「原」在 ref2_fill_gaps 缺省开（#2914）后漏放。影响面：三国志2册、后汉书2册、汉书1册、史記2册现行包放行格重放 `_variant_tie_pass`，新增退审 0 格（厡 在各书字形库刻例 0 枚，书文里 原 共占各书约 0.04–0.06% 的格，是上界）。
+- PATCH（CV4 12-24，CV0 20:26Z 要求；**指纹变更：align_ref 起过期**，只含放行字有 原／厡 的格，影响面见下，按册重跑才生效）：登记 原／厡 为同义异体（pairkind V＋登记表 shape_pairs 单对组，hydzd、twedu 两家字典）。防脉经册6 6:41:2:15b「原」在 ref2_fill_gaps 缺省开（#2914）后漏放。影响面：三国志2册、后汉书2册、汉书1册、史記2册现行包放行格重放 `_variant_tie_pass`，新增退审 0 格（厡 在各书字形库刻例 0 枚，书文里 原 共占各书约 0.04–0.06% 的格，是上界）。另：#2915 登的 133 对里有 23 对不在登记表 v2 的候选字对里（隙隟 駢騈 壻婿 恥耻 䧏降 烽𤇺 袒𥘵 暴𭧂 激𰜹 棘𣗥 裕𥙿 夔虁 笑𥬒 氣𰚾 休𫹎 旨𭥍 仇𬽦 畝𤱔 滿𫞜 䪺頓 誔誕 㭑株 冝宜），`is_variant_pair`／`variant_partners` 看不到、异体拦不生效（含 宜／冝），一并补进 shape_pairs 单对组；賓賔 宫宮 塡填 宼寇 候𠉀 五对同属 near 组，按「near 优先」设计仍不算异体，没动。
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
 - PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
 - MINOR（分层语料模型线 2026-12-24，用户在决定卡上选「记录和拦错一起上」；**指纹变更：char_decide、cell_state、group_decision 起过期**（代码哈希＋新上游 `context_layered`；v0.12.21 里这三步本来就要过期，赶同一轮），缺省开）：第四步新增 4b `context_layered`，给登记形近字组的每一格记「同样的左右邻字，全库别的书里写哪个字、把握多大」；收尾新增风险遍 `ctx_oppose`，上下文把握 ≥0.99 选了同组另一字、且两字 3a 字形分差 ≤0.01 的放行格退回待审（只放→审、不改字、不动人裁）。70 册识别稿回放退回 84 格（每册约 1.2），看图真错 45、没错 33、存疑 6。新模型 `models/ctx_ngram_v1/index.npz`（47 MB，已传 R2，`guji model fetch` 自动取）。关法：书层 `context_layered.enabled: false` 或 `char_decide.ctx_oppose: false`。见 `doc/4-定字/上下文意见.md`。

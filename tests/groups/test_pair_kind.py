@@ -65,3 +65,10 @@ def test_yuan_is_registered_variant_of_yuan_for_the_variant_hold():
     assert pair_kind("原", "厡") == V
     assert is_variant_pair("原", "厡") and is_variant_pair("厡", "原")
     assert "厡" in variant_partners("原") and "原" in variant_partners("厡")
+
+
+def test_registered_v_rows_are_visible_to_variant_hold_unless_shared_near_group():
+    """#2915 登记批 V 行：除同属 near 组的五对外，都要被 is_variant_pair 认（否则异体拦、#2433 待核池看不到）。"""
+    from open_guji_cv.steps.seed_admit_pick import is_variant_pair
+    for a, b in ("冝宜", "休𫹎", "棘𣗥", "暴𭧂", "原厡", "氣𰚾", "旨𭥍", "畝𤱔"):
+        assert is_variant_pair(a, b), (a, b)
