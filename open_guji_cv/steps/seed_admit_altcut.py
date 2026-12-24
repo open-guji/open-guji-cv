@@ -24,6 +24,10 @@ ALT_CV_RATIO = 1.2            # 备选那份墨高变异系数 ≤ 主切法 × 
 ALT_CV_MAX = 0.35             # 且 ≤ 这个
 
 
+ALT_CV_RATIO_STRONG = 1.5     # 备选整列明显更好（待审少 ≥ ALT_CV_STRONG_GAIN、背书不少、冲突不多、对上整理本的字不少）时放宽到这个
+ALT_CV_STRONG_GAIN = 2
+
+
 #: 换列要不要求「有字形背书的放行格不比主切法少」。125 页 A/B（11-04）：要求时待审 740→734，不要求 740→695；
 #: 不要求时多放的 55 格看图 51 对（多走 coord_fallback/witnesses_coord，半色调、褪色页为主）。
 #: 用户 11-04 定要求（B）：换列不让整理本当主证据。
@@ -697,8 +701,12 @@ def _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_a
             _t(col, "gain")
             continue
         if cv_a is not None and cv_m is not None and (cv_a > cv_m * ALT_CV_RATIO or cv_a > ALT_CV_MAX):
-            _t(col, "ink_cv")
-            continue
+            # 墨高变异只在两种切法读字差不多时有用：备选整列待审少很多、背书与冲突都不输、对上整理本的字也不少，就放宽
+            strong = (ra <= rm - ALT_CV_STRONG_GAIN and ba >= bm and ka <= km
+                      and _eq_count(ref_alt, col) >= _eq_count(ref_main, col))
+            if not (strong and cv_a <= cv_m * ALT_CV_RATIO_STRONG and cv_a <= ALT_CV_MAX):
+                _t(col, "ink_cv")
+                continue
         if _first_cell_tall(chars_alt, col):
             _t(col, "first_tall")
             continue
