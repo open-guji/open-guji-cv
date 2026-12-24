@@ -25,3 +25,23 @@ def test_缺省不进参数指纹():
     assert "font_rerank" not in d and "font_rerank_k" not in d
     d2 = GlyphCandidateParams(font_rerank="max").model_dump()
     assert d2["font_rerank"] == "max" and d2["font_rerank_k"] == 60
+
+
+def test_keep_top1_原首位不动_其余照重排_分不超过原首位():
+    s = np.array([0.9, 0.8, 0.7, 0.1, 0.05], np.float32)
+    top = np.array([0, 1, 2])
+    m = np.array([0.2, 0.95, 0.93], np.float32)      # 乙、丙 的字体分都高过原首位甲
+    free = overlay_head(s, top, m)
+    assert int(np.argmax(free)) == 1                  # 不保：乙抢到第 1
+    kept = overlay_head(s, top, m, keep_top1=True)
+    order = list(np.argsort(-kept))
+    assert order[:3] == [0, 1, 2]                     # 保：甲仍第 1，乙丙次序照重排
+    assert kept[0] == s[0] and kept[1] < s[0] and kept[2] < kept[1]
+    assert list(kept[3:]) == list(s[3:])
+
+
+def test_keep_top1_只在开着时进指纹():
+    assert "font_rerank_keep_top1" not in GlyphCandidateParams(font_rerank="max").model_dump()
+    assert "font_rerank_keep_top1" not in GlyphCandidateParams(font_rerank_keep_top1=True).model_dump()
+    d = GlyphCandidateParams(font_rerank="max", font_rerank_keep_top1=True).model_dump()
+    assert d["font_rerank_keep_top1"] is True

@@ -204,7 +204,7 @@ def compute(a, log=print) -> dict:
 
     from open_guji_cv.steps.glyph_candidate import GlyphCandidateParams, rank_cell
     # 参数模型构造时会现算异体族摘要（`hanzi.slices.family_digest`，每次约 0.3 s），每格建一次 1838 格就是 8 分钟；只建一次（CV0 12-22）
-    gp = GlyphCandidateParams(**{k: getattr(a, k) for k in ("topk", "fam_top", "fam_after", "font_rerank", "font_rerank_k", "font_rerank_fonts")
+    gp = GlyphCandidateParams(**{k: getattr(a, k) for k in ("topk", "fam_top", "fam_after", "font_rerank", "font_rerank_k", "font_rerank_fonts", "font_rerank_keep_top1")
                                  if getattr(a, k, None) is not None})
     ffiles, GC = [], None
     if gp.font_rerank == "max":                    # 同产线 glyph_candidate.run：前 k 名分换成逐字体最大余弦（3c 候选路；裸 r_full 不动）
@@ -228,7 +228,7 @@ def compute(a, log=print) -> dict:
         rare = [c[0] for c in pool_in.get("rare") or []]
         order = np.argsort(-s)[:200]
         full = [(img.chars[j], float(s[j])) for j in order]
-        s_rank = GC.font_rerank_sims(GC._load(), img.Q[r["id"]], s, gp.font_rerank_k, ffiles) if ffiles else s
+        s_rank = GC.font_rerank_sims(GC._load(), img.Q[r["id"]], s, gp.font_rerank_k, ffiles, gp.font_rerank_keep_top1) if ffiles else s
         cand50, _fo = rank_cell(s_rank, img.chars, img.pack.index, img.family, gp.topk, gp.fam_top, gp.fam_after)
         x = {"r_cand": rank([c for c, _ in cand50], g), "id": r["id"], "layer": r["layer"], "book": r["book_title"], "st": r["stratum"],
              "r_lib": rank(lib, g), "r_rare": rank(rare, g), "r_full": rank([c for c, _ in full], g)}

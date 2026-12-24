@@ -33,7 +33,7 @@ KS3C = (1, 10, 30, 50)
 
 #: `--params`（`guji bench ab` 的 B 组）能改的量：3c 的 topk／fam_top／fam_after，4b 的融合权重 w 与补字门槛 extra_min_sim。
 #: 缺省都是产线值；这里只是量「改了会怎样」，不改任何缺省。
-PARAM_KEYS = ("topk", "fam_top", "fam_after", "font_rerank", "font_rerank_k", "font_rerank_fonts",
+PARAM_KEYS = ("topk", "fam_top", "fam_after", "font_rerank", "font_rerank_k", "font_rerank_fonts", "font_rerank_keep_top1",
               "w", "extra_min_sim", "ctx_noise", "sim_mode")
 
 
@@ -45,7 +45,7 @@ def _ns(ctx: BenchCtx, parts: str, no_mlm: bool) -> Namespace:
     # 底子＝这本书的 3c／4b 配置（`eval.book_cfg`；没给工作区＝Step 默认），再叠 --arg 与 --params
     from ...clustering import ctx_fill
     base = {k: v for k, v in ctx.real_kv("glyph_candidate").items()
-            if k in ("topk", "fam_top", "fam_after", "font_rerank", "font_rerank_k", "font_rerank_fonts")}
+            if k in ("topk", "fam_top", "fam_after", "font_rerank", "font_rerank_k", "font_rerank_fonts", "font_rerank_keep_top1")}
     base["w"] = ctx.real_kv("context_rank").get("w", ctx_fill.DEFAULT_W)
     a = {**base, **a}
     a.update({k: v for k, v in (ctx.params or {}).items()})
@@ -54,6 +54,7 @@ def _ns(ctx: BenchCtx, parts: str, no_mlm: bool) -> Namespace:
                      extra_min_sim=float(a.get("extra_min_sim", 0.70)), book=ITEM_BOOK[ctx.book],
                      font_rerank=a.get("font_rerank") or None, font_rerank_fonts=a.get("font_rerank_fonts"),
                      font_rerank_k=int(a["font_rerank_k"]) if "font_rerank_k" in a else None,
+                     font_rerank_keep_top1=bool(a.get("font_rerank_keep_top1", False)),
                      **{k: (int(a[k]) if k in a else None) for k in ("topk", "fam_top", "fam_after")})
 
 
@@ -179,7 +180,7 @@ def score_4b(ctx: BenchCtx, pred: Path) -> BenchResult:
 # 4b：串联首位 ≥75（基线最差 殿本 77.0）、融合不许比只看图差（gain_top1 ≥0，基线 +0.8～+6.7）、
 # 伤害率 ≤6（基线最差 殿本 3.03；难格层 10.7 不进护栏，看报告）。
 register(BenchSpec(
-    id="read-3c-cands", params=("topk", "fam_top", "fam_after", "font_rerank", "font_rerank_k", "font_rerank_fonts", "w", "extra_min_sim", "ctx_noise", "sim_mode"), title="第三步 3c 按图给候选（甲层难格召回 @1/10/30/50）",
+    id="read-3c-cands", params=("topk", "fam_top", "fam_after", "font_rerank", "font_rerank_k", "font_rerank_fonts", "font_rerank_keep_top1", "w", "extra_min_sim", "ctx_noise", "sim_mode"), title="第三步 3c 按图给候选（甲层难格召回 @1/10/30/50）",
     steps=("glyph_candidate",), owner="CV3", gold=GOLD, gold_extra=CROP_SHARDS, needs=("gold", "torch", "config"), primary="recall_at_10",
     run=run_3c, score=score_3c, cost="light",
     guards=(Guard("recall_at_10", "min", 93.0), Guard("recall_at_50", "min", 96.0)),
