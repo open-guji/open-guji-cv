@@ -612,6 +612,8 @@ def test_col_ref_len_end_to_end_only_coord_cols_get_integer_n(tmp_path, monkeypa
     a.pop("col_ref_len")
     for k in ("coord", "coord_cols", "coord_fallback", "coord_note"):
         a.pop(k), b.pop(k)
+    for k in ("ref_hint", "cell_ref_kind"):        # 12-24 起 gap_hint 页首尾也给提示：只走文本对位的 off 一侧有，坐标对位一侧（有 coord）跳过
+        a.pop(k, None), b.pop(k, None)
     assert a == b
 
 
