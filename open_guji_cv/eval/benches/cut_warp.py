@@ -192,7 +192,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="cut-2a-warp", title="2a 单列拉直：列窗对字轴的追踪（字轴漂移、窗宽渐变、偏移，占窗宽比例；无新标注）",
+    id="cut-2a-warp", params=("column_warp",), title="2a 单列拉直：列窗对字轴的追踪（字轴漂移、窗宽渐变、偏移，占窗宽比例；无新标注）",
     steps=("column_warp",), owner="CV2", gold=C.GOLD, needs=("gold", "config", "code", "raw", "products", "models"),
     primary="track", run=run, score=score, suites=(),
     args={"pipeline": "管线（缺省 guji_default）"}, plan=C.plan))
