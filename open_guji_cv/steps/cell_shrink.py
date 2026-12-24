@@ -915,7 +915,7 @@ class CellShrinkParams(BaseModel):
     缺省关（关着不进 dump）；康熙字典殿本书层写 `partition_head_keep: true` 开（2026-12-09 第3册 37:2「唐」头被切进书名框上沿格）。"""
 
     scratch_empty: bool = True
-    """**2026-12-24 起细长竖条不再记空**（CV0 定）：整格／夹注半格里只剩细长竖条的，留框（char）、打旗 `scratch_suspect` 进待审，不再记空；只有单行小注整格只剩书名框上沿（title_bar）仍记空、旗 `scratch_only`。
+    """**2026-12-24 起 scratch／title_bar 都不再记空**（CV0 定）：整格／夹注半格里只剩细长竖条的、或單行小注整格只剩书名框上沿（title_bar）的，一律留框（char）、打旗 `scratch_suspect` 进待审（title_bar 路径 12-24 也改了，真字「三」末笔 024:108:6:2 曾因此丢字）；旗 `scratch_only` 不再产出（旧产物里仍可能有）。开关只管打旗，写 `false` 则两路都按普通字格走、不打旗。
     **2026-12-21 起缺省开**（CV2 扫描：单开关 A/B 与全开对比变坏 0；写 `false` 关，开着不进 dump／指纹）。以下是旧说明，「缺省关」指 12-21 之前。夹注半格里只剩一道细长竖条（划痕、书名框竖线：墨最粗处<0.055 格高且高宽比≥3），或單行小注整格里只有书名框上沿（细、扁、
     撑满整格）的，记空、旗 `scratch_only`（extractor `SCRATCH_*`／`BAR_*`；「一」「二」「○」不算，第3册 KX A/B 校准）。
     缺省关（关着不进 dump，各书产物不过期）；康熙字典殿本书层写 `scratch_empty: true` 开（2026-12-09 第3册 74:2 格4a：
@@ -2186,8 +2186,8 @@ class CellShrinkStep(Step):
                 from ..clustering.extractor import is_title_bar
                 _c = cell_any[pos]
                 title_bar = is_title_bar(patch, float(cc.period), float(_c.x1 - _c.x0))
-                if title_bar:
-                    cell_type, has_patch = "empty", False
+                # 2026-12-24（CV0 定 B）：不再置空——留框、仍记 char，打 scratch_suspect 进待审（真字「三」末笔 024:108:6:2
+                # 曾因此丢字；真书名框上沿有整理本对位与人裁兜着，不在此步猜）
             cand_variants: list[CandidatePatch] = []
             if not alt and not inst.sub and has_patch and cell_type == "char":
                 cand_variants = self._cand_variants(
@@ -2196,7 +2196,7 @@ class CellShrinkStep(Step):
             if has_patch and cell_type == "char":
                 ctx.cache.put(ctx.book.id, "char_patch", key, _upright(ctx, patch))
                 patch_key = key
-            flags = list(inst.flags) + (["frame_bar"] if frame_bar else []) + (["scratch_only"] if title_bar else [])
+            flags = list(inst.flags) + (["frame_bar"] if frame_bar else []) + (["scratch_suspect"] if title_bar else [])
             if getattr(inst, "patch_line_erased", False):    # patch_line_erase 擦过字块上下缘的线渣（只记旗，下游 char_decide／seed_admit 不读）
                 flags.append("patch_line_erased")
             if pos in big_head_pos:                  # Step3 并出来的字头大字（row_segment `big_head`）：旗带到字块，下游质检按它豁免「格高离群／并格」

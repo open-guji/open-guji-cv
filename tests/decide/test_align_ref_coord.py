@@ -775,3 +775,25 @@ def test_column_units_marks_circle_in_one_jiazhu_line_only():
     units = C.column_units(BOOK, PAGE, 1, match_col, cells_col, lambda i: "", symbols=True, circle_ext=True)
     assert units[0].circ == frozenset({"a"}) and not units[0].sym
     assert units[1].sym and not units[1].circ                            # 两行都是圈：照旧 sym
+
+
+def test_circle_sub_line_keeps_gap_in_middle_of_other_row():
+    """CV0 12-24：圈号在 a 行时，b 行整理本字位中间的空位不能被压掉（原来按「非空字」重排，b 行后面的字往前挪一格、a/b 错开）。
+    解析器不会产出这种整理本行，直接造单元；整理本 a 行「甲丙」、b 行「乙 空 戊」，格 a 行第 1 格是圈。"""
+    u = C._unit
+    ln = C.RefLine(idx=0, units=[u("n", "甲", "乙"), u("n", "丙", ""), u("n", "", "戊")], han_start=0, text="甲丙乙戊")
+    units = [_nu(1, 1.0, "○", "?", {"a"}), _nu(2, 2.0, "?", "?"), _nu(3, 3.0, "?", "?")]
+    got = _coord_map(units, C.circle_sub_line(ln, units))
+    assert [got[k] for k in ("id1a", "id2a", "id3a")] == ["", "甲", "丙"]
+    assert [got[k] for k in ("id1b", "id2b", "id3b")] == ["乙", "", "戊"]             # b 行空位保持在第 2 格
+
+
+def test_circle_sub_line_gap_counts_as_cell_in_circle_row():
+    """圈号行自己中间有空位：空位对应一个空格，字位数要连空位一起算；对不上仍不动。"""
+    u = C._unit
+    ln = C.RefLine(idx=0, units=[u("n", "甲", "x"), u("n", "", "y"), u("n", "乙", "z")], han_start=0, text="甲乙xyz")
+    ok = [_nu(1, 1.0, "○", "?", {"a"}), _nu(2, 2.0, "?", "?"), _nu(3, 3.0, "?", "?"), _nu(4, 4.0, "?", "?")]   # a：4 格 − 1 圈 = 3 位（甲 空 乙）
+    got = _coord_map(ok, C.circle_sub_line(ln, ok))
+    assert [got[f"id{i}a"] for i in (1, 2, 3, 4)] == ["", "甲", "", "乙"]
+    bad = [_nu(1, 1.0, "○", "?", {"a"}), _nu(2, 2.0, "?", "?"), _nu(3, 3.0, "?", "?")]                        # a：3 格 − 1 圈 = 2 ≠ 3 位
+    assert C.circle_sub_line(ln, bad) is ln

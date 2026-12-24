@@ -300,7 +300,7 @@ def test_lib_benches_registered_and_plan(tmp_path):
 
 def test_e2e_score(tmp_path):
     ctx = _ctx(tmp_path, book=R.SHIJI, guards=[])
-    sh = R.E2E_SHARD[R.SHIJI]
+    sh = R._e2e_shard(ctx)
     d = {sh: {"headline": {"n_ans": 10, "n_novel": 2, "same_prec": 0.99, "same_cov": 0.8, "same_err": 1, "rank1": 0.9,
                            "rank5": 0.95, "auroc": 0.97, "novel_false_same_n": 0, "novel_false_same_variant_n": 0, "recall@P0.999": {"recall": 0.5}},
               "hard_pair": {"rank1": 0.5}, "perturb": {"shift3": {"perturbed": {"rank1": 0.8}}}}}
@@ -318,7 +318,7 @@ def test_e2e_score(tmp_path):
 
 def test_openset_score(tmp_path):
     ctx = _ctx(tmp_path, book=R.SHIJI, guards=[])
-    sh = R.E2E_SHARD[R.SHIJI]
+    sh = R._e2e_shard(ctx)
     part = lambda n, v, o: {"n": n, "false_same_n": v + o, "false_same": (v + o) / n, "variant_n": v, "other_n": o}
     d = {sh: {"headline": {"same_prec": 0.99, "same_cov": 0.25},
               "openset": {**part(200, 2, 3), "by_lib_n": {"1-5": part(20, 0, 1), "6-20": part(80, 1, 1), "21+": part(100, 1, 1)},
@@ -450,3 +450,13 @@ def test_rare_score_reports_train_overlap(tmp_path):
     assert r.metrics["剔训练重叠"] == 57 and r.metrics["unseen top10"] == 80.0
     pred.write_text(json.dumps({"n": 3, "result": {"emb": {"top1": 50.0, "top10": 90.0}}}), encoding="utf-8")
     assert R.rare_score(c, pred).metrics["剔训练重叠"] == 0                # 旧脚本输出没有这个键
+
+
+def test_e2e_eval_set_switch(tmp_path):
+    """缺省读 12-24 重冻版 r1224；--arg eval_set=old 读 11-05 旧版；别的值报错。"""
+    assert R._e2e_shard(_ctx(tmp_path, book=R.SHIJI)) == "005-shiji-human-r1224"
+    assert R._e2e_shard(_ctx(tmp_path, book=R.SHIJI, args={"eval_set": "old"})) == "005-shiji-human"
+    assert R._e2e_shard(_ctx(tmp_path, book=R.QTW, args={"eval_set": "r1224"})) == "006-qtw-human-r1224"
+    import pytest
+    with pytest.raises(ValueError):
+        R._e2e_shard(_ctx(tmp_path, book=R.SIKU, args={"eval_set": "x"}))
