@@ -13,7 +13,7 @@ from .seed_admit_common import (  # noqa: F401
     _RR_SHAPE_HARD,
     _WU,
     _demote,
-    _direct_variant_edge,
+    _direct_variant_edge, _pinned_char
 )
 
 
@@ -35,7 +35,7 @@ def _rr_shape_pass(p, out: list, amap: dict, ctx=None, page: int = 0, patch_miss
     for c in out:
         for r in c.chars or []:
             ev = r.evidence or {}
-            if r.provenance == "human" or r.channel == "human":
+            if _pinned_char(r):
                 continue
             ds = list(r.doubts or [])
             if any(d in _RR_SHAPE_HARD or d.startswith("护栏:") for d in ds) or ev.get("guard") in ("never_match", "conflict", "timeout", "open_set"):
@@ -184,7 +184,7 @@ def _wu_shape_pass(p, out: list, amap: dict, ctx=None, page: int = 0, patch_miss
     for c in out:
         for r in c.chars or []:
             ev = r.evidence or {}
-            if r.provenance == "human" or r.channel == "human":
+            if _pinned_char(r):
                 continue
             ds = list(r.doubts or [])
             if any(d in _RR_SHAPE_HARD or d.startswith("护栏:") for d in ds) or ev.get("guard") in ("never_match", "conflict", "timeout", "open_set"):
@@ -239,7 +239,7 @@ def _hou_shape_pass(p, out: list, ctx=None, page: int = 0, patch_missing: dict |
     tally = {"3b": 0, "local": 0, "alt": 0}
     for c in out:
         for r in c.chars or []:
-            if not r.admit or r.char not in _HOU or r.provenance == "human" or r.channel == "human":
+            if not r.admit or r.char not in _HOU or _pinned_char(r):
                 continue
             if only_unjudged and "hou_shape" in (r.evidence or {}):
                 continue
@@ -287,7 +287,7 @@ def _part_shape_pass(p, out: list, amap: dict, ctx=None, page: int = 0, patch_mi
     for c in out:
         for r in c.chars or []:
             ev = r.evidence or {}
-            if r.provenance == "human" or r.channel == "human":
+            if _pinned_char(r):
                 continue
             ds = list(r.doubts or [])
             if any(d in _RR_SHAPE_HARD or d.startswith("护栏:") for d in ds) or ev.get("guard") in ("never_match", "conflict", "timeout", "open_set"):
@@ -375,7 +375,7 @@ def _pair_shape_pass(p, out: list, amap: dict, ctx=None, page: int = 0, patch_mi
     delta = 0
     for c in out:
         for r in c.chars or []:
-            if r.provenance == "human" or r.channel == "human":
+            if _pinned_char(r):
                 continue
             if r.admit:
                 if not veto_thr or r.char not in pair:
@@ -442,7 +442,7 @@ def _stroke_veto_pass(p, out: list, ctx=None, page: int = 0, patch_missing: dict
     n = 0
     for c in out:
         for r in c.chars or []:
-            if not r.admit or r.provenance == "human" or r.channel == "human":
+            if not r.admit or _pinned_char(r):
                 continue
             gid, gm = sv.group_of(model, r.char or "")
             if gm is None or (gm.get("channels") and r.channel not in gm["channels"]):

@@ -440,6 +440,7 @@ class CellUnit:
     ids: dict[str, str]       # {"": id} 或 {"a": id, "b": id}
     carrier: dict[str, str]   # 同上，载体字
     sym: bool = False         # 圈号「○」格（`coord_relaxed`）：刻本有、整理本不录，占格位不占字位
+    circ: frozenset = frozenset()   # 夹注 a/b 两行里只有一行是圈号时，圈号在哪一行（{"a"}／{"b"}；两行都是圈走 `sym`）
 
 
 @dataclass
@@ -471,6 +472,75 @@ def left_solo_spans(flags) -> list[tuple[int, int]]:
 def left_solo_lens(units: list[CellUnit], spans: list[tuple[int, int]]) -> list[int]:
     """每段左行单行小注里有几个格单元（只数夹注单元：该 slot 只有 b）。"""
     return [sum(1 for u in units if u.kind == "n" and set(u.ids) == {"b"} and a <= u.slot <= b) for a, b in spans]
+
+
+def _jz_runs(units) -> list[tuple[int, int]]:
+    """连续夹注单元段 [(起, 止))。"""
+    runs: list[tuple[int, int]] = []
+    i = 0
+    while i < len(units):
+        if units[i].kind == "n":
+            j = i
+            while j < len(units) and units[j].kind == "n":
+                j += 1
+            runs.append((i, j))
+            i = j
+        else:
+            i += 1
+    return runs
+
+
+def _row_keep_gaps(row: list[str]) -> list[str]:
+    """夹注一行的整理本字位：只去掉尾部的空位（两行不等长补的），**中间的空位原样保留**（该位对应一个空格，不能把后面的字往前挪）。"""
+    row = list(row)
+    while row and not row[-1]:
+        row.pop()
+    return row
+
+
+def circle_sub_line(line: RefLine, units: list[CellUnit]) -> RefLine:
+    """夹注一行是圈号「○」、另一行是字的格（`CellUnit.circ`）：整理本不录圈号，这一行的字位对不上，圈号格拿走了本该
+    属于后一格的字（汉书 41:10:6：20a 是圈、21a 是楊，整理本 a 行只有「楊」，坐标把楊给了 20a、21a 记空）。
+    在整理本对应夹注段的该行字里，圈号格的位置插一个空位（同 `symbol_ref_blank` 认的「整理本这一位是空」），其后字位后移一格。
+
+    只在把握足够时动：格这边的夹注段数与整理本的夹注段数相等；该段该行的整理本字位数（去掉尾部补位、中间空位算一位）＝ 该行格数 − 圈号格数。
+    不符的段原样不动（行为与加这个函数之前逐位相同）。没有 `circ` 格时返回同一对象。逐段各行单独处理，不碰另一行。"""
+    cell_runs = _jz_runs(units)
+    if not any(units[k].circ for a, b in cell_runs for k in range(a, b)):
+        return line
+    ref_runs = _jz_runs(line.units)
+    if len(cell_runs) != len(ref_runs):
+        return line
+    new_units: list[Unit] = []
+    prev = 0
+    changed = False
+    for (ca, cb), (ra, rb) in zip(cell_runs, ref_runs):
+        new_units.extend(line.units[prev:ra])
+        prev = rb
+        seg = units[ca:cb]
+        a_cells = [u for u in seg if "a" in u.ids]
+        b_cells = [u for u in seg if "b" in u.ids]
+        a_ref = _row_keep_gaps([u.a for u in line.units[ra:rb]])
+        b_ref = _row_keep_gaps([u.b for u in line.units[ra:rb]])
+        ok = True
+        for cells, ref, sub in ((a_cells, a_ref, "a"), (b_cells, b_ref, "b")):
+            circ_idx = [i for i, u in enumerate(cells) if sub in u.circ]
+            if circ_idx and len(ref) != len(cells) - len(circ_idx):
+                ok = False
+        if not (ok and any(u.circ for u in seg)):
+            new_units.extend(line.units[ra:rb])
+            continue
+        for cells, ref, sub in ((a_cells, a_ref, "a"), (b_cells, b_ref, "b")):
+            for i in [i for i, u in enumerate(cells) if sub in u.circ]:
+                ref.insert(i, "")
+        a_ref_new, b_ref_new = a_ref, b_ref
+        for k in range(max(len(a_ref_new), len(b_ref_new))):
+            new_units.append(_unit("n", a_ref_new[k] if k < len(a_ref_new) else "", b_ref_new[k] if k < len(b_ref_new) else ""))
+        changed = True
+    new_units.extend(line.units[prev:])
+    if not changed:
+        return line
+    return RefLine(idx=line.idx, units=new_units, han_start=line.han_start, text=line.text, leaf_start=line.leaf_start, head=line.head)
 
 
 def left_solo_line(line: RefLine, span_lens: list[int]) -> RefLine:
@@ -1157,7 +1227,7 @@ def column_units(book: str, page: int, col: int, match_col, cells_col,
            for c in cells_col.cells}
     by_slot: dict[int, CellUnit] = {}
     order: list[int] = []
-    circ: dict[int, list[bool]] = {}
+    circ: dict[int, dict[str, bool]] = {}
     for r in match_col.chars:
         sub = r.sub or ""
         if len(sub) > 1:
@@ -1174,14 +1244,16 @@ def column_units(book: str, page: int, col: int, match_col, cells_col,
             u.ids[sub] = r.id
             u.carrier[sub] = carrier_of(r.id) or ""
             if circle_ext and symbols:
-                circ.setdefault(r.slot, []).append(_is_circle(r, True))
+                circ.setdefault(r.slot, {})[sub] = _is_circle(r, True)
         else:
             by_slot[r.slot] = CellUnit("c", r.slot, g, {"": r.id}, {"": carrier_of(r.id) or ""},
                                        sym=symbols and _is_circle(r, circle_ext))
             order.append(r.slot)
     for s, flags in circ.items():
-        if flags and all(flags):
+        if flags and all(flags.values()):
             by_slot[s].sym = True
+        elif any(flags.values()):                 # 一行圈号一行字：圈号行在整理本里没有对应字位（`circle_sub_line` 补空）
+            by_slot[s].circ = frozenset(k for k, v in flags.items() if v)
     units = [by_slot[s] for s in order]
     units.sort(key=lambda u: u.g)
     return units

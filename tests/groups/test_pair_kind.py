@@ -39,3 +39,44 @@ def test_look_alike_covers_c_pairs():
     assert look_alike("會", "㑹") and not look_alike("甲", "乙") and not look_alike("沖", "沖")
     kw = dict(doubts=[], guard=None, verdict="unsure", lib_char=None, lib_top="冲", ref="沖", op="replace", rare_top="沖")
     assert rare_ref_decide(**kw, are_variants=look_alike) is None
+
+
+def test_v_pairs_sharing_larger_char_are_all_recognized(tmp_path, monkeypatch):
+    """一个字有两个 V 伙伴、且是两对里码位大的一方（㦲哉＋㢤哉）：并查集合并，不能互相覆盖（2026-12-24）。"""
+    from open_guji_cv import pair_kind as PK
+    from open_guji_cv.clustering import variants as VM
+    p = tmp_path / "pk.tsv"
+    p.write_text("㦲\t哉\tV\t测试\t\n㢤\t哉\tV\t测试\t\n", encoding="utf-8")
+    monkeypatch.setattr(PK, "PAIR_KIND_PATH", p)
+    PK._load.cache_clear()
+    try:
+        m: dict[str, str] = {}
+        VM._apply_pair_kinds(m)
+        assert len({m.get(c, c) for c in "㦲㢤哉"}) == 1
+        # 没有冲突的表：与旧写法一致（只有 V 行涉及的字被改）
+        assert set(m) <= set("㦲㢤哉")
+    finally:
+        PK._load.cache_clear()
+
+
+def test_yuan_is_registered_variant_of_yuan_for_the_variant_hold():
+    """原／厡 登记为同义异体（CV0 12-24 20:26Z）：脉经 6:41:2:15b 在 ref2_fill_gaps 缺省开后靠异体拦退待审。"""
+    from open_guji_cv.steps.seed_admit_pick import is_variant_pair, variant_partners
+    assert pair_kind("原", "厡") == V
+    assert is_variant_pair("原", "厡") and is_variant_pair("厡", "原")
+    assert "厡" in variant_partners("原") and "原" in variant_partners("厡")
+
+
+def test_every_registered_v_row_is_visible_to_variant_hold():
+    """variants.pairkind.tsv 的每个 V 行，is_variant_pair 都要认（登了却不生效会让异体拦、#2433 待核池悄悄漏掉）。
+    例外只许在下面登记，新增例外要写原因。"""
+    from open_guji_cv.steps.seed_admit_pick import is_variant_pair
+    NEAR_FIRST = {"賓賔", "宫宮", "塡填", "宼寇", "候𠉀"}  # 同属 near 组，设计上 near 优先
+    LEGACY = {"㓂寇", "侯𠋫", "象𧰼", "隸𨽻",  # 早于 #2915 的 V 行，v2 里不在 variant 组（待 CV0 定）
+              "㸔看", "被𬒳", "踳蹖"}  # 同上；若让 build_near_groups_v2 把 V 行都当候选，这三对会进异体拦（CV3 建议 4，待 CV0 定）
+    bad = []
+    for key, kind in load_pair_kinds().items():
+        a, b = sorted(key)
+        if kind == V and not ({a + b, b + a} & (NEAR_FIRST | LEGACY)) and not is_variant_pair(a, b):
+            bad.append(a + b)
+    assert not bad, bad

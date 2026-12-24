@@ -40,6 +40,8 @@ class Retired:
     why: str
 
 
+_AR = "CV4 开关清理 12-23：align_ref 固定开（盘点 ai-team domain/CV/CV4/开关清理-1223/盘点.tsv；全库生效值全同）"
+
 #: `"步.字段"` → 退役项。缺省为空：没有退役项时一切与旧版逐位相同。
 _BD = "开关清理 12-23：全库 25 册自由版式没有一册改过，收成 steps/block_detect.py 里的常量（ai-team domain/CV/CV0/开关清理-1223/总表.md）"
 
@@ -49,7 +51,19 @@ _BDET = "开关清理 12-23 CV1 盘点（border_detect，缺省值不进指纹�
 _SDET = "开关清理 12-23 CV1 盘点（seal_detect，缺省值不进指纹、全库生效值＝缺省）"
 _ALW = "开关清理 12-23 CV1 盘点（缺省值进指纹的一组，全库生效值＝缺省）"
 
+_GM = "开关清理 12-23 CV3 批 4（glyph_match，全库 1365 册都取缺省、缺省值进指纹；盘点 ai-team domain/CV/CV3/开关清理-1223/盘点.tsv）"
+
 RETIRED: dict[str, Retired] = {
+    "glyph_match.exclude_self": Retired(True, "always", "1.1", "0.12.22", _GM),
+    "glyph_match.batch_knn": Retired(True, "always", "1.1", "0.12.22", _GM),
+    "align_ref.agree_as_unsure": Retired(True, "never", "2.9", "0.12.22", _AR),
+    "align_ref.alt_more": Retired(True, "never", "2.9", "0.12.22", _AR),
+    "align_ref.coord_neighbor": Retired(True, "always", "2.9", "0.12.22", _AR),
+    "align_ref.coord_ref_hint": Retired(True, "never", "2.9", "0.12.22", _AR),
+    "align_ref.edge_noref": Retired(True, "never", "2.9", "0.12.22", _AR),
+    "align_ref.gap_hint": Retired(True, "never", "2.9", "0.12.22", _AR),
+    "align_ref.gap_noref": Retired(True, "never", "2.9", "0.12.22", _AR),
+    "align_ref.lib_gate": Retired(True, "always", "2.9", "0.12.22", _AR),
     "block_detect.bg_win": Retired(51, "always", "1.10", "0.12.20", _BD),
     "block_detect.ink_ratio": Retired(0.72, "always", "1.10", "0.12.20", _BD),
     "block_detect.n_strips": Retired(8, "always", "1.10", "0.12.20", _BD),
@@ -86,13 +100,10 @@ RETIRED: dict[str, Retired] = {
     "border_detect.grid_text_fit": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.grid_pitch_auto": Retired(False, "never", "1.22", "0.12.20", _BDET),
     "border_detect.edge_text_wide": Retired(True, "never", "1.22", "0.12.20", _BDET),
-    "border_detect.head_raise_notch": Retired(True, "never", "1.22", "0.12.20", _BDET),
-    "border_detect.bottom_lock_reslope": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.edge_half_col": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.top_snap_bar": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.head_raise_clip": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.vline_override_robust_slope": Retired(True, "never", "1.22", "0.12.20", _BDET),
-    "border_detect.bend_outlier_px": Retired(36.0, "never", "1.22", "0.12.20", _BDET),
     "border_detect.bottom_open_edge": Retired(True, "never", "1.22", "0.12.20", _BDET),
     # --- seal_detect（CV1 12-23 开关清理第一批：缺省时不进 dump、全库 1340 册生效值＝缺省）---
     "seal_detect.halftone": Retired(True, "never", "1.5", "0.12.20", _SDET),
@@ -167,7 +178,7 @@ def check_layer(params: dict | None, where: str) -> dict | None:
             if v is not None and not _same(v, r.value):
                 raise RetiredParamError(
                     f"{where}：{sid}.{k} 从 cv {r.since} 起已退役，行为固定为 {r.value!r}（{r.why}）；"
-                    f"这层写的是 {v!r}，不再生效。删掉这一行；确实要这个值的书请找 CV0（改归「按书属性」）。")
+                    f"这层写的是 {v!r}，不再生效。这个键已退役，删掉这一行即可；确实要这个值的书请找 CV0（改归「按书属性」）。")
             if out is None:
                 out = {s: dict(x) if isinstance(x, dict) else x for s, x in params.items()}
             out[sid].pop(k, None)
@@ -333,4 +344,14 @@ RETIRED.update({
     "column_geometry.width_tol": Retired(0.15, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
     "column_geometry.col_kind_guess": Retired(True, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
     "column_geometry.col_kind_route": Retired(True, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+})
+
+_JL = "开关清理 12-24（CV2）：全库各册显式写的都是 true（与缺省同值）、近 7000 单交单没有带它的，固定为开；写 false 会报错（这个键已退役，删掉即可）（ai-team domain/CV/A22/开关清理-1223/jiazhu_lone系与height_dev-处理清单-1224.md）"
+RETIRED.update({
+    "cut_gate.jiazhu_lone": Retired(True, "never", "1.0", "0.12.22", _JL),
+    "cut_gate.jiazhu_lone_roster": Retired(True, "never", "1.0", "0.12.22", _JL),
+})
+_HE = "开关清理 12-24（CV2）：全库没有一册写过 360 以外的值（WYG 核过册／组／书层与页级，CV2 查过页级表），收成 steps/column_warp.py 里的代码常量 HEAD_EXTEND（ai-team domain/CV/A22/开关清理-1223/）"
+RETIRED.update({
+    "column_warp.head_extend": Retired(360.0, "never", "2.0", "0.12.22", _HE),
 })

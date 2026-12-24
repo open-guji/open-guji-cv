@@ -131,6 +131,21 @@ def _with_fill_fingerprint(p: BaseModel, ctx: "RunContext") -> BaseModel:
     return type(p)(**{**p.model_dump(), "fill_fingerprint": fp})
 
 
+def _with_ref2_fingerprint(p: BaseModel, ctx: "RunContext") -> BaseModel:
+    """`AlignRefParams.ref2_fingerprint` 按册配置里备用参校本（`references[1:]` 非 `use: fill`）的文件算（CV4 2026-12-24）。
+    没有备用参校本的册保持空串（不进参数 dump、指纹不变）；显式传了值的不动。"""
+    if not hasattr(p, "ref2_fingerprint") or getattr(p, "ref2_fingerprint"):
+        return p
+    from .align_ref import alt_refs
+    refs = [r for _, r in alt_refs(ctx.book)]
+    if not refs:
+        return p
+    from .context_decide import corpus_fingerprint
+    from ..utils.ref_script import reference_path
+    fp = corpus_fingerprint([str(reference_path(r)) for r in refs])
+    return type(p)(**{**p.model_dump(), "ref2_fingerprint": fp})
+
+
 def _with_book_gw(p: BaseModel, ctx: "RunContext") -> BaseModel:
     """`RareCandidatesParams.model_fingerprint` 再叠一层书级开关：`font.gw_variant.enabled`
     （T4 变体形模板，2026-09-27）。跟在 `_with_book_real_proto` 之后跑，`params_for` 里
@@ -172,5 +187,5 @@ def _with_book_gw(p: BaseModel, ctx: "RunContext") -> BaseModel:
 
 
 
-for _f in (_with_book_corpus, _with_book_real_proto, _with_witness_fingerprint, _with_fill_fingerprint, _with_book_gw):
+for _f in (_with_book_corpus, _with_book_real_proto, _with_witness_fingerprint, _with_fill_fingerprint, _with_ref2_fingerprint, _with_book_gw):
     register_param_hook(_f.__name__, _f)

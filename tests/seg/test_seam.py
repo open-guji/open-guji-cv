@@ -80,3 +80,20 @@ def test_segment_column_widens_corridor_only_when_narrow_seam_is_blocked():
     assert seam_ink(ink, narrow) > SEAM_MAX_INK
     wide = find_seam(ink, y, band=SEAM_BAND_WIDE)
     assert seam_ink(ink, wide) == 0 and np.abs(wide - y).max() >= 26
+
+
+def test_segment_column_corridor_scales_with_small_pitch():
+    """格距 48px 的小图：两字笔画相碰、无墨路远在下字身子中间时，缝不许走进下字（走廊照格距缩，不是写死 ±40px）。"""
+    from open_guji_cv.impl.keben.row_boundaries import segment_column
+    from open_guji_cv.seg.seam import SEAM_BAND_WIDE, SEAM_REF_PITCH
+    pitch, n = 48, 6
+    img = np.full((pitch * n, 60), 255, np.uint8)
+    for i in range(n):
+        img[i * pitch + 5:(i + 1) * pitch - 5, 8:52] = 0
+    img[pitch * 3 - 5:pitch * 3 + 5, 8:52] = 0               # 第 3、4 字连成一片
+    img[pitch * 3 + 24:pitch * 3 + 27, :] = 255              # 最近的无墨路在第 4 字身子中间
+    res = segment_column(img, period=float(pitch), n_body_slots=n, detect_jiazhu=False)
+    limit = round(SEAM_BAND_WIDE * pitch / SEAM_REF_PITCH)
+    dev = [max(abs(float(v) - c.y1) for v in c.seam_bottom) for c in res.cells if c.seam_bottom is not None]
+    assert all(d <= limit for d in dev), dev
+    assert [c.kind for c in res.cells].count("char") == n
