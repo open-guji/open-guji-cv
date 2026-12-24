@@ -29,7 +29,7 @@ def _run(tmp_path, monkeypatch, *, cands, align_char, params=None, verdict="unsu
 def test_margin_channel_swaps_to_library_form_when_on(tmp_path, monkeypatch):
     """脉经 2:9:1:5b：库只有一个候选「數」cov 0.9465（<0.95 走 match_margin），整理本「数」。"""
     kw = dict(cands=[("數", 0.9465)], align_char="数")
-    OFF = {"ref_simplified_veto": False}                                       # 12-17 简体字闸缺省开，这些用例测的是「闸关」时的旧行为
+    OFF = {"ref_simplified_veto": False, "variant_tie_gap": 0.003}                                       # 12-17 简体字闸缺省开，这些用例测的是「闸关」时的旧行为
     r = _run(tmp_path, monkeypatch, **kw, params=OFF)
     assert r.admit and r.channel == "match_margin" and r.char == "数"          # 缺省关：老行为不变
     r = _run(tmp_path, monkeypatch, **kw, params={"ref_simplified_lib": True, **OFF})

@@ -326,6 +326,11 @@ def e2e_score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "novel 误放·同形异码": h.get("novel_false_same_variant_n"), "same 错格·同形异码": h.get("same_err_variant"),
          "same 错格": h.get("same_err"), "answerable n": n_ans, "novel n": h.get("n_novel"), "ms/格 p50": h.get("ms_p50"),
          "hard_pair rank1": _pct((d[shard].get("hard_pair") or {}).get("rank1")),
+         # 全部格口径（CV0 12-24 错格口径更正）：上面的汇总只算去掉 hard_pair 和体检标记格后的 clean_pop，这两类格认错判 same 不进去
+         "全部格 same 精度": _pct((d[shard].get("all") or {}).get("same_prec")),
+         "全部格 same 错格": (d[shard].get("all") or {}).get("same_err"),
+         "全部格 novel 误放": (d[shard].get("all") or {}).get("novel_false_same_n"),
+         "全部格 n": (d[shard].get("all") or {}).get("n"),
          "config_src": (d.get("protocol") or {}).get("config_src")}
     pert = {k: _pct((v.get("perturbed") or {}).get("rank1"))
             for k, v in (d[shard].get("perturb") or {}).items() if isinstance(v, dict)}
@@ -339,6 +344,10 @@ def e2e_score(ctx: BenchCtx, pred: Path) -> BenchResult:
                 continue
             ok = (x["verdict"] == "same" and x.get("char") == x["gold"]) if x["answerable"] else x["verdict"] != "same"
             items.append({"id": x["id"], "ok": bool(ok), "answerable": x["answerable"], "verdict": x["verdict"]})
+    # 上面的「same 错格／精度」是 headline 口径：不含 hard_pair（形近字对）与体检标记格。
+    # 这两类认错恰是最要看的，另按全部格记一项（含库外误放），判开关零错以它和逐格结果为准（12-24 near_shape 漏格）。
+    if items:
+        m["错 same·全部格"] = sum(x["verdict"] == "same" and not x["ok"] for x in items)
     return BenchResult("read-3a-e2e", ctx.book, ctx.vols, m, "same 精度", items=items, n=len(items) or None)
 
 
@@ -1040,9 +1049,7 @@ def _final_e(ctx: BenchCtx) -> tuple[list[dict] | None, str | None]:
 
 
 def final_run(ctx: BenchCtx) -> Path:
-    if ctx.params:
-        raise NotImplementedError("read-final 不吃 --params；比改代码前后用 --against")
-    u = _final_u(ctx)
+    u = _final_u(ctx)       # --params 只作用在未定格这一路，且只有 _final_u 真读的键：收尾 topk、3c 的 topk／fam_top／fam_after
     try:
         e, why = _final_e(ctx)
     except RuntimeError as ex:                           # 3b 那一路跑崩不连累未定格那一路，记下原因
@@ -1139,7 +1146,7 @@ def final_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-final", title="识字收尾 glyph_analyzer 整步（未定格前 1／前 10、p 的 ECE）", steps=("glyph_analyzer",),
+    id="read-final", params=("glyph_analyzer.topk", "glyph_candidate.topk", "glyph_candidate.fam_top", "glyph_candidate.fam_after"), title="识字收尾 glyph_analyzer 整步（未定格前 1／前 10、p 的 ECE）", steps=("glyph_analyzer",),
     owner="CV3", gold={SIKU: FINAL_GOLD, "siku-zongmu": FINAL_GOLD, SHIJI: FINAL_GOLD, QTW: FINAL_GOLD},
     gold_extra=(*FINAL_CROPS, NEAR_SHARD), needs=("gold", "torch", "config"), primary="未定格 前10", run=final_run, score=final_score, mode="run",
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",

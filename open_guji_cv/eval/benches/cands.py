@@ -33,7 +33,8 @@ KS3C = (1, 10, 30, 50)
 
 #: `--params`（`guji bench ab` 的 B 组）能改的量：3c 的 topk／fam_top／fam_after，4b 的融合权重 w 与补字门槛 extra_min_sim。
 #: 缺省都是产线值；这里只是量「改了会怎样」，不改任何缺省。
-PARAM_KEYS = ("topk", "fam_top", "fam_after", "w", "extra_min_sim", "ctx_noise", "sim_mode")
+PARAM_KEYS = ("topk", "fam_top", "fam_after", "font_rerank", "font_rerank_k", "font_rerank_fonts", "font_rerank_keep_top1",
+              "w", "extra_min_sim", "ctx_noise", "sim_mode")
 
 
 def _ns(ctx: BenchCtx, parts: str, no_mlm: bool) -> Namespace:
@@ -43,13 +44,17 @@ def _ns(ctx: BenchCtx, parts: str, no_mlm: bool) -> Namespace:
         raise ValueError(f"候选字 bench 的 --params 只认 {PARAM_KEYS}，多了 {sorted(bad)}")
     # 底子＝这本书的 3c／4b 配置（`eval.book_cfg`；没给工作区＝Step 默认），再叠 --arg 与 --params
     from ...clustering import ctx_fill
-    base = {k: v for k, v in ctx.real_kv("glyph_candidate").items() if k in ("topk", "fam_top", "fam_after")}
+    base = {k: v for k, v in ctx.real_kv("glyph_candidate").items()
+            if k in ("topk", "fam_top", "fam_after", "font_rerank", "font_rerank_k", "font_rerank_fonts", "font_rerank_keep_top1")}
     base["w"] = ctx.real_kv("context_rank").get("w", ctx_fill.DEFAULT_W)
     a = {**base, **a}
     a.update({k: v for k, v in (ctx.params or {}).items()})
     return Namespace(shard=Path(ctx.res["gold"]), part=parts, no_mlm=no_mlm, limit=int(a.get("limit", 0)),
                      w=float(a["w"]), sim_mode=a.get("sim_mode", "max"), ctx_noise=float(a.get("ctx_noise", 0.0)),
                      extra_min_sim=float(a.get("extra_min_sim", 0.70)), book=ITEM_BOOK[ctx.book],
+                     font_rerank=a.get("font_rerank") or None, font_rerank_fonts=a.get("font_rerank_fonts"),
+                     font_rerank_k=int(a["font_rerank_k"]) if "font_rerank_k" in a else None,
+                     font_rerank_keep_top1=bool(a.get("font_rerank_keep_top1", False)),
                      **{k: (int(a[k]) if k in a else None) for k in ("topk", "fam_top", "fam_after")})
 
 
@@ -129,7 +134,8 @@ def score_3c(ctx: BenchCtx, pred: Path) -> BenchResult:
     m["extB_n"] = len(ext)
     m["nonchar"] = meta["nonchar"]
     _origin_split(m, per, ctx)
-    items = [{"id": x["id"], "layer": x["layer"], "ok": bool(x["r_cand"] and x["r_cand"] <= 10), "rank": x["r_cand"]}
+    items = [{"id": x["id"], "layer": x["layer"], "ok": bool(x["r_cand"] and x["r_cand"] <= 10), "rank": x["r_cand"],
+              "s_top1": x.get("s_top1"), "s_gap12": x.get("s_gap12")}      # 原首位的 r5 余弦、与第 2 名的差（定保首位阈用）
              for x in per]
     # 金标是 char-candidates（按书），不随 --vol 变：不贴册标签，免得误导（CV3 12-22）
     return BenchResult("read-3c-cands", ctx.book, [], m, "recall_at_10", items=items, n=len(per),
@@ -175,7 +181,7 @@ def score_4b(ctx: BenchCtx, pred: Path) -> BenchResult:
 # 4b：串联首位 ≥75（基线最差 殿本 77.0）、融合不许比只看图差（gain_top1 ≥0，基线 +0.8～+6.7）、
 # 伤害率 ≤6（基线最差 殿本 3.03；难格层 10.7 不进护栏，看报告）。
 register(BenchSpec(
-    id="read-3c-cands", params=("topk", "fam_top", "fam_after", "w", "extra_min_sim", "ctx_noise", "sim_mode"), title="第三步 3c 按图给候选（甲层难格召回 @1/10/30/50）",
+    id="read-3c-cands", params=("topk", "fam_top", "fam_after", "font_rerank", "font_rerank_k", "font_rerank_fonts", "font_rerank_keep_top1", "w", "extra_min_sim", "ctx_noise", "sim_mode"), title="第三步 3c 按图给候选（甲层难格召回 @1/10/30/50）",
     steps=("glyph_candidate",), owner="CV3", gold=GOLD, gold_extra=CROP_SHARDS, needs=("gold", "torch", "config"), primary="recall_at_10",
     run=run_3c, score=score_3c, cost="light",
     guards=(Guard("recall_at_10", "min", 93.0), Guard("recall_at_50", "min", 96.0)),

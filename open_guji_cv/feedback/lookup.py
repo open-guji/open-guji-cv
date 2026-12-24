@@ -656,16 +656,47 @@ def _log_root_of(log):
     return _log_root(log)
 
 
-def _warn_revgate_loud(book: str, gone: int) -> None:
+def _dangling_count(book: str, log) -> tuple[int, int, int, int] | None:
+    """被闸丢的人裁里 `(裁定悬空, 裁定顶替字不同, 有顶替且字相同, 切分意见类悬空／字不同)` 条数；算不出返回 None（调用方按老口径全算丢）。
+    裁定＝有字的 confirm 和格级「无字」类（figure／unrec／not_a_char／damaged），`core.dropped_rulings.is_ruling`；
+    切分意见（cutline、seg_defect、skip、collate、页级 verdict 等）换图源后作废是正常的，只提示不拦（CV0 12-24）。
+    顶替字不同＝同事件／同 u 的过闸人裁合起来都没有同字，且被丢的不比它们早（CV4 加时间比较）。"""
+    if log is None:
+        return None
+    try:
+        from ..core.dropped_rulings import dropped_rulings_split
+        dang, conflict, same = dropped_rulings_split(book, _log_root_of(log))
+        r = lambda xs: sum(1 for x in xs if x.get("ruling"))
+        return r(dang), r(conflict), same, (len(dang) - r(dang)) + (len(conflict) - r(conflict))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _warn_revgate_loud(book: str, gone: int, log=None) -> None:
     """页表 rev 闸丢掉事件时醒目报一次（每进程每册一次，写 stderr；2026-12-22 CV0：康熙 03 丢 185 条人裁只在普通日志里）。
-    `GUJI_REVGATE_STRICT=1` 时直接报错，让出包单失败（发版机、正式出包用）。只报不改产物。"""
-    if os.environ.get("GUJI_REVGATE_STRICT", "").strip() in ("1", "true", "on"):
-        raise RuntimeError(f"页表 rev 闸丢了 {book} 的 {gone} 条事件（锚里 rev 与册 yaml source_rev 不符）；"
-                           "GUJI_REVGATE_STRICT=1 不许静默丢人裁，先补锚或核 source_rev")
+    给了 ``log`` 就分开报（GM2 12-24，EXE1 殿本跑单日志吓人）：**裁定真悬空**（人裁被丢、同事件／同 u 没有别的行顶着）和**顶替字不同**才报
+    「人裁可能丢失」，``GUJI_REVGATE_STRICT=1`` 也只在这两类>0 时报错让出包单失败；全有同字顶替、或只剩切分意见类的只提示一行。
+    算不出悬空（没给 log／读不了）按老口径：全算丢。只报不改产物。"""
+    strict = os.environ.get("GUJI_REVGATE_STRICT", "").strip() in ("1", "true", "on")
+    split = _dangling_count(book, log)
+    if split is not None and split[0] == 0 and split[1] == 0:
+        if book not in _REVGATE_WARNED:
+            _REVGATE_WARNED.add(book)
+            print(f"ℹ {book} 有 {gone} 条事件因页表 rev 与册 yaml 的 source_rev 不符没被采信；其中裁定无真悬空（{split[2]} 条已有同字顶替；"
+                  f"{split[3]} 条切分意见类悬空／字不同，换图源后作废属正常，不拦）", file=sys.stderr)
+        return
+    if split is not None:
+        what = (f"真悬空裁定 {split[0]} 条、顶替字不同的 {split[1]} 条（另 {split[2]} 条已有同字顶替，"
+                f"{split[3]} 条切分意见类不计）")
+    else:
+        what = f"{gone} 条事件"
+    if strict:
+        raise RuntimeError(f"页表 rev 闸丢了 {book} 的 {what}（锚里 rev 与册 yaml source_rev 不符）；"
+                           "GUJI_REVGATE_STRICT=1 不许静默丢人裁，先补锚（guji decision reanchor）或核 source_rev")
     if book in _REVGATE_WARNED:
         return
     _REVGATE_WARNED.add(book)
-    print(f"⚠⚠ 人裁可能丢失：{book} 有 {gone} 条事件因页表 rev 与册 yaml 的 source_rev 不符没被采信"
+    print(f"⚠⚠ 人裁可能丢失：{book} 有 {what}因页表 rev 与册 yaml 的 source_rev 不符没被采信"
           "（含人裁时这些格不会按人裁放行）；核对补锚／source_rev，正式出包前设 GUJI_REVGATE_STRICT=1 拦下", file=sys.stderr)
 
 
@@ -833,7 +864,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     gone = sum(n for d in (getattr(_log, "dropped", None) or {}).values() for b, n in d.items() if b == book)
     if gone:                  # 换图源：旧页号的事件不采信，要看得见（GUJI-748 §六）
         _logger.warning("human_chars(%s)：%d 条事件锚里页表 rev 与册 yaml 的 source_rev 不符，不采信", book, gone)
-        _warn_revgate_loud(book, gone)
+        _warn_revgate_loud(book, gone, _log)
         if book not in REVGATE_DROPPED_IDS:
             REVGATE_DROPPED_IDS[book] = revgate_dropped_ids(Path(_log_root_of(_log)) / "events", book)
     else:

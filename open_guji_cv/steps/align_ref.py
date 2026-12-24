@@ -425,8 +425,6 @@ class AlignRefParams(BaseModel):
     corpus: str = DEFAULT_CORPUS
     corpus_fingerprint: str = ""
     """整理本指纹，留空自动填——理由同 `context_decide` 的语料指纹。"""
-    lib_gate: bool = True
-    """replace 位的库证据闸（模块头 2026-09-22）：库高信度认下的字与整理本字不是异体 → 不采信。"""
     lib_cov_min: float = 0.996
     """库证据闸的 cov 门槛，与 `glyph_match` same 档同口径。"""
     witness_strategy: str = "legacy"
@@ -516,26 +514,7 @@ class AlignRefParams(BaseModel):
     neighbor_max_spread: int = 40
     """前后两个邻页各自外推的起点相差超过这么多字就弃权（页间缺叶、插页、卷界文本不连续的迹象）。"""
 
-    edge_noref: bool = True
-    """卷首尾无参照页自动认定。
-    **缺省开（写 false 关；缺省不进参数 dump）**。2026-12-21，CV4，用户令「每个修复对所有书生效」：全上古文 001 p1–43 敘／凡例／職名／總目／目錄 4,730 格被记成 S01／S02 切分类。本页 8-gram 锚定失败且**一个 n-gram 都没命中**（`n_votes==0`，或候选太少的近空叶）、
-    没有任何对位字／坐标字，并且整册读得到的页里**本页一侧一页也锚不上、另一侧有页锚得上**（本页落在参校本覆盖范围之外：
-    卷首的序跋凡例職名目录、卷末的跋／版权页），就按「参校本不含这页」处理：`ref_kind="none"`、note「本页无参照（卷首尾，参校本不含）」，
-    下游（cv 待审原因、manager）与册配置声明 `reference_profile: none` 同口径——不再记成对位／切分出了事（S01／S02／R02），落 `ref_none_solo`。
-    只改标注，**不动任何放行**（`ref_kind` 只有待审原因读）；范围内的页（两侧都有锚得上的页）一票没中仍照旧报锚定失败。
-    册配置显式声明的页（`reference_profile`）不受影响。"""
 
-    gap_hint: bool = True
-    """等长缺口区按位置给参校字提示（2026-12-22，CV4，全上古文 001 S01 的「读字太差、对位缺口」类；做法见 `align_ref_fuzzy.gap_hints`）。
-    difflib 两段 ≥`gap_anchor_min` 字的 equal 之间，载体格数＝参校窗口字数的缺口区，格与参校字按位置一一对应，写 `ref_hint`（点校候选）＋`cell_ref_kind=gap`（待审原因按「参校有字、没对进链」落 ref_gap，不报 S01／S02，见 `char_decide_reasons.Cell.gap_fill`）。
-    **只作候选**：不写 `chars`／`coord`（位置推断不是读字证据，match_ref／witness3 等跟整理本的通道读不到它）；`ref_hint_dissent` 只在有整理本字的通道放行时读它，
-    缺口格没有整理本字，放行集合不变。已有对位字／参校提示的格不动。**缺省开（2026-12-22，CV4）**：没写或写 true 的册参数哈希不变，写 false 才进 dump。
-    验证：全上古文 001（38 页 9643 格）新增 258 条提示、放行／字 0 变，看图约 88–93% 是参校本此位字；脉经 4（86 页 15796 格）新增 88 条、放行／字 0 变（待审提示多为异体／异文，候选用）；后汉书 05（103 页，坐标对位）0 条。"""
-    gap_noref: bool = True
-    """参校本没有这段文字的整列标无参照（2026-12-22，CV4，全上古文 001 署名行；做法见 `align_ref_fuzzy.noref_cols`）：缺口区（两侧 ≥`gap_anchor_min` 字 equal 锚）
-    载体格数 ≥4、参校窗口字数 ≤ 格数／`gap_noref_ratio`，且这一列至少 3/4 的格落在这样的缺口区里 → 列号并进 `none_cols`（与册配置列级 none 同口径，manager／cv 待审原因按设计无参照，
-    落 `ref_none_solo` 而不是 S01／S02）。**只改待审原因**：不动 `chars`／`coord`／`ref_hint`，放行集合不变（seed_admit 不读 `none_cols`）。
-    缺省开：没写或写 true 的册参数哈希不变，写 false 才进 dump。依赖 `gap_hint` 同一套锚；`gap_hint` 关时本项仍独立生效。"""
     gap_noref_ratio: int = 3
     """`gap_noref`：参校窗口字数 ≤ 载体格数／该值才算参校没有这段。"""
     fixed_lines: bool = False
@@ -546,7 +525,7 @@ class AlignRefParams(BaseModel):
     fixed_line_min_same: int = 4
     """`fixed_lines`：列首读字与固定文字按位置至少对上几个。"""
     gap_anchor_min: int = 4
-    """`gap_hint`：缺口区两侧贴身 equal 至少几字才信位置对应。"""
+    """`gap_hint`：缺口区两侧贴身 equal 至少几字才信位置对应（页首／页尾缺口只看靠页内的一侧：页首载体格数＝窗口首锚前字数、页尾载体格数＝最后一个锚到参校块末的字数才给，12-24 起）。"""
     gap_max_len: int = 80
     """`gap_hint`：缺口区载体侧最长几格（再长多半是整页错位，不给）。"""
 
@@ -622,14 +601,6 @@ class AlignRefParams(BaseModel):
 
     结果另记在 `PageAlignRef.coord`，**不改现役 `chars`、不进任何准入通道**。"""
 
-    coord_neighbor: bool = True
-    """印章页借邻页定位（2026-10-26，A32「减少印章污渍格的人审」，sheldon 定）：本页的载体串定不了
-    整理本位置（8-gram／4-gram 都没命中）、整理本又是逐列本（`#@` 半叶头）时，改用后一页
-    （其次前一页）的载体串定位，本页的半叶起点＝后一页半叶起点的前一个半叶头（前一页则是后一个）。
-    起因：卷首叶、卷端页的大印把整页字形认成乱码，11 页（vol29 p2、vol46 p2 等，337 格）整页锚不上，
-    印章区连默认字都没有，只能人审。只在定位失败时才走，已锚上的页逐字节不变；配上的列照旧过
-    `coord_column` 的几何检查和 `_coord_conflict`。邻页的 glyph_match 不进本页指纹（邻页重跑不让本页过期，
-    半叶结构不随识别变）。"""
 
     coord_title_formula: str = "^欽定四庫全書總目[卷巻][〇一二三四五六七八九十百]+$"
     """卷首题列的定式（2026-10-28，A31 印章遮挡卡 via=none 39 页）：本列坐标字连起来整串合这个式子，
@@ -712,10 +683,6 @@ class AlignRefParams(BaseModel):
     配上的列照旧过 `_coord_conflict` 与错位闸。False＝关（缺省，不进参数哈希）。
     【暂缺省关·待补证据·适用范围（12-21 开关扫描，CV4）】对位放宽类：翻转格要人点／补证据（殿本01 审→放；史記03/全唐文书层已开同类）。CV0 12-21 定：需第二种版式册上审→放≥30 格看图零错，并先定掉 殿本 01:112:3:21 漸→逐，才改缺省开"""
 
-    coord_ref_hint: bool = True
-    """`coord_dp`／`coord_dp_flat` 的只读提示（2026-11-12，GUJI-767；通用：任何书都可开）：对位得出、但没有字形证据
-    （载体字≠整理本字，整理本字也不在这一格候选前 5 名）所以不进 `coord` 的整理本字，记进 `PageAlignRef.ref_hint`
-    {格 id → 整理本字}，供点校当候选。**不是放行证据**：`coord`、放行、待审结果都不变。False＝关（缺省，不进参数哈希）。"""
 
     coord_circle_ext: bool = False
     """圈号「○」对位补强（2026-11-12，GUJI-767；要 `coord_relaxed` 开着；通用：任何整理本不录圈号的书都可开）：
@@ -751,9 +718,6 @@ class AlignRefParams(BaseModel):
     "align"＝本步按坐标对位吻合数挑（现行，缺省，不进参数哈希）；"admit"＝本步只出候选列（`alt_cand`）与
     备选那份坐标对位（`alt_draft`），seed_admit 两套都准入后按列定（见 `products.alt_view`）。"""
 
-    alt_more: bool = True
-    """一列多份备选（row_segment `alt_k`）时，a2 起的备选也各出候选列与备选对位草稿（`PageAlignRef.alt_more`，只在 `alt_select="admit"`
-    时有效）；第四步 seed_admit `alt_pick_k` 挑路读它（跨板块接口第二节，CV4 2026-12-01）。False＝关（缺省，不进参数哈希）。"""
 
     alt_text_count_slack: int = -1
     """不分行参照页挑备选候选列的门槛补一条（2026-11-20，脉经 01）：备选那份库匹配高分格（cov≥`ALT_TEXT_COV`）的**个数**
@@ -822,9 +786,6 @@ class AlignRefParams(BaseModel):
     vol10 p86 大印漏认的印文格。False＝关（缺省，不进参数哈希）。
     【暂缺省关·待补证据·适用范围（12-21 开关扫描，CV4）】对位放宽类：翻转格要人点／补证据（殿本01 审→放；史記03/全唐文书层已开同类）。CV0 12-21 定：需第二种版式册上审→放≥30 格看图零错，并先定掉 殿本 01:112:3:21 漸→逐，才改缺省开"""
 
-    agree_as_unsure: bool = True
-    """3a 一致度升档的 same（`via="agree:<一致度>"`）按升档前的 unsure 用：锚定、坐标对位都不当库 same（2026-12-01，CV4；缺省开）。
-    缺省值 true 不进参数 dump，写 false 才进。"""
 
     @model_serializer(mode="wrap")
     def _drop_off_rare(self, handler):
@@ -843,27 +804,17 @@ class AlignRefParams(BaseModel):
         if isinstance(d, dict) and not self.anchor_neighbor:
             for k in ("anchor_neighbor", "neighbor_min_frac", "neighbor_min_len", "neighbor_max_spread"):
                 d.pop(k, None)
-        if isinstance(d, dict) and self.edge_noref:
-            d.pop("edge_noref", None)
-        if isinstance(d, dict) and self.gap_noref:
-            d.pop("gap_noref", None)
-            if d.get("gap_noref_ratio") == 3:
-                d.pop("gap_noref_ratio", None)
-        elif isinstance(d, dict):
+        if isinstance(d, dict) and d.get("gap_noref_ratio") == 3:
             d.pop("gap_noref_ratio", None)
         if isinstance(d, dict) and not self.fixed_lines:        # 缺省关（CV0 12-22 定：单列一批，核对页用户点完零错再开）：关时不进 dump
             d.pop("fixed_lines", None)
             d.pop("fixed_line_min_same", None)
         elif isinstance(d, dict) and d.get("fixed_line_min_same") == 4:
             d.pop("fixed_line_min_same", None)
-        if isinstance(d, dict) and self.gap_hint:
-            d.pop("gap_hint", None)
+        if isinstance(d, dict):
             for k, dv in (("gap_anchor_min", 4), ("gap_max_len", 80)):
                 if d.get(k) == dv:
                     d.pop(k, None)
-        elif isinstance(d, dict):
-            for k in ("gap_anchor_min", "gap_max_len"):
-                d.pop(k, None)
         if isinstance(d, dict) and not self.page_fill:
             for k in ("page_fill", "fill_min_ratio", "fill_prior", "fill_line_pad", "fill_min_gap"):
                 d.pop(k, None)
@@ -890,8 +841,6 @@ class AlignRefParams(BaseModel):
             d.pop("coord_relaxed", None)
         if isinstance(d, dict) and not self.coord_circle_ext:
             d.pop("coord_circle_ext", None)
-        if isinstance(d, dict) and self.coord_ref_hint:      # 缺省开（12-21）：缺省不进 dump，关写 coord_ref_hint: false
-            d.pop("coord_ref_hint", None)
         if isinstance(d, dict) and not self.coord_dp:
             d.pop("coord_dp", None)
         if isinstance(d, dict) and not self.coord_title_trust:
@@ -908,8 +857,6 @@ class AlignRefParams(BaseModel):
             d.pop("coord_conflict_pair_only", None)
         if isinstance(d, dict) and not self.coord_conflict_drop_bad:
             d.pop("coord_conflict_drop_bad", None)
-        if isinstance(d, dict) and self.agree_as_unsure:
-            d.pop("agree_as_unsure", None)
         if isinstance(d, dict) and not self.coord_blank_ink:
             d.pop("coord_blank_ink", None)
         if isinstance(d, dict) and not self.fill_fingerprint:
@@ -920,8 +867,6 @@ class AlignRefParams(BaseModel):
             d.pop("alt_select", None)
         if isinstance(d, dict) and self.alt_text_count_slack < 0:
             d.pop("alt_text_count_slack", None)
-        if isinstance(d, dict) and self.alt_more:      # 缺省开（12-21）：缺省不进 dump，关写 alt_more: false
-            d.pop("alt_more", None)
         if isinstance(d, dict) and d.get("variant_graph_fingerprint", "") in ("", VARIANT_GRAPH_BASELINE):
             d.pop("variant_graph_fingerprint", None)
         return d
@@ -935,7 +880,7 @@ class AlignRefParams(BaseModel):
             from .context_decide import corpus_fingerprint
             object.__setattr__(self, "page_pins_fingerprint",
                                corpus_fingerprint([str(corpus_path(self.page_pins))]))
-        if self.lib_gate and not self.variant_graph_fingerprint:
+        if not self.variant_graph_fingerprint:
             from .context_decide import corpus_fingerprint
             from ..variants import DEFAULT_VARIANTS_JSON
             object.__setattr__(self, "variant_graph_fingerprint",
@@ -1201,7 +1146,7 @@ class AlignRefStep(Step):
             self._fuzzy_fill(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
         if p.fixed_lines and "align_ref" in out:
             self._fixed_lines(ctx, p, page, out["align_ref"])
-        if (p.gap_hint or p.gap_noref) and "align_ref" in out:
+        if "align_ref" in out:
             self._gap_hint(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
         if getattr(p, "fill_fingerprint", "") and "align_ref" in out and out["align_ref"].coord:
             from ..utils.ref_script import reference_path
@@ -1237,8 +1182,7 @@ class AlignRefStep(Step):
         if _ref_kind(ctx.book, page) != "text" and ar.coord:
             return
         match: PageMatch | None = _opt(ctx, "glyph_match", page)
-        if p.agree_as_unsure:
-            match = agree_unsure(match)
+        match = agree_unsure(match)
         if match is None:
             return
         rare = topk_src_map(ctx, page, p.rare_topk, p.read_3c) if p.rare_topk else None
@@ -1250,14 +1194,17 @@ class AlignRefStep(Step):
         if res is None:
             return
         norm, window, ops = res
-        if p.gap_noref:
-            nc = Z.noref_cols(norm, window, ops, anchor_min=p.gap_anchor_min, ratio=p.gap_noref_ratio)
-            if nc:
-                ar.none_cols = sorted(set(ar.none_cols) | set(nc))
-        if not p.gap_hint:
-            return
+        nc = Z.noref_cols(norm, window, ops, anchor_min=p.gap_anchor_min, ratio=p.gap_noref_ratio)
+        if nc:
+            ar.none_cols = sorted(set(ar.none_cols) | set(nc))
         have = {c.id for c in ar.chars} | {c.id for c in ar.coord} | set(ar.ref_hint)
-        got = Z.gap_hints(norm, window, ops, ctx.book.id, str(page), have, anchor_min=p.gap_anchor_min, max_len=p.gap_max_len)
+        from ..clustering.align_eval import anchor_page
+        from ..clustering.align_label import window_block_ends
+        from .align_ref_coord import ref_lines
+        off = pin[2] if pin else anchor_page("".join(h for *_, h in norm), _corpus_index(p.corpus))
+        ends = window_block_ends(ref_lines(p.corpus)[1], len(_corpus_text(p.corpus)), len(norm), off) if off is not None else ()
+        got = Z.gap_hints(norm, window, ops, ctx.book.id, str(page), have, anchor_min=p.gap_anchor_min, max_len=p.gap_max_len,
+                          block_ends=ends, conf={r.id: float(r.cov or 0.0) for cc in match.columns for r in cc.chars})
         if not got:
             return
         ar.ref_hint = {**ar.ref_hint, **{cid: rc for cid, rc, _ in got}}
@@ -1275,8 +1222,7 @@ class AlignRefStep(Step):
         if _ref_kind(ctx.book, page) != "text" and ar.coord:
             return
         match: PageMatch | None = _opt(ctx, "glyph_match", page)
-        if p.agree_as_unsure:
-            match = agree_unsure(match)
+        match = agree_unsure(match)
         if match is None:
             return
         # 载体串必须与 `_run_legacy` 逐位相同（OCR 一路恒缺席），否则缺口区对不上已出的对位字
@@ -1318,7 +1264,7 @@ class AlignRefStep(Step):
         strong = [AlignedLabel(cid, str(page), rc, hyp, "replace", run) for cid, rc, hyp, s, run in got
                   if s >= p.fuzzy_chars_sim]
         weak = {cid: rc for cid, rc, hyp, s, run in got if s < p.fuzzy_chars_sim}
-        if p.lib_gate and strong:
+        if strong:
             strong, _ = lib_gate(strong, match, p.lib_cov_min, near=p.lib_gate_near)
         kinds = dict(ar.cell_ref_kind)
         if strong:
@@ -1344,8 +1290,7 @@ class AlignRefStep(Step):
         if p.page_fill == 3 and none_page:
             return
         match: PageMatch | None = _opt(ctx, "glyph_match", page)
-        if p.agree_as_unsure:
-            match = agree_unsure(match)
+        match = agree_unsure(match)
         if match is None:
             return
         rare = topk_src_map(ctx, page, p.rare_topk, p.read_3c) if p.rare_topk else None
@@ -1409,13 +1354,12 @@ class AlignRefStep(Step):
             return {"align_ref": PageAlignRef(page=page, anchored=False, corpus_fingerprint=p.corpus_fingerprint,
                                               note=REF_NONE_NOTE, ref_kind="none")}
         match: PageMatch | None = _opt(ctx, "glyph_match", page)
-        if p.agree_as_unsure:
-            match = agree_unsure(match)
+        match = agree_unsure(match)
         ocr: PageOcr | None = None          # Step5-c 已删（2026-10-18）：OCR 这一路恒缺席
         rare = (topk_src_map(ctx, page, p.rare_topk, p.read_3c)
                 if p.rare_topk else None)
         out = self._run_legacy(ctx, p, page, match, ocr, rare)
-        if not kind and p.edge_noref and _edge_noref(ctx, p, page, out["align_ref"]):
+        if not kind and _edge_noref(ctx, p, page, out["align_ref"]):
             ar0 = out["align_ref"]
             ar0.ref_kind = "none"
             ar0.note = REF_EDGE_NOTE + ("；" + ar0.note if ar0.note else "")
@@ -1426,10 +1370,9 @@ class AlignRefStep(Step):
                 out["align_ref"].coord_note = REF_TEXT_COORD_NOTE
             if match is not None and match.alt_columns and getattr(p, "alt_select", "align") == "admit":
                 self._text_alt_draft(ctx, p, page, match, ocr, rare, out["align_ref"])
-                if getattr(p, "alt_more", False):
-                    cells_ = _opt(ctx, "cells", page)
-                    for aid in (_more_alt_ids(match, cells_) if cells_ is not None else ()):
-                        self._text_alt_draft(ctx, p, page, match, ocr, rare, out["align_ref"], alt_id=aid)
+                cells_ = _opt(ctx, "cells", page)
+                for aid in (_more_alt_ids(match, cells_) if cells_ is not None else ()):
+                    self._text_alt_draft(ctx, p, page, match, ocr, rare, out["align_ref"], alt_id=aid)
             return out
         if _coord_enabled(p, ctx.book) and match is not None and dzg_null_pinned(ctx.book.id, page):
             ar = out["align_ref"]
@@ -1440,21 +1383,20 @@ class AlignRefStep(Step):
                     if _ref_kind(ctx.book, nb):     # 无参照／不分列的邻页不拿来借位
                         continue
                     m = _opt(ctx, "glyph_match", nb)
-                    if p.agree_as_unsure:
-                        m = agree_unsure(m)
+                    m = agree_unsure(m)
                     if m is not None:
                         yield nb - page, m, (topk_src_map(ctx, nb, p.rare_topk, p.read_3c)
                                              if p.rare_topk else None)
             attach_coord(out["align_ref"], ctx.book.id, page, match, ocr, rare,
                          _opt(ctx, "cells", page), p.corpus,
-                         neighbors=neighbors if p.coord_neighbor else None,
+                         neighbors=neighbors,
                          title_formula=p.coord_title_formula,
                          pin_line=(page_pin(p, ctx.book.id, page) or (None, None))[1],
                          pin_row_offset=page_pin_row_offset(p, ctx.book.id, page),
                          relaxed=p.coord_relaxed, dp=p.coord_dp, title_trust=p.coord_title_trust,
                          dp_flat=p.coord_dp_flat,
                          **({"circle_ext": True} if p.coord_circle_ext else {}),
-                         **({"ref_hint": True} if p.coord_ref_hint else {}),
+                         ref_hint=True,
                          **({"shift_needs_pair": True} if p.coord_shift_needs_pair else {}),
                          **({"pair_no_sub": True} if p.coord_pair_no_sub else {}),
                          **({"pair_only": True} if p.coord_conflict_pair_only else {}),
@@ -1466,7 +1408,7 @@ class AlignRefStep(Step):
             cells = _opt(ctx, "cells", page)
             if match.alt_columns and cells is not None and cells.alt_columns:
                 _choose_alt(out["align_ref"], ctx.book.id, page, match, ocr, rare, cells, p)
-                if getattr(p, "alt_more", False) and p.alt_select == "admit":
+                if p.alt_select == "admit":
                     for aid in _more_alt_ids(match, cells):
                         _choose_alt(out["align_ref"], ctx.book.id, page, match, ocr, rare, cells, p, alt_id=aid)
         return out
@@ -1549,7 +1491,7 @@ class AlignRefStep(Step):
         if p.replace_edge_relax:
             labs = edge_corroborate(labs, match)
         n_dropped = 0
-        if p.lib_gate and match is not None:
+        if match is not None:
             labs, n_dropped = lib_gate(labs, match, p.lib_cov_min, near=p.lib_gate_near)
         chars = [AlignRec(id=lab.instance_id, col=_col_of(lab.instance_id),
                           slot=_slot_of(lab.instance_id), sub=_sub_of(lab.instance_id),
@@ -1680,8 +1622,7 @@ def _neighbor_fallback(ctx, p: "AlignRefParams", page: int, slots: list[tuple], 
         if _ref_kind(ctx.book, nb) == "none":    # 只有无参照的邻页不能推；整篇文本（text）的页照样按字序外推
             return None
         m = _opt(ctx, "glyph_match", nb)
-        if p.agree_as_unsure:
-            m = agree_unsure(m)
+        m = agree_unsure(m)
         if m is None:
             return None
         rare = topk_src_map(ctx, nb, p.rare_topk, p.read_3c) if p.rare_topk else None
@@ -1920,8 +1861,7 @@ def _edge_noref(ctx, p: "AlignRefParams", page: int, ar) -> bool:
             return memo[nb]
         from ..clustering.align_eval import anchor_page
         m = _opt(ctx, "glyph_match", nb)
-        if p.agree_as_unsure:
-            m = agree_unsure(m)
+        m = agree_unsure(m)
         ok = False
         if m is not None:
             rare = topk_src_map(ctx, nb, p.rare_topk, p.read_3c) if p.rare_topk else None
@@ -2034,7 +1974,7 @@ def _run_multi_witness(ctx: RunContext, p: AlignRefParams, page: int,
         raise ValueError(f"未知的 witness_strategy: {p.witness_strategy!r}")
 
     n_dropped = 0
-    if p.lib_gate and match is not None:
+    if match is not None:
         labs, n_dropped = lib_gate(labs, match, p.lib_cov_min, near=p.lib_gate_near)
     chars = [AlignRec(id=lab.instance_id, col=_col_of(lab.instance_id),
                       slot=_slot_of(lab.instance_id), sub=_sub_of(lab.instance_id),
@@ -2359,7 +2299,7 @@ def _choose_alt(res: PageAlignRef, book: str, page: int, match, ocr, rare, cells
                  relaxed=p.coord_relaxed, dp=p.coord_dp, title_trust=p.coord_title_trust,
                  dp_flat=p.coord_dp_flat,
                  **({"circle_ext": True} if p.coord_circle_ext else {}),
-                 **({"ref_hint": True} if p.coord_ref_hint else {}),
+                 ref_hint=True,
                  **({"shift_needs_pair": True} if p.coord_shift_needs_pair else {}),
                          **({"pair_no_sub": True} if p.coord_pair_no_sub else {}),
                          **({"pair_only": True} if p.coord_conflict_pair_only else {}),
@@ -2504,6 +2444,8 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
         spans = C.left_solo_spans(getattr(ccells, "flags", None)) if ccells is not None else []
         if spans:        # 左行单行小注段（列旗 jiazhu_left_solo）：整理本对应的夹注压平成逐字的 b 单元再配（没有旗不动）
             ln = C.left_solo_line(ln, C.left_solo_lens(units, spans))
+        if circle_ext and relaxed:        # 夹注一行圈号、一行字：整理本该行在圈号位补空位，免得后一格的字落到圈上（汉书 41:10:6）
+            ln = C.circle_sub_line(ln, units)
         work.append((cc, units, ln, C.coord_column(units, ln, relaxed=relaxed,
                                                    order_ok=cc.col in roster_cols, gap=blank_ink,
                                                    circle_ext=circle_ext)))

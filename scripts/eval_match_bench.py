@@ -51,6 +51,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import json
 import sys
 import time
@@ -335,13 +336,13 @@ def run_matcher(rt: dict, q: dict, norm: np.ndarray, variant: str) -> dict:
     与 `GlyphMatchStep.run_page` 同一套函数、同一份书参数；人裁例数按留一。字块用分片冻结的归一图（不再过一遍归一）。"""
     p, matcher = rt["params"], rt["matcher"]
     t0 = time.perf_counter()
-    m = matcher.match(norm, exclude_id=(q["id"] if p.exclude_self else None))
+    m = matcher.match(norm, exclude_id=q["id"])
     st = StepState(params=p, confirmed=_LooCounts(rt["confirmed"], q["gold"]), borrowed=rt["borrowed"],
                    near_shape_cfg=rt["near_shape_cfg"])
     d = decide(m, st)
     verdict, char, via, guard, cands = d.verdict, d.char, d.via, m.guard, m.candidates
     if rt["stages"] is not None:
-        so = rt["stages"].apply(verdict, m, norm, (norm * 255).astype(np.uint8), q["id"], q["id"] if p.exclude_self else None)
+        so = rt["stages"].apply(verdict, m, norm, (norm * 255).astype(np.uint8), q["id"], q["id"])
         if so.candidates is not None:
             cands = so.candidates
         if so.verdict is not None:
@@ -475,8 +476,9 @@ def build_runtime(db: str, kv: dict | None = None) -> tuple[dict, int]:
     stages = step._stages(full, p) if p.stages else None
     tier = _FontTier.rule(p.font_tier)
     matcher = _FontTier(full, _keben_subset(full), tier) if tier is not None else full
-    from open_guji_cv.eval.physical_cell import widen_self_exclusion
-    widen_self_exclusion(matcher)      # 留一摘自己改按物理格（坐标并集；产线匹配不动）。2026-12-23
+    from open_guji_cv.eval.physical_cell import build_u_hooks, widen_self_exclusion
+    hooks = build_u_hooks(db) if os.environ.get("GUJI_SELF_EXCL_U") == "1" else {}     # 另列一组：再按 u 摘自己（评测实验开关，缺省关）
+    widen_self_exclusion(matcher, u_of=hooks.get("u_of"), inst_u=hooks.get("inst_u"))   # 留一摘自己改按物理格（坐标并集；产线匹配不动）。2026-12-23
     if p.consensus_min_confirmed <= 0:
         confirmed = {}
     elif p.consensus_count == "human":
