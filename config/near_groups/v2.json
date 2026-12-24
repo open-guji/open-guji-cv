@@ -44,8 +44,8 @@
   "shape": 679
  },
  "n_pairs_by_class": {
-  "same": 610,
-  "one": 168,
+  "same": 609,
+  "one": 169,
   "related": 62,
   "veto": 102,
   "none": 321
@@ -54436,11 +54436,10 @@
    "pairs": {
     "隐隱": {
      "dict": {
-      "class": "same",
+      "class": "one",
       "fams": [
        "yitizi"
       ],
-      "human": "V",
       "other": [
        "related",
        "simp",
