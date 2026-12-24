@@ -10,6 +10,9 @@
 ## [未发版]
 
 - PATCH（CV0 12-24，CV2 报；**指纹变更：无**（`check_fp_change` 为准）；随 v0.12.21）：格级复用（glyph_match、rare_candidates）要求字块图摘要两边都记着且相同，旧基底没记摘要的页整页重算——框没动、只清了界行的格不再照搬旧识字结果。`--force`／任务单缺省本来就不复用。
+- PATCH（证据计分线 12-23，PR #2870，CV0 发版前补记；**指纹变更：有，从识字起过期**，以 `check_fp_change` 为准；随 v0.12.21）：①A8：库刻例 `evidence.level=ai` 的不当人裁（人裁通道、共识计数、近形决胜、借库、铁证匹配器），`level` 缺失照旧按人裁；②来源事件真撤掉的刻例不当人裁（页表 rev 不符、格号迁移一类 stale 仍算）；③影子升档：AI 判或已撤刻例不能放行，但按旧口径会升 same 的格照查 stages 路由、`open_set`、`guard_pairs`，只拦不放；④`align`／`match`／`context` 老刻例来路标签归 `auto`（只改标签）；⑤收尾闸 `pair_clf_opposite`（B14，缺省开）：库首位替换了整理本字，而 3b 终判档与整理本同指另一形 → 退审。
+- MINOR（分层语料模型线 2026-12-24，用户在决定卡上选「记录和拦错一起上」；**指纹变更：char_decide、cell_state、group_decision 起过期**（代码哈希＋新上游 `context_layered`；v0.12.21 里这三步本来就要过期，赶同一轮），缺省开）：第四步新增 4b `context_layered`，给登记形近字组的每一格记「同样的左右邻字，全库别的书里写哪个字、把握多大」；收尾新增风险遍 `ctx_oppose`，上下文把握 ≥0.99 选了同组另一字、且两字 3a 字形分差 ≤0.01 的放行格退回待审（只放→审、不改字、不动人裁）。70 册识别稿回放退回 84 格（每册约 1.2），看图真错 45、没错 33、存疑 6。新模型 `models/ctx_ngram_v1/index.npz`（47 MB，已传 R2，`guji model fetch` 自动取）。关法：书层 `context_layered.enabled: false` 或 `char_decide.ctx_oppose: false`。见 `doc/4-定字/上下文意见.md`。
+
 - PATCH（CV0 12-23；**指纹变更：无**，只动 `eval/`）：`read-final` 的 `--params` 只收它真读的键（`glyph_analyzer.topk`、`glyph_candidate.topk／fam_top／fam_after`）；`enabled`、`font_rerank` 等传了两臂会一样，现在直接 failed。
 - PATCH（CV0 12-23，协调者定；**指纹变更：无**，只动 `eval/`）：`guji bench run` 收到这个 bench 用不上或不认识的 `--params` 键直接 `failed`，不再静默忽略（以前两臂会一样、看着像「无差」）。每个 bench 在 `BenchSpec.params` 声明自己认的键，缺省不收。
 - 修：并行 worker 同时判到一页字块缓存过期时一起删图，后删的 `FileNotFoundError`、整页记失败（`products/cache.py`；v0.12.20 同样代码）。
