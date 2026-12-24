@@ -4,17 +4,6 @@
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
 - PATCH（CV1 12-24，开关清理·合并⑥，CV0 定等 v0.12.21 发后合；**指纹不变**，`core/page_kinds.py` 不在任何 Step 的 code_deps）：`page_kinds` 加页型 `column_grid`（列网格页），翻成 `border_detect.column_grid_pages`，值一字不改、与老写法逐位相同，新旧两处写不同页报错；殿本 12 册＋朱楓林集 1 册现在可以改写 page_kinds。`grid_col_pitch`（这些页的列距先验）仍是 `params.border_detect` 原参数，不在本 PR 合并；老写法照旧能读（`OLD_SYNTAX_EXEMPT` 豁免 `reject_old_syntax`，同 layout_off；殿本 14 册＋朱楓林集 1 册现用老写法，中心库册配置迁完再收紧）。
-下加一行（档位写明）。
-下- PATCH（CV0 12-23；**指纹变更：有，char_decide、decide_gate 起过期**；没有新开关）：无框的 **AI 钉**（level=ai）不再拿图兜底——没有 u（或账里查不到 u）时只剩旧格号，同号现格多半是邻字、图像又像会误判通过（全上古文 001–003 认错 12 格）。比不了的回待审（绑定行 `why=ai_no_image`，裁于现行切分之后的照旧按号用）。补过 `~u` 抄件的无框无 u AI 原件整条不再用（绑定表与 `human_chars` 都跳过），同一裁定只按 `~u` 生效。人裁（含会员票）与带框的钉不变。测试：tests/feedback/test_ai_pin_no_image_fallback.py。
-下- PATCH（CV0 12-23；**指纹变更：有，char_decide、decide_gate 起过期**；没有新开关）：无框的 **AI 钉**（level=ai）不再拿图兜底——没有 u 时只剩旧格号，同号现格多半是邻字、图像又像会误判通过（全上古文 001–003 认错 12 格）。比不了的回待审（绑定行 `why=ai_no_image`，裁于现行切分之后的照旧按号用）。补过 `~u` 抄件的无框无 u AI 原件整条不再用（绑定表与 `human_chars` 都跳过），同一裁定只按 `~u` 生效（抄件的 u 在账里查不到、本页没账时也回待审，不按抄来的旧格号比图）。人裁（含会员票）与带框的钉不变。测试：tests/feedback/test_ai_pin_no_image_fallback.py。
-下- PATCH（CV0 12-23；**指纹变更：有，char_decide、decide_gate 起过期**；没有新开关）：无框的 **AI 钉**（level=ai）不再拿图兜底——没有 u 时只剩旧格号，同号现格多半是邻字、图像又像会误判通过（全上古文 001–003 认错 12 格）。比不了的回待审（绑定行 `why=ai_no_image`，裁于现行切分之后的照旧按号用）。补过 `~u` 抄件的无框无 u AI 原件整条不再用（绑定表与 `human_chars` 都跳过），同一裁定只按 `~u` 生效（抄件的 u 在账里查不到、本页没账时也回待审，不按抄来的旧格号比图）。人裁（含会员票）与带框的钉不变。测试：tests/feedback/test_ai_pin_no_image_fallback.py。**升级前置（全上古文、史記、殿本）：重切前在现行 main 包上跑 `guji uid anchor-fill <册> --ai --write` 补框并推库**，否则无框 `~u` 抄件在账没续到新切分时回待审、要重放两遍。
-下- PATCH（CV0 12-24；**指纹变更：无**，只动 `eval/`）：`read-3a-e2e` 多记一项「错 same·全部格」。原「same 错格／精度」不含 hard_pair 与体检标记格，史記 near_shape 回放因此漏报 1 格新错（汇总 0→0）。
-
-- PATCH（CV0 12-23；**指纹变更：有，char_decide、decide_gate 起过期**；没有新开关）：无框的 **AI 钉**（level=ai）不再拿图兜底——没有 u 时只剩旧格号，同号现格多半是邻字、图像又像会误判通过（全上古文 001–003 认错 12 格）。比不了的回待审（绑定行 `why=ai_no_image`，裁于现行切分之后的照旧按号用）。补过 `~u` 抄件的无框无 u AI 原件整条不再用（绑定表与 `human_chars` 都跳过），同一裁定只按 `~u` 生效（抄件的 u 在账里查不到、本页没账时也回待审，不按抄来的旧格号比图）。人裁（含会员票）与带框的钉不变。测试：tests/feedback/test_ai_pin_no_image_fallback.py。**升级前置（全上古文、史記、殿本）：重切前在现行 main 包上跑 `guji uid anchor-fill <册> --ai --write` 补框并推库**，否则无框 `~u` 抄件在账没续到新切分时回待审、要重放两遍。
-加一行（档位写明）。
-下加一行（档位写明）。
-本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下加一行（档位写明）。
-
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
 - PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
 - MINOR（分层语料模型线 2026-12-24，用户在决定卡上选「记录和拦错一起上」；**指纹变更：char_decide、cell_state、group_decision 起过期**（代码哈希＋新上游 `context_layered`；v0.12.21 里这三步本来就要过期，赶同一轮），缺省开）：第四步新增 4b `context_layered`，给登记形近字组的每一格记「同样的左右邻字，全库别的书里写哪个字、把握多大」；收尾新增风险遍 `ctx_oppose`，上下文把握 ≥0.99 选了同组另一字、且两字 3a 字形分差 ≤0.01 的放行格退回待审（只放→审、不改字、不动人裁）。70 册识别稿回放退回 84 格（每册约 1.2），看图真错 45、没错 33、存疑 6。新模型 `models/ctx_ngram_v1/index.npz`（47 MB，已传 R2，`guji model fetch` 自动取）。关法：书层 `context_layered.enabled: false` 或 `char_decide.ctx_oppose: false`。见 `doc/4-定字/上下文意见.md`。
