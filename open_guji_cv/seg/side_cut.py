@@ -23,43 +23,12 @@ def side_rule_inner_edge(profile: np.ndarray, side: str, rule_ink: float = RULE_
     从边缘起，墨占比 ≥ `rule_ink` 的算框线身；之后一路下降的算框线的毛边，降到第一个谷为止（不越过 `cap`×列宽）。
     """
     q = profile if side == "L" else profile[::-1]
-    if len(q) == 0:
+    if len(q) == 0 or q[0] < rule_ink:
         return 0
-    start = 0
-    if q[0] < rule_ink:
-        start = _floating_rule_start(q, rule_ink, cap)
-        if start < 0:
-            return 0
-    i, lim = start, min(len(q) - 1, start + int(cap * len(q)))
+    i, lim = 0, min(len(q) - 1, int(cap * len(q)))
     while i < lim and (q[i] >= rule_ink or q[i + 1] < q[i] - 1e-9):
         i += 1
-    if start and i >= lim and q[i] >= rule_ink:
-        return 0          # 浮线必须在宽度上限内收住，否则是一大片墨不是线
     return i
-
-
-#: 浮线（框线不贴窗口缘、与边之间隔着一段白）：线身峰值至少这么高才认（字的竖笔投影到不了；框线通常 0.8 以上）
-FLOAT_PEAK = 0.6
-#: 浮线：窗口缘到线之间的白边（墨占比 < `FLOAT_BLANK`）最多占列宽这么多
-FLOAT_REACH = 0.35
-FLOAT_BLANK = 0.05
-#: 浮线：从墨出现（≥ `FLOAT_BLANK`）到线身峰值（≥ `FLOAT_PEAK`）至多隔列宽这么多（线是陡起的；斜线、毛边有一段缓坡）
-FLOAT_RAMP = 0.12
-
-
-def _floating_rule_start(q: np.ndarray, rule_ink: float, cap: float) -> int:
-    """窗口缘没有框线时，看缘外一段白边之后是不是紧跟一条粗框线（朱楓林集册2 第 9 列：窗口比别列宽 60px，
-    粗版框离缘 45–65px，旧判据只认贴缘的线，线被当字留下、框进字框）。返回线身起点（距边缘像素数），没有返回 -1。"""
-    n = len(q)
-    ink = np.flatnonzero(q[:int(FLOAT_REACH * n) + 1] >= FLOAT_BLANK)
-    if len(ink) == 0 or ink[0] == 0:
-        return -1
-    j = int(ink[0])
-    pk = np.flatnonzero(q[j:j + int(FLOAT_RAMP * n) + 1] >= FLOAT_PEAK)
-    if len(pk) == 0:
-        return -1
-    body = np.flatnonzero(q[j:j + int(FLOAT_RAMP * n) + 1] >= rule_ink)
-    return j + int(body[0])
 
 
 #: `keep_blobs`：切点要保住的「跨着切点的墨块」至少这么大（窗口面积的比例）才算字笔、不是碎墨
