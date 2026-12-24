@@ -11,7 +11,7 @@
 
 ## [0.12.21] - 2026-12-23
 
-- **组成**：rc＝dev cb0de1154 再摘 1cf80f70c、5c1f43fbd、82e4961e0、a98823117、4b846add6、5e4bf8ca0、74aedca9a。不带 context_layered（07927e590）与 v0.12.22 的开关清理等。底库 b47（与 b46 逐文件相同）。验收时中心库 rev 3458915（刻例在中心库表里，跑单读现值，这个号是本版验收用的刻例快照）。
+- **组成**：rc＝dev cb0de1154 再摘 1cf80f70c、5c1f43fbd、82e4961e0、a98823117、4b846add6、5e4bf8ca0、74aedca9a。不带 context_layered（07927e590）与 v0.12.22 的开关清理等。底库 b47（与 b46 逐文件相同）。中心库 rev 3459505（GM2 补标 420 条之后；刻例在中心库表里，跑单读现值，这个号是本版验收用的刻例快照）。
 - **指纹变更（对 v0.12.20）：glyph_match、glyph_near、char_decide、cell_state、group_decision、border_detect_gate、decide_gate 起过期**；另有开着 `col_ink_recenter`／`row_segment` 相关项，见各条。
 - **升级要做的**：
   - 钉底库的书改钉 b47（否则 CorpusDrift）；执行机配 guji-manager ≥0.8.129（字块缓存按书分目录；待核 0 字页写结果不再失败）。
