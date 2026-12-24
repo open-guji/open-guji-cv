@@ -56,3 +56,30 @@ def not_gold_ids(conn: sqlite3.Connection) -> set[str]:
     except sqlite3.Error:
         return set()
     return {iid for iid, ev in rows if evidence_not_gold(ev)}
+
+
+def _cell_key(iid: str, u: Any) -> tuple[str, Any, str] | None:
+    """(册, u, a/b) —— 双行小字 a、b 两半共用 u，不带 a/b 会把另一半误跳。"""
+    parts = str(iid).split(":")
+    if u is None or len(parts) < 5:
+        return None
+    vol = parts[1] if parts[0] in ("v1", "v2") else parts[0]
+    last = parts[-1]
+    sub = "".join(ch for ch in last if ch in "ab") if last[:1].isdigit() or last[:1] == "-" else ""
+    return (vol.lstrip("0") or "0", u, sub)
+
+
+def not_gold_cell_keys(conn: sqlite3.Connection, inst_u) -> set[tuple[str, Any, str]]:
+    """库里 not_gold 刻例所在的格（册＋u＋a/b）。`inst_u(instance_id)` 取该刻例的 u（`eval/physical_cell.build_u_hooks()['inst_u']`）。
+    评测留出里的格可能是另一个实例号（重切、换号），要按格对，不能只按实例号。"""
+    out = set()
+    for iid in not_gold_ids(conn):
+        k = _cell_key(iid, inst_u(iid))
+        if k:
+            out.add(k)
+    return out
+
+
+def in_not_gold_cells(keys: set, iid: str, inst_u) -> bool:
+    k = _cell_key(iid, inst_u(iid))
+    return bool(k and k in keys)
