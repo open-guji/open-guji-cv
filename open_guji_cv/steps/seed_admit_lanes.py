@@ -1699,7 +1699,7 @@ def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, c
                     n += 1
                 continue
             gap = gap_w3 if rec.channel == "witness3" else gap_all
-            if (getattr(p, "match_replace_variant_blind_hold", True) and rec.channel == "match_replace" and gap_all > 0
+            if (getattr(p, "match_replace_variant_blind_hold", False) and rec.channel == "match_replace" and gap_all > 0
                     and not is_variant_pair(top, ch) and follow.get(ch) != top and _has_shape_rival(ch, canon, carved)):
                 # 识字首选是第三个字、没认出这对里的任何一形；整理本补进来的字有登记异体伴字时，刻的是哪一形不知道（脉经6 24:4:12 歴 被换成 歷，CV0 12-24）
                 _demote(rec, "variant_tie")
