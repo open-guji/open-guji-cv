@@ -218,3 +218,19 @@ def test_top_is_admitted_char_not_held_by_default_gap_rule():
     （「放行字＝库首位、第二名是异体」要 `variant_tie_top_gap` 才拦，缺省关，≤0.003 才算数）。"""
     rec, run = _fake("context", [("懐", 0.9652), ("懷", 0.9539), ("帳", 0.9363)], ch="懐")
     assert run() == 0 and rec.admit
+
+
+def test_pinning_old_default_is_the_per_book_exemption():
+    """史記豁免（CV0 12-24）：书层配置 `params.char_decide.variant_tie_gap: 0.003` ＝ 旧缺省，与缺省 1.0 的差别只在「分差大的同义异体放整理本形」——
+    1.0 退待审、0.003 照旧放行；近平分（≤0.003）两者都拦，witness3 两者都不看分差（variant_tie_gap_witness3 缺省 1.0 未变）。"""
+    far = [("歲", 0.9637), ("嵗", 0.9400)]
+    tie = [("歲", 0.9637), ("嵗", 0.9622)]
+    for ch in ("match_replace", "ref_lib", "context"):
+        rec, run = _fake(ch, far)
+        assert run() == 1 and not rec.admit                                  # 缺省 1.0：拦
+        rec, run = _fake(ch, far)
+        assert run(variant_tie_gap=0.003) == 0 and rec.admit                 # 史記：钉回旧缺省，照旧放行
+        rec, run = _fake(ch, tie)
+        assert run(variant_tie_gap=0.003) == 1 and not rec.admit             # 近平分旧缺省本来就拦
+    rec, run = _fake("witness3", far)
+    assert run(variant_tie_gap=0.003) == 1 and not rec.admit                 # witness3 不受 variant_tie_gap 影响（旧行为）
