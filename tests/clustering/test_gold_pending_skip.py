@@ -52,3 +52,21 @@ def test_feature_cache_unaffected_by_pending(tmp_path, monkeypatch):
     m1, _ = seeding.load_matcher_from_db(db)
     for k, i in enumerate([str(x) for x in m1._ids]):
         assert np.array_equal(np.asarray(m1._F)[k], f0[i])
+
+
+def test_db_fingerprint_tracks_gold_pending(tmp_path, monkeypatch):
+    """无标记逐位不变；打标记指纹变；去掉标记回到原值。"""
+    from open_guji_cv.steps import glyph_match as gm
+    monkeypatch.setenv("GUJI_CACHE_DIR", str(tmp_path / "cache"))
+    db = _db(tmp_path / "g.db")
+    p = tmp_path / "g.db"
+    victim = [str(x) for x in seeding.load_matcher_from_db(db)[0]._ids][0]
+    _set(db, victim, {"note": "无标记"})
+    fp0 = gm.db_fingerprint(p)
+    assert fp0 == gm._db_stamp(p, gm._CONTENT_SQL)               # 无标记：与旧口径逐位相同
+    _set(db, victim, {"gold_pending": True})
+    fp1 = gm.db_fingerprint(p)
+    assert fp1 != gm._db_stamp(p, gm._CONTENT_SQL)               # 打标记：并入戳
+    _set(db, victim, {"gold_pending": False})
+    assert gm.db_fingerprint(p) == gm._db_stamp(p, gm._CONTENT_SQL)   # 去标记：回到无标记值
+    assert fp1 != fp0
