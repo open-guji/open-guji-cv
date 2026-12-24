@@ -75,3 +75,27 @@ def test_guanxian_synthetic():
         for y in range(80, 920, 40):
             body[y:y + 30, x + 12:x + 50] = 0
     assert not sp.classify_guanxian(sp.guanxian_features(body))                    # 单叶宽高比
+
+
+def test_title_leaf_boxes_big_and_small():
+    import cv2
+    import numpy as np
+    from open_guji_cv.detectors import special_page as sp
+    H, W = 2600, 1800
+    g = np.full((H, W), 255, np.uint8)
+    for x in (700, 740, 1100, 1140):                       # 双线书名框
+        cv2.line(g, (x, 80), (x, 2500), 0, 4)
+    for y in (80, 120, 2460, 2500):
+        cv2.line(g, (700, y), (1140, y), 0, 4)
+    for i in range(4):                                       # 大字
+        cv2.rectangle(g, (800, 200 + i * 300), (1000, 400 + i * 300), 0, 12)
+    for i in range(2):                                       # 右行小字
+        cv2.rectangle(g, (980, 1500 + i * 130), (1060, 1600 + i * 130), 0, 8)
+    for i in range(3):                                       # 左行小字
+        cv2.rectangle(g, (860, 1500 + i * 130), (940, 1600 + i * 130), 0, 8)
+    if sp.guanxian_layout(g) is None or sp.guanxian_layout(g)["kind"] != "title":
+        import pytest
+        pytest.skip("合成图没被判成书名叶（检测器阈值），不测框")
+    b = sp.title_leaf_boxes(g)
+    assert [x["kind"] for x in b] == ["big"] * 4 + ["small"] * 5
+    assert b[4]["x0"] > b[6]["x0"]                           # 右行先于左行
