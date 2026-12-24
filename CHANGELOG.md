@@ -10,7 +10,9 @@
 
 ## [0.12.24] - 2026-12-24
 
-指纹变更（对 v0.12.23）：见各条；本版从 border_detect 之后多步起过期，详见发版说明。分层语料模型线（`context_layered`）本版不带。
+**指纹变更（对 v0.12.23）：row_segment、cell_shrink、cell_traits、glyph_candidate_late、align_ref、char_decide、cell_state、group_decision 起过期。** 分层语料模型线（`context_layered`）本版不带。
+
+- PATCH（CV4 12-24，#2899；**指纹变更：align_ref 起过期**）：夹注一行圈号一行字时整理本在圈号位补空位，后一格的字不再落到圈上（汉书 41:10:6 差一格）。随 `coord_circle_ext`，无新开关。
 
 - PATCH（CV2 12-24，CV0 定：#2902 之后 scratch_empty 再收一笔；**指纹变更：cell_shrink、cell_traits 起过期**，不加开关）：细长竖条（整格／夹注半格）一律不再记空，命中就留框（char）、打旗 `scratch_suspect` 进待审，去掉 #2902「一道直线记空」的例外（界栏线与字的残笔分不干净）；`scratch_only` 只剩单行小注整格书名框上沿（title_bar）一条路径，全上古 024:108:6:2「三」末笔走的就是这条（实跑确认），不在本改动内，title_bar 要不要同样改由 CV0 定。
 - PATCH（CV2 12-24，CV0 定「blank_column_bars 缺省关」；**指纹变更：row_segment 起过期**（代码哈希，CI fp-change 实测 a4ffb06d→2068a6ed；缺省关不进 dump，`params_hash` 与此前缺省开逐位相同，参数哈希没变）；**行为变更：整列判空的条件回到不去竖条**，出过 v0.1 的册只标过期、不重跑）：`row_segment.blank_column_bars` 缺省 True→False。归因（同 cv 8962bfc、整册到 row_segment、8 册×基线／关）：开着丢真孤字 5 处（新唐书12 164:5「數」、133:3「燄」，脉经5 58:11「不」，汉书 38:59:2「谷」，全唐文 009「戶」），关掉多出的假框 20 个（后汉书02 6、三国志13 7、新唐书12 4、脉经5 1、史記42 4，全是列线／版框残墨），旧包验证它们都被 cell_shrink／定字拦下、不进书文。要重认的册不必再写 false；要开的册书层写 true。等全唐文046、全上古文023 的 bars-off 结果再合。
