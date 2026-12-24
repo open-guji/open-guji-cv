@@ -214,6 +214,7 @@ def _isolated_env(monkeypatch, tmp_path):
     monkeypatch.setenv("GUJI_ALLOW_NO_EVENTS", "1")
     # 来源三字段严格模式缺省开（2026-11-30）：大量测试直接 append 不带来源的裸事件，统一关掉；测严格模式的用例自己 setenv 打开
     monkeypatch.setenv("GUJI_PROVENANCE_STRICT", "0")
+    monkeypatch.setenv("GUJI_OWNER_IDS", '{"member": [], "anon": ["ffffffffffffffff"]}')  # 假名单；真名单在仓外
     # 推库必须有操作人（cli_db.require_actor）；本机设没设 GUJI_ACTOR／USER 都不能影响测试。测拒推的用例自己 delenv
     monkeypatch.setenv("GUJI_ACTOR", "pytest")
     monkeypatch.setenv("GUJI_NO_ENSURE_MANAGER", "1")   # 整理脚本开工的 ensure_manager 别在测试里拉 main、重装本机的 guji-manager

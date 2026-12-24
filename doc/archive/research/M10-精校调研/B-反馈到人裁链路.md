@@ -69,7 +69,7 @@
 ```
 {actor:"user", batch:"H-web-vol01-2026-10-18", id:"evt_H-web-vol01-2026-10-18_000001", kind:"confirm", seq:1,
  payload:{v:"confirm", shape:"臼", note:"", request_id:…,
-          source:"网站公众意见 2026-10-18（001-r2；意见 96mid1ogzk:001:9:7:17:dd04f7895bf5d5d8）；E 道（M8 公众回路）逐条看图后写，本机快照工作区，未经服务器（GUJI-589）"},
+          source:"网站公众意见 2026-10-18（001-r2；意见 96mid1ogzk:001:9:7:17:<匿名号>）；E 道（M8 公众回路）逐条看图后写，本机快照工作区，未经服务器（GUJI-589）"},
  reviewer:"claude-E-GUJI589", source_format:"server",
  target:{step:"seed_admit", unit:"cell", key:"vol01:9:7:17", book, page, col, slot,
          anchor:{bbox, quad, content_sha, ctx, evidence{fp,…,row_segment sha}, product_key{fingerprint,…}, space:"raw_page_px@top-right"}},

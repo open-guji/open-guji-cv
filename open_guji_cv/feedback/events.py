@@ -276,7 +276,7 @@ def counts_as_pin(e) -> bool:
 
 # 白名单与用户本人匿名号移到 `core.voters`（CV0 2026-12-23：`core.decision_rows` 读口也要用，core 不许 import feedback）；这里重导出，读法不变。
 from ..core import voters as _voters
-from ..core.voters import OWNER_ANON_SHA256, U_BIND_ANON_ALLOW, is_owner_anon  # noqa: F401,E402
+from ..core.voters import U_BIND_ANON_ALLOW, OwnerIdsMissing, is_owner_anon  # noqa: F401,E402
 
 #: 按 u 绑格是否要求 `payload.level` 明写 `human`。CV0 12-02 定（更正稿）：人裁＝actor=user 且 level 为 human 或缺失，
 #: 故缺省 False：actor=user 而没写 level 的按 `event_level` 认作人裁（与中心库 `events.level` 虚拟列同口径）——

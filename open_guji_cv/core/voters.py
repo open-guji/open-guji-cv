@@ -2,6 +2,9 @@
 """网站投票人口径（只放常量与纯函数，core 层：`core.decision_rows` 读口与 `feedback.events` 共用）。"""
 from __future__ import annotations
 
+import json
+import os
+
 #: 按 u 绑格（`bindings.compute_page` 的 `umap`／`u_prefer`，seed_admit `human_by_u`／`human_u_prefer`）只认的人裁里，
 #: `payload.by` 以 `anon:` 开头的一律不认（CV0 12-02：`SJ-cmp-1201` 这类批量落定写成 actor=user＋level=human＋by=anon:…，
 #: 是不是真人投票待核）。这里放**白名单**：`by` 或批次名（`~` 前部分）以表中任一前缀开头的 anon 事件照认。
@@ -11,23 +14,52 @@ from __future__ import annotations
 #: 12-05 加网站匿名投票号（见元组末项；号码不在注释里写；用户 12-05 经 CV0 确认是本人；中心库 12-05 实查 by=该号 17 条：
 #: 史記 7、殿本 6、全唐文 3、脉经 1，17 格各一条，账里 u 现格都与事件格号相同，加入不改任何格的字）。
 U_BIND_ANON_ALLOW: tuple[str, ...] = ("anon:sheldon", "anon:SJ-3a-1130", "anon:SJ-unrec-1130")
-#: 用户本人的网站匿名号只存带前缀的 sha256（公开仓不写号；Book／CV0 12-22 定）：`sha256("guji-owner-voter:" + by[:21])`，`by` 是 `anon:` ＋16 位十六进制。
-#: 判法同上面的前缀表（`by` 以该号开头），见 `is_owner_anon`。要加号：算 `python -c "import hashlib;print(hashlib.sha256(b'guji-owner-voter:anon:<16位>').hexdigest())"` 加进来。
-OWNER_ANON_SHA256: tuple[str, ...] = ("b50fbb3f1760e0d1b5680e8fd07ce6f4bcbfc4f19670a0b102245afed0a84a01",)
+class OwnerIdsMissing(RuntimeError):
+    """本人名单读不到或格式不对：要判「这票是不是本人的」时必须停下，不能当空名单继续（那会悄悄丢人裁）。"""
+
+
+def owner_anon_ids() -> frozenset[str]:
+    """本人的网站匿名号（小写）。名单在仓外：环境变量 `GUJI_OWNER_IDS`（JSON：`{"member": [...], "anon": [...]}`），
+    其次 `GUJI_OWNER_IDS_FILE` 指的同格式文件；格式与 manager `owner_ids` 相同，随密钥导出下发。读不到、格式坏、两张单都空：
+    抛 `OwnerIdsMissing`。报错文字不带名单内容。"""
+    raw = os.environ.get("GUJI_OWNER_IDS", "").strip()
+    where = "环境变量 GUJI_OWNER_IDS"
+    if not raw:
+        path = os.environ.get("GUJI_OWNER_IDS_FILE", "").strip()
+        if not path:
+            raise OwnerIdsMissing("本人名单读不到：请设 GUJI_OWNER_IDS（JSON）或 GUJI_OWNER_IDS_FILE（先 eval 密钥导出再跑）")
+        where = "文件 GUJI_OWNER_IDS_FILE"
+        try:
+            with open(path, encoding="utf-8") as f:
+                raw = f.read()
+        except OSError as e:
+            raise OwnerIdsMissing(f"本人名单文件读不到：{type(e).__name__}") from None
+    try:
+        d = json.loads(raw)
+        member = [str(x).strip() for x in d.get("member", []) if str(x).strip()]
+        anon = frozenset(str(x).strip().lower() for x in d.get("anon", []) if str(x).strip())
+    except Exception as e:  # noqa: BLE001
+        raise OwnerIdsMissing(f"本人名单格式不对（{where}）：{type(e).__name__}") from None
+    if not member and not anon:
+        raise OwnerIdsMissing(f"本人名单是空的（{where}）：拒绝当空名单用")
+    return anon
 
 
 def is_owner_anon(by) -> bool:
-    """`by` 是不是用户本人的网站匿名号（哈希比对，不出现号码）。manager 等外部读者用这个，不要再抄号码。"""
-    import hashlib
+    """`by`（`anon:` ＋16 位起的匿名号）是不是用户本人的。要读仓外名单，读不到抛 `OwnerIdsMissing`；
+    不是这种写法的直接 False、不读名单。manager 等外部读者用这个，不要再抄号码。"""
     b = str(by or "")
-    return len(b) >= 21 and b.startswith("anon:") and hashlib.sha256(("guji-owner-voter:" + b[:21]).encode()).hexdigest() in OWNER_ANON_SHA256
+    if not (len(b) >= 21 and b.startswith("anon:")):
+        return False
+    head = b[5:21].lower()
+    return any(x.split(":")[-1][:16] == head for x in owner_anon_ids())
 
 
 def anon_allowed(by, batch="") -> bool:
-    """`by=anon:…` 的票算不算用户本人的：本人匿名号（`is_owner_anon`），或 `by`／批次名（`~` 前部分）以白名单 `U_BIND_ANON_ALLOW` 任一前缀开头。"""
+    """`by=anon:…` 的票算不算用户本人的：`by`／批次名（`~` 前部分）以白名单 `U_BIND_ANON_ALLOW` 任一前缀开头（不读名单），或本人匿名号（`is_owner_anon`）。"""
     b = str(by or "")
     base = str(batch or "").split("~", 1)[0]
-    return is_owner_anon(b) or any(b.startswith(x) or base.startswith(x) for x in U_BIND_ANON_ALLOW)
+    return any(b.startswith(x) or base.startswith(x) for x in U_BIND_ANON_ALLOW) or is_owner_anon(b)
 
 
 #: 网站「切坏」一类的档（字框切分错误／小注或其他格式／正文被当小注）。这类票主要报切分，带的字是附带的。
@@ -57,11 +89,10 @@ def seg_vote_char(vote, by="") -> str:
         src = v.get("pick_src")
         if src in SEG_PICK_NOLAND:
             return ""
-        if ch and src in SEG_PICK_LAND and (v.get("role") == "admin" or is_owner_anon(by)):
-            return ch
         shown = v.get("shown")
-        if ch and shown and ch != shown:
-            return ""
+        if ch and shown and ch != shown:          # 只有这时才要问「是不是本人」
+            if not (src in SEG_PICK_LAND and (v.get("role") == "admin" or is_owner_anon(by))):
+                return ""
     return ch
 
 

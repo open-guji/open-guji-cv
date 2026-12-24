@@ -8,6 +8,8 @@
 
 ## [未发版]
 
+- PATCH（CV0 12-23，GM2 提；**指纹变更：无**）：本人名单改从仓外读（`GUJI_OWNER_IDS`／`GUJI_OWNER_IDS_FILE`，格式同 manager `owner_ids`）。**升级要做的：跑 cv 的机器和任务库执行方要先导出这个变量**；没有时，一遇到要判本人的匿名票就报错停下（`OwnerIdsMissing`），不会当成别人的票继续。
+
 - PATCH（CV0 12-23，GM4 提、用户在决定卡上选「照 12-05 落字」；**指纹变更：无**（`check_fp_change` 为准）；随 v0.12.21）：网站「切坏」一类票带的字怎么算（`core.voters.seg_vote_char`，与 manager d4cc48a8 同口径）：页面默认给的字（`pick_src` machine／preselect）不算；用户本人点选的（cand／alt／custom／symbol）照落，与页面现字不同也落；别人的票、没有 `pick_src` 的旧票仍按「与现字不同不落」。本人＝本人匿名号或票上角色 admin；取代 f24571a43 的口径。同格仍取最新的裁定。
 
 - PATCH（CV3 12-24，汉书圆圈标「宋」的刻例拿走识字首位；**指纹变更：char_decide、decide_gate 起过期**（`seeding` 在 `seed_admit` 的 code_deps 里；glyph_match 指纹不变），与 cv3/self-cell-by-u 同版）：3a 建匹配器时跳过准入证据 `evidence.gold_pending=true` 的刻例（金标待更正：字或图有疑、等人重看；人裁事件和准入行留着，去标记即恢复）。限制：借库装载不装别书 admissions，借进来的别书刻例打标无效；打标记不改 db 指纹，**改标记后相关册要主动 recheck/重跑才生效**。

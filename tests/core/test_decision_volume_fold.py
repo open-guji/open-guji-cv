@@ -263,6 +263,29 @@ def test_seg_vote_char_owner_pick_lands(tmp_path, monkeypatch):
     assert voters.seg_vote_char(vote, "anon:me") == "㕘" and voters.seg_vote_char(vote, "anon:x") == ""
 
 
+def test_owner_list_missing_stops_instead_of_dropping(tmp_path, monkeypatch):
+    """名单读不到：要判本人的票时报错停下，不当成别人的票；不需要判的照常。"""
+    import pytest
+    from open_guji_cv.core import voters as V
+    monkeypatch.delenv("GUJI_OWNER_IDS")
+    assert V.seg_vote_char({"choice": "cut", "char": "疾", "shown": "疾"}, "anon:aaaaaaaaaaaaaaaa") == "疾"
+    assert V.anon_allowed("anon:sheldon") and not V.is_owner_anon("member:x")
+    rows = [_seg_row("cr:diff", char="㕘", shown="昇", pick_src="cand", key="2:48:8:13", u=8113)]
+    rows[0]["submitted_by"] = "anon:aaaaaaaaaaaaaaaa"
+    fb = _setup(tmp_path, monkeypatch, ["2"], {"a.jsonl": rows})
+    with pytest.raises(V.OwnerIdsMissing):
+        _evs(fb)
+    for bad in ("{", "{}"):
+        monkeypatch.setenv("GUJI_OWNER_IDS", bad)
+        with pytest.raises(V.OwnerIdsMissing):
+            V.owner_anon_ids()
+    f = tmp_path / "ids.json"
+    f.write_text('{"anon": ["AAAAAAAAAAAAAAAA"]}', encoding="utf-8")
+    monkeypatch.delenv("GUJI_OWNER_IDS")
+    monkeypatch.setenv("GUJI_OWNER_IDS_FILE", str(f))
+    assert V.is_owner_anon("anon:aaaaaaaaaaaaaaaa") and not V.is_owner_anon("anon:bbbbbbbbbbbbbbbb")
+
+
 def test_seg_defect_vote_char_becomes_shape_but_stays_seg_defect(tmp_path, monkeypatch):
     """脉经 002 册：已确认的「切坏」读者票字在 extra._vote.char、value 空：当 shape 用，v 仍是 seg_defect（重切标记不丢）；未确认的不算。"""
     from open_guji_cv.feedback.events import EventLog
