@@ -447,6 +447,10 @@ class BorderDetectParams(BaseModel):
     """列距救援按原线数拟不出时，再少 N 条线（1..N）重拟（`pitch_rescue.rescue(drop_max)`）：夹注页两行小字中缝被当界行、一列劈成两个半列，线数虚多，
     按原线数怎么拟都进不了列宽带（汉书 12 册 6/12/14/30/38/44/46、13 册 24/26/32 页，整列 0 格）。缺省 0＝关，不进参数 dump。"""
 
+    head_raise_notch: bool = True
+    """一个抬头框都没认出的页，查主上框是不是认在了抬头框上（`notch_top`）；缺省开。写 false 关（进 dump）。
+    12-24 汉书 47:20 被它把上框下移 118px 压到列首字（v0.12.17 起缺省开所致）；要对某册／某页关时用本参数，
+    只适用上框清楚、没有抬头框的书页。"""
     head_raise_scale: float = 1.0
     """抬头框探测的像素尺度（`border_geometry.HR_SCALE_LENGTHS`，2026-10-26，GUJI-748）：本册图相对殿本旧图
     的缩放比。那组长度常数是在旧图上量的绝对像素，换图源 siku-qiefen-v2（约 0.70 倍）后抬头框整片认不出
@@ -565,6 +569,8 @@ class BorderDetectParams(BaseModel):
     def _drop_off_merge(self, handler, info):
         """缺省关的开关关着时不进 dump：没开的书 `params_hash` 与加这个字段之前逐位相同。"""
         d = handler(self)
+        if isinstance(d, dict) and self.head_raise_notch:   # 缺省开不进 dump（与退役期逐位相同）；写 false 才进
+            d.pop("head_raise_notch", None)
         if isinstance(d, dict) and not self.snap_revert_straight:
             d.pop("snap_revert_straight", None)
         if isinstance(d, dict) and not self.bottom_bar_reslope:  # 12-23 起改回缺省关：关时不进 dump（与 v0.12.16 同口径），只有显式开才写出
@@ -729,7 +735,7 @@ class BorderDetectStep(Step):
                                   bottom_lock_reslope=True,
                                   **({"top_edge_reslope": True} if p.top_edge_reslope else {}),
                                   inner_pull=True,
-                                  head_raise_notch=True,
+                                  head_raise_notch=p.head_raise_notch,
                                   head_raise_fit=True,
                                   bottom_open_edge=True,
                                   **({"bottom_bar_reslope": True} if p.bottom_bar_reslope and page not in _cover_pages(ctx) else {}),
