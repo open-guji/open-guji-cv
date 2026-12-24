@@ -234,3 +234,19 @@ def test_pinning_old_default_is_the_per_book_exemption():
         assert run(variant_tie_gap=0.003) == 1 and not rec.admit             # 近平分旧缺省本来就拦
     rec, run = _fake("witness3", far)
     assert run(variant_tie_gap=0.003) == 1 and not rec.admit                 # witness3 不受 variant_tie_gap 影响（旧行为）
+
+
+def test_ref2_filled_char_with_variant_partner_is_held_even_when_lib_top_agrees():
+    """备用参校本补来的字（conv_ids 里标 ref2）：库首位＝参校字（match_ref）也不放——这个字有登记异体伴字（吳／吴），形只能看图（脉经1 1:9:12:19）。
+    没有异体伴字的字、主本对位的字（不在 ref2 标里）、人裁都不动。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_lanes import _ref_conv_pass
+    def mk(i, ch, chan="match_ref", prov="match"):
+        return NS(id=f"x:1:1:{i}", admit=True, channel=chan, char=ch, provenance=prov, doubts=[], evidence={}, pending_reason=None)
+    a, b, c, d = mk(1, "吳"), mk(2, "書"), mk(3, "吳"), mk(4, "吳", "human", "human")
+    out = [NS(chars=[a, b, c, d])]
+    m = {r.id: NS(verdict="unsure", candidates=[(r.char, 0.99)]) for r in (a, b, c, d)}
+    amap = {r.id: (r.char,) for r in (a, b, c, d)}
+    n = _ref_conv_pass(SeedAdmitParams(), out, m, amap, {}, {a.id: "ref2", b.id: "ref2", d.id: "ref2"})
+    assert n == 1 and not a.admit and "variant_tie" in a.doubts and a.evidence["variant_tie"]["via"] == "ref2"
+    assert b.admit and c.admit and d.admit
