@@ -782,6 +782,7 @@ FLAT_BAR_THIN_H, FLAT_BAR_END_H, FLAT_BAR_NARROW_W, FLAT_BAR_LONG_AR, FLAT_BAR_M
 #: thick_bar（CV4 2026-12-22，001 无整理本字的 context 放行 233 格看图：22 格页下缘黑条／边线被放成「一」，全错；同书无整理本字的 group_flow／match_solo 又有 10 格同型，全错）：只判**没有整理本字（文字对位／坐标对位都没有）的放行**格（非人裁的任何通道）——这类格没有整理本背书。宽高比 >2.5 且墨比 ≥0.4：真「一」（字形／整理本通道放行的 3,333 格）
 #: 宽高比中位数 4.6、墨比 95% 分位 0.40（≥0.4 仅 6%），黑条墨比中位数 0.52（18/21 ≥0.4）。有整理本字的格不判（整理本同意的「一」是真的）。
 FLAT_BAR_THICK_AR, FLAT_BAR_THICK_INK = 2.5, 0.4
+VBAR_CHARS, VBAR_AR = "十卜", 0.3      # 竖条残段：放行字是 十／卜 而字框宽高比 <0.3（十 正常约 1、卜 约 0.5；缺横画／点画只剩一竖）→ 退待审（CV4 12-24）
 
 
 def flat_bar_defects(char_cols, ids, thick_ids=frozenset()) -> dict[str, list[str]]:
@@ -831,13 +832,33 @@ def flat_bar_defects(char_cols, ids, thick_ids=frozenset()) -> dict[str, list[st
     return out
 
 
+def vbar_defects(char_cols, ids) -> dict[str, list[str]]:
+    """放行字是 十／卜 的格 `ids` 里，字框是竖条的（宽／高 <`VBAR_AR`）→ {格 id: ["vbar"]}。纯函数，`char_index.columns`（或其 dict）。
+    十 的横画、卜 的点画不在框里，框内只剩一竖：多半是别的字的一笔、版框线或墨渣（CV4 12-24，全上古文／全唐文／三国志／汉书回放，
+    另 31 格逐格看图：23 格是别字的一笔或框线，6 格字对但框只包住竖画，2 格拿不准）。只看自己的宽高比，不用本侧中位数。"""
+    out: dict[str, list[str]] = {}
+    want = set(ids)
+    if not want:
+        return out
+    for c in char_cols or []:
+        for x in _g(c, "chars") or []:
+            cid = str(_g(x, "id"))
+            if cid in want and _g(x, "cell_type") == "char":
+                h, w = float(_g(x, "height") or 0.0), float(_g(x, "width") or 0.0)
+                if h > 0 and w / h < VBAR_AR:
+                    out[cid] = ["vbar"]
+    return out
+
+
 def _flat_bar_pass(ctx: RunContext, page: int, out: list, chars: str = FLAT_BAR_CHARS) -> int:
     """扁条闸（只降级，`SeedAdmitParams.flat_bar_veto`，缺省开）。→ 降级格数。已放行、非人裁、放行字在 `chars`（一二三丁）里、
     字框形状像框线残段（`flat_bar_defects`）的格退回待审：doubt `seg_defect`＋`flat_bar`（待审原因归 seg_defect，细分 frame_residue），
     `evidence.flat_bar` 记判据。没放行的格不碰。读不到 char_index 就当没有、不挡收尾。"""
     cand = {rec.id for col in out for rec in (col.chars or [])
             if rec.admit and rec.char and rec.char in chars and rec.provenance != "human" and rec.channel != "human"}
-    if not cand:
+    vcand = {rec.id for col in out for rec in (col.chars or [])
+             if rec.admit and rec.char and rec.char in VBAR_CHARS and rec.provenance != "human" and rec.channel != "human"}
+    if not cand and not vcand:
         return 0
     try:
         ci = ctx.product("char_index", page)
@@ -852,9 +873,11 @@ def _flat_bar_pass(ctx: RunContext, page: int, out: list, chars: str = FLAT_BAR_
             thick = set()
         else:
             thick -= have
-    bad = flat_bar_defects(_g(ci, "columns"), cand, thick)
+    bad = flat_bar_defects(_g(ci, "columns"), cand, thick) if cand else {}
+    bad.update(vbar_defects(_g(ci, "columns"), vcand))
     if not bad:
         return 0
+    cand = cand | vcand
     n = 0
     hits: list[str] = []
     for col in out:

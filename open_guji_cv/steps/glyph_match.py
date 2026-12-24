@@ -277,11 +277,6 @@ class GlyphMatchParams(BaseModel):
     """两边都骨架化再统一细化到 N px 再比（2026-09-15，现代印刷链）。1-bit 扫描的粗笔画
     （北行日錄归一后 5.5px）让软覆盖饱和：同书留一法错误命中 cov 最高 0.9996、same 闸漏
     2 个假 same；细到 3px 后错误命中最高 0.922、591 对 0 错。刻本链保持 None。"""
-    exclude_self: bool = True
-    """匹配时把字位自己摘出库（`GlyphMatcher.match(exclude_id=)`，按同一物理格摘，含 v2:/播种/v1
-    各种 id 与重切漂移的邻格号）。不摘就是自证 cov 1.0。2026-09-26 起刻本链也默认摘
-    （用户：「该改就改」）——此前刻本链一个格进库后，5-a 就是自己配自己，新 Step7 的
-    「库里同形已定实例」铁证全被自证喂饱。"""
     consensus_cov: float = 0.95          # 共识升档三条件，见模块头；min_confirmed = 0 关掉（2026-11-30 缺省 0.99→0.95）
     #: 共识升档条件之二：首位字比次优异字 cov 高至少这么多（2026-11-30 缺省 0.03→0.05）
     consensus_margin: float = 0.05
@@ -372,15 +367,6 @@ class GlyphMatchParams(BaseModel):
     落进人审，不再让一个病态格拖死整页。书级 yaml `params: {glyph_match: {cell_budget_s: 20}}` 可开。
     只在逐个刻例验证之间检查，所以单次验证本身的耗时不在预算内。"""
 
-    batch_knn: bool = True
-    """整页合批算近邻（2026-10-20，GUJI-647 第 7 项）。**缺省开**（用户 10-21 定，v0.5.5 起）；
-    `false` 关回逐格算，关时不进参数 dump，参数指纹与 v0.5.4 及以前的缺省相同。
-    开了以后先把本页要匹配的图（格与候选试切）全部归一、提特征，每 64 个做一次矩阵乘得到与整库的
-    相似度，再逐格照常判。字体域进库后库有约 17 万条（特征矩阵 1.2 GB），逐格做矩阵乘向量每格都要
-    把整张表读一遍（内存带宽，约 0.14 s／格）；合批后每 64 格才读一遍，单线程约快 10 倍。
-    **会改产物**：矩阵乘与逐格乘的浮点累加次序不同，相似度末位不同（实测最大差 6e-7），前 10 名约
-    1.5% 的查询换位，个别格的候选与判决随之变（vol06 全册：判决、字、cov 全同，8 格候选排序变，送审数不变）。"""
-
     font_tier: dict | bool | None = True
     """分级查库（2026-10-21，GUJI-726）。**缺省开**（`true`，用户 10-21 定，v0.5.5 起）；`false`／`null` 关，
     关时不进参数 dump，参数指纹与 v0.5.4 及以前的缺省相同。
@@ -442,8 +428,6 @@ class GlyphMatchParams(BaseModel):
                 d.pop("variant_graph_fingerprint", None)
             if not d.get("guard_pairs"):
                 d.pop("guard_pairs", None)
-            if not d.get("batch_knn"):
-                d.pop("batch_knn", None)
             if d.get("font_tier") in (None, False):
                 d.pop("font_tier", None)
             if d.get("consensus_count") == "human":
@@ -661,13 +645,12 @@ class GlyphMatchStep(Step):
             # 两档都合批：刻本库那一档每格都查；整库那一档只在命中弱时查，按块惰性算（某块里有一格要查整库才算这一块）
             sub = _keben_subset(matcher)
             full = matcher
-            if p.batch_knn:
-                queries = _page_queries(ctx, page, chars, reuse, normalize_patch)
-                sub = _PageBatch(sub, queries)
-                full = _PageBatch(matcher, queries)
-                full._feats = sub._feats            # 同一批图、同一套特征：只提一次
+            queries = _page_queries(ctx, page, chars, reuse, normalize_patch)
+            sub = _PageBatch(sub, queries)
+            full = _PageBatch(matcher, queries)
+            full._feats = sub._feats            # 同一批图、同一套特征：只提一次
             matcher = _FontTier(full, sub, tier)
-        elif p.batch_knn:
+        else:
             matcher = _PageBatch(matcher, _page_queries(ctx, page, chars, reuse, normalize_patch))
         cnt = {"reused": 0, "total": 0, "timeout": 0}
 
@@ -697,12 +680,12 @@ class GlyphMatchStep(Step):
                 if agree is not None:
                     agree.begin()
                 try:
-                    m = matcher.match(norm, exclude_id=(r.id if p.exclude_self else None), **dl)
+                    m = matcher.match(norm, exclude_id=r.id, **dl)
                 except MatchTimeout:
                     recs.append(_timeout_rec(r, p.cell_budget_s))
                     cnt["timeout"] += 1
                     continue
-                agree_ev = agree.evidence(m, norm, r.id if p.exclude_self else None) if agree is not None else None
+                agree_ev = agree.evidence(m, norm, r.id) if agree is not None else None
                 cand_variants: list[CandidateMatch] = []
                 timed_out = False
                 for cv in (r.cand_variants or []):
@@ -715,7 +698,7 @@ class GlyphMatchStep(Step):
                         continue
                     try:
                         cm = matcher.match(normalize_patch(cimg, is_punct),
-                                           exclude_id=(r.id if p.exclude_self else None), **dl)
+                                           exclude_id=r.id, **dl)
                     except MatchTimeout:
                         timed_out = True
                         break
@@ -736,7 +719,7 @@ class GlyphMatchStep(Step):
                 verdict, char, matched_id, cov, wmax, via = d.verdict, d.char, d.matched_id, d.cov, d.wmax, d.via
                 guard, stage_ev, cands = m.guard, None, m.candidates
                 if stages is not None:
-                    so = stages.apply(verdict, m, normalize_patch(img, is_punct), img, r.id, r.id if p.exclude_self else None)
+                    so = stages.apply(verdict, m, normalize_patch(img, is_punct), img, r.id, r.id)
                     stage_ev = so.stage
                     if so.candidates is not None:
                         cands = so.candidates
@@ -769,7 +752,7 @@ class GlyphMatchStep(Step):
                         b_guard, b_stage, b_os = None, None, None
                         if stages is not None:
                             so = stages.apply("same", sm, normalize_patch(img, is_punct), img, r.id,
-                                              r.id if p.exclude_self else None)
+                                              r.id)
                             if so.verdict == "unsure" and so.guard:
                                 b_guard, b_stage = so.guard, so.stage
                         if open_set is not None and b_guard is None:

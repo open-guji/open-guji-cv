@@ -54,13 +54,9 @@ def test_placeholder_and_kou_runs_are_not_given():
     assert [rc for _, rc, _ in _hints(q, "天下大亂春口秋戰戈四起之時")] == list("春口秋戰")      # 单个口是字
 
 
-def test_params_default_on_keeps_dump_unchanged():
-    d = AlignRefParams(corpus="x").model_dump()
-    assert AlignRefParams(corpus="x").gap_hint is True and not any(k.startswith("gap_") for k in d)
-    d2 = AlignRefParams(corpus="x", gap_hint=False).model_dump()
-    assert d2["gap_hint"] is False and "gap_anchor_min" not in d2
-    d3 = AlignRefParams(corpus="x", gap_anchor_min=6).model_dump()
-    assert d3["gap_anchor_min"] == 6 and "gap_hint" not in d3
+def test_gap_params_default_not_in_dump():
+    assert not any(k.startswith("gap_") for k in AlignRefParams(corpus="x").model_dump())
+    assert AlignRefParams(corpus="x", gap_anchor_min=6).model_dump()["gap_anchor_min"] == 6
 
 
 def _norm_cols(spec):
@@ -93,11 +89,6 @@ def test_noref_cols_needs_anchors_ratio_and_whole_column():
     assert Z.noref_cols(_norm_cols(spec2), r3, _ops(q3, r3)) == []
 
 
-def test_noref_params_default_on_dump_unchanged():
-    assert AlignRefParams(corpus="x").gap_noref is True
-    d = AlignRefParams(corpus="x").model_dump()
-    assert "gap_noref" not in d and "gap_noref_ratio" not in d
-    assert AlignRefParams(corpus="x", gap_noref=False).model_dump()["gap_noref"] is False
 
 
 def test_gap_hints_skip_region_touching_broken_jiazhu_column():

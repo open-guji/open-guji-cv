@@ -336,13 +336,13 @@ def run_matcher(rt: dict, q: dict, norm: np.ndarray, variant: str) -> dict:
     与 `GlyphMatchStep.run_page` 同一套函数、同一份书参数；人裁例数按留一。字块用分片冻结的归一图（不再过一遍归一）。"""
     p, matcher = rt["params"], rt["matcher"]
     t0 = time.perf_counter()
-    m = matcher.match(norm, exclude_id=(q["id"] if p.exclude_self else None))
+    m = matcher.match(norm, exclude_id=q["id"])
     st = StepState(params=p, confirmed=_LooCounts(rt["confirmed"], q["gold"]), borrowed=rt["borrowed"],
                    near_shape_cfg=rt["near_shape_cfg"])
     d = decide(m, st)
     verdict, char, via, guard, cands = d.verdict, d.char, d.via, m.guard, m.candidates
     if rt["stages"] is not None:
-        so = rt["stages"].apply(verdict, m, norm, (norm * 255).astype(np.uint8), q["id"], q["id"] if p.exclude_self else None)
+        so = rt["stages"].apply(verdict, m, norm, (norm * 255).astype(np.uint8), q["id"], q["id"])
         if so.candidates is not None:
             cands = so.candidates
         if so.verdict is not None:

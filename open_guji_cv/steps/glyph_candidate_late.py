@@ -58,7 +58,8 @@ class GlyphCandidateLateParams(GlyphCandidateParams):
 
 #: 算法参数（候选个数、异体族展开、字体重排、OCR 并入）的真源是书配置里的 `glyph_candidate:`（manager 的现算
 #: `ctx.params_for(GlyphCandidateStep())` 也读它，键名不变，QTW 的配置不用改）。本步从那里取这些键，进本步的参数指纹。
-_SHARED = ("topk", "fam_top", "fam_after", "ocr_fuse", "font_rerank", "font_rerank_k", "font_rerank_fonts")
+_SHARED = ("topk", "fam_top", "fam_after", "ocr_fuse", "font_rerank", "font_rerank_k", "font_rerank_fonts",
+           "font_rerank_keep_top1")
 
 
 @register_step

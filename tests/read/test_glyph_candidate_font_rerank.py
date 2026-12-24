@@ -45,3 +45,10 @@ def test_keep_top1_只在开着时进指纹():
     assert "font_rerank_keep_top1" not in GlyphCandidateParams(font_rerank_keep_top1=True).model_dump()
     d = GlyphCandidateParams(font_rerank="max", font_rerank_keep_top1=True).model_dump()
     assert d["font_rerank_keep_top1"] is True
+
+
+def test_late_step_shares_every_font_rerank_key():
+    """按需 3c 从 `glyph_candidate` 取算法键：漏一个键，书配置在 late 路上就静默不生效（12-24 keep_top1 漏过）。"""
+    from open_guji_cv.steps.glyph_candidate import GlyphCandidateParams
+    from open_guji_cv.steps.glyph_candidate_late import _SHARED
+    assert {k for k in GlyphCandidateParams.model_fields if k.startswith("font_rerank")} <= set(_SHARED)

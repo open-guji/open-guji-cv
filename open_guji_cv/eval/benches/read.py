@@ -326,6 +326,11 @@ def e2e_score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "novel 误放·同形异码": h.get("novel_false_same_variant_n"), "same 错格·同形异码": h.get("same_err_variant"),
          "same 错格": h.get("same_err"), "answerable n": n_ans, "novel n": h.get("n_novel"), "ms/格 p50": h.get("ms_p50"),
          "hard_pair rank1": _pct((d[shard].get("hard_pair") or {}).get("rank1")),
+         # 全部格口径（CV0 12-24 错格口径更正）：上面的汇总只算去掉 hard_pair 和体检标记格后的 clean_pop，这两类格认错判 same 不进去
+         "全部格 same 精度": _pct((d[shard].get("all") or {}).get("same_prec")),
+         "全部格 same 错格": (d[shard].get("all") or {}).get("same_err"),
+         "全部格 novel 误放": (d[shard].get("all") or {}).get("novel_false_same_n"),
+         "全部格 n": (d[shard].get("all") or {}).get("n"),
          "config_src": (d.get("protocol") or {}).get("config_src")}
     pert = {k: _pct((v.get("perturbed") or {}).get("rank1"))
             for k, v in (d[shard].get("perturb") or {}).items() if isinstance(v, dict)}
