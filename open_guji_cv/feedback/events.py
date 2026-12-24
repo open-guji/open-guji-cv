@@ -310,6 +310,18 @@ def is_user_ruling(e) -> bool:
     return True
 
 
+def _boxless_ai(e) -> bool:
+    a = getattr(e.target, "anchor", None) or {}
+    return not a.get("bbox") and a.get("u") is None and event_level(e) == "ai"
+
+
+def u_shadowed_ids(evs) -> set[str]:
+    """补过 `~u` 抄件的无框无 u **AI 钉**原件（CV0 2026-12-23）：同一裁定只按 `~u` 生效，原件不再进绑定表、不再取字——
+    它只有旧格号，重切后按原号会压到邻格。人裁（含会员票）与带框／带 u 的事件不在内。"""
+    ids = {e.id for e in evs}
+    return {e.id for e in evs if f"{e.id}~u" in ids and _boxless_ai(e)}
+
+
 def counts_as_human(e) -> bool:
     """这条事件是不是**人裁**（严格，`event_level == "human"`）。只给统计、评测这类「人裁有多少、
     准不准」的读者用；会改产物的读者用 `counts_as_pin`。"""
