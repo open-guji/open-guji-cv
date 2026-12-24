@@ -89,6 +89,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import logging
+import os
 import time
 from pathlib import Path
 from typing import Literal
@@ -524,7 +525,7 @@ class GlyphMatchStep(Step):
         id="glyph_match", title="3a 字形库匹配", version="1.1", unit="cell",
         consumes=("char_index", "char_patch"), produces=("glyph_match",),
         params=GlyphMatchParams,
-        code_deps=("open_guji_cv.clustering.match", "open_guji_cv.clustering.verify",
+        code_deps=("open_guji_cv.steps.glyph_signals", "open_guji_cv.clustering.match", "open_guji_cv.clustering.verify",
                    "open_guji_cv.clustering.normalize", "open_guji_cv.clustering.bar_rules", "open_guji_cv.clustering.features",
                    "open_guji_cv.steps.glyph_rules", "open_guji_cv.clustering.glyph_fp",
                    "open_guji_cv.feedback.cell_identity"),
@@ -786,6 +787,7 @@ class GlyphMatchStep(Step):
         if n_timeout:
             log.warning("glyph_match p%s: %d/%d 格超过 %gs 预算，记 timeout 转人审",
                         page, n_timeout, n_total, p.cell_budget_s)
+        _img_self_report(matcher, page)
         return {"glyph_match": PageMatch(
             page=page, db_fingerprint=p.db_fingerprint, columns=out,
             **({"alt_columns": alt_out} if alt_out else {}))}
@@ -944,7 +946,45 @@ def _attach_row_meta(matcher, p) -> None:
     from ..clustering.match import row_meta_from_db
     from ..feedback.cell_identity import event_uids
     matcher.row_meta = row_meta_from_db(p.db_path, event_uids())
+    matcher.machine_rows = _machine_rows(p.db_path)
+    matcher.img_self_kept = []
     matcher._row_meta_key = key
+
+
+def _img_self_report(matcher, page: int) -> None:
+    """本页按图摘自证的命中：日志一行；设了环境变量 `GUJI_IMG_SELF_DUMP=<路径>` 时每条追加一行 json（回放量数／给 GM2 的清单用）。"""
+    hits = getattr(matcher, "img_self_kept", None)
+    if not hits:
+        return
+    n_ex = sum(1 for h in hits if h[2] == "excluded")
+    log.info("glyph_match p%s: 按图摘自证 摘 %d 条机器刻例，留 %d 条用户点过的同图刻例", page, n_ex, len(hits) - n_ex)
+    path = os.environ.get("GUJI_IMG_SELF_DUMP")
+    if path:
+        import json
+        with open(path, "a", encoding="utf-8") as fh:
+            for cell, row, tag in hits:
+                fh.write(json.dumps({"page": page, "cell": cell, "row": row, "tag": tag}, ensure_ascii=False) + "\n")
+    hits.clear()
+
+
+def _machine_rows(db_path) -> "frozenset | None":
+    """库里机器／AI 来的刻例号（来源现算 `glyph_signals.origin_of` ∈ auto／ai）；按图摘自证只摘这些（用户点过的、来源不明的不摘）。
+    读不到库／表＝None（不摘，与改前逐位相同）。"""
+    import sqlite3
+    from pathlib import Path
+
+    from .glyph_signals import origin_of
+    if not db_path or not Path(str(db_path)).exists():
+        return None
+    out = set()
+    try:
+        with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as c:
+            for iid, prov, ev in c.execute("SELECT instance_id, provenance, evidence FROM admissions"):
+                if origin_of(prov, ev) in ("auto", "ai"):
+                    out.add(str(iid))
+    except sqlite3.Error:
+        return None
+    return frozenset(out)
 
 
 def _keben_subset(matcher):
