@@ -2,7 +2,9 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
-下- PATCH（CV0 12-23；**指纹变更：有，char_decide、decide_gate 起过期**；没有新开关）：无框的 **AI 钉**（level=ai）不再拿图兜底——没有 u 时只剩旧格号，同号现格多半是邻字、图像又像会误判通过（全上古文 001–003 认错 12 格）。比不了的回待审（绑定行 `why=ai_no_image`，裁于现行切分之后的照旧按号用）。补过 `~u` 抄件的无框无 u AI 原件整条不再用（绑定表与 `human_chars` 都跳过），同一裁定只按 `~u` 生效（抄件的 u 在账里查不到、本页没账时也回待审，不按抄来的旧格号比图）。人裁（含会员票）与带框的钉不变。测试：tests/feedback/test_ai_pin_no_image_fallback.py。**升级前置（全上古文、史記、殿本）：重切前在现行 main 包上跑 `guji uid anchor-fill <册> --ai --write` 补框并推库**，否则无框 `~u` 抄件在账没续到新切分时回待审、要重放两遍。
+下- PATCH（CV0 12-24；**指纹变更：无**，只动 `eval/`）：`read-3a-e2e` 多记一项「错 same·全部格」。原「same 错格／精度」不含 hard_pair 与体检标记格，史記 near_shape 回放因此漏报 1 格新错（汇总 0→0）。
+
+- PATCH（CV0 12-23；**指纹变更：有，char_decide、decide_gate 起过期**；没有新开关）：无框的 **AI 钉**（level=ai）不再拿图兜底——没有 u 时只剩旧格号，同号现格多半是邻字、图像又像会误判通过（全上古文 001–003 认错 12 格）。比不了的回待审（绑定行 `why=ai_no_image`，裁于现行切分之后的照旧按号用）。补过 `~u` 抄件的无框无 u AI 原件整条不再用（绑定表与 `human_chars` 都跳过），同一裁定只按 `~u` 生效（抄件的 u 在账里查不到、本页没账时也回待审，不按抄来的旧格号比图）。人裁（含会员票）与带框的钉不变。测试：tests/feedback/test_ai_pin_no_image_fallback.py。**升级前置（全上古文、史記、殿本）：重切前在现行 main 包上跑 `guji uid anchor-fill <册> --ai --write` 补框并推库**，否则无框 `~u` 抄件在账没续到新切分时回待审、要重放两遍。
 加一行（档位写明）。
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
@@ -10,6 +12,7 @@
 ## [未发版]
 
 - PATCH（CV4 12-24，CV0 定排 **v0.12.22**，不进 v0.12.21；全唐文 27 册 `lane_end` 拦了 89 格「一」，其中 53 格是夹注 a／b 半格列首「一作…」的真「一」；**指纹变更：char_decide、cell_state、group_decision 起过期（代码哈希：`seed_admit_cell_state` 的一横扁条闸）；没有新开关**）：`flat_bar` 的 `lane_end`（列首／列尾格 h/mh<0.15）对**夹注半格（sub=a／b）且有整理本字**的格不再判；主列照拦，thin／narrow／long_bar／thick_bar 不动，整理本读失败时仍按 lane_end 拦。回放：新旧代码对比全库当前 ★ 包（全唐文 27、后汉书 32、汉书 53、史記 19 册＋全上古文 001／023／024，汉书 0 变），拦截只少不多（新增拦 0），放开的 58 格（全唐文 50、全上古文 6、后汉书 1、史記 1）1 倍原图逐格看过全是真「一」；全上古文 001 框渣 24 格拦截不变；CV2 提的汉书 3 个窄横条（23:4:7:3b、35:115:8:19b、35:11:2:19a）本来被 thin／narrow 拦，仍拦。同时登记主列 2 格真错（全唐文 094:112:9:19、060:92:9:19 印章上边框）已交书线。测试：`tests/decide/test_flat_bar.py`。证据：ai-team `domain/CV/CV4/一横放行回放-1224/`。
+- PATCH（证据计分线 12-23，PR #2870，CV0 发版前补记；**指纹变更：有，从识字起过期**，以 `check_fp_change` 为准；随 v0.12.21）：①A8：库刻例 `evidence.level=ai` 的不当人裁（人裁通道、共识计数、近形决胜、借库、铁证匹配器），`level` 缺失照旧按人裁；②来源事件真撤掉的刻例不当人裁（页表 rev 不符、格号迁移一类 stale 仍算）；③影子升档：AI 判或已撤刻例不能放行，但按旧口径会升 same 的格照查 stages 路由、`open_set`、`guard_pairs`，只拦不放；④`align`／`match`／`context` 老刻例来路标签归 `auto`（只改标签）；⑤收尾闸 `pair_clf_opposite`（B14，缺省开）：库首位替换了整理本字，而 3b 终判档与整理本同指另一形 → 退审。
 - MINOR（分层语料模型线 2026-12-24，用户在决定卡上选「记录和拦错一起上」；**指纹变更：char_decide、cell_state、group_decision 起过期**（代码哈希＋新上游 `context_layered`；v0.12.21 里这三步本来就要过期，赶同一轮），缺省开）：第四步新增 4b `context_layered`，给登记形近字组的每一格记「同样的左右邻字，全库别的书里写哪个字、把握多大」；收尾新增风险遍 `ctx_oppose`，上下文把握 ≥0.99 选了同组另一字、且两字 3a 字形分差 ≤0.01 的放行格退回待审（只放→审、不改字、不动人裁）。70 册识别稿回放退回 84 格（每册约 1.2），看图真错 45、没错 33、存疑 6。新模型 `models/ctx_ngram_v1/index.npz`（47 MB，已传 R2，`guji model fetch` 自动取）。关法：书层 `context_layered.enabled: false` 或 `char_decide.ctx_oppose: false`。见 `doc/4-定字/上下文意见.md`。
 
 - PATCH（CV0 12-23；**指纹变更：无**，只动 `eval/`）：`read-final` 的 `--params` 只收它真读的键（`glyph_analyzer.topk`、`glyph_candidate.topk／fam_top／fam_after`）；`enabled`、`font_rerank` 等传了两臂会一样，现在直接 failed。
