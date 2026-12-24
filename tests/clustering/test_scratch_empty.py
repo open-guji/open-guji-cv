@@ -75,3 +75,11 @@ def test_not_thin_has_no_flag():
     p = _canvas(75, 20)
     cv2.line(p, (15, 2), (4, 72), 0, 7)
     assert scratch_flags(p, CELL_H) == []
+
+
+# ── title_bar 也不再记空（CV0 12-24 定 B；cell_shrink 里 title_bar 命中只打 scratch_suspect 留框待审）──
+def test_title_bar_detector_still_fires_on_flat_bar_so_cell_shrink_must_not_empty_it():
+    """全上古 024:108:6:2 是「三」的末笔（宽 93、高 30 的扁块），与真书名框上沿同形；探测器分不开，所以这一路只许留框打旗。"""
+    p = _canvas(30, 93)
+    cv2.line(p, (0, 15), (92, 15), 0, 2)             # 一道满宽的细横
+    assert is_title_bar(p, CELL_H, 100.0)
