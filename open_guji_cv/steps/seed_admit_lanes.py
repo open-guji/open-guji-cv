@@ -1753,7 +1753,8 @@ def _ref_conv_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coor
             _demote(rec, "ref_simplified")
             rec.admit, rec.channel, rec.provenance = False, None, ""
             rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "ref_simplified"]))
-            rec.evidence = {**(rec.evidence or {}), "ref_simplified": {"char": ch, "lib_top": top, "via": "conv", "channel": chan}}
+            via = conv_ids.get(rec.id, "conv") if isinstance(conv_ids, dict) else "conv"
+            rec.evidence = {**(rec.evidence or {}), "ref_simplified": {"char": ch, "lib_top": top, "via": via, "channel": chan}}
             n += 1
     return n
 

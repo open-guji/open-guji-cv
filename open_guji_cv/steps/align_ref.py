@@ -442,6 +442,13 @@ class AlignRefParams(BaseModel):
       （原始字形比较，不歸一），逐字位在锚定成功的证人里按 `accuracy` 加权
       多数表决；只有一家覆盖的字位直接用它，别的证人在这一位缺席不算票。
     """
+    ref2_fingerprint: str = ""
+    """备用参校本（册配置 `references[1:]` 里非 `use: fill` 的各本）的文件指纹（CV4 2026-12-24，朱楓林集册2 p35）：册里有备用参校本时由
+    `params_hooks._with_ref2_fingerprint` 自动填，非空才在**主参校本整页锚不上**（8-gram 零命中／票数不够，且没页钉位、几条兜底都没救回）时，
+    按 `references` 顺序换下一本重锚。通用、各书缺省生效，没有备用参校本的册保持空串（不进参数 dump、`params_hash` 不变）。
+    采信闸同主本（`label_page`：equal 全收、等长 replace 被夹住且 ≤`replace_max_len`），另要 equal 字占载体串 ≥`REF2_MIN_EQUAL_FRAC`（防锚错页）；
+    产出的 `AlignRec.src="ref2"`、`PageAlignRef.anchor_via="ref2"`；下游按转繁字位同等对待（`seed_admit.ref_conv_hold`：要字形库首位＝该字才放，
+    备用本不能单独决定字形）。"""
     fill_fingerprint: str = ""
     """补缺本（册配置 `references[].use: fill`，GUJI-778）的文件指纹：册里有补缺本时由
     `core/step.py::_with_fill_fingerprint` 自动填，非空才在主参校本缺字位上找补缺字（`PageAlignRef.ref_fill`）。
@@ -861,6 +868,8 @@ class AlignRefParams(BaseModel):
             d.pop("coord_blank_ink", None)
         if isinstance(d, dict) and not self.fill_fingerprint:
             d.pop("fill_fingerprint", None)
+        if isinstance(d, dict) and not self.ref2_fingerprint:
+            d.pop("ref2_fingerprint", None)
         if isinstance(d, dict) and not self.coord_legacy_line_guard:
             d.pop("coord_legacy_line_guard", None)
         if isinstance(d, dict) and self.alt_select == "align":
@@ -1474,6 +1483,11 @@ class AlignRefStep(Step):
             alt = _neighbor_fallback(ctx, p, page, slots, text, _corpus_index(p.corpus))
             if alt:
                 labs, ok, anchor_via = alt, True, "neighbor"
+        ref2_path = ""
+        if not ok and not pin and p.ref2_fingerprint:
+            alt = _ref2_fallback(ctx, p, page, slots)
+            if alt:
+                labs, ok, anchor_via, ref2_path = alt[0], True, "ref2", alt[1]
         if not ok:
             # label_page 内部已经跑过一次 anchor_page，这里为了拿判据明细
             # 重算一次 anchor_page_diag——多一次 8-gram 投票，索引已缓存，
@@ -1495,11 +1509,48 @@ class AlignRefStep(Step):
             labs, n_dropped = lib_gate(labs, match, p.lib_cov_min, near=p.lib_gate_near)
         chars = [AlignRec(id=lab.instance_id, col=_col_of(lab.instance_id),
                           slot=_slot_of(lab.instance_id), sub=_sub_of(lab.instance_id),
-                          align_char=lab.char, align_op=lab.op, ref_run=lab.op_run, conv=lab.conv)
+                          align_char=lab.char, align_op=lab.op, ref_run=lab.op_run, conv=lab.conv,
+                          src="ref2" if ref2_path else "")
                  for lab in labs]
         return {"align_ref": PageAlignRef(
             page=page, anchored=True, corpus_fingerprint=p.corpus_fingerprint,
             chars=chars, n_lib_dropped=n_dropped, anchor_via=anchor_via)}
+
+
+#: 备用参校本重锚：equal 字占载体串的下限（比页钉位的 `pin_min_equal_frac`=0.15 严，防锚错页）。
+REF2_MIN_EQUAL_FRAC = 0.5
+
+
+def alt_refs(book) -> list[tuple[str, str]]:
+    """册配置里的备用参校本 [(label 或 file, file)]：`references[1:]` 里非 `use: fill` 的，按列表顺序。"""
+    out = []
+    for r in (getattr(book, "references", None) or [])[1:]:
+        if isinstance(r, dict) and r.get("file") and r.get("use") != "fill":
+            out.append((str(r.get("label") or r["file"]), r))
+    return out
+
+
+def _ref2_fallback(ctx, p: "AlignRefParams", page: int, slots: list[tuple]):
+    """主参校本整页锚不上时，按 `references` 顺序换下一本重锚（`AlignRefParams.ref2_fingerprint`）。
+    返回 `(labs, 备用本路径)` 或 None。每本走同一个 `label_page`（8-gram 投票判据与采信闸不变），另要 equal 字≥载体串的 `REF2_MIN_EQUAL_FRAC`；
+    第一本过关的用。"""
+    from ..clustering.align_label import label_page
+    from ..utils.ref_script import reference_path
+    for _label, ref in alt_refs(ctx.book):
+        path = str(reference_path(ref))
+        text = _corpus_text(path)
+        if not text:
+            continue
+        labs, ok = label_page(str(page), slots, ctx.book.id, text, _corpus_index(path),
+                              offset=None, max_replace_len=p.replace_max_len,
+                              edge_relax=p.replace_edge_relax, conv_mask=_conv_mask(path) or None)
+        if not ok:
+            continue
+        n_equal = sum(1 for lab in labs if lab.op == "equal")
+        if n_equal < REF2_MIN_EQUAL_FRAC * max(1, len(slots)):
+            continue
+        return labs, path
+    return None
 
 
 def _pin_holds(labs: list, slots: list[tuple], p: "AlignRefParams") -> bool:
