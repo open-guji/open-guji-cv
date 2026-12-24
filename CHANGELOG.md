@@ -6,6 +6,7 @@
 - PATCH（CV1 12-24，开关清理·合并①，CV0 定等 v0.12.21 发后合；指纹逐位不变，不让产物过期）：退役 `border_detect_gate.expected_cols`（全库 1,340 册都没设，None＝取书级 `expected_cols`），闸只读页表或书级；写了值会报错，指纹里补回原值 None（`core/retired_params.py` always）。`retired_check` 本机 4 个工作区 174 册 5046 步次 params_hash 不同 0 处。`expected_cols_pages` 各步各存一份的统一要碰 `core/book.py`／CV2 的列几何与闸，不在本 PR。
 下加一行（档位写明）。
 下- PATCH（CV0 12-23；**指纹变更：有，char_decide、decide_gate 起过期**；没有新开关）：无框的 **AI 钉**（level=ai）不再拿图兜底——没有 u（或账里查不到 u）时只剩旧格号，同号现格多半是邻字、图像又像会误判通过（全上古文 001–003 认错 12 格）。比不了的回待审（绑定行 `why=ai_no_image`，裁于现行切分之后的照旧按号用）。补过 `~u` 抄件的无框无 u AI 原件整条不再用（绑定表与 `human_chars` 都跳过），同一裁定只按 `~u` 生效。人裁（含会员票）与带框的钉不变。测试：tests/feedback/test_ai_pin_no_image_fallback.py。
+下- PATCH（CV0 12-23；**指纹变更：有，char_decide、decide_gate 起过期**；没有新开关）：无框的 **AI 钉**（level=ai）不再拿图兜底——没有 u 时只剩旧格号，同号现格多半是邻字、图像又像会误判通过（全上古文 001–003 认错 12 格）。比不了的回待审（绑定行 `why=ai_no_image`，裁于现行切分之后的照旧按号用）。补过 `~u` 抄件的无框无 u AI 原件整条不再用（绑定表与 `human_chars` 都跳过），同一裁定只按 `~u` 生效（抄件的 u 在账里查不到、本页没账时也回待审，不按抄来的旧格号比图）。人裁（含会员票）与带框的钉不变。测试：tests/feedback/test_ai_pin_no_image_fallback.py。
 加一行（档位写明）。
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
