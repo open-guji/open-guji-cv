@@ -41,6 +41,12 @@ class Guard:
         return "regressed" if bad else "ok"
 
 
+#: `BenchSpec.params` 常用的步骤组（`--from cut --to cut`／`--from layout --to layout`／定字那一段）
+CUT_STEPS = ('column_warp', 'column_band', 'column_end', 'column_geometry', 'column_gate', 'column_crop', 'column_trace', 'line_ocr', 'row_segment', 'row_segment_gate', 'row_segment_runs', 'cell_shrink', 'cell_cut', 'free_to_cells', 'table_pre', 'cut_gate')
+LAYOUT_STEPS = ('page_survey', 'invert_detect', 'border_detect', 'border_detect_gate', 'seal_detect', 'line_detect', 'line_detect_gate', 'block_detect', 'gap_detect', 'gap_detect_gate')
+DECIDE_STEPS = ('align_ref', 'context_decide', 'context_rank', 'cell_state', 'group_decision', 'char_decide', 'glyph_match', 'glyph_ocr', 'glyph_near', 'glyph_candidate', 'glyph_candidate_late', 'glyph_vis', 'glyph_final', 'glyph_analyzer', 'cell_traits') + CUT_STEPS
+
+
 @dataclass(frozen=True)
 class BenchSpec:
     id: str
@@ -92,6 +98,10 @@ class BenchSpec:
     #: 绝对下限不在这里写：进 dataset `guards/*.yaml`（metric＝主指标、dir、limit 或 baseline＋margin）。
     primary_dir: str = ""
     primary_tol: float = 0.02
+    #: 这个 bench 真的会用到的 `--params` 键（CV0 2026-12-23）。缺省空＝不收任何参数。写法：
+    #: `"<步骤 id>"`＝`{步骤: {字段}}`，字段须在该步 Params 里；`"<步骤 id>.<字段>"`＝只认这一个；
+    #: `"flat:<步骤 id>"`＝平铺写该步字段；其余＝平铺旋钮名。不在表里的键直接 failed，不许静默忽略。
+    params: tuple[str, ...] = ()
 
     def __post_init__(self):
         bad = set(self.needs) - set(NEEDS)
@@ -515,12 +525,49 @@ def frozen_config_drift(ctx: "BenchCtx") -> dict[str, list[str]]:
                     out.setdefault(v, []).append(step)
     return out
 
+def unused_params(spec: BenchSpec, params: dict | None) -> list[str]:
+    """`--params` 里这个 bench 用不上或不认识的键（点号路径）。"""
+    if not params:
+        return []
+    if not spec.params and not spec.run.__module__.startswith("open_guji_cv."):
+        return []          # 仓外登记的 bench（manager 测试的假件等）没声明就不查
+    from .. import steps as _steps  # noqa: F401  —— 触发 Step 注册
+    from ..core.pipeline import rehome_params
+    from ..core.step import STEPS
+    # 旧键名照生产认（`seed_admit` → `char_decide` 等）
+    params = {**params, **rehome_params({k: v for k, v in params.items() if k in STEPS or k == "seed_admit" or k == "column_gate"
+                                          if isinstance(v, dict)})}
+    params.pop("seed_admit", None)
+
+    def fields(step: str) -> set:
+        return set(STEPS[step].spec.params.model_fields) if step in STEPS else set()
+    flat = {a for a in spec.params if "." not in a and ":" not in a and a not in STEPS}
+    for a in spec.params:
+        if a.startswith("flat:"):
+            flat |= fields(a[5:])
+    bad: list[str] = []
+    for k, v in params.items():
+        if k in flat:
+            continue
+        exact = {a.split(".", 1)[1] for a in spec.params if a.startswith(f"{k}.")}
+        allowed = fields(k) if k in spec.params else exact
+        if not allowed or not isinstance(v, dict):
+            bad.append(k)
+            continue
+        bad += [f"{k}.{f}" for f in v if f not in allowed]
+    return bad
+
+
 def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> BenchResult:
     """跑一次：run → score → 对照 → 护栏。缺资源由调用方先判（manager），这里只兜异常不兜假通过。"""
     t0 = time.time()
     from .testset import preflight
     # 共用测试页集：页单与 pages.yaml 不符、冻结包缺页、页图 sha 不符 → failed（不走缺样本率容忍）
-    why = preflight(ctx.res.get("gold"), ctx.res.get("dataset"), ctx.res.get("frozen"))
+    why = ""
+    if bad := unused_params(spec, ctx.params):
+        why = (f"--params 里的 {'、'.join(bad)} 这个 bench 用不上（认：{'、'.join(spec.params) or '不收任何参数'}）；"
+               "照跑两臂会一样，「无差」是假的")
+    why = why or preflight(ctx.res.get("gold"), ctx.res.get("dataset"), ctx.res.get("frozen"))
     if not why and "config" in spec.needs and _books_dir(ctx.res) is None:
         # 按书真实配置跑（CV0 11-30）：要书配置的 bench 没拿到 books/ 就会悄悄按 Step 缺省跑（殿本 read-3a-e2e
         # config_src=step-default、near_shape 缺省开，novel 多 1 格），这种结果不可信，直接 failed
