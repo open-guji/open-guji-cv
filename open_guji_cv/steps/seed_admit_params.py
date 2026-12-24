@@ -638,7 +638,7 @@ class SeedAdmitParams(BaseModel):
     pair_form_fingerprint: str = ""
     """归属表文件指纹，由校验器填，进 params_hash。"""
     pair_clf_admit: str = ""
-    """异体字对分类器按「字对×书」放行（2026-12-24 CV4，CV0 定分工，缺省关）：名单路径（相对路径先找数据目录，如 `config/groups/pair_clf_pass.json`，
+    """异体字对分类器按「字对×书」放行（2026-12-24 CV4，CV0 定分工，缺省关）：名单路径（相对路径先找数据目录，如 `config/groups/pair_clf_passlist.tsv`，
     唯一真源是 CV3 过关清单，格式与放行条件见 `groups/pair_clf_admit.py`：没列的书一律不放、合并上界不过一格不放）。**只放待审格**（含整理本缺字的格）：5a.3 在 `glyph_match.stage.pair` 给了字（最高档、
     过 `p_min`，`stages.pair.unsure` 要开着待审格才有证据），整理本字、库首位都不是该对的另一个字（冲突留审）→ 放分类器的字
     （通道 `pair_clf`，`evidence.pair_clf_admit` 留权重指纹、字对、档、p）。不碰已放行格、人裁／种子、夹注半格、专名、遮挡／排除格。
