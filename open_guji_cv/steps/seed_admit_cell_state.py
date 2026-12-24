@@ -12,7 +12,7 @@ from ..products.kinds.recog import PageAlignRef
 from ..products.kinds.recog import PageMatch
 from ..utils.gap import is_gap
 from .decide import _opt
-from .seed_admit_common import _LANE_HARD
+from .seed_admit_common import _LANE_HARD, _pinned_char
 from ..core.table_cols import is_table_col
 from .seed_admit_common import _demote
 from .seed_admit_params import SeedAdmitParams
@@ -1039,7 +1039,7 @@ def near_agree_pass(ctx: RunContext, page: int, out: list, p: SeedAdmitParams) -
     3b 的量形结论却没人理（001:166:1:7 图是士、放成土）。不认 `ids`（结构码）解法：全册 13 个包里它与放行字冲突 400 余格，抽看的 ts／ss 都是 3b 错
     （土／十 放对）；ss_bars 对 十 也常说士。只认主切法列（3b 只算主切法）；读不到 3b 当没有；人裁不动。只收紧，不增加放行。"""
     cand = {rec.id: rec for col in out for rec in (col.chars or [])
-            if rec.admit and rec.char and rec.provenance != "human" and rec.channel != "human" and rec.channel}
+            if rec.admit and rec.char and not _pinned_char(rec) and rec.channel}
     if not cand:
         return 0
     pn = _opt(ctx, "glyph_near", page)
