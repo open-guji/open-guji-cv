@@ -746,6 +746,45 @@ class PinTexts(dict):
     levels: dict
 
 
+#: 用户定过／复核过的归一批次（事件是 level=ai，但改字出自用户的决定）：照旧可以改用户点过的字。
+#: 只收有出处的批次；新的归一请直接写 level=human，不要往这里加。
+#: `SJ-歸一-1127`：用户 11-26 定「异体暂归一到最常用繁体」。
+USER_CONFIRMED_AI_BATCHES = ("SJ-歸一-1127",)
+
+
+def _codepoint_canon(book: str):
+    """本册码位表的归一函数（`Book.canonical_char`）；册配置读不出或没配码位表 → 原样返回。"""
+    try:
+        from ..core.book import load_book
+        b = load_book(book)
+        if b.codepoints:
+            return b.canonical_char
+    except Exception as e:  # noqa: BLE001 —— 读不出按没配码位表算（更保守：AI 不盖用户点的字）
+        _logger.debug("human_chars(%s)：码位表读不出：%r", book, e)
+    return lambda c: c
+
+
+def _variant_over_click(clicked: str | None, ai: str, canon) -> bool:
+    """AI 字 `ai` 是不是用户点的字 `clicked` 的同义异体另一形（且本书码位表没把 `clicked` 归到 `ai`）。
+
+    异体＝登记字组（`seed_admit_pick.is_variant_pair`）或异体边表的纯异体边（T1）；文意组（己已巳、日曰）与形近组不算。
+    用户确认过的归一批次写的是 level=human，不走这里。"""
+    if not clicked or clicked == ai or len(clicked) != 1 or len(ai) != 1 or canon(clicked) == ai:
+        return False
+    from ..groups import near_registry as _nr
+    from ..groups import wenyi as _wy
+    from ..steps.seed_admit_pick import is_variant_pair
+    from ..variants import variant_edge
+    if is_variant_pair(clicked, ai):
+        return True
+    if any(clicked in cs and ai in cs for cs in _wy.groups().values()):
+        return False
+    reg = _nr.load()
+    if {g.id for g in reg.groups_of(clicked, types="near")} & {g.id for g in reg.groups_of(ai, types="near")}:
+        return False
+    return variant_edge(clicked, ai).tier == "T1"
+
+
 def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 bind: bool | None = None, lost: dict[str, dict] | None = None,
                 pages: list[int] | None = None, by_u: bool | str = False,
@@ -801,6 +840,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
 
     **冷启动种子**（CV4 2026-12-14，GM3 口径 A、用户 12-10 定；`events.is_seed_event`）：种子级别低于 AI 钉与真人裁——
     同格已有人裁或 AI 钉，后到的种子不覆盖；之后到的 AI 钉照常盖过种子（种子不压 AI）；之后的人裁盖过种子。
+    **例外（12-24，GUJI-869）**：后到的 AI 钉只是把种子字换成同义异体另一形（`_variant_over_click`）→ 不覆盖；
+    本书码位表把种子字归到 AI 字的、以及 `USER_CONFIRMED_AI_BATCHES` 除外。
     返回值照旧含种子字（默认仍给种子字）；传 `seeds`（空 dict）时把**现役字就是种子字**的格记进去：`{格号: {"event", "ts", "char"}}`，
     `seed_admit` 据此把这些格标 `provenance="seed"`、不当人裁。
 
@@ -837,6 +878,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     from .events import (EventLog, counts_as_pin, event_level, is_seed_event, is_user_ruling, iter_events_readonly,
                          u_shadowed_ids)
     seed_at: dict[str, dict] = {}           # 现役字是冷启动种子的格（`seeds` 参数）
+    canon = _codepoint_canon(book)
     n_bound = [0, 0]                        # 过绑定表的定字事件数、其中没绑上的数（产物缺失告警用）
     out: dict[str, tuple[str, str | None]] = {}
     skip_at: dict[str, dict] = {}
@@ -1014,6 +1056,9 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
             lv = event_level(e)
             if lv == "ai" and lv_of.get(key) == "human":
                 continue            # 后写的 AI 不压人裁（`override_human`／放行批次也不压，12-23；用户批准的 AI 改字要写成 level=human）
+            if (lv == "ai" and lv_of.get(key) == "seed" and str(e.batch or "").split("~", 1)[0] not in USER_CONFIRMED_AI_BATCHES
+                    and _variant_over_click(out.get(key), ch, canon)):
+                continue            # 用户点过的字（含字卡种子）不被后来的 AI 钉改成同义异体另一形（用户 12-23：异体只按字形）
             lv_of[key] = "seed" if seed else (lv or "ai")
         if seed:
             seed_at[key] = {"event": e.id, "ts": e.ts, "char": ch}
