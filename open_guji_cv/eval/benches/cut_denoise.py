@@ -107,7 +107,7 @@ def denoise_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="cut-2e-denoise", title="2e 字格背景污点去噪 speck_clean（冻结字块＋人看过的擦除：擦净率，切笔格为 0）",
+    id="cut-2e-denoise", params=("cell_shrink.speck_clean", "speck_clean"), title="2e 字格背景污点去噪 speck_clean（冻结字块＋人看过的擦除：擦净率，切笔格为 0）",
     steps=("cell_shrink",), owner="CV2", gold={b: SHARD for b in BOOKS}, needs=("gold", "config"), primary="擦净率",
     run=denoise_run, score=denoise_score, mode="run",
     guards=(Guard("切笔格", "max", 0), Guard("flip_worse", "max", 0)), suites=("cut",), item_key="id", item_ok="ok"))

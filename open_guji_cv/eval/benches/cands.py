@@ -175,7 +175,7 @@ def score_4b(ctx: BenchCtx, pred: Path) -> BenchResult:
 # 4b：串联首位 ≥75（基线最差 殿本 77.0）、融合不许比只看图差（gain_top1 ≥0，基线 +0.8～+6.7）、
 # 伤害率 ≤6（基线最差 殿本 3.03；难格层 10.7 不进护栏，看报告）。
 register(BenchSpec(
-    id="read-3c-cands", title="第三步 3c 按图给候选（甲层难格召回 @1/10/30/50）",
+    id="read-3c-cands", params=("topk", "fam_top", "fam_after", "w", "extra_min_sim", "ctx_noise", "sim_mode"), title="第三步 3c 按图给候选（甲层难格召回 @1/10/30/50）",
     steps=("glyph_candidate",), owner="CV3", gold=GOLD, gold_extra=CROP_SHARDS, needs=("gold", "torch", "config"), primary="recall_at_10",
     run=run_3c, score=score_3c, cost="light",
     guards=(Guard("recall_at_10", "min", 93.0), Guard("recall_at_50", "min", 96.0)),
@@ -183,7 +183,7 @@ register(BenchSpec(
     args={"limit": "只跑前 N 格（冒烟，缺省全部）"}))
 
 register(BenchSpec(
-    id="decide-4b-ctx", title="第四步 4b 按上下文重排与补字（串联首位、融合增益、伤害率）",
+    id="decide-4b-ctx", params=("topk", "fam_top", "fam_after", "w", "extra_min_sim", "ctx_noise", "sim_mode"), title="第四步 4b 按上下文重排与补字（串联首位、融合增益、伤害率）",
     steps=("context_rank",), owner="CV3", gold=GOLD, gold_extra=CROP_SHARDS, needs=("gold", "torch", "config"), primary="chain_top1",
     run=run_4b, score=score_4b, cost="heavy",
     guards=(Guard("chain_top1", "min", 75.0), Guard("gain_top1", "min", 0.0), Guard("harm_rate", "max", 6.0)),
