@@ -138,6 +138,14 @@ def page_cuts_to_column(mapper, x_mid: float, ys_page: "list[float]", out_h: flo
     return out
 
 
+
+def _bnet_bounds_fit(nb: "list[float]", n_body: int, n_raised: int) -> bool:
+    """字间判官挪线后的格线能不能直接当 `segment_column(grid_bounds=…)` 重切：单调，且条数＝正文格＋抬头格＋1。
+    判官改的是试切结果 `res.boundaries`，试切时 DP 之外再拆出的格（夹注拆格、尾格并拆等）会让它比 `n_body+n_raised+1` 多，
+    原先照搬进重切，`segment_column` 抛 `grid_bounds 要 N 条格线，给了 M`，整页失败（脉经 2:69、3:18；v0.12.17 起，
+    `boundary_net_mixed` 缺省开之后）。条数对不上的列这一遍不挪线，维持试切的格线（＝v0.12.16 缺省关时的结果）。"""
+    return len(nb) == n_body + n_raised + 1 and all(b2 > b1 for b1, b2 in zip(nb, nb[1:]))
+
 def _layout_cuts(lay: dict, col_h: int, n_raised: int, mapper=None, x_mid: "float | None" = None) -> "list[float] | None":
     """格位表行里人定的整列格线（`cuts`：列图 y，自上而下，格数＋1 条），校验不过返回 None。
 
@@ -2749,7 +2757,7 @@ class RowSegmentStep(Step):
                             old_ = body_[j_].y1
                             k_ = min(range(len(ob_)), key=lambda k: abs(ob_[k] - old_))
                             nb[k_] = y_
-                        if all(b2 > b1 for b1, b2 in zip(nb, nb[1:])):
+                        if _bnet_bounds_fit(nb, n_body, alt[0] if alt is not None else n_raised_col):
                             bounds, grid = nb, False
                             bnet_flags.append("boundary_net：" + "；".join(f"{o}→{n_}（{po}→{pn}）" for _, o, n_, po, pn in log_))
                 out_ = _seg(n_body, alt, grid=grid, bounds=bounds, final=True)
