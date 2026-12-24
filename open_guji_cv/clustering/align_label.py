@@ -95,6 +95,7 @@ class AlignedLabel:
     hyp: str         # 转写字：只是对齐载体，不是金标
     op: str          # "equal"（转写与语料一致）| "replace"（转写错，金标以语料为准）
     op_run: int      # 该实例所在对齐段的长度：replace 段越长越可疑，供清洗分层用
+    conv: bool = False  # 这一位的整理本字是简体转繁转出来的（`utils.ref_script`，只在册配置开了转繁时有；转出的字不能单独决定字形，见 `seed_admit.ref_conv_hold`）
     edge: bool = False  # 页边段放宽收的（`edge_replace_ok`）：位置只靠一侧 equal，调用方须再要库证据佐证
 
 
@@ -190,6 +191,7 @@ def label_page(page: str, slots: list[tuple], book: str,
                corpus: str, corpus_index: dict[str, list[int]],
                window_pad: int = WINDOW_PAD, offset: int | None = None,
                max_replace_len: int = 3, edge_relax: str = "",
+               conv_mask: str | None = None,
                ) -> tuple[list[AlignedLabel], bool]:
     """单页对齐 → 该页可标注的实例。返回 (标签, 是否锚定成功)。
 
@@ -203,6 +205,9 @@ def label_page(page: str, slots: list[tuple], book: str,
     if aligned is None:
         return [], False
     norm, window, ops = aligned
+    wmask = ""
+    if conv_mask:        # 与 `window` 同样去掉语料里的换行，逐位对上（转繁是 1:1，长度不变）
+        wmask = _window_mask(slots, corpus, corpus_index, conv_mask, window_pad, offset, len(window))
 
     out: list[AlignedLabel] = []
     last = len(ops) - 1
@@ -219,7 +224,8 @@ def label_page(page: str, slots: list[tuple], book: str,
             for k in range(i2 - i1):
                 col, idx, sub, hyp = norm[i1 + k]
                 out.append(AlignedLabel(f"{book}:{page}:{col}:{idx}{sub}", page,
-                                        window[jj0 + k], hyp, tag, i2 - i1, edge=True))
+                                        window[jj0 + k], hyp, tag, i2 - i1, edge=True,
+                                        conv=bool(wmask) and wmask[jj0 + k] == "1"))
             continue
         else:
             # insert/delete/不等长 replace/没过闸的等长 replace：实例与语料字对不上号，整段丢弃
@@ -228,8 +234,21 @@ def label_page(page: str, slots: list[tuple], book: str,
             col, idx, sub, hyp = norm[i1 + k]
             gold = window[j1 + k]
             out.append(AlignedLabel(f"{book}:{page}:{col}:{idx}{sub}", page,
-                                    gold, hyp, tag, i2 - i1))
+                                    gold, hyp, tag, i2 - i1, conv=bool(wmask) and wmask[j1 + k] == "1"))
     return out, True
+
+
+def _window_mask(slots, corpus, corpus_index, conv_mask, window_pad, offset, n_window) -> str:
+    """`align_ops` 取的那段语料窗口对应的转繁标记（'1'＝这位被转繁转过），与 `window` 逐位对齐。"""
+    text = "".join((t[-1]) for t in slots)
+    if offset is None:
+        offset = anchor_page(text, corpus_index)
+    if offset is None:
+        return ""
+    lo = max(0, offset)
+    hi = min(len(corpus), offset + len(text) + window_pad)
+    m = "".join(mk for c, mk in zip(corpus[lo:hi], conv_mask[lo:hi]) if c != "\n")
+    return m if len(m) == n_window else ""
 
 
 def align_ops(slots: list[tuple], corpus: str, corpus_index: dict[str, list[int]],
@@ -262,6 +281,18 @@ def align_ops(slots: list[tuple], corpus: str, corpus_index: dict[str, list[int]
     window = corpus[lo:hi].replace("\n", "")
     sm = difflib.SequenceMatcher(None, text, window, autojunk=False)
     return norm, window, sm.get_opcodes()
+
+
+def window_block_ends(line_starts: list[int], corpus_len: int, text_len: int, offset: int,
+                      window_pad: int = WINDOW_PAD) -> tuple[int, ...]:
+    """`align_ops` 窗口里各「语料行」的行末位置（窗口坐标）。
+
+    语料一行＝参校本的一块（逐页整理本一行一页）；语料字流（`align_ref._corpus_text`）只留汉字、没有换行，行界靠 `line_starts`
+    （各行首字在字流里的位置，`align_ref_coord.ref_lines` 的 `han_start`）。窗口尾部带的 `window_pad` 余量是下一页的字，
+    页尾缺口按位置填字前要靠它知道本块到哪里止。`lo`／`hi` 与 `align_ops` 同一算式；行末＝下一行行首，窗口末尾不算。"""
+    lo = max(0, offset)
+    hi = min(corpus_len, offset + text_len + window_pad)
+    return tuple(sorted({s - lo for s in line_starts if lo < s < hi}))
 
 
 def flank_runs(ops: list[tuple], n: int) -> tuple[int, int]:

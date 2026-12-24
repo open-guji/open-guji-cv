@@ -161,10 +161,15 @@ def test_col_feats_v2_and_compat():
 
 def test_global_default_on_switches():
     """验证全局生效的默认开关均默认开启。"""
-    assert ColumnWarpParams().head_extend == 360.0
-    assert ColumnBandParams().side_cut_keep_blobs is True
+    from open_guji_cv.steps.column_warp import HEAD_EXTEND
+    assert HEAD_EXTEND == 360.0 and "head_extend" not in ColumnWarpParams.model_fields
+    # 12-22 CV2：side_cut_keep_blobs 与夹注 cut_cost 缺省改回关（康熙03 23:8、59:3、后汉书09 50:2:20b 切坏，三臂 A/B 无净收益）
+    assert ColumnBandParams().side_cut_keep_blobs is False
+    assert "side_cut_keep_blobs" not in ColumnBandParams().model_dump()
     assert ColumnGeometryParams().period_frame_check == 0.12
     rs = RowSegmentParams()
+    assert rs.jiazhu_cut_cost == 0.0 and "jiazhu_cut_cost" not in rs.model_dump()
+    assert RowSegmentParams(jiazhu_cut_cost=0.25).model_dump()["jiazhu_cut_cost"] == 0.25
     assert rs.no_table_raise_guard is True
     assert rs.period_frame_check == 0.12
     assert rs.tall_cell_veto == 1.55

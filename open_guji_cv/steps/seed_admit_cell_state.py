@@ -12,7 +12,7 @@ from ..products.kinds.recog import PageAlignRef
 from ..products.kinds.recog import PageMatch
 from ..utils.gap import is_gap
 from .decide import _opt
-from .seed_admit_common import _LANE_HARD
+from .seed_admit_common import _LANE_HARD, _pinned_char
 from ..core.table_cols import is_table_col
 from .seed_admit_common import _demote
 from .seed_admit_params import SeedAdmitParams
@@ -512,6 +512,72 @@ def _symbol_shape_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: li
     return n
 
 
+#: 圈形守卫放过的字（真字形可能判成圈的方环字＋圈号本身；CV3 12-23 名单）：放行字在这里面的格不碰。
+RING_GUARD_KEEP = frozenset("○〇◯口囗□日曰四")
+
+
+def _ring_guard_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: list, amap: dict, coord: dict,
+                     mmap: dict, patch_missing: dict) -> tuple[int, int]:
+    """圈形守卫（2026-12-23 CV4，汉书圆圈 ○ 被字形库里标成「宋」的圆圈刻例放成「宋」，247 格；恒开、不进参数）：
+    非人裁、已放行、放行字不在 `RING_GUARD_KEEP` 的格，字块图判为圈（`utils.symbol_guard.classify_symbol`＝ring，断弧也算）时不许当字放行：
+    ①整理本此位无字（缺／空格位）或就是符号 → 改放 ○（通道 `symbol_shape`，`evidence.ring_guard.via` 记 ref_empty／ref_symbol）；
+    ②整理本此位有别的字 r：下一格（同列同半格、格号+1）的最终字或库首位恰是 r ＝ 参校字错开一格 → 改放 ○（via=ref_shift）；
+    ③其余（参校字没落到下一格）→ 退待审（doubt `symbol`，同 `symbol_review`），不改字。
+    不碰人裁、occluded／excluded 格。→ (新增放行格数——改放的格原本已放行，不计；退待审格数)。"""
+    from ..utils.symbol_guard import RING, classify_symbol
+    from .seed_admit_common import PatchUnavailable, _page_patch
+    n_back = n_skip = 0
+    for col in out:
+        by_pos = {(r.slot, r.sub or ""): r for r in (col.chars or [])}
+        for rec in col.chars or []:
+            if not rec.admit or rec.provenance == "human" or rec.channel == "human":
+                continue
+            if not rec.char or rec.char in RING_GUARD_KEEP:
+                continue
+            ds = {d for d in (rec.doubts or []) if isinstance(d, str)}
+            if "occluded" in ds or "excluded" in ds or (rec.evidence or {}).get("occluded"):
+                continue
+            try:
+                img = _page_patch(ctx, page, col.col, rec.slot, rec.sub)
+            except PatchUnavailable:             # 守卫只处理圈格：读不到字块不停页、也不记 patch_missing（要字块的别的遍自会按 patch_missing 处理），只在页尾打一行日志
+                n_skip += 1
+                continue
+            kind, feat = classify_symbol(img)
+            if kind != RING:
+                continue
+            ref = (amap.get(rec.id) or (None,))[0] or coord.get(rec.id)
+            if ref and (ref in RING_GUARD_KEEP and ref not in "○〇◯"):
+                continue                       # 整理本此位是口囗日曰四：圈形像这些字，留给原放行判
+            prev = rec.char
+            if not ref or is_gap(ref) or ref in "○〇◯":
+                via = "ref_empty" if not ref or is_gap(ref) else "ref_symbol"
+            else:
+                nxt = by_pos.get((rec.slot + 1, rec.sub or ""))
+                nm = mmap.get(nxt.id) if nxt is not None else None
+                nxt_chars = {c for c in (getattr(nxt, "char", None), getattr(nm, "char", None)) if c}
+                via = "ref_shift" if ref in nxt_chars else None
+            _demote(rec, "ring_guard")
+            ev = dict(rec.evidence or {})
+            ring = {"via": via or "hold", "prev": prev, "ref": ref,
+                    **{k: round(float(v), 3) for k, v in feat.items()}}
+            if via:
+                ev["symbol_shape"] = {"sym": "○", "shape": "ring", "prev": prev}
+                ev["ring_guard"] = ring
+                rec.evidence = ev
+                rec.admit, rec.channel, rec.provenance, rec.char = True, "symbol_shape", "match", "○"
+                rec.doubts = []
+            else:
+                ev["ring_guard"] = ring
+                ev["symbol"] = "○"
+                rec.evidence = ev
+                rec.admit, rec.channel, rec.provenance = False, None, ""
+                rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["symbol"]))
+                n_back += 1
+    if n_skip and hasattr(ctx, "log"):
+        ctx.log(f"seed_admit p{page}: 圈形守卫 {n_skip} 格读不到字块、没判")
+    return 0, n_back
+
+
 def _blank_ink_pass(p: "SeedAdmitParams", out: list, mmap: dict, coord: dict, conflict: frozenset, vmap) -> int:
     """`blank_ink_nonchar`：整理本空格位上有墨、库认不出的格判非字放行。→ 放行格数。只升不降。"""
     n = 0
@@ -716,11 +782,15 @@ FLAT_BAR_THIN_H, FLAT_BAR_END_H, FLAT_BAR_NARROW_W, FLAT_BAR_LONG_AR, FLAT_BAR_M
 #: thick_bar（CV4 2026-12-22，001 无整理本字的 context 放行 233 格看图：22 格页下缘黑条／边线被放成「一」，全错；同书无整理本字的 group_flow／match_solo 又有 10 格同型，全错）：只判**没有整理本字（文字对位／坐标对位都没有）的放行**格（非人裁的任何通道）——这类格没有整理本背书。宽高比 >2.5 且墨比 ≥0.4：真「一」（字形／整理本通道放行的 3,333 格）
 #: 宽高比中位数 4.6、墨比 95% 分位 0.40（≥0.4 仅 6%），黑条墨比中位数 0.52（18/21 ≥0.4）。有整理本字的格不判（整理本同意的「一」是真的）。
 FLAT_BAR_THICK_AR, FLAT_BAR_THICK_INK = 2.5, 0.4
+VBAR_CHARS, VBAR_AR = "十卜", 0.3      # 竖条残段：放行字是 十／卜 而字框宽高比 <0.3（十 正常约 1、卜 约 0.5；缺横画／点画只剩一竖）→ 退待审（CV4 12-24）
 
 
-def flat_bar_defects(char_cols, ids, thick_ids=frozenset()) -> dict[str, list[str]]:
+def flat_bar_defects(char_cols, ids, thick_ids=frozenset(), ref_ids=frozenset()) -> dict[str, list[str]]:
     """放行字是单横类的格 `ids`（格号集合）里，字框像框线残段的 → {格 id: [判据…]}。纯函数，`char_index.columns`（或其 dict）。
-    `thick_ids`＝其中「文意通道放行且无整理本字」的格，另判 thick_bar（宽扁且墨浓的黑条）。"""
+    `thick_ids`＝其中「文意通道放行且无整理本字」的格，另判 thick_bar（宽扁且墨浓的黑条）。
+    `ref_ids`＝有整理本字（文字对位／坐标对位）的格：夹注半格（有 sub）且有整理本字的，**不判 lane_end**——夹注行首的小「一」
+    （「一作…」）高度本来就低于 0.15×本侧中位数，列端判据对它没有判别力（CV4 12-24：全唐文 53 格夹注行首格逐个看图全是真「一」；
+    001 框渣全是主列格）。其余判据（thin／narrow／long_bar／thick_bar）照判；主列照拦。"""
     out: dict[str, list[str]] = {}
     want = set(ids)
     if not want:
@@ -747,7 +817,7 @@ def flat_bar_defects(char_cols, ids, thick_ids=frozenset()) -> dict[str, list[st
                 why: list[str] = []
                 if h / mh < FLAT_BAR_THIN_H:
                     why.append("thin")
-                elif (i == 0 or i == len(lane) - 1) and h / mh < FLAT_BAR_END_H:
+                elif (i == 0 or i == len(lane) - 1) and h / mh < FLAT_BAR_END_H and not (_g(x, "sub") and cid in ref_ids):
                     why.append("lane_end")
                 if w / mw < FLAT_BAR_NARROW_W:
                     why.append("narrow")
@@ -765,30 +835,53 @@ def flat_bar_defects(char_cols, ids, thick_ids=frozenset()) -> dict[str, list[st
     return out
 
 
+def vbar_defects(char_cols, ids) -> dict[str, list[str]]:
+    """放行字是 十／卜 的格 `ids` 里，字框是竖条的（宽／高 <`VBAR_AR`）→ {格 id: ["vbar"]}。纯函数，`char_index.columns`（或其 dict）。
+    十 的横画、卜 的点画不在框里，框内只剩一竖：多半是别的字的一笔、版框线或墨渣（CV4 12-24，全上古文／全唐文／三国志／汉书回放，
+    另 31 格逐格看图：23 格是别字的一笔或框线，6 格字对但框只包住竖画，2 格拿不准）。只看自己的宽高比，不用本侧中位数。"""
+    out: dict[str, list[str]] = {}
+    want = set(ids)
+    if not want:
+        return out
+    for c in char_cols or []:
+        for x in _g(c, "chars") or []:
+            cid = str(_g(x, "id"))
+            if cid in want and _g(x, "cell_type") == "char":
+                h, w = float(_g(x, "height") or 0.0), float(_g(x, "width") or 0.0)
+                if h > 0 and w / h < VBAR_AR:
+                    out[cid] = ["vbar"]
+    return out
+
+
 def _flat_bar_pass(ctx: RunContext, page: int, out: list, chars: str = FLAT_BAR_CHARS) -> int:
     """扁条闸（只降级，`SeedAdmitParams.flat_bar_veto`，缺省开）。→ 降级格数。已放行、非人裁、放行字在 `chars`（一二三丁）里、
     字框形状像框线残段（`flat_bar_defects`）的格退回待审：doubt `seg_defect`＋`flat_bar`（待审原因归 seg_defect，细分 frame_residue），
     `evidence.flat_bar` 记判据。没放行的格不碰。读不到 char_index 就当没有、不挡收尾。"""
     cand = {rec.id for col in out for rec in (col.chars or [])
             if rec.admit and rec.char and rec.char in chars and rec.provenance != "human" and rec.channel != "human"}
-    if not cand:
+    vcand = {rec.id for col in out for rec in (col.chars or [])
+             if rec.admit and rec.char and rec.char in VBAR_CHARS and rec.provenance != "human" and rec.channel != "human"}
+    if not cand and not vcand:
         return 0
     try:
         ci = ctx.product("char_index", page)
     except Exception:                     # noqa: BLE001
         return 0
     thick = {rec.id for col in out for rec in (col.chars or []) if rec.id in cand and rec.channel}     # 非人裁的任何通道（cand 已排除人裁）：无整理本字的放行都没有对位背书
-    if thick:
+    have: set[str] = set()                # 有整理本字（文字对位／坐标对位）的格：thick_bar 不判、夹注半格不判 lane_end
+    if cand:
         try:
             ar = ctx.product("align_ref", page)
             have = {str(_g(x, "id")) for k in ("chars", "coord") for x in (_g(ar, k) or [])}
-        except Exception:                 # noqa: BLE001 — 读不到对位就不判 thick_bar
+        except Exception:                 # noqa: BLE001 — 读不到对位就不判 thick_bar，lane_end 照拦
             thick = set()
         else:
             thick -= have
-    bad = flat_bar_defects(_g(ci, "columns"), cand, thick)
+    bad = flat_bar_defects(_g(ci, "columns"), cand, thick, have) if cand else {}
+    bad.update(vbar_defects(_g(ci, "columns"), vcand))
     if not bad:
         return 0
+    cand = cand | vcand
     n = 0
     hits: list[str] = []
     for col in out:
@@ -807,6 +900,137 @@ def _flat_bar_pass(ctx: RunContext, page: int, out: list, chars: str = FLAT_BAR_
     return n
 
 
+def _view_columns(ctx: RunContext, page: int, ci) -> list:
+    """收尾用的列视图：选了备选切法的列（`ctx.alt_cols`，按 (列, alt_id) 取）读 `alt_columns` 里对应那份，其余列读主切 `columns`。
+    备选格号与主切重复，只读主切会把主切的旗／框高算到备选格上。收尾若跑在 `AltView` 下（备选那遍），`char_index` 已经把备选列换进
+    `columns`、`alt_columns` 清空，这时原样读 `columns`（找不到备选份就不换，不丢列）。"""
+    alt = ctx.alt_cols(page) if hasattr(ctx, "alt_cols") else frozenset()
+    cols = list(_g(ci, "columns") or [])
+    if not alt:
+        return cols
+    ids = getattr(alt, "ids", None) or {}
+    pick = {_g(c, "col"): c for c in (_g(ci, "alt_columns") or []) if _g(c, "col") in alt
+            and (_g(c, "alt_id") or "a1") == (ids.get(_g(c, "col")) or "a1")}
+    return [pick.get(_g(c, "col"), c) for c in cols]
+
+
+#: 细长竖条留框旗（cell_shrink 打，v0.12.24 起不再记空；`cell_traits` 只给待审提示分、放行闸原来不读）。
+SCRATCH_FLAG = "scratch_suspect"
+
+
+def _scratch_pin_exempt(rec) -> bool:
+    """用户裁定的人裁钉才豁免：通道／来源是 human 且 `evidence.pin_level == "human"`（AI 钉＝level=ai、级别未知的库 human 都不算，CV0 12-24 定）。"""
+    if rec.channel != "human" and rec.provenance != "human":
+        return False
+    return (rec.evidence or {}).get("pin_level") == "human"
+
+
+def _scratch_suspect_pass(ctx: RunContext, page: int, out: list) -> int:
+    """细长竖条旗闸（只降级，恒开、不分书，CV4 2026-12-24，CV0 定）：cell_shrink 给格打了 `scratch_suspect`（整格／夹注半格里只剩
+    细长竖条，可能是字的半边或界栏残段，不记空、留框）的**已放行格**一律退回待审——放行成字（十、卜、丨…）或放行成非字（空／○）都退，
+    只有用户裁定的人裁钉（`evidence.pin_level == "human"`）不动。doubt `seg_defect`＋`scratch_suspect`（待审原因归 seg_defect，不新增原因码），
+    `evidence.scratch_suspect` 记 True。没放行的格不碰。读不到 char_index 就当没有、不挡收尾（旗在 char_index 各列 chars 的 flags 里；选了备选切法的列读 alt_columns 同位置）。→ 降级格数。"""
+    cand = {rec.id for col in out for rec in (col.chars or []) if rec.admit and not _scratch_pin_exempt(rec)}
+    if not cand:
+        return 0
+    try:
+        ci = ctx.product("char_index", page)
+    except Exception:                     # noqa: BLE001
+        return 0
+    flagged = {str(_g(c, "id")) for col in _view_columns(ctx, page, ci) for c in (_g(col, "chars") or [])
+               if SCRATCH_FLAG in (_g(c, "flags") or [])}
+    hit_ids = cand & flagged
+    if not hit_ids:
+        return 0
+    n = 0
+    hits: list[str] = []
+    for col in out:
+        for rec in col.chars or []:
+            if rec.id not in hit_ids:
+                continue
+            rec.evidence = {**(rec.evidence or {}), "scratch_suspect": True, "seg_kind": "frame_residue"}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect", SCRATCH_FLAG]))
+            _demote(rec, SCRATCH_FLAG)
+            hits.append(f"{rec.id}「{rec.char if rec.char is not None else '非字'}」")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: 竖条旗闸 {len(hits)} 格退回待审（doubt seg_defect／scratch_suspect）：{'；'.join(hits)}")
+    return n
+
+
+#: 一框吞两字闸（CV4 2026-12-24，合框扫 A1 档）：框高 ≥ 本列（去首末格）中位的 1.5 倍、cell_type=char、整理本字空的已放行格不放行（竖向版的「并格」）。
+TALL_BOX_RATIO, TALL_BOX_MIN_CELLS = 1.5, 5
+#: 局部闸：还要比前侧或后侧 `TALL_BOX_NEAR` 格（不含自己，哪一侧都行）的框高中位数高 ≥`TALL_BOX_LOCAL` 倍——整串大字（全上古文 001 卷题页「鮑照集十卷」那种大字题）
+#: 本列中位数被下面的小字拉低，单看列中位会误中，但它不比邻格高。回放：脉经 2／5 的 A1 放行格 17 格局部比 ≥1.15（全拦），全上古文 001 误中 7 格里 5 格 ≤1.10（不再拦）。
+TALL_BOX_NEAR, TALL_BOX_LOCAL = 3, 1.12
+
+
+def tall_box_defects(columns, ids, has_ref) -> dict[str, dict]:
+    """列（`char_index` 的列视图）里框高 ≥ `TALL_BOX_RATIO`×本列去首末格的中位且 ≥`TALL_BOX_LOCAL`×前侧或后侧 `TALL_BOX_NEAR` 格的中位、cell_type=char、整理本字空（`has_ref(id)` 假）、在 `ids` 里的格
+    → {id: {"ratio", "med", "h"}}。列里有框的格不足 `TALL_BOX_MIN_CELLS` 个不判（中位没意义）。与合框扫 stageA 同口径（该扫描 A1 档精确率约 7 成、放行格约 9 成是吞两字）。"""
+    import statistics
+    out: dict[str, dict] = {}
+    for col in columns or []:
+        ch = [c for c in (_g(col, "chars") or []) if _g(c, "bbox_page")]
+        if len(ch) < TALL_BOX_MIN_CELLS:
+            continue
+        hs = [float(_g(c, "bbox_page")[3]) - float(_g(c, "bbox_page")[1]) for c in ch]
+        inner = hs[1:-1] if len(hs) > 4 else hs
+        med = statistics.median(inner)
+        if med <= 0:
+            continue
+        for k, (c, h) in enumerate(zip(ch, hs)):
+            cid = str(_g(c, "id"))
+            if cid in ids and _g(c, "cell_type") == "char" and h / med >= TALL_BOX_RATIO and not has_ref(cid):
+                sides = [hs[max(0, k - TALL_BOX_NEAR):k], hs[k + 1:k + 1 + TALL_BOX_NEAR]]
+                loc = max((h / statistics.median(sd) for sd in sides if sd), default=0.0)     # 任一侧邻格明显矮就算（连着几个高框时中间的也拦得住）
+                if loc >= TALL_BOX_LOCAL:
+                    out[cid] = {"ratio": round(h / med, 2), "local": round(loc, 2), "med": round(med, 1), "h": round(h, 1)}
+    return out
+
+
+def _tall_box_pass(ctx: RunContext, page: int, out: list) -> int:
+    """一框吞两字闸（只降级，恒开、不分书，CV4 2026-12-24，CV0 经「写定字数据驱动报告」线程令）：已放行、框高 ≥ 本列中位 1.5 倍、cell_type=char、
+    整理本字空的格退回待审（doubt `seg_defect`＋`tall_box`，不新增原因码；`evidence.tall_box` 记比值）。用户裁定的人裁钉（`evidence.pin_level == "human"`）不动。
+    整理本字读不到（align_ref 缺）就不判；备选切法的列按备选列的框高与备选对位（`alt_draft.coord`）判。→ 降级格数。"""
+    cand = {rec.id for col in out for rec in (col.chars or []) if rec.admit and not _scratch_pin_exempt(rec)}
+    if not cand:
+        return 0
+    try:
+        ci = ctx.product("char_index", page)
+        ar = ctx.product("align_ref", page)
+    except Exception:                     # noqa: BLE001
+        return 0
+    alt = ctx.alt_cols(page) if hasattr(ctx, "alt_cols") else frozenset()
+    ref = {str(_g(x, "id")) for x in (_g(ar, "chars") or []) if _g(x, "align_char")}
+    ref |= {str(_g(x, "id")) for x in (_g(ar, "coord") or []) if _g(x, "ref_char")}
+    alt_ref = {str(_g(x, "id")) for x in (_g(_g(ar, "alt_draft") or {}, "coord") or []) if _g(x, "ref_char")} if alt else set()
+    cols = _view_columns(ctx, page, ci)
+    main_cols = [c for c in cols if _g(c, "col") not in alt]
+    alt_cols = [c for c in cols if _g(c, "col") in alt]
+    bad = tall_box_defects(main_cols, cand, lambda i: i in ref)
+    bad.update(tall_box_defects(alt_cols, cand, lambda i: i in alt_ref or i in ref))
+    if not bad:
+        return 0
+    n = 0
+    hits: list[str] = []
+    for col in out:
+        for rec in col.chars or []:
+            why = bad.get(rec.id)
+            if not why:
+                continue
+            rec.evidence = {**(rec.evidence or {}), "tall_box": why, "seg_kind": "merged"}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect", "tall_box"]))
+            _demote(rec, "tall_box")
+            hits.append(f"{rec.id}「{rec.char if rec.char is not None else '非字'}」×{why['ratio']}")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: 合框闸 {len(hits)} 格退回待审（doubt seg_defect／tall_box）：{'；'.join(hits)}")
+    return n
+
+
 def near_agree_pass(ctx: RunContext, page: int, out: list, p: SeedAdmitParams) -> int:
     """3b 近字组量形结论冲突闸（只降级，`SeedAdmitParams.near_agree_veto`，缺省开）。→ 降级格数。已放行、非人裁的格，放行字 c 在 3b `glyph_near`
     某近字组（`near_agree_groups`，缺省 ts＝土士）的候选里（`sims`），而该组**量形解法**（`near_agree_solvers`，缺省 bars＝上下横长比，
@@ -815,7 +1039,7 @@ def near_agree_pass(ctx: RunContext, page: int, out: list, p: SeedAdmitParams) -
     3b 的量形结论却没人理（001:166:1:7 图是士、放成土）。不认 `ids`（结构码）解法：全册 13 个包里它与放行字冲突 400 余格，抽看的 ts／ss 都是 3b 错
     （土／十 放对）；ss_bars 对 十 也常说士。只认主切法列（3b 只算主切法）；读不到 3b 当没有；人裁不动。只收紧，不增加放行。"""
     cand = {rec.id: rec for col in out for rec in (col.chars or [])
-            if rec.admit and rec.char and rec.provenance != "human" and rec.channel != "human" and rec.channel}
+            if rec.admit and rec.char and not _pinned_char(rec) and rec.channel}
     if not cand:
         return 0
     pn = _opt(ctx, "glyph_near", page)
@@ -1136,3 +1360,10 @@ def _ink_mark_pass(ctx: RunContext, page: int, out: list, amap: dict,
     if n:
         ctx.log(f"seed_admit p{page}: 墨迹记号 放行净增 {n} 格")
     return n
+
+
+# 证据计分（CV0 12-23）：alt_hold_pass 在本模块里直接调本遍，包上后外来墨这一步记在 foreign_hold 名下（不并进 alt_hold），
+# 二期放开 alt_hold 不会连外来墨一起放（CV4 12-23 复核提醒）。
+from . import admit_score as _score  # noqa: E402
+
+_foreign_hold_pass = _score.traced("foreign_hold", _foreign_hold_pass)

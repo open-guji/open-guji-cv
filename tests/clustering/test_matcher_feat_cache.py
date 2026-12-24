@@ -72,16 +72,14 @@ def test_matcher_matrix_is_reused_not_restacked(tmp_path, monkeypatch):
     assert m2.match(q).to_dict() == r.to_dict()
 
 
-def test_batch_knn_is_on_by_default_and_off_keeps_old_params_hash():
-    """v0.5.5 起缺省开（用户 10-21 定）；显式关掉时不进参数 dump，参数哈希与以前的缺省相同。"""
-    from open_guji_cv.core.engine import params_hash
+def test_batch_knn_and_exclude_self_retired_but_kept_in_hash():
+    """2026-12-24 批 4：整页合批与摘自己固定为开，字段退役；参数指纹仍补回 True，与退役前逐位相同。"""
+    from open_guji_cv.core.retired_params import hash_extra
     from open_guji_cv.steps.glyph_match import GlyphMatchParams
-    base = dict(db_path="x.db", db_fingerprint="f", borrow_fingerprint="", font_tier=False)
-    on = GlyphMatchParams(**base)
-    assert on.batch_knn is True and on.model_dump(mode="json")["batch_knn"] is True
-    off = GlyphMatchParams(**base, batch_knn=False)
-    assert "batch_knn" not in off.model_dump(mode="json")
-    assert params_hash(on) != params_hash(off)
+    p = GlyphMatchParams(db_path="x.db", db_fingerprint="f", borrow_fingerprint="", font_tier=False)
+    assert not hasattr(p, "batch_knn") and "batch_knn" not in p.model_dump(mode="json")
+    assert hash_extra("glyph_match")["batch_knn"] is True
+    assert hash_extra("glyph_match")["exclude_self"] is True
 
 
 def test_page_batch_feeds_precomputed_sims_and_matches_like_cell_by_cell(tmp_path, monkeypatch):

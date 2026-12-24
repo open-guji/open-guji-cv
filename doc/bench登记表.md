@@ -9,6 +9,8 @@
 
 **冻结包与书层配置**（2026-12-01 CV0，`bench.frozen_config_drift`）：`needs` 含 `config` 的 bench 若给了 `res.frozen`，框架逐册逐步只看书层（含本次 `--params`）显式写的键，与冻结包索引 `sources.<册>.param_parts`（打包时逐字段参数短哈希）比，变了的记 `env.frozen_config_drift`＝{册: [步…]}；cv 缺省变了不算。打包时没记 param_parts 的旧包不报。只记不判；护栏总表见到它归「书层换钉·需重冻」，由切字线按现行书层重冻。
 
+**两臂是否真不同看结果里的 `env.params_effective`**（2026-12-24 CV3）：所有 bench 的结果记 `given`（这次 `--params`）与 `steps`（各 Step 经书配置合并后显式写出的键）。`read-final` 现认 `glyph_analyzer`／`glyph_candidate` 覆盖（只作用在未定格那一路），`read-3c-cands` 认 `font_rerank`／`font_rerank_k`／`font_rerank_fonts`（殿本 02 前 150 格：不带 98.6、`font_rerank=max` 99.3 recall@10，两臂确实不同）。**验不到的**：`glyph_near.universal`——`read-3b-near` 的 eval_near 自己组方法、不跑 glyph_near 步，要改 eval_near 读该步参数，改动较大，未做；要验得用按产线 glyph_near 步重跑的页级 bench。
+
 **识字 bench 读 live 库**（2026-12-17 CV3）：`read-3a-advset／damaged／e2e` 缺省读册钉的字形库快照（`glyph-g<N>.db`），撤库、改标签后量不出前后差。要当天回放：`guji bench run read-3a-e2e --book <书id> --arg db=<工作区>/output/glyph.db`（`--arg db=` 优先级最高，结果 `env.glyph_lib.src=arg`、pin 记 None，不可与钉版基线直比，只用于同一库前后对比或 `--against`）。体检工具：`scripts/check_simp_same_form.py`（简体标签刻例形同繁体）、`scripts/check_cands_coverage.py`（待审格候选覆盖率）。
 
 **语料漂移不绕**（2026-12-04 CV0，总管定）：bench 一律按书钉的语料跑，代码里不许缺省设 `GUJI_CORPUS_DRIFT=warn`（`tests/eval/test_bench_framework.py` 守着）；起跑环境里设了 warn 的结果判 failed。遇 CorpusDrift：书层改钉到与这版 cv 一致的语料版本，或在中心库 exp/ 分支出新语料版本再跑。

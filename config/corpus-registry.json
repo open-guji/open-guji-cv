@@ -43,8 +43,8 @@
   },
   {
    "path": "config/dicts/variants.pairkind.tsv",
-   "size": 7024,
-   "sha256": "d22f7d55f2570d509686a932faa868d58f147d4a778ce167323688ce19b8b264"
+   "size": 13376,
+   "sha256": "b06e79b8e7b74b6e8b62a675acd55448befb7ea15af556699e45f6bcd97371d5"
   },
   {
    "path": "config/dicts/variants.tsv",
@@ -298,13 +298,13 @@
   },
   {
    "path": "config/near_groups/registry.json",
-   "size": 79050,
-   "sha256": "844eb4377a614a7b274991672ac303fd9f56f8cf05b5f28ab8a4f2ae1e249ea2"
+   "size": 83406,
+   "sha256": "36550fa5e33a7d848d682593767fbf8ff99b6a562aae4658816a38e0e073f4b1"
   },
   {
    "path": "config/near_groups/shape_pairs.json",
-   "size": 183719,
-   "sha256": "335a5288159b9c27bc241aded3c7dd20ecf81f4087c9253df5f14ecc4fd2986a"
+   "size": 185233,
+   "sha256": "cd49dac8a64a2a4fb20892d15277b6191a164ccb7fc2e6561dcefe9b8806a793"
   },
   {
    "path": "config/near_groups/type_override.json",
@@ -313,13 +313,13 @@
   },
   {
    "path": "config/near_groups/v2.json",
-   "size": 817609,
-   "sha256": "7e29689f4131ff91cd98bffbc59dea6bb59e3d0dadb3cdc7931af5ac1bb60eac"
+   "size": 824097,
+   "sha256": "82bb7940f89728122edb6a09639c26cc4d15a25b285b31c9887efaf8704a519b"
   },
   {
    "path": "config/near_groups/wenyi.json",
-   "size": 5107,
-   "sha256": "57e977bcababcb557d16ccb1ea3666a7e4ed955205f078bc675a2536c7d3a6bc"
+   "size": 5522,
+   "sha256": "017ebaff082c50cccd774bbe958fe3a02aa9836b81b5a7bf60170c35c5debca6"
   },
   {
    "path": "config/variants/books/wuyingdian_zongmu.json",

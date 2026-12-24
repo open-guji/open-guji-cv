@@ -73,7 +73,7 @@ class PhysicalCellIndex:
         self._by_col: dict[tuple[str, int, int], list[tuple[str, int, bool, int | None]]] = defaultdict(list)
         self.unparsed: list[str] = []          # 认不出的实例号：不能静默当成「不是自己」，调用方要报数
         self.n_total = self.n_rev_tagged = self.n_evicted_tag = 0
-        self._by_u: dict[str, set[str]] = defaultdict(set)
+        self._by_u: dict[tuple[str, str], set[str]] = defaultdict(set)   # (册, u)：u 是每册各自发号，不比册会误摘别册的格
         self._by_sha: dict[str, set[str]] = defaultdict(set)
         for iid in instance_ids:
             self.n_total += 1
@@ -85,8 +85,8 @@ class PhysicalCellIndex:
                 self._by_col[(v, pg, col)].append((iid, sl, exact, rev))
                 self.n_rev_tagged += rev is not None
                 self.n_evicted_tag += tag is not None
-            if inst_u is not None and (u := inst_u(iid)):
-                self._by_u[u].add(iid)
+            if inst_u is not None and p is not None and (u := inst_u(iid)):
+                self._by_u[(p[0][0], u)].add(iid)
             if inst_sha is not None and (h := inst_sha(iid)):
                 self._by_sha[h].add(iid)
 
@@ -108,8 +108,8 @@ class PhysicalCellIndex:
                     continue
                 if abs(isl - sl) <= (0 if (exact and iexact) else self.v1_slack):
                     out.add(iid)
-        if u:
-            out |= self._by_u.get(u, set())
+        if u and p is not None:
+            out |= self._by_u.get((p[0][0], u), set())
         if sha:
             out |= self._by_sha.get(sha, set())
         return out
@@ -129,6 +129,36 @@ def self_instances(cell_ids: Iterable[str], instance_ids: Iterable[str], *,
 def leaked(cell_ids: Iterable[str], instance_ids: Iterable[str], **kw) -> list[str]:
     """金标格里库中有自己实例的格（评测要摘掉它们的实例，或把这些格单列）。"""
     return [c for c, s in self_instances(cell_ids, instance_ids, **kw).items() if s]
+
+
+def widen_self_exclusion(matcher, *, u_of: Callable[[str], str | None] | None = None,
+                         inst_u: Callable[[str], str | None] | None = None,
+                         inst_sha: Callable[[str], str | None] | None = None,
+                         sha_of: Callable[[str], str | None] | None = None) -> int:
+    """评测用：把匹配器留一时摘掉的行，从产线的 `_same_cell_rows` 扩成 `PhysicalCellIndex` 认的
+    （坐标 ∪ u ∪ 同图 sha；坐标认 `v2:`／`v1:`／裸号／波浪线写法，册名数字按数值）。**只改传进来的这个对象，不碰产线代码**；
+    摘的行只会多不会少（原集合保留）。模型切法换了框、u 没变的格，给了 `u_of`／`inst_u` 照样摘得掉。
+    `matcher` 可以是 `_FontTier`（带 `_full`／`_sub`）或单个匹配器；返回包了几个匹配器。"""
+    ms = [getattr(matcher, "_full", matcher)]
+    sub = getattr(matcher, "_sub", None)
+    if sub is not None and sub is not ms[0]:
+        ms.append(sub)
+    for m in ms:
+        ids = list(m._ids)
+        idx = PhysicalCellIndex(ids, inst_u=inst_u, inst_sha=inst_sha)
+        rows: dict[str, list[int]] = defaultdict(list)
+        for j, iid in enumerate(ids):
+            rows[iid].append(j)
+        orig = m._same_cell_rows
+
+        def wrapped(cell_id, _o=orig, _idx=idx, _rows=rows):
+            out = set(_o(cell_id))
+            for iid in _idx.same(cell_id, u=u_of(cell_id) if u_of else None,
+                                 sha=sha_of(cell_id) if sha_of else None):
+                out.update(_rows.get(iid, ()))
+            return out
+        m._same_cell_rows = wrapped
+    return len(ms)
 
 
 # ── 身份账（feedback/uid/<册>.jsonl）→ u 的只读取法 ────────────────────────────────────────
@@ -197,3 +227,33 @@ def load_uid_ledger(paths: Iterable) -> UidLedger:
             if line.strip():
                 rows.append(json.loads(line))
     return UidLedger(rows)
+
+
+def build_u_hooks(db_path) -> dict:
+    """评测按 u 摘自己用的钩子：`{"u_of": 格号→现行 u, "inst_u": 实例号→入库时的 u, "ledger": UidLedger}`；缺身份账返回 {}。
+    身份账 `<数据目录>/feedback/uid/*.jsonl`，入库时间取 `<数据目录>/output/glyph_store/admissions.jsonl`（db_path 在 `<数据目录>/output/` 下）。
+    u 每册各自发号：`PhysicalCellIndex` 的 u 匹配已按（册，u）。只读，不改库。"""
+    import json
+    from pathlib import Path
+    import os
+    out_dir = Path(db_path).parent
+    ledger_files = sorted((out_dir.parent / "feedback" / "uid").glob("*.jsonl"))
+    if not ledger_files and os.environ.get("GUJI_DATA_HOME"):
+        # 库在工作区（`<工作区>/output/glyph-gN.db`）、身份账和字形库在数据目录 `$GUJI_DATA_HOME/<分支>/<工作区 id>/`
+        for br in ("main", "dev"):
+            cand = Path(os.environ["GUJI_DATA_HOME"]) / br / out_dir.parent.name
+            fs = sorted((cand / "feedback" / "uid").glob("*.jsonl"))
+            if fs:
+                ledger_files, out_dir = fs, cand / "output"
+                break
+    if not ledger_files:
+        return {}
+    ledger = load_uid_ledger(ledger_files)
+    adm_at: dict[str, str] = {}
+    adm = out_dir / "glyph_store" / "admissions.jsonl"
+    if adm.exists():
+        for line in adm.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                r = json.loads(line)
+                adm_at[r["instance_id"]] = r.get("admitted_at")
+    return {"u_of": ledger.u_current, "inst_u": lambda iid: ledger.u_at(iid, adm_at.get(iid)), "ledger": ledger}

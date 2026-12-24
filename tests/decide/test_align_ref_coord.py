@@ -302,8 +302,6 @@ def test_neighbor_map_takes_previous_leaf_head_of_next_page(tmp_path, monkeypatc
     assert A._neighbor_map(garbage, lines, starts, text, str(corpus), lambda: iter([(1, garbage, None)])) is None
 
 
-def test_coord_neighbor_in_params_dump():
-    assert AlignRefParams(corpus="x").model_dump()["coord_neighbor"] is True
 
 
 # ── coord_relaxed（2026-10-31，史記文淵閣本）────────────────────────────────
@@ -512,7 +510,7 @@ def test_circle_ext_off_not_in_params_dump():
 
 
 def test_ref_hint_records_dp_cells_without_glyph_evidence_and_changes_nothing_else(tmp_path, monkeypatch):
-    """`coord_ref_hint`（GUJI-767）：dp 配上但无字形证据的整理本字只记 ref_hint，coord/chars 不变；关着不落盘。"""
+    """`dp 配上但无字形证据的整理本字只记 ref_hint，不进 coord（GUJI-767）。"""
     from open_guji_cv.core.step import RunContext
     ctx, corpus, page_lines = _setup(tmp_path, monkeypatch, drop=(3, 3), wrong=(3, 10))
 
@@ -521,18 +519,13 @@ def test_ref_hint_records_dp_cells_without_glyph_evidence_and_changes_nothing_el
                        params={"align_ref": AlignRefParams(corpus=corpus, coord="on", coord_dp=True, **kw)},
                        log=lambda s: None)
         return AlignRefStep().run_page(c, PAGE)["align_ref"]
-    off, on = run(coord_ref_hint=False), run(coord_ref_hint=True)
-    assert 3 in off.coord_cols and "dp" in off.coord_note, off.coord_fallback
-    assert off.ref_hint == {} and "ref_hint" not in off.model_dump()
-    assert on.coord == off.coord and on.coord_cols == off.coord_cols and on.chars == off.chars
+    on = run()
+    assert 3 in on.coord_cols and "dp" in on.coord_note, on.coord_fallback
     tid = f"{BOOK}:{PAGE}:3:10"
     assert tid not in {c.id for c in on.coord}
     assert on.ref_hint == {tid: page_lines[2][9]}
 
 
-def test_ref_hint_off_not_in_params_dump():
-    assert "coord_ref_hint" not in AlignRefParams(corpus="x").model_dump()     # 缺省开（12-21）：缺省不进 dump
-    assert AlignRefParams(corpus="x", coord_ref_hint=False).model_dump()["coord_ref_hint"] is False
 
 
 def test_parse_lines_left_only_note_has_empty_a():
@@ -619,6 +612,8 @@ def test_col_ref_len_end_to_end_only_coord_cols_get_integer_n(tmp_path, monkeypa
     a.pop("col_ref_len")
     for k in ("coord", "coord_cols", "coord_fallback", "coord_note"):
         a.pop(k), b.pop(k)
+    for k in ("ref_hint", "cell_ref_kind"):        # 12-24 起 gap_hint 页首尾也给提示：只走文本对位的 off 一侧有，坐标对位一侧（有 coord）跳过
+        a.pop(k, None), b.pop(k, None)
     assert a == b
 
 
@@ -728,3 +723,77 @@ def test_column_units_gives_up_on_nested_note_column():
     ccol.cells = [type("C", (), {"slot": s, "sub": sb, "y0": s * 10.0 - 10, "y1": s * 10.0})() for s, sb in flat]
     match.chars = [_R([("字", .95)], s, sb, f"i{s}{sb}") for s, sb in flat]
     assert len(C.column_units("b", 1, 1, match, ccol, lambda i: "")) == 2     # 单字母行为不变：正文格＋一个夹注单元
+
+
+# ── 夹注一行圈号一行字（汉书 41:10:6，CV4 2026-12-24）────────────────────────────
+def _nu(slot, g, a, b, circ=()):
+    return C.CellUnit("n", slot, g, {"a": f"id{slot}a", "b": f"id{slot}b"}, {"a": a, "b": b}, circ=frozenset(circ))
+
+
+def _coord_map(units, ln):
+    r = C.coord_column(units, ln, relaxed=True)
+    assert r.ok, r.note
+    return {t[0]: t[3] for t in r.recs}
+
+
+def test_circle_in_one_jiazhu_line_takes_no_ref_char_after_fix():
+    """整理本「及<楊|伯時>」，刻本夹注右行 a：○、楊；左行 b：伯、時。不补空位时坐标把楊给了圈、后一格记空。"""
+    (ln,) = C.parse_lines("及<楊|伯時>")
+    units = [_cu(1, 1.0, "及"), _nu(2, 2.0, "○", "伯", {"a"}), _nu(3, 3.0, "楊", "時")]
+    bad = _coord_map(units, ln)
+    assert (bad["id2a"], bad["id3a"]) == ("楊", "")                      # 旧：差一格
+    good = _coord_map(units, C.circle_sub_line(ln, units))
+    assert [good[k] for k in ("id1", "id2a", "id2b", "id3a", "id3b")] == ["及", "", "伯", "楊", "時"]
+
+
+def test_circle_sub_line_handles_b_line_and_two_circles():
+    (ln,) = C.parse_lines("<甲乙|丙>")
+    units = [_nu(1, 1.0, "甲", "○", {"b"}), _nu(2, 2.0, "乙", "丙"), _nu(3, 3.0, "?", "丁")]
+    # 圈号在 b 行：b 行 3 个格 − 1 个圈 = 2，整理本 b 只有 1 字 → 字数对不上，不动
+    assert C.circle_sub_line(ln, units) is ln
+    (ln2,) = C.parse_lines("<甲乙丙|丁戊>")
+    units2 = [_nu(1, 1.0, "甲", "○", {"b"}), _nu(2, 2.0, "乙", "丁"), _nu(3, 3.0, "丙", "戊")]
+    got = _coord_map(units2, C.circle_sub_line(ln2, units2))
+    assert [got[k] for k in ("id1a", "id1b", "id2a", "id2b", "id3a", "id3b")] == ["甲", "", "乙", "丁", "丙", "戊"]
+
+
+def test_circle_sub_line_noop_without_circ_or_segment_mismatch():
+    (ln,) = C.parse_lines("及<楊|伯時>")
+    plain = [_cu(1, 1.0, "及"), _nu(2, 2.0, "楊", "伯"), _nu(3, 3.0, "?", "時")]
+    assert C.circle_sub_line(ln, plain) is ln                            # 没有圈号格：同一对象
+    two_runs = [_nu(1, 1.0, "○", "伯", {"a"}), _cu(2, 2.0, "及"), _nu(3, 3.0, "楊", "時")]
+    assert C.circle_sub_line(ln, two_runs) is ln                         # 格 2 段、整理本 1 段：不动
+
+
+def test_column_units_marks_circle_in_one_jiazhu_line_only():
+    from types import SimpleNamespace as NS
+    def _m(slot, sub, cands):
+        return NS(id=f"{BOOK}:{PAGE}:1:{slot}{sub}", slot=slot, sub=sub, candidates=cands)
+    match_col = NS(chars=[_m(1, "a", [("○", 0.98)]), _m(1, "b", [("伯", 0.99)]),
+                          _m(2, "a", [("○", 0.98)]), _m(2, "b", [("○", 0.98)])])
+    cells_col = NS(period=1.0, border_top=0.0, cells=[NS(slot=s, sub=sub, y0=s - 1.0, y1=float(s)) for s in (1, 2) for sub in ("a", "b")])
+    units = C.column_units(BOOK, PAGE, 1, match_col, cells_col, lambda i: "", symbols=True, circle_ext=True)
+    assert units[0].circ == frozenset({"a"}) and not units[0].sym
+    assert units[1].sym and not units[1].circ                            # 两行都是圈：照旧 sym
+
+
+def test_circle_sub_line_keeps_gap_in_middle_of_other_row():
+    """CV0 12-24：圈号在 a 行时，b 行整理本字位中间的空位不能被压掉（原来按「非空字」重排，b 行后面的字往前挪一格、a/b 错开）。
+    解析器不会产出这种整理本行，直接造单元；整理本 a 行「甲丙」、b 行「乙 空 戊」，格 a 行第 1 格是圈。"""
+    u = C._unit
+    ln = C.RefLine(idx=0, units=[u("n", "甲", "乙"), u("n", "丙", ""), u("n", "", "戊")], han_start=0, text="甲丙乙戊")
+    units = [_nu(1, 1.0, "○", "?", {"a"}), _nu(2, 2.0, "?", "?"), _nu(3, 3.0, "?", "?")]
+    got = _coord_map(units, C.circle_sub_line(ln, units))
+    assert [got[k] for k in ("id1a", "id2a", "id3a")] == ["", "甲", "丙"]
+    assert [got[k] for k in ("id1b", "id2b", "id3b")] == ["乙", "", "戊"]             # b 行空位保持在第 2 格
+
+
+def test_circle_sub_line_gap_counts_as_cell_in_circle_row():
+    """圈号行自己中间有空位：空位对应一个空格，字位数要连空位一起算；对不上仍不动。"""
+    u = C._unit
+    ln = C.RefLine(idx=0, units=[u("n", "甲", "x"), u("n", "", "y"), u("n", "乙", "z")], han_start=0, text="甲乙xyz")
+    ok = [_nu(1, 1.0, "○", "?", {"a"}), _nu(2, 2.0, "?", "?"), _nu(3, 3.0, "?", "?"), _nu(4, 4.0, "?", "?")]   # a：4 格 − 1 圈 = 3 位（甲 空 乙）
+    got = _coord_map(ok, C.circle_sub_line(ln, ok))
+    assert [got[f"id{i}a"] for i in (1, 2, 3, 4)] == ["", "甲", "", "乙"]
+    bad = [_nu(1, 1.0, "○", "?", {"a"}), _nu(2, 2.0, "?", "?"), _nu(3, 3.0, "?", "?")]                        # a：3 格 − 1 圈 = 2 ≠ 3 位
+    assert C.circle_sub_line(ln, bad) is ln

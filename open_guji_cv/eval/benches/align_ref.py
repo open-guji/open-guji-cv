@@ -114,7 +114,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id=ID, title="4a 参照对位：空参照格比例、种子格参照字对错",
+    id=ID, params=("align_ref",), title="4a 参照对位：空参照格比例、种子格参照字对错",
     steps=("align_ref",), owner="CV0", gold=GOLD, needs=("gold", "products", "config", "corpus"),
     primary="empty_rate", run=run, score=score, mode="run", cost="light",
     guards=(Guard("flip_worse", "max", 0),), suites=("decide",), item_key="id", item_ok="ok", plan=plan,

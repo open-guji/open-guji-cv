@@ -27,11 +27,13 @@ char-candidates 实测 λ=0.01：首位 72.9→78.4、前 10 94.1→96.6、前 5
 """
 from __future__ import annotations
 
+from typing import ClassVar
+
 from pydantic import BaseModel, model_serializer
 
 from ..core.spec import StepSpec
 from ..hanzi.slices import BASELINE_FAMILY, family_digest
-from ..core.step import RunContext, Step, register_step
+from ..core.step import STEPS, RunContext, Step, register_step
 from ..products.kinds.chars import CharRec, PageChars
 from ..products.kinds.read import CandRec, ColumnCand, PageCand
 
@@ -39,8 +41,10 @@ _PACK: dict = {}
 
 
 class GlyphCandidateParams(BaseModel):
+    _DROP_IF_TRUE: ClassVar[tuple[str, ...]] = ()
     enabled: bool = True
-    """开不开 3c（书级）。**缺省开**（2026-12-16 Sheldon 定：所有书的整理都要跑 3c；原缺省关）。关要在书配置里写 `enabled: false` 并登记理由。"""
+    """开不开全格 3c（书级）。缺省开（2026-12-16 Sheldon 定：所有书都跑 3c）；**2026-12-23 起实际生效值由 `route_3c` 推出**：
+    analyzer 开且 read_3c 关的书（绝大多数）走按需 3c，这里写什么都当退役键，全格不跑。"""
     topk: int = 50
     """每格留几个候选（含并进来的异体族成员）。"""
     fam_top: int = 5
@@ -49,9 +53,6 @@ class GlyphCandidateParams(BaseModel):
     """异体族成员插在图像前几名之后。"""
     model: str = ""
     """向量模型与字表包的版本，**自动填**（`model_version`），yaml 里不用写；进参数指纹。"""
-    alt_columns: bool = True
-    """备选切法列（`char_index.alt_columns`，row_segment `alt_cut`）也出候选（2026-11-29，脉经 2 册 16:8 备选格 幾 读成 饑：
-    备选格只有 3a，没有 3c 补候选）。2026-12-21 起缺省开（没有备选列的书产物逐位不变）；**缺省不进参数指纹，写 false 才进**。"""
     ocr_fuse: float = 0.0
     """并进 3f `glyph_ocr` 候选重排的权重 λ（见模块头）；0＝不并。**只在大于 0 时进参数指纹**。"""
     font_rerank: str = ""
@@ -65,6 +66,10 @@ class GlyphCandidateParams(BaseModel):
     font_rerank_fonts: str = ""
     """参与取最大的字体，逗号分隔的字体文件名前缀（`FONT_ORDER` 里的 iming／jigmo／kangxi／genmin）；空＝全部。
     康熙体（TypeLand）是商业字体、授权待定，书层可在此去掉。只在 font_rerank 非空时进指纹。"""
+    font_rerank_keep_top1: bool = False
+    """（2026-12-24）`font_rerank` 开着时原首位不动，只重排其余：重排前 3a 前的 r5 余弦首位那个字仍排第 1，其余前 k 名按
+    逐字体最大分重排，且分不超过原首位的原分（不抬高首位的分）。缺省关；**只在 font_rerank 非空且本键为真时进参数指纹**。
+    史記 02 离线估计：整体重排 @1 −1.1pt，保首位后 @1 回到原样、@10 保住约 2/3 以上；精确数见 bench。"""
     hanzi: str = ""
     """异体族展开读的那一片库内容的摘要（`hanzi.slices.family_digest`），**自动填**（开着才填），yaml 里不用写；
     与接入时的基线相同就不进参数指纹（已有产物逐位不变），库的这一片变了才进、产物才过期。"""
@@ -72,13 +77,16 @@ class GlyphCandidateParams(BaseModel):
     @model_serializer(mode="wrap")
     def _drop_default(self, handler):
         d = handler(self)
-        if isinstance(d, dict) and d.get("alt_columns"):
-            d.pop("alt_columns", None)
+        for k in self._DROP_IF_TRUE:   # 子类（3c 按需 glyph_candidate_late）自带的「缺省真不进指纹」键
+            if isinstance(d, dict) and d.get(k):
+                d.pop(k, None)
         if isinstance(d, dict) and not d.get("ocr_fuse"):
             d.pop("ocr_fuse", None)
         if isinstance(d, dict) and not d.get("font_rerank"):
-            for k in ("font_rerank", "font_rerank_k", "font_rerank_fonts"):
+            for k in ("font_rerank", "font_rerank_k", "font_rerank_fonts", "font_rerank_keep_top1"):
                 d.pop(k, None)
+        if isinstance(d, dict) and not d.get("font_rerank_keep_top1"):
+            d.pop("font_rerank_keep_top1", None)
         if isinstance(d, dict) and d.get("hanzi", "") in ("", BASELINE_FAMILY):
             d.pop("hanzi", None)
         return d
@@ -88,6 +96,22 @@ class GlyphCandidateParams(BaseModel):
             object.__setattr__(self, "model", model_version())
         if self.enabled and self.fam_top > 0 and not self.hanzi:
             object.__setattr__(self, "hanzi", family_digest())
+
+
+_READ_3C_STEPS = ("align_ref", "context_decide", "char_decide")
+
+
+def route_3c(ctx) -> str:
+    """本书 3c 走哪条路（2026-12-23 转正，CV4 定的三条，按顺序判；不另设书层开关）：
+    1. `glyph_analyzer` 关着 → "keep"：不跑按需 3c，全格 `glyph_candidate` 照书配置（维持现状，史記／殿本／四庫總目这类 141 册）；
+    2. 任一读口 `read_3c` 开着（脉经 2–6）→ "full"：全格 3c，不跑按需；
+    3. 其余 → "late"：按需 3c（`glyph_candidate_late`＋`glyph_final`），全格不跑，书配置里旧的 `glyph_candidate.enabled` 当退役键处理
+       （写了 true 也不再跑全格；`font_rerank`、`ocr_fuse` 等算法键由按需步骤原样沿用）。"""
+    if not getattr(ctx.params_for(STEPS["glyph_analyzer"]), "enabled", True):
+        return "keep"
+    if any(bool(getattr(ctx.params_for(STEPS[sid]), "read_3c", False)) for sid in _READ_3C_STEPS if sid in STEPS):
+        return "full"
+    return "late"
 
 
 def model_version() -> str:
@@ -168,7 +192,7 @@ def font_files(spec: str) -> list[str]:
     return fs
 
 
-def font_rerank_sims(L: dict, q, s, k: int, files: list[str]):
+def font_rerank_sims(L: dict, q, s, k: int, files: list[str], keep_top1: bool = False):
     """前 k 名的分换成 max(自己的 r5 余弦, 逐字体最大余弦)，其余位置不动；返回新的 sims 向量。
 
     `rank_cell` 照旧按 sims 排序、族展开读各字 sims，所以输出的次序与分一致（下游再按分排也不变）。纯函数部分见 `overlay_head`。
@@ -182,14 +206,25 @@ def font_rerank_sims(L: dict, q, s, k: int, files: list[str]):
         v = _char_font_embs(L, L["chars"][int(j)], files)
         if len(v):
             m[i] = float((v @ q).max())
-    return overlay_head(s, top, m)
+    return overlay_head(s, top, m, keep_top1)
 
 
-def overlay_head(s, top, m):
-    """`top`（行号）里每字的分取 max(s, m)；m=-1（该字没有任何字体渲染）时等于原分；其余位置不动。"""
+def overlay_head(s, top, m, keep_top1: bool = False):
+    """`top`（行号）里每字的分取 max(s, m)；m=-1（该字没有任何字体渲染）时等于原分；其余位置不动。
+
+    `keep_top1`：`top` 已按原分降序，`top[0]` 是原首位，保持它排第 1 且分不变；其余前 k 名里分超过「原首位原分 − 1e-6」的，
+    按重排后的次序压到略低于它（每名再低 1e-7），次序不变。"""
     import numpy as np
     out = np.array(s, copy=True)
     out[top] = np.maximum(out[top], np.asarray(m, out.dtype))
+    if keep_top1 and len(top) > 1:
+        j0, rest = top[0], np.asarray(top[1:])
+        cap = out.dtype.type(s[j0] - 1e-6)
+        out[j0] = s[j0]
+        over = rest[out[rest] > cap]
+        if len(over):
+            for r, j in enumerate(over[np.argsort(-out[over], kind="stable")]):
+                out[j] = cap - out.dtype.type(1e-7) * r
     return out
 
 
@@ -231,10 +266,26 @@ class GlyphCandidateStep(Step):
         params=GlyphCandidateParams,
         needs=("model",),
         code_deps=("open_guji_cv.clustering.cnn_candidates", "open_guji_cv.clustering.emb_pack",
-                   "open_guji_cv.clustering.normalize", "open_guji_cv.hanzi.db", "open_guji_cv.clustering.uni_ocr",
+                   "open_guji_cv.clustering.normalize", "open_guji_cv.clustering.bar_rules", "open_guji_cv.hanzi.db", "open_guji_cv.clustering.uni_ocr",
                    "open_guji_cv.clustering.font_candidates", "open_guji_cv.clustering.synth"),
         enabled_by="enabled",
     )
+
+    def route(self, ctx) -> str:
+        return route_3c(ctx)
+
+    def book_params(self, p, ctx):
+        """`enabled` 按 `route_3c` 定：late 路一律关全格；full 路开全格；keep 路不动。"""
+        route = route_3c(ctx)
+        on = {"late": False, "full": True}.get(route, p.enabled)
+        if p.enabled == on:
+            return p
+        upd: dict = {"enabled": on}
+        if on:
+            upd["model"] = p.model or model_version()
+            if p.fam_top > 0:
+                upd["hanzi"] = p.hanzi or family_digest()
+        return p.model_copy(update=upd)
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         p: GlyphCandidateParams = ctx.params_for(self)  # type: ignore[assignment]
@@ -247,7 +298,7 @@ class GlyphCandidateStep(Step):
                 ocr_by = {}
         cols = self._cands(ctx, p, chars.columns, ocr_by)
         # 备选列与主切法同号同 id，字块键带备选标记（`CharRec.patch_key`）；单独一遍，不进主切法那批
-        ran = bool(p.alt_columns and chars.alt_columns)
+        ran = bool(chars.alt_columns)
         alt: list = []
         if ran:
             from ..products.alt_id import alt_groups, carry_alt_id
@@ -282,7 +333,7 @@ class GlyphCandidateStep(Step):
             files = font_files(p.font_rerank_fonts) if p.font_rerank == "max" else []
             for qi, ((col, r), s) in enumerate(zip(queue, sims)):
                 s = np.asarray(s)
-                s_rank = font_rerank_sims(L, q[qi], s, p.font_rerank_k, files) if files else s
+                s_rank = font_rerank_sims(L, q[qi], s, p.font_rerank_k, files, p.font_rerank_keep_top1) if files else s
                 cands, fam_of = rank_cell(s_rank, L["chars"], L["index"], L["family"],
                                           p.topk, p.fam_top, p.fam_after)
                 o = (ocr_by or {}).get(r.id)

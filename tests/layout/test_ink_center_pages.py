@@ -31,7 +31,7 @@ def _run(tmp_path, monkeypatch, gray, recenter, book_kw, bd_params, tag):
         return got["r"]
 
     monkeypatch.setattr(ink_center, "recenter_lines", spy)
-    params = {"border_detect": dict(bd_params, col_ink_recenter=recenter)}
+    params = {"border_detect": dict(bd_params, **({} if recenter is None else {"col_ink_recenter": recenter}))}
     ctx = make_ctx(tmp_path / tag, make_book(params=params, **book_kw), raw={1: gray})
     out = STEPS["border_detect"].run_page(ctx, 1)
     verts = [(round(v.x_at_top, 2), round(v.slope, 5)) for v in out["borders"].verticals]
@@ -46,8 +46,8 @@ def _gray(name):
 
 def test_sgw_faint_rules_page_recentered_and_better(tmp_path, monkeypatch):
     g = _gray("sgw001_p137.png")
-    bd = {"fat_edge": True, "grid_text_fit": True, "bottom_weak_ratio": 0.3,
-          "vline_override_robust_slope": True, "hline_hints": {1: {"top": 645}}}
+    bd = {"fat_edge": True, "bottom_weak_ratio": 0.3,
+          "hline_hints": {1: {"top": 645}}}
     off, r0 = _run(tmp_path, monkeypatch, g, 0, _SGW, bd, "off")
     on, r1 = _run(tmp_path, monkeypatch, g, 0.07, _SGW, bd, "on")
     assert not r0                                   # 关＝钩子不跑
@@ -58,7 +58,7 @@ def test_sgw_faint_rules_page_recentered_and_better(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("name,book_kw,bd", [
-    ("sgw023_p113.png", _SGW, {"fat_edge": True, "grid_text_fit": True, "bottom_weak_ratio": 0.3}),
+    ("sgw023_p113.png", _SGW, {"fat_edge": True, "bottom_weak_ratio": 0.3}),
 ])
 def test_same_layout_good_page_untouched(tmp_path, monkeypatch, name, book_kw, bd):
     g = _gray(name)
@@ -73,3 +73,29 @@ def test_other_layout_grid_page_untouched(tmp_path, monkeypatch, fixture_page):
     off, _ = _run(tmp_path, monkeypatch, fixture_page, 0, kw, {}, "off")
     on, r = _run(tmp_path, monkeypatch, fixture_page, 0.07, kw, {}, "on")
     assert not r and on == off
+
+
+def test_default_recenter_off_and_bend_guard_switch(tmp_path, monkeypatch):
+    """2026-12-24（CV0 定）：col_ink_recenter 缺省关；离群折线护栏 `bend_outlier_px` 缺省 36（开），全上古文套书层写 0 关。
+    全上古文 023 的 20 个重定页里，缺省开的重定把边列收窄成版心（p10 首列、p55 末列整列丢）、护栏把夹注列线退回直线位，
+    两处都关与 v0.12.16 逐项相同（CV2 四臂表）。冻结真页 001 p137（重定会触发的页）：缺省不重定、线与显式关逐位相同；
+    `bend_outlier_px: 0` 时护栏不走。"""
+    import open_guji_cv.seg.polyline as polyline
+    called = []
+    real = polyline.fix_bend_outliers
+    monkeypatch.setattr(polyline, "fix_bend_outliers", lambda *a, **k: (called.append(1), real(*a, **k))[1])
+    g = _gray("sgw001_p137.png")
+    bd = {"fat_edge": True, "bottom_weak_ratio": 0.3, "hline_hints": {1: {"top": 645}}}
+    dflt, r_d = _run(tmp_path, monkeypatch, g, None, _SGW, bd, "dflt")
+    off, _ = _run(tmp_path, monkeypatch, g, 0, _SGW, bd, "off")
+    assert not r_d and dflt == off                 # 缺省＝关
+    assert called                                  # 缺省 36＝护栏开：确实被调用
+    called.clear()
+    _run(tmp_path, monkeypatch, g, None, _SGW, dict(bd, bend_outlier_px=0), "bend0")
+    assert not called                              # 写 0＝护栏不走
+
+
+def test_bend_outlier_px_dump():
+    from open_guji_cv.steps.border_detect import BorderDetectParams
+    assert "bend_outlier_px" not in BorderDetectParams().model_dump()                     # 缺省 36 不进 dump（指纹与退役期逐位相同）
+    assert BorderDetectParams(bend_outlier_px=0).model_dump()["bend_outlier_px"] == 0     # 写 0 进 dump（套书层关＝产物过期重算）

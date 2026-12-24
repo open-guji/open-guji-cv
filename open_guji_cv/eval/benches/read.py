@@ -196,7 +196,7 @@ def advset_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-3a-advset", title="3a 库外拒识（库里没有的字被判 same，形近层题数）", steps=("glyph_match",), owner="CV3",
+    id="read-3a-advset", params=("glyph_match.sim_model",), title="3a 库外拒识（库里没有的字被判 same，形近层题数）", steps=("glyph_match",), owner="CV3",
     gold=ADVSET, needs=("gold", "config"), primary="形近误认", run=advset_run, score=advset_score, mode="run", cost="light",
     guards=(Guard("flip_worse", "max", 0),), suites=("read", "read-3a"), item_key="id", item_ok="ok",
     args={"sim_model": "点名相似度模型权重（缺省读书配置 glyph_match.sim_model；cov＝只覆盖分）", "cfg_vol": "取哪一册的配置（缺省这次跑的第一册）",
@@ -206,6 +206,37 @@ register(BenchSpec(
 # ------------------------------------------------------------------ 3a 要字形库的三个（e2e、nearform、sim）
 #: 三书人裁冻结分片（char-clustering/samples）；库＝该书册钉的字形库（框架按 glyph_lib 建 `output/glyph-g<N>.db`）
 E2E_SHARD = {SIKU: "004-siku-v2-human", SHIJI: "005-shiji-human", QTW: "006-qtw-human"}
+#: `--arg eval_set=`：`r1224`（缺省，2026-12-24 起）＝按现行切分重冻的版本（旧块缺偏旁／格号漂移的格换图，见各分片 expected.json 的
+#: recut_1224 与逐格 crop_src）；`old`＝11-05 冻的旧版。换尺子：基线要连同评测集版本一起记。
+EVAL_SET_SUFFIX = {"old": "", "r1224": "-r1224"}
+EVAL_SET_DEFAULT = "r1224"
+
+
+#: 评测字块里「旧块」（11-05 从当时库图冻的、没按现行切分核过）超过这个占比就在结果里告警（12-24 CV0 要求：防评测字块再过期）
+STALE_CROP_WARN = 0.30
+
+
+def crop_source_info(expected: dict) -> dict:
+    """分片 expected.json → 字块来源汇总：每格 `crop_src`（recut-r1224：…／old-kept：…／old-2026-11-05，旧版分片没有这个字段算旧块）、
+    重冻的册与版本（`recut_1224`）。旧块占比超 `STALE_CROP_WARN` 给告警字样。"""
+    cnt: dict[str, int] = {}
+    for x in expected.get("instances") or []:
+        k = str(x.get("crop_src") or "old-2026-11-05").split(":")[0]
+        cnt[k] = cnt.get(k, 0) + 1
+    n = sum(cnt.values()) or 1
+    old = sum(v for k, v in cnt.items() if k.startswith("old"))
+    out = {"crop_src": cnt, "旧块占比": round(old / n, 4), "recut": expected.get("recut_1224") or None}
+    if old / n > STALE_CROP_WARN:
+        out["告警"] = (f"评测字块有 {old / n:.0%} 是旧块（11-05 冻，没按现行切分核过；已重冻的册："
+                     f"{(expected.get('recut_1224') or {}).get('vols') or '无'}）：切字类改动后这些格的结论要打折")
+    return out
+
+
+def _e2e_shard(ctx) -> str:
+    es = str(ctx.args.get("eval_set", "") or EVAL_SET_DEFAULT)
+    if es not in EVAL_SET_SUFFIX:
+        raise ValueError(f"--arg eval_set= 只认 {sorted(EVAL_SET_SUFFIX)}")
+    return E2E_SHARD[ctx.book] + EVAL_SET_SUFFIX[es]
 
 
 def _shard_vol(items: Path) -> str | None:
@@ -292,7 +323,7 @@ def e2e_run(ctx: BenchCtx, stem: str = "e2e", openset: bool = False) -> Path:
     db, s = _need_db(ctx)
     if s:
         return s
-    shard = E2E_SHARD[ctx.book]
+    shard = _e2e_shard(ctx)
     out, rows = Path(ctx.work) / f"{stem}.json", Path(ctx.work) / f"{stem}-rows"
     sv = _shard_vol(Path(ctx.res["gold"]) / "samples" / shard / "rare.jsonl")
     kv, src = ctx.real_kv("glyph_match", sv), ctx.config_src(sv)
@@ -317,7 +348,7 @@ def e2e_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if (r := _skipped("read-3a-e2e", ctx, pred)):
         return r
     d = json.loads(Path(pred).read_text(encoding="utf-8"))
-    shard = E2E_SHARD[ctx.book]
+    shard = _e2e_shard(ctx)
     h = d[shard]["headline"]
     n_ans = h.get("n_ans") or 0
     m = {"same 精度": _pct(h.get("same_prec")), "novel 误放": h.get("novel_false_same_n"),
@@ -326,7 +357,16 @@ def e2e_score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "novel 误放·同形异码": h.get("novel_false_same_variant_n"), "same 错格·同形异码": h.get("same_err_variant"),
          "same 错格": h.get("same_err"), "answerable n": n_ans, "novel n": h.get("n_novel"), "ms/格 p50": h.get("ms_p50"),
          "hard_pair rank1": _pct((d[shard].get("hard_pair") or {}).get("rank1")),
+         # 全部格口径（CV0 12-24 错格口径更正）：上面的汇总只算去掉 hard_pair 和体检标记格后的 clean_pop，这两类格认错判 same 不进去
+         "全部格 same 精度": _pct((d[shard].get("all") or {}).get("same_prec")),
+         "全部格 same 错格": (d[shard].get("all") or {}).get("same_err"),
+         "全部格 novel 误放": (d[shard].get("all") or {}).get("novel_false_same_n"),
+         "全部格 n": (d[shard].get("all") or {}).get("n"),
          "config_src": (d.get("protocol") or {}).get("config_src")}
+    ef = Path(ctx.res["gold"]) / "samples" / shard / "expected.json" if ctx.res.get("gold") else None
+    if ef is not None and ef.is_file():
+        m["字块来源"] = crop_source_info(json.loads(ef.read_text(encoding="utf-8")))
+        m["评测集"] = shard
     pert = {k: _pct((v.get("perturbed") or {}).get("rank1"))
             for k, v in (d[shard].get("perturb") or {}).items() if isinstance(v, dict)}
     if pert:
@@ -339,17 +379,22 @@ def e2e_score(ctx: BenchCtx, pred: Path) -> BenchResult:
                 continue
             ok = (x["verdict"] == "same" and x.get("char") == x["gold"]) if x["answerable"] else x["verdict"] != "same"
             items.append({"id": x["id"], "ok": bool(ok), "answerable": x["answerable"], "verdict": x["verdict"]})
+    # 上面的「same 错格／精度」是 headline 口径：不含 hard_pair（形近字对）与体检标记格。
+    # 这两类认错恰是最要看的，另按全部格记一项（含库外误放），判开关零错以它和逐格结果为准（12-24 near_shape 漏格）。
+    if items:
+        m["错 same·全部格"] = sum(x["verdict"] == "same" and not x["ok"] for x in items)
     return BenchResult("read-3a-e2e", ctx.book, ctx.vols, m, "same 精度", items=items, n=len(items) or None)
 
 
 #: cost light：11-28 执行机实跑 e2e 三书各约 4.5 分、nearform 6 分、sim 6 分（含备字形库），都在 10 分钟内（CV0 核）
 register(BenchSpec(
-    id="read-3a-e2e", title="3a 端到端比对（三书人裁冻结分片×本书册钉字形库，留一；answerable／novel 分报，另加受控扰动）",
+    id="read-3a-e2e", params=("glyph_match",), title="3a 端到端比对（三书人裁冻结分片×本书册钉字形库，留一；answerable／novel 分报，另加受控扰动）",
     steps=("glyph_match",), owner="CV3", gold={b: "char-clustering" for b in E2E_SHARD},
     needs=("gold", "config", "glyph_lib", "torch"), primary="same 精度", run=e2e_run, score=e2e_score, mode="run",
     cost="light", plan=_lib_plan(lambda b: f"samples/{E2E_SHARD.get(b, '')}/rare.jsonl"),
     guards=(Guard("flip_worse", "max", 0),), suites=("read", "read-3a"), item_key="id", item_ok="ok",
-    args={"db": "字形库路径（缺省用框架按册钉备好的）", "perturb": "受控扰动（缺省 1；0 关）", "limit": "只取前 N 格（试跑）"}))
+    args={"db": "字形库路径（缺省用框架按册钉备好的）", "perturb": "受控扰动（缺省 1；0 关）", "limit": "只取前 N 格（试跑）",
+          "eval_set": "评测集版本：缺省 r1224（12-24 按现行切分重冻，换了缺偏旁／漂移的字块）；old＝11-05 冻的旧版"}))
 
 
 def openset_run(ctx: BenchCtx) -> Path:
@@ -361,7 +406,7 @@ def openset_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if (r := _skipped("read-3a-openset", ctx, pred)):
         return r
     d = json.loads(Path(pred).read_text(encoding="utf-8"))
-    shard = E2E_SHARD[ctx.book]
+    shard = _e2e_shard(ctx)
     o = d[shard].get("openset") or {}
     h = d[shard]["headline"]
     tail = (o.get("by_lib_n") or {}).get("1-5") or {}
@@ -383,12 +428,12 @@ def openset_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 #: cost：12-01 云端 4 核实测殿本 g24（覆盖分）全量约 5 分；史記（CNN＋fuse）10.5 分，全唐文库更大，两本记 heavy
 register(BenchSpec(
-    id="read-3a-openset", title="3a 库外模拟（三书人裁冻结分片；把金标字整个字头从库里摘掉后重查库重判，判 same 即库外误认）",
+    id="read-3a-openset", params=("glyph_match",), title="3a 库外模拟（三书人裁冻结分片；把金标字整个字头从库里摘掉后重查库重判，判 same 即库外误认）",
     steps=("glyph_match",), owner="CV3", gold={b: "char-clustering" for b in E2E_SHARD},
     needs=("gold", "config", "glyph_lib", "torch"), primary="库外误认", run=openset_run, score=openset_score, mode="run",
     cost={SHIJI: "heavy", QTW: "heavy", "default": "light"}, plan=_lib_plan(lambda b: f"samples/{E2E_SHARD.get(b, '')}/rare.jsonl"),
     guards=(Guard("flip_worse", "max", 0),), suites=("read", "read-3a"), item_key="id", item_ok="ok",
-    args={"db": "字形库路径（缺省用框架按册钉备好的）", "limit": "只取前 N 格（试跑）"}))
+    args={"db": "字形库路径（缺省用框架按册钉备好的）", "limit": "只取前 N 格（试跑）", "eval_set": "同 read-3a-e2e"}))
 
 
 NEARFORM = {QTW: "glyph-match/nearform-qtw"}
@@ -434,7 +479,7 @@ def nearform_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-3a-nearform", title="3a 形近字组·全唐文（118 对、三轮人裁；生产嵌入对全库近邻，量首位是对家字）",
+    id="read-3a-nearform", params=("glyph_match.sim_model",), title="3a 形近字组·全唐文（118 对、三轮人裁；生产嵌入对全库近邻，量首位是对家字）",
     steps=("glyph_match",), owner="CV3", gold=NEARFORM, needs=("gold", "config", "glyph_lib", "torch"),
     primary="对家误认", run=nearform_run, score=nearform_score, mode="run", cost="light",
     plan=_lib_plan(lambda b: "items.jsonl"), suites=("read", "read-3a"),
@@ -472,7 +517,7 @@ def sim_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-3a-sim", title="3a 逐对相似度·全唐文（固定候选池、只换相似度函数：生产覆盖分、τ3、融合、CNN）",
+    id="read-3a-sim", params=("glyph_match.sim_model",), title="3a 逐对相似度·全唐文（固定候选池、只换相似度函数：生产覆盖分、τ3、融合、CNN）",
     steps=("glyph_match",), owner="CV3", gold={QTW: "char-clustering"}, needs=("gold", "config", "glyph_lib", "torch"),
     primary="cnn_qtw auroc", run=sim_run, score=sim_score, mode="run", cost="light",
     plan=_lib_plan(lambda b: f"samples/{E2E_SHARD[QTW]}/rare.jsonl"), suites=("read", "read-3a"),
@@ -519,7 +564,7 @@ def damaged_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-3a-damaged", title="3a 真实残损格（误放、首位、放行，分残笔／细笔／对照）", steps=("glyph_match",),
+    id="read-3a-damaged", params=("glyph_match.sim_model",), title="3a 真实残损格（误放、首位、放行，分残笔／细笔／对照）", steps=("glyph_match",),
     owner="CV3", gold=DAMAGED, needs=("gold", "config"), primary="误放", run=damaged_run, score=damaged_score, mode="run",
     guards=(Guard("flip_worse", "max", 0),), suites=("read", "read-3a"), item_key="id", item_ok="ok",
     args={"sim_model": "同 read-3a-advset", "workers": "进程数（缺省 4）"}))
@@ -619,7 +664,7 @@ def near_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-3b-near", title="3b 形近字组整体（组内误判、判对、弃权、覆盖、ECE、耗时）", steps=("glyph_near",),
+    id="read-3b-near", params=("near_knn_pick",), title="3b 形近字组整体（组内误判、判对、弃权、覆盖、ECE、耗时）", steps=("glyph_near",),
     owner="CV3", gold={SIKU: NEAR_SHARD, SHIJI: NEAR_SHARD, QTW: NEAR_SHARD}, needs=("gold", "config"),
     primary="组内误判", run=near_run, score=near_score, mode="run", plan=near_plan,
     guards=(Guard("flip_worse", "max", 0), Guard("缺模型", "max", 0)), suites=("read", "near"),
@@ -646,13 +691,15 @@ def _rare_index_missing() -> str | None:
         return "torch 装不上或起不来（uv pip install -e \".[torch]\"；装完 python -c \"import torch\" 自检）"
     # 3c glyph_candidate 读的是发布的全字表向量包（emb_pack），键含 ckpt／字体／代码指纹（12-21 ZM 殿本 28 册：只报笼统 RuntimeError）
     from ...clustering.emb_pack import current_spec, find, version_of
+    from ..emb_explain import explain_mismatch
     from ...clustering.font_candidates import font_set_fingerprint
     if find(current_spec()) is None:
         if font_set_fingerprint() == "nofonts":
             return ("fonts/ 里一个字体都没有（字体 12-07 起不进 git）：先 `guji font fetch`，"
                     f"再 `guji cache pull-rare-index --charset {RARE_CHARSET}`")
         return (f"没有与本机同规格的全字表向量包（本机规格 {version_of(current_spec())}）：先 `guji font fetch`、`guji model fetch`，"
-                f"再 `guji cache pull-rare-index --charset {RARE_CHARSET}`；仍不行＝本 cv 版本还没发布对应向量包，换到发布过的 cv 版本")
+                f"再 `guji cache pull-rare-index --charset {RARE_CHARSET}`；仍不行＝本 cv 版本还没发布对应向量包，换到发布过的 cv 版本。"
+                f"具体：{explain_mismatch()}")
     _k, f, _x = inst.emb_index_key(base_charset(RARE_CHARSET))
     if not f.exists():
         return (f"缺向量模板索引 {f.name}：先 `guji font fetch` 再 `guji cache pull-rare-index --charset {RARE_CHARSET}`"
@@ -909,7 +956,7 @@ def vis_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-3e-vis", title="3e 看图大模型 glyph_vis（缺省参数下的触发量；最小测试集 50 格的候选覆盖与答对率，答案缺省读冻结的 vis3e/answers.jsonl）",
+    id="read-3e-vis", params=("glyph_vis", "flat:glyph_vis"), title="3e 看图大模型 glyph_vis（缺省参数下的触发量；最小测试集 50 格的候选覆盖与答对率，答案缺省读冻结的 vis3e/answers.jsonl）",
     steps=("glyph_vis",), owner="CV3", gold={SIKU: NEAR_SHARD, "siku-zongmu": NEAR_SHARD, SHIJI: NEAR_SHARD, QTW: NEAR_SHARD},
     needs=("gold", "config"), primary="触发格", run=vis_run, score=vis_score, mode="run", plan=near_plan,
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
@@ -1038,9 +1085,7 @@ def _final_e(ctx: BenchCtx) -> tuple[list[dict] | None, str | None]:
 
 
 def final_run(ctx: BenchCtx) -> Path:
-    if ctx.params:
-        raise NotImplementedError("read-final 不吃 --params；比改代码前后用 --against")
-    u = _final_u(ctx)
+    u = _final_u(ctx)       # --params 只作用在未定格这一路，且只有 _final_u 真读的键：收尾 topk、3c 的 topk／fam_top／fam_after
     try:
         e, why = _final_e(ctx)
     except RuntimeError as ex:                           # 3b 那一路跑崩不连累未定格那一路，记下原因
@@ -1137,7 +1182,7 @@ def final_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-final", title="识字收尾 glyph_analyzer 整步（未定格前 1／前 10、p 的 ECE）", steps=("glyph_analyzer",),
+    id="read-final", params=("glyph_analyzer.topk", "glyph_candidate.topk", "glyph_candidate.fam_top", "glyph_candidate.fam_after"), title="识字收尾 glyph_analyzer 整步（未定格前 1／前 10、p 的 ECE）", steps=("glyph_analyzer",),
     owner="CV3", gold={SIKU: FINAL_GOLD, "siku-zongmu": FINAL_GOLD, SHIJI: FINAL_GOLD, QTW: FINAL_GOLD},
     gold_extra=(*FINAL_CROPS, NEAR_SHARD), needs=("gold", "torch", "config"), primary="未定格 前10", run=final_run, score=final_score, mode="run",
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",
@@ -1292,7 +1337,7 @@ def traits_score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="read-3d-traits", title="3d 其他特征 cell_traits（最小测试集：殿本列端尺子＋三书待审卡人裁非字格；原始分 ≥0.5 的检出／误报）",
+    id="read-3d-traits", params=("residue_touch", "cell_traits.residue_touch"), title="3d 其他特征 cell_traits（最小测试集：殿本列端尺子＋三书待审卡人裁非字格；原始分 ≥0.5 的检出／误报）",
     steps=("cell_traits",), owner="CV3", gold={SIKU: TRAITS_FEC, "siku-zongmu": TRAITS_FEC, SHIJI: FINAL_GOLD, QTW: FINAL_GOLD},
     gold_extra=(FINAL_GOLD, *FINAL_CROPS, TRAITS_GOLD), needs=("gold", "config"), primary="卡·误报率", run=traits_run, score=traits_score, mode="run",
     guards=(Guard("flip_worse", "max", 0),), suites=("read",), item_key="id", item_ok="ok",

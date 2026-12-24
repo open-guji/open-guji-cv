@@ -21,6 +21,7 @@ import sys
 from argparse import Namespace
 from pathlib import Path
 
+from ..bench import CUT_STEPS
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 
 #: dataset 里 cut-bench 的子目录名（短名）→ 书 id
@@ -124,6 +125,7 @@ def run(ctx: BenchCtx) -> Path:
                             layout_from=str(fl) if fl is not None else None))
     if not todo:
         raise RuntimeError(f"冻结包里没有一页可跑（全部缺 {FROZEN_MUST}）：{ctx.env.get('skipped_pages')}")
+    print(f"[进度] 冻结完 {sum(len(p) for p in todo.values())} 页，开始拷贝工作区", flush=True)
     pred = ctx.work / "pred"
     if pred.exists():
         shutil.rmtree(pred)
@@ -131,18 +133,30 @@ def run(ctx: BenchCtx) -> Path:
     dh = pred / "datahome"
     if ctx.res.get("data_home") and (Path(ctx.res["data_home"]) / "main" / ".borrowed").exists():
         copytree_readonly(Path(ctx.res["data_home"]) / "main" / ".borrowed", dh / "main" / ".borrowed")
+    print("[进度] 拷贝完，开始分批切字", flush=True)
     env = run_env(pred)
+    jobs = CB._safe_jobs()
+    batch = int(os.environ.get("GUJI_CUTBENCH_BATCH", "30") or 30)
     for vol, pages in todo.items():
-        cmd = [sys.executable, "-m", "open_guji_cv", "pipeline", ctx.args.get("pipeline", "guji_default"), vol,
-               "-w", str(pred / "ws"), "--from", "cut", "--to", "cut", "--pages", ",".join(map(str, pages)), "--force",
-               "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "bench cut-2d"]
-        if ctx.params:
-            cmd += ["--params", json.dumps(ctx.params, ensure_ascii=False)]
-        r = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
-        (ctx.work / f"run-{vol}.log").write_text(r.stdout + "\n" + r.stderr, encoding="utf-8")
-        if r.returncode:
-            raise RuntimeError(f"{vol} 切字跑失败（日志 {ctx.work}/run-{vol}.log）：{r.stderr[-500:]}")
-        check_products(ctx, pred, vol, pages, r.stdout + "\n" + r.stderr)
+        # 一册页分批交 pipeline（每批做完落盘再下一批）、进程数封顶、输出写文件不留内存（12-22 整册大书 bench 断机；页间独立，产物不变）
+        logs = []
+        for i in range(0, len(pages), batch):
+            part = pages[i:i + batch]
+            cmd = [sys.executable, "-m", "open_guji_cv", "pipeline", ctx.args.get("pipeline", "guji_default"), vol,
+                   "-w", str(pred / "ws"), "--from", "cut", "--to", "cut", "--pages", ",".join(map(str, part)), "--force",
+                   "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "bench cut-2d", "--jobs", str(jobs)]
+            if ctx.params:
+                cmd += ["--params", json.dumps(ctx.params, ensure_ascii=False)]
+            lf = ctx.work / f"run-{vol}-{i // batch:03d}.log"
+            print(f"[进度] 册 {vol} 第 {i // batch + 1}/{(len(pages) + batch - 1) // batch} 批开始（{len(part)} 页）", flush=True)
+            with open(lf, "w", encoding="utf-8") as fh:
+                r = subprocess.run(cmd, env=env, stdout=fh, stderr=subprocess.STDOUT, check=False)
+            text = lf.read_text(encoding="utf-8", errors="replace")
+            logs.append("\n".join(l for l in text.splitlines() if ": 失败 " in l))
+            if r.returncode:
+                raise RuntimeError(f"{vol} 切字跑失败（日志 {lf}）：{text[-500:]}")
+        (ctx.work / f"run-{vol}.log").write_text("\n".join(logs), encoding="utf-8")
+        check_products(ctx, pred, vol, pages, "\n".join(logs))
     return pred
 
 
@@ -241,7 +255,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
 
 
 register(BenchSpec(
-    id="cut-2d", title="第二步切字整步（列全对〔只比 y，小注粗档〕、字数全对、格 F1）", steps=("column_warp", "column_band", "column_end",
+    id="cut-2d", params=CUT_STEPS, title="第二步切字整步（列全对〔只比 y，小注粗档〕、字数全对、格 F1）", steps=("column_warp", "column_band", "column_end",
                                                                     "row_segment", "cell_shrink"),
     owner="CV2", gold=GOLD, needs=("gold", "config", "code", "raw", "products", "models"), primary="col_exact", primary_dir="min",
     run=run, score=score, guards=(Guard("flip_worse", "max", 0), Guard("lost_cols", "max", 0)), suites=("cut", "layout-change"),

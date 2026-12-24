@@ -55,6 +55,31 @@ def test_resolved_free_pins_only_reads_free_items(tmp_path, monkeypatch):
     assert (6, 2) in lookup.resolved_manual_cells("b1")
 
 
+def test_grid_chain_skips_free_pins_and_says_so(tmp_path, monkeypatch, capsys):
+    """格网链（row_segment／回填 geom／推钉预检）不读 layout=free 的钉（页面坐标，x 占位 0/1；字貫 vol01 8:1:12 反框），跳过几条要报。"""
+    from open_guji_cv.feedback import free_pins, lookup, pins_check
+    from open_guji_cv.gold.item import GoldItem
+    from open_guji_cv.gold.store import verdict_store
+    monkeypatch.setenv("GUJI_VERDICTS_DIR", str(tmp_path))
+    lookup._FREE_PINS_SAID.clear()
+    mk = lambda i, exp: GoldItem.model_validate({"id": i, "anchor": {"book": "b2", "page": int(i.split(':')[1]), "col": 2},
+                                                 "expected": exp, "label_origin": "consensus"})
+    free = mk("b2:5:2", {"layout": "free", "cells": CELLS})
+    grid = mk("b2:6:2", {"cells": [{"slot": 1, "kind": "char", "x0": 0, "x1": 9, "y0": 1, "y1": 5}]})
+    verdict_store().upsert(lookup.MANUAL_CELLS_SHARD, [free, grid])
+    assert list(lookup.resolved_manual_cells("b2")) == [(6, 2)]
+    assert "跳过 1 条 layout=free" in capsys.readouterr().err
+    lookup.resolved_manual_cells("b2")
+    assert "跳过" not in capsys.readouterr().err                       # 同册同条数只报一次
+    assert list(pins_check.pins_of([free, grid], "b2")) == [(6, 2)]
+    spec = importlib.util.spec_from_file_location("pins_geom_backfill", Path(__file__).resolve().parents[2] / "scripts" / "pins_geom_backfill.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    assert [r["id"] for r in m.no_geom_items([free.model_dump(), grid.model_dump()])] == ["b2:6:2"]
+    free_pins.resolved_free_pins("b2")
+    assert "跳过 1 条没标 layout=free" in capsys.readouterr().err       # 反向：free 链不吃格网钉，也报
+
+
 def test_cell_cut_col_pins_only_in_dump_when_on():
     from open_guji_cv.steps.cell_cut import CellCutParams
     assert "col_pins" not in CellCutParams().model_dump()

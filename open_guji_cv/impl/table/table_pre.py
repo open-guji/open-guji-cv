@@ -16,6 +16,7 @@
 | C7 | 框外墨（连通溢出>0.05、左右 8px>0.03、左右 16px>0.04） |
 | C8 | 邻框（a 左右间距≤8，b 上下重叠≥2，c 半字叠整字，d 部件字叠整字） |
 | C10 | 合并识别：本格与紧邻格合成一图，用本册字形库读成别字（既非本格字也非邻格字）、分≥0.97 且不低于单格−0.01 |
+| C11 | 半字门（v4 候选，**不在 pass_v3 里**，pass_v4＝pass_v3 且无 C11）：框高÷同行／同列中位高 min<0.7，或候选在 口日白田月目曰一十巳己已 且 <0.85；`sig` 缺记 no_sig（pass_v4 不给过） |
 
 C10 要字形库匹配器（`match` 回调）；没给就不判并记 `no_matcher`（不悄悄当通过）。C7 要整页灰度图；没给记 `no_image`。
 离线脚本 `table_channel_v3.py` 在 ai-team 里，本模块对同一批格应得同一通道（`tests/decide/test_table_pre.py` 冻结小例）。
@@ -46,7 +47,11 @@ NUM = set("〇零一二三四五六七八九十百千萬万廿卅")
 GAN = "甲乙丙丁戊己庚辛壬癸"
 ZHI = "子丑寅卯辰巳午未申酉戌亥"
 CN = {"〇": 0, "零": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
-CODES = ("C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C10")
+CODES = ("C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C10", "C11")
+#: C11 半字门（CV2 12-23 01:20Z 提供，阈值**看过新唐書24册分布才定，24册不能再当验证**，换新册验过再升 v4）：
+#: 框高÷同行／同列各框中位高 min(hr_row, hr_col) < 0.7，或候选字在 HALF_SET 且 < 0.85。信号 `sig` 缺（没开 signals）＝不判并记 no_sig。
+HALF = dict(min_ratio=0.7, small_ratio=0.85)
+HALF_SET = set("口日白田月目曰一十巳己已")
 
 
 def parse_cn(s: str):
@@ -212,6 +217,22 @@ def c10_hit(r: dict, cells: list[dict], gray: np.ndarray, match: Callable[[np.nd
     return None
 
 
+def c11_hit(r: dict, ch: str):
+    """C11 半字门。None＝没有 sig 信号（不判）；False＝不触发；触发返回 {min_hr, why}。"""
+    sg = r.get("sig")
+    if not sg:
+        return None
+    vs = [v for v in (sg.get("hr_row"), sg.get("hr_col")) if v is not None]
+    if not vs:
+        return None
+    m = min(vs)
+    if m < HALF["min_ratio"]:
+        return {"min_hr": m, "why": "low"}
+    if ch in HALF_SET and m < HALF["small_ratio"]:
+        return {"min_hr": m, "why": "small_char"}
+    return False
+
+
 def evaluate_page(cells: list[dict], gray: np.ndarray | None, groups: dict[str, set[str]],
                   match: Callable[[np.ndarray], tuple[str | None, float]] | None = None) -> dict[str, dict]:
     """一页表格格 → {格 id: {cand, sim, lead, src, pass_v3, abstain[…], merge?}}。
@@ -256,7 +277,10 @@ def evaluate_page(cells: list[dict], gray: np.ndarray | None, groups: dict[str, 
         extra: dict = {}
         if not (f.get("sim", 0) >= T["sim_min"] and (f.get("lead") or 0) >= T["lead_min"]):
             why.append("C1")
-        if (r.get("c3") or {}).get("ch") != ch:
+        c3 = r.get("c3") or {}
+        if c3.get("not_triggered"):
+            extra["c3_not_triggered"] = True      # 按需 3c 没给这格算候选：没有这一路证据，不打 C2，但不算通过
+        elif c3.get("ch") != ch:
             why.append("C2")
         a3 = r.get("a3") or []
         if ch in ONE or (a3 and a3[0][0] in ONE):
@@ -291,8 +315,16 @@ def evaluate_page(cells: list[dict], gray: np.ndarray | None, groups: dict[str, 
                 if mg:
                     why.append("C10")
                     extra["merge"] = mg
+        pass_v3 = (not why and "no_image" not in extra and "no_matcher" not in extra
+                   and "c3_not_triggered" not in extra)   # 只看 C1…C10，不含 C11；没有 3c 证据的格不算过
+        hit11 = c11_hit(r, ch)
+        if hit11 is None:
+            extra["no_sig"] = True
+        elif hit11:
+            why.append("C11")
+            extra["c11"] = hit11
         out[r["id"]] = {"cand": ch or None, "sim": f.get("sim"), "lead": f.get("lead"), "src": "glyph_analyzer",
-                        "pass_v3": not why and "no_image" not in extra and "no_matcher" not in extra, "abstain": why, **extra}
+                        "pass_v3": pass_v3, "pass_v4": pass_v3 and hit11 is False, "abstain": why, **extra}
     return out
 
 

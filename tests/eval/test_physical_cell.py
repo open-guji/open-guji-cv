@@ -88,3 +88,60 @@ def test_is_self_match_old_volume_name_and_sub():
     assert not f("2:28:8:14", "v2:02:28:8:15")
     assert not f("2:28:8:14", "v2:03:28:8:14")
     assert not f("2:28:8:14", None)
+
+
+# ── widen_self_exclusion（评测留一摘自己改按物理格；2026-12-23）──────────────────────────────
+
+class _FakeMatcher:
+    def __init__(self, ids):
+        self._ids = list(ids)
+
+    def _same_cell_rows(self, cell_id):          # 产线口径的替身：只认字面相等
+        return {j for j, i in enumerate(self._ids) if i == cell_id}
+
+
+def test_widen_self_exclusion_coordinate_variants():
+    from open_guji_cv.eval.physical_cell import widen_self_exclusion
+    m = _FakeMatcher(["v2:02:5:3:7", "02:5:3:8", "v2:2:9:1:1"])
+    widen_self_exclusion(m)
+    assert m._same_cell_rows("2:5:3:7") == {0}           # 册 02＝2，产线字面比认不得
+    assert m._same_cell_rows("02:5:3:8") == {1}
+
+
+def test_widen_self_exclusion_frame_changed_same_u():
+    """同一格框变了（坐标对不上）、u 没变：仍摘得掉自己。"""
+    from open_guji_cv.eval.physical_cell import widen_self_exclusion
+    m = _FakeMatcher(["v2:01:5:3:7", "v2:01:5:9:2"])
+    inst_u = {"v2:01:5:3:7": "u100"}.get
+    widen_self_exclusion(m, u_of={"01:5:4:7": "u100"}.get, inst_u=inst_u)   # 重切后同一格坐标成了 4:7
+    assert m._same_cell_rows("01:5:4:7") == {0}
+    widen_self_exclusion(_FakeMatcher(["v2:01:5:3:7"]))                       # 不给 u 时只按坐标：摘不到
+    assert _FakeMatcher(["v2:01:5:3:7"])._same_cell_rows("01:5:4:7") == set()
+
+
+def test_u_match_needs_same_volume():
+    """u 每册各自发号：别册同号的 u 不能算同一格（字形库自检线程 12-23 提醒）。"""
+    ids = ["v2:vol01:5:1:1", "v2:vol02:9:3:4"]
+    idx = PhysicalCellIndex(ids, inst_u=lambda i: "u7")
+    assert idx.same("v2:vol01:77:2:2", u="u7") == {"v2:vol01:5:1:1"}
+    assert idx.same("v2:vol02:77:2:2", u="u7") == {"v2:vol02:9:3:4"}
+
+
+def test_build_u_hooks_reads_ledger_and_admissions(tmp_path, monkeypatch):
+    """按 u 摘自己的钩子：库在工作区、身份账与 admissions 在数据目录（GUJI_DATA_HOME/main/<工作区 id>）。"""
+    import json
+    from open_guji_cv.eval.physical_cell import build_u_hooks
+    dh = tmp_path / "dh" / "main" / "wsX"
+    (dh / "feedback" / "uid").mkdir(parents=True)
+    (dh / "output" / "glyph_store").mkdir(parents=True)
+    (dh / "feedback" / "uid" / "01.jsonl").write_text(json.dumps(
+        {"ts": "2026-11-25T00:00:00Z", "book": "01", "page": 5, "map": {"v2:vol01:5:2:3": 77}}) + "\n", encoding="utf-8")
+    (dh / "output" / "glyph_store" / "admissions.jsonl").write_text(json.dumps(
+        {"instance_id": "v2:vol01:5:2:3", "admitted_at": "2026-12-01T00:00:00+00:00"}) + "\n", encoding="utf-8")
+    ws = tmp_path / "ws" / "wsX" / "output"
+    ws.mkdir(parents=True)
+    monkeypatch.setenv("GUJI_DATA_HOME", str(tmp_path / "dh"))
+    h = build_u_hooks(ws / "glyph-g1.db")
+    assert h["u_of"]("v2:vol01:5:2:3") == "u77" and h["inst_u"]("v2:vol01:5:2:3") == "u77"
+    monkeypatch.delenv("GUJI_DATA_HOME")
+    assert build_u_hooks(ws / "glyph-g1.db") == {}

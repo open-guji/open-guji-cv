@@ -219,6 +219,22 @@ def freeze(a) -> None:
 
 
 # ---------------------------------------------------------------- 跑第二步
+def _safe_jobs(per_proc_gb: float = 1.5, cap: int = 4) -> int:
+    """切字 bench 的并行进程数：核数、`cap`、可用内存／`per_proc_gb` 三者取小，至少 1（GUJI_CUTBENCH_JOBS 可强指定）。"""
+    env = os.environ.get("GUJI_CUTBENCH_JOBS")
+    if env:
+        return max(1, int(env))
+    n = min(cap, os.cpu_count() or 1)
+    try:
+        for line in open("/proc/meminfo"):
+            if line.startswith("MemAvailable:"):
+                n = min(n, int(int(line.split()[1]) / 1024 / 1024 / per_proc_gb))
+                break
+    except OSError:
+        pass
+    return max(1, n)
+
+
 def run(a) -> None:
     bench = Path(a.bench) / a.book
     meta = json.loads((bench / "bench.json").read_text())
@@ -228,16 +244,27 @@ def run(a) -> None:
     copytree_ws(bench, work / "ws", ignore=shutil.ignore_patterns("gold", "ref_products"))
     env = {**os.environ, "GUJI_WORKSPACE": str(work / "ws"), "GUJI_PRODUCTS_DIR": str(work / "ws" / "products"),
            "GUJI_CODE_DRIFT": "warn", "GUJI_DATA_HOME": str(work / "datahome")}
+    jobs = _safe_jobs()
+    batch = int(os.environ.get("GUJI_CUTBENCH_BATCH", "30") or 30)
+    logs = work / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
     for vol, v in meta["vols"].items():
-        cmd = [sys.executable, "-m", "open_guji_cv", "pipeline", a.pipeline, vol, "-w", str(work / "ws"),
-               "--from", "cut", "--to", "cut", "--pages", ",".join(map(str, v["pages"])), "--force",
-               "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "cut-bench"]
-        if a.params:
-            cmd += ["--params", a.params]
-        r = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
-        if r.returncode:
-            print(r.stdout[-3000:], r.stderr[-3000:])
-            raise SystemExit(f"{vol} 跑失败")
+        pages = list(v["pages"])
+        # 整册页一次交给一个 pipeline 并行跑，进程数＝核数、每个 0.6–0.8GB，大机器会把内存吃满重启（12-22 脉经/后汉书 bench 断机）；
+        # 改成分批（每批 batch 页，做完落盘再下一批）、进程数按核数与可用内存封顶、子进程输出写文件不留内存。页间互相独立，分批不改产物。
+        for i in range(0, len(pages), batch):
+            part = pages[i:i + batch]
+            cmd = [sys.executable, "-m", "open_guji_cv", "pipeline", a.pipeline, vol, "-w", str(work / "ws"),
+                   "--from", "cut", "--to", "cut", "--pages", ",".join(map(str, part)), "--force",
+                   "--no-pack", "--no-prep", "--allow-cv-mismatch", "--why", "cut-bench", "--jobs", str(jobs)]
+            if a.params:
+                cmd += ["--params", a.params]
+            lf = logs / f"{vol}-{i // batch:03d}.log"
+            with open(lf, "w", encoding="utf-8") as fh:
+                r = subprocess.run(cmd, env=env, stdout=fh, stderr=subprocess.STDOUT, check=False)
+            if r.returncode:
+                print(lf.read_text(encoding="utf-8", errors="replace")[-6000:])
+                raise SystemExit(f"{vol} 跑失败（第 {i // batch + 1} 批，日志 {lf}）")
     print(f"跑完 → {work}/ws/products")
 
 

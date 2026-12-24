@@ -10,7 +10,7 @@ Step1 版框动 1px 就让 54 页 Step4–8 全过期——绝大多数格的图
 引擎眼里这一页就是重跑过了：产物文件是新写的（复用的记录 + 重算的记录），manifest 记
 新指纹。不引入"容差指纹"这种模糊概念，指纹仍是精确的。
 
-## 三道闸，缺一不复用（都过不了就返回空表，Step 照常全算）
+## 几道闸，缺一不复用（都过不了就返回空表，Step 照常全算）
 
 1. **本步自己没变**：manifest 上一条 `self_hash`（版本+参数+代码+册配置，不含上游）
    等于现在算出来的。换 checkpoint / 改阈值 / 改代码 → 全量，与 cv-pipeline-ops §2.2 一致。
@@ -20,6 +20,7 @@ Step1 版框动 1px 就让 54 页 Step4–8 全过期——绝大多数格的图
    没重写）。都不等 → 不复用。
 3. **逐格几何没变**：`bbox_page`（原图规范空间，与 Step2 列窗怎么漂无关）四角各 ≤ `tol` px，
    且 cell_type / step3_kind / flags / patch_key 相同。`bbox_page` 为 None（没有映射）→ 这格不复用。
+4. **字块图没变**（`core/image_sha.py` 页级摘要，2026-12-24）：没记摘要的旧条目一律不复用。
 
 **格级失效**（2026-09-25）：manifest 条目带 `invalidated` + `recheck`（格 id 表）时，
 闸 1 不因 `invalidated` 拒绝，只把 `recheck` 里的格剔出复用表——这是 `guji recheck`
@@ -33,6 +34,7 @@ from __future__ import annotations
 from typing import Any
 
 from .spec import page_key
+from .step import kind_of
 
 
 def _geom(r) -> tuple | None:
@@ -68,6 +70,20 @@ def cell_reuse(ctx, step, page: int, own_kind: str, upstream_kind: str = "char_i
     from .page_switch import token as _ps_token
     if entry.page_switch != _ps_token(ctx.book, sid, page):     # 页级开关表这页变了：本步自己变了，不复用
         return {}
+    # 本步读的字块图：旧条目记的摘要与上游现在记的**两边都有且相同**才复用。任一边没记（0.12.21 之前的基底、
+    # 图缓存不在时跑的）＝不知道旧记录对着哪版字块，按变了算（框没动、只清了界行的格，几何比不出来）
+    for kind in step.spec.consumes:
+        if kind_of(kind).storage != "image_cache":
+            continue
+        up = ctx.store.manifest(book, ctx.producer(kind).spec.id).get(key)
+        mine = (entry.upstream_images or {}).get(kind)
+        if not mine or up is None or (up.images or {}).get(kind) != mine:
+            return {}
+    # 另记着的图（可选／转发读的种类）：两边都有且不同也不复用
+    for kind, dg in (entry.upstream_images or {}).items():
+        up = ctx.store.manifest(book, ctx.producer(kind).spec.id).get(key)
+        if up is not None and up.images and kind in up.images and up.images[kind] != dg:
+            return {}
     recheck = set(entry.recheck or []) if entry.invalidated else set()
     # 盘上这份旧产物得是 manifest 说的那份（别人手改过就不认）
     if entry.sha256 and ctx.store.sha(book, sid, key) != entry.sha256:

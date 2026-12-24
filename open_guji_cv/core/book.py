@@ -259,6 +259,11 @@ class BookSpec:
     #: 都不用动（`side_floor` 比值 1.000、`FRAME_ROW_T=0.5` 仍分得开框与正文），
     #: 但这是**这一册**的结论，不能推广到四庫那种版框模糊的册。
     binarized_input: bool = False
+    #: `faint_binarize`（yaml 同名，2026-12-24 CV1，CV0／CV2 定）：**点名页号**的淡印灰度页读图时转黑白（灰度 < `faint_binarize_thr` 记墨，
+    #: 见 `utils/faint_ink.py`）：`faint_binarize: [4, 5, 9, …]`。缺省空＝关、不进指纹，别的页与别的书逐字节不变；全上古文 023 有 29 页淡印图（字被判空）。
+    #: 只换读进来的图，页图文件不动。写了 `ink` 的册不起作用。
+    faint_binarize: tuple = ()
+    faint_binarize_thr: int = 185
     #: `ink`（yaml 同名，2026-11-17 用户定）：册级墨层＋二值化（`utils/ink.InkSpec`）。写了就由它决定
     #: Step1 起读的页：彩图先转墨色（压朱印朱批），再二值（缺省 Otsu＋去小斑）。**None＝没写＝老行为**
     #: （灰度；`binarized_input` 照旧），指纹逐位不变。写了它 `binarized_input` 不再起作用。见 `utils/ink.py`。
@@ -838,6 +843,8 @@ def load_book(book_id: str, books_dir: Path | None = None) -> BookSpec:
         norm_stroke=(None if d.get("norm_stroke") is None else int(d["norm_stroke"])),
         frame_bar_strategy=str(d.get("frame_bar_strategy") or "side_gap"),
         binarized_input=bool(d.get("binarized_input", False)),
+        faint_binarize=_parse_faint_binarize(d),
+        faint_binarize_thr=_parse_faint_thr(d),
         ink=_parse_ink(d.get("ink")),
         col_pitch=(None if d.get("col_pitch") is None else float(d["col_pitch"])),
         columns=dict(d.get("columns") or {}),
@@ -875,6 +882,31 @@ def _load_cpl_pages(raw) -> dict[int, int]:
         for pg in _expand_pages([k]):
             out[int(pg)] = n
     return out
+
+
+def _parse_faint_binarize(d: dict) -> tuple:
+    """册配置 `faint_binarize`：页号整数列表（点名页）。写错一律报错，不静默变空：
+    非列表（`15`、`"4-5"`、`{15: 185}`、`true`）、元素不是整数（`15.7`、`"15"`）、页号 < 1、同时写了 `ink` 都抛 ValueError。"""
+    v = d.get("faint_binarize")
+    if v is None or (isinstance(v, (list, tuple)) and len(v) == 0):
+        return ()
+    if not isinstance(v, (list, tuple)):
+        raise ValueError(f"册配置 faint_binarize 要写页号整数列表（如 [4, 5, 9]），收到 {v!r}")
+    out = []
+    for x in v:
+        if isinstance(x, bool) or not isinstance(x, int) or x < 1:
+            raise ValueError(f"册配置 faint_binarize 的元素要是 ≥1 的整数页号，收到 {x!r}（整个值 {v!r}）")
+        out.append(int(x))
+    if d.get("ink") is not None:
+        raise ValueError("册配置 faint_binarize 与 ink 不能同时写（写了 ink 的册读墨层二值图，faint_binarize 不起作用）")
+    return tuple(sorted(set(out)))
+
+
+def _parse_faint_thr(d: dict) -> int:
+    v = d.get("faint_binarize_thr", 185)
+    if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 254:
+        raise ValueError(f"册配置 faint_binarize_thr 要是 1–254 的整数，收到 {v!r}")
+    return int(v)
 
 
 def _parse_ink(raw):

@@ -12,6 +12,7 @@ from types import SimpleNamespace as NS
 
 import open_guji_cv.feedback.bindings as B
 import open_guji_cv.feedback.events as E
+import open_guji_cv.core.voters as V
 from open_guji_cv.feedback.events import EventLog, EventTarget, is_user_ruling, make_event
 from helpers import make_event_h as make_event
 from open_guji_cv.feedback.lookup import human_chars
@@ -69,7 +70,7 @@ def test_anon_by_not_human_unless_allowlisted(monkeypatch):
     e = _ev("2:1:1:1", {"v": "confirm", "shape": "甲", "level": "human", "by": "anon:SJ-anontest-1202",
                         "channel": "web_vote"}, batch="SJ-anontest-1202-01")
     assert not is_user_ruling(e)
-    monkeypatch.setattr(E, "U_BIND_ANON_ALLOW", ("anon:SJ-anontest-1202",))
+    monkeypatch.setattr(V, "U_BIND_ANON_ALLOW", ("anon:SJ-anontest-1202",))
     assert is_user_ruling(e)
 
 
@@ -86,7 +87,7 @@ def test_allowlist_12_02(monkeypatch):
     # 12-05：网站匿名投票号（用户本人，CV0 转）；别的匿名网站号照旧不认
     import hashlib
     fake = "anon:aaaaaaaaaaaaaaaa"     # 假号：真号只存哈希，测试里不出现
-    monkeypatch.setattr(E, "OWNER_ANON_SHA256", (hashlib.sha256(("guji-owner-voter:" + fake).encode()).hexdigest(),))
+    monkeypatch.setattr(V, "OWNER_ANON_SHA256", (hashlib.sha256(("guji-owner-voter:" + fake).encode()).hexdigest(),))
     assert is_user_ruling(ev(fake, "H-web-15-2026-12-04-1332"))
     assert E.is_owner_anon(fake) and not E.is_owner_anon("anon:bbbbbbbbbbbbbbbb") and not E.is_owner_anon("anon:aaaa") and not E.is_owner_anon(None)
     assert not is_user_ruling(ev("anon:0000000000000000", "H-web-013-2026-12-04-2218"))
@@ -154,12 +155,12 @@ def test_user_skip_u_only_event_bound_by_u(monkeypatch):
     assert (r["anchor"], r["status"], r["bound"]) == ("u", "valid", "2:26:12:18")
 
 
-def test_ai_event_with_box_keeps_box_and_no_u_warn(monkeypatch):
-    """AI 钉带框：照 human_by_u 关时按框绑，不按 u 改绑、也不挂 rebound_u_mismatch。"""
+def test_ai_event_with_box_keeps_box_but_warns_u_mismatch(monkeypatch):
+    """AI 钉带框：仍按框绑、不按 u 改绑；框与 u 格不同只挂 rebound_u_mismatch（2026-12-23 起 AI 钉也报）。"""
     ai = _ev("2:26:12:19", _AI, actor="model", u=6278)
     ai.target.anchor = {"u": 6278, "bbox": [0, 100, 100, 200]}
     r = _bind(monkeypatch, [ai], {"2:26:12:18": 6278})[ai.id]
-    assert r["bound"] == "2:26:12:19" and r["anchor"] != "u" and "warn" not in r
+    assert r["bound"] == "2:26:12:19" and r["anchor"] != "u" and r["warn"] == "rebound_u_mismatch" and r["u_bound"] == "2:26:12:18"
 
 
 def test_human_event_with_box_prefers_u(monkeypatch):
@@ -371,3 +372,70 @@ def test_ai_u_pin_bound_then_later_skip_wins(tmp_path, monkeypatch):
     log2 = EventLog(tmp_path / "b")
     log2.append([ai])
     assert human_chars("2", log2, stale={}, bind=True, by_u="prefer") == {"2:26:12:19": "鼠"}
+
+
+# ── 网站票只带 u（CV0 2026-12-23，脉经 2:10:7:15b／2:10:11:16／2:10:12:1a）──────────────
+
+def _web(key, *, confirmed=1, by="anon:0123456789abcdef", u=6278, value="之", confirmed_by="member:EDITOR01"):
+    from open_guji_cv.core.decision_rows import row_to_event_dict
+    from open_guji_cv.feedback.events import Event
+    row = {"id": f"cr:i:ws:pi_x:{by[5:]}~1~mv", "ts": "2026-12-19T00:00:00Z", "book": key.split(":")[0], "unit": "cell",
+           "u": u, "cell_key": key, "kind": "confirm", "value": value, "level": "reader", "submitted_by": by,
+           "source": "web_ballot", "batch": "web-ballot", "confirmed": confirmed, "confirmed_by": confirmed_by, "extra": None}
+    return Event.model_validate(row_to_event_dict(row))
+
+
+def test_confirmed_anon_web_vote_bound_by_u(monkeypatch):
+    """编辑已确认的匿名读者票（读口记 level=human，不在白名单所以不是 `is_user_ruling`）：只带 u、没有框，按 u 找格，不再 unanchored。"""
+    w = _web("2:26:12:18")
+    assert w.target.step == "web" and not is_user_ruling(w) and E.event_level(w) == "human"
+    r = _bind(monkeypatch, [w], {"2:26:12:18": 6278}, prefer=False)[w.id]
+    assert (r["anchor"], r["status"], r["bound"], r["u_who"]) == ("u", "valid", "2:26:12:18", "web")
+
+
+def test_web_vote_follows_recut(monkeypatch):
+    w = _web("2:26:12:18")
+    r = _bind(monkeypatch, [w], {"2:26:12:19": 6278}, prefer=False)[w.id]
+    assert (r["anchor"], r["status"], r["bound"]) == ("u", "rebound", "2:26:12:19")
+
+
+def test_web_vote_dead_u_not_force_bound(monkeypatch):
+    """账里没有这个 u（格并掉／删掉）：不按 u 强配，照旧走老路径（时间戳／格号，裁于现行切分之后才认原格号）。"""
+    w = _web("2:26:12:18")
+    r = _bind(monkeypatch, [w], {"2:26:12:18": 999}, prefer=False)[w.id]
+    assert r.get("anchor") != "u" and "u_who" not in r
+
+
+def test_unconfirmed_reader_vote_not_a_pin_not_bound(monkeypatch):
+    """未确认读者票（level=reader）不是钉：不因按 u 绑而升级。"""
+    w = _web("2:26:12:18", confirmed=0)
+    assert E.event_level(w) is None
+    rows = _bind(monkeypatch, [w], {"2:26:12:18": 6278}, prefer=False)
+    assert w.id not in rows or rows[w.id].get("anchor") != "u"
+
+
+def test_web_vote_level_unchanged_by_binding(monkeypatch):
+    """绑格不改票的级别：AI 不压它的规则、人跳过盖它的规则照旧由 human_chars 按级别管。"""
+    w = _web("2:26:12:18")
+    assert w.payload["level"] == "human" and w.payload["by"].startswith("anon:")
+
+
+def test_anon_self_confirmed_vote_stays_reader(monkeypatch):
+    """CV0 2026-12-23：匿名号自己确认自己的票、不在白名单 → 不算确认，仍是读者票（不是钉、不按 u 绑、不放行）。"""
+    for cb in ("anon:0123456789abcdef", "0123456789abcd"):
+        w = _web("2:26:12:18", confirmed_by=cb)
+        assert w.payload["level"] == "reader" and E.event_level(w) is None
+        rows = _bind(monkeypatch, [w], {"2:26:12:18": 6278}, prefer=False)
+        assert w.id not in rows or rows[w.id].get("anchor") != "u"
+
+
+def test_member_self_confirmed_still_human():
+    """会员票（用户 12-06：会员票一律算人裁）不受自确认规则影响。"""
+    w = _web("2:26:12:18", by="member:AAAA1111", confirmed_by="member:AAAA1111")
+    assert w.payload["level"] == "human"
+
+
+def test_owner_anon_self_confirmed_still_human(monkeypatch):
+    monkeypatch.setattr(V, "is_owner_anon", lambda by: by == "anon:0123456789abcdef")
+    w = _web("2:26:12:18", confirmed_by="anon:0123456789abcdef")
+    assert w.payload["level"] == "human"

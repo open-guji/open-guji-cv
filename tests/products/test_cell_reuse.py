@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 import open_guji_cv.steps  # noqa: F401
 from open_guji_cv.core.engine import self_hash
 from open_guji_cv.core.reuse import cell_reuse
@@ -58,7 +60,13 @@ class _Ctx:
         self.logs.append(s)
 
 
-def _setup(tmp_path, old_recs, new_recs, *, self_hash_ok=True):
+def _put_up(store, images):
+    if images is not None:
+        store.manifest("tb", "cell_shrink").put(ManifestEntry(key="p0001", fingerprint="u", images=images))
+
+
+def _setup(tmp_path, old_recs, new_recs, *, self_hash_ok=True, seen={"char_patch": "aaa"},
+           now={"char_patch": "aaa"}):
     store = ProductStore(tmp_path)
     _, sha_up = store.write("tb", "cell_shrink", "p0001", {"char_index": _chars(old_recs)})
     _, sha_own = store.write("tb", "glyph_match", "p0001", {"glyph_match": _match([r.id for r in old_recs])})
@@ -66,7 +74,8 @@ def _setup(tmp_path, old_recs, new_recs, *, self_hash_ok=True):
     sh = self_hash(STEP, ctx.book, ctx.params_for(STEP)) if self_hash_ok else "stale-self"
     store.manifest("tb", "glyph_match").put(ManifestEntry(
         key="p0001", fingerprint="f", sha256=sha_own,
-        upstream={"char_index": sha_up, "char_patch": sha_up}, self_hash=sh))
+        upstream={"char_index": sha_up, "char_patch": sha_up}, self_hash=sh, upstream_images=seen))
+    _put_up(store, now)
     # 上游重写 → 旧的进 _prev
     store.write("tb", "cell_shrink", "p0001", {"char_index": _chars(new_recs)})
     return ctx
@@ -127,8 +136,31 @@ def test_reuse_when_upstream_not_rewritten_at_all(tmp_path):
     ctx = _Ctx(store, _chars(old))
     store.manifest("tb", "glyph_match").put(ManifestEntry(
         key="p0001", fingerprint="f", sha256=sha_own,
-        upstream={"char_index": sha_up}, self_hash=self_hash(STEP, ctx.book, ctx.params_for(STEP))))
+        upstream={"char_index": sha_up}, self_hash=self_hash(STEP, ctx.book, ctx.params_for(STEP)),
+        upstream_images={"char_patch": "aaa"}))
+    _put_up(store, {"char_patch": "aaa"})
     assert set(cell_reuse(ctx, STEP, 1, "glyph_match")) == {"tb:1:1:1", "tb:1:1:2"}
+
+
+@pytest.mark.parametrize("seen,now", [
+    ({"char_patch": "aaa"}, {"char_patch": "bbb"}),     # 框没动、字块像素变了（清了界行）
+    (None, {"char_patch": "aaa"}),                      # 旧基底：本步条目没记
+    ({"char_patch": "aaa"}, None),                      # 上游没有条目
+    ({"char_patch": "aaa"}, {}),                        # 上游条目没记这种图
+])
+def test_no_reuse_unless_patch_images_are_known_and_equal(tmp_path, seen, now):
+    old = [_char(1, (10, 10, 60, 70))]
+    ctx = _setup(tmp_path, old, old, seen=seen, now=now)
+    assert cell_reuse(ctx, STEP, 1, "glyph_match") == {}
+
+
+def test_every_image_producing_step_is_digested():
+    """产图步记摘要靠 `produces` 里的 image_cache 种类；复用读的 char_patch 得有产图步。"""
+    from open_guji_cv.core.step import kind_of
+    made = {k for s in STEPS.values() for k in s.spec.produces if kind_of(k).storage == "image_cache"}
+    for sid in ("glyph_match", "rare_candidates"):
+        need = {k for k in STEPS[sid].spec.consumes if kind_of(k).storage == "image_cache"}
+        assert need and need <= made
 
 
 def test_cell_without_page_bbox_is_never_reused(tmp_path):

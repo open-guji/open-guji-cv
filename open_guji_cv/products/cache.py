@@ -15,7 +15,9 @@ builder 现算、写入、返回。`prune()` 按 mtime 做 LRU，压到上限以
 
 所以每种图像类产物按页记一个**戳**（产出它的那一步这一页产物的 sha，`cache/<册>/<种类>/_stamps.json`）：
 写缓存时记下、读缓存时与「现在这一页产物的 sha」比对，对不上就把这一页该种类的缓存整体清掉重算。
-没有戳的老缓存照旧放行（无从验证）——要查这类用 `guji cache verify <册>`（拿渲染结果比对邻格）。
+**带戳读时，没戳的图一律不认**（2026-12-24，取代原「老缓存照旧放行」）：当没有、当场重算。执行机多张单共用一个缓存根、
+按册号分目录，别的书同册号的图只要没戳（跑到一半被杀、某页失败）就会被当成本书的读走。本实例自己刚写的图照认
+（产出步跑着的时候还没落戳）。不带戳读（控制台、离线脚本）照旧，要查用 `guji cache verify <册>`。
 
 戳文件是整种类一份的「读→改→写」，页级并行（`guji pipeline --jobs N`）时几个 worker 同时惰性再生
 不同页的图块，都要改它：不加锁会互相覆盖（丢掉别页的戳），共用一个 `.tmp` 名还会让后一个
@@ -60,6 +62,8 @@ class ImageCache:
         self.limit_bytes = limit_bytes
         #: (册, 种类, 页) → 这一页没戳时目录里是否已有老图（见模块头末段）；清页缓存时作废
         self._legacy: dict[tuple[str, str, str], bool] = {}
+        #: 本实例写过的图（绝对路径串）：还没落戳也认（见模块头「没戳的图」）
+        self._mine: set[str] = set()
 
     def path(self, book: str, kind_id: str, key: str, ext: str = "png") -> Path:
         return self.root / book / kind_id / f"{key}.{ext}"
@@ -113,23 +117,29 @@ class ImageCache:
         tmp.write_text(json.dumps(d, sort_keys=True), encoding="utf-8")
         os.replace(tmp, p)
 
-    def _drop_stale_page(self, book: str, kind_id: str, key: str) -> None:
+    def _drop_stale_page(self, book: str, kind_id: str, key: str, stamp: str | None = None) -> None:
         m = self._PAGE_RE.match(key)
-        self.invalidate(book, kind_id, key_prefix=m.group(0))
+        # 整个「查戳—删图—摘戳」在锁里做，进锁后重读戳（2026-12-24）：并行的几个 worker 会同时判到同一页过期，
+        # 不加锁会一起删同一批文件（后删的 FileNotFoundError、整页记失败），或把先到者刚现切的新图又删掉。
         with self._stamps_lock(book, kind_id):
             d = self._read_stamps(book, kind_id)
-            if d.pop(m.group(0), None) is not None:
-                self._write_stamps(book, kind_id, d)
+            if stamp is not None and d.get(m.group(0)) in (None, stamp):
+                return                      # 别的 worker 已经清过／换成现行戳了
+            self.invalidate(book, kind_id, key_prefix=m.group(0), locked=True)
+            d.pop(m.group(0), None)
+            self._write_stamps(book, kind_id, d)
 
     def get(self, book: str, kind_id: str, key: str, stamp: str | None = None) -> Path | None:
         """`stamp` = 这一页产物现在的 sha。缓存里记着另一个戳 → 这一页该种类缓存整体过期，清掉返回 None。
-        没记戳（老缓存）→ 放行。"""
-        if stamp:
+        页上没记戳 → 只认本实例自己写的图，别的当没有（文件留着，重算时覆盖）。"""
+        p = self.path(book, kind_id, key)
+        if stamp and self._PAGE_RE.match(key):
             rec = self.page_stamp(book, kind_id, key)
             if rec is not None and rec != stamp:
-                self._drop_stale_page(book, kind_id, key)
+                self._drop_stale_page(book, kind_id, key, stamp)
                 return None
-        p = self.path(book, kind_id, key)
+            if rec is None and str(p) not in self._mine:
+                return None
         if p.exists():
             try:
                 os.utime(p, None)
@@ -154,6 +164,7 @@ class ImageCache:
             tmp.unlink(missing_ok=True)
             raise IOError(f"写缓存失败: {p}")
         os.replace(tmp, p)
+        self._mine.add(str(p))
         self.set_page_stamp(book, kind_id, key, stamp)
         return p
 
@@ -169,6 +180,7 @@ class ImageCache:
         tmp = p.with_name(f".{p.stem}.tmp{os.getpid()}{p.suffix}")
         tmp.write_bytes(data)
         os.replace(tmp, p)
+        self._mine.add(str(p))
         self.set_page_stamp(book, kind_id, key, stamp)
         return p
 
@@ -193,8 +205,10 @@ class ImageCache:
             raise RuntimeError(f"builder 没有产出图像: {kind_id} {key}")
         return self.put(book, kind_id, key, img, stamp=stamp)
 
-    def invalidate(self, book: str, kind_id: str | None = None, key_prefix: str = "") -> int:
-        """删掉某册某种类（或全部种类）下 key 以 prefix 开头的缓存，返回删了几个。"""
+    def invalidate(self, book: str, kind_id: str | None = None, key_prefix: str = "",
+                   locked: bool = False) -> int:
+        """删掉某册某种类（或全部种类）下 key 以 prefix 开头的缓存，返回删了几个。prefix 正好是一页时连这页的戳一起摘
+        （戳留着的话，之后别人半途写下的图会顶着这个旧戳通过校验）。`locked`＝调用方已拿着这一种类的戳锁。"""
         base = self.root / book
         if not base.exists():
             return 0
@@ -205,12 +219,17 @@ class ImageCache:
                 continue
             for p in d.iterdir():
                 if p.is_file() and p.stem.startswith(key_prefix) and not _is_meta(p):
-                    p.unlink()
+                    p.unlink(missing_ok=True)      # 别的进程可能刚删掉
                     n += 1
             for k in [k for k in self._legacy if k[0] == book and k[1] == d.name and k[2].startswith(key_prefix)]:
                 del self._legacy[k]
             if not key_prefix:
                 (d / "_stamps.json").unlink(missing_ok=True)       # 整种类清空时戳也一并作废
+            elif not locked and self._PAGE_RE.fullmatch(key_prefix) and key_prefix in self._read_stamps(book, d.name):
+                with self._stamps_lock(book, d.name):
+                    st = self._read_stamps(book, d.name)
+                    if st.pop(key_prefix, None) is not None:
+                        self._write_stamps(book, d.name, st)
         return n
 
     def usage(self) -> tuple[int, int]:
@@ -226,15 +245,20 @@ class ImageCache:
     def prune(self, limit_bytes: int | None = None) -> int:
         """LRU 淘汰到上限以下，返回释放的字节数。"""
         limit = self.limit_bytes if limit_bytes is None else limit_bytes
-        files = [(p.stat().st_mtime, p.stat().st_size, p)
-                 for p in self.root.rglob("*")
-                 if p.is_file() and not _is_meta(p)] if self.root.exists() else []
+        files = []
+        for p in (self.root.rglob("*") if self.root.exists() else ()):
+            try:
+                if p.is_file() and not _is_meta(p):
+                    st = p.stat()
+                    files.append((st.st_mtime, st.st_size, p))
+            except FileNotFoundError:          # 别的进程刚删掉
+                continue
         total = sum(s for _, s, _ in files)
         freed = 0
         for _, size, p in sorted(files):
             if total <= limit:
                 break
-            p.unlink()
+            p.unlink(missing_ok=True)
             total -= size
             freed += size
         return freed

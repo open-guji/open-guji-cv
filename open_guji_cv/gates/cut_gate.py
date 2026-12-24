@@ -67,6 +67,33 @@ def jiazhu_column_frac(cleaned: np.ndarray, band: tuple[float, float],
 
 
 
+#: 开关清理 12-23（CV2）：下面这些原是 `CutGateParams` 字段，全库没有一册改过，收成代码常量；退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
+ASPECT_HI = 1.6
+ASPECT_LO = 0.42
+ASPECT_RING_MIN = 0.15
+ASPECT_RING_PCT = 0.09
+CUT_PROBE_MARGIN = 60
+EDGE_INK_PCT = 0.07
+FOREIGN_NB_MIN = 0.1
+FOREIGN_OUT_MIN = 0.03
+FRAME_LINE_ROWS = 3
+FRAME_RESIDUE_MIN_RUN = 3
+HEIGHT_DEV_MIN_N = 5
+NARROW_RATIO = 0.75
+SEAM_BAND_PAD = 1
+SIDE_FLOOR_MAX = 0.045
+STAMP_NOISE_MAX = 0.007   # L2b：见 column_projection.STAMP_NOISE_MAX 的标定记录
+WIDE_PAIR_ASPECT = 1.5
+WIDE_PAIR_H = 0.6
+WIDTH_TOL = 0.15
+CUT_INWARD_INNER_RULE = True
+
+
+#: 开关清理 12-23（CV2）：下面这些原是 `CutGateParams` 字段，全库没有一册改过，收成代码常量；退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
+JIAZHU_LONE = True          # 正文字格（不是夹注 a/b 半格）里墨呈双列小字 → 旗 jiazhu_lone；只加旗、不拦不改切分（2026-12-21 起缺省开）
+JIAZHU_LONE_ROSTER = True   # 职名列（roster 旗）里也看（汉书 01 p67:4 职名名单整行两名连成一格）
+
+
 class CutGateParams(BaseModel):
     expected_cols: int | None = None    # None = Book.expected_cols
     expected_cols_pages: dict[int, int] = {}
@@ -74,9 +101,6 @@ class CutGateParams(BaseModel):
     职名页、个别页列数与册级不同时用；一般同 `vline_overrides` 配用（给出本页全部竖线）。border_detect、border_detect_gate、
     column_gate 三处都要写同一张表。缺省空，空时不进参数 dump，产物与加字段前逐字节相同。"""
     count_mode: str = "exact"           # exact：列数必须等于版式列数 | detected：列数由 Step1 探出，只要求 ≥1（现代链）
-    width_tol: float = 0.15
-    side_floor_max: float = 0.045
-    stamp_noise_max: float = 0.007      # L2b：见 column_projection.STAMP_NOISE_MAX 的标定记录
     jiazhu_frac_min: float = jiazhu_split.COLUMN_FRAC_T  # 夹注列豁免门槛，见 L1c/L2 的豁免说明
     #: 两倍宽的列不享夹注豁免（overview#447）。0 = 关（缺省，产物逐字节不变）；
     #: >0 = 本列文字带宽 ≥ 此比例×本页中位宽时，**撤销夹注列豁免并拒收待审**。
@@ -88,13 +112,6 @@ class CutGateParams(BaseModel):
     # 文件、不是名单，按 doc/data-taxonomy.md 的判断标准仍是普通算法参数
     # （2026-09-11 Step2 数据盘点核实时发现容易误读，记一笔避免下次又查一遍）。
     ink_threshold: int = 128
-    frame_residue_min_run: int = 3
-    #: L1n 列宽下限（overview#427）：文字带宽 < 本页中位数 × 此比例 → flag `column_narrow`。
-    #: 四庫 vol04 p63c1/p80c5/p80c6/p217c2/p217c3 这 5 列切进了字里，列图只剩笔画边缘，
-    #: 下游认出一串乱码（context 放行 93 格）；vol04 全书 1962 列里 <0.75 的正好这 5 列。
-    #: vol05–10 再命中 18 列，多数同样是乱码，但「X卷採進本」这类本来就窄的小字行、vol03 p49c7/c8
-    #: 窄列也读得对——所以缺省只标记；书里确认窄列都是切坏时，`narrow_reject` 打开整列拒。
-    narrow_ratio: float = 0.75
     #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：整列拒入类（窄列整列拒）。殿本／脉经里「X卷採進本」这类本来就窄的小字行、vol03 p49c7/c8 窄列读得对，有反例，不能对所有书缺省开；只放在已确认窄列全是切坏的书层。**
     narrow_reject: bool = False
     #: **点名页直接用书级 period 先验**（GUJI-364／GUJI-622，vol01 p196）。缺省空 = 关，
@@ -110,10 +127,6 @@ class CutGateParams(BaseModel):
     #: 那是双线里的细内线（墨 0.24），探针认不出，旧切点切在细线里侧反而对。`band` 仍是旧算法的值（`column_band.side_cut`
     #: 只多抹切点以外），本项照旧比 `band` 与探针。
     cut_inward_max_px: float = 10.0
-    #: `cut_too_inward` 的探针认双线版框（文武边）的细内线（2026-11-30，CV2；QTW 报全唐文 031–060 现包 154 列被拒、抽 20 列真错 0，
-    #: 几乎全是贴版框的第 1 列右侧、第 9 列左侧）：探针切点落在粗外框与细内线之间，实际切点在细内线里侧，被算成「靠里 30–40px」。
-    #: 开着时探针切点之后若紧跟一条窄墨脊（宽 ≤ 6% 列宽、整列高度上其后有全空的谷）就把探针挪到脊后再比。false＝旧行为。
-    cut_inward_inner_rule: bool = True
     #: `cut_too_inward` 的空谷豁免（2026-11-30，CV2；QTW 复核 #2295 时全唐文 039 还剩 7:4、165:6 两列假拒，看图都没切到字）：
     #: 切点里侧紧挨着整列高度上全空的谷（≥4px，切线没有压着墨），且切点与探针之间那一条要么没有墨、要么只有细长的竖线
     #: （界行残段：逐行墨宽都细、上下延伸超过列高两成）→ 这一侧不算靠里。字被切进去时切线必压着墨，过不了第一条；
@@ -127,7 +140,6 @@ class CutGateParams(BaseModel):
     #: 标定：那 18 列放过 13 列，仍拒的 5 列全在卷首污点页（其中 17:1:6 是真切到「無」的横画）；同批页好列把切点人为往里挪
     #: 12–45px 的 1152 次里，豁免而实际切到字身的 0 次。
     cut_inward_gap_blob: bool = True
-    cut_probe_margin: int = 60
     #: **写本书级旗档阈值**（2026-11-29，CV2，四期 P4；缺省全关，关时不进参数 dump、产物逐字节不变）。
     #: 写本笔画粘连多，`cut_touching`（R2s）／`cut_improvable`（R2）几乎每列都有：史記 cut-gate 310 列旗档误报 84.7%，
     #: 精确率 0.20（基率 0.18），旗等于没旗。三个书级开关：
@@ -158,10 +170,6 @@ class CutGateParams(BaseModel):
     #:   `cell_split_pair`（0＝关）：一个字被横劈成两格（殿本职名列「吉」劈成士／口、「品」劈成口／吅）。
     #:   单看最矮格分不开（真「一」、密排职名小字也矮），要两格相邻都矮、合起来正好一个字高。
     tall_cell_ratio: float = 0.0
-    jiazhu_lone: bool = True
-    #: `jiazhu_lone_roster`（2026-12-09 CV2，汉书 01 p67:4 职名名单「路｜李」「博｜沮」整行两名连成一格；**2026-12-21 起缺省开**，写 false 关，缺省不进参数 dump）：
-    #: `jiazhu_lone` 缺省不看职名列（`roster` 旗，职名列的格号由整理本定、不是格网切的）；开了也看职名列里的正文字格。要 `jiazhu_lone`。
-    jiazhu_lone_roster: bool = True
     split_pair_ratio: float = 0.0
     #: **夹注中缝居中约束**（2026-12-15，CV2；Sheldon 经 WYG 后汉书标注页第1批提出；缺省 0＝关，关时不进参数 dump、产物逐字节不变）：
     #: 雙行小注 a／b 分界线（`gap_center`）应靠近列中间。>0（占列字带宽 `content_x` 的比例，如 0.08）：本列夹注格里分界线偏离字带中线
@@ -172,7 +180,6 @@ class CutGateParams(BaseModel):
     #: 超出 [lo, hi] 的格 → 旗 `cell_height_dev`（两个数任一 >0 即开，0 的一侧不判；只加旗不拦）。与 `cell_tall`／`cell_short` 不同：那两条对全局格距、这条对列内中位。
     height_dev_lo: float = 0.0
     height_dev_hi: float = 0.0
-    height_dev_min_n: int = 5
     #: `end_ink_rows`（2026-12-01，CV2 Q9；0＝关，缺省关，关时不进参数 dump、产物逐字节不变）：最末格下沿以下（或最首格上沿以上、
     #: 未抬头的列）、离框线 25 行以外，列宽中间 70% 里有墨的行数 ≥ 此值 → 旗 `cell_end_missing`：列端有整个字没切进任何格
     #: （等距格网少给一格，全唐文 031–060 共 29 列）。好列这一段最多约 30 行，漏字列 ≥ 120 行，取 60。
@@ -195,10 +202,6 @@ class CutGateParams(BaseModel):
     #: 通栏行（只看所有字框上下范围之内的行，版框上下横线不动）从灰度图里抹白（前后各多抹 `seam_band_pad` 行去毛边）。
     seam_band_erase: bool = True
     seam_band_frac: float = 0.7
-    seam_band_pad: int = 1
-    foreign_nb_min: float = 0.1
-    foreign_out_min: float = 0.03
-    frame_line_rows: int = 3
     #: **格里的墨不成笔画**（2026-12-02，CV2；QTW 报的「空白格记成字」，随 `foreign_ink` 缺省开，只记旗不拦）：框里的墨用边长＝
     #: 页宽 `nonchar_stroke_pct`% 的方核腐蚀后剩下的比例（`cell_foreign.thick_ratio`）≤ `nonchar_thick_max` → 格级旗
     #: `cell_nonchar_ink`：藏书印残墨、纸折痕、细污点被当成字切进了格，或格里根本没墨。标定见 `cell_foreign` 模块头
@@ -211,7 +214,6 @@ class CutGateParams(BaseModel):
     #: 被切掉的那截字墨落在相邻格的框里，框外没有孤墨，`cell_frame_ink`／环墨看不见，条带墨能抓。0.12 时 21 格抓 16、
     #: 274 个框正常的待审格误报 18（查准约 0.47，负例偏难）；0.10 抓 17 误报 23。列首尾格带版框线也会中（条带落在线上）。缺省 0＝关，关时不进参数 dump。
     edge_ink_min: float = 0.0
-    edge_ink_pct: float = 0.07
     #: **上下格重叠**（2026-12-02，CV2；QTW 报的「格界重叠」，缺省开，只记旗不拦）：同一道里相邻两格，上格下沿压过下格上沿
     #: 超过 `overlap_ratio`×格距 → 列旗 `cell_overlap`。自动切法相邻格共用一条切线，不会重叠；人定切分逐格给框时才会出
     #: （全唐文 058:181 第 9 列第 16 格压下格 0.23 格距，其余人钉格 ≤0.04；自动切 14825 格 0 例）。0 关；缺省值时不进参数 dump。
@@ -244,25 +246,11 @@ class CutGateParams(BaseModel):
     #: 定字收尾把这格（含已机器放行的）降回待审，doubt seg_defect、细分 `frame_residue`（manager 早已认，「框线残笔当成笔画」）；人裁格不动。
     #: 邻字墨档已拦的格不重复记 end_hold（细分仍写 bleed）。要先跑 `end_rule_trim` 剥过再量，所以拦下的是剥不掉的残留。
     end_frame_hold_rows: int = 0
-    #: **字框宽高比异常且框外还连着墨**（2026-12-10，CV2；Book T26/T33、QTW 并格清单：「字闕」「四其」两个小字并成一格是扁框，
-    #: 「并序」上下叠在窄条里是高框，框外还留着字的笔画；缺省开，只记旗不拦）：字框宽÷高 > `aspect_hi` 或 < `aspect_lo`，且框外一圈
-    #: （环宽＝页宽的 `aspect_ring_pct`%，约 3px/3456）里墨点占环的比例 > `aspect_ring_min` → 格 hits `cell_aspect_ring`，列旗同名。
-    #: 随 `foreign_ink` 一起算；人钉的格、大印下的格不量。`aspect_hi: 0` 关。缺省值时不进参数 dump。
-    aspect_hi: float = 1.6
-    aspect_lo: float = 0.42
-    aspect_ring_min: float = 0.15
-    aspect_ring_pct: float = 0.09
     #: **框外一圈墨多**（2026-12-17，CV2；GUJI-787）：不看宽高比，页图上逐格量框外一圈（宽 `aspect_ring_pct`% 页宽，同 `cell_aspect_ring`
     #: 的 `ring_ink`）墨点占环的比例 ≥ 此值 → 格 hits `cell_ring_high`、`cells_foreign` 记 `ring`，列旗同名（flag，不拦）；开着时每列另记 `cells_ring`（[[格号, 子列, 环墨], …]，每个量过的格一条）。
     #: 0（缺省）＝关、不进参数 dump、产物逐字节不变；建议 0.3（Agent 在 GUJI-787 量：列图上环墨只有 0.01–0.13，页图上 0.3–0.4，
     #: 环墨 ≥0.3 的列 4/12 有切错，其余档近 0）。人钉格、大印下的格（`seal_region`）不量。
     ring_flag_min: float = 0.0
-    #: **扁字框：两个小字并成一格**（2026-12-10，CV2；上一条的补充——并成一格的字框占满列宽，框外一圈没墨，环墨判据对 QTW 钉子证实的
-    #: 38 个旧包列命中 0）：字框宽÷高 > `wide_pair_aspect` 且框高 ≥ `wide_pair_h`×列格距（滤掉「一」「二」「三」这类本来就扁的字）→ 格 hits
-    #: `cell_wide_pair`、列旗同名。只记旗不拦；人钉格、大印下的格不量。0＝关。标定：QTW 83 个钉子列里已核对的 40 列（旧包，去钉重切），
-    #: 1.5／0.6 命中 38 列、同页别的列报 95 列（1.6／0.6：29 列、41 列；1.4：40 列、177 列）。缺省值时不进参数 dump。
-    wide_pair_aspect: float = 1.5
-    wide_pair_h: float = 0.6
     #: **并格拦截档**（2026-12-11，CV2，Sheldon 令不等 manager）：缺省关，关时不进参数 dump、产物逐字节不变。开了，报 `cell_wide_pair` 的格在
     #: `cells_foreign` 里记 `hold: true`＋`wide_hold: true`（邻字墨档、列端带框档已拦的不重复记），走与 `foreign_hold_nb` 同一条 hold 路：定字收尾降回待审、
     #: doubt seg_defect、细分 `merged`。要过与 row_segment 同一个形状判据（`jiazhu_split.wide_pair_like`）才拦。QTW 书层 A/B（k13 无 k14，26 册 83 钉列所在页）：拦 102 格，72 格落在真并格 slot，其余 30 格看图约 8 成是并格；非钉 42 页（069/090/105）拦 6 格全是「八」「心」「下」「川」等宽单字——误拦。故只给没有 k14 的书、且接受误拦时用；有 k14（jiazhu_pair_wide_aspect）的书并格已在 row_segment 拆开，不需要它。
@@ -366,25 +354,22 @@ class CutGateParams(BaseModel):
                 d.pop("table_cols", None)
             for k, off in (("touching_min", 1), ("improvable_min", 1), ("short_cell_ratio", 0.0),
                            ("tall_cell_ratio", 0.0), ("split_pair_ratio", 0.0),
-                           ("jiazhu_seam_off", 0.0), ("height_dev_lo", 0.0), ("height_dev_hi", 0.0), ("height_dev_min_n", 5),
+                           ("jiazhu_seam_off", 0.0), ("height_dev_lo", 0.0), ("height_dev_hi", 0.0),
                            ("end_ink_rows", 60)):
                 if getattr(self, k) == off:
                     d.pop(k, None)
             if not self.judge_net:
                 d.pop("judge_net", None)
                 d.pop("judge_min", None)
-            if self.cut_inward_inner_rule:
-                d.pop("cut_inward_inner_rule", None)     # 缺省开：开着不进 dump（参数指纹同加参数前），写 false 才进
             if self.cut_inward_gap_exempt:
                 d.pop("cut_inward_gap_exempt", None)     # 同上
             if self.cut_inward_gap_blob:
                 d.pop("cut_inward_gap_blob", None)       # 同上
-            for k_ in ("jiazhu_lone", "jiazhu_lone_roster", "seam_band_erase"):
+            for k_ in ("seam_band_erase",):
                 if getattr(self, k_):
                     d.pop(k_, None)                      # 缺省开（2026-12-21）：开着不进 dump，写 false 才进
-            if not self.seam_band_erase or (self.seam_band_frac == 0.7 and self.seam_band_pad == 1):
+            if not self.seam_band_erase or self.seam_band_frac == 0.7:
                 d.pop("seam_band_frac", None)
-                d.pop("seam_band_pad", None)
             if self.seam_mask or not (self.foreign_ink or self.cell_quality):
                 d.pop("seam_mask", None)                 # 缺省开（2026-12-09 起）不进 dump，写 false 才进；两项自检都关着时这个键没有意义
             if self.foreign_hold_nb == 0.0:
@@ -401,21 +386,8 @@ class CutGateParams(BaseModel):
                 d.pop("overlap_ratio", None)
             if self.edge_ink_min == 0.0 or not self.foreign_ink:
                 d.pop("edge_ink_min", None)
-            if self.edge_ink_pct == 0.07 or not self.foreign_ink or self.edge_ink_min <= 0:
-                d.pop("edge_ink_pct", None)
             if not self.wide_pair_hold:
                 d.pop("wide_pair_hold", None)
-            if self.wide_pair_aspect == 1.5 and self.wide_pair_h == 0.6:
-                d.pop("wide_pair_aspect", None)
-                d.pop("wide_pair_h", None)
-            elif self.wide_pair_aspect <= 0:
-                d.pop("wide_pair_h", None)
-            if self.aspect_hi == 1.6 and self.aspect_lo == 0.42 and self.aspect_ring_min == 0.15 and self.aspect_ring_pct == 0.09:
-                for k_ in ("aspect_hi", "aspect_lo", "aspect_ring_min", "aspect_ring_pct"):
-                    d.pop(k_, None)
-            elif self.aspect_hi <= 0:
-                for k_ in ("aspect_lo", "aspect_ring_min", "aspect_ring_pct"):
-                    d.pop(k_, None)
             if self.ring_flag_min <= 0 or not self.foreign_ink:
                 d.pop("ring_flag_min", None)
             if self.side_clip_min <= 0 or not self.foreign_ink:
@@ -498,7 +470,7 @@ class CutGateStep(Step):
         page_flags = list(geom.flags)
         wide_cols = {c.col: (w - med_w) / med_w
                      for c, w in zip(cols, widths)
-                     if med_w and abs(w - med_w) > p.width_tol * med_w}
+                     if med_w and abs(w - med_w) > WIDTH_TOL * med_w}
         non_body: dict[int, tuple[str, str]] = {}
         for g in geom.columns:
             if any(r.startswith(TABLE_COLUMN_REJECT) for r in g.reject):
@@ -510,7 +482,7 @@ class CutGateStep(Step):
         for c in cols:
             if c.col in non_body:
                 continue
-            if c.col not in wide_cols and c.side_floor <= p.side_floor_max:
+            if c.col not in wide_cols and c.side_floor <= SIDE_FLOOR_MAX:
                 continue
             try:
                 cleaned = ctx.image("column_image", column_key(page, c.col))
@@ -567,12 +539,12 @@ class CutGateStep(Step):
                              f"{med_w:.0f}px {wide_cols[c.col]:+.0%}"
                              "（可能圈进了界行/夹注双栏，flag 不算错）")
             band_w = c.band[1] - c.band[0]
-            if med_w and band_w < p.narrow_ratio * med_w and not is_jiazhu_col \
+            if med_w and band_w < NARROW_RATIO * med_w and not is_jiazhu_col \
                     and c.col not in non_body:
                 msg = (f"column_narrow：本列文字带宽 {band_w:.0f}px 不到本页中位数 {med_w:.0f}px 的 "
-                       f"{p.narrow_ratio:.0%}（{band_w / med_w:.0%}），列界多半切进了字里")
+                       f"{NARROW_RATIO:.0%}（{band_w / med_w:.0%}），列界多半切进了字里")
                 (reasons if p.narrow_reject else flags).append(msg)
-            if c.side_floor > p.side_floor_max and not is_jiazhu_col:
+            if c.side_floor > SIDE_FLOOR_MAX and not is_jiazhu_col:
                 # flag 级，不进 reject（2026-09-19 从 block 降下来）。判据本身没错——
                 # vol02 58 条 column-warp 金标上 >0.045 命中 1/3 mixed、0/55 clean 误伤——
                 # 错的是**后果**：block 把整列丢掉，而这一层量的「两侧还有墨」多半是
@@ -581,7 +553,7 @@ class CutGateStep(Step):
                 # 切出满格 21 slot、12~21 个字格——等于白丢了约 400 个字。
                 # 与 `stamp_noise` / `frame_residue` 同一纪律：没验证过「超标必错」的
                 # 判据只标记、不硬拦（那两条的注释里写着同样的理由）。
-                flags.append(f"side_ink：两侧最低墨占比 {c.side_floor:.4f} > {p.side_floor_max}"
+                flags.append(f"side_ink：两侧最低墨占比 {c.side_floor:.4f} > {SIDE_FLOOR_MAX}"
                              "（界行没剥干净或纸面污渍，flag 不算错）")
             if p.cut_inward_max_px > 0 and c.col not in non_body and not is_jiazhu_col:
                 try:
@@ -589,15 +561,15 @@ class CutGateStep(Step):
                 except Exception:
                     raw = None
                 pts = (side_cut_points(raw, c.border_top_in_column, c.border_bottom_in_column, p.ink_threshold,
-                                       p.cut_probe_margin) if raw is not None else None)
+                                       CUT_PROBE_MARGIN) if raw is not None else None)
                 if pts is not None:
-                    if p.cut_inward_inner_rule:
+                    if CUT_INWARD_INNER_RULE:
                         pts = inner_rule_points(raw, pts, c.border_top_in_column, c.border_bottom_in_column,
-                                                p.ink_threshold, p.cut_probe_margin)
+                                                p.ink_threshold, CUT_PROBE_MARGIN)
                     d_l, d_r = c.band[0] - pts[0], pts[1] - c.band[1]
                     if p.cut_inward_gap_exempt and max(d_l, d_r) > p.cut_inward_max_px:
                         ex_l, ex_r = inward_gap_exempt(raw, c.band, pts, c.border_top_in_column,
-                                                       c.border_bottom_in_column, p.ink_threshold, p.cut_probe_margin,
+                                                       c.border_bottom_in_column, p.ink_threshold, CUT_PROBE_MARGIN,
                                                        blob=p.cut_inward_gap_blob)
                         d_l, d_r = (0 if ex_l else d_l), (0 if ex_r else d_r)
                     if max(d_l, d_r) > p.cut_inward_max_px:
@@ -605,10 +577,10 @@ class CutGateStep(Step):
                         reasons.append(
                             f"cut_too_inward：{side}切点比框内缘之后最少墨处靠里 {max(d_l, d_r):.0f}px"
                             f"（> {p.cut_inward_max_px:g}px），疑似切进字里")
-            if c.stamp_noise > p.stamp_noise_max:
+            if c.stamp_noise > STAMP_NOISE_MAX:
                 # flag 级，不进 reject：只在 115 列金标上验证过背景印章这一种机制，
                 # 未见过的书页上有没有误伤先例不确定，先标记攒人审证据，不硬拦。
-                flags.append(f"stamp_noise：整列噪点密度 {c.stamp_noise:.4f} > {p.stamp_noise_max}"
+                flags.append(f"stamp_noise：整列噪点密度 {c.stamp_noise:.4f} > {STAMP_NOISE_MAX}"
                              "（疑似背景印章污染，flag 不算错）")
             # 端部残留版框墨：`column_border_trim` 判「怎么削」，这一条验「削干净没有」。
             # flag 不 block，三条理由：(1) b 档那 9 个端口是**已知的图像极限**
@@ -625,11 +597,11 @@ class CutGateStep(Step):
             residue = [] if c.col in non_body else [
                 (end, run) for end, run in
                 (("上", c.frame_residue_top), ("下", c.frame_residue_bottom))
-                if run >= p.frame_residue_min_run]
+                if run >= FRAME_RESIDUE_MIN_RUN]
             if residue:
                 flags.append("frame_residue：" + "、".join(
                     f"{end}端残留满宽段 {run} 行" for end, run in residue)
-                    + f"（≥{p.frame_residue_min_run} 行判为版框没削干净，flag 不算错）")
+                    + f"（≥{FRAME_RESIDUE_MIN_RUN} 行判为版框没削干净，flag 不算错）")
             gk = gcols[c.col].col_kind
             if gk not in (None, "body", "table") and n_cut.get(c.col, 0):
                 # 非正文列被切出字框（2026-12-01，CV2 Q12）：`column_geometry.col_kind_guess` 认出本列位不是正文（版心、假竖线
@@ -654,7 +626,7 @@ class CutGateStep(Step):
         out: dict[str, BaseModel] = {"gate_manifest": manifest}
         out.update(STEPS["row_segment_gate"].run_page(ctx, page))     # 格级判据，实现沿用
         if (p.touching_min != 1 or p.improvable_min != 1 or p.short_cell_ratio > 0 or p.judge_net
-                or p.tall_cell_ratio > 0 or p.jiazhu_lone or p.split_pair_ratio > 0 or p.end_ink_rows
+                or p.tall_cell_ratio > 0 or JIAZHU_LONE or p.split_pair_ratio > 0 or p.end_ink_rows
                 or p.overlap_ratio > 0 or p.ring_flag_min > 0 or p.jiazhu_seam_off > 0 or p.height_dev_lo > 0 or p.height_dev_hi > 0):
             def col_img(col):
                 try:
@@ -826,7 +798,7 @@ def _seam_band_clean(gray: np.ndarray, chars, p: CutGateParams) -> np.ndarray:
     margin = max(12, int(0.03 * (y_hi - y_lo)))
     if y_hi - y_lo <= 2 * margin:
         return gray
-    rows = seam_band_rows(gray, page_threshold(gray), y_lo + margin, y_hi - margin, p.seam_band_frac, p.seam_band_pad)
+    rows = seam_band_rows(gray, page_threshold(gray), y_lo + margin, y_hi - margin, p.seam_band_frac, SEAM_BAND_PAD)
     if rows is None or not rows.any():
         return gray
     out = gray.copy()
@@ -848,7 +820,7 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
     thr = page_threshold(gray)
     periods = {cc.col: cc.period for cc in (cells.columns if cells is not None else [])}
     kern = stroke_kernel(W, p.nonchar_stroke_pct) if p.nonchar_thick_max > 0 else 0
-    pinned_all = manual_cell_keys(cells) if p.wide_pair_aspect > 0 else set()
+    pinned_all = manual_cell_keys(cells) if WIDE_PAIR_ASPECT > 0 else set()
     pinned = manual_cell_keys(cells) if p.side_clip_min > 0 else set()
     # 左右沿量法要扣掉落在别的列字框里的墨（邻列的字笔画伸过来接上，不是本格留在外面的半个字）
     page_boxes = ({col.col: [to_tl(c.bbox_page, W) for c in col.chars if c.cell_type == "char" and c.bbox_page] for col in chars.columns}
@@ -883,13 +855,13 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
             hit = found.setdefault(col.col, {})
             names = []
             nbb = blob.get(i)
-            if f["nb"] >= p.foreign_nb_min:
+            if f["nb"] >= FOREIGN_NB_MIN:
                 hit.setdefault("cell_foreign_ink", []).append(f"{tag}（{f['nb']:.2f}）")
                 names.append("cell_foreign_ink")
-            if f["out"] >= p.foreign_out_min:
+            if f["out"] >= FOREIGN_OUT_MIN:
                 hit.setdefault("cell_frame_ink", []).append(f"{tag}（{f['out']:.2f}）")
                 names.append("cell_frame_ink")
-            if f["hl_rows"] >= p.frame_line_rows:
+            if f["hl_rows"] >= FRAME_LINE_ROWS:
                 hit.setdefault("cell_frame_line", []).append(f"{tag}（{f['hl_rows']} 行）")
                 names.append("cell_frame_line")
             end_rows = 0
@@ -905,35 +877,35 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
             else:
                 thick = None
             if p.edge_ink_min > 0:
-                eu, ed = edge_ink(gray, boxes[i], max(2, int(round(p.edge_ink_pct / 100.0 * W))), thr)
+                eu, ed = edge_ink(gray, boxes[i], max(2, int(round(EDGE_INK_PCT / 100.0 * W))), thr)
                 if max(eu, ed) > p.edge_ink_min:
                     hit.setdefault("cell_edge_ink", []).append(f"{tag}（上{eu:.2f}／下{ed:.2f}）")
                     names.append("cell_edge_ink")
             ring = None
-            if p.aspect_hi > 0 and "seal_region" not in (getattr(c, "flags", None) or []):
+            if ASPECT_HI > 0 and "seal_region" not in (getattr(c, "flags", None) or []):
                 bw, bh = boxes[i][2] - boxes[i][0], boxes[i][3] - boxes[i][1]
-                if bw > 0 and bh > 0 and (bw / bh > p.aspect_hi or bw / bh < p.aspect_lo):
-                    ring = ring_ink(gray, boxes[i], max(2, int(round(p.aspect_ring_pct / 100.0 * W))), thr)
-                    if ring > p.aspect_ring_min:
+                if bw > 0 and bh > 0 and (bw / bh > ASPECT_HI or bw / bh < ASPECT_LO):
+                    ring = ring_ink(gray, boxes[i], max(2, int(round(ASPECT_RING_PCT / 100.0 * W))), thr)
+                    if ring > ASPECT_RING_MIN:
                         hit.setdefault("cell_aspect_ring", []).append(f"{tag}（{bw / bh:.2f}／{ring:.2f}）")
                         names.append("cell_aspect_ring")
                     else:
                         ring = None
             ring_v = None
             if p.ring_flag_min > 0 and "seal_region" not in (getattr(c, "flags", None) or []):
-                rv = ring_ink(gray, boxes[i], max(2, int(round(p.aspect_ring_pct / 100.0 * W))), thr)
+                rv = ring_ink(gray, boxes[i], max(2, int(round(ASPECT_RING_PCT / 100.0 * W))), thr)
                 ring_all.setdefault(col.col, []).append([c.slot, c.sub or None, round(rv, 4)])
                 if rv >= p.ring_flag_min:
                     ring_v = rv
                     hit.setdefault("cell_ring_high", []).append(f"{tag}（{rv:.2f}）")
                     names.append("cell_ring_high")
-            if (p.wide_pair_aspect > 0 and "seal_region" not in (getattr(c, "flags", None) or []) and periods.get(col.col)
+            if (WIDE_PAIR_ASPECT > 0 and "seal_region" not in (getattr(c, "flags", None) or []) and periods.get(col.col)
                     and not ({(col.col, None, None), (col.col, c.slot, c.sub or None)} & pinned_all)):
                 bw, bh = boxes[i][2] - boxes[i][0], boxes[i][3] - boxes[i][1]
-                if bh > 0 and bw / bh > p.wide_pair_aspect and bh >= p.wide_pair_h * periods[col.col]:
+                if bh > 0 and bw / bh > WIDE_PAIR_ASPECT and bh >= WIDE_PAIR_H * periods[col.col]:
                     hit.setdefault("cell_wide_pair", []).append(f"{tag}（{bw / bh:.2f}）")
                     names.append("cell_wide_pair")
-            if nbb is not None and nbb >= p.foreign_nb_min and "cell_foreign_ink" not in names:
+            if nbb is not None and nbb >= FOREIGN_NB_MIN and "cell_foreign_ink" not in names:
                 names.append("cell_foreign_blob")          # 影子：只进 cells_foreign，不进列旗
             side = None
             if (p.side_clip_min > 0 and "seal_region" not in (getattr(c, "flags", None) or [])
@@ -948,12 +920,12 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                 # 带折线的格：拦截档的阈值是照矩形量标定的，仍按矩形量判，另要抹墨后字块里确实还留着邻字墨
                 fr = f if erase[i] is None else foreign_ink(gray, boxes[i], boxes, i, periods.get(col.col), thr)
                 nb_hold = bool(p.foreign_hold_nb and fr["nb"] >= p.foreign_hold_nb and fr["own_h"] >= p.foreign_hold_min_own_h
-                               and (erase[i] is None or f["nb"] >= p.foreign_nb_min)
+                               and (erase[i] is None or f["nb"] >= FOREIGN_NB_MIN)
                                and not (p.seal_no_hold and "seal_region" in (getattr(c, "flags", None) or [])))
                 end_hold = bool(p.end_frame_hold_rows > 0 and "cell_end_frame" in names and not nb_hold
                                 and end_rows >= max(p.end_frame_hold_rows, p.end_frame_rows))
                 wide_hold = bool(p.wide_pair_hold and "cell_wide_pair" in names and not nb_hold and not end_hold
-                                 and _wide_pair_shape(gray, boxes[i], thr, p.wide_pair_aspect))
+                                 and _wide_pair_shape(gray, boxes[i], thr, WIDE_PAIR_ASPECT))
                 per_cell.setdefault(col.col, []).append(CellForeign(
                     nb_blob=None if nbb is None else round(nbb, 4),
                     slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
@@ -1140,7 +1112,7 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         if p.quality_hold_ring_min > 0 and hold.any():
             if thr is None:
                 thr = page_threshold(gray)
-            ring = max(2, int(round(p.aspect_ring_pct / 100.0 * W)))
+            ring = max(2, int(round(ASPECT_RING_PCT / 100.0 * W)))
             for i in np.nonzero(hold)[0]:
                 rcn = ring_connected_ink(gray, cc["boxes"][i], ring, thr, (cc.get("masks") or [None] * len(chs))[i])
                 if rcn / ring / W * 100.0 < p.quality_hold_ring_min:
@@ -1342,7 +1314,7 @@ def book_flag_thresholds(man, cells, p: CutGateParams, col_img=None) -> None:
         if ((p.height_dev_lo > 0 or p.height_dev_hi > 0) and cc is not None and cc.ok
                 and "roster" not in (cc.flags or [])):
             hs_ = [(c.y1 - c.y0, c.slot) for c in cc.cells if c.kind == "char" and not c.sub]
-            if len(hs_) >= p.height_dev_min_n:
+            if len(hs_) >= HEIGHT_DEV_MIN_N:
                 med_ = sorted(h for h, _ in hs_)[len(hs_) // 2]
                 bad_ = [(s_, h / med_) for h, s_ in hs_ if med_ > 0 and (
                     (p.height_dev_lo > 0 and h / med_ < p.height_dev_lo) or (p.height_dev_hi > 0 and h / med_ > p.height_dev_hi))]
@@ -1354,8 +1326,8 @@ def book_flag_thresholds(man, cells, p: CutGateParams, col_img=None) -> None:
             if ov:
                 flags.append(f"cell_overlap：slot {'、'.join(f'{t}（{r:.2f}）' for t, r in ov[:5])} 压过下一格上沿超过 "
                              f"{p.overlap_ratio:g}×格距（多半人定切分两格的框叠了，待人核）")
-        if (p.jiazhu_lone and col_img is not None and rc.admitted and cc is not None and cc.ok
-                and (p.jiazhu_lone_roster or "roster" not in (cc.flags or []))):
+        if (JIAZHU_LONE and col_img is not None and rc.admitted and cc is not None and cc.ok
+                and (JIAZHU_LONE_ROSTER or "roster" not in (cc.flags or []))):
             slots = lone_jiazhu_slots(col_img(rc.col), cc.content_x, cc.cells, cc.ref_w)
             if slots:
                 flags.append(f"jiazhu_lone：正文字格 slot {'、'.join(map(str, slots[:5]))} 墨呈双列小字"

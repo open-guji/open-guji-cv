@@ -33,7 +33,7 @@ def _run(tmp_path, monkeypatch, *, cands, verdict="unsure", align=None, params=N
     if align is not None:
         write_product(ctx, "align_ref", PAGE, align_ref=page_align_ref(
             PAGE, BOOK, col=COL, recs=[dict(slot=SLOT, **align)]))
-    ctx.params["char_decide"] = SeedAdmitParams(**(params or {}))
+    ctx.params["char_decide"] = SeedAdmitParams(**{"admit_rules": {"ref_only_form": "pass"}, **(params or {})})   # 只量通道本身；二期「整理本不能单独证明字形」另见 test_admit_score
     (col,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns
     (r,) = col.chars
     return r
@@ -62,7 +62,9 @@ REPL = dict(cands=[("既", 0.97), ("當", 0.90)], verdict="unsure",
 
 
 def test_replace_default_takes_align_form(tmp_path, monkeypatch):
-    r = _run(tmp_path, monkeypatch, **REPL)
+    r = _run(tmp_path, monkeypatch, **REPL, params={"variant_tie_gap": 0.003})   # 缺省 variant_tie_gap=1.0（12-24 起）会把整理本形旣退待审，本测只量通道
+    r0 = _run(tmp_path / "d", monkeypatch, **REPL)
+    assert not r0.admit and "variant_tie" in r0.doubts
     assert r.admit and r.channel == "match_replace" and r.char == "旣"
 
 

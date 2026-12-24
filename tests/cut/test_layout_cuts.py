@@ -33,11 +33,38 @@ def test_slots_must_fit():
     assert _layout_cuts(_row(slots=[-1, 1, 4]), 1000, 1) is not None
 
 
-def test_head_up_shift_only_for_raised_columns_and_small_growth():
-    """抬头列窗口上提（head_extend）使列图只在顶端变高：线整体下移再套（全唐文 001 p51:5，4736→4754）；不给 head_up_max 仍旧不套。"""
-    r = _row()
-    assert _layout_cuts(r, 1018, 0) is None
-    assert _layout_cuts(r, 1018, 0, 360) == [18.0, 218.0, 418.0, 618.0, 818.0, 1018.0]
-    assert _layout_cuts(r, 1000 + LAYOUT_CUTS_H_TOL, 0, 360) == [0.0, 200.0, 400.0, 600.0, 800.0, 1000.0]   # 差在容差内：不平移，同旧
-    assert _layout_cuts(r, 1000 + 361, 0, 360) is None                                                       # 高出过多：不套
-    assert _layout_cuts(r, 980, 0, 360) is None                                                              # 列图变矮：不套
+class _Map:
+    """假的 ColumnMapper：页 y ＝ top + y*scale（列中线处）。"""
+
+    def __init__(self, top, scale=1.0):
+        self.top, self.scale = top, scale
+
+    def to_page_tl(self, x, y):
+        return (x, self.top + y * self.scale)
+
+
+def _anchored(top=756.0, scale=1.0, **kw):
+    base = _row(**kw)
+    base["cuts_page"] = [top + y * scale for y in base["cuts"]]
+    return base
+
+
+def test_page_anchor_follows_column_window_change():
+    """页坐标锚：表行带 cuts_page，格线按现在的列窗换回列图 y，不再看列图高（全唐文 001 p51:5 顶端上提 18px、dev 5 页只底端变）。"""
+    r = _anchored(756.0)
+    assert _layout_cuts(r, 1018, 0, _Map(738.0), 100.0) == [18.0, 218.0, 418.0, 618.0, 818.0, 1018.0]   # 顶端上提 18：下移 18
+    assert _layout_cuts(r, 1000, 0, _Map(756.0), 100.0) == [0.0, 200.0, 400.0, 600.0, 800.0, 1000.0]    # 几何没变：表里原值
+    assert _layout_cuts(r, 1030, 0, _Map(756.0), 100.0) == [0.0, 200.0, 400.0, 600.0, 800.0, 1000.0]    # 只底端变高：照套
+    got = _layout_cuts(r, 1000, 0, _Map(756.0, 1.02), 100.0)                                               # 左右线斜率变：y 比例变
+    assert got is not None and abs(got[-1] - 1000 / 1.02) < 0.1 and abs(got[1] - 200 / 1.02) < 0.1
+    assert _layout_cuts(r, 1000, 0, _Map(776.0), 100.0) is None                                            # 列窗顶下移 20：首条在列图顶之上，不套
+
+
+def test_page_anchor_rejects_out_of_range_or_unfit():
+    r = _anchored(756.0)
+    assert _layout_cuts(r, 900, 0, _Map(756.0), 100.0) is None                                            # 列图底在末条之上：不套
+    assert _layout_cuts(r, 1000, 0, None, None) == [0.0, 200.0, 400.0, 600.0, 800.0, 1000.0]              # 没给 mapper：按旧规矩（列图高）
+    assert _layout_cuts(r, 1018, 0, None, None) is None
+    assert _layout_cuts(_row(), 1018, 0, _Map(738.0), 100.0) is None                                       # 表行没有 cuts_page：旧规矩，不平移
+    bad = dict(_anchored(756.0), cuts_page=[1, 2, 3])
+    assert _layout_cuts(bad, 1000, 0, _Map(756.0), 100.0) is None                                         # 页坐标条数对不上：不套

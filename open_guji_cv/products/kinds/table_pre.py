@@ -19,7 +19,9 @@ class TablePreRec(BaseModel):
     src: str = "glyph_analyzer"
     #: 是否过 v3 全部条件（C1…C10）。**仅供参考，不放行**
     pass_v3: bool = False
-    #: 全部弃权原因码（C1 低分、C2 3a≠3c、C3 一两笔字、C4 形近文意组、C5 线残、C6 规律不过、C7 框外墨、C8 邻框、C10 合并识别），按码序
+    #: v4 候选：过 v3 且无 C11 半字门（`impl/table/table_pre.C11`）。**仅供参考，不放行**；v4 未定前不当通道用
+    pass_v4: bool = False
+    #: 全部弃权原因码（C1 低分、C2 3a≠3c、C3 一两笔字、C4 形近文意组、C5 线残、C6 规律不过、C7 框外墨、C8 邻框、C10 合并识别、C11 半字门——C11 不计入 pass_v3），按码序
     abstain: list[str] = Field(default_factory=list)
     #: 附加量：frame_ink、c8、merge{nb,char,cov}、no_image／no_matcher
     evidence: dict = Field(default_factory=dict)

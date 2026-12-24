@@ -84,7 +84,8 @@ def row_to_event_dict(row: dict) -> dict:
 
     有 `extra._ev` 的：信封原样还原，payload＝extra 去掉 `_ev` ∪ `_ev.p`。
     没有的（网站经 `/v1/decision/submit` 新写的）：actor=user（会员／匿名）或 model／script 按 `submitted_by` 推不出时记 user；
-    payload.level 取专列，`level=reader` 且已确认（`confirmed=1`，编辑确认过）当 human，未确认的保持 reader（不算钉）。"""
+    payload.level 取专列，`level=reader` 且已确认（`confirmed=1`，编辑确认过）当 human，未确认的保持 reader（不算钉）；
+    匿名号自己确认自己的票（不在白名单）不算确认，见 `_anon_self_confirmed`。"""
     extra = _extra(row)
     ev = extra.pop("_ev", None)
     eid = str(row["id"])
@@ -114,12 +115,14 @@ def row_to_event_dict(row: dict) -> dict:
     if row.get("value"):
         payload["shape"] = row["value"]
     level = row.get("level")
-    if level == "reader" and _truthy(row.get("confirmed")):
+    if level == "reader" and _truthy(row.get("confirmed")) and not _anon_self_confirmed(row):
         level = "human"
     if not payload.get("shape") and payload["v"] == "seg_defect" and level == "human":
         # 网站「切坏」读者票把字写在 extra._vote.char、专列 value 为空（脉经 002 册 39 条已确认的 36 条）：带字的切坏也算定了字
         # （同 human_chars 对 seg_defect＋shape 的口径）。只认已确认／人裁级；v 仍是 seg_defect，「切坏」标记不丢、仍进重切清单（CV4 12-22）。
-        ch = str(((extra.get("_vote") or {}) if isinstance(extra.get("_vote"), dict) else {}).get("char") or "")
+        # 字按 `voters.seg_vote_char` 取（与 manager land-web 同口径）：页面默认给的字不算、本人点选的照落、其余与现字不同的转待审（12-23）
+        from .voters import seg_vote_char
+        ch = seg_vote_char(extra.get("_vote"), row.get("submitted_by"))
         if ch:
             payload["shape"] = ch
     if level:
@@ -150,6 +153,23 @@ def _truthy(v) -> bool:
     return v is True or v == 1 or v == "1"
 
 
+def _anon_self_confirmed(row: dict) -> bool:
+    """匿名读者票由**投票人自己**确认（`confirmed_by` 与 `submitted_by` 是同一个匿名号）、该号又不在白名单（用户本人号
+    `events.is_owner_anon`、`events.U_BIND_ANON_ALLOW`）→ 不算编辑确认，仍按未确认读者票（reader，只当候选不放行）。
+    CV0 2026-12-23：全唐文、脉经 59 条 12-19 自确认的匿名票，用户没定过其他匿名票算人裁；manager 读口同口径（GM2）。"""
+    by = str(row.get("submitted_by") or "")
+    if not by.startswith("anon:"):
+        return False
+    cb = str(row.get("confirmed_by") or "")
+    if not cb:
+        return False
+    a, b = by[5:], cb[5:] if cb.startswith("anon:") else cb
+    if not (a and b and (a.startswith(b) or b.startswith(a))):
+        return False
+    from .voters import anon_allowed
+    return not anon_allowed(by, row.get("batch"))
+
+
 _log = logging.getLogger(__name__)
 
 
@@ -163,6 +183,28 @@ def _row_book(tbook, key: str, eid=None) -> str:
             _log.warning("decision_rows: %s 的 target.book=%r 与格键首段 %r 不一致，表行 book 取键首段", eid, tbook, head)
         return head
     return str(tbook or "")
+
+
+class BadDecisionRow(ValueError):
+    """写入前校验不过的决定表行（不放宽校验，坏数据改数据）。"""
+
+
+def check_decision_row(row: dict) -> None:
+    """写 `text_decision` 前的格式校验（CV0 2026-12-23，三史金标 sanshi-gold-1222：信封 `target.slot` 写成 "8a"／"19a"／"7"，
+    读回过不了事件校验，后汉书重跑卡在「人裁自检」）。信封 `_ev.target` 的 page／col／slot 必须是整数或空（半格的 a／b 只在格键里）；
+    不合格抛 `BadDecisionRow`，不写。"""
+    extra = row.get("extra")
+    if isinstance(extra, str):
+        try:
+            extra = json.loads(extra or "{}")
+        except ValueError as ex:
+            raise BadDecisionRow(f"{row.get('id')}: extra 不是 JSON") from ex
+    t = ((extra or {}).get("_ev") or {}).get("target") if isinstance(extra, dict) else None
+    if isinstance(t, dict):
+        for k in ("page", "col", "slot"):
+            v = t.get(k)
+            if v is not None and (isinstance(v, bool) or not isinstance(v, int)):
+                raise BadDecisionRow(f"{row.get('id')}: _ev.target.{k}={v!r} 必须是整数（半格写在格键里，如 05:21:8:8a → slot 8）")
 
 
 def event_dict_to_row(e: dict, ws: str) -> dict:
@@ -578,11 +620,20 @@ def _count_no_shape(e: dict, row: dict, stats: dict) -> None:
     if pl.get("v") != "seg_defect" or pl.get("level") != "human" or pl.get("shape"):
         return
     v = _extra(row).get("_vote")
-    if isinstance(v, dict) and v.get("choice") == "cut":
+    if isinstance(v, dict) and v.get("choice") == "cut" and not v.get("char"):
         k = str((e.get("target") or {}).get("book") or row.get("book") or "")
         c = stats.setdefault("no_shape", {}).setdefault(k, [0, 0, []])
         c[0] += 1
         c[1] += 1
+    if isinstance(v, dict) and v.get("char"):
+        # 票上带了字、按 `seg_vote_char` 不算（机器字／与现字不同的默认候选）：这一格留待审，按册记下格号，收尾报告列出来（12-23）
+        k = str((e.get("target") or {}).get("book") or row.get("book") or "")
+        c = stats.setdefault("seg_char_held", {}).setdefault(k, [0, 0, []])
+        c[0] += 1
+        c[1] += 1
+        key = str((e.get("target") or {}).get("key") or row.get("cell_key") or "")
+        if key and key not in c[2]:
+            c[2].append(key)
 
 
 def volume_fold_report(feedback_root: Path | None = None) -> dict:
@@ -623,6 +674,26 @@ def _count_held_ballot(e: dict, stats: dict) -> None:
         c[2].append(k)
 
 
+def stamped_target(ev_target: dict | None, dec_target: dict | None) -> dict | None:
+    """同一 id 既在 `events/` 又在 `decisions/`（补收等写过本地事件文件）时，读口以 `events/` 那份为准，但那份没走
+    `_stamp_web_rev`：锚里没有 `source_rev`，钉了 `source_rev` 的册会被 RevGate 全丢（康熙 03 #30900：补收批
+    H-sheldon-1218-npmiss03 的 7 条人裁，CV0 12-23）。决定那份补过锚（身份账核过 u）就把补的锚、跟 u 改的格号带过去，
+    返回新的 target dict；不用补（events/ 那份已有 `source_rev`，或决定那份也没补上）返回 None。只给两个合并读口用。"""
+    t = ev_target or {}
+    if not isinstance(t, dict) or ((t.get("anchor") or {}).get("source_rev") is not None):
+        return None
+    dt = dec_target or {}
+    rev = (dt.get("anchor") or {}).get("source_rev") if isinstance(dt.get("anchor"), dict) else None
+    if rev is None:
+        return None
+    nt = dict(t)
+    nt["anchor"] = {**(t.get("anchor") or {}), "source_rev": rev}
+    for k in ("key", "page", "col", "slot"):
+        if k in dt:
+            nt[k] = dt[k]
+    return nt
+
+
 def decision_events_by_batch(feedback_root: Path, files: list[Path] | None = None) -> dict[str, list[tuple[Path, dict]]]:
     """本地全部决定还原成事件 dict，按批次分组（批内按 seq 升序）；同 id 只留第一条。
     `files`：调用方已取好的 `decision_files(feedback_root)`，省得再扫一遍目录。
@@ -657,6 +728,7 @@ def decision_events_by_batch(feedback_root: Path, files: list[Path] | None = Non
                 _count_twin(row, names, stats)
                 continue
             e = row_to_event_dict(row)
+            _check_target_or_raise(e, f)
             if hold and _is_web_ballot(row) and _hold_blocks(hold, str((e.get("target") or {}).get("key") or ""), e.get("ts")) and (e.get("payload") or {}).get("level") == "human":
                 # 名单点名的格：网站读者票即使册名已是规范名（历史行改名后）也不读，保刻形（名单只在认名时查会在改名后失效）
                 _count_held_ballot(e, stats)
@@ -669,6 +741,28 @@ def decision_events_by_batch(feedback_root: Path, files: list[Path] | None = Non
     for v in out.values():
         v.sort(key=lambda fe: (fe[1].get("seq") or 0, fe[1]["id"]))
     return out
+
+
+def _check_target_or_raise(e: dict, path: Path) -> None:
+    """读回的决定行格位（target.page／col／slot）不是整数（"8a" 之类）→ 先报**事件号、文件名、行号**再抛，不等 `Event` 校验只报字段错
+    （CV0 2026-12-23，后汉书 sanshi-gold-1222）。校验口径与 `EventTarget`（int 或空，纯数字字符串照旧放过）一致，不放宽也不收紧。"""
+    t = e.get("target") or {}
+    bad = [k for k in ("page", "col", "slot") if t.get(k) is not None and not isinstance(t.get(k), int)
+           and not (isinstance(t.get(k), str) and t[k].strip().lstrip("+-").isdigit())]
+    if not bad:
+        return
+    eid = e.get("id")
+    line = None
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for i, ln in enumerate(fh, 1):
+                if eid and f'"{eid}"' in ln:
+                    line = i
+                    break
+    except OSError:
+        pass
+    raise ValueError(f"决定行格位不是整数：事件 {eid}，文件 {path}" + (f" 第 {line} 行" if line else "")
+                     + "：" + "、".join(f"target.{k}={t[k]!r}" for k in bad) + "（半格写在格键里，slot 只写整数）")
 
 
 def decision_events_by_file_name(feedback_root: Path, files: list[Path] | None = None) -> dict[str, list[tuple[Path, dict]]]:

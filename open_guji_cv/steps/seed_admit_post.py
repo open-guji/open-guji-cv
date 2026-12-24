@@ -18,7 +18,7 @@ from ..core.decide_names import ADMIT_STEP_ACTIVE
 from ..core.step import RunContext
 from ..products.kinds.recog import PageAdmit
 from .decide import _opt, coord_refs as _coord_refs_of, open_set_pass
-from .admit_gate import checks_downgrade_block
+from .admit_gate import checks_downgrade_block, holds_downgrade_block
 from .seed_admit_altcut import _NO_P_REF
 from .seed_admit_cell_state import (
     _blank_ink_pass,
@@ -34,6 +34,7 @@ from .seed_admit_cell_state import (
     _symbol_ref_blank_pass,
     _symbol_review_pass,
     _symbol_shape_pass,
+    _ring_guard_pass,
     foreign_holds,
     quality_hold_heads,
 )
@@ -107,7 +108,10 @@ from .seed_admit_shapes import (
     _wu_shape_pass,
 )
 from .seed_admit_veto import _shadow_veto_pass, _witness3_knn_veto_fn
+from . import admit_score as _score
 
+
+_score.install(globals())     # 证据计分一期：各后处理遍照旧跑，变化记进 evidence.trail（见 admit_score 模块头）
 
 def _coord_refs(ctx: RunContext, page: int, cache: dict) -> dict[str, str]:
     """本页 `align_ref.coord` → {字位 id: 整理本字（空串 = 坐标对位说是空格位）}；页内缓存。"""
@@ -363,7 +367,7 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
         n_auto -= d_sym
         n_review += d_sym
     coord_sym = _coord_refs(ctx, page, coord_cache)
-    if getattr(p, "symbol_coord_dup", False) and (p.symbol_ref_blank or p.symbol_shape):
+    if p.symbol_ref_blank or p.symbol_shape:
         coord_sym = _coord_dup_as_blank(out, amap, coord_sym)     # 坐标字只是借了相邻格的锚定对位字：当空格位给符号通道
     if p.symbol_ref_blank:
         d_srb = _symbol_ref_blank_pass(p, out, mmap, coord_sym)
@@ -374,6 +378,10 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
         d_ss = _symbol_shape_pass(ctx, page, p, out, amap, coord_sym, patch_missing)
         n_auto += d_ss
         n_review -= d_ss
+    # 圈形守卫（恒开，2026-12-23 CV4）：图判为圈的已放行格不当字放行（见 `_ring_guard_pass`）；排在 symbol_shape 之后、near_knn 等补放之前
+    _, d_rg = _ring_guard_pass(ctx, page, p, out, amap, coord_sym, mmap, patch_missing)
+    n_auto -= d_rg
+    n_review += d_rg
     if p.near_knn_gap and p.group_flow and p.group_flow_near_knn:
         # near_knn 入口放宽：排在各补放通道之后，只收它们都没放的格（见 `_near_knn_pass` 的 stage）
         d_ng = _near_knn_pass(p, out, amap, mmap, ctx, page, patch_missing, stage="gap")
@@ -429,43 +437,8 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
         d_av = _ai_veto_pass(ctx, page, out, ai_veto)
         n_auto -= d_av
         n_review += d_av
-    if p.iron_near_pair_gate:
-        # 铁证近形对近平手闸（降，CV4 12-22，缺省开、不分书）：iron 放行字与近形对伴字 cov 近平手且整理本不撑放行字 → 送审，疑问码 iron_near_pair
-        d_ip = _iron_near_pair_pass(ctx, page, out, mmap_raw, amap, frozenset(frozenset(q) for q in p.iron_near_pair_pairs), p.iron_near_pair_gap, dmap, p.iron_near_pair_ctx_margin,
-                                   any_gap=p.iron_pair_gap, any_skip=frozenset(frozenset(q) for q in ("己已", "己巳", "已巳")),
-                                   ordinal_chars="干千" if p.iron_ordinal_hold else "", ordinal_prev="第卷",
-                                   digit_chars="干" if p.iron_ordinal_hold else "", digit_set="一二三四五六七八九")
-        n_auto -= d_ip
-        n_review += d_ip
-    if p.near_pair_noref_hold:
-        # 差一横字对无参照闸（降，CV4 12-22，缺省开、不分书）：放行字属氏氐／木本／正止／末未、这格没有整理本对位字 → 送审，疑问码 iron_near_pair
-        d_np = _near_pair_noref_pass(ctx, page, out, amap, frozenset(frozenset(q) for q in p.iron_near_pair_pairs))
-        n_auto -= d_np
-        n_review += d_np
-    if p.group_flow_variant_weak_margin > 0:
-        # 字组放行异体弱证据闸（降，CV4 12-22，缺省开、不分书）：group_flow 放的字在组里有登记异体伴字、整理本不撑、解法 margin 太小 → 送审，疑问码 iron_near_pair
-        d_gw = _group_flow_variant_weak_pass(ctx, page, out, amap, p.group_flow_variant_weak_margin)
-        n_auto -= d_gw
-        n_review += d_gw
-    d_ju = _jiazhu_uneven_pass(ctx, page, out, mmap, amap, _coord_refs(ctx, page, coord_cache),
-                               cstate.uneven_spans())
-    n_auto -= d_ju
-    n_review += d_ju
-    if p.seg_box_check:
-        # 字框几何闸（降，CV2 11-27，缺省关、按书开）：碎格／框线扁条／墨点／一字劈两框／过高框送审，归 seg_defect
-        d_sb = _seg_box_pass(ctx, page, out, p.seg_box_check, cstate.seg_box)
-        n_auto -= d_sb
-        n_review += d_sb
-    if p.flat_bar_veto:
-        # 扁条闸（降，CV4 12-21，缺省开、不分书）：放行字是 一二三丁、字框像框线残段（框顶线／列端扁条／长线）→ 送审，归 seg_defect
-        d_fb = _flat_bar_pass(ctx, page, out)
-        n_auto -= d_fb
-        n_review += d_fb
-    if p.near_agree_veto:
-        # 3b 近字组结论冲突闸（降，CV4 12-22，缺省开、不分书）：放行字与 3b 该近字组的 agree 结论是同组另一个字 → 送审，落 near_form_guard
-        d_na = near_agree_pass(ctx, page, out, p)
-        n_auto -= d_na
-        n_review += d_na
+    n_auto, n_review = holds_downgrade_block(ctx, page, p, out=out, mmap=mmap, mmap_raw=mmap_raw, amap=amap, dmap=dmap, cstate=cstate, coord_cache=coord_cache,
+                                             n_auto=n_auto, n_review=n_review, _coord_refs=_coord_refs)    # C2 块（PATCH C）：见 admit_gate.py，次序与原来相同
     # 字框外来墨高置信闸（降，CV0 11-30，缺省开；开关在 cut_gate.foreign_hold_nb）：出口闸标了 hold 的格送审，归 seg_defect／bleed
     # `hold_keep_ref_agree` 只豁免 nb 档（邻字墨比例）的 hold；字框质量模型（cells_quality）拦的 trunc／merge／split／foreign 不豁免——
     # 依据（QTW 12-10 看图 90/90）只覆盖 nb 0.29–0.53 档，质量模型拦截档没验过
@@ -484,12 +457,14 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
         n_auto -= d_os
         n_review += d_os
     if ctx.book.codepoints:
+        _cp_before = _score.snapshot(r for col in out for r in (col.chars or []))
         # 放行字落到册指定码位。放在所有后处理遍之后：`group_flow` 的文意 L2 表键是按整理本原字
         # 建的（`_clf_ctx` 取邻格放行字），提前改邻格字会让键对不上、组内格被误降。
         for col in out:
             for rec in col.chars or []:
                 if rec.admit and rec.char and not _codepoint_exempt(rec, ctx.book, p.codepoint_no_exempt):
                     rec.char = ctx.book.canonical_char(rec.char)
+        _score.record([r for col in out for r in (col.chars or [])], _cp_before, "codepoint")
     if p.vis3_shadow:
         # 影子（只记录）：3e glyph_vis 的看图结论与现行 vis_llm 逐格对比，写 evidence.vis3_shadow，不动放行
         from .seed_admit_vis3 import vis3_shadow_pass

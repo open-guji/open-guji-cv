@@ -138,8 +138,12 @@ class MatchResult:
     guard: str | None = None        # 触发的护栏："never_match" | "conflict"
     n_verified: int = 0             # 本次做了几对 verify
     near_shape: dict | None = None  # 近形决胜证据（`near_shape.NearShapeDecision.to_dict`）；没开/没触发为 None
+    cand_ids: dict = field(default_factory=dict)
+    #                               # 字 → 给出该字候选分的那条刻例实例 id（不进 to_dict；glyph_match 按最终候选次序写进 MatchRec.cand_ids）
     same_hits: tuple = ()           # same 档：全部判 same 的库条目 (id, cov, wmax)，cov 降序。只给
     #                               # Step5-a 挑「本书优先」用（借来的刻例降一档，共享方案 S6），不进 to_dict
+    near_shape_shadow: tuple | None = None  # (候选, 证据)：AI 判／来源已撤的刻例也算原型时近形决胜的胜局。
+    #                               # **只给 Step5-a 查拦截用，不能当放行依据**，不进 to_dict
 
     def to_dict(self) -> dict:
         return {"verdict": self.verdict, "char": self.char,
@@ -182,6 +186,141 @@ def _cell_parts(iid: str, amap: dict[str, str] | None = None):
     return b, int(pg), int(col), slot, exact
 
 
+# ── 同一物理格的判定（2026-12-23，CV3；口径 CV0 定）──────────────────────────────
+#: 本页格→u（`{格号: u}`，来自字格身份账）。`GlyphMatchStep.run_page` 每页开头设、收尾清；没设＝全空＝只按格号坐标认（旧行为）。
+#: 放模块级而不放匹配器上：产线里匹配器会被浅拷贝成刻本子库、再包几层，挂在实例上的会各拿一份旧的。
+_PAGE_CELL_U: dict = {}
+
+
+def _nb(b: str) -> str:
+    """册名比较用：纯数字册名按数值认（`02`≡`2`，口径同 `core.volume_alias.same_number`）；带字母的原样。"""
+    return str(int(b)) if b.isdigit() else b
+
+
+def _vol_of(iid: str, amap=None):
+    """实例号／格号里的册名（`v2:`／`v1:` 前缀去掉；格号 -1 等特殊格也取得到）；认不出＝None。"""
+    p = str(iid).split(":")
+    if p and p[0] in ("v1", "v2"):
+        p = p[1:]
+    if len(p) != 4:
+        return None
+    return amap.get(p[0], p[0]) if amap else p[0]
+
+
+def set_page_cell_u(umap) -> None:
+    """设置（或清空）本页 {格号: u}，`same_physical_cell` 的本格一侧读它。"""
+    global _PAGE_CELL_U
+    _PAGE_CELL_U = dict(umap) if umap else {}
+
+
+def page_cell_u(cell_id: str):
+    return parse_u(_PAGE_CELL_U.get(cell_id))
+
+
+def parse_u(x):
+    """u 的写法统一成正整数：整数 `1548`、`"1548"`、`"u1548"` 都认；布尔、非正、认不出＝None。"""
+    if isinstance(x, bool) or x is None:
+        return None
+    if isinstance(x, int):
+        return x if x > 0 else None
+    t = str(x).strip()
+    if t[:1] in ("u", "U"):
+        t = t[1:]
+    return int(t) if t.isdigit() and int(t) > 0 else None
+
+
+#: `row_cell_meta` 的特殊返回：别书来的刻例（共用库 promote），不参与「同一物理格」判定。
+FOREIGN = ("foreign", None)
+
+
+def row_cell_meta(evidence, event_u=None):
+    """刻例证据 → (u, cell_now)。u 取 `evidence.u`，没有取来源事件（`evidence.event`）的 u（`event_u`＝{事件号: u}）；
+    `cell_now` 写成 `u<数>`（脉经 25 条旧写法）当 u 认、写「无」当没有。都没有 → (None, None)。"""
+    if isinstance(evidence, str):
+        try:
+            import json as _j
+            evidence = _j.loads(evidence)
+        except ValueError:
+            return None, None
+    if not isinstance(evidence, dict):
+        return None, None
+    if evidence.get("promoted_from"):
+        return FOREIGN         # 共用库提升来的刻例：来自别的书，册名／u／格号都是别书的，永远不是本册这一格
+    u = parse_u(evidence.get("u"))
+    now = evidence.get("cell_now")
+    now = str(now).strip() if now is not None else None
+    if now:
+        nu = parse_u(now) if now[:1] in ("u", "U") else None
+        if nu is not None:
+            u = u if u is not None else nu
+            now = None
+        elif now == "无":
+            now = None
+    else:
+        now = None
+    if u is None and event_u:
+        u = parse_u(event_u.get(str(evidence.get("event") or "")))
+    return u, now
+
+
+def same_physical_cell(cell_id: str, cell_u, row_id: str, row_u=None, row_now=None, amap=None) -> bool:
+    """库里这一行（`row_id`）与待查的格（`cell_id`）是不是**同一物理格**——摘自证、放行判「首位刻例是本格自己」两处共用这一个函数。
+
+    1. 两边都有 u：**只按 u**（相等＝同一格，不等＝不是，不再看格号）；
+    2. 任一边没有 u：刻例 id 的格号命中（两边精确格号差 0；有一边是 `v1:` idx 坐标留 ±2，同旧口径）**或** `row_now`（刻例
+       `evidence.cell_now`，现址完整格号，不核页表 rev）命中本格，取并集。`cell_now` 只读不放开：它不能把格号已命中的行放出去。
+    `amap`：册旧名→新名。"""
+    if row_u == "foreign":
+        return False                 # 别书借来的刻例：同册名同格号也不是本书这一格
+    if cell_u is not None and row_u is not None:
+        qv, rv = _vol_of(cell_id, amap), _vol_of(row_id, amap)
+        if qv is not None and rv is not None:
+            # u 每册各自发号：先比册，不同册（含借库借来的别书刻例）一律不是同一格
+            return _nb(qv) == _nb(rv) and cell_u == row_u
+        # 册认不出（波浪线旧写法等）：不敢拿 u 判，退回格号∪cell_now
+    if cell_id == row_id:
+        return True
+    q = _cell_parts(cell_id, amap)
+    if q is None:
+        return False
+    k = _cell_parts(row_id, amap)
+    if k is not None and _nb(k[0]) == _nb(q[0]) and k[1:3] == q[1:3] and abs(k[3] - q[3]) <= (0 if (q[4] and k[4]) else 2):
+        return True
+    if row_now:
+        n = _cell_parts(row_now, amap)
+        if n is not None and _nb(n[0]) == _nb(q[0]) and n[1:3] == q[1:3] and n[3] == q[3]:
+            return True
+    return False
+
+
+def row_meta_from_db(db_path, event_u=None, ids=None) -> dict:
+    """字形库 admissions → {实例号: (u, cell_now)}（只收至少有一项的）。`ids` 给了只查这些。读不到库 → {}。"""
+    import sqlite3
+    from pathlib import Path
+    if not db_path or not Path(db_path).exists():
+        return {}
+    out: dict = {}
+    try:
+        with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as c:
+            if ids is None:
+                it = c.execute("SELECT instance_id, evidence FROM admissions WHERE evidence IS NOT NULL")
+                chunks = [it]
+            else:
+                L = sorted(ids)
+                chunks = [c.execute("SELECT instance_id, evidence FROM admissions WHERE evidence IS NOT NULL AND instance_id IN (%s)"
+                                    % ",".join("?" * len(L[i:i + 500])), L[i:i + 500]) for i in range(0, len(L), 500)]
+            for it in chunks:
+                for iid, ev in it:
+                    if not isinstance(ev, str) or ('"u"' not in ev and "cell_now" not in ev and '"event"' not in ev and "promoted_from" not in ev):
+                        continue
+                    u, now = row_cell_meta(ev, event_u)
+                    if u is not None or now:
+                        out[str(iid)] = (u, now)
+    except sqlite3.Error:
+        return {}
+    return out
+
+
 class GlyphMatcher:
     """内存字形索引：kNN(特征) 粗排 → verify_pair_elastic 精验 → 三档判决。
 
@@ -208,6 +347,8 @@ class GlyphMatcher:
         self.cov_high = cov_high
         self.miss_wmax = miss_wmax
         self._ids: list[str] = []
+        #: {实例号: (u, cell_now)}，同一物理格判定用（`same_physical_cell`）；没有＝空，只按格号坐标认。装库的人填（`row_meta_from_db`）。
+        self.row_meta: dict = {}
         self._chars: list[str] = []
         self._patches: list[np.ndarray] = []
         self._feats: list[np.ndarray] = []
@@ -331,17 +472,39 @@ class GlyphMatcher:
             for j, iid in enumerate(self._ids):
                 k = _cell_parts(iid, amap)
                 if k is not None:
-                    index.setdefault(k[:3], []).append((j, k))
+                    index.setdefault((_nb(k[0]),) + k[1:3], []).append(j)
             self._cell_index = index
             self._cell_index_n = len(self._ids)
-        b, pg, col, sl, q_exact = q
+        meta = getattr(self, "row_meta", None) or {}
+        by_u = now_idx = None
+        if meta:
+            aux = getattr(self, "_cell_aux", None)
+            if aux is None or aux[0] is not self._ids or aux[1] != len(self._ids) or aux[2] is not meta:
+                by_u, now_idx = {}, {}
+                for j, iid in enumerate(self._ids):
+                    m = meta.get(iid)
+                    if not m:
+                        continue
+                    if m[0] is not None:
+                        by_u.setdefault(m[0], []).append(j)
+                    n = _cell_parts(m[1], amap) if m[1] else None
+                    if n is not None:
+                        now_idx.setdefault((_nb(n[0]),) + n[1:3], []).append(j)
+                self._cell_aux = (self._ids, len(self._ids), meta, by_u, now_idx)
+            else:
+                by_u, now_idx = aux[3], aux[4]
+        qu = page_cell_u(cell_id)
+        qk = (_nb(q[0]),) + q[1:3]
+        cand = set(index.get(qk, ()))
+        if meta:
+            cand.update(now_idx.get(qk, ()))
+            if qu is not None:
+                cand.update(by_u.get(qu, ()))
         rows = set()
-        for j, k in index.get((b, pg, col), ()):
-            diff = abs(k[3] - sl)
-            if q_exact and k[4]:
-                if diff == 0:
-                    rows.add(j)
-            elif diff <= 2:
+        for j in cand:
+            iid = self._ids[j]
+            m = meta.get(iid) if meta else None
+            if same_physical_cell(cell_id, qu, iid, m[0] if m else None, m[1] if m else None, amap):
                 rows.add(j)
         return rows
 
@@ -418,6 +581,18 @@ class GlyphMatcher:
             return dataclasses.replace(result, near_shape={"pair": list(pair), "winner": None,
                                                            "reason": why})
         trusted = getattr(self, "trusted_ids", None)
+        out = self._near_shape_with(result, norm, feat, excl, pair, trusted)
+        block = getattr(self, "block_ids", None)
+        if trusted is not None and block is not None and block != trusted:
+            shadow = self._near_shape_with(result, norm, feat, excl, pair, block)
+            if (shadow.near_shape or {}).get("winner") is not None and shadow.near_shape != out.near_shape:
+                out = dataclasses.replace(out, near_shape_shadow=(shadow.candidates, shadow.near_shape))
+        return out
+
+    def _near_shape_with(self, result: "MatchResult", norm: np.ndarray, feat: np.ndarray,
+                         excl: set[int], pair, trusted) -> "MatchResult":
+        """用 `trusted` 里的刻例建原型跑一次决胜。"""
+        cfg = self.near_shape
         F = getattr(self, "_F", None)
         if F is None or F.shape[0] != len(self._feats):
             F = np.asarray(self._feats)
@@ -505,6 +680,8 @@ class GlyphMatcher:
         unsure_best: dict[str, float] = {}                    # char -> max cov
         best_cov, best_wmax = 0.0, 0.0
         best_char: str | None = None       # 最好那次验证对应的库字，diff 档拿它当唯一候选
+        best_cid: str | None = None
+        vbest: dict[str, tuple[float, str]] = {}   # 字 → (候选分, 给出它的刻例 id)；只记 same／unsure 的验证（与 cands 同口径）
         n_verified = 0
         # wmax 按需算（见 verify_pair_elastic 的 wmax_floor）：这一对 cov 不够 same、
         # 也刷新不了目前最高 cov 时，它的 wmax 下面用不上。只对真的 elastic 判据传。
@@ -520,7 +697,11 @@ class GlyphMatcher:
             n_verified += 1
             if v.f1 > best_cov:
                 best_cov, best_wmax = v.f1, v.diff_blob_ratio
-                best_char = self._chars[j]
+                best_char, best_cid = self._chars[j], self._ids[j]
+            if v.verdict in ("same", "unsure"):
+                _c = self._chars[j]
+                if v.f1 > vbest.get(_c, (-1.0, ""))[0]:
+                    vbest[_c] = (v.f1, self._ids[j])
             if v.verdict == "same":
                 same_hits.append((v.f1, v.diff_blob_ratio,
                                   self._chars[j], self._ids[j]))
@@ -539,7 +720,7 @@ class GlyphMatcher:
                 return self._apply_shape_rerank(MatchResult(
                     "unsure", None, None, cov, wmax,
                     sorted(cands.items(), key=lambda t: -t[1]),
-                    guard="conflict", n_verified=n_verified), norm, exclude_id)
+                    guard="conflict", n_verified=n_verified, cand_ids={c: i for c, (_, i) in vbest.items()}), norm, exclude_id)
             partners = _PARTNER.get(char, frozenset())
             if self.guard_needs_partner_in_db:
                 partners = partners & self._char_set
@@ -551,16 +732,16 @@ class GlyphMatcher:
                 return self._apply_shape_rerank(MatchResult(
                     "unsure", None, None, cov, wmax,
                     sorted(cands.items(), key=lambda t: -t[1]),
-                    guard="never_match", n_verified=n_verified), norm, exclude_id)
+                    guard="never_match", n_verified=n_verified, cand_ids={c: i for c, (_, i) in vbest.items()}), norm, exclude_id)
             return MatchResult("same", char, iid, cov, wmax,
                                sorted(cands.items(), key=lambda t: -t[1]),
-                               n_verified=n_verified,
+                               n_verified=n_verified, cand_ids={c: i for c, (_, i) in vbest.items()},
                                same_hits=tuple((i, c, w) for c, w, _, i in same_hits))
         if unsure_best:
             return self._apply_shape_rerank(MatchResult(
                 "unsure", None, None, best_cov, best_wmax,
                 sorted(unsure_best.items(), key=lambda t: -t[1]),
-                n_verified=n_verified), norm, exclude_id)
+                n_verified=n_verified, cand_ids={c: i for c, (_, i) in vbest.items()}), norm, exclude_id)
         # diff 档也要把「最像的那个字」带出来。逐对 verify 全判 diff 时
         # `unsure_best` 是空的，这里原先返回空 candidates——于是界面上只剩
         # 一个「? 99%」：cov 明明 0.99，却连它像哪个字都不说。
@@ -578,4 +759,5 @@ class GlyphMatcher:
             best_cand = [(best_char, best_cov)]
         return self._apply_shape_rerank(MatchResult(
             "diff", None, None, best_cov, best_wmax,
-            best_cand, n_verified=n_verified), norm, exclude_id)
+            best_cand, n_verified=n_verified,
+            cand_ids=({best_char: best_cid} if best_char is not None and best_cid else {})), norm, exclude_id)

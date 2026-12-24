@@ -79,6 +79,8 @@ class MatchRec(BaseModel):
     candidates: list[tuple[str, float]] = Field(default_factory=list)
     #                                        # unsure 档：字 → cov 先验，降序
     guard: str | None = None                 # never_match | conflict
+    #: 库首位候选（`candidates[0]`）的分是哪条刻例（instance_id）给的；首位不是库里验到的（对家补进、库外首位）或没命中时为 None，None 时整个键不落盘
+    cand_id: str | None = None
     #: 库里这个字已确认的刻例数（判 same 时的佐证）
     n_verified: int = 0
     via: str | None = None                   # same 档的来源：None = 匹配器直接判；"consensus:<n>" = 共识升档（见 steps/glyph_match.consensus_same）；unsure 档的 "borrowed:<条目 id>" = 只有借来的刻例判了 same、降一档（共享方案 S6）
@@ -116,6 +118,8 @@ class MatchRec(BaseModel):
             d.pop("agree", None)
         if isinstance(d, dict) and d.get("stage") is None:
             d.pop("stage", None)
+        if isinstance(d, dict) and d.get("cand_id") is None:
+            d.pop("cand_id", None)
         return d
 
 
@@ -507,12 +511,18 @@ class AlignRec(BaseModel):
     ref_run: int = 1
     #: 页级补位来源（`page_fill`｜`title_whole`）；空＝现役 8-gram 对位，不落盘（旧产物逐字节不变）。
     src: str = ""
+    #: 这一位的整理本字是简体转繁转出来的（`utils.ref_script`，册配置 `references[].script` 开了才有；False 不落盘，旧产物逐字节不变）。
+    #: 转出的字只用于对位，不能单独决定字形：`seed_admit.ref_conv_hold` 要字形库那一路证据。
+    conv: bool = False
 
     @model_serializer(mode="wrap")
     def _drop_empty_src(self, handler):
         d = handler(self)
-        if isinstance(d, dict) and not d.get("src"):
-            d.pop("src", None)
+        if isinstance(d, dict):
+            if not d.get("src"):
+                d.pop("src", None)
+            if not d.get("conv"):
+                d.pop("conv", None)
         return d
 
 

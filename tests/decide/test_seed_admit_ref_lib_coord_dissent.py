@@ -28,7 +28,7 @@ def _run(tmp_path, monkeypatch, *, cands, align_char, align_op, coord=None, verd
         page=PAGE, anchored=True,
         chars=[AlignRec(id=CID, col=COL, slot=SLOT, align_char=align_char, align_op=align_op)],
         coord=[CoordRec(id=CID, col=COL, slot=SLOT, ref_char=coord)] if coord is not None else []))
-    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), **(params or {})})
+    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), "admit_rules": {"ref_only_form": "pass"}, **(params or {})})   # 只量通道本身；二期「整理本不能单独证明字形」另见 test_admit_score
     (col,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns
     (r,) = col.chars
     return r
@@ -70,7 +70,7 @@ def test_edge_pair_excluded_reads_table():
 # replace_form: lib 摆法同 test_seed_admit_solo_replace_0928（旣/既 不在假边表：照换）
 def test_replace_form_lib_not_excluded_still_swaps(tmp_path, monkeypatch):
     r = _run(tmp_path, monkeypatch, cands=[("既", 0.97), ("當", 0.90)], align_char="旣", align_op="replace",
-             params={"replace_form": "lib", "replace_form_edge_exclude": True})
+             params={"replace_form": "lib", "replace_form_edge_exclude": True, "variant_tie_gap": 0.003})
     assert r.admit and r.channel == "match_replace" and r.char == "既"
 
 
@@ -78,9 +78,9 @@ def test_replace_form_lib_excluded_keeps_align(tmp_path, monkeypatch):
     import open_guji_cv.steps.seed_admit as sa
     monkeypatch.setattr(_sac, "_edge_pair_excluded", lambda a, b: {a, b} == {"既", "旣"})
     kw = dict(cands=[("既", 0.97), ("當", 0.90)], align_char="旣", align_op="replace")
-    r = _run(tmp_path, monkeypatch, **kw, params={"replace_form": "lib", "replace_form_edge_exclude": False})
+    r = _run(tmp_path, monkeypatch, **kw, params={"replace_form": "lib", "replace_form_edge_exclude": False, "variant_tie_gap": 0.003})
     assert r.char == "既"                                     # 开关关（缺省已开，12-21）：照旧换库形
-    r = _run(tmp_path, monkeypatch, **kw, params={"replace_form": "lib", "replace_form_edge_exclude": True})
+    r = _run(tmp_path, monkeypatch, **kw, params={"replace_form": "lib", "replace_form_edge_exclude": True, "variant_tie_gap": 0.003})
     assert r.admit and r.channel == "match_replace" and r.char == "旣"
 
 

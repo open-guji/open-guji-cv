@@ -22,7 +22,7 @@ def _run(tmp_path, monkeypatch, *, cands, align_char, params=None, verdict="unsu
     write_product(ctx, "align_ref", PAGE, align_ref=PageAlignRef(
         page=PAGE, anchored=True,
         chars=[AlignRec(id=CID, col=COL, slot=SLOT, align_char=align_char, align_op="replace")], coord=[]))
-    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), **(params or {})})
+    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), "admit_rules": {"ref_only_form": "pass"}, **(params or {})})   # 只量通道本身；二期「整理本不能单独证明字形」另见 test_admit_score
     (col,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns
     (r,) = col.chars
     return r
@@ -36,7 +36,7 @@ BOOKS = [pytest.param({}, id="keben"), pytest.param({"seg_impl": "wenben"}, id="
 def test_swap_to_library_traditional_e2e(tmp_path, monkeypatch, bk):
     """库首位「數」、整理本「数」（match_margin 照录简体）：关＝旧行为放简体，缺省开＝换成库首位繁体、保持放行。"""
     kw = dict(cands=[("數", 0.9465)], align_char="数", book_kw=bk)
-    old = _run(tmp_path, monkeypatch, **kw, params={"ref_simplified_veto": False})
+    old = _run(tmp_path, monkeypatch, **kw, params={"ref_simplified_veto": False, "variant_tie_gap": 0.003})
     assert old.admit and old.char == "数"                           # 前提：关着时确实放简体（否则这条测试没意义）
     r = _run(tmp_path, monkeypatch, **kw)
     assert r.admit and r.char == "數" and r.channel == old.channel
@@ -129,7 +129,7 @@ def test_not_strong_list_untouched():
 def test_demote_e2e_when_library_has_no_traditional(tmp_path, monkeypatch, bk):
     """强简体字「装」、库首位也是它自己（字形库被回填污染，verdict=unsure）、match_margin 本要放行：缺省开＝退回待审，doubt／evidence 带上简体字与库首位。"""
     kw = dict(cands=[("装", 0.9465)], align_char="装", book_kw=bk)
-    old = _run(tmp_path, monkeypatch, **kw, params={"ref_simplified_veto": False})
+    old = _run(tmp_path, monkeypatch, **kw, params={"ref_simplified_veto": False, "variant_tie_gap": 0.003})
     assert old.admit and old.char == "装"
     r = _run(tmp_path, monkeypatch, **kw)
     assert not r.admit and r.channel is None and r.char == "装"

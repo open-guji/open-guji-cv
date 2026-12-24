@@ -58,7 +58,7 @@ from .seed_admit_common import (  # noqa: F401
     _seal_variant_norm,
     _shape_first_lib,
     _shape_first_ok,
-    _unbound_shifted,
+    _unbound_shifted, _pinned_char
 )
 
 
@@ -751,10 +751,14 @@ def _evict_review_pass(ctx: RunContext, page: int, out: list, cells: dict, keep:
             h = cells.get(rec.id)
             if h is None or rec.provenance == "human" or rec.channel == "human":
                 continue
-            if rec.id in keep and rec.admit:
+            if h.get("revoked"):
+                # 字形库人裁刻例来源被撤（u_void／钉已删，CV0 12-22）：放行字仍＝被撤刻例字的不拦；不吃 keep 豁免
+                if rec.char == h.get("char"):
+                    continue
+            elif rec.id in keep and rec.admit:
                 rec.evidence = {**(rec.evidence or {}), "hold_kept": "evict_review"}
                 continue
-            rec.evidence = {**(rec.evidence or {}), "evict_review": {k: h.get(k) for k in ("char", "event")},
+            rec.evidence = {**(rec.evidence or {}), "evict_review": {k: h.get(k) for k in ("char", "event", "revoked") if k in h},
                             "seg_kind": "evict_review"}
             rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["evict_review"]))
             if rec.admit:
@@ -1031,7 +1035,9 @@ def _follow_ref_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, co
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if rec.provenance == "human":
+            if rec.provenance in ("human", "seed"):
+                # 冷启动种子（字形卡上用户点的刻形，provenance=seed，GM3 12-14 口径 A）也不按整理本改异体：异体照刻形（用户 12-22／12-23）。
+                # 12-14 种子从 human 分出来后这里漏了，朱楓林集1 徤／柰／宫 被改成整理本的 健／奈／宮（CV0 12-23，v0.12.17 验收 #31174）。
                 continue
             if ((rec.evidence or {}).get("lane") or {}).get("variant_rank") == "hook":
                 continue        # 书级钩子 variant_rank 按刻形放的字（史記 圗兾凢来，Sheldon 11-16）：别再按整理本改回去
@@ -1494,7 +1500,7 @@ def _pair_form_pass(p, out: list, mmap: dict, ctx=None) -> int:
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel == "human":
+            if not rec.admit or not rec.char or _pinned_char(rec):
                 continue
             m = mmap.get(rec.id)
             rows = ((getattr(m, "stage", None) or {}).get("pair") or []) if m is not None else []
@@ -1537,7 +1543,7 @@ def _ref_error_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
     for col in out:
         for rec in col.chars or []:
             true = tab.get(rec.char) if (rec.admit and rec.char) else None
-            if true is None or rec.provenance == "human" or rec.channel == "human":
+            if true is None or _pinned_char(rec):
                 continue
             refs = {(amap.get(rec.id) or (None,))[0], coord.get(rec.id)}
             if rec.char not in refs:
@@ -1578,7 +1584,7 @@ def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, c
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel in ("human", "group_flow"):
+            if not rec.admit or not rec.char or _pinned_char(rec) or rec.channel == "group_flow":
                 continue
             ch = rec.char
             _m0 = mmap.get(rec.id)
@@ -1643,7 +1649,7 @@ def _simp_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coor
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel in ("human", "group_flow"):
+            if not rec.admit or not rec.char or _pinned_char(rec) or rec.channel == "group_flow":
                 continue
             ch = rec.char
             _er = (rec.evidence or {}).get("ref")
@@ -1689,7 +1695,7 @@ def _ref_simplified_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel == "human":
+            if not rec.admit or not rec.char or _pinned_char(rec):
                 continue
             ch = rec.char
             _er = (rec.evidence or {}).get("ref")
@@ -1717,6 +1723,57 @@ def _ref_simplified_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict
     return n
 
 
+def _ref_conv_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, conv_ids: frozenset = frozenset()) -> int:
+    """转繁出来的整理本字要有字形这一路证据（`SeedAdmitParams.ref_conv_hold`，缺省开；CV4 2026-12-23）。→ 退回待审的格数。
+
+    用户 12-22「不区分简体繁体、按形近字组来、刻什么形写什么形」：整理本简体转繁（`utils.ref_script`，册配置 `references[].script` 开了才有）只为对位
+    （让简体本能和图上的格对上），转出来的字不能单独决定写哪个字形。`conv_ids`＝对位产物里 `AlignRec.conv` 的字位（这一位的整理本字是转繁转出来的，
+    没转过的位、没转繁的册都不在里面，本遍不碰）。
+    条件：已放行、非人裁，字位在 `conv_ids`，放行字就是整理本字，字形库首位不是它（`match_ref`＝库首位同整理本字，天然过；`match_replace`／`group_flow`
+    取库形／组形，字≠整理本字也不碰），通道也不是 `rare_ref`（该通道要 5-b 首位＝整理本字）→ 退回待审：doubt `ref_simplified`（R05），
+    `evidence.ref_simplified={char, lib_top, via: "conv", channel}`。"""
+    if not p.ref_conv_hold or not conv_ids:
+        return 0
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            if rec.id not in conv_ids or not rec.admit or not rec.char or _pinned_char(rec) or rec.channel == "rare_ref":
+                continue
+            ch = rec.char
+            al = amap.get(rec.id)
+            ref = al[0] if al else coord.get(rec.id)
+            if ref != ch:
+                continue
+            m = mmap.get(rec.id)
+            cands = list(getattr(m, "candidates", None) or [])
+            top = cands[0][0] if cands else (getattr(m, "char", None) if m is not None else None)
+            if top == ch:
+                # 备用参校本补来的字（src=ref2）：库首位同意也不够——这个字有登记异体伴字（吳／吴、既／旣），形只能看图，参校本的形不算证据 → 退待审（CV4 12-24，MJ 脉经1 1:9:12:19）
+                if isinstance(conv_ids, dict) and conv_ids.get(rec.id) == "ref2" and rec.channel == "match_ref":
+                    from .seed_admit_pick import variant_partners
+                    from .seed_admit_common import _parse_follow_ref
+                    parts = variant_partners(ch)
+                    carved = _parse_carved_pairs(p.ref_carved_pairs) if getattr(p, "ref_carved_pairs", "") else {}
+                    follow = _parse_follow_ref(getattr(p, "follow_ref", "") or "")
+                    parts = frozenset(x for x in parts if frozenset((x, ch)) not in carved and follow.get(ch) != x)
+                    if parts:
+                        chan = rec.channel
+                        _demote(rec, "variant_tie")
+                        rec.admit, rec.channel, rec.provenance = False, None, ""
+                        rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "variant_tie"]))
+                        rec.evidence = {**(rec.evidence or {}), "variant_tie": {"char": ch, "lib_top": top, "via": "ref2", "partners": sorted(parts)[:6], "channel": chan}}
+                        n += 1
+                continue
+            chan = rec.channel
+            _demote(rec, "ref_simplified")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "ref_simplified"]))
+            via = conv_ids.get(rec.id, "conv") if isinstance(conv_ids, dict) else "conv"
+            rec.evidence = {**(rec.evidence or {}), "ref_simplified": {"char": ch, "lib_top": top, "via": via, "channel": chan}}
+            n += 1
+    return n
+
+
 def _ref_diff_hold_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, vmap) -> int:
     """「机器字≠参校字」的通道级降审（`SeedAdmitParams.ref_diff_hold_channels`，缺省空＝不动；CV4 2026-12-10）。→ 降审格数。
 
@@ -1732,7 +1789,7 @@ def _ref_diff_hold_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict,
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if not rec.admit or rec.channel not in chans or rec.provenance == "human" or rec.channel == "human":
+            if not rec.admit or rec.channel not in chans or _pinned_char(rec):
                 continue
             al = amap.get(rec.id)
             ref = al[0] if (al and al[1] == "replace") else (None if al else coord.get(rec.id))

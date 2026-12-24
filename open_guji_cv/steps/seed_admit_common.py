@@ -21,6 +21,12 @@ from .seed_admit_params import _RARE_REF_COORD_MIN_COV
 _log = logging.getLogger("open_guji_cv.steps.seed_admit")
 
 
+def _pinned_char(rec) -> bool:
+    """这一格的字是人点的：人裁，或字卡页点过的种子（``provenance="seed"``）。「字对不对」的遍（影子闸、字组、同义异体
+    守卫、刻形模型）不降、不改这种格（CV0 2026-12-24）。「框对不对」的遍不用它；AI 压种子（文意缓存、AI 看图否决）不变。"""
+    return rec.provenance in ("human", "seed") or rec.channel in ("human", "seed")
+
+
 def _demote(rec, by: str) -> None:
     """W5（GUJI-49）：后处理遍把**已放行**格降回待审之前，在 `evidence.demoted_from` 记下放行时的通道与降级遍
     （`{"channel": <放行时 channel>, "by": <遍名>}`，字段格式 Mila 10-14 代定、Eliot 如有异议 10-16 中午前提）。
@@ -164,7 +170,10 @@ _LANE_HARD = frozenset({"context_blank_cell", "context_tall_cell", "form_open", 
                         # 坐标对位与 match_solo 系放行字不一致拦下的格（`solo_coord_dissent`）：同理
                         "solo_coord_dissent",
                         # match_solo 系的刻例就在本页本列（`solo_self_exemplar`）：同理
-                        "solo_self_exemplar"})
+                        "solo_self_exemplar",
+                        # ref_lib／context 放库里的异体字、整理本字面不同、库判 unsure 拦下的格：补放通道（edge_pair／follow_ref）不按整理本字放回
+                        # （全上古文 008／020：霍→靃 等 20 格全错，CV4 12-23）
+                        "ref_lib_variant_unsure"})
 
 
 #: R1/R4 另外不碰的：context 乱码护栏拦下过格的**整列**（overview#427：列切窄、整列字块是

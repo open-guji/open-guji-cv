@@ -86,6 +86,7 @@ vol02 一轮一个半小时，而新进的几个字形绝大多数格的判决�
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import logging
 import time
@@ -97,6 +98,7 @@ from pydantic import BaseModel, Field, model_serializer, model_validator
 
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
+from ..clustering.glyph_fp import not_ai_sql, unhuman_ids
 from ..products.alt_id import carry_alt_id
 from ..products.kinds.chars import PageChars
 from ..clustering.match import MatchTimeout
@@ -160,7 +162,7 @@ _CONTENT_SQL = """SELECT
   (SELECT count(*) || '/' || max(algo_version)                     FROM derived)"""
 
 _HUMAN_SQL = """SELECT count(*), max(rowid), max(admitted_at)
-  FROM admissions WHERE provenance = 'human'"""
+  FROM admissions WHERE provenance = 'human'""" + not_ai_sql()
 
 
 def db_fingerprint(path: str | Path | None = None) -> str:
@@ -171,7 +173,32 @@ def db_fingerprint(path: str | Path | None = None) -> str:
     （`refresh_instance_patch` 会碰 `exemplars.added_at`）都会变；复制文件、VACUUM、
     只读打开、mtime 被 touch 都不变。
     """
-    return _db_stamp(path, _CONTENT_SQL)
+    base = _db_stamp(path, _CONTENT_SQL)
+    gp = _gold_pending_stamp(path)
+    if not gp:
+        return base              # 没有 gold_pending 标记：与改动前逐位相同，现有产物不过期
+    return hashlib.sha256(f"{base}|gp={gp}".encode()).hexdigest()[:16]
+
+
+def _gold_pending_stamp(path: str | Path | None) -> str:
+    """`evidence.gold_pending=true` 的刻例（暂不参与匹配）戳：`<条数>:<排序后实例号的短哈希>`；没有返回空串。
+
+    打标记只改 admissions.evidence，不动条数／rowid／时间戳，四张表的聚合戳看不见；不并进来，
+    打了标记 3a 还会沿用旧匹配（CV0 审，2026-12-24）。去掉标记集合变回空，指纹回到无标记的值。"""
+    p = Path(path or _default_db())
+    if not p.exists():
+        return ""
+    try:
+        import sqlite3
+
+        from ..clustering.seeding import gold_pending_ids
+        with sqlite3.connect(f"file:{p}?mode=ro", uri=True) as c:
+            ids = sorted(gold_pending_ids(c))
+    except Exception:
+        return ""
+    if not ids:
+        return ""
+    return f"{len(ids)}:{hashlib.sha256(chr(10).join(ids).encode()).hexdigest()[:12]}"
 
 
 def human_verdicts_fingerprint(path: str | Path | None = None) -> str:
@@ -250,11 +277,6 @@ class GlyphMatchParams(BaseModel):
     """两边都骨架化再统一细化到 N px 再比（2026-09-15，现代印刷链）。1-bit 扫描的粗笔画
     （北行日錄归一后 5.5px）让软覆盖饱和：同书留一法错误命中 cov 最高 0.9996、same 闸漏
     2 个假 same；细到 3px 后错误命中最高 0.922、591 对 0 错。刻本链保持 None。"""
-    exclude_self: bool = True
-    """匹配时把字位自己摘出库（`GlyphMatcher.match(exclude_id=)`，按同一物理格摘，含 v2:/播种/v1
-    各种 id 与重切漂移的邻格号）。不摘就是自证 cov 1.0。2026-09-26 起刻本链也默认摘
-    （用户：「该改就改」）——此前刻本链一个格进库后，5-a 就是自己配自己，新 Step7 的
-    「库里同形已定实例」铁证全被自证喂饱。"""
     consensus_cov: float = 0.95          # 共识升档三条件，见模块头；min_confirmed = 0 关掉（2026-11-30 缺省 0.99→0.95）
     #: 共识升档条件之二：首位字比次优异字 cov 高至少这么多（2026-11-30 缺省 0.03→0.05）
     consensus_margin: float = 0.05
@@ -345,15 +367,6 @@ class GlyphMatchParams(BaseModel):
     落进人审，不再让一个病态格拖死整页。书级 yaml `params: {glyph_match: {cell_budget_s: 20}}` 可开。
     只在逐个刻例验证之间检查，所以单次验证本身的耗时不在预算内。"""
 
-    batch_knn: bool = True
-    """整页合批算近邻（2026-10-20，GUJI-647 第 7 项）。**缺省开**（用户 10-21 定，v0.5.5 起）；
-    `false` 关回逐格算，关时不进参数 dump，参数指纹与 v0.5.4 及以前的缺省相同。
-    开了以后先把本页要匹配的图（格与候选试切）全部归一、提特征，每 64 个做一次矩阵乘得到与整库的
-    相似度，再逐格照常判。字体域进库后库有约 17 万条（特征矩阵 1.2 GB），逐格做矩阵乘向量每格都要
-    把整张表读一遍（内存带宽，约 0.14 s／格）；合批后每 64 格才读一遍，单线程约快 10 倍。
-    **会改产物**：矩阵乘与逐格乘的浮点累加次序不同，相似度末位不同（实测最大差 6e-7），前 10 名约
-    1.5% 的查询换位，个别格的候选与判决随之变（vol06 全册：判决、字、cov 全同，8 格候选排序变，送审数不变）。"""
-
     font_tier: dict | bool | None = True
     """分级查库（2026-10-21，GUJI-726）。**缺省开**（`true`，用户 10-21 定，v0.5.5 起）；`false`／`null` 关，
     关时不进参数 dump，参数指纹与 v0.5.4 及以前的缺省相同。
@@ -415,8 +428,6 @@ class GlyphMatchParams(BaseModel):
                 d.pop("variant_graph_fingerprint", None)
             if not d.get("guard_pairs"):
                 d.pop("guard_pairs", None)
-            if not d.get("batch_knn"):
-                d.pop("batch_knn", None)
             if d.get("font_tier") in (None, False):
                 d.pop("font_tier", None)
             if d.get("consensus_count") == "human":
@@ -484,21 +495,24 @@ def human_confirmed_counts(db_path: str, scope: str = "human") -> dict[str, int]
         from ..clustering.glyph_db import _vision_confirmed
         try:
             with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as c:
-                for ch, prov, ev in c.execute(
-                        "SELECT i.label, a.provenance, a.evidence FROM admissions a "
+                gone = unhuman_ids(c)
+                for iid, ch, prov, ev in c.execute(
+                        "SELECT a.instance_id, i.label, a.provenance, a.evidence FROM admissions a "
                         "JOIN instances i ON i.instance_id = a.instance_id WHERE i.label IS NOT NULL"):
-                    if scope == "all" or prov == "human" or (prov == "auto" and _vision_confirmed(ev)):
+                    if scope == "all" or (prov == "human" and str(iid) not in gone) or (prov == "auto" and _vision_confirmed(ev)):
                         out[str(ch)] = out.get(str(ch), 0) + 1
         except Exception:
             return {}
         return out
     try:
         with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as c:
-            for ch, n in c.execute(
-                    "SELECT i.label, COUNT(*) FROM admissions a "
+            gone = unhuman_ids(c)
+            for iid, ch in c.execute(
+                    "SELECT a.instance_id, i.label FROM admissions a "
                     "JOIN instances i ON i.instance_id = a.instance_id "
-                    "WHERE a.provenance = 'human' AND i.label IS NOT NULL GROUP BY i.label"):
-                out[str(ch)] = int(n or 0)
+                    "WHERE a.provenance = 'human' AND i.label IS NOT NULL"):
+                if str(iid) not in gone:
+                    out[str(ch)] = out.get(str(ch), 0) + 1
     except Exception:
         return {}
     return out
@@ -511,8 +525,9 @@ class GlyphMatchStep(Step):
         consumes=("char_index", "char_patch"), produces=("glyph_match",),
         params=GlyphMatchParams,
         code_deps=("open_guji_cv.clustering.match", "open_guji_cv.clustering.verify",
-                   "open_guji_cv.clustering.normalize", "open_guji_cv.clustering.features",
-                   "open_guji_cv.steps.glyph_rules"),
+                   "open_guji_cv.clustering.normalize", "open_guji_cv.clustering.bar_rules", "open_guji_cv.clustering.features",
+                   "open_guji_cv.steps.glyph_rules", "open_guji_cv.clustering.glyph_fp",
+                   "open_guji_cv.feedback.cell_identity"),
         # `norm_stroke` 来自册配置且直接改归一结果——不进指纹的话改了 yaml
         # 产物还报「新鲜」（与 leaf_layout 当初同一个坑）
         book_deps=("norm_stroke",),
@@ -539,6 +554,7 @@ class GlyphMatchStep(Step):
             p.db_path, p.db_fingerprint, edition=p.edition, knn_k=p.knn_k,
             norm_stroke=p.norm_stroke, local_shape_rerank=False,
             near_shape=NearShapeConfig.from_any(p.near_shape))
+        _attach_row_meta(matcher, p)
         if p.same_cov is not None or p.same_wmax is not None:
             matcher = _with_same_gate(matcher, p.same_cov, p.same_wmax)
         if p.knn_per_char > 0:
@@ -575,6 +591,16 @@ class GlyphMatchStep(Step):
         return self._agree_hit[2]
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
+        # 本页格→u（身份账）：摘自证时两边都有 u 就只按 u 认同一格（`match.same_physical_cell`）；没账＝空＝旧行为
+        from ..clustering.match import set_page_cell_u
+        from ..feedback.cell_identity import page_cell_uids
+        set_page_cell_u(page_cell_uids(ctx.book.id, page, ctx.store))
+        try:
+            return self._run_page(ctx, page)
+        finally:
+            set_page_cell_u(None)
+
+    def _run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         from ..clustering.normalize import normalize_patch as _normalize_patch
         p: GlyphMatchParams = ctx.params_for(self)  # type: ignore[assignment]
         # 笔宽归一是**册级**属性（取决于这本书的笔宽 vs 字体模板笔宽），
@@ -619,13 +645,12 @@ class GlyphMatchStep(Step):
             # 两档都合批：刻本库那一档每格都查；整库那一档只在命中弱时查，按块惰性算（某块里有一格要查整库才算这一块）
             sub = _keben_subset(matcher)
             full = matcher
-            if p.batch_knn:
-                queries = _page_queries(ctx, page, chars, reuse, normalize_patch)
-                sub = _PageBatch(sub, queries)
-                full = _PageBatch(matcher, queries)
-                full._feats = sub._feats            # 同一批图、同一套特征：只提一次
+            queries = _page_queries(ctx, page, chars, reuse, normalize_patch)
+            sub = _PageBatch(sub, queries)
+            full = _PageBatch(matcher, queries)
+            full._feats = sub._feats            # 同一批图、同一套特征：只提一次
             matcher = _FontTier(full, sub, tier)
-        elif p.batch_knn:
+        else:
             matcher = _PageBatch(matcher, _page_queries(ctx, page, chars, reuse, normalize_patch))
         cnt = {"reused": 0, "total": 0, "timeout": 0}
 
@@ -655,12 +680,12 @@ class GlyphMatchStep(Step):
                 if agree is not None:
                     agree.begin()
                 try:
-                    m = matcher.match(norm, exclude_id=(r.id if p.exclude_self else None), **dl)
+                    m = matcher.match(norm, exclude_id=r.id, **dl)
                 except MatchTimeout:
                     recs.append(_timeout_rec(r, p.cell_budget_s))
                     cnt["timeout"] += 1
                     continue
-                agree_ev = agree.evidence(m, norm, r.id if p.exclude_self else None) if agree is not None else None
+                agree_ev = agree.evidence(m, norm, r.id) if agree is not None else None
                 cand_variants: list[CandidateMatch] = []
                 timed_out = False
                 for cv in (r.cand_variants or []):
@@ -673,7 +698,7 @@ class GlyphMatchStep(Step):
                         continue
                     try:
                         cm = matcher.match(normalize_patch(cimg, is_punct),
-                                           exclude_id=(r.id if p.exclude_self else None), **dl)
+                                           exclude_id=r.id, **dl)
                     except MatchTimeout:
                         timed_out = True
                         break
@@ -694,7 +719,7 @@ class GlyphMatchStep(Step):
                 verdict, char, matched_id, cov, wmax, via = d.verdict, d.char, d.matched_id, d.cov, d.wmax, d.via
                 guard, stage_ev, cands = m.guard, None, m.candidates
                 if stages is not None:
-                    so = stages.apply(verdict, m, normalize_patch(img, is_punct), img, r.id, r.id if p.exclude_self else None)
+                    so = stages.apply(verdict, m, normalize_patch(img, is_punct), img, r.id, r.id)
                     stage_ev = so.stage
                     if so.candidates is not None:
                         cands = so.candidates
@@ -717,6 +742,29 @@ class GlyphMatchStep(Step):
                     have = {c for c, _ in cands}
                     cands = list(cands) + [(q, 0.0) for q in sorted(extra_partners[char]) if q not in have]
                     verdict, guard, char, matched_id = "unsure", "never_match", None, None
+                # 影子升档：AI 判／来源已撤的刻例不再能把这格升 same，但原来只查 same 格的几道拦截会跟着不跑、
+                # 让下游通道照放（殿本02「變」放成「𠮓」，CV0 12-23）。按「它们还在时会不会升 same」照查一遍，只拦不放。
+                shadow = getattr(m, "near_shape_shadow", None)
+                if shadow is not None and verdict != "same" and guard is None:
+                    sm = dataclasses.replace(m, candidates=shadow[0], near_shape=shadow[1])
+                    sd = decide(sm, state)
+                    if sd.verdict == "same":
+                        b_guard, b_stage, b_os = None, None, None
+                        if stages is not None:
+                            so = stages.apply("same", sm, normalize_patch(img, is_punct), img, r.id,
+                                              r.id)
+                            if so.verdict == "unsure" and so.guard:
+                                b_guard, b_stage = so.guard, so.stage
+                        if open_set is not None and b_guard is None:
+                            _v, b_guard, _c, b_cands, b_os = open_set.settle("same", sd.char, sd.cov, sm.candidates,
+                                                                             norm, p.max_candidates)
+                            if b_guard is not None:
+                                cands, os_ev = b_cands, b_os
+                        if b_guard is None and sd.char in extra_partners:
+                            b_guard = "never_match"
+                        if b_guard is not None:
+                            verdict, guard, char, matched_id = "unsure", b_guard, None, None
+                            stage_ev = b_stage or stage_ev
                 recs.append(MatchRec(
                     id=r.id, slot=r.slot, sub=r.sub,
                     verdict=verdict, char=char, matched_id=matched_id,
@@ -724,6 +772,7 @@ class GlyphMatchStep(Step):
                     candidates=[(c, round(float(v), 4))
                                 for c, v in cands[:p.max_candidates]],
                     guard=guard, n_verified=int(m.n_verified), via=via,
+                    cand_id=_cand_id(cands[:p.max_candidates], getattr(m, "cand_ids", None)),
                     cand_variants=cand_variants, near_shape=m.near_shape, stage=stage_ev, agree=agree_ev,
                     open_set=os_ev))
             return ColumnMatch(col=cc.col, ok=True, chars=recs)
@@ -740,6 +789,14 @@ class GlyphMatchStep(Step):
         return {"glyph_match": PageMatch(
             page=page, db_fingerprint=p.db_fingerprint, columns=out,
             **({"alt_columns": alt_out} if alt_out else {}))}
+
+
+def _cand_id(cands, by_char) -> "str | None":
+    """库首位候选（最终候选的第一个字）的分是哪条刻例给的：按字查匹配器记的 `cand_ids`，在分段判定、库外反证、对家补位
+    都做完之后取，所以就是最终首位字的刻例；对家补位／库外首位等匹配器没验过的字、没候选、没命中都返回 None（不落盘）。"""
+    if not by_char or not cands:
+        return None
+    return by_char.get(cands[0][0])
 
 
 def _page_queries(ctx: RunContext, page: int, chars: "PageChars", reuse: dict,
@@ -877,6 +934,17 @@ def _with_sim_model(matcher, cfg):
     _SIM.clear()
     _SIM[k] = (matcher, g)
     return g
+
+
+def _attach_row_meta(matcher, p) -> None:
+    """给匹配器装上每条刻例的 (u, cell_now)（`evidence.u`／来源事件的 u／`evidence.cell_now`）；按库指纹只装一次。"""
+    key = (str(p.db_path), p.db_fingerprint)
+    if getattr(matcher, "_row_meta_key", None) == key:
+        return
+    from ..clustering.match import row_meta_from_db
+    from ..feedback.cell_identity import event_uids
+    matcher.row_meta = row_meta_from_db(p.db_path, event_uids())
+    matcher._row_meta_key = key
 
 
 def _keben_subset(matcher):

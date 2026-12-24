@@ -7,6 +7,8 @@
 - ``event_level`` 给 human → 是；给 ai → 不是（AI 写成 actor=user 的不再当人裁）；
 - ``payload.level`` 是 machine，或待审备注类（needs_review／cell_review／admit_candidate）→ 不是；
 - 看图结论、文意裁定等模型判断（``kind`` 或 ``payload.source`` 属模型判断）→ 不是；
+- 整簇点选（`gold_filter.event_not_gold`：not_gold／channel 或 source=cluster_judge／evidence.selection）→ 不是：它们算人裁
+  （level=human），但不是逐格裁，评测真值与金标采集要跳过（CV0 12-24）；
 - 没写 level 的老事件 → 按旧口径：``actor`` 不是 model 的当人裁（免得漏掉 11-27 前没写 level 的真人裁）；
   actor=model 的只有人授意批（``HUMAN_MODEL_BATCHES``）算。
 
@@ -32,6 +34,9 @@ def _as_obj(e):
 def is_human_truth(e) -> bool:
     """这条事件能不能当**人裁真值**（见模块头）。"""
     o = _as_obj(e)
+    from .gold_filter import event_not_gold
+    if event_not_gold(o):
+        return False
     lv = event_level(o)
     if lv is not None:
         return lv == "human"

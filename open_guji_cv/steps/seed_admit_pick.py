@@ -246,10 +246,13 @@ def _iron_context(db_path: str, norm_stroke: int | None):
     partners_map = _confusable_partners()
     db = GlyphDB(db_path)
     human_ids: dict[str, list[str]] = {}
+    from ..clustering.glyph_fp import unhuman_ids
+    gone = unhuman_ids(db.conn)
     for ch, iid in db.conn.execute(
             """SELECT g.char, e.instance_id FROM exemplars e JOIN glyphs g ON g.glyph_id=e.glyph_id
                JOIN instances i ON i.instance_id=e.instance_id WHERE i.label_status='human'"""):
-        human_ids.setdefault(ch, []).append(iid.replace("v2:", ""))
+        if iid not in gone:
+            human_ids.setdefault(ch, []).append(iid.replace("v2:", ""))
     return matcher, human_chars_set, partners_map, human_ids
 
 
@@ -586,6 +589,22 @@ def is_variant_pair(a: str, b: str) -> bool:
     va = {g.id for g in reg.groups_of(a, types="variant")} | {g.id for g in _reg_groups_of(a) if g.kind == "variant"}
     vb = {g.id for g in reg.groups_of(b, types="variant")} | {g.id for g in _reg_groups_of(b) if g.kind == "variant"}
     return bool(va & vb)
+
+
+def variant_partners(ch: str) -> frozenset:
+    """`ch` 的登记异体伴字（`is_variant_pair` 同一个判法）：登记表 `variant` 组与注册字组 `kind=="variant"` 里和它同组的字，去掉文意组／同属 near 组的对。
+    没有伴字 → 空集。备用参校本补来的字用它判「这个字有没有异体，没法只凭参校本定形」。"""
+    from ..groups import near_registry as _nr
+    from ..groups.registry import groups_of as _reg_groups_of
+    reg = _nr.load()
+    mem: set = set()
+    for g in reg.groups_of(ch, types="variant"):
+        mem |= set(g.chars)
+    for g in _reg_groups_of(ch):
+        if g.kind == "variant":
+            mem |= set(g.members)
+    mem.discard(ch)
+    return frozenset(m for m in mem if is_variant_pair(ch, m))
 
 
 def tie_to_ref(match: PageMatch, refs: dict, gap: float) -> tuple[PageMatch, int]:

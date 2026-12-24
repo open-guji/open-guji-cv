@@ -1,7 +1,0 @@
-# 强简体字一简多繁（CV0 2026-12-22，候选过滤「换成对应繁体」时几个都给，GM2/GM4 定）。一行：简体<TAB>繁体（空格隔开，首个与 ref_s2t／extra 表相同）。
-# 来源：OpenCC STCharacters（Apache-2.0）里 simplified_strong.txt 各字的全部繁体，去掉简体自身、只收 U+3400–9FFF；只列多于一个的。没列的字照 ref_s2t.tsv＋simplified_strong_extra_s2t.tsv 1:1。
-尽	盡 儘
-弥	彌 瀰
-录	錄 彔
-汇	匯 彙
-赞	贊 讚

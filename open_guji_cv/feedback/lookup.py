@@ -8,7 +8,9 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
+from pathlib import Path
 from typing import NamedTuple
 
 from ..utils.ji_yi_si import FAMILY as _JYS
@@ -150,6 +152,7 @@ def resolved_head_raise(book: str) -> dict[tuple[int, int], int]:
 
 
 MANUAL_CELLS_SHARD = "char-segmentation/manual-cells"
+_FREE_PINS_SAID: set[tuple[str, int]] = set()      # 同一进程里同一册同样条数只报一次（本函数一页读好几遍）
 
 
 def resolved_manual_cells(book: str) -> dict[tuple[int, int], list[dict]]:
@@ -169,8 +172,13 @@ def resolved_manual_cells(book: str) -> dict[tuple[int, int], list[dict]]:
         # 以前这里静默返回空表：一行格式不对（如 history 少了 ts/change），整个分片作废、所有人工指定的列
         # 悄悄退回自动切分（册2、3 收尾清单 §三，M10·D5）。现在逐行读、跳过坏行并报出来。
         items = _manual_items_lenient(store.items_path(MANUAL_CELLS_SHARD))
+    free: list[str] = []
     for it in items:
         if it.status != "active" or str(it.anchor.book) != book:
+            continue
+        if it.expected.get("layout") == "free":
+            # free 版式的钉（`feedback/free_pins`）：y 是页面坐标、x 只是占位 0/1，当列图整列钉用会切出反框或窄条（字貫 vol01，ZG 12-23）
+            free.append(str(it.id))
             continue
         page, col = it.anchor.page, it.anchor.col
         cells = it.expected.get("cells")
@@ -178,6 +186,11 @@ def resolved_manual_cells(book: str) -> dict[tuple[int, int], list[dict]]:
             print(f"⚠️ manual-cells {it.id}：没有页／列或 cells 为空，这一列不生效", file=sys.stderr)
             continue
         out[(page, col)] = cells
+    if free and (book, len(free)) not in _FREE_PINS_SAID:
+        _FREE_PINS_SAID.add((book, len(free)))
+        print(f"⚠️ manual-cells {book}：跳过 {len(free)} 条 layout=free 的钉（页面坐标，只有 free 链读；"
+              f"本册按格网链切时它们不生效，要保住请按列图坐标重钉）：{', '.join(free[:8])}{' …' if len(free) > 8 else ''}",
+              file=sys.stderr)
     return out
 
 
@@ -635,6 +648,97 @@ def _superseded_events(evs: list, bound: dict[str, dict], pre: str) -> set[str]:
 NOCHAR_VERDICTS = ("figure", "unrec", "not_a_char")
 
 
+_REVGATE_WARNED: set[str] = set()
+
+
+def _log_root_of(log):
+    from .bindings import _log_root
+    return _log_root(log)
+
+
+def _dangling_count(book: str, log) -> tuple[int, int, int, int] | None:
+    """被闸丢的人裁里 `(裁定悬空, 裁定顶替字不同, 有顶替且字相同, 切分意见类悬空／字不同)` 条数；算不出返回 None（调用方按老口径全算丢）。
+    裁定＝有字的 confirm 和格级「无字」类（figure／unrec／not_a_char／damaged），`core.dropped_rulings.is_ruling`；
+    切分意见（cutline、seg_defect、skip、collate、页级 verdict 等）换图源后作废是正常的，只提示不拦（CV0 12-24）。
+    顶替字不同＝同事件／同 u 的过闸人裁合起来都没有同字，且被丢的不比它们早（CV4 加时间比较）。"""
+    if log is None:
+        return None
+    try:
+        from ..core.dropped_rulings import dropped_rulings_split
+        dang, conflict, same = dropped_rulings_split(book, _log_root_of(log))
+        r = lambda xs: sum(1 for x in xs if x.get("ruling"))
+        return r(dang), r(conflict), same, (len(dang) - r(dang)) + (len(conflict) - r(conflict))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _warn_revgate_loud(book: str, gone: int, log=None) -> None:
+    """页表 rev 闸丢掉事件时醒目报一次（每进程每册一次，写 stderr；2026-12-22 CV0：康熙 03 丢 185 条人裁只在普通日志里）。
+    给了 ``log`` 就分开报（GM2 12-24，EXE1 殿本跑单日志吓人）：**裁定真悬空**（人裁被丢、同事件／同 u 没有别的行顶着）和**顶替字不同**才报
+    「人裁可能丢失」，``GUJI_REVGATE_STRICT=1`` 也只在这两类>0 时报错让出包单失败；全有同字顶替、或只剩切分意见类的只提示一行。
+    算不出悬空（没给 log／读不了）按老口径：全算丢。只报不改产物。"""
+    strict = os.environ.get("GUJI_REVGATE_STRICT", "").strip() in ("1", "true", "on")
+    split = _dangling_count(book, log)
+    if split is not None and split[0] == 0 and split[1] == 0:
+        if book not in _REVGATE_WARNED:
+            _REVGATE_WARNED.add(book)
+            print(f"ℹ {book} 有 {gone} 条事件因页表 rev 与册 yaml 的 source_rev 不符没被采信；其中裁定无真悬空（{split[2]} 条已有同字顶替；"
+                  f"{split[3]} 条切分意见类悬空／字不同，换图源后作废属正常，不拦）", file=sys.stderr)
+        return
+    if split is not None:
+        what = (f"真悬空裁定 {split[0]} 条、顶替字不同的 {split[1]} 条（另 {split[2]} 条已有同字顶替，"
+                f"{split[3]} 条切分意见类不计）")
+    else:
+        what = f"{gone} 条事件"
+    if strict:
+        raise RuntimeError(f"页表 rev 闸丢了 {book} 的 {what}（锚里 rev 与册 yaml source_rev 不符）；"
+                           "GUJI_REVGATE_STRICT=1 不许静默丢人裁，先补锚（guji decision reanchor）或核 source_rev")
+    if book in _REVGATE_WARNED:
+        return
+    _REVGATE_WARNED.add(book)
+    print(f"⚠⚠ 人裁可能丢失：{book} 有 {what}因页表 rev 与册 yaml 的 source_rev 不符没被采信"
+          "（含人裁时这些格不会按人裁放行）；核对补锚／source_rev，正式出包前设 GUJI_REVGATE_STRICT=1 拦下", file=sys.stderr)
+
+
+#: 页表 rev 闸丢掉的本册**人裁级**事件 id（`human_chars` 读时记；char_decide 写进 `char_decide/_revgate_dropped.json`，只进内部产物）。
+REVGATE_DROPPED_IDS: dict[str, list[str]] = {}
+
+
+def revgate_dropped_ids(events_dir, book: str) -> list[str]:
+    """页表 rev 闸（`RevGate`）不采信的本册 level=human 事件 id（排序去重）。读不到或闸不设判据 → []。"""
+    from ..core.event_files import RevGate, iter_event_records, sibling_books_dir
+    try:
+        g = RevGate(sibling_books_dir(Path(events_dir)))
+        if g.rev(book) is None:
+            return []
+        out = set()
+        for _f, r in iter_event_records(events_dir, gate=False):
+            tg = r.get("target") or {}
+            if str(tg.get("book", book)) != str(book) or g.admits_dict(r):
+                continue
+            if (r.get("payload") or {}).get("level") == "human" and r.get("id"):
+                out.add(str(r["id"]))
+        return sorted(out)
+    except Exception as e:  # noqa: BLE001 —— 只为留痕，读不到不影响定字
+        _logger.warning("revgate_dropped_ids(%s)：%r", book, e)
+        return []
+
+
+def write_revgate_dropped(step_dir, book: str) -> Path:
+    """把 `REVGATE_DROPPED_IDS[book]` 写到 `<step_dir>/_revgate_dropped.json`。只是留痕，不进指纹。
+    丢 0 条也写（``n: 0``、空 ``event_ids``）：v0.12.17（切分合并版）起，KX／manager 判「丢票 0」看「文件在且 n=0」
+    （协调者 12-23 01:44Z 定；v0.12.16 及以前丢 0 条不写文件）。"""
+    import json as _json
+    f = Path(step_dir) / "_revgate_dropped.json"
+    ids = REVGATE_DROPPED_IDS.get(book) or []
+    f.parent.mkdir(parents=True, exist_ok=True)
+    body = _json.dumps({"book": book, "n": len(ids), "event_ids": ids,
+                        "why": ("页表 rev 与册 yaml source_rev 不符，这些人裁没被采信（CV0 12-23）" if ids
+                                else "页表 rev 闸没有丢人裁事件")}, ensure_ascii=False, indent=1)
+    if not f.exists() or f.read_text(encoding="utf-8") != body:
+        f.write_text(body, encoding="utf-8")
+    return f
+
 class PinTexts(dict):
     """`human_chars` 的返回值：`{格号: 字}` 本身不变，另带 `levels`（`{格号: "human"|"ai"|"seed"}`，该格现役钉的级别）。
     级别只在级别优先开着（`GUJI_PIN_LEVELS` 不为 0）时有；`dict(x)` 复制会丢掉 `levels`，读用 `getattr(x, "levels", {})`。
@@ -708,7 +812,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     （模型看图判这格不是字／放行字不对，`actor=model`、`level=ai`、`shape`＝被否的字，可带 `why`）。**不当人裁、不当排除名单、不当钉**：
     不进返回值，只是让这格之前的 AI 钉／种子作废，并记进 `ai_veto`（传空 dict 时按现格号记 `{格号: {"event", "ts", "shape", "why", "prev", "orig"}}`），
     `seed_admit` 的 `_ai_veto_pass` 据此把这格机器放行的字退回待审（doubt `vision_flag`＝X02「看图觉得不对」＋`ai_not_a_char`）。
-    同格（绑定后现格）之后的人裁／AI 钉照常盖过它；之前已有人裁钉（level=human）的格不理它（人裁永远优先，除非 `ai_may_override_human`）；
+    同格（绑定后现格）之后的人裁／AI 钉照常盖过它；之前已有人裁钉（level=human）的格不理它（人裁永远优先，任何 AI 批次都不例外）；
     同格已被人跳过／人判无字的也不记。`human_by_u` 开不开都读（按绑定表找现格，绑不上的不采信）。
     """
     if stale is None:
@@ -730,7 +834,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                                    "或悄悄丢掉；先查原因（原图／glyph.db／字块缓存），确知可忽略时设 GUJI_LOOKUP_LENIENT=1") from e
             _logger.warning("human_chars(%s)：绑定表算不出来，退回按格号（GUJI_LOOKUP_LENIENT）：%r", book, e)
             bound = {}
-    from .events import EventLog, ai_may_override_human, counts_as_pin, event_level, is_seed_event, is_user_ruling, iter_events_readonly
+    from .events import (EventLog, counts_as_pin, event_level, is_seed_event, is_user_ruling, iter_events_readonly,
+                         u_shadowed_ids)
     seed_at: dict[str, dict] = {}           # 现役字是冷启动种子的格（`seeds` 参数）
     n_bound = [0, 0]                        # 过绑定表的定字事件数、其中没绑上的数（产物缺失告警用）
     out: dict[str, tuple[str, str | None]] = {}
@@ -754,9 +859,16 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         evs = sorted(iter_events_readonly(_log), key=lambda e: (e.ts, e.batch, e.seq))
     except FileNotFoundError:
         return out
+    shadowed = u_shadowed_ids(evs)      # 补过 ~u 的无框 AI 钉原件：只按 ~u 生效
+    evs = [e for e in evs if e.id not in shadowed]
     gone = sum(n for d in (getattr(_log, "dropped", None) or {}).values() for b, n in d.items() if b == book)
     if gone:                  # 换图源：旧页号的事件不采信，要看得见（GUJI-748 §六）
         _logger.warning("human_chars(%s)：%d 条事件锚里页表 rev 与册 yaml 的 source_rev 不符，不采信", book, gone)
+        _warn_revgate_loud(book, gone, _log)
+        if book not in REVGATE_DROPPED_IDS:
+            REVGATE_DROPPED_IDS[book] = revgate_dropped_ids(Path(_log_root_of(_log)) / "events", book)
+    else:
+        REVGATE_DROPPED_IDS.pop(book, None)
     from .bindings import _log_root, removed_pin_events, voided_event_ids
     pins_gone = removed_pin_events(_log_root(_log))
     # 作废记档（u 收口）：原事件不删，这里跳过；GUJI_VOIDS=0 关（排查用）
@@ -809,7 +921,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 vk = usable(bound.get(e.id)) if e.id in bound else vk
             if vk is None or vk in skip_at or vk in nochar_at:
                 continue
-            if levels_on and lv_of.get(vk) == "human" and not ai_may_override_human(e):
+            if levels_on and lv_of.get(vk) == "human":
                 continue
             prev = out.pop(vk, None)
             lv_of.pop(vk, None)
@@ -900,8 +1012,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
             continue                # 种子级别最低：晚到的种子不覆盖已有人裁／AI 钉（也不覆盖别的现役字）
         if levels_on:
             lv = event_level(e)
-            if lv == "ai" and lv_of.get(key) == "human" and not ai_may_override_human(e):
-                continue            # 后写的 AI 不压人裁
+            if lv == "ai" and lv_of.get(key) == "human":
+                continue            # 后写的 AI 不压人裁（`override_human`／放行批次也不压，12-23；用户批准的 AI 改字要写成 level=human）
             lv_of[key] = "seed" if seed else (lv or "ai")
         if seed:
             seed_at[key] = {"event": e.id, "ts": e.ts, "char": ch}

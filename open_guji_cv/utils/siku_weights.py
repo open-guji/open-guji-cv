@@ -25,16 +25,32 @@ def local_dir() -> Path | None:
         return None
     out = cv_root() / "models" / ".cache" / "ctx_siku_v1"
     out.mkdir(parents=True, exist_ok=True)
-    for f in src.iterdir():
-        if f.is_file() and ".part" not in f.name and not (out / f.name).exists():
-            (out / f.name).write_bytes(f.read_bytes())
-    tgt, size = out / "model.safetensors", sum(f.stat().st_size for f in parts)
-    if not tgt.is_file() or tgt.stat().st_size != size:
-        tmp = tgt.with_suffix(".tmp")
-        with open(tmp, "wb") as w:
-            for f in parts:
-                w.write(f.read_bytes())
-        tmp.replace(tgt)
+    size = sum(f.stat().st_size for f in parts)
+    tgt = out / "model.safetensors"
+    if tgt.is_file() and tgt.stat().st_size == size and (out / ".complete").is_file():
+        return out
+    # 管线多进程同时第一次来拼：不加锁会互相截断 tmp／读到写了一半的文件，个别进程编码器加载失败，
+    # 而 ctx_l2._encoder 把失败缓存成 None，该进程之后每页都「EncoderUnavailable」（12-22 #30842／#30844，CV 查）。
+    # 所以：文件锁串行化；每份文件先写进本进程独有的临时名再 os.replace（读的人永远看到整份）；最后落 .complete 标记。
+    import fcntl
+    import os
+    with open(out / ".lock", "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        try:
+            def put(dst: Path, chunks) -> None:
+                tmp = dst.with_name(f"{dst.name}.{os.getpid()}.tmp")
+                with open(tmp, "wb") as w:
+                    for c in chunks:
+                        w.write(c)
+                tmp.replace(dst)
+            for f in src.iterdir():
+                if f.is_file() and ".part" not in f.name and not (out / f.name).exists():
+                    put(out / f.name, [f.read_bytes()])
+            if not tgt.is_file() or tgt.stat().st_size != size:
+                put(tgt, (f.read_bytes() for f in parts))
+            (out / ".complete").write_text(str(size))
+        finally:
+            fcntl.flock(lk, fcntl.LOCK_UN)
     return out
 
 

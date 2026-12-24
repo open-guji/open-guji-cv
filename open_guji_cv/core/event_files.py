@@ -219,6 +219,14 @@ def _file_records(f: Path | None, extra) -> Iterator[tuple[Path, dict]]:
                 lines.append(rec)
     have = {e.get("id") for e in lines}
     pend = [(df, e) for df, e in extra if e.get("id") not in have]
+    if have and extra:
+        # 同 id 两边都有：以 events/ 为准，但带上决定读口补的页表锚（`decision_rows.stamped_target`）
+        from .decision_rows import stamped_target
+        dup = {e.get("id"): e for _df, e in extra if e.get("id") in have}
+        for j, e in enumerate(lines):
+            d = dup.get(e.get("id"))
+            if d is not None and (nt := stamped_target(e.get("target"), d.get("target"))) is not None:
+                lines[j] = {**e, "target": nt}
     i = 0
 
     def _seq(e) -> int:

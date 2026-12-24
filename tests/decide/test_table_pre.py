@@ -105,3 +105,94 @@ def test_rec_carries_bbox_and_img_sha_for_identity():
     pg = PageTablePre(page=3, img_sha256="ab" * 32, cells=[TablePreRec(id="10:3:100101:1", bbox_page=[133.0, 299.0, 194.0, 376.0])])
     d = PageTablePre.model_validate(pg.model_dump())
     assert d.img_sha256 == "ab" * 32 and d.cells[0].bbox_page == [133.0, 299.0, 194.0, 376.0]
+
+
+def test_c11_half_gate_not_in_pass_v3_but_in_pass_v4():
+    """C11 半字门：min(hr_row,hr_col)<0.7，或候选在小字集且 <0.85；不进 pass_v3，pass_v4＝pass_v3 且无 C11；sig 缺记 no_sig 且 pass_v4 不给过。"""
+    cells = _page()
+    cells[0]["sig"] = {"hr_row": 1.3, "hr_col": 1.4}                    # 整字
+    cells[1]["sig"] = {"hr_row": 0.6, "hr_col": 1.2}                    # <0.7
+    out = _eval(cells)
+    a, b = out[cells[0]["id"]], out[cells[1]["id"]]
+    assert a["pass_v3"] and a["pass_v4"] and "C11" not in a["abstain"]
+    assert b["pass_v3"] and not b["pass_v4"] and b["abstain"] == ["C11"] and b["c11"] == {"min_hr": 0.6, "why": "low"}
+    # 小字集：0.8 在 [0.7,0.85) → 口 触发、國 不触发
+    c1 = _cell(0, 1, "口", (100, 100, 150, 150), sig={"hr_row": 0.8, "hr_col": None})
+    c2 = _cell(1, 2, "國", (100, 200, 150, 250), sig={"hr_row": 0.8, "hr_col": None})
+    o2 = _eval([c1, c2])
+    assert o2[c1["id"]]["abstain"] == ["C11"] and o2[c1["id"]]["c11"]["why"] == "small_char"
+    assert o2[c2["id"]]["pass_v4"] and o2[c2["id"]]["abstain"] == []
+    # 没有 sig（_page 里 sig=None）：不判、记 no_sig、pass_v4 不给过，pass_v3 不受影响
+    o3 = _eval(_page())
+    assert all(v["pass_v3"] and not v["pass_v4"] and v["no_sig"] and v["abstain"] == [] for v in o3.values())
+
+
+# ── 按需 3c（glyph_candidate_late／glyph_final）：缺产物报错，不静默打 C2（CV4 12-23，CV0 定转正条件）──────────
+
+def _stub_ctx(prods: dict, late_on: bool):
+    from types import SimpleNamespace as NS
+
+    class _Ctx:
+        def product(self, kind, page):
+            if kind not in prods:
+                raise KeyError(kind)
+            return prods[kind]
+
+        def params_for(self, step):
+            return NS(enabled=late_on and step.spec.id == "glyph_candidate_late")
+    return _Ctx()
+
+
+def _prods(late: bool):
+    from types import SimpleNamespace as NS
+    from open_guji_cv.products.kinds.read import CandRec, CandTrigger, ColumnCand, PageCand
+    from open_guji_cv.core.table_cols import TABLE_COL_BASE
+    col = TABLE_COL_BASE + 101
+    ids = [f"b:1:{col}:1", f"b:1:{col}:2"]
+    chars = [NS(id=i, slot=k + 1, bbox_page=[100, 100 + 100 * k, 150, 150 + 100 * k], flags=[], sig=None) for k, i in enumerate(ids)]
+    ci = NS(columns=[NS(col=col, chars=chars)])
+    fin = NS(columns=[NS(chars=[NS(id=i, cands=[NS(char=ch, evidence={"a": {"sim": 0.99}}), NS(char="甲", evidence={"a": {"sim": 0.5}})],
+                                   traits={}) for i, ch in zip(ids, "國朝")])])
+    fin.__dict__["by_id"] = lambda: {r.id: r for c in fin.columns for r in c.chars}
+    gm = NS(columns=[NS(chars=[NS(id=i, candidates=[[ch, 0.99]]) for i, ch in zip(ids, "國朝")])])
+    prods = {"char_index": ci, "glyph_analyzer": fin, "glyph_match": gm}
+    if late:
+        # 只触发第一格；第二格没触发
+        pc = PageCand(page=1, columns=[ColumnCand(col=col, chars=[CandRec(id=ids[0], slot=1, cands=[["國", 0.9]])])],
+                      trigger=CandTrigger(rule="post_decide_v2", ids=[ids[0]], n_cells=2))
+        prods.update({"glyph_candidate_late": pc, "glyph_final": fin})
+    return prods, ids
+
+
+def test_late_3c_reads_final_and_marks_not_triggered_not_c2():
+    from open_guji_cv.steps.table_pre import _cells
+    prods, ids = _prods(late=True)
+    cells = {c["id"]: c for c in _cells(_stub_ctx(prods, True), 1)}
+    assert cells[ids[0]]["c3"] == {"ch": "國", "sim": 0.9}
+    assert cells[ids[1]]["c3"] == {"ch": None, "not_triggered": True}
+    out = _eval(list(cells.values()))
+    assert out[ids[0]]["abstain"] == [] and out[ids[0]]["pass_v3"]
+    assert "C2" not in out[ids[1]]["abstain"] and out[ids[1]]["c3_not_triggered"] and not out[ids[1]]["pass_v3"]   # 没有 3c 证据不算过
+
+
+def test_late_3c_missing_products_raise_instead_of_silent_c2():
+    import pytest
+    from open_guji_cv.steps.table_pre import _cells
+    prods, _ = _prods(late=True)
+    for kind in ("glyph_candidate_late", "glyph_final"):
+        bad = {k: v for k, v in prods.items() if k != kind}
+        with pytest.raises(ValueError, match=kind):
+            _cells(_stub_ctx(bad, True), 1)
+    # 触发集合里的格却没有 3c 记录：产物不完整，也报错
+    pc = prods["glyph_candidate_late"]
+    pc.columns[0].chars.clear()
+    with pytest.raises(ValueError, match="没有 3c 记录"):
+        _cells(_stub_ctx(prods, True), 1)
+
+
+def test_full_3c_book_without_glyph_candidate_raises():
+    import pytest
+    from open_guji_cv.steps.table_pre import _cells
+    prods, _ = _prods(late=False)
+    with pytest.raises(ValueError, match="glyph_candidate"):
+        _cells(_stub_ctx(prods, False), 1)

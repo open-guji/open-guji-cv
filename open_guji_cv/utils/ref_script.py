@@ -13,7 +13,7 @@
 证人 `report.witness`、行表、页钉位、对勘…）。转繁后的文件放临时目录、按（内容 sha＋映射表 sha）命名，各进程共享，**不写进语料库目录**
 （否则 `guji db push` 会当成新文件推上去）。
 
-逃生口：环境变量 `GUJI_REF_SCRIPT=off` 全局关；`references[]` 条目写 `script: off`（不转）／`script: trad`（强制转）按条覆盖。
+开关：**缺省关**（2026-12-23 起）。`references[]` 条目写 `script: auto`（占比≥阈值才转）／`script: trad`（强制转）／`script: off`（不转）；环境变量 `GUJI_REF_SCRIPT=off` 全局关、`=auto|trad` 全局开。
 映射表与手定保留字见 `scripts/gen_ref_s2t.py`。
 """
 from __future__ import annotations
@@ -70,14 +70,19 @@ def to_trad(text: str) -> str:
 
 
 def _mode(ref) -> str:
+    """缺省**关**（2026-12-23 用户 12-22 14:48「不区分简体繁体、按形近字组来」，先转繁再当证据与之相反；CV0 清单 b4c5c2616 改缺省关）。
+    开：`references[]` 条目写 `script: auto`（占比够才转）／`script: trad`（强制转），或环境变量 `GUJI_REF_SCRIPT=auto|trad`；
+    条目的 `script: off` 与环境变量 `off` 一律不转。"""
     env = os.environ.get("GUJI_REF_SCRIPT", "").strip().lower()
     if env in ("off", "0", "false"):
         return "off"
     if isinstance(ref, dict):
         m = str(ref.get("script") or "").strip().lower()
-        if m in ("off", "trad"):
+        if m in ("off", "trad", "auto"):
             return m
-    return "auto"
+    if env in ("auto", "trad"):
+        return env
+    return "off"
 
 
 @lru_cache(maxsize=64)
@@ -103,6 +108,11 @@ def _resolve(path: str, size: int, mtime_ns: int, mode: str) -> str:
             tmp = dst.with_name(dst.name + f".{os.getpid()}.tmp")
             tmp.write_text(out, encoding="utf-8")
             os.replace(tmp, dst)          # 原子换名：并行进程同时生成也只会留下一份完整的
+        src_note = dst.with_name(dst.name + ".src")      # 转繁副本的来源路径（`source_of`：算「哪些位被转过」要读原文）
+        if not src_note.exists():
+            tmp = src_note.with_name(src_note.name + f".{os.getpid()}.tmp")
+            tmp.write_text(str(p), encoding="utf-8")
+            os.replace(tmp, src_note)
         return str(dst)
     return path
 
@@ -122,3 +132,15 @@ def reference_path(ref) -> Path:
     from ..core.workspace import corpus_path
     name = ref.get("file") if isinstance(ref, dict) else ref
     return resolve_ref_file(corpus_path(str(name)), ref if isinstance(ref, dict) else None)
+
+
+def source_of(path) -> Path | None:
+    """转繁副本 → 它的来源（语料库里的原文件）；不是转繁副本给 None。"""
+    p = Path(path)
+    if p.parent.name != "guji_ref_trad":
+        return None
+    note = p.with_name(p.name + ".src")
+    try:
+        return Path(note.read_text(encoding="utf-8"))
+    except OSError:
+        return None

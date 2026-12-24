@@ -223,6 +223,7 @@ _with_book_corpus = _step_param_hook("_with_book_corpus")          # steps/align
 _with_book_real_proto = _step_param_hook("_with_book_real_proto")
 _with_witness_fingerprint = _step_param_hook("_with_witness_fingerprint")
 _with_fill_fingerprint = _step_param_hook("_with_fill_fingerprint")
+_with_ref2_fingerprint = _step_param_hook("_with_ref2_fingerprint")
 _with_book_gw = _step_param_hook("_with_book_gw")
 
 
@@ -404,6 +405,7 @@ class RunContext:
         p = _with_book_real_proto(p, self)
         p = _with_witness_fingerprint(p, self)
         p = _with_fill_fingerprint(p, self)
+        p = _with_ref2_fingerprint(p, self)   # 备用参校本重锚（CV4 12-24）：册里有备用参校本才非空
         p = _with_book_gw(p, self)
         p = _with_book_step6_ai(p, self)
         p = _with_book_ledger(p, self)  # 用字账按书选（缺省键是殿本的账）
@@ -473,6 +475,11 @@ class RunContext:
             img = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         if getattr(self.book, "writing_mode", "vertical-rl") == "horizontal-tb":
             img = np.rot90(img, -1).copy()   # -1 = 顺时针；copy 保证内存连续
+        fb = getattr(self.book, "faint_binarize", ())
+        if fb and page in fb:
+            # 点名页（册 `faint_binarize`）淡墨灰度页读图时转黑白（utils/faint_ink；放在旋转之后，只换读进来的图）
+            from ..utils.faint_ink import binarize_faint
+            img = binarize_faint(img, int(getattr(self.book, "faint_binarize_thr", 185)))
         if getattr(self.book, "binarized_input", False):
             # 整页二值副本（`book.binarized_input`）。放在旋转**之后**：
             # Sauvola 的窗口是各向同性的，先转后转结果一样，但纸缘护栏
@@ -599,7 +606,9 @@ class RunContext:
             ent = self.store.manifest(self.book.id, self.producer(kind_id).spec.id).get(m.group(0))
         except Exception:                      # noqa: BLE001 —— 戳只是护栏，取不到不挡出图
             return None
-        return ent.sha256 if ent is not None and ent.status == "ok" and ent.sha256 else None
+        if ent is None or ent.status != "ok" or not ent.sha256:
+            return None
+        return image_stamp(ent.sha256, ent.images, kind_id)
 
     def render_book_drift(self, step: "Step", key: str) -> dict | None:
         """现算图之前的护栏（2026-11-25，CV4→CV0 殿本 frame_layers）：产出它的那一步这一页产物是按哪份
@@ -660,7 +669,7 @@ class RunContext:
                 return None
             if ent is None or ent.status != "ok" or not ent.fingerprint:
                 return None
-            parts.append(f"{sid}:{ent.fingerprint}")
+            parts.append(f"{sid}:{ent.fingerprint}" + "".join(f":{k}={v}" for k, v in sorted((ent.images or {}).items())))
         return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
 
     def _page_fetch(self, kind_id: str, key: str, stamp: str | None) -> None:
@@ -715,6 +724,12 @@ class RunContext:
             return imread(str(path), 0, strict=True)
         except OSError as e:
             raise FileNotFoundError(f"缓存图像读不出来: {kind_id} {key}（{path}）: {e}") from e
+
+
+def image_stamp(sha: str, images: dict[str, str] | None, kind_id: str) -> str:
+    """缓存图的页戳：产物 sha；记了图摘要的再带上（数值没变、图变了时，别的机器上的旧缓存也会被认出来）。"""
+    dg = (images or {}).get(kind_id)
+    return f"{sha}+{dg}" if dg else sha
 
 
 def _is_table_key(key: str) -> bool:

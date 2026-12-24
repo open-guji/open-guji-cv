@@ -47,7 +47,7 @@ def test_seg_set_defaults_replace_pipeline_params():
               "frame_line_grow", "end_frame_refit", "partition_head_keep", "scratch_empty"):
         assert cs.pop(k) is False                    # 2026-12-21 一批开关改缺省开，现代套书钉旧行为（无金标）
     assert cs == {"frame_guard": False, "inner_frame_cut": False, "inner_frame_profile": False}
-    assert bp["glyph_match"] == {"norm_stroke": 3, "exclude_self": True}
+    assert bp["glyph_match"] == {"norm_stroke": 3}
     names = [n for n, _ in base_param_layers(pl, make_book(edition="modern"))]
     assert names == ["管线 yaml", "套书缺省（beixing）"]
     assert base_params(load_pipeline("keben_body_v2"), make_book()) == {}
@@ -68,7 +68,6 @@ def test_book_params_over_seg_set_defaults(tmp_path):
     assert eng.ctx.params_for(STEPS["cell_shrink"]).frame_guard is True
     gm = eng.ctx.params_for(STEPS["glyph_match"])
     assert gm.norm_stroke == STEPS["glyph_match"].spec.params().norm_stroke   # null = 回 Step 默认
-    assert gm.exclude_self is True
     assert eng.ctx.params_for(STEPS["column_gate"]).count_mode == "detected"
 
 
@@ -115,7 +114,7 @@ import yaml
 from open_guji_cv.core.pipeline import PIPELINES_DIR, SKELETON_ID, expand_slots
 
 # 展开前写死在三个 yaml 里的步骤表（2026-11-03 之前）：展开结果必须逐项相同，各书产物目录与指纹才不动。
-_COMMON_TAIL = ["cell_shrink", "glyph_match", "glyph_near", "rare_candidates", "glyph_ocr", "glyph_candidate", "cell_traits", "glyph_vis", "glyph_analyzer", "align_ref", "context_decide", "cell_state", "group_decision", "char_decide", "glyph_candidate_late", "glyph_final", "context_rank"]
+_COMMON_TAIL = ["cell_shrink", "glyph_match", "glyph_near", "rare_candidates", "glyph_ocr", "glyph_candidate", "cell_traits", "glyph_vis", "glyph_analyzer", "align_ref", "context_decide", "context_layered", "cell_state", "group_decision", "char_decide", "glyph_candidate_late", "glyph_final", "context_rank"]
 _EXPECT = {
     "keben_body_v2": ["page_survey", "invert_detect", "border_detect", "seal_detect", "column_warp", "column_band", "column_end", "column_geometry", "row_segment", *_COMMON_TAIL],
     "modern_body": ["page_survey", "invert_detect", "line_detect", "column_crop", "row_segment_runs", *_COMMON_TAIL],

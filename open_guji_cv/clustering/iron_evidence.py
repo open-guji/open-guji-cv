@@ -93,6 +93,9 @@ def human_matcher(db_path: str, norm_stroke: int | None):
            JOIN glyphs g ON g.glyph_id = e.glyph_id
            JOIN instances i ON i.instance_id = e.instance_id
            WHERE i.label_status = 'human'""").fetchall()
+    from .glyph_fp import unhuman_ids
+    gone = unhuman_ids(db.conn)          # AI 判的、来源事件已撤的刻例不当铁证
+    rows = [r for r in rows if str(r[1]) not in gone]
     cache = _NormCache(norm_stroke)
     for char, iid, png in rows:
         norm = cache.get(png)
