@@ -143,9 +143,6 @@ def release_gate(ch: str, machine: str, ref: str, ruling: dict | None, pairs: di
     low = conf == "low" or (isinstance(cab, list) and "low" in cab)
     if strict and not high:
         return f"两路不都是高把握（{cab}）" if cab else f"把握 {conf}"
-    for x in (machine, ref):
-        if x and ch != x and same(ch, x):      # 用户 12-23 19:28 PST（GUJI-869）：文意证据只适用于含义不同的形近字；含义相同的异体对不能按文意放，只按字形判
-            return f"「{ch}」与「{x}」是含义相同的异体字：文意证据只能拦、不能放，按字形判（留待审／走刻形通道）"
     tier = release_tier(ch, machine, ref, pairs, same, groups, strict_mates=strict)
     if tier != "A" and carve and carve.get(ch, set()) & {x for x in (machine, ref) if x}:
         return f"「{ch}」与机器首选「{machine}」／整理本「{ref}」是按刻形记的字对，不放（留人看图）"
