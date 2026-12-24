@@ -38,3 +38,17 @@ def test_gold_pending_skipped_and_restorable(tmp_path, monkeypatch):
     _set(db, victim, {"gold_pending": False})                     # 去掉即恢复
     m2, _ = seeding.load_matcher_from_db(db)
     assert [str(x) for x in m2._ids] == ids0
+
+
+def test_feature_cache_unaffected_by_pending(tmp_path, monkeypatch):
+    """特征缓存按图内容键：标记前后各建一次匹配器，留下的条目特征逐位相同。"""
+    import numpy as np
+    monkeypatch.setenv("GUJI_CACHE_DIR", str(tmp_path / "cache"))
+    db = _db(tmp_path / "g.db")
+    m0, _ = seeding.load_matcher_from_db(db)
+    ids0 = [str(x) for x in m0._ids]
+    f0 = {i: np.asarray(m0._F)[k].copy() for k, i in enumerate(ids0)}
+    _set(db, ids0[0], {"gold_pending": True})
+    m1, _ = seeding.load_matcher_from_db(db)
+    for k, i in enumerate([str(x) for x in m1._ids]):
+        assert np.array_equal(np.asarray(m1._F)[k], f0[i])
