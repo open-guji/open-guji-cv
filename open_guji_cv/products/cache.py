@@ -113,13 +113,17 @@ class ImageCache:
         tmp.write_text(json.dumps(d, sort_keys=True), encoding="utf-8")
         os.replace(tmp, p)
 
-    def _drop_stale_page(self, book: str, kind_id: str, key: str) -> None:
+    def _drop_stale_page(self, book: str, kind_id: str, key: str, stamp: str) -> None:
         m = self._PAGE_RE.match(key)
-        self.invalidate(book, kind_id, key_prefix=m.group(0))
+        # 整个「查戳—删图—摘戳」在锁里做，进锁后重读戳（2026-12-24）：并行的几个 worker 会同时判到同一页过期，
+        # 不加锁会一起删同一批文件（后删的 FileNotFoundError、整页记失败），或把先到者刚现切的新图又删掉。
         with self._stamps_lock(book, kind_id):
             d = self._read_stamps(book, kind_id)
-            if d.pop(m.group(0), None) is not None:
-                self._write_stamps(book, kind_id, d)
+            if d.get(m.group(0)) in (None, stamp):
+                return                      # 别的 worker 已经清过／换成现行戳了
+            self.invalidate(book, kind_id, key_prefix=m.group(0))
+            d.pop(m.group(0), None)
+            self._write_stamps(book, kind_id, d)
 
     def get(self, book: str, kind_id: str, key: str, stamp: str | None = None) -> Path | None:
         """`stamp` = 这一页产物现在的 sha。缓存里记着另一个戳 → 这一页该种类缓存整体过期，清掉返回 None。
@@ -127,7 +131,7 @@ class ImageCache:
         if stamp:
             rec = self.page_stamp(book, kind_id, key)
             if rec is not None and rec != stamp:
-                self._drop_stale_page(book, kind_id, key)
+                self._drop_stale_page(book, kind_id, key, stamp)
                 return None
         p = self.path(book, kind_id, key)
         if p.exists():
@@ -205,7 +209,7 @@ class ImageCache:
                 continue
             for p in d.iterdir():
                 if p.is_file() and p.stem.startswith(key_prefix) and not _is_meta(p):
-                    p.unlink()
+                    p.unlink(missing_ok=True)      # 别的进程可能刚删掉
                     n += 1
             for k in [k for k in self._legacy if k[0] == book and k[1] == d.name and k[2].startswith(key_prefix)]:
                 del self._legacy[k]
@@ -226,15 +230,20 @@ class ImageCache:
     def prune(self, limit_bytes: int | None = None) -> int:
         """LRU 淘汰到上限以下，返回释放的字节数。"""
         limit = self.limit_bytes if limit_bytes is None else limit_bytes
-        files = [(p.stat().st_mtime, p.stat().st_size, p)
-                 for p in self.root.rglob("*")
-                 if p.is_file() and not _is_meta(p)] if self.root.exists() else []
+        files = []
+        for p in (self.root.rglob("*") if self.root.exists() else ()):
+            try:
+                if p.is_file() and not _is_meta(p):
+                    st = p.stat()
+                    files.append((st.st_mtime, st.st_size, p))
+            except FileNotFoundError:          # 别的进程刚删掉
+                continue
         total = sum(s for _, s, _ in files)
         freed = 0
         for _, size, p in sorted(files):
             if total <= limit:
                 break
-            p.unlink()
+            p.unlink(missing_ok=True)
             total -= size
             freed += size
         return freed
