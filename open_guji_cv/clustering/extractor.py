@@ -2429,37 +2429,12 @@ def is_scratch(patch: np.ndarray, cell_h: float) -> bool:
     return bool(thin and h >= SCRATCH_MIN_H * cell_h and h >= SCRATCH_ASPECT * w)
 
 
-# 细长竖条里「很确定不是字」的那一档（2026-12-24 脉经 2:23:5:12b「中」左半：竖笔＋腰上一撇＋一点，被 v0.12.17 起缺省开的 scratch_empty 记空）：
-# 划痕、界栏竖线、点线都是**一道直线**——墨几乎全落在一条窄带里（竖笔本身左右各一两个笔粗）；字的残笔哪怕只剩竖，也带着横折／点／撇，
-# 带外的墨占一成以上。确定（带内墨 ≥ SCRATCH_SURE_IN）才记空；其余只打旗 `scratch_suspect`、留框（char），进待审。
-SCRATCH_SURE_IN = 0.92
-SCRATCH_SURE_W_T = 2.2
-SCRATCH_SURE_ROW = 2.05
-
-
-def scratch_verdict(patch: np.ndarray, cell_h: float) -> str | None:
-    """None＝不是细长竖条；"sure"＝一道直线（划痕／界栏线／点线），可记空；"unsure"＝细长竖条但带分叉／点，可能是字的一半，留框待审。"""
-    if not is_scratch(patch, cell_h):
-        return None
-    b = (patch < BINARY_THRESHOLD_PATCH).astype(np.uint8)
-    tot = int(b.sum())
-    if tot == 0:
-        return None
-    t = 2.0 * float(cv2.distanceTransform(b, cv2.DIST_L2, 3).max())     # 笔粗
-    prof = b.sum(axis=0).astype(float)
-    xm = int(np.argmax(np.convolve(prof, np.ones(3), mode="same")))        # 竖带中心（3 列平滑后的最浓列）
-    half = max(2, int(np.ceil(1.5 * t)))
-    inside = int(b[:, max(0, xm - half): xm + half + 1].sum())
-    if inside < SCRATCH_SURE_IN * tot:
-        return "unsure"
-    # 大字被拆成半格时，左半常是一笔竖（亻、丨、彳旁）：也细也直，但字笔带毛边、横出的笔头，整体比界栏线宽（全上古 024:48:3/4、40:5、40:6 半格，8/9 格）。
-    # 界栏线／点线：外接框宽不超过 2.2 笔粗，逐行宽度最大不超过中位的 2.05 倍（11 格实测 ≤2.0，且宽/笔粗 ≤2.1；字笔 ≥2.0／≥2.4，多数 ≥3）。
-    ys, xs = np.nonzero(b)
-    w_box = int(xs.max() - xs.min() + 1)
-    rw = np.array([int(np.nonzero(r)[0].max() - np.nonzero(r)[0].min() + 1) for r in b if r.any()], dtype=float)
-    if w_box > SCRATCH_SURE_W_T * t or rw.max() > SCRATCH_SURE_ROW * float(np.median(rw)):
-        return "unsure"
-    return "sure"
+# 细长竖条一律不记空（2026-12-24 CV0 定）：v0.12.17 起缺省开的 scratch_empty 会把字的竖笔半边（脉经 2:23:5:12b「中」左半、全上古 024 一批半格）记空，
+# 判据再收紧（#2902 的「一道直线」例外）也分不干净界栏线与字的残笔。改成命中就留框（char）、打旗 `scratch_suspect`（cell_traits 记 blank 0.6），
+# 由下游 lib／整理本对位和待审决定；界栏线、点线、划痕若被读成字，进待审人看。`scratch_only`（记空）只剩 title_bar 一条路径（见 is_title_bar）。
+def scratch_flags(patch: np.ndarray, cell_h: float) -> list[str]:
+    """细长竖条 → ["scratch_suspect"]（留框待审，不记空）；其余 []。"""
+    return ["scratch_suspect"] if is_scratch(patch, cell_h) else []
 
 
 def is_title_bar(patch: np.ndarray, cell_h: float, cell_w: float) -> bool:
@@ -3924,12 +3899,7 @@ class CharExtractor:
             if gmeta.get("scratch_empty"):
                 for (_i, _c, _e), (inst, pt) in zip(col_entries, results[len(results) - len(col_entries):]):
                     if inst.cell_type == "char" and "jiazhu" not in inst.flags:
-                        _v = scratch_verdict(pt, cell_h_ref)
-                        if _v == "sure":
-                            inst.cell_type = "empty"
-                            inst.flags.append("scratch_only")
-                        elif _v == "unsure":
-                            inst.flags.append("scratch_suspect")      # 细长竖条但带分叉／点：留框进待审，不记空
+                        inst.flags.extend(scratch_flags(pt, cell_h_ref))      # 细长竖条：留框进待审，不记空
             # 列端渣格闸：从两端向内走（各最多 2 格），渣格转 empty +
             # tail_junk 旗，遇到第一格真字停。判据在裁紧前的格框图块上算。
             by_idx = {i: inst for i, _c, inst in col_entries}
@@ -4126,21 +4096,20 @@ class CharExtractor:
                     ty0 = max(0, int(ty.min()) - TIGHT_MARGIN)
                     ty1 = min(hp.shape[0], int(ty.max()) + 1 + TIGHT_MARGIN)
                     hpatch = hp[ty0:ty1, tx0:tx1]
-                    _sv = scratch_verdict(hpatch, cell_h_ref) if gmeta.get("scratch_empty") else None
-                    scratch = _sv == "sure"
+                    _sf = scratch_flags(hpatch, cell_h_ref) if gmeta.get("scratch_empty") else []
                     hinst = CharInstance(
                         id=inst.id + sub,
                         book=inst.book, page=inst.page, col=inst.col,
                         idx=inst.idx,
                         bbox=(ax0 + tx0, hy0 + ty0,
                               ax0 + tx1, hy0 + ty1),
-                        cell_type="empty" if scratch else "char",
+                        cell_type="char",
                         ocr_text=None, ocr_confidence=0.0,
                         patch_path=f"patches/{page}/{col_no}_{i}{sub}.png",
                         ink_ratio=round(_patch_ink_ratio(hpatch), 4),
                         height=round(float(ty1 - ty0), 2),
                         width=round(float(tx1 - tx0), 2),
-                        flags=list(inst.flags) + (["scratch_only"] if scratch else []) + (["scratch_suspect"] if _sv == "unsure" else []), sub=sub)
+                        flags=list(inst.flags) + _sf, sub=sub)
                     halves.append((hinst, hpatch))
                 if not halves and gmeta.get("jiazhu_empty_half") and i in jz_subs:
                     # Step3 认下的夹注格、所发的半边墨都不够：照 Step3 的半边号发空格，号才与 Step3 的格对得上
