@@ -1092,7 +1092,8 @@ def _group_flow_pass(p, out: list, amap: dict, mmap: dict, ctx=None, page: int =
         ds = [d for d in (r.doubts or []) if isinstance(d, str) and d not in _GROUP_FLOW_OWN_DOUBTS]
         # 异体形近规则先于印章：遮挡不当硬护栏（放行后核对见下）；写法待定（Z06）交给组的刻形解法定形，定不了仍留 form_open
         ds = [d for d in ds if d not in ("occluded", "form_open")]
-        return _hard_blocked(ds, guard) or any(d in _GROUP_FLOW_HARD for d in ds)
+        # 字卡页点过的种子：字组是「字对不对」的遍，不碰（CV0 2026-12-24，同 `_pinned_char`）
+        return r.provenance == "seed" or _hard_blocked(ds, guard) or any(d in _GROUP_FLOW_HARD for d in ds)
 
     def cands_of(cid: str):
         m = mmap.get(cid)
