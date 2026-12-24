@@ -334,3 +334,8 @@ RETIRED.update({
     "column_geometry.col_kind_guess": Retired(True, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
     "column_geometry.col_kind_route": Retired(True, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
 })
+
+_HE = "开关清理 12-24（CV2）：全库没有一册写过 360 以外的值（WYG 核过册／组／书层与页级，CV2 查过页级表），收成 steps/column_warp.py 里的代码常量 HEAD_EXTEND（ai-team domain/CV/A22/开关清理-1223/）"
+RETIRED.update({
+    "column_warp.head_extend": Retired(360.0, "never", "2.0", "0.12.20", _HE),
+})
