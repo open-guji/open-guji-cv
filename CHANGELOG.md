@@ -6,9 +6,15 @@
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
+## [0.12.22] - 未发版
+
+- PATCH（CV0 12-23，开关清理·定字第一批；**指纹变更：有，align_ref 起过期（代码哈希），合前按逐字节比对结果登 code_equiv**）：align_ref 八个固定开的开关退役并删掉关的分支：agree_as_unsure、alt_more、coord_neighbor、coord_ref_hint、edge_noref、gap_hint、gap_noref、lib_gate。书层写 true 照读不报错，写 false 报错（core/retired_params.py）。
+
 ## [未发版]
 
 - PATCH（CV4 12-24，CV0 定排 **v0.12.22**，不进 v0.12.21；全唐文 27 册 `lane_end` 拦了 89 格「一」，其中 53 格是夹注 a／b 半格列首「一作…」的真「一」；**指纹变更：char_decide、cell_state、group_decision 起过期（代码哈希：`seed_admit_cell_state` 的一横扁条闸）；没有新开关**）：`flat_bar` 的 `lane_end`（列首／列尾格 h/mh<0.15）对**夹注半格（sub=a／b）且有整理本字**的格不再判；主列照拦，thin／narrow／long_bar／thick_bar 不动，整理本读失败时仍按 lane_end 拦。回放：新旧代码对比全库当前 ★ 包（全唐文 27、后汉书 32、汉书 53、史記 19 册＋全上古文 001／023／024，汉书 0 变），拦截只少不多（新增拦 0），放开的 58 格（全唐文 50、全上古文 6、后汉书 1、史記 1）1 倍原图逐格看过全是真「一」；全上古文 001 框渣 24 格拦截不变；CV2 提的汉书 3 个窄横条（23:4:7:3b、35:115:8:19b、35:11:2:19a）本来被 thin／narrow 拦，仍拦。同时登记主列 2 格真错（全唐文 094:112:9:19、060:92:9:19 印章上边框）已交书线。测试：`tests/decide/test_flat_bar.py`。证据：ai-team `domain/CV/CV4/一横放行回放-1224/`。
+- PATCH（CV4 12-24，CV0／协调者定排 **v0.12.22**；**指纹变更：char_decide、cell_state、group_decision 起过期（代码哈希：`seed_admit_cell_state` 的扁条闸）；没有新开关**，并进 `flat_bar_veto`）：扁条闸加竖条判据 `vbar`——放行字是 十／卜、非人裁、字框宽高比 <0.3（只剩一竖）→ 退待审（疑问码 `flat_bar`，`evidence.flat_bar=["vbar"]`）。全库当前★包只读回放 42 格：必拦 11 格里 10 格拦住（1 格人裁不动）；其余 31 格逐格 1 倍原图看过（23＋6＋2＝31），23 格是别字一笔／版框线／墨渣（真错），6 格字对框只包竖画、退审一次，2 格拿不准。上、丶、亅、丨不动。测试 `tests/decide/test_vbar.py`；明细 `doc/4-定字/扁条闸.md`、ai-team `domain/CV/CV4/竖条判据-1224/`。
+
 - PATCH（CV0 12-23；**指纹变更：无**；随 v0.12.21）：图像缓存——带页戳读时没戳的图不认、当场重算（本实例自己刚写的照认）；清整页缓存时连这页的戳一起摘。执行机多张单共用缓存根、按册号分目录，单被杀或页失败留下的别书字图原先会被当本书的读走。
 - PATCH（CV0 12-24；**指纹变更：无**，只动 `eval/`）：`read-3a-e2e` 多记一项「错 same·全部格」。原「same 错格／精度」不含 hard_pair 与体检标记格，史記 near_shape 回放因此漏报 1 格新错（汇总 0→0）。
 - PATCH（CV0 12-23；**指纹变更：有，char_decide、decide_gate 起过期**；没有新开关）：无框的 **AI 钉**（level=ai）不再拿图兜底——没有 u 时只剩旧格号，同号现格多半是邻字、图像又像会误判通过（全上古文 001–003 认错 12 格）。比不了的回待审（绑定行 `why=ai_no_image`，裁于现行切分之后的照旧按号用）。补过 `~u` 抄件的无框无 u AI 原件整条不再用（绑定表与 `human_chars` 都跳过），同一裁定只按 `~u` 生效（抄件的 u 在账里查不到、本页没账时也回待审，不按抄来的旧格号比图）。人裁（含会员票）与带框的钉不变。测试：tests/feedback/test_ai_pin_no_image_fallback.py。

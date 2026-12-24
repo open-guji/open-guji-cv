@@ -40,6 +40,8 @@ class Retired:
     why: str
 
 
+_AR = "CV4 开关清理 12-23：align_ref 固定开（盘点 ai-team domain/CV/CV4/开关清理-1223/盘点.tsv；全库生效值全同）"
+
 #: `"步.字段"` → 退役项。缺省为空：没有退役项时一切与旧版逐位相同。
 _BD = "开关清理 12-23：全库 25 册自由版式没有一册改过，收成 steps/block_detect.py 里的常量（ai-team domain/CV/CV0/开关清理-1223/总表.md）"
 
@@ -50,6 +52,14 @@ _SDET = "开关清理 12-23 CV1 盘点（seal_detect，缺省值不进指纹、�
 _ALW = "开关清理 12-23 CV1 盘点（缺省值进指纹的一组，全库生效值＝缺省）"
 
 RETIRED: dict[str, Retired] = {
+    "align_ref.agree_as_unsure": Retired(True, "never", "2.9", "0.12.22", _AR),
+    "align_ref.alt_more": Retired(True, "never", "2.9", "0.12.22", _AR),
+    "align_ref.coord_neighbor": Retired(True, "always", "2.9", "0.12.22", _AR),
+    "align_ref.coord_ref_hint": Retired(True, "never", "2.9", "0.12.22", _AR),
+    "align_ref.edge_noref": Retired(True, "never", "2.9", "0.12.22", _AR),
+    "align_ref.gap_hint": Retired(True, "never", "2.9", "0.12.22", _AR),
+    "align_ref.gap_noref": Retired(True, "never", "2.9", "0.12.22", _AR),
+    "align_ref.lib_gate": Retired(True, "always", "2.9", "0.12.22", _AR),
     "block_detect.bg_win": Retired(51, "always", "1.10", "0.12.20", _BD),
     "block_detect.ink_ratio": Retired(0.72, "always", "1.10", "0.12.20", _BD),
     "block_detect.n_strips": Retired(8, "always", "1.10", "0.12.20", _BD),
