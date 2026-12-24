@@ -57,3 +57,23 @@ def test_real_table_v_pairs_have_no_chain():
     touched = {c for k, v in load_pair_kinds().items() if v == V for c in k}
     bad = [(c, vm._map.get(c, c)) for c in touched if vm._map.get(vm._map.get(c, c), vm._map.get(c, c)) != vm._map.get(c, c)]
     assert not bad, bad[:10]
+
+
+def test_no_v_row_bridges_two_semantic_classes_through_a_member():
+    """桥接字守卫（2026-12-24 CV3）：V 行里若有一方是某语义类的非正字成员、另一方在别的语义类，并查集会把两个类并到一起。
+    典型：绛綘 V 行 + 自动表里 綘→縫，会把意思不同的 絳 与 縫 连成同义。「一形通两字」的一律不登 V，走『不走文意、只看字形』那一档。"""
+    from open_guji_cv.clustering import variants as vm
+    from open_guji_cv.pair_kind import V, load_pair_kinds
+    base: dict[str, str] = {}
+    vm._read_tsv(vm.DEFAULT_AUTO_PATH, base)
+    vm._drop_never(base, vm.never_group_pairs())
+    vm._read_tsv(vm.DEFAULT_VARIANTS_PATH, base)
+    bad = []
+    for key, kind in load_pair_kinds().items():
+        if kind != V:
+            continue
+        a, b = sorted(key)
+        sa, sb = base.get(a, a), base.get(b, b)
+        if sa != sb and ((sa not in (a, b)) or (sb not in (a, b))):
+            bad.append((a, b, sa, sb))
+    assert not bad, f"V 行经成员字桥接了两个语义类：{bad}"
