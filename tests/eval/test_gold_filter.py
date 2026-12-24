@@ -30,3 +30,24 @@ def test_not_gold_ids_without_evidence_column():
     c = sqlite3.connect(":memory:")
     c.execute("CREATE TABLE admissions (instance_id TEXT, provenance TEXT)")
     assert not_gold_ids(c) == set()
+
+
+def test_event_not_gold_forms():
+    from open_guji_cv.eval.gold_filter import event_not_gold
+    assert event_not_gold({"payload": {"not_gold": True}})
+    assert event_not_gold({"payload": {"not_gold": "true"}})
+    assert event_not_gold({"payload": {"channel": "cluster_judge"}})
+    assert event_not_gold({"payload": {"source": "cluster_judge"}})
+    assert event_not_gold({"payload": {"evidence": {"selection": "整簇点选"}}})
+    assert not event_not_gold({"payload": {"not_gold": False, "channel": "console"}})
+    assert not event_not_gold({"payload": {"evidence": {}}}) and not event_not_gold({"payload": None}) and not event_not_gold({})
+
+
+def test_is_human_truth_skips_cluster_selection():
+    from open_guji_cv.eval.human_truth import is_human_truth
+    base = {"kind": "confirm", "actor": "user", "batch": "H-x", "payload": {"level": "human", "v": "confirm", "shape": "己"}}
+    assert is_human_truth(base)                                     # 逐格人裁照旧是真值
+    for extra in ({"not_gold": True}, {"channel": "cluster_judge"}, {"source": "cluster_judge"},
+                  {"evidence": {"selection": "整簇点选"}}):
+        e = {**base, "payload": {**base["payload"], **extra}}
+        assert not is_human_truth(e), extra                         # level=human 也不当逐格真值

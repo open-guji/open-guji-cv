@@ -1,8 +1,9 @@
 """金标采集与训练取样认的「不能当金标」标记（2026-12-23，GM2 定）。
 
 整簇点选入库的刻例，准入证据（`admissions.evidence`）里写 `selection=整簇点选`、`cluster=<簇号>`、`not_gold=true`：
-这些刻例是人点的整簇，不是逐格裁的，**不能当训练标签，也不能当逐格金标**。取样处一律跳过 `not_gold=true` 的行。
-只管「拿库里的 human 刻例当金标／训练标签」的采集与训练取样；**匹配用的刻例库照旧含它们**（它们仍是合格的参照刻例，
+这些刻例是人点的整簇，不是逐格裁的，**不能当逐格金标（评测真值）**；放行与训练标签照旧可用（CV0 12-24 定：用户 12-23 22:03 PST
+「不改历史、算人裁」，level 记 human 不改，`not_gold=true` 保留，实测约 3% 混错，所以只是不当评测金标）。
+只管「拿 human 刻例／事件当评测金标」的采集；**匹配用的刻例库照旧含它们**（它们仍是合格的参照刻例，
 这里不碰 `glyph_db`／`glyph_match`，各册产物指纹不变）。
 
 读法：证据是 JSON 字符串或字典；`not_gold` 为 `True`（也认字符串 "true"）才算，读不了当没有。
@@ -24,6 +25,22 @@ def evidence_not_gold(evidence: Any) -> bool:
         return False
     v = evidence.get("not_gold")
     return v is True or (isinstance(v, str) and v.strip().lower() == "true")
+
+
+def event_not_gold(e: Any) -> bool:
+    """一条人裁**事件**是不是整簇点选（不是逐格裁，评测真值要跳过）。认这几种写法（进库前后各处字段名不一，CV0 12-24）：
+    `payload.not_gold=true`、`payload.channel=="cluster_judge"`、`payload.source=="cluster_judge"`、`payload.evidence.selection`。
+    ``e`` 可以是 Event 或事件 dict。"""
+    p = e.get("payload") if isinstance(e, dict) else getattr(e, "payload", None)
+    if not isinstance(p, dict):
+        return False
+    v = p.get("not_gold")
+    if v is True or (isinstance(v, str) and v.strip().lower() == "true"):
+        return True
+    if "cluster_judge" in (p.get("channel"), p.get("source")):
+        return True
+    ev = p.get("evidence")
+    return isinstance(ev, dict) and bool(ev.get("selection"))
 
 
 def not_gold_ids(conn: sqlite3.Connection) -> set[str]:
