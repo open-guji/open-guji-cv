@@ -558,6 +558,21 @@ def unused_params(spec: BenchSpec, params: dict | None) -> list[str]:
     return bad
 
 
+def effective_params(spec: BenchSpec, ctx: BenchCtx) -> dict:
+    """结果里记「实际生效」的参数（CV3 2026-12-24）：`given`＝这次 `--params`；`steps`＝各 Step 经书配置合并后显式写出的键，
+    两臂核对用（font_rerank 两臂曾跑成同一份配置）。"""
+    out: dict = {"given": ctx.params or {}}
+    st: dict = {}
+    for name in spec.steps:
+        try:
+            st[name] = ctx.real_kv(name)
+        except Exception as e:  # noqa: BLE001 —— 记不出来不拦 bench，只留痕
+            st[name] = f"读不出：{type(e).__name__}"
+    if st:
+        out["steps"] = st
+    return out
+
+
 def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> BenchResult:
     """跑一次：run → score → 对照 → 护栏。缺资源由调用方先判（manager），这里只兜异常不兜假通过。"""
     t0 = time.time()
@@ -585,6 +600,7 @@ def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> Benc
     r = spec.score(ctx, pred)
     r.env = {**ctx.env, **r.env}
     r.env["score_rev"] = spec.score_rev
+    r.env["params_effective"] = effective_params(spec, ctx)
     r.primary_dir = spec.primary_dir
     if os.environ.get("GUJI_CORPUS_DRIFT", "").lower() == "warn":
         r.env["corpus_drift_warn"] = True                # 可信门第 6 条判 failed
