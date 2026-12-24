@@ -136,10 +136,10 @@ def test_old_path_off_switch_restores_old_behaviour(tmp_path, monkeypatch):
 
 
 def test_old_path_gap_param_narrows_and_unlimited(tmp_path, monkeypatch):
-    r = _run_unsure(tmp_path, monkeypatch, "歲", "嵗", 0.9637, 0.9400)             # 领先 0.0237 > 缺省 0.003：非 witness3 通道不拦
-    assert "variant_tie" not in r.doubts
-    r = _run_unsure(tmp_path, monkeypatch, "歲", "嵗", 0.9637, 0.9400, variant_tie_gap=1.0)   # ≥1＝不限分差
+    r = _run_unsure(tmp_path, monkeypatch, "歲", "嵗", 0.9637, 0.9400)             # 缺省 1.0（12-24 起）：不限分差，同义异体放整理本形一律退待审
     assert not r.admit and "variant_tie" in r.doubts
+    r = _run_unsure(tmp_path, monkeypatch, "歲", "嵗", 0.9637, 0.9400, variant_tie_gap=0.003)   # 写 0.003＝旧缺省，只拦近平分：领先 0.0237 不拦
+    assert "variant_tie" not in r.doubts
 
 
 def _fake(channel, cands, ch="嵗", verdict="unsure"):
@@ -151,7 +151,7 @@ def _fake(channel, cands, ch="嵗", verdict="unsure"):
     return rec, lambda **kw: _variant_tie_pass(SeedAdmitParams(**kw), out, {rec.id: m}, {rec.id: (ch,)}, {})
 
 
-def test_witness3_unlimited_others_narrow_by_default():
+def test_witness3_and_others_unlimited_by_default_narrow_by_param():
     far = [("歲", 0.9637), ("嵗", 0.9400)]
     rec, run = _fake("witness3", far)
     assert run() == 1 and not rec.admit and rec.evidence["variant_tie"]["channel"] == "witness3"       # witness3：不看分差
@@ -159,9 +159,11 @@ def test_witness3_unlimited_others_narrow_by_default():
     assert run() == 1 and not rec.admit and rec.evidence["variant_tie"]["gap"] is None                  # 整理本字掉出候选也退
     for ch in ("match_replace", "ref_lib", "context", "match_ref_weak", "seal"):
         rec, run = _fake(ch, far)
-        assert run() == 0 and rec.admit, ch                                                             # 其他通道：分差大不拦
+        assert run() == 1 and not rec.admit, ch                                                         # 缺省 1.0：其他通道分差大也拦（12-24）
+        rec, run = _fake(ch, far)
+        assert run(variant_tie_gap=0.003) == 0 and rec.admit, ch                                        # 写 0.003＝旧缺省：分差大不拦
         rec, run = _fake(ch, [("歲", 0.9637), ("嵗", 0.9622)])
-        assert run() == 1 and not rec.admit, ch                                                         # ≤0.003 拦
+        assert run(variant_tie_gap=0.003) == 1 and not rec.admit, ch                                    # ≤0.003 拦
     rec, run = _fake("witness3", far)
     assert run(variant_tie_gap_witness3=0.003) == 0 and rec.admit                                       # 参数收窄
 
@@ -172,7 +174,7 @@ def test_old_path_near_pair_untouched(tmp_path, monkeypatch):
 
 
 def test_variant_tie_default_not_in_param_dump():
-    assert SeedAdmitParams().variant_tie_gap == 0.003 and SeedAdmitParams().variant_tie_gap_witness3 == 1.0
+    assert SeedAdmitParams().variant_tie_gap == 1.0 and SeedAdmitParams().variant_tie_gap_witness3 == 1.0
     assert "variant_tie_gap" not in SeedAdmitParams().model_dump(mode="json", context={"hash": True})
     assert "variant_tie_gap" in SeedAdmitParams(variant_tie_gap=0.01).model_dump(mode="json", context={"hash": True})
 

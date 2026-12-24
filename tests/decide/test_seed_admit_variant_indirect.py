@@ -114,8 +114,10 @@ def test_direct_bidirectional_unchanged(tmp_path, monkeypatch):
     assert r.admit is True and r.channel == "ref_lib" and r.char == "彝"
     assert "variant_indirect" not in r.doubts
     r = _run(tmp_path / "b", monkeypatch, candidates=[("彝", 0.9549), ("弊", 0.95)],
-             align_char="彞")
+             align_char="彞", params={"variant_tie_gap": 0.003})      # 本文件只量直接边放行；缺省 variant_tie_gap=1.0（12-24 起）会把这格退待审
     assert r.admit is True and r.channel == "match_replace"
+    r = _run(tmp_path / "c", monkeypatch, candidates=[("彝", 0.9549), ("弊", 0.95)], align_char="彞")
+    assert r.admit is False and "variant_tie" in r.doubts            # 缺省：放整理本形 彞（库首位 彝，互为异体）→ 退待审
 
 
 def test_one_way_direct_edge_unchanged(tmp_path, monkeypatch):
