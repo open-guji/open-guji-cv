@@ -390,6 +390,11 @@ def test_halftone_patch_seal_and_text_block():
             for _ in range(2200):
                 x, y = x0 + int(rng.integers(0, 800)), y0 + int(rng.integers(0, 800))
                 g[y:y + 2, x:x + 2] = 0
+        elif kind == "mixed":                    # 淡印压着一列正文：碎点＋一道粗笔画，大连通块的墨占比约 0.63（脉经 6:5 实测 0.633）
+            for _ in range(2200):
+                x, y = x0 + int(rng.integers(0, 800)), y0 + int(rng.integers(0, 800))
+                g[y:y + 2, x:x + 2] = 0
+            g[y0:y0 + 250, x0:x0 + 60] = 0
         else:                                    # 正文：每 100px 格里少量碎点，墨多半在粗笔画里
             for _ in range(2200):
                 x, y = x0 + int(rng.integers(0, 800)), y0 + int(rng.integers(0, 800))
@@ -402,6 +407,7 @@ def test_halftone_patch_seal_and_text_block():
     hit = detect_seals(page("dots"), on, borders)
     assert len(hit) == 1 and hit[0].kind == "crisp" and hit[0].source == "density" and not hit[0].template
     assert detect_seals(page("text"), on, borders) == []
+    assert detect_seals(page("mixed"), on, borders) == []                # 印压着正文字的块不记（框会盖住整列字，下游按框丢格）
     assert _detect_seals(page("dots"), on, borders) == []                # 不含网点斑块一路时检不出
     # 2026-12-21 起缺省开：缺省检出，缺省不进 dump，显式关才进 dump
     assert len(detect_seals(page("dots"), SealDetectParams(), borders)) == 1
