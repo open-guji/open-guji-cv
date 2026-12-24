@@ -10,7 +10,10 @@ def test_evidence_not_gold_forms():
     assert evidence_not_gold('{"selection": "整簇点选", "cluster": "c3", "not_gold": true}')
     assert evidence_not_gold({"not_gold": "true"})
     assert not evidence_not_gold({"not_gold": False})
-    assert not evidence_not_gold({"selection": "整簇点选"})          # 没写 not_gold 不算
+    # 12-24：没带 not_gold 的整簇点选（三史 383 条，GM2 补标前）也不当金标
+    assert evidence_not_gold({"selection": "整簇点选"})
+    assert evidence_not_gold({"channel": "cluster_judge"}) and evidence_not_gold({"source_channel": "cluster_judge"})
+    assert not evidence_not_gold({"selection": "逐格点选", "channel": "card"})
     assert not evidence_not_gold(None) and not evidence_not_gold("not json") and not evidence_not_gold("[1]")
 
 
@@ -22,8 +25,11 @@ def test_not_gold_ids_from_admissions():
         ("v2:b", "human", json.dumps({"batch": "x"})),
         ("v2:c", "human", None),
         ("v2:d", "human", "{坏的 json 含 not_gold"),
+        ("v2:e", "human", json.dumps({"selection": "整簇点选", "cluster": "c2"}, ensure_ascii=True)),   # 没带 not_gold、中文被转义
+        ("v2:f", "human", json.dumps({"channel": "cluster_judge"})),
+        ("v2:g", "human", json.dumps({"selection": "逐格点选"})),
     ])
-    assert not_gold_ids(c) == {"v2:a"}
+    assert not_gold_ids(c) == {"v2:a", "v2:e", "v2:f"}
 
 
 def test_not_gold_ids_without_evidence_column():
