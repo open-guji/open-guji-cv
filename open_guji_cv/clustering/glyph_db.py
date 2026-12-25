@@ -1170,7 +1170,7 @@ def rebuild_from_store(store_dir: str | Path, db_path: str | Path,
             # 跟随格（CV0 2026-12-25）：人裁当时没在页上展示、用户跟着同簇点的格，不当借库样本（裁定本身不降级）。
             # 名单真源在 manager（ws＋册＋u），u→刻例号由 manager 出库时解好，写进被借库目录的 follow_excluded_ids.txt（每行一个实例号）；
             # 证据里自带 follow 标的也跳过。中心库不加标记，所以不带这个文件就是没排除——出库对账要核它在不在。
-            from ..eval.gold_filter import evidence_follow
+            from ..utils.follow import evidence_follow
             fx = st / "follow_excluded_ids.txt"
             follow_skip = {l.strip() for l in fx.read_text(encoding="utf-8").splitlines() if l.strip()} if fx.exists() else set()
             for r in read(st / "admissions.jsonl"):
