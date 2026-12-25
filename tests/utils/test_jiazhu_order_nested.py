@@ -11,8 +11,10 @@ from open_guji_cv.utils.jiazhu_order import order_keys, segments, sort_by_readin
 
 def _old_order_keys(pairs):
     """递归之前（2026-12-11 前）的实现（相邻判定换成现行口径），用来证明只有一层子列时逐项相同。"""
-    def adj(a, b):
-        return True        # 12-25 起空槽不断段（原为 slot 连续）
+    def adj(a, b):         # 12-25 起空槽不断段（原为 slot 连续）；例外：「正文[一对]　[一对]正文」两条各自成词
+        def body(s):
+            return s in subs_at and not any(subs_at[s])
+        return not (b - a > 1 and {"a", "b"} <= subs_at[a] and {"a", "b"} <= subs_at[b] and body(a - 1) and body(b + 1))
     subs_at: dict[int, set[str]] = {}
     for slot, sub in pairs:
         subs_at.setdefault(int(slot), set()).add(sub or "")
@@ -102,3 +104,11 @@ def test_blank_gap_does_not_break_a_jiazhu_run():
     k = order_keys(broken)
     assert sorted(broken, key=k.get) == broken
     assert segments(broken) == [[1], [5]]
+
+
+def test_two_lone_pairs_across_a_gap_stay_separate():
+    """全唐文 003 p90：「徐[闕名]　[闕姓]字」两处各自成对，读作 闕名、闕姓，不是 闕闕名姓。"""
+    pairs = [(1, ""), (2, "a"), (2, "b"), (5, "a"), (5, "b"), (6, "")]
+    keys = order_keys(pairs)
+    assert sorted(keys, key=keys.get) == [(1, ""), (2, "a"), (2, "b"), (5, "a"), (5, "b"), (6, "")]
+    assert segments(pairs) == [[2], [5]]
