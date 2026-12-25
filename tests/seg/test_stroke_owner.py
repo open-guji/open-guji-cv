@@ -64,7 +64,9 @@ def test_top_bar_goes_back_to_its_char():
     ink, owner = yi_bai_san()
     mv = SO.reassign(owner, 3, P, read)
     assert [(i, new[0]) for i, _old, new in mv.changed] == [(0, "一"), (1, "百"), (2, "三")]
-    assert 38 < mv.lines[0] < 75 and 150 < mv.lines[1] < 175        # 线落在字间，不在笔画上
+    assert mv.moved == [0, 1]
+    (a, cut_a), (b, cut_b) = SO.straight_lines(mv.owner, 3)
+    assert 38 <= a <= 75 and 150 <= b <= 175 and cut_a == cut_b == 0       # 线落在字间，不切笔画
     assert np.array_equal(mv.owner >= 0, ink)                       # 墨一点不少，每点只归一格
 
 
@@ -73,6 +75,45 @@ def test_keeps_current_when_not_better():
     fixed = SO.reassign(owner, 3, P, read).owner
     assert SO.reassign(fixed, 3, P, read) is None                   # 已经对的不动
     assert SO.reassign(owner, 3, P, lambda gs: [("?", .5)] * len(gs)) is None      # 认字分不出高下：维持现状
+
+
+def shape(draw):
+    m = np.zeros((40, 100), bool)
+    draw(m)
+    return SO.bar_shape(m, P)
+
+
+def test_only_bars_and_dot_bars_may_move():
+    def slanted(m):
+        for x in range(10, 90):
+            m[20 - x // 8:27 - x // 8, x] = True
+
+    def tou(m):
+        m[25:32, 5:95] = m[5:26, 45:55] = True                      # 亠
+
+    def grass(m):
+        m[15:21, 5:95] = m[2:30, 25:32] = m[2:30, 65:72] = True     # 艹
+
+    def roof(m):
+        m[5:12, 5:95] = m[5:35, 5:12] = m[5:35, 88:95] = True       # 冖
+
+    def legs(m):
+        for i in range(30):
+            m[i, 40 - i:46 - i] = m[i, 55 + i:61 + i] = True        # 八
+    assert [shape(f) for f in (lambda m: bar(m, 10), slanted, tou, grass, roof, legs)] == ["bar", "bar", "dot_bar", None, None, None]
+
+
+def test_other_parts_stay_even_if_they_read_better():
+    """「自｜箠」：竹头归了上字认字分更高，也不许挪。"""
+    ink = np.zeros((200, 100), bool)
+    block(ink, 10, 80)
+    ink[100:106, 10:90] = ink[92:118, 25:32] = ink[92:118, 65:72] = True
+    block(ink, 130, 190)
+    owner = np.where(ink, (np.arange(200)[:, None] >= 90).astype(int), -1).astype(np.int16)
+
+    def greedy(gs):                                                 # 越匀越高分：专门诱它把头划走
+        return [("息", .9) if 100 < g.shape[0] or g.shape[0] == 60 else ("箠", .1) for g in gs]
+    assert SO.reassign(owner, 2, P, greedy) is None
 
 
 def test_specks_do_not_move_alone():
@@ -117,6 +158,28 @@ def test_row_keeps_every_cell_and_number():
     assert all(a["y1"] == b["y0"] for a, b in zip(row["cells"], row["cells"][1:]))
     assert row["cells"][3]["y1"] == 400 and row["cells"][0]["y1"] < 75
     assert [n["new"] for n in row["read"]] == ["一", "百", "三"]
+
+
+def test_row_straightens_seams_or_is_held():
+    """备选表写不了折线：别处的折线换成不切墨的直线；上下笔画交错、直线必切掉一块的，不出备选只待看。"""
+    m = _script()
+    ink, _ = yi_bai_san()
+    cells = [_cell(1, 0, 90), _cell(2, 90, 195), _cell(3, 195, 300), _cell(4, 300, 400)]
+    cells[2].seam_bottom = cells[3].seam_top = [300.0] * 30 + [330.0] * 70
+    body = np.vstack([ink, np.zeros((100, 100), bool)])
+    block(body, 340, 390)
+    img = np.where(body, 0, 255).astype(np.uint8)
+    row = m.column_row(img, NS(cells=cells, content_x=(0.0, 100.0)), P, read)
+    assert 243 <= row["cells"][2]["y1"] == row["cells"][3]["y0"] <= 340
+    # 第 4 格的右脚伸进第 5 格左肩的行里：怎么横切都要切掉一块
+    body = np.vstack([body, np.zeros((100, 100), bool)])
+    body[340:440, 60:90] = True
+    body[410:490, 5:40] = True
+    cells = cells[:3] + [_cell(4, 300, 425), _cell(5, 425, 500)]
+    cells[2].seam_bottom = None
+    cells[3].seam_bottom = cells[4].seam_top = [405.0] * 50 + [445.0] * 50
+    held = m.column_row(np.where(body, 0, 255).astype(np.uint8), NS(cells=cells, content_x=(0.0, 100.0)), P, read)
+    assert held["spill"] == "4" and "cells" not in held
 
 
 def test_tracks_split_at_blank_and_note_side():
