@@ -27,6 +27,8 @@ def _load(path: str) -> dict[frozenset[str], str]:
     p = Path(path)
     out: dict[frozenset[str], str] = {}
     if not p.exists():
+        if not (cv_root() / "config").is_dir():   # 连 config/ 目录都没有＝只装了 wheel、没装资源包：悄悄当空表会让异体拦、同义异体合并全失效（12-25 GM2 提醒的同类漏打包）；测试把表路径指到别处不算
+            raise FileNotFoundError(f"缺 {p}：只装了 wheel 没装资源包？用发版附件的 install_release.py 装（或设 GUJI_CV_ROOT 指到含 config/ 的仓根）")
         return out
     for line in p.read_text(encoding="utf-8").splitlines():
         if not line.strip() or line.startswith("#"):
