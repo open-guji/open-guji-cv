@@ -89,14 +89,13 @@ def test_align_ref_text_page_aligns_without_coord(tmp_path, monkeypatch, ws):
     assert not ar.coord and ar.coord_note == AR.REF_TEXT_COORD_NOTE
 
 
-def test_align_ref_other_reference_not_supported_yet():
+def test_align_ref_other_reference_for_a_page_segment():
     refs = REFS + [{"file": "b.txt", "label": "b"}]
     b = make_book(references=refs, reference_profile=_prof({"default": "column",
                                                             "segments": [{"pages": [2], "kind": "text", "ref": "b"}]},
                                                            refs))
-    assert AR._ref_kind(b, 1) == ""
-    with pytest.raises(ValueError, match="references\\[0\\]"):
-        AR._ref_kind(b, 2)
+    assert AR._ref_kind(b, 1) == "" and AR._page_ref(b, 1) is None
+    assert AR._ref_kind(b, 2) == "text" and AR._page_ref(b, 2)["label"] == "b"
 
 
 # ── row_segment ──────────────────────────────────────────────────────
