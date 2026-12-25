@@ -189,6 +189,7 @@ _DUMP_DROP_HASH: tuple = (
     (lambda p: not p.human_u_prefer, ("human_u_prefer",)),
     (lambda p: p.iron_cp_tie, ("iron_cp_tie",)),              # 缺省开（2026-12-02 CV4）：没写或写 true 的册指纹不变
     (lambda p: p.solo_self_exemplar, ("solo_self_exemplar",)),  # 缺省开（2026-12-21 CV4）：没写或写 true 的册指纹不变
+    (lambda p: p.solo_circle_rival, ("solo_circle_rival",)),    # 缺省开（2026-12-25 CV4）：没写或写 true 的册指纹不变
 )
 
 _DUMP_DROP: tuple = (

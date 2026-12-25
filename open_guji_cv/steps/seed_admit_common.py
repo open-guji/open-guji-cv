@@ -171,6 +171,8 @@ _LANE_HARD = frozenset({"context_blank_cell", "context_tall_cell", "form_open", 
                         "solo_coord_dissent",
                         # match_solo 系的刻例就在本页本列（`solo_self_exemplar`）：同理
                         "solo_self_exemplar",
+                        # match_solo 系放行字不是圈、库第二名是圈且分差<0.02（`solo_circle_rival`）：同理
+                        "solo_circle_rival",
                         # ref_lib／context 放库里的异体字、整理本字面不同、库判 unsure 拦下的格：补放通道（edge_pair／follow_ref）不按整理本字放回
                         # （全上古文 008／020：霍→靃 等 20 格全错，CV4 12-23）
                         "ref_lib_variant_unsure"})

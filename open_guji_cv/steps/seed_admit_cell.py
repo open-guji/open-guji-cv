@@ -37,6 +37,7 @@ from .seed_admit_pick import (
     _pure_pair_cell,
     _ref_ctx_carved,
     _same_column_exemplar,
+    _solo_circle_rival,
     _solo_coord_dissented,
     _solo_ctx_vetoed,
     _trusted_variant_edge,
@@ -283,6 +284,9 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
           and _same_column_exemplar(r.id, getattr(r, "matched_id", None))):
         ok, channel = False, None
         doubts.append("solo_self_exemplar")
+    elif (ok and p.solo_circle_rival and channel in _SOLO_CHANNELS and _solo_circle_rival(r)):
+        ok, channel = False, None
+        doubts.append("solo_circle_rival")
     # 异体等价只经间接路径成立的撤回（`variant_indirect_guard`）。库形取
     # 这几条通道自己比的那个字：match_ref 库 same 时是 r.char，其余是 cov 最高的候选。
     if (ok and align_char and r.candidates

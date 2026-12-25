@@ -432,6 +432,29 @@ def _solo_coord_dissented(r, vmap, coord: dict) -> bool:
     return not (cr in _SOLO_COORD_NUMS and ch in _SOLO_COORD_NUMS)
 
 
+#: 圈号字符：空心圆圈（汉书点校圈、〇零等写法）。`_solo_circle_rival` 用。
+_CIRCLE_CHARS = frozenset("○〇◯")
+#: `_solo_circle_rival` 的分差线：放行字与第二名（圈）的库分差低于此就不单独放行。
+SOLO_CIRCLE_GAP = 0.02
+
+
+def _solo_circle_rival(r, gap: float = SOLO_CIRCLE_GAP) -> bool:
+    """`solo_circle_rival`：match_solo 系放行字不是圈、而库候选第二名（取与放行字不同的候选里分最高的）是圈（○〇◯），
+    且放行字分与它的分差 < `gap`（0.02）→ True（要拦）。放行字＝库 same 取库字，否则库候选 top1（同 `_solo_coord_dissented`）。
+    起因：汉书现行包里放行字「宋」、图是空心圆圈、库第二名○的 17 格（CV4 12-25 抽样两路盲看 8/8 全错，分差 0.0026–0.019）；
+    放行字是圈、第二名是宋的 38 格抽到的都读圈，是对的，不拦。"""
+    cands = list(r.candidates or [])
+    ch = r.char if r.verdict == "same" and r.char else (max(cands, key=lambda t: t[1])[0] if cands else None)
+    if not ch or ch in _CIRCLE_CHARS:
+        return False
+    s1 = _lib_cov(cands, ch)
+    others = [(c, v) for c, v in cands if c != ch]
+    if s1 is None or not others:
+        return False
+    c2, s2 = max(others, key=lambda t: t[1])
+    return c2 in _CIRCLE_CHARS and (s1 - s2) < gap
+
+
 def _lib_cov(cands, ch: str) -> float | None:
     return max((v for c, v in cands if c == ch), default=None)
 

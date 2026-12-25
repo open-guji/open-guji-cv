@@ -284,6 +284,7 @@ from .seed_admit_pick import (
     _pua_pin,
     _resolve_book_lanes_data,  # noqa: F401  再导出：seed_admit_params 用时再取
     _same_column_exemplar,
+    _solo_circle_rival,
     _solo_coord_dissented,
     _solo_ctx_vetoed,
     _trusted_keben_counts,
