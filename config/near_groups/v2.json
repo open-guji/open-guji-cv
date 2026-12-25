@@ -33,7 +33,7 @@
   "hand": 33,
   "human": 39,
   "near_groups": 521,
-  "pairkind_v": 222,
+  "pairkind_v": 218,
   "registry": 192,
   "shape": 703
  },
@@ -42,7 +42,7 @@
   "hand": 33,
   "human": 43,
   "near_groups": 572,
-  "pairkind_v": 225,
+  "pairkind_v": 221,
   "shape": 703
  },
  "n_pairs_by_class": {
@@ -15984,7 +15984,6 @@
        "moe",
        "yitizi"
       ],
-      "human": "V",
       "other": [
        "related",
        "simp",
@@ -15999,14 +15998,12 @@
      ],
      "scope": "none",
      "src": [
-      "near_groups",
-      "pairkind_v"
+      "near_groups"
      ]
     }
    },
    "src": [
-    "near_groups",
-    "pairkind_v"
+    "near_groups"
    ],
    "type": "variant"
   },
@@ -26328,7 +26325,6 @@
        "moe",
        "yitizi"
       ],
-      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -26342,14 +26338,12 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups",
-      "pairkind_v"
+      "near_groups"
      ]
     }
    },
    "src": [
-    "near_groups",
-    "pairkind_v"
+    "near_groups"
    ],
    "type": "variant"
   },
@@ -52457,7 +52451,6 @@
        "unihan",
        "yitizi"
       ],
-      "human": "V",
       "other": [
        "related",
        "variant?",
@@ -52466,13 +52459,11 @@
      },
      "scope": "hand",
      "src": [
-      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
-    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -56269,7 +56260,6 @@
        "moe",
        "yitizi"
       ],
-      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -56285,14 +56275,12 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups",
-      "pairkind_v"
+      "near_groups"
      ]
     }
    },
    "src": [
-    "near_groups",
-    "pairkind_v"
+    "near_groups"
    ],
    "type": "variant"
   },
