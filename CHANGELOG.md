@@ -8,7 +8,7 @@
 ## [0.12.42] - 2026-12-25
 > 从 v0.12.40 切，只带横画归属 v2–v4；dev 上其余未发版改动不带。指纹对 v0.12.40：char_decide、cell_state、group_decision 起过期（代码哈希；备选表没有 `lines` 行的册不走新分支），row_segment 已登记等价。出过 v0.1 的册不因此重跑。
 
-- PATCH（12-25；**指纹变更：char_decide、cell_state、group_decision 起过期**，row_segment 已登记等价；缺省不启用）：横画归属。上下字交界处的一横、一点一横归错字时，备选表 `lines` 行（`scripts/read_alt_cells.py` 出，可带折线）只挪那几条格界，第四步按整理本挑：认对的字变多，或墨变了的每一格都更像整理本那个字（`stroke_ref`）才换。用户标注 128 张：会自动换的 59 张全对。用法与数字见 `doc/2-切字/笔画归属.md`。
+- PATCH（12-25；**指纹变更：char_decide、cell_state、group_decision 起过期**，row_segment 已登记等价；缺省不启用）：横画归属。上下字交界处的一横、一点一横归错字时，备选表 `lines` 行（`scripts/read_alt_cells.py` 出，可带折线）只挪那几条格界，第四步按整理本挑：认对的字变多，或墨变了的每一格都更像整理本那个字（`stroke_ref`）才换。一侧没有整理本字可比时，另一侧从不像变成很像也算。用户标注 128 张：支持的 81 列全对。用法与数字见 `doc/2-切字/笔画归属.md`。
 
 ## [0.12.40] - 2026-12-25
 
