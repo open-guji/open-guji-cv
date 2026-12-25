@@ -151,33 +151,97 @@ def _load():
 
 
 _FONT_EMB: dict = {}
+_DISK: dict = {}
+
+
+def _disk_cache(L: dict, files: list[str]):
+    """逐字体向量的落盘缓存（2026-12-24，CV3；史記 02 的 126 张待审卡重排出卡多花约 8 倍，主要是每卡现渲染前 60 名的逐字体向量）。
+    按字存（字＋字体档清单为键）的 sqlite，一个指纹一个文件：指纹＝r5 权重内容指纹＋字体文件（名＋大小＋头尾各 64KB 的 sha1）＋渲染代码
+    （`clustering/synth.py` 源码 sha1，含字号等参数）＋torch 版本＋设备类型。换模型／字体／渲染代码自动换文件（旧文件不读）。
+    向量按 float32 原字节存，命中与现算**逐位相同**。缓存只是加速：任何出错（只读盘、锁超时）都退回现算，不影响结果。
+    位置：`cache_root()/font_emb/`（`GUJI_CACHE_DIR` 可改）；`GUJI_FONT_EMB_CACHE=0` 关闭。"""
+    import os
+    if os.environ.get("GUJI_FONT_EMB_CACHE", "1") == "0":
+        return None
+    key = tuple(files)
+    if key in _DISK:
+        return _DISK[key]
+    db = None
+    try:
+        import hashlib
+        import inspect
+        import sqlite3
+
+        import torch
+
+        from ..clustering import synth
+        from ..clustering.cnn_candidates import fingerprint
+        from ..core.workspace import cache_root
+        h = hashlib.sha1()
+        h.update(fingerprint().encode())
+        for f in files:
+            st = os.stat(f)
+            with open(f, "rb") as fh:
+                head = fh.read(65536)
+                fh.seek(max(0, st.st_size - 65536))
+                tail = fh.read(65536)
+            h.update(f"{os.path.basename(f)}:{st.st_size}".encode() + hashlib.sha1(head).digest() + hashlib.sha1(tail).digest())
+        h.update(hashlib.sha1(inspect.getsource(synth).encode()).digest())
+        h.update(f"{torch.__version__}:{L['cnn']._dev}".encode())
+        d = cache_root() / "font_emb"
+        d.mkdir(parents=True, exist_ok=True)
+        db = sqlite3.connect(str(d / f"{h.hexdigest()[:16]}.sqlite"), timeout=30)
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("CREATE TABLE IF NOT EXISTS emb (ch TEXT PRIMARY KEY, n INTEGER NOT NULL, v BLOB NOT NULL)")
+        db.commit()
+    except Exception:  # noqa: BLE001 —— 不能落盘就只用进程内缓存
+        db = None
+    _DISK[key] = db
+    return db
 
 
 def _char_font_embs(L: dict, ch: str, files: list[str]):
-    """一个字在各字体档下的单位化向量 (n, 256)；进程内缓存，字体渲染不出的档跳过。"""
+    """一个字在各字体档下的单位化向量 (n, 256)；进程内缓存＋落盘缓存（`_disk_cache`），字体渲染不出的档跳过。"""
     import numpy as np
     key = (ch, tuple(files))
     v = _FONT_EMB.get(key)
-    if v is None:
-        import torch
-        from ..clustering.synth import render_char
-        ims = []
-        for fp in files:
-            try:
-                im = render_char(ch, fp, size=64)
-            except Exception:  # noqa: BLE001 —— 这个字体没这个字：跳过
-                continue
-            if im is not None and im.any():
-                ims.append(im.astype(np.uint8))
-        if ims:
-            net, dev = L["cnn"]._net, L["cnn"]._dev
-            with torch.no_grad():
-                x = torch.tensor(np.stack(ims)[:, None].astype(np.float32), device=dev)
-                e, _, _ = net(x)
-                v = (e / (e.norm(dim=1, keepdim=True) + 1e-9)).cpu().numpy()
-        else:
-            v = np.zeros((0, 256), np.float32)
-        _FONT_EMB[key] = v
+    if v is not None:
+        return v
+    db = _disk_cache(L, files)
+    if db is not None:
+        try:
+            row = db.execute("SELECT n, v FROM emb WHERE ch=?", (ch,)).fetchone()
+            if row is not None:
+                v = np.frombuffer(row[1], np.float32).reshape(row[0], 256).copy()
+                _FONT_EMB[key] = v
+                return v
+        except Exception:  # noqa: BLE001
+            pass
+    import torch
+    from ..clustering.synth import render_char
+    ims = []
+    for fp in files:
+        try:
+            im = render_char(ch, fp, size=64)
+        except Exception:  # noqa: BLE001 —— 这个字体没这个字：跳过
+            continue
+        if im is not None and im.any():
+            ims.append(im.astype(np.uint8))
+    if ims:
+        net, dev = L["cnn"]._net, L["cnn"]._dev
+        with torch.no_grad():
+            x = torch.tensor(np.stack(ims)[:, None].astype(np.float32), device=dev)
+            e, _, _ = net(x)
+            v = (e / (e.norm(dim=1, keepdim=True) + 1e-9)).cpu().numpy()
+    else:
+        v = np.zeros((0, 256), np.float32)
+    _FONT_EMB[key] = v
+    if db is not None:
+        try:
+            db.execute("INSERT OR IGNORE INTO emb VALUES (?,?,?)", (ch, int(v.shape[0]), np.ascontiguousarray(v, np.float32).tobytes()))
+            db.commit()
+        except Exception:  # noqa: BLE001
+            pass
     return v
 
 
