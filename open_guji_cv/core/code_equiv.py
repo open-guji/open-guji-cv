@@ -317,10 +317,13 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         ("open_guji_cv.seg.warp", "5e750f4a8781a7ca6ea8a6916d330d7a27719a91fafb4814aa2e62a8bc5af353"),
         ("open_guji_cv.seg.profile", "508270c9484b07c734e3c671f123093ecdd2405c0851340e5d0deb3437cd6609"),
         ("open_guji_cv.impl.keben.column", "4465ac6dfe85c0eaba56e06d75c260285f7fd5a02cef69cc5787ba8e0caae3dd"))),
-    # 不是拆分、是 row_segment 新加了一个 code_dep（jiazhu_step 空实现）：两块都还是这一版时合回 row_segment 一项
-    "open_guji_cv.steps.row_segment": ("e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4", (
-        ("open_guji_cv.steps.row_segment", "e17848cfb2c4d3e8b8193f2176ae4110ca117a30e2d4df1dc36bef07452173c4"),
-        ("open_guji_cv.seg.end_ink", "db887f221ece6657105f704d307b6b30fe51a7cad0040de4778d7ba72bce645a"))),
+    # 不是拆分、是 row_segment 新加 code_dep seg.guanxian_cut（官衔页名单列列内切分，只在页型 guanxian 的页调；CV2 2026-12-25）：
+    # 两块都还是这一版（row_segment 经 ENTRIES 换算回 f2c6fba8…）时合回 row_segment 一项，指纹不变；之后哪块真改了照常过期
+    # （证据：史記03、史記12、汉书32 的 6 页正文 row_segment／cut_gate 对 origin/dev 逐字节同，scripts/code_equiv.py check）
+    # （原有一条 row_segment＋seg.end_ink 合回 e17848… 的登记早已对不上现行哈希，键同名、dict 只能留一条，换掉）
+    "open_guji_cv.steps.row_segment": ("f2c6fba834240622e7ac6b100dcd108a665a17c9a878e21e14b4c29e88ee3871", (
+        ("open_guji_cv.steps.row_segment", "f2c6fba834240622e7ac6b100dcd108a665a17c9a878e21e14b4c29e88ee3871"),
+        ("open_guji_cv.seg.guanxian_cut", "d13a787aa5940dad3320fcb516f4c6513794db8440288ab774449b3eda538a66"))),
     # 不是拆分、是 glyph_match 新加了一个 code_dep（判决规则表 glyph_rules）：两块都还是这一版时合回 glyph_match 一项
     "open_guji_cv.steps.glyph_match": ("fe823292dd35a88d6d8394f814c215819c784bb1d6fa87f905d12d88171edb32", (
         ("open_guji_cv.steps.glyph_match", "fe823292dd35a88d6d8394f814c215819c784bb1d6fa87f905d12d88171edb32"),
