@@ -797,3 +797,17 @@ def test_circle_sub_line_gap_counts_as_cell_in_circle_row():
     assert [got[f"id{i}a"] for i in (1, 2, 3, 4)] == ["", "甲", "", "乙"]
     bad = [_nu(1, 1.0, "○", "?", {"a"}), _nu(2, 2.0, "?", "?"), _nu(3, 3.0, "?", "?")]                        # a：3 格 − 1 圈 = 2 ≠ 3 位
     assert C.circle_sub_line(ln, bad) is ln
+
+
+def test_col_ref_len_tolerates_cell_without_candidates(monkeypatch):
+    """列里有一格认字没给任何候选（carrier → None，殿本 28:18:7:22）：不许让整页 4a 报 TypeError。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.steps.align_ref import _fill_col_ref_len
+    (ln,) = C.parse_lines("元許衡撰")
+    monkeypatch.setattr(C, "column_units", lambda *a, **k: [object()])
+    res = NS(coord_cols=[1], coord_fallback={}, col_ref_len={})
+    cc = NS(col=1, chars=[NS(id="x", candidates=[])])
+    _fill_col_ref_len(res, [cc], NS(col_line={1: 0}), [ln], False, NS(column=lambda c: NS(flags=[])), BOOK, PAGE,
+                      lambda rid: None, {1: "coord_dp"}, False, False)
+    assert res.col_ref_len["1"].n == 4
