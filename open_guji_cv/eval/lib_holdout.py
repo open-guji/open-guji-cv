@@ -72,7 +72,9 @@ def heldout_glyph_db(src: Path, dst: Path, whole: set[str], pages: set[tuple[str
     return len(hold_out_tests(dst, whole, pages))
 
 
-_TAIL = re.compile(r"^(?:v[12]:)?(?:vol)?0*(\d+):0*(\d+):(\d+):(\d+[ab]?)$")
+from ..utils.cellkey import SUB_RE as _SUB
+
+_TAIL = re.compile(rf"^(?:v[12]:)?(?:vol)?0*(\d+):0*(\d+):(\d+):(\d+{_SUB})$")
 
 
 def leak_suspects(db: Path, vol: str, cells: set[tuple[int, int, str, str]]) -> int:

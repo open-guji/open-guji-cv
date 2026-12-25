@@ -34,6 +34,7 @@ from pathlib import Path
 from ...core.volume_alias import alias_map
 from .. import char_fold as CF
 from ..lib_holdout import leak_suspects
+from ...utils.cellkey import SUB_RE
 from ..bench import CUT_STEPS
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 from . import read_vol as RV
@@ -242,7 +243,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
         for vol in sorted({str(r["vol"]) for r in rows}):
             cells = set()
             for r in rows:
-                mm = re.match(r"^[^:]+:(\d+):(\d+):(\d+[ab]?)$", r.get("cell") or "")
+                mm = re.match(rf"^[^:]+:(\d+):(\d+):(\d+{SUB_RE})$", r.get("cell") or "")
                 if str(r["vol"]) == vol and r.get("gold") and mm:
                     cells.add((int(mm.group(1)), int(mm.group(2)), mm.group(3), r["gold"]))
             sus[vol] = {d.name: leak_suspects(d, vol, cells) for d in sorted((pred / "ws" / "output").glob("glyph*.db"))}
