@@ -409,8 +409,17 @@ def apply_dataset_guards(r: BenchResult, ctx: BenchCtx) -> BenchResult:
         gd = Guard(str(g["metric"]), g["dir"], float(lim))
         v = r.metrics.get(gd.metric)
         st = gd.check(v)
+        # 库指纹（12-25，脉经同一 cv 隔几小时首位 96.8→65.3、库快照已变）：护栏行写了 lib_sha（基线量时的库 sha 前缀，字串或列表）时，
+        # 本次实际用的库（env.glyph_lib_files 的值）一个都对不上＝不可比，记 unverified 不判过，reason 里写两边指纹。
+        want = g.get("lib_sha")
+        if want:
+            want = [str(want)] if isinstance(want, (str, int)) else [str(w) for w in want]
+            got = [str(x) for x in ((r.env or {}).get("glyph_lib_files") or {}).values()]
+            if not any(x.startswith(w) or w.startswith(x) for x in got for w in want):
+                st = "unverified"
+                r.reason = r.reason or f"库指纹与基线不同，不可比（基线 {','.join(want)}，本次 {','.join(got) or '未记'}）"
         r.guards.append({"metric": gd.metric, "dir": gd.dir, "limit": gd.limit, "value": v, "status": st,
-                         "baseline": g.get("baseline"), "src": "dataset guards"})
+                         "baseline": g.get("baseline"), "lib_sha": g.get("lib_sha"), "src": "dataset guards"})
         if st in ("regressed", "unverified") and r.status == "ok":
             r.status = "regressed"
             r.reason = r.reason or f"护栏 {gd.metric}：{v}（{'≤' if gd.dir == 'max' else '≥'} {gd.limit}）"
