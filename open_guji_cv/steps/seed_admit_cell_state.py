@@ -1604,7 +1604,7 @@ def ink_mark_facts(ctx: RunContext, page: int) -> tuple[dict[str, set[str]], set
 
 
 def _ink_mark_pass(ctx: RunContext, page: int, out: list, amap: dict,
-                   facts: tuple[dict[str, set[str]], set[str]] | None, kept: set = frozenset()) -> int:
+                   facts: tuple[dict[str, set[str]], set[str]] | None) -> int:
     """`SeedAdmitParams.ink_marks`：读 Step4 格旗 `ink_seal`／`ink_speck`（`cell_shrink.ink_marks`）。→ 放行格数净增（可负）。
 
     「对位无字」＝逐字对位（`amap`，align_ref）里这格没有参校本字。印（旗 `ink_seal` 或已判 `occluded`）：对位无字 → 非字放行
@@ -1629,17 +1629,6 @@ def _ink_mark_pass(ctx: RunContext, page: int, out: list, amap: dict,
             ev = rec.evidence or {}
             if speck and rec.id in half:
                 ev = {**ev, "speck_half": True}       # 贴着同列别的字：多是切坏的半字，不判非字
-            if not ref and rec.id in kept and not (speck and rec.id in half):
-                # 没参照、但格里有字（钉出来的或库认得出）：不判非字，退待审
-                if rec.admit and rec.char is None and rec.channel in ("seal", "blank_ink"):
-                    continue                             # 前面别的闸已判定，不在这里翻
-                if rec.admit:
-                    _demote(rec, "ink_marks")
-                    n -= 1
-                rec.admit, rec.channel, rec.provenance, rec.char = False, None, "", None
-                rec.evidence = {**ev, "occluded": ev.get("occluded") or {"via": "none"}} if seal else ev
-                rec.doubts = sorted(doubts | {"occluded" if seal else "seg_defect"})
-                continue
             if not ref and not (speck and rec.id in half):
                 if rec.admit and rec.char is None and rec.channel in ("seal", "blank_ink"):
                     continue

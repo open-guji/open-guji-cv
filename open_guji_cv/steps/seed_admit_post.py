@@ -470,7 +470,7 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
     n_review += d_fh
     if p.ink_marks:
         # 格级墨迹记号（升降都有，CV2 11-28，缺省关、按书开）：印、墨点对位无字判非字放行，对位有字送审
-        d_im = _ink_mark_pass(ctx, page, out, amap, cstate.ink_facts(), _ink_kept(ctx, page))
+        d_im = _ink_mark_pass(ctx, page, out, amap, cstate.ink_facts())
         n_auto += d_im
         n_review -= d_im
     if os_claims:
