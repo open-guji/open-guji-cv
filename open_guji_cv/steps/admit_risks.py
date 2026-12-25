@@ -399,17 +399,22 @@ CTX_OPPOSE_P = 0.99
 CTX_OPPOSE_GAP = 0.01
 
 
+#: 刻本就这么刻、一律照刻形录的字对，上下文说了不算：刺／剌 的人裁里模型反对 66 格，66 格都照刻形定「剌」（2026-12-25 量）
+CTX_OPPOSE_SHAPE_ONLY = frozenset({frozenset("刺剌")})
+
+
 @lru_cache(maxsize=1)
 def ctx_oppose_pairs() -> frozenset:
     """上下文可以拦的字对（无序对）：近形登记表 `handling.context` 为真的组，加混用字组登记表（`wenyi.json`，用户定按文意判的，如天夭）。
-    登记成异体的对、`VariantMap` 同语义的对不算：同义异体只按字形判（用户 12-23）；没登记的组缺省不拦（CV0／CV4 12-24）。"""
+    登记成异体的对、`VariantMap` 同语义的对不算：同义异体只按字形判（用户 12-23）；没登记的组缺省不拦（CV0／CV4 12-24）；
+    `CTX_OPPOSE_SHAPE_ONLY` 里照刻形录的对也不算。"""
     from ..clustering.variants import VariantMap
     from ..groups import near_registry, wenyi
     groups = [g.chars for g in near_registry.load().groups.values() if g.type != "variant" and g.handling["context"]]
     groups += wenyi.groups().values()
     sem, var = VariantMap.load().semantic, _pairs()[1]
     return frozenset(p for cs in groups for a in cs for b in cs if a != b
-                     for p in [frozenset((a, b))] if p not in var and sem(a) != sem(b))
+                     for p in [frozenset((a, b))] if p not in var and p not in CTX_OPPOSE_SHAPE_ONLY and sem(a) != sem(b))
 
 
 def ctx_oppose_pass(res, gm: dict | None, layered: dict | None) -> int:
