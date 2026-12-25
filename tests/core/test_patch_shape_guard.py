@@ -100,3 +100,11 @@ def test_error_mode_raises_instead_of_regenerating(tmp_path, monkeypatch):
     with pytest.raises(StaleRenderError, match="册 01 p0172c06s4"):
         ctx.image("char_patch", K4)
     assert ctx.rebuilt == [] and ctx.cache.path("01", "char_patch", K4).exists()
+
+
+def test_degenerate_zero_box_is_not_compared(tmp_path):
+    """char_index 里框是占位全 0（测试夹具、没量过框的产物）：不当尺寸比，不清缓存。"""
+    ctx = _ctx(tmp_path)
+    ctx.product = lambda kind, page: NS(columns=[NS(chars=[NS(patch_key=K4, bbox_col=(0.0, 0.0, 0.0, 0.0))])])
+    _put(ctx, K4, *BOX[K4])
+    assert ctx.image("char_patch", K4) is not None and ctx.rebuilt == []

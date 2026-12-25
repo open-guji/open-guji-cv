@@ -783,7 +783,9 @@ class RunContext:
             for c in getattr(col, "chars", None) or []:
                 k, b = getattr(c, "patch_key", None), getattr(c, "bbox_col", None)
                 if k and b:
-                    out[k] = (float(b[3]) - float(b[1]), float(b[2]) - float(b[0]))
+                    hh, ww = float(b[3]) - float(b[1]), float(b[2]) - float(b[0])
+                    if hh > 0 and ww > 0:              # 退化框（全 0 的占位值）不当尺寸比
+                        out[k] = (hh, ww)
         while len(memo) >= 64:
             memo.pop(next(iter(memo)))
         memo[(self.book.id, page)] = (stamp, out)
