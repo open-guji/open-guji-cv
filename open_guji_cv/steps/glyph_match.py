@@ -774,8 +774,8 @@ class GlyphMatchStep(Step):
                                 for c, v in cands[:p.max_candidates]],
                     guard=guard, n_verified=int(m.n_verified), via=via,
                     cand_id=_cand_id(cands[:p.max_candidates], getattr(m, "cand_ids", None)),
-                    img_self=getattr(m, "img_self", None),
-                    img_self_top=list(m.img_self_top) if getattr(m, "img_self_top", None) else None,
+                    img_self=getattr(m, "img_self", None) if _IMG_SELF_REPORT() else None,
+                    img_self_top=(list(m.img_self_top) if getattr(m, "img_self_top", None) else None) if _IMG_SELF_REPORT() else None,
                     cand_variants=cand_variants, near_shape=m.near_shape, stage=stage_ev, agree=agree_ev,
                     open_set=os_ev))
             return ColumnMatch(col=cc.col, ok=True, chars=recs)
@@ -792,7 +792,13 @@ class GlyphMatchStep(Step):
         _img_self_report(matcher, page)
         return {"glyph_match": PageMatch(
             page=page, db_fingerprint=p.db_fingerprint, columns=out,
-            **({"alt_columns": alt_out} if alt_out else {}))}
+            **({"alt_columns": alt_out} if alt_out else {}),
+            **({"img_self_report": True} if _IMG_SELF_REPORT() else {}))}
+
+
+def _IMG_SELF_REPORT() -> bool:
+    """`GUJI_IMG_SELF_REPORT=1`：各格写 `img_self`／`img_self_top`（缺省不写，产物与改前逐字节相同；开关不进指纹，页上记 `img_self_report`）。"""
+    return os.environ.get("GUJI_IMG_SELF_REPORT") == "1"
 
 
 def _cand_id(cands, by_char) -> "str | None":

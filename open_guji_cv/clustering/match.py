@@ -589,6 +589,8 @@ class GlyphMatcher:
             log = getattr(self, "img_self_kept", None)
             if log is not None and len(log) < 200000:
                 log.append((exclude_id, self._ids[j], tag))
+        if mode == "machine":
+            self._img_info = None      # 对照模式不摘其他来路的同图刻例：img_self 记「没查」，不能写 []（会被误当摘干净）
         return out
 
     def _local_shape_score(self, norm: np.ndarray, char: str,
