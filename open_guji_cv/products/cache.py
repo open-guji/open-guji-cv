@@ -34,6 +34,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable
@@ -41,8 +42,12 @@ from typing import Callable
 import numpy as np
 
 from ..utils.image_io import imwrite
+from .image_digest import page_digest
 
 DEFAULT_LIMIT_BYTES = 20 * (1 << 30)   # 20 GB
+
+#: 读时核图内容摘要的种类（2026-12-25，纳兰词 172:6：页戳对、图的字节是脏的）。字块图量大，另议
+VERIFY_KINDS = ("column_raw", "column_banded", "column_image")
 
 
 def _is_meta(p: Path) -> bool:
@@ -64,6 +69,10 @@ class ImageCache:
         self._legacy: dict[tuple[str, str, str], bool] = {}
         #: 本实例写过的图（绝对路径串）：还没落戳也认（见模块头「没戳的图」）
         self._mine: set[str] = set()
+        #: (册, 种类, 页, 戳) → 盘上这一页的图与戳里的摘要是否相符（每进程每页只算一次）
+        self._checked: dict[tuple[str, str, str, str], bool] = {}
+        #: (册, 种类) 已提示过「旧戳没带摘要」
+        self._no_digest_noted: set[tuple[str, str]] = set()
 
     def path(self, book: str, kind_id: str, key: str, ext: str = "png") -> Path:
         return self.root / book / kind_id / f"{key}.{ext}"
@@ -147,6 +156,9 @@ class ImageCache:
                 return None
             if rec is None and str(p) not in self._mine:
                 return None
+            if kind_id in VERIFY_KINDS and str(p) not in self._mine and p.exists() \
+                    and not self._content_ok(book, kind_id, key, stamp):
+                return None
         if p.exists():
             try:
                 os.utime(p, None)
@@ -154,6 +166,27 @@ class ImageCache:
                 pass
             return p
         return None
+
+    def _content_ok(self, book: str, kind_id: str, key: str, stamp: str) -> bool:
+        """盘上这一页这一种图的内容摘要与戳里记的是否相符（戳＝产物 sha[+图摘要]）。
+
+        不符 → 本进程不认盘上这一页的旧图（当没有、由调用方现算覆盖），**不删文件**；页图不全（惰性补了几列）
+        也会走到这里，代价只是重算。戳里没摘要（旧产物）→ 照旧认，每册每种提示一次。"""
+        _, plus, want = stamp.partition("+")
+        if not plus:
+            if (book, kind_id) not in self._no_digest_noted:
+                self._no_digest_noted.add((book, kind_id))
+                print(f"（{book} {kind_id}：产物没记图摘要，缓存只比页戳、不核图内容）", file=sys.stderr)
+            return True
+        pk = self._PAGE_RE.match(key).group(0)
+        k = (book, kind_id, pk, stamp)
+        if k not in self._checked:
+            got = page_digest(self, book, kind_id, pk)
+            self._checked[k] = got == want
+            if got != want:
+                print(f"⚠ {book} {kind_id} {pk}：缓存图与产物记的摘要不符（不全或被别处写过），这一页现算覆盖",
+                      file=sys.stderr)
+        return self._checked[k]
 
     def put(self, book: str, kind_id: str, key: str, img: np.ndarray,
             stamp: str | None = None) -> Path:
