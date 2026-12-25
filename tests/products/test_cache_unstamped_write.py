@@ -25,3 +25,11 @@ def test_unstamped_put_bytes_drops_old_page_stamp(tmp_path):
     c.put("b", "column_image", "p0001c01", IMG, stamp="v1")
     c.put_bytes("b", "column_image", "p0001c01", b"x")
     assert ImageCache(tmp_path).get("b", "column_image", "p0001c01", stamp="v1") is None
+
+
+def test_five_digit_page_key_does_not_drop_four_digit_page(tmp_path):
+    cache = ImageCache(tmp_path)
+    cache.put("b", "char_patch", "p0024c01s1", np.zeros((4, 4), np.uint8), stamp="S1")
+    cache.put("b", "char_patch", "p00241c01s1", np.zeros((4, 4), np.uint8))
+    assert cache.path("b", "char_patch", "p0024c01s1").exists()
+    assert cache.page_stamp("b", "char_patch", "p0024") == "S1"

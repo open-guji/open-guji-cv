@@ -141,7 +141,7 @@ class ImageCache:
     def _drop_on_unstamped_write(self, book: str, kind_id: str, key: str, stamp: str | None) -> None:
         """不带戳写一张图时，这一页要是还挂着旧戳，先把整页连戳清掉——否则旧戳配上来历不明的新图，
         带戳读会照认（2026-12-25，纳兰词 172:6 共享缓存脏图同类缺口）。"""
-        m = self._PAGE_RE.match(key)
+        m = re.match(r"^p\d{4}(?!\d)", key)     # 页号后紧跟数字的是别的页（p00241），不牵连 p0024
         if not stamp and m and self.page_stamp(book, kind_id, key) is not None:
             self._drop_stale_page(book, kind_id, key)
 
