@@ -10,7 +10,7 @@
 """
 from __future__ import annotations
 
-from ..utils.follow import _truthy, evidence_follow  # noqa: F401 —— glyph_db 也读，放在 utils 层
+from ..utils.follow import FOLLOW_VIA, _truthy, evidence_follow  # noqa: F401 —— glyph_db 也读，放在 utils 层
 
 import json
 import sqlite3
