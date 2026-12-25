@@ -163,6 +163,41 @@ def model_alt_cols(cells, alt_id=None) -> dict[int, list[str]]:
     return out
 
 
+def stroke_alt_cols(cells, alt_id=None) -> dict[int, set[str]]:
+    """备选那份是「照抄主切法、只把一道横改归邻格」的列（row_segment `ALT_STROKE_FLAG`）→ 挪过界线的格号（`3`、`12b`）。
+    按格界认，不按裁出来的字框：框末几道修整只走主切法，格界没动的格两边字框也可能差几个像素。"""
+    main = {c.col: c for c in getattr(cells, "columns", None) or []}
+    out = {}
+    for c in getattr(cells, "alt_columns", None) or []:
+        if alt_id_of(c) == want_alt_id(alt_id, c.col) and any(str(f).startswith("stroke_move") for f in getattr(c, "flags", None) or []):
+            was = {(x.slot, x.sub): (x.y0, x.y1, x.seam_top, x.seam_bottom) for x in (main[c.col].cells if c.col in main else ())}
+            out[c.col] = {f"{x.slot}{x.sub or ''}" for x in c.cells if was.get((x.slot, x.sub)) != (x.y0, x.y1, x.seam_top, x.seam_bottom)}
+    return out
+
+
+def _stroke_gain(moved: set[str], hits_main: set[str], hits_alt: set[str]) -> bool:
+    """只挪了一道横的备选：挪过界线的格里至少多一个和整理本相合，且原来相合的一个不少。
+    别的格相合与否变了是对位、识字的起伏，不是切法的，不作数。"""
+    return hits_main <= hits_alt and any(i.rsplit(":", 1)[-1] in moved for i in hits_alt - hits_main)
+
+
+def keep_unmoved(res: PageAdmit, main: PageAdmit, cols: dict[int, set[str]]) -> int:
+    """选中了「只挪一道横」的备选的列（`cols`：列 → 挪过界线的格号）：没挪过的格照抄主切法那遍的结果。切法没给它添证据也没减证据，
+    而备选那遍少读几样（生僻字候选等），会把原来放行的邻格白白退回待审。就地改 `res`，→ 放行数的变化。"""
+    d = 0
+    for col in res.columns:
+        cm = main.column(col.col)
+        if col.col not in cols or cm is None:
+            continue
+        was = {r.id: r for r in cm.chars}
+        for i, r in enumerate(col.chars):
+            m = was.get(r.id)
+            if m is not None and f"{r.slot}{r.sub or ''}" not in cols[col.col]:
+                d += int(m.admit) - int(r.admit)
+                col.chars[i] = m.model_copy(deep=True)      # 后面还有几道会就地改放行，不能连主切法那遍一起改
+    return d
+
+
 def _on_blank(main_col, alt_col) -> list[str]:
     """模型出的字格里，高度一半以上落在主切法判为空白（`kind == "blank"`）的地方的格号。空白用的是现行那条线
     （row_segment 的 `min_ink_ratio` ＋ 压着版框的 `frame_line`），不另立阈值：只看墨量拦不住压着下版框的空格（全上古文 002:81:6）。"""
@@ -425,12 +460,14 @@ def model_marks_pass(ctx, page: int, res: PageAdmit, cols, main: PageAdmit, char
     return n_demoted, n_back
 
 
-def model_ref_only_pass(ctx, page: int, res: PageAdmit, cols, gm_alt, main: PageAdmit, chars_main, chars_alt, glyph_db=None) -> int:
+def model_ref_only_pass(ctx, page: int, res: PageAdmit, cols, gm_alt, main: PageAdmit, chars_main, chars_alt, glyph_db=None,
+                        stroke_cols=()) -> int:
     """选定模型切法的列（`cols`）里，放行没有独立证据的格退回待审。→ 降级格数。
     选列看的就是和整理本相合多少，换过来的格再凭整理本放行，是拿同一份证据用两次。算有独立证据的两种：
     ①**框没变**（主切法有框重合 ≥ `ALT_INHERIT_IOU` 的格，且那格在主切法里也放行了同一个字）：不换列它照样放行，换列没给它添证据；
     ②框变了，但字形库命中的刻例（`gm_alt` 的 `matched_id`）就是这个字、来源是人裁、不是本格自己（来源口径 `glyph_signals.origin_of`；
     auto／ai／voided／unknown、没有命中刻例的都不算）。人裁不动。
+    只挪了一道横的列（`stroke_cols`）格号没动、是同一格：①不看框，主切法同一格已放行同一个字就算（不会多放行一格）。
     退回的格同 `alt_noref_pass`：doubt `seg_defect`、`evidence.seg_kind`＝`model_ref_only`；待审原因落已有的码：
     字、整理本、库首位三者一致且分够高的落 lib_unrecognized（细分 doubt_blocked），其余落 seg_defect。"""
     from ..products.alt_inherit import ALT_INHERIT_IOU
@@ -447,6 +484,8 @@ def model_ref_only_pass(ctx, page: int, res: PageAdmit, cols, gm_alt, main: Page
         same = [(bm[k], r.char) for r in (cm.chars if cm else []) if r.admit and r.char and (k := (r.slot, r.sub or "")) in bm]
         for r in col.chars or []:
             if not r.admit or _is_human(r) or "excluded" in (r.evidence or {}):
+                continue
+            if col.col in stroke_cols and (was := next((x for x in (cm.chars if cm else []) if x.id == r.id), None)) and was.admit and was.char == r.char:
                 continue
             box = ba.get((r.slot, r.sub or ""))
             if box is not None and any(ch == r.char and _iou(box, b) >= ALT_INHERIT_IOU for b, ch in same):
@@ -618,7 +657,7 @@ def shifted_alt_cols(cells, cols, overlap_min: float = 0.5, shift_min: int = ALT
 def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, chars_main, chars_alt,
                    require_matched: bool = False, backed_gain: int = 0, note_region: bool = False,
                    same_ids=None, trace: "list | None" = None, skip_held: bool = False,
-                   model_cols=None, libs=(None, None)) -> list[int]:
+                   model_cols=None, libs=(None, None), stroke_cols=None) -> list[int]:
     """逐列比两遍准入（错格闸已在 align_ref 剔过候选）：待审少 ≥ `ALT_ADMIT_MIN_GAIN`；与坐标字冲突的放行格不多；
     正文整字格墨高一致（够 `ALT_CV_MIN_CELLS` 格才比）；`ALT_REQUIRE_BACKED` 时有字形背书的放行格也不能少；
     备选首格不能过高（`ALT_FIRST_CELL_MAX`）。
@@ -628,17 +667,18 @@ def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, cha
     不许漏掉现行有墨的格（`_dropped_cells`：坐标对位的页一格都不许漏，逐字对齐的页管已和整理本相合的字、和夹在模型字格中间的墨）；
     现行一字一格全对上时，不许多出没对上的格（`_loose_cells`）；
     `libs`＝主切法、备选两份的 glyph_match，只给这种页裁模型列用。
+    `stroke_cols`＝模型列里只挪了一道横的（`stroke_alt_cols`，列 → 挪过的格号）：框几乎不变，不过 `_same_cut`，改过 `_stroke_gain`。
     `trace`（只给日志用，不影响结果）：传一个 list 就逐列追加 (列, 结局, 主遍待审, 备选遍待审)，结局是 pick／哪一道门槛拦下。"""
     tok = _SKIP_HELD.set(bool(skip_held))
     try:
         return _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_alt, require_matched,
-                                    backed_gain, note_region, same_ids, trace, model_cols, libs)
+                                    backed_gain, note_region, same_ids, trace, model_cols, libs, stroke_cols)
     finally:
         _SKIP_HELD.reset(tok)
 
 
 def _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_alt, require_matched, backed_gain,
-                         note_region, same_ids, trace, model_cols=None, libs=(None, None)) -> list[int]:
+                         note_region, same_ids, trace, model_cols=None, libs=(None, None), stroke_cols=None) -> list[int]:
     out = []
 
     def _t(col, why):
@@ -649,7 +689,11 @@ def _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_a
         if col in model_cols:
             win = _model_col_wins(main, alt, col, ref_main, ref_alt, *libs)
             why = "pick:model" if win else "model_ref"
-            if win and _same_cut(chars_main, chars_alt, col):
+            if win and col in (stroke_cols or {}):
+                hits = [_ref_hits(r, col, lib, _by_coord(ref_alt, col)) for r, lib in zip((ref_main, ref_alt), libs)]
+                if not _stroke_gain(stroke_cols[col], *hits):
+                    win, why = False, "stroke_no_gain"
+            elif win and _same_cut(chars_main, chars_alt, col):
                 win, why = False, "model_same"                       # 切的是同一批字，整理本多认对的那个是识字的起伏，不是切法的
             if win and (bad := model_cols[col] or _phantom_cells(chars_alt, col)):
                 win, why = False, f"model_phantom:{','.join(bad)}"

@@ -10,7 +10,7 @@
 3. 上下两格各拼成候选字认一遍，首位概率的对数当「像字分」（`read` 由调用方注入，本模块不依赖第三步）；
 4. 在格数不变的前提下取总分最高的分法（`reassign`）。改动一格扣 `MOVE_COST`，扣完不比现状高就不动。
 
-备选表只能写直线格界，`straight_lines` 给每条界线找切错墨最少的 y；仍切掉一块笔画的列不该出备选。
+`seam_line` 把归属图变成逐 x 的折线（整字列用）；夹注行只能写直线格界，`straight_lines` 找切错墨最少的 y，仍切掉一块笔画的列不该出备选。
 
 「旦｜二」与「一百｜三」这类两边都成字的，像字分也可能分不清，所以本模块**只出备选，不改主切法**；挑哪份由第四步按整理本裁
 （`steps/seed_admit_altcut._model_col_wins`），没有整理本的列入待审。出表工具 `scripts/read_alt_cells.py`。
@@ -248,6 +248,19 @@ def straight_lines(owner: np.ndarray, n: int) -> list[tuple[float, int]]:
         at = np.flatnonzero(wrong == wrong.min())
         out.append((float(at[0] + at[-1]) / 2, int(wrong.min())))
     return out
+
+
+def seam_line(owner: np.ndarray, i: int, x0: int, x1: int, y: float) -> tuple[list[int], int]:
+    """第 i、i+1 格之间的折线：x0..x1 每个 x 取切错墨最少的行，一样少的取离直线 `y` 最近的。返回 (逐 x 的 y, 切到对面的墨像素数)。
+    折线行号的意思同 `CellRec.seam_*`：该行起归下格。"""
+    up, down = owner[:, x0:x1] == i, owner[:, x0:x1] == i + 1
+    pad = np.zeros((1, x1 - x0), int)
+    wrong = (np.concatenate([np.cumsum(up[::-1], axis=0)[::-1], pad])
+             + np.concatenate([pad, np.cumsum(down, axis=0)]))
+    least = wrong.min(axis=0)
+    off = np.abs(np.arange(len(wrong)) - round(y))[:, None]
+    at = np.where(wrong == least, off, len(wrong) + 1).argmin(axis=0)
+    return [int(v) for v in at], int(least.sum())
 
 
 def orphan_strokes(ink: np.ndarray, boxes: Sequence[tuple[float, float, float, float]], period: float,

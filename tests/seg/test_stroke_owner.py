@@ -147,39 +147,70 @@ def _cell(slot, y0, y1, kind="char", sub=None, x0=0.0, x1=100.0):
     return NS(slot=slot, sub=sub, kind=kind, x0=x0, x1=x1, y0=float(y0), y1=float(y1), seam_top=None, seam_bottom=None)
 
 
-def test_row_keeps_every_cell_and_number():
-    """备选表的行：格数、格号、种类一个不变（空格也带着），只有挪了的线变。"""
+def test_row_writes_only_moved_lines():
+    """表行只写挪过的格界：上面那格的格号、新旧位置，整字列带逐 x 的折线。"""
+    from open_guji_cv.products.kinds.cells import seam_ys
     m = _script()
     ink, _ = yi_bai_san()
     img = np.where(np.vstack([ink, np.zeros((100, 100), bool)]), 0, 255).astype(np.uint8)
     cells = [_cell(1, 0, 90), _cell(2, 90, 195), _cell(3, 195, 300), _cell(4, 300, 400, "blank")]
     row = m.column_row(img, NS(cells=cells, content_x=(0.0, 100.0)), P, read)
-    assert [(c["slot"], c["kind"]) for c in row["cells"]] == [(1, "char"), (2, "char"), (3, "char"), (4, "blank")]
-    assert all(a["y1"] == b["y0"] for a, b in zip(row["cells"], row["cells"][1:]))
-    assert row["cells"][3]["y1"] == 400 and row["cells"][0]["y1"] < 75
+    assert [(ln["slot"], ln["was"]) for ln in row["lines"]] == [(1, 90.0), (2, 195.0)] and row["lines"][0]["y"] < 75
+    assert all(len(seam_ys(ln["seam"])) == 100 for ln in row["lines"])
     assert [n["new"] for n in row["read"]] == ["一", "百", "三"]
 
 
-def test_row_straightens_seams_or_is_held():
-    """备选表写不了折线：别处的折线换成不切墨的直线；上下笔画交错、直线必切掉一块的，不出备选只待看。"""
-    m = _script()
-    ink, _ = yi_bai_san()
-    cells = [_cell(1, 0, 90), _cell(2, 90, 195), _cell(3, 195, 300), _cell(4, 300, 400)]
-    cells[2].seam_bottom = cells[3].seam_top = [300.0] * 30 + [330.0] * 70
-    body = np.vstack([ink, np.zeros((100, 100), bool)])
-    block(body, 340, 390)
-    img = np.where(body, 0, 255).astype(np.uint8)
-    row = m.column_row(img, NS(cells=cells, content_x=(0.0, 100.0)), P, read)
-    assert 243 <= row["cells"][2]["y1"] == row["cells"][3]["y0"] <= 340
-    # 第 4 格的右脚伸进第 5 格左肩的行里：怎么横切都要切掉一块
-    body = np.vstack([body, np.zeros((100, 100), bool)])
-    body[340:440, 60:90] = True
-    body[410:490, 5:40] = True
-    cells = cells[:3] + [_cell(4, 300, 425), _cell(5, 425, 500)]
-    cells[2].seam_bottom = None
-    cells[3].seam_bottom = cells[4].seam_top = [405.0] * 50 + [445.0] * 50
-    held = m.column_row(np.where(body, 0, 255).astype(np.uint8), NS(cells=cells, content_x=(0.0, 100.0)), P, read)
-    assert held["spill"] == "4" and "cells" not in held
+def test_seam_line_follows_interleaved_strokes():
+    """上字的脚伸进下字头的行里：直线必切掉一块，折线一个像素不切；没墨的 x 落在直线上。"""
+    ink = np.zeros((200, 100), bool)
+    ink[40:110, 60:90] = True
+    owner = np.where(ink, 0, -1).astype(np.int16)
+    owner[80:180, 5:40] = 1
+    y, wrong = SO.straight_lines(owner, 2)[0]
+    seam, cut = SO.seam_line(owner, 0, 0, 100, y)
+    assert wrong > 0 and cut == 0 and len(seam) == 100
+    assert max(seam[5:40]) <= 80 and min(seam[60:90]) >= 110 and seam[50] == round(y)
+
+
+def test_apply_lines_copies_main_cut():
+    """row_segment 套 `lines`：只换写到的格界，其余格、格号、种类原样；主切法变过（对不上 `was`）整行不用。"""
+    from open_guji_cv.products.kinds.cells import CellRec, ColumnCells
+    from open_guji_cv.steps.row_segment import ALT_STROKE_FLAG, _apply_stroke_lines
+    img = np.full((400, 100), 255, np.uint8)
+    img[195:205, 10:90] = 0
+    cells = [CellRec(slot=i + 1, pos=i + 1, y0=100.0 * i, y1=100.0 * (i + 1), x0=0.0, x1=100.0, kind="char", order=i) for i in range(4)]
+    main = ColumnCells(col=1, ok=True, n_body_slots=4, content_x=(0.0, 100.0), boundaries=[0.0, 100.0, 200.0, 300.0, 400.0], cells=cells)
+    before = main.model_dump()
+    got = _apply_stroke_lines(main, [{"slot": 2, "sub": None, "y": 190.0, "was": 200.0, "seam": {"n": 100, "runs": [[0, 190], [50, 185]]}}],
+                              img, None, 0)
+    assert got.origin == "model" and ALT_STROKE_FLAG in got.flags and got.boundaries == [0.0, 100.0, 190.0, 300.0, 400.0]
+    assert got.cells[0] == cells[0] and got.cells[3] == cells[3]
+    assert got.cells[1].seam_bottom == got.cells[2].seam_top == [190] * 50 + [185] * 50 and got.cells[2].ink_ratio > 0
+    assert main.model_dump() == before
+    assert _apply_stroke_lines(main, [{"slot": 2, "sub": None, "y": 190.0, "was": 210.0}], img, None, 0) is None     # 主切法变了
+    assert _apply_stroke_lines(main, [{"slot": 4, "sub": None, "y": 390.0, "was": 400.0}], img, None, 0) is None     # 下面没有格
+
+
+def test_stroke_alt_keeps_other_alts_and_skips_pinned():
+    """套在最后的主切法上：本列已有别的备选就排第二（a2）不挤掉它；人裁过的列、列图高变了的列不套；没有这种行时原样返回。"""
+    from open_guji_cv.products.kinds.cells import CellRec, ColumnCells, PageCells
+    from open_guji_cv.steps.row_segment import RowSegmentStep
+    cells = [CellRec(slot=i + 1, pos=i + 1, y0=100.0 * i, y1=100.0 * (i + 1), x0=0.0, x1=100.0, kind="char", order=i) for i in range(3)]
+
+    def col(n, flags=()):
+        return ColumnCells(col=n, ok=True, n_body_slots=3, content_x=(0.0, 100.0), cells=cells, flags=list(flags))
+    pc = PageCells(page=7, period=100.0, ref_w=100.0, columns=[col(n) for n in (1, 2, 3)] + [col(4, ["roster"])], alt_columns=[col(2)])
+    row = {"lines": [{"slot": 1, "sub": None, "y": 90.0, "was": 100.0}], "lines_h": 300}
+    ctx = NS(image=lambda kind, key: np.full((300, 100), 255, np.uint8))
+    wins = NS(column=lambda c: None, page_size=(100, 300))
+    ov = NS(column=lambda page, c: NS(blocks_layout=c == 3))
+
+    def run(table):
+        return RowSegmentStep._stroke_alts(ctx, NS(ink_threshold=128), 7, pc, table, wins, ov)
+    got = run({(7, n): row for n in (1, 2, 3, 4)})
+    assert [(a.col, a.alt_id, a.origin) for a in got.alt_columns] == [(2, None, None), (1, None, "model"), (2, "a2", "model")]
+    assert got.columns == pc.columns
+    assert run({(7, 1): {**row, "lines_h": 310}}) is pc and run({(7, 1): {"cells": []}}) is pc
 
 
 def test_tracks_split_at_blank_and_note_side():
