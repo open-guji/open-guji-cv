@@ -35,9 +35,17 @@ def _vol(v) -> str:
 
 
 def _cellkey(s: str) -> str:
+    """刻例号／格号 → 册:页:列:格（格尾用 utils.cellkey.split_slot 认，带 a/b 也行）。"""
+    from ..utils.cellkey import split_slot
     s = re.sub(r"^v\d+:", "", str(s).strip())
-    m = re.match(r"^(?:vol)?0*(\d+):(-?\d+):(\d+):(-?\d+[ab]?)$", s)
-    return f"{m.group(1)}:{m.group(2)}:{m.group(3)}:{m.group(4)}" if m else ""
+    parts = s.split(":")
+    if len(parts) != 4 or not re.fullmatch(r"(?:vol)?\d+", parts[0]) \
+            or not re.fullmatch(r"-?\d+", parts[1]) or not re.fullmatch(r"\d+", parts[2]):
+        return ""
+    sl = split_slot(parts[3])
+    if sl is None:
+        return ""
+    return f"{_vol(parts[0])}:{int(parts[1])}:{int(parts[2])}:{sl[0]}{sl[1]}"
 
 
 def load(root) -> dict:
