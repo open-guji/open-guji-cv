@@ -16,7 +16,7 @@ from ..utils.gap import GAP_CHARS, is_gap
 from ..utils.ji_yi_si import FAMILY as _JYS
 from ..clustering.col_order import sort_cols
 from .seed_admit_params import _RARE_REF_COORD_MIN_COV, _SEAL_LIB_COV
-from .seed_admit_pick import _ref_ctx_carved, _witness3_near_pair_hold
+from .seed_admit_pick import _ref_ctx_carved, _witness3_near_pair_hold, _witness3_top_oppose
 from .seed_admit_common import (  # noqa: F401
     REFERENCE_TRUST_COV,
     REFERENCE_TRUST_GAP,
@@ -1350,6 +1350,11 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
                             # 库首位高把握、整理本字是它的形近易混字：整理本＋坐标＋证人同字不够，留待审（三国志 12-22 夫失／戸尸 错放）
                             rec.evidence = {**ev, "lane_skip": {"lane": "witness3", "why": "near_pair", **npv}}
                             rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["witness3_near_pair"]))
+                        elif p.witness3_top_oppose_hold and (top_ov := _witness3_top_oppose(
+                                ref, mmap.get(rec.id), p.witness3_top_oppose_cov, p.witness3_top_oppose_gap, vmap)):
+                            # 库首选高把握、且库不支持整理本字（判同／整理本字不在候选／分差够大）：三路同源不算独立证据，留待审
+                            rec.evidence = {**ev, "lane_skip": {"lane": "witness3", "why": "top_oppose", **top_ov}}
+                            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["witness3_top_oppose"]))
                         else:
                             hit = ("witness3", ref, {"cls": cls, "ref": ref, "coord": co, "lib": lib,
                                                      "guard": guard_of(rec.id), "witnesses": wc})
