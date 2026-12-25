@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- MINOR（CV3 2026-12-25，借库新增一档 `scope: human+ai`；**指纹变更：无**——缺省档与现有册配置不变，只有把 `glyph_lib.borrow.scope` 改成 `human+ai` 的册，其 glyph_match 借库指纹才变）：借库除人裁外，再借「来源 human、但 level 记成 ai、且准入证据 `confirmed=claude_vision`（逐张看图确认过）、未撤销」的刻例。借来的刻例在借方仍不进 admissions、label_status 记 borrowed_human、same 判决降一档，不当人裁证据；只是能当识别参照。起因：12-23 补写 level 后殿本约 966～1,008 条 AI 确认刻例在 `scope=human` 下不再被借（g15 起全上古文变差）。按逐条属性判，不按批名。
+
 
 
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
