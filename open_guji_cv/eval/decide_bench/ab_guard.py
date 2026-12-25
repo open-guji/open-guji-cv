@@ -29,8 +29,25 @@ from ...core.decide_names import final_dir, final_page_dict
 
 #: 可比字段里必须齐全的键（缺任一项标「不可比」，不进趋势）
 REQUIRED_ENV = ("cv_commit", "glyph_db.db_fingerprint", "step_hash", "switch_hits")
+#: `bench可比字段-1222.md` 规则 1：评测不认这些放行变量，设了就判不可比／退出码 2
+FORBIDDEN_ALLOW_ENVS = ("GUJI_ALLOW_MISSING_GLYPH_DB", "GUJI_ALLOW_MISSING_DEPS", "GUJI_CORPUS_DRIFT")
 FINAL_STEPS = ("char_decide", "seed_admit")
 ENV_STEPS = ("align_ref", "context_decide", "context_rank", "char_decide", "seed_admit", "decide_gate")
+
+
+def forbidden_allow_envs(environ=None) -> list[str]:
+    """返回当前环境里触发「评测禁令」的放行变量名（非空即不得写趋势／出正式结论）。"""
+    import os
+    env = os.environ if environ is None else environ
+    hits = []
+    for k in FORBIDDEN_ALLOW_ENVS:
+        v = str(env.get(k) or "").strip().lower()
+        if k == "GUJI_CORPUS_DRIFT":
+            if v == "warn":
+                hits.append(f"{k}={env.get(k)}")
+        elif v and v not in ("0", "false", "no"):
+            hits.append(f"{k}={env.get(k)}")
+    return hits
 
 
 def _read_json(p: Path):
@@ -75,6 +92,8 @@ def arm_env(root: str | Path, book: str) -> dict:
         out["glyph_db"] = {"file": Path(path).name if path else None, "path": path, "n_instances": g.get("exemplars"),
                            "store_has_exemplars": g.get("store_has_exemplars"),
                            "db_fingerprint": g.get("fingerprint")}
+    if deps.get("corpus_ver") is not None:
+        out["corpus_ver"] = deps.get("corpus_ver")
     steps: dict[str, dict] = {}
     for s in ENV_STEPS:
         m = _manifest_modal(base, s)
@@ -113,13 +132,18 @@ def switch_cells(root: str | Path, book: str, name: str) -> int | None:
 
 def env_record(root: str | Path, book: str, switches: tuple[str, ...] = ()) -> dict:
     """bench 结果 JSON 的 `env` 对象（字段名见 `bench可比字段-1222.md`）。"""
+    from datetime import datetime, timezone
     e = arm_env(root, book)
     e["switch_hits"] = {s: switch_cells(root, book, s) for s in switches} if switches else {}
+    e["ran_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    bad = forbidden_allow_envs()
+    if bad:
+        e["forbidden_allow_envs"] = bad
     return e
 
 
 def comparable(env: dict) -> tuple[bool, list[str]]:
-    """缺 `REQUIRED_ENV` 任一项 → 不可比。`switch_hits` 只要求键存在（可以是空表，表示没点名开关）。"""
+    """缺 `REQUIRED_ENV` 任一项或设了禁令放行变量 → 不可比。`switch_hits` 只要求键存在（可以是空表，表示没点名开关）。"""
     miss: list[str] = []
     for k in REQUIRED_ENV:
         v: object = env
@@ -127,6 +151,8 @@ def comparable(env: dict) -> tuple[bool, list[str]]:
             v = v.get(part) if isinstance(v, dict) else None
         if v is None or v == "" or (k == "step_hash" and not v):
             miss.append(k)
+    if env.get("forbidden_allow_envs"):
+        miss.append("forbidden_allow_envs:" + ",".join(env["forbidden_allow_envs"]))
     return (not miss, miss)
 
 

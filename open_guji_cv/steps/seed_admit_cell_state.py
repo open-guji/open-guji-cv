@@ -1003,10 +1003,9 @@ SCRATCH_FLAG = "scratch_suspect"
 
 
 def _scratch_pin_exempt(rec) -> bool:
-    """用户裁定的人裁钉才豁免：通道／来源是 human 且 `evidence.pin_level == "human"`（AI 钉＝level=ai、级别未知的库 human 都不算，CV0 12-24 定）。"""
-    if rec.channel != "human" and rec.provenance != "human":
-        return False
-    return (rec.evidence or {}).get("pin_level") == "human"
+    """用户裁定的人裁钉才豁免：复用 `core.ruling_class.is_user_pin`（通道／来源是 human 且 `evidence.pin_level == "human"`；AI 钉＝level=ai、级别未知的库 human 都不算，CV0 12-24 定）。"""
+    from ..core.ruling_class import is_user_pin
+    return is_user_pin(rec)
 
 
 def _scratch_suspect_pass(ctx: RunContext, page: int, out: list) -> int:
