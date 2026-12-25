@@ -45,6 +45,7 @@ from open_guji_cv.products.cache import ImageCache
 from open_guji_cv.products.store import ProductStore
 
 DEFAULT_OUT = Path("../open-guji-dataset/rare-char")
+FOLLOW_NOTE: list = []     # 跟随格名单使用情况（写进 metadata.json）
 RARE_FREQ = 3          # 整理本频次 ≤ 此值算稀有
 
 
@@ -53,11 +54,14 @@ def load_user_verdicts(book: str) -> dict[str, str]:
     from open_guji_cv.feedback.events import EventLog
     root = EventLog().events_dir          # workspace 的事件日志（GUJI_WORKSPACE / GUJI_FEEDBACK_DIR）
     out: dict[str, str] = {}
+    from open_guji_cv.feedback.follow_list import resolve_follow_cells
+    _fc, _fnote = resolve_follow_cells()      # 跟随格不当金标；读不到名单会醒目提示并记「未按名单剔跟随格」
+    FOLLOW_NOTE[:] = [_fnote]
     from open_guji_cv.eval.human_truth import is_human_truth   # 按 level 认人裁（CV0 12-22：AI 写成 actor=user 的不算）
     from open_guji_cv.core.event_files import iter_event_records   # 连 decisions/ 里的单字决定（12-12 起）
     for _f, e in iter_event_records(root, gate=False, pattern=f"{book}-*.jsonl"):
             pl = e.get("payload") or {}
-            if is_human_truth(e) and e.get("kind") == "confirm" \
+            if is_human_truth(e, _fc) and e.get("kind") == "confirm" \
                     and pl.get("v") == "confirm" and pl.get("shape"):
                 out[e["target"]["key"]] = pl["shape"]
     return out
@@ -171,6 +175,7 @@ def main() -> int:
             "不是机器自动定字。任何新候选源都只出候选、不自动放行。",
         ],
         "build_command": "python scripts/build_rare_char_set.py",
+        "follow_cells": FOLLOW_NOTE[0] if FOLLOW_NOTE else "未按名单剔跟随格",
     }
     (out / "metadata.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")

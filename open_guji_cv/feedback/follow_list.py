@@ -63,3 +63,45 @@ def is_follow_cell(follow: set, ws: str, book: str, u) -> bool:
 def follow_cells_for_ws(ws: str, on_missing: str = "raise") -> frozenset:
     """名单里属于本工作区的 {(册, u)}（册号归一）；给 `gold_filter.event_follow(follow_cells=)`、`human_truth.is_human_truth(follow_cells=)` 用。"""
     return frozenset((b, u) for w, b, u in load_follow_list(on_missing) if w == ws)
+
+
+def resolve_follow_cells(ws: str | None = None, quiet: bool = False) -> tuple[frozenset, str]:
+    """造集／考题脚本用：返回 (本工作区的 {(册, u)}, 记入产物的说明)。
+    ws 缺省取 GUJI_WORKSPACE 目录名；名单读不到（没设 GUJI_FOLLOW_LIST、没装带读口的 manager）时**不静默**：
+    打一行醒目提示，说明记「未按名单剔跟随格」，返回空集。"""
+    if ws is None:
+        ws = Path(os.environ.get("GUJI_WORKSPACE", "")).name
+    try:
+        cells = follow_cells_for_ws(ws)
+        return cells, f"已按跟随格名单剔（{ws}，{len(cells)} 格）"
+    except FollowListUnavailable as e:
+        note = "未按名单剔跟随格"
+        if not quiet:
+            import sys
+            print(f"\n!!!!!!!! {note}：{e} ——跟随格可能被当成逐格金标 !!!!!!!!\n", file=sys.stderr)
+        return frozenset(), note
+
+
+def db_follow_instance_ids(conn, cells) -> set:
+    """库里证据带 u、且（册, u）在名单里的刻例号（刻例号取册：`v2:<册>:…`／`<册>:…`）。证据没写 u 的认不出（各书补 u 后才全）。"""
+    import json
+    out = set()
+    if not cells:
+        return out
+    try:
+        rows = conn.execute("SELECT instance_id, evidence FROM admissions WHERE evidence LIKE '%\"u\"%'").fetchall()
+    except Exception:
+        return out
+    for iid, ev in rows:
+        try:
+            u = json.loads(ev).get("u")
+        except Exception:
+            continue
+        parts = str(iid).split(":")
+        vol = parts[1] if parts[0] in ("v1", "v2") and len(parts) > 1 else parts[0]
+        try:
+            if (_norm_vol(vol), int(u)) in cells:
+                out.add(str(iid))
+        except (TypeError, ValueError):
+            pass
+    return out
