@@ -105,3 +105,20 @@ def test_decide_heldout_success_path_sets_glyph_db_env(tmp_path, monkeypatch):
     assert c.execute("select count(*) from instances").fetchone()[0] == 1      # 册 7 整册、册 1 的 5 页删掉，9 页（非测试页）留着
     c.close()
     assert json.loads((work / "lib_holdout.json").read_text(encoding="utf-8"))["removed"]["glyph.db"] == 2
+
+
+def test_leak_suspects_any_key_style(tmp_path):
+    """册名写法不同（补零、vol 前缀、v1:）只要册号数值同、页列格同、标签同就算漏；别册、别字不算。"""
+    import sqlite3
+    db = tmp_path / "g.db"
+    c = sqlite3.connect(db)
+    c.execute("create table instances(instance_id text, label text)")
+    c.executemany("insert into instances values(?,?)", [
+        ("v2:01:5:3:2", "典"), ("v1:vol1:5:3:2", "典"), ("5:3:2", "典") , ("v2:2:5:3:2", "典"),
+        ("v2:1:5:3:2", "共"), ("v2:1:5:3:3", "典"), ("99k:v2:1:5:3:2", "典")])
+    c.commit(); c.close()
+    cells = {(5, 3, "2", "典")}
+    # 命中：v2:01 与 v1:vol1（裸 5:3:2 无册号不认）；不命中：册 2、标签不同、格不同、借库前缀
+    assert L.leak_suspects(db, "1", cells) == 2
+    assert L.leak_suspects(db, "01", cells) == 2
+    assert L.leak_suspects(db, "2", cells) == 1

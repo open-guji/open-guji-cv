@@ -70,3 +70,24 @@ def heldout_glyph_db(src: Path, dst: Path, whole: set[str], pages: set[tuple[str
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src, dst)
     return len(hold_out_tests(dst, whole, pages))
+
+
+_TAIL = re.compile(r"^(?:v[12]:)?(?:vol)?0*(\d+):0*(\d+):(\d+):(\d+[ab]?)$")
+
+
+def leak_suspects(db: Path, vol: str, cells: set[tuple[int, int, str, str]]) -> int:
+    """留出后检查（12-25，脉经 3a 旧次 96.8 是漏题、真值 65.3）：`cells`＝考题格 {(页, 列, 格, 标签字)}；
+    返回库里仍有「册号（按数值）同 vol、页列格同、标签同」的刻例条数——不论册名写法（v2:/v1:/裸、vol 前缀、补零、旧名）。
+    只要不为 0 就说明留出没删净（或库里有别的写法的本册刻例）。借库的 `<书id>:…` 前缀号不匹配。同册号的别书借库刻例会撞上少量
+    巧合（同页列格同字），调用方按占比判，不按有无。"""
+    c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    n = 0
+    try:
+        want = str(int(re.search(r"\d+", str(vol)).group()))
+        for iid, lab in c.execute("select instance_id, label from instances where label is not null"):
+            m = _TAIL.match(iid)
+            if m and str(int(m.group(1))) == want and (int(m.group(2)), int(m.group(3)), m.group(4), lab) in cells:
+                n += 1
+    finally:
+        c.close()
+    return n
