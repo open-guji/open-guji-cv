@@ -62,8 +62,8 @@ def test_exemptions(tmp_path, monkeypatch):
     r = _run(tmp_path, monkeypatch, cands=[("冡", 0.9941), ("冢", 0.9)], coord="", params=ON)
     assert r.admit and r.channel == "match_solo"
     # 两边都是数字：不拦（坐标对位在数字处常漂）
-    r = _run(tmp_path, monkeypatch, cands=[("二", 0.9991), ("三", 0.90)], coord="三", params=ON)
-    assert r.admit and r.channel == "match_solo" and r.char == "二"
+    r = _run(tmp_path, monkeypatch, cands=[("四", 0.9991), ("五", 0.90)], coord="五", params=ON)
+    assert r.admit and r.channel == "match_solo" and r.char == "四"
 
 
 def test_params_hash_same_as_old_default_when_off():
