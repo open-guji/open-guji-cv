@@ -224,6 +224,67 @@ def column_layout(col: dict) -> dict | None:
             "raised": -min(neg) if neg else 0}
 
 
+def column_layout_detail(col: dict) -> dict | None:
+    """daizhige 一列 → 保留左右侧别与逐段字数的无损格位字典；空列 None。
+
+    保留 `column_layout` 的全部键（`slots`/`notes`/`half`/`raised`），另附：
+    - `half_a`/`half_b`：仅右行／仅左行有字的格（保留侧别）；
+    - `n_char`/`n_a`/`n_b`：正文、右行小注、左行小注精确字数；
+    - `runs_spec`：逐段无损描述（跳过空串，格位经 `slot_of` 转换；同格 >1 字时 `dense=True`）。
+    """
+    base = column_layout(col)
+    if base is None:
+        return None
+    a, b = set(), set()
+    n_char = n_a = n_b = 0
+    runs_spec: list[dict] = []
+    for r in col.get("runs", []):
+        if r.get("t") == "text":
+            s = r.get("s", "")
+            if not s:
+                continue
+            ps = [slot_of(r["start"] + i) for i in range(len(s))]
+            n_char += len(s)
+            runs_spec.append({"t": "text", "start": ps[0], "end": ps[-1], "n": len(s)})
+        elif r.get("t") == "note":
+            ra: dict[int, int] = {}
+            rb: dict[int, int] = {}
+            for side, acc, counts in (("r", a, ra), ("l", b, rb)):
+                for off, s in r.get(side, []):
+                    if not s:
+                        continue
+                    for i in range(len(s)):
+                        sl = slot_of(r["start"] + off + i)
+                        acc.add(sl)
+                        counts[sl] = counts.get(sl, 0) + 1
+            if not ra and not rb:
+                continue
+            rn_a = sum(ra.values())
+            rn_b = sum(rb.values())
+            n_a += rn_a
+            n_b += rn_b
+            all_slots = ra.keys() | rb.keys()
+            runs_spec.append({
+                "t": "note",
+                "start": min(all_slots),
+                "end": max(all_slots),
+                "n_a": rn_a,
+                "n_b": rn_b,
+                "a_slots": sorted(ra),
+                "b_slots": sorted(rb),
+                "dense": any(c > 1 for c in ra.values()) or any(c > 1 for c in rb.values()),
+            })
+    return {
+        **base,
+        "half_a": sorted(a - b),
+        "half_b": sorted(b - a),
+        "n_char": n_char,
+        "n_a": n_a,
+        "n_b": n_b,
+        "runs_spec": runs_spec,
+    }
+
+
 def half_layout_rows(h: Half, vol: str, page: int) -> list[dict]:
     """一个半叶配给我们 `vol` 第 `page` 页后的格位表行（空列不写），格式同 `layout_slots.jsonl`。"""
     out = []
