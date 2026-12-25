@@ -27,7 +27,7 @@ _JUDGMENT_KINDS = ("vision_check", "ctx_ruling", "vis_glyph", "wenyi_glyph")
 def _as_obj(e):
     if isinstance(e, dict):
         return SimpleNamespace(kind=e.get("kind"), payload=e.get("payload") or {}, batch=e.get("batch") or "",
-                               actor=e.get("actor"))
+                               actor=e.get("actor"), extra=e.get("extra"))
     return e
 
 
