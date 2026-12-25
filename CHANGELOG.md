@@ -9,6 +9,12 @@
 - PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
 - MINOR（分层语料模型线 2026-12-24，用户在决定卡上选「记录和拦错一起上」；**指纹变更：char_decide、cell_state、group_decision 起过期**（代码哈希＋新上游 `context_layered`；v0.12.21 里这三步本来就要过期，赶同一轮），缺省开）：第四步新增 4b `context_layered`，给登记形近字组的每一格记「同样的左右邻字，全库别的书里写哪个字、把握多大」；收尾新增风险遍 `ctx_oppose`，上下文把握 ≥0.99 选了同组另一字、且两字 3a 字形分差 ≤0.01 的放行格退回待审（只放→审、不改字、不动人裁）。70 册识别稿回放退回 84 格（每册约 1.2），看图真错 45、没错 33、存疑 6。新模型 `models/ctx_ngram_v1/index.npz`（47 MB，已传 R2，`guji model fetch` 自动取）。关法：书层 `context_layered.enabled: false` 或 `char_decide.ctx_oppose: false`。见 `doc/4-定字/上下文意见.md`。
 
+## [0.12.37] - 2026-12-24
+
+**指纹变更（对 v0.12.36）：char_decide、cell_state、group_decision 起过期。** 只影响重放出的新包；已落书文的由各书线照 CV4 清单看图，不因此重跑。
+
+- 无整理本字的「一二三」退待审（`noref_bar`，恒开、不分书；lone_yi 与人裁除外）。全部书回放 55,450 格里翻转 676 格（全上古文 557）。看图标注集上拦住该退的 111/113，也会误退真字（25/45，其中夹注半格 20）。
+
 ## [0.12.36] - 2026-12-24
 
 **指纹变更（对 v0.12.35）：glyph_match、glyph_near、decide_gate、char_decide、cell_state、group_decision 起过期。**
