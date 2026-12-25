@@ -1118,6 +1118,15 @@ class SeedAdmitParams(BaseModel):
     """语料上下文（`context_layered`）强烈反对放行字、两字字形分又几乎打平的格退回待审（2026-12-24，用户选「记录和拦错一起上」）。
     **暂时缺省关**：CV0 的发版要求，不是用户改主意；打开的条件见 `doc/4-定字/上下文意见.md`「缺省关到什么时候」。
     只放→审，不改字，不动人裁；门槛在 `admit_risks.CTX_OPPOSE_P`／`CTX_OPPOSE_GAP`。`context_layered` 没跑就什么都不拦。"""
+    pair_clf_oppose: bool = False
+    """3b 终判档反对放行字的格退回待审（CV4 2026-12-25，全唐文 272 误字格；CV0 令做成开关、**缺省关**）：任何非人裁通道放的字，
+    `glyph_match.stage.pair` 对这字所在的一对有终判档（tier≥3）证据、倾向另一字 → 不放。只放→审，不改字，不动人裁。"""
+    no_exemplar: bool = False
+    """放行字本书字形库没有刻例、库首位（把握 ≥0.90）又是另一字的格退回待审（CV4 2026-12-25，CV0 12-25 定；**缺省关**）。
+    只放→审，不改字，不动人裁；字形库读不到就什么都不拦。"""
+    no_exemplar_absent_cov: float = 0.0
+    """`no_exemplar` 的「候选缺席」支（CV4 2026-12-25；**缺省 0＝关**）：>0 时，放行字不在 3a 候选里、库首位（把握 ≥ 这个值）是另一字的格也退回待审，
+    不看刻例数（候选只有前几名，真回放里御／葈就是有刻例也排不进）。只放→审，不改字，不动人裁。"""
     tie_pairs: list[dict] = Field(default_factory=list)
     """本书「分不开字对」表（CV4 2026-12-23，CV0 定；离线脚本 ai-team domain/CV/CV4/分不开字对表-1223/tie_pairs.py 产 candidate，人定 active 才写这里）：
     `[{a: 㑹, b: 會, basis: …, note: 日期＋依据}, …]`，只列 active。命中（放行字＝整理本字＝库首位、次位是对手形、分差<0.02、看整理本的通道）退待审，

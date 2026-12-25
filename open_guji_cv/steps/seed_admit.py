@@ -515,6 +515,18 @@ class SeedAdmitStep(Step):
         k = _score.traced("pair_clf_opposite", pair_opposite_pass)(res, align, gm)
         if k:
             ctx.log(f"seed_admit p{page}: 3b 与整理本同指一形、放行字相反（pair_clf_opposite）{k} 格送审")
+        if p.pair_clf_oppose:
+            from .admit_risks import pair_clf_oppose_pass
+            q = _score.traced("pair_clf_oppose", pair_clf_oppose_pass)(res, gm)
+            if q:
+                ctx.log(f"seed_admit p{page}: 3b 终判档反对放行字（pair_clf_oppose）{q} 格送审")
+        if p.no_exemplar or p.no_exemplar_absent_cov:
+            from .admit_risks import no_exemplar_pass
+            e = _score.traced("no_exemplar", no_exemplar_pass)(
+                res, gm, _keben_counts(str(p.db_path)) if p.db_path and p.no_exemplar else None,
+                absent_cov=p.no_exemplar_absent_cov)
+            if e:
+                ctx.log(f"seed_admit p{page}: 放行字本书无刻例、库首位是另一字（no_exemplar）{e} 格送审")
         if p.ctx_oppose:
             from .admit_risks import ctx_oppose_pass
             o = _score.traced("ctx_oppose", ctx_oppose_pass)(res, gm, _dump(ctx, "context_layered", page))
