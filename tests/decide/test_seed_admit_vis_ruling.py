@@ -22,7 +22,7 @@ def _run(cells, amap, st):
     recs = [AdmitRec(id=f"{B}:1:{s}", slot=s, admit=c.get("admit", False), char=c.get("char"), doubts=list(c.get("doubts", [])),
                      channel=c.get("channel"), provenance=c.get("provenance", ""), evidence=c.get("evidence") or {})
             for s, c in cells.items()]
-    n = _vis_ruling_pass(SeedAdmitParams(db_path="x", ref_diff_blind_hold=False), [ColumnAdmit(col=1, chars=recs)], {f"{B}:1:{s}": (c, None) for s, c in amap.items()}, st)
+    n = _vis_ruling_pass(SeedAdmitParams(db_path="x", ref_diff_blind_hold=False, vis_o1_release_batches="*"), [ColumnAdmit(col=1, chars=recs)], {f"{B}:1:{s}": (c, None) for s, c in amap.items()}, st)
     return n, {r.slot: r for r in recs}
 
 
@@ -106,7 +106,7 @@ def test_ruling_override_groups_gate(tmp_path):
         p = st.put("O", "ctx-m1", "甲", "乙", char=ch, conf="high", why="x", model="m", cell=f"{B}:1:2")
         p.update({"admit_ok": True, "subclass": "Z", "ref": ref})
         recs = [AdmitRec(id=f"{B}:1:{s}", slot=s, admit=s != 2, char={1: "甲", 2: "誤", 3: "乙"}[s], doubts=[], channel=None, provenance="match" if s != 2 else "", evidence={}) for s in (1, 2, 3)]
-        n = _vis_ruling_pass(SeedAdmitParams(db_path="x", ref_diff_blind_hold=False, ruling_override_groups=groups), [ColumnAdmit(col=1, chars=recs)],
+        n = _vis_ruling_pass(SeedAdmitParams(db_path="x", ref_diff_blind_hold=False, vis_o1_release_batches="*", ruling_override_groups=groups), [ColumnAdmit(col=1, chars=recs)],
                              {f"{B}:1:{s}": (c, None) for s, c in {1: "甲", 2: ref, 3: "乙"}.items()}, st)
         return n
     from open_guji_cv.groups.registry import FLOW_GROUPS
@@ -140,7 +140,7 @@ def test_skip_half_blocks_ruling_on_half_cells(tmp_path):
     recs = [AdmitRec(id=f"{B}:1:{s}", slot=1, admit=a, char=c, doubts=[], channel=None, provenance="match" if a else "", evidence={})
             for s, a, c in (("1", True, "甲"), ("2a", False, "誤"), ("3", True, "乙"))]
     amap = {f"{B}:1:{s}": (c, None) for s, c in (("1", "甲"), ("2a", "說"), ("3", "乙"))}
-    run = lambda on: _vis_ruling_pass(SeedAdmitParams(db_path="x", ref_diff_blind_hold=False, group_flow_llm_skip_half=on), [ColumnAdmit(col=1, chars=recs)], amap, st)  # noqa: E731
+    run = lambda on: _vis_ruling_pass(SeedAdmitParams(db_path="x", ref_diff_blind_hold=False, vis_o1_release_batches="*", group_flow_llm_skip_half=on), [ColumnAdmit(col=1, chars=recs)], amap, st)  # noqa: E731
     assert run(True) == 0 and not recs[1].admit
     assert run(False) == 1 and recs[1].admit
 
@@ -153,7 +153,7 @@ def test_vis_ruling_half_lets_ruled_half_cells_through(tmp_path):
                          provenance="match" if a else "", evidence={})
                 for s, a, c in (("1", True, "甲"), ("2a", False, "誤"), ("3", True, "乙"))]
         amap = {f"{B}:1:{s}": (c, None) for s, c in (("1", "甲"), ("2a", "說"), ("3", "乙"))}
-        p = SeedAdmitParams(db_path="x", ref_diff_blind_hold=False, group_flow_llm_skip_half=True, **kw)
+        p = SeedAdmitParams(db_path="x", ref_diff_blind_hold=False, vis_o1_release_batches="*", group_flow_llm_skip_half=True, **kw)
         return _vis_ruling_pass(p, [ColumnAdmit(col=1, chars=recs)], amap, st), recs[1]
     assert go("a")[0] == 0
     n, r = go("b", vis_ruling_half=True)
@@ -216,7 +216,7 @@ def test_ctx_extra_subclasses_book_switch(tmp_path):
     def run(**kw):
         recs = [AdmitRec(id=f"{B}:1:{s}", slot=s, admit=s != 2, char={1: "甲", 2: "誤", 3: "乙"}[s], doubts=[], channel=None,
                          provenance="match" if s != 2 else "", evidence={}) for s in (1, 2, 3)]
-        return _vis_ruling_pass(SeedAdmitParams(db_path="x", ref_diff_blind_hold=False, **kw), [ColumnAdmit(col=1, chars=recs)],
+        return _vis_ruling_pass(SeedAdmitParams(db_path="x", ref_diff_blind_hold=False, vis_o1_release_batches="*", **kw), [ColumnAdmit(col=1, chars=recs)],
                                 {f"{B}:1:{s}": (c, None) for s, c in AMAP.items()}, st)
     assert run() == 0                                        # 缺省不收 A
     assert run(vis_ruling_ctx_subclasses="A") == 1
@@ -240,6 +240,43 @@ def test_default_holds_blind_pick_when_machine_ne_ref(tmp_path):
     recs = [AdmitRec(id=f"{B}:1:{s}", slot=s, admit=c.get("admit", False), char=c.get("char")) for s, c in CELLS.items()]
     amap = {f"{B}:1:{s}": (c, None) for s, c in AMAP.items()}
     mmap = {f"{B}:1:2": type("M", (), {"candidates": [("誤", 0.9)]})()}
-    n = _vis_ruling_pass(SeedAdmitParams(db_path="x"), [ColumnAdmit(col=1, chars=recs)], amap, _store(tmp_path, "甲", "乙"), mmap=mmap)
+    n = _vis_ruling_pass(SeedAdmitParams(db_path="x", vis_o1_release_batches="*"), [ColumnAdmit(col=1, chars=recs)], amap, _store(tmp_path, "甲", "乙"), mmap=mmap)
     assert n == 0 and not recs[1].admit
     assert "盲二选一" in recs[1].evidence["release_gate_hold"]["why"]
+
+
+def _gate(tmp_path, ver="vis-o1", batches="", level=None, sub="A68"):
+    """按落盘重读走一遍（批次名由事件带出）。"""
+    st = RulingStore(tmp_path)
+    p = st.put("O", ver, "甲", "乙", char="說", conf="high", why="x", model="m", cell=f"{B}:1:2",
+               **({"human_by": "u"} if level == "human" else {}))
+    ev = next(st.log.iter_all(raw=True))
+    ev.payload.update({"admit_ok": True, "subclass": sub, "ref": "說", "machine": "誤"})
+    p.update(ev.payload)
+    st._load()[("O", p["ctx"]["hash"], ver)] = {**p, "_batch": ev.batch}
+    recs = [AdmitRec(id=f"{B}:1:{s}", slot=s, admit=s != 2, char=c, doubts=[], channel=None, provenance="", evidence={})
+            for s, c in ((1, "甲"), (2, "誤"), (3, "乙"))]
+    n = _vis_ruling_pass(SeedAdmitParams(db_path="x", ref_diff_blind_hold=False, vis_o1_release_batches=batches.replace("@", ev.batch)),
+                         [ColumnAdmit(col=1, chars=recs)], {f"{B}:1:{s}": (c, None) for s, c in AMAP.items()}, st)
+    return n, recs[1]
+
+
+def test_vis_o1_only_candidate_by_default(tmp_path):
+    n, r = _gate(tmp_path)
+    assert n == 0 and not r.admit and r.char == "誤" and r.evidence["vis_candidate"]["char"] == "說"
+
+
+def test_vis_o1_released_for_listed_batch_or_human(tmp_path):
+    assert _gate(tmp_path / "batch", batches="别的批,@")[0] == 1
+    assert _gate(tmp_path / "other", batches="别的批")[0] == 0
+    assert _gate(tmp_path / "human", level="human")[0] == 1
+
+
+def test_ctx_m1_not_affected(tmp_path):
+    assert _gate(tmp_path, ver="ctx-m1", sub="Z")[0] == 1
+
+
+def test_vis_o1_batch_recorded_on_load(tmp_path):
+    RulingStore(tmp_path).put("O", "vis-o1", "甲", "乙", char="說", conf="high", why="x", model="m", cell=f"{B}:1:2")
+    st = RulingStore(tmp_path)
+    assert st.get("O", "vis-o1", "甲", "乙")["_batch"].startswith("llm-ctx-")

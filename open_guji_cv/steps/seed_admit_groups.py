@@ -486,7 +486,18 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
     half_ok = getattr(p, "group_flow_llm_skip_half", False) and getattr(p, "vis_ruling_half", False)
     rget = getattr(store, "get_equiv", store.get)
     loose = getattr(p, "ruling_anchor_loose", False)
+    from ..feedback.rulings import payload_level
+    o1_ok = frozenset(x.strip() for x in (getattr(p, "vis_o1_release_batches", "") or "").split(",") if x.strip())
+    blocked: list = []                               # 本格命中但按口径不放的 vis-o1 裁定（只记候选）
+
+    def _may(ver, x) -> bool:
+        if ver != "vis-o1" or payload_level(x) == "human" or x.get("_batch") in o1_ok or "*" in o1_ok:
+            return True
+        blocked.append({"char": x.get("char"), "ver": ver, "batch": x.get("_batch"), "cell": x.get("cell")})
+        return False
+
     for r, left, right in todo:
+        blocked.clear()
         # 当场记下本遍的窗口（裁定键）：产物是整遍跑完的状态，后面几遍放行／降审的邻格会让从产物重算的窗口与这里不同，
         # manager 写终审裁定键、rulings-hits 补键直接用这个（A33 11-20，全唐文 027:59:4:7）。
         r.evidence = {**(r.evidence or {}), "vis_ctx": {"left": left, "right": right,
@@ -502,7 +513,7 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
             return next(((ver, x) for ver, subs in specs
                          for x in [rget(_VIS_RULING_GROUP, ver, lf, rt)]
                          if x and x.get("admit_ok") and x.get("conf") == "high" and x.get("char") and not x.get("other")
-                         and _ruling_han(x["char"]) and x.get("subclass") in subs), None)
+                         and _ruling_han(x["char"]) and x.get("subclass") in subs and _may(ver, x)), None)
         ctx_hit = None
         if swin:
             sl, sr = swin[r.id]
@@ -529,12 +540,12 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
                     continue
                 hit = next(((ver, x) for ver, subs, x in ancs
                             if x and x.get("admit_ok") and x.get("conf") == "high" and x.get("char") and not x.get("other")
-                            and _ruling_han(x["char"]) and x.get("subclass") in subs and _anchor_cand_ok(x["char"], r.id, ref_, mmap)), None)
+                            and _ruling_han(x["char"]) and x.get("subclass") in subs and _anchor_cand_ok(x["char"], r.id, ref_, mmap) and _may(ver, x)), None)
             else:
                 hit = next(((ver, x) for ver, subs in specs
                             for x in [store.get_anchor(_VIS_RULING_GROUP, ver, r.id, cells_sha, ref_, left, right)]
                             if x and x.get("admit_ok") and x.get("conf") == "high" and x.get("char") and not x.get("other")
-                            and _ruling_han(x["char"]) and x.get("subclass") in subs and _anchor_cand_ok(x["char"], r.id, ref_, mmap)), None)
+                            and _ruling_han(x["char"]) and x.get("subclass") in subs and _anchor_cand_ok(x["char"], r.id, ref_, mmap) and _may(ver, x)), None)
         if hit is None and umap and umap.get(r.id):
             # 按字格永久编号 u 查（书级 `ruling_by_u`，CV0 T3 11-24）：窗口键、等价、锚点都没中 → 同册同 u 的裁定（宽松档口径），
             # 裁定字在库候选或＝整理本字；其余护栏同上，ref 一致等照旧在下面核
@@ -545,9 +556,11 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
                 continue
             hit = next(((ver, x) for ver, subs, x in ubs
                         if x and x.get("admit_ok") and x.get("conf") == "high" and x.get("char") and not x.get("other")
-                        and _ruling_han(x["char"]) and x.get("subclass") in subs and _anchor_cand_ok(x["char"], r.id, ref_, mmap)), None)
+                        and _ruling_han(x["char"]) and x.get("subclass") in subs and _anchor_cand_ok(x["char"], r.id, ref_, mmap) and _may(ver, x)), None)
         vt, v = hit if hit else (None, None)
         if not v:
+            if blocked:
+                r.evidence = {**(r.evidence or {}), "vis_candidate": dict(blocked[0])}
             f = store.get(_VIS_RULING_GROUP, "ctx-m1", left, right)
             if f and f.get("gate") == "ref_lead_fail" and (f.get("ref") or "") == (ref_ or ""):
                 r.evidence = {**(r.evidence or {}), "ref_lead_fail": f.get("ref_lead") or {}}   # 终审 ref_lead 证人没过：留审，记下供统计
