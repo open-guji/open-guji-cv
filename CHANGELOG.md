@@ -5,6 +5,17 @@
 
 ## [未发版]
 
+## [0.12.40] - 2026-12-25
+
+**指纹变更（对 v0.12.39）：cell_state、group_decision、char_decide 起过期（#2939／#2942 缺省开的放行闸、#2941 看图判裁定改待审候选，同义异体登记 12 对随底库 b51）。底库 b51。官衔页（页键 guanxian=v1）的 column_geometry／row_segment／row_segment_gate 旧条目另判过期，正文页产物逐字节不变（code_equiv 已登记）。** 从 v0.12.39 切 rc 摘：官衔页切分（CV2）、底库 b51（17 对同义异体登记并撤 幷并、壊壞、觧解、乘乗、閲閱 共 5 对，余 12 对）、#2939（#2942 的前提，缺省开）、#2942、#2941、#2944；不带 CV3 标 MINOR 的跟随格／借库项与 img_self 落盘。
+
+- PATCH（CV0 2026-12-25；不过期，已登代码等价）：修 4a `align_ref` 整页 TypeError——列里有一格认字没给任何候选时（v0.12.17 起的 col_ref_len 判圈号一处没处理空值；殿本 28:18 整列手钉末格触发）。原先能跑通的页产物不变。
+- PATCH（CV0 2026-12-25；出新底库前）：cd3b02250 的同义异体再撤 壊壞、觧解、乘乗、閲閱 四对（七套书各抽一册回放定字，这四对让格由审变放），连同 幷并 共撤 5 对，保留 12 对。
+
+- PATCH（CV0 2026-12-25）：看图判裁定 `vis-o1` 不再直接放行，只在待审格记 `evidence.vis_candidate`（用户 12-24「AI 只看图认字，算不算放行的依据：不算」）。人判裁定、`ctx-m1`、`src-1` 不变；用户点过头的批次列进 `seed_admit.vis_o1_release_batches`。已出版的册不重跑、书里的字不变。**指纹变更：seed_admit／char_decide 起过期**（不登记 code_equiv：有 vis-o1 裁定的册产物确实会变）。
+- PATCH（CV2 2026-12-25；**指纹变更：无**——官衔页的 column_geometry／row_segment／row_segment_gate 靠按页键 `guanxian=v1` 过期，非官衔页逐位不变；CV4 复核）：官衔页（`page_kinds.guanxian`）名单列列内切分（`seg/guanxian_cut`：官衔段字数固定＋人名 2/3 字模板 DP，不读参校本，挑不准的列标 `guanxian_cut_uncertain` 待审不硬切）、列窗宽窄不等不算宽度异常（窄窗记非正文）、官衔页页级先验只需 1 条正常列、探测里过宽的带按墨谷再分列。史記 41 册第 1 页字格 1796→2402（9 册原整页 0 格）；汉书 32:120、后汉书 20:62／26:4、三国志 01:2／11:2 切对；殿本／全唐文／康熙／史記／汉书正文页四步逐字节同。**官衔页名单只写册层**（`guanxian_token` 读册自己的 params，写进套书缺省读不到）；已出版册里的官衔页升版后显示过期，要重算才带上修复。
+- PATCH（CV0 2026-12-25；出底库 b50 前）：撤掉 cd3b02250 登记的 幷并 一对（CV4 回放在全唐文 069:1:6:8 由审变放，登记不许让格多放行），其余 16 对保留。
+
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
 - PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
 - MINOR（分层语料模型线 2026-12-24，用户在决定卡上选「记录和拦错一起上」；**指纹变更：char_decide、cell_state、group_decision 起过期**（代码哈希＋新上游 `context_layered`；v0.12.21 里这三步本来就要过期，赶同一轮），缺省开）：第四步新增 4b `context_layered`，给登记形近字组的每一格记「同样的左右邻字，全库别的书里写哪个字、把握多大」；收尾新增风险遍 `ctx_oppose`，上下文把握 ≥0.99 选了同组另一字、且两字 3a 字形分差 ≤0.01 的放行格退回待审（只放→审、不改字、不动人裁）。70 册识别稿回放退回 84 格（每册约 1.2），看图真错 45、没错 33、存疑 6。新模型 `models/ctx_ngram_v1/index.npz`（47 MB，已传 R2，`guji model fetch` 自动取）。关法：书层 `context_layered.enabled: false` 或 `char_decide.ctx_oppose: false`。见 `doc/4-定字/上下文意见.md`。

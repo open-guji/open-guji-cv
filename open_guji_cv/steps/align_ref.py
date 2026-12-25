@@ -2696,7 +2696,7 @@ def _fill_col_ref_len(res, cols, pm, lines, grid: bool, cells, book: str, page: 
         if not units:
             res.col_ref_len[k] = ColRefLen(src="缺几何（cells 查不到这一列的格）")
             continue
-        if any(C._is_circle(r, True) or carrier(r.id) in C.CIRCLE_CHARS for r in cc.chars):
+        if any(C._is_circle(r, True) or ((ch := carrier(r.id)) and ch in C.CIRCLE_CHARS) for r in cc.chars):   # 没候选的格 carrier 是 None
             res.col_ref_len[k] = ColRefLen(src="本列有圈号格（整理本不录圈号，字数会比格数少）")
             continue
         v = C.ref_line_len(lines[li], grid)
