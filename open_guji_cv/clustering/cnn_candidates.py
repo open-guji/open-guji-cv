@@ -440,28 +440,6 @@ def fingerprint(path: str | Path = DEFAULT_CKPT) -> str:
     return fp
 
 
-def _check_index_content(f: Path, mat, names, n_chars: int) -> None:
-    """盘上现成的大字表索引对发布包核内容（版本号对得上、内容残缺的旧文件也要拦）。
-    本机规格不在已发布清单、或发布包拿不到 → 不核（版本由预检管）。"""
-    import os
-    from ..utils.inline_index import INLINE_LIMIT
-    if n_chars <= INLINE_LIMIT or os.environ.get("GUJI_ALLOW_MISSING_DEPS") == "1":
-        return
-    try:
-        from .emb_pack import bad_rows, load_current
-        pack = load_current(precision="int8")
-    except Exception as e:  # noqa: BLE001
-        print(f"⚠️ 罕见字索引内容没核（发布包取不到：{type(e).__name__}）", flush=True)
-        return
-    if pack is None:
-        return
-    n = bad_rows(mat, names, pack)
-    if n:
-        from ..errors import MissingDependency
-        raise MissingDependency(f"罕见字索引 {f.name} 与发布包 {pack.version} 不符 {n} 行（疑用残缺字体建的）："
-                                f"删掉该文件后 `guji cache pull-rare-index` 重取")
-
-
 def build_emb_matrix(net, dev, cs: tuple[str, ...], extra: dict, render_char,
                      log=None, log_every: int = 1000) -> tuple[np.ndarray, list[str]]:
     """`_emb_index` 冷启动那段重活的独立函数体：字表 → (字体渲染 ∪ 真刻本图) →
@@ -971,8 +949,6 @@ class CnnCandidates:
         from .synth import render_char
 
         cs = tuple(charset)
-        from ..core.font_files import require_fonts
-        require_fonts(len(cs))
         key, f, extra = self.emb_index_key(cs)
         if f.exists():
             z = np.load(f, allow_pickle=False)
@@ -987,7 +963,6 @@ class CnnCandidates:
                 # 落盘是 float32（见 `_save_emb_index`）；astype 对老缓存或手工
                 # 放进来的文件兜底，保证查询路一律 float32。
                 mat = mat.astype(np.float32)
-                _check_index_content(f, mat, names, len(cs))
                 self._emb_cache_put(charset, mat, names)
                 return mat, names
         from ..utils.inline_index import forbid_inline_build
