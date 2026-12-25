@@ -624,6 +624,9 @@ class ColumnGeometryStep(Step):
                 col_kind=col_kinds[c.col][0] if c.col in col_kinds else None,
                 col_kind_src=col_kinds[c.col][1] if c.col in col_kinds else None,
             ))
+        if guanxian_page:
+            # 页级旗：官衔页（row_segment 职名页分支据此走 seg/guanxian_cut 的名单列列内切分；非官衔页没有这条旗，产物不变）
+            page_flags.append("page_kind_guanxian：官衔页，名单列列内切分走 seg/guanxian_cut（官衔段字数固定＋人名 2/3 字模板）")
         return {"column_geometry": GateManifest(
             page=page, admitted=page_ok, reject=page_reject, flags=page_flags,
             period=period, ref_w=ref_w, period_from_prior=period_from_prior,
