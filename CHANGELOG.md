@@ -3,6 +3,7 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- PATCH（CV4 12-25，QTW 看图 320 格转来；**指纹变更：char_decide、cell_state、group_decision 起过期**，已出 v0.1 的册不重跑；只收紧、无新开关／原因码）：seal 通道（`_review_lanes_pass`）遇「字只来自整理本坐标位置（`via=coord`、无逐字对位）、且本页 `align_ref.coord_conflict_ids` ≥20 格」不放，`evidence.lane_skip.why=coord_conflict_page`，格留待审。全唐文 104:106:8 四格纯章被写出「宜其窒惕」；扫全唐文 320 格＋殿本 38/43/18 册 324 格＋文渊阁 三国志 09/14/15、后汉书 01/02/03/10 无逐字对位章格，只拦这 4 格、其余 0 误拦。**不用**「无逐字对位就退」（殿本页 7／序页 ≥60 格看图是真字）与「库 diff＋cov<0.85」（殿本 13 格真字）。
 - PATCH（12-25，用户令找长期方案；**指纹变更：无**，不改主切法、没有新开关）：新增 `seg/stroke_owner.py` 与 `scripts/read_alt_cells.py`。「一二三户音高畫」这类字隔白的横画、点归上字还是下字，改看「归过去两边还是不是字」：格数不变、各种归法认一遍，出整列备选表（`src: model:stroke-owner-v1`），第四步按整理本挑；`lost` 点收框时当渣扔掉的一横。脉经金标列对的格 524→531、无一列变少；数字与局限见 `doc/2-切字/笔画归属.md`。四书 cut-bench 未跑（中心库取不到）。
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
 - PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
