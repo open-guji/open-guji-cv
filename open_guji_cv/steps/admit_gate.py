@@ -15,7 +15,7 @@
 """
 from __future__ import annotations
 
-from .seed_admit_cell_state import _flat_bar_pass, _jiazhu_uneven_pass, _scratch_suspect_pass, _seg_box_pass, _small_box_pass, _tall_box_pass, near_agree_pass
+from .seed_admit_cell_state import _flat_bar_pass, _jiazhu_uneven_pass, _noref_bar_pass, _scratch_suspect_pass, _seg_box_pass, _small_box_pass, _tall_box_pass, near_agree_pass
 from .seed_admit_groups import gated_shape_pass
 from .seed_admit_lanes import (
     _group_flow_variant_weak_pass,
@@ -142,6 +142,10 @@ def holds_downgrade_block(ctx, page, p, *, out, mmap, mmap_raw, amap, dmap, csta
     d_sm = _small_box_pass(ctx, page, out)
     n_auto -= d_sm
     n_review += d_sm
+    # 无整理本字的一二三闸（降，CV4 12-25，CV0 定，恒开、不分书）：放行字是 一二三、整理本这一位没有字的已放行格（lone_yi、用户裁定人裁钉除外）一律送审，归 seg_defect
+    d_nb = _noref_bar_pass(ctx, page, out)
+    n_auto -= d_nb
+    n_review += d_nb
     if p.near_agree_veto:
         # 3b 近字组结论冲突闸（降，CV4 12-22，缺省开、不分书）：放行字与 3b 该近字组的 agree 结论是同组另一个字 → 送审，落 near_form_guard
         d_na = near_agree_pass(ctx, page, out, p)
