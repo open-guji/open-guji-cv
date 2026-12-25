@@ -473,6 +473,9 @@ def _page_tokens(step: Step, book: BookSpec, page: int, params: BaseModel | None
     pk = period_kind_token(params, book, page)
     if pk:
         out["period_kind"] = pk
+    gx = guanxian_token(step, book, page)       # 新旧口径都带：旧条目（没这个键）判过期，官衔页才会重算
+    if gx:
+        out["guanxian"] = gx
     tok = ref_profile_token(step, book, page)
     if tok:
         out["ref_profile"] = tok
@@ -485,6 +488,24 @@ def _page_tokens(step: Step, book: BookSpec, page: int, params: BaseModel | None
         if fp:
             out["free_pins"] = fp
     return out
+
+
+#: 官衔页代码版本：官衔页（册配置 page_kinds.guanxian，即 border_detect_gate.guanxian_pages）上这几步的产物随官衔页专用代码变
+#: （column_geometry 列窗／页级先验、row_segment 名单列列内切分 seg.guanxian_cut、row_segment_gate 待审旗），
+#: 而指纹登记成了「非官衔页逐字节同」。所以官衔页按页带此键，之后改官衔页代码就把它升一号；非官衔页不写键、指纹逐位不变。
+GUANXIAN_STEPS = frozenset({"column_geometry", "row_segment", "row_segment_gate"})
+GUANXIAN_CODE_VER = "v1"       # v1＝12-25 列窗宽窄不等＋need=1＋seg.guanxian_cut 列内切分（CV2）
+
+
+def guanxian_token(step: Step, book: BookSpec, page: int) -> str | None:
+    """本页在册配置的官衔页名单里、且本步是 `GUANXIAN_STEPS` 之一：给 `GUANXIAN_CODE_VER`；其余 None（不写键）。"""
+    if step.spec.id not in GUANXIAN_STEPS:
+        return None
+    raw = ((getattr(book, "params", None) or {}).get("border_detect_gate") or {}).get("guanxian_pages")
+    if not raw:
+        return None
+    from .page_params import _page_in
+    return GUANXIAN_CODE_VER if _page_in(raw, page) else None
 
 
 def period_kind_token(params: BaseModel | None, book: BookSpec, page: int) -> str | None:
