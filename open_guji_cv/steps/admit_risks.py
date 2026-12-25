@@ -390,3 +390,8 @@ def no_exemplar_pass(res, gm: dict | None, counts: dict | None, *, top_cov: floa
             rec.evidence = {**(rec.evidence or {}), "no_exemplar": {"lib": cs[0][0], "cov": round(float(cs[0][1]), 4)}}
             n += 1
     return n
+
+
+def count_why(res) -> Counter:
+    return Counter(((r.evidence or {}).get("ref_only_form") or {}).get("why")
+                   for col in res.columns or [] for r in col.chars or [] if (r.evidence or {}).get("ref_only_form"))
