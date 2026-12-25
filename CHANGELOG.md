@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
 
+- PATCH（CV2 12-24，用户未另定；CV0 同意做 A，目标 v0.12.33；**指纹变更：row_segment 起过期**；已出 v0.1 的册不重跑）：row_segment 普通正文列也读印章：模板认出的印（有笔画掩码）压着的格，格里 ≥90%（SEAL_BLANK_STROKE，按连通块；殿本 556 个印内格 487 个 ≥0.95，压着印边的真字 0.6–0.8，所以比表格空列用的 SEAL_STROKE 0.7 严）的墨落在印笔画上＝印章不是字，记空（占槽不改格数，格上打 `seal_ink` 旗、列上打 `seal_ink：…` 旗）；表认下的字格（layout_char）不动。此前只有表说整列空的列和职名列看印，殿本 01:203／07:133／15:151／21:225／30:140 等整页藏书印被切成 16–26 格 char（CV4 清单 164 格）。只有模板印（source=template）有掩码，无掩码的大印／人工框／网点印不在此列。
+
 - PATCH（CV1 12-24，开关清理·合并①，CV0 定等 v0.12.21 发后合；指纹逐位不变，不让产物过期）：退役 `border_detect_gate.expected_cols`（全库 1,340 册都没设，None＝取书级 `expected_cols`），闸只读页表或书级；写了值会报错，指纹里补回原值 None（`core/retired_params.py` always）。`retired_check` 本机 4 个工作区 174 册 5046 步次 params_hash 不同 0 处。`expected_cols_pages` 各步各存一份的统一要碰 `core/book.py`／CV2 的列几何与闸，不在本 PR。
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
 - PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。

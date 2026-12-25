@@ -541,6 +541,7 @@ def _title_fit_bounds(img, lay: dict, occ: set, n_body: int, n_raised: int, cont
 #: ≥ SEAL_STROKE 的墨属于有墨点落在印框里的连通块，也算印——印边压着相邻空列的一窄条，碎墨切成格（史記 r53，SJ 2026-11-13）。
 #: 有字的列不开：印压着题列时，字的下半截落在印框里，会被当印泥记空、格网挑错（史記 26 p166 c6「四」）。
 SEAL_OVERLAP, SEAL_STROKE = 0.5, 0.7
+SEAL_BLANK_STROKE = 0.9                  # 普通正文列里模板印记空的墨占比（比 SEAL_STROKE 严：压着印边的真字 0.6–0.8，殿本 556 个印内格 487 个 ≥0.95）
 #: 大印下的列：等距格网在印外比按打分挑出的格网多劈这么多个字，就不硬取等距格网（1.41）
 STAIN_GRID_MARGIN = 2
 
@@ -670,7 +671,7 @@ def _clear_seal_top_residue(img, mapper, seals, ink_threshold: int = 128, rim: f
     return out
 
 
-def _in_seal(seals, mapper, img=None, ink_threshold: int = 128, stain_ink: bool = False):
+def _in_seal(seals, mapper, img=None, ink_threshold: int = 128, stain_ink: bool = False, stroke_frac: float | None = None):
     """格（列图坐标）落在某方印里的判定函数（量法见 SEAL_OVERLAP／SEAL_STROKE）；没有印或列图映射时为 None。
     `img` 是这一列的列图（界行、版框已清掉），量小印笔画时取格里的墨点映回原图去对掩码；不给就只按框量。
     `stain_ink`：大印（无掩码）框重叠不到 SEAL_OVERLAP 时再按墨量——格里 ≥ SEAL_STROKE 的墨（按连通块）落在印框里也算。
@@ -708,7 +709,7 @@ def _in_seal(seals, mapper, img=None, ink_threshold: int = 128, stain_ink: bool 
                 if 0 <= int(Y) < H and 0 <= int(X) < W and mask[int(Y), int(X)] > 0:
                     seal += int(st[i, 4])
                     break
-        return seal >= SEAL_STROKE * total
+        return seal >= (SEAL_STROKE if stroke_frac is None else stroke_frac) * total
 
     def f(c) -> bool:
         q = mapper.quad_tr(c.x0, c.y0, c.x1, c.y1)
@@ -732,6 +733,22 @@ def _in_seal(seals, mapper, img=None, ink_threshold: int = 128, stain_ink: bool 
         return False
     return f
 
+
+
+def _blank_seal_ink_cells(cells, mask_seals, mapper, img, ink_threshold: int, keep_slots=()) -> list[int]:
+    """模板认出的印（有笔画掩码）：格里 ≥ SEAL_BLANK_STROKE（0.9）的墨（按连通块）落在印笔画上＝印章不是字，记空（占槽、不改格数），返回记空的格号。
+    表认下的字格（`keep_slots`，整理本在该处有字——压在印下的真字）不动。普通正文列此前不看印（殿本 01:203 等整页印章被切成 16 格 char）。"""
+    mask_seals = [s_ for s_ in (mask_seals or []) if s_[4] is not None]            # 无掩码的印（大印框、人工框、网点印）不在此列
+    if not mask_seals or mapper is None:
+        return []
+    in_mask_seal = _in_seal(mask_seals, mapper, img, ink_threshold, stroke_frac=SEAL_BLANK_STROKE)
+    out: list[int] = []
+    for c in sorted(cells, key=lambda c_: c_.y0):
+        if c.kind != "blank" and c.slot not in keep_slots and in_mask_seal(c):
+            c.kind = "blank"
+            if c.slot not in out:
+                out.append(c.slot)
+    return out
 
 
 def _seal_rows(seals, mapper, content_x, h: int) -> tuple[int, int] | None:
@@ -2560,6 +2577,7 @@ class RowSegmentStep(Step):
         grids = {}
         # 印框（列端表空格记空的判据之一）：同样只给格位先验命中的页用
         seals = _page_seals(ctx, page) if any(pg_ == page for (pg_, _c) in layout) else []
+        mask_seals = [s_ for s_ in _page_seals(ctx, page) if s_[4] is not None]      # 模板认出的小印（有笔画掩码），格内墨在印笔画上的记空用
         if gate.period is not None and any(pg_ == page for (pg_, _c) in layout):
             grid_cols = []
             for gc in gate.columns:
@@ -3225,6 +3243,8 @@ class RowSegmentStep(Step):
                 big_heads: list[int] = []            # 并格后的字头大字格号（`big_head`）
                 if p.big_head and not human_col:
                     r, big_heads = _merge_big_heads(r, img, p, gate.period)
+                seal_ink = [] if (human_col or mapper is None) else _blank_seal_ink_cells(
+                    r.cells, mask_seals, mapper, img, p.ink_threshold, occ if lay is not None else ())
                 cells = []
                 for c in r.cells:
                     pos = _slot_to_pos(c.slot, n_raised_col)
@@ -3242,11 +3262,14 @@ class RowSegmentStep(Step):
                         # 表认下的字格：Step4 的列端渣格闸不再拿图像判据把它判空（「一」「二」在列端形同框线）
                         flags=(["layout_char"] if lay is not None and c.kind != "blank" and c.slot in occ else [])
                         + (["frame_line"] if c.slot in edge_fo and c.kind == "blank" else [])
+                        + (["seal_ink"] if c.slot in seal_ink and c.kind == "blank" else [])
                         + (["big_head"] if c.slot in big_heads and c.kind == "char" else []),
                     ))
                 flags: list[str] = list(prior_flags)
                 if edge_fo:
                     flags.append(f"edge_frame_only：列端第 {'、'.join(map(str, edge_fo))} 格只有版框线，记空")
+                if seal_ink:
+                    flags.append(f"seal_ink：第 {'、'.join(map(str, seal_ink))} 格的墨在模板印笔画上，记空")
                 if big_heads:
                     flags.append(f"big_head+{len(big_heads)}：字头大字占 2 个小字格，第 {'、'.join(map(str, big_heads))} 格是并起来的大字")
                 flags.extend(f"jiazhu_left_solo:{lo}-{hi}" for lo, hi in left_solo)

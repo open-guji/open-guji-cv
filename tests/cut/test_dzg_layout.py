@@ -384,6 +384,39 @@ def test_in_seal_counts_ink_on_the_small_seal_strokes_even_at_the_box_edge():
     assert not f(cell)
 
 
+def test_blank_seal_ink_cells_blanks_cells_whose_ink_is_on_the_template_seal_strokes():
+    """模板印（有笔画掩码）：格里的墨落在印笔画上＝印章，记空（占槽、返回格号）；格里另有字墨不动；表认下的格（keep_slots）不动；没有掩码印不管。"""
+    import numpy as np
+    from types import SimpleNamespace as C
+    from open_guji_cv.steps.row_segment import _blank_seal_ink_cells
+    H, W = 400, 400
+    mask = np.zeros((H, W), np.uint8)
+    mask[40:100, 240:300] = 1
+    mapper = C(quad_tr=lambda x0, y0, x1, y1: [(200 - x0, y0), (200 - x1, y0), (200 - x1, y1), (200 - x0, y1)],
+               to_page_tl=lambda x, y: (x + 199, y))
+    seal = (150, 0, 300, 300, mask)
+
+    def img_with(ink):
+        img = np.full((100, 100), 255, np.uint8)
+        for ys, xs in ink:
+            img[ys, xs] = 0
+        return img
+
+    def cells():
+        return [C(slot=1, kind="char", y0=0, y1=100, x0=0, x1=100), C(slot=2, kind="char", y0=0, y1=100, x0=0, x1=100)]
+    only_seal = img_with([(slice(50, 90), slice(51, 91))])
+    cs = cells()
+    assert _blank_seal_ink_cells(cs, [seal], mapper, only_seal, 128) == [1, 2] and all(c.kind == "blank" for c in cs)
+    cs = cells()
+    assert _blank_seal_ink_cells(cs, [seal], mapper, only_seal, 128, keep_slots={2}) == [1] and cs[1].kind == "char"
+    with_text = img_with([(slice(50, 90), slice(51, 91)), (slice(50, 90), slice(5, 40))])
+    cs = cells()
+    assert _blank_seal_ink_cells(cs, [seal], mapper, with_text, 128) == [] and all(c.kind == "char" for c in cs)
+    cs = cells()
+    assert _blank_seal_ink_cells(cs, [(150, 0, 300, 300, None)], mapper, only_seal, 128) == []      # 无掩码印不管
+    assert _blank_seal_ink_cells(cs, [], mapper, only_seal, 128) == []
+
+
 def test_in_seal_stain_ink_counts_seal_edge_ink_in_a_neighbour_column():
     """大印（无掩码）的印边压着相邻空列的一窄条：格与印框重叠不到一半，按框不算；`stain_ink` 时格里的墨（按连通块）
     映回原图都在印框里 → 算印；格里另有框外的墨（字）→ 不算（史記 r53）。"""
