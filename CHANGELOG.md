@@ -9,6 +9,17 @@
 - PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
 - MINOR（分层语料模型线 2026-12-24，用户在决定卡上选「记录和拦错一起上」；**指纹变更：char_decide、cell_state、group_decision 起过期**（代码哈希＋新上游 `context_layered`；v0.12.21 里这三步本来就要过期，赶同一轮），缺省开）：第四步新增 4b `context_layered`，给登记形近字组的每一格记「同样的左右邻字，全库别的书里写哪个字、把握多大」；收尾新增风险遍 `ctx_oppose`，上下文把握 ≥0.99 选了同组另一字、且两字 3a 字形分差 ≤0.01 的放行格退回待审（只放→审、不改字、不动人裁）。70 册识别稿回放退回 84 格（每册约 1.2），看图真错 45、没错 33、存疑 6。新模型 `models/ctx_ngram_v1/index.npz`（47 MB，已传 R2，`guji model fetch` 自动取）。关法：书层 `context_layered.enabled: false` 或 `char_decide.ctx_oppose: false`。见 `doc/4-定字/上下文意见.md`。
 
+## [0.12.36] - 2026-12-24
+
+**指纹变更（对 v0.12.35）：glyph_match、glyph_near、decide_gate、char_decide、cell_state、group_decision 起过期。**
+
+- 目录页印刷「一」放行：`seed_admit.lone_yi_juan`（本列下一格读「卷」、上一格正常字框；缺省开）。001 回放逐格看图零错。
+- 人裁「原图破损」（damaged）按 u 绑到现格，旧钉作废、占位出 □。
+- 3a 按图摘自证不分来路，加墨量归一防「一」类误摘。
+- `char_decide.pair_clf_oppose`、`no_exemplar`、`no_exemplar_absent_cov` 三个只放→审的开关，缺省关。
+- 取消 AI 放行批次名单（用户 12-25 定）。
+- 评测：read-3a-page 留出后漏题检查；bench 护栏行可写 lib_sha。
+
 ## [0.12.35] - 2026-12-24
 
 **指纹变更（对 v0.12.34）：align_ref、context_rank、context_decide、char_decide 起过期（夹注读序改了）。v0.12.34 不要用（夹注读序会读错）。**

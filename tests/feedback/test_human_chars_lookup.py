@@ -290,3 +290,16 @@ def test_void_rule_reports_relabel_scope():
     assert _void_rule(rules, "2026-10-28T23:17:00Z", ("東",), {"evt_u": "束"})[1] == {"event": "evt_u"}
     assert _void_rule(rules, "2026-10-28T23:17:00Z", ("束",), {"evt_u": "束"}) is None
     assert _void_rule([("20261202T1114", None)], "2026-10-28T23:17:00Z", ("東",), {})[1] is None
+
+
+def test_damaged_voids_earlier_pin_and_is_reported_as_nochar(tmp_path):
+    """人后来判这格原图破损：之前钉的字作废，记进 `nochar`（seed_admit 占位出 □）。"""
+    log = EventLog(tmp_path)
+    a = _ev("vol01:4:1:3", {"v": "confirm", "shape": "太"}, 1)
+    b = _ev("vol01:4:1:3", {"v": "damaged", "guess": "大"}, 2)
+    a.ts, b.ts = "2026-10-01T00:00:00Z", "2026-10-02T00:00:00Z"
+    log.append([a, b])
+    nochar: dict = {}
+    assert human_chars("vol01", log, by_u=True, bind=False, nochar=nochar) == {}
+    assert nochar["vol01:4:1:3"]["v"] == "damaged"
+    assert nochar["vol01:4:1:3"]["guess"] == "大"
