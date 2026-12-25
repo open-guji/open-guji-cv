@@ -78,7 +78,7 @@ class ImageCache:
         return self.root / book / kind_id / f"{key}.{ext}"
 
     # ── 页级戳 ───────────────────────────────────────────────────────
-    _PAGE_RE = re.compile(r"^p\d{4}")
+    _PAGE_RE = re.compile(r"^p\d{4,}")   # 页号超过四位时整段取，免得 p00241 被当成 p0024
 
     def _stamps_path(self, book: str, kind_id: str) -> Path:
         return self.root / book / kind_id / "_stamps.json"
