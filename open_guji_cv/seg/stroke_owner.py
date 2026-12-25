@@ -5,8 +5,12 @@
 
 **做法**（格数不变，只挪界线）：
 1. 每格的墨按连通块拆成「截」、行上叠着的并作一截（`strokes`）——一截是这一步的最小单位，不切断、不删除，总有且只有一格要它；
-2. 相邻几截拼成一个候选字，认一遍，首位概率的对数当「像字分」（`read` 由调用方注入，本模块不依赖第三步）；
-3. 在格数不变的前提下取总分最高的分法（`reassign`）。改动一格扣 `MOVE_COST`，扣完不比现状高就不动。
+2. 只有「一横」「一点一横」（亠）能换主（`bar_shape`、`_cuts`），且只能换到紧挨着的那格：草头、竹头、宀、句读圈点归过去以后
+   认字照样给高分（「自｜箠」→「息｜垂」），四书评测里改坏的多是它们，所以按形状先挡住；
+3. 上下两格各拼成候选字认一遍，首位概率的对数当「像字分」（`read` 由调用方注入，本模块不依赖第三步）；
+4. 在格数不变的前提下取总分最高的分法（`reassign`）。改动一格扣 `MOVE_COST`，扣完不比现状高就不动。
+
+`seam_line` 把归属图变成逐 x 的折线（整字列用）；夹注行只能写直线格界，`straight_lines` 找切错墨最少的 y，仍切掉一块笔画的列不该出备选。
 
 「旦｜二」与「一百｜三」这类两边都成字的，像字分也可能分不清，所以本模块**只出备选，不改主切法**；挑哪份由第四步按整理本裁
 （`steps/seed_admit_altcut._model_col_wins`），没有整理本的列入待审。出表工具 `scripts/read_alt_cells.py`。
@@ -19,7 +23,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Sequence
 
 import numpy as np
@@ -28,9 +32,23 @@ from scipy import ndimage
 SAME_ROW = 0.5       # 两块墨行上叠过矮的那块这么多，算同一截（「心」的点、「三」一横断成的两段）
 MIN_AREA = 0.005     # 截的墨不到这么多 × 格距² 是墨点，并进同格相邻的截，不单独挪（格距 110px 时约 60px）
 MAX_H = 1.35         # 候选字高不过这么多格距（现行那份不受限）
-MAX_STROKES = 7      # 候选字至多由这么多截拼成（「三」3 截、「言」5 截、印得断的字更多）
+MAX_BARS = 2         # 一条界线至多挪过这么多道横（「二」整个划错）
+BAR_W = 0.3          # 横至少这么宽、
+BAR_H = 0.45         # 连点带横至多这么高（格距倍数，下同）
+BAR_FILL = 0.85      # 左右断开的不到 15%；下沿也至少这么大比例落在一条直线上
+BAR_WAVE = 0.05      # 下沿离那条直线不过这么多
+BAR_SLOPE = 0.35     # 直线的斜率上限
+BAR_THICK = 0.17     # 厚过这么多的地方算「鼓出来」
+KNOB = (0.3, 0.25)   # 横的右端顿笔：至多占横宽、高这么多，不算鼓出来
+DOT_W = 0.5          # 鼓出来的那处至多占横宽的这么多（亠 的点）
+DOT_MAX = (0.3, 0.35, 0.03)   # 与横断开的点：宽、高、墨量（× 格距²）都不到这些
 P_FLOOR = 1e-3       # 像字分的下限：再不像也只记到这里，免得一格的糊字压过全段
 MOVE_COST = 0.5      # 候选字与现行不同，每格扣这么多（自然对数）
+P_FLOOR_REF = 1e-4   # 知道该是什么字时，「像那个字」的概率下限（那个字常排在首位之后，留低一档才看得出涨跌）
+REF_OK_P = 0.3       # 换过以后，每一格像该有的字的概率都到这么多、且都比原来高，才算「整理本支持这么换」（`by_ref`）
+REF_ONE_OLD, REF_ONE_NEW = 0.5, 0.6     # 只有一侧有整理本字可比时，那一侧要从不像变成很像（2026-12-25 用户标注 128 张定的，见 doc/2-切字/笔画归属.md）
+BAR_WORDS = frozenset("一二三")
+REF_COST = 0.15      # 知道该是什么字时改动一格扣的：两边都像该有的字这一条本身就严，不用扣 MOVE_COST 那么多
 LOST_NEAR = 0.6      # 丢了的横画离它的字不过这么多格距（「二」两横之间约 0.5）
 LOST_GAIN = 0.5      # 拼回去像字分涨这么多 → 是字的一笔
 LOST_OTHER_P = 0.5   # 或者变成另一个字，首位概率 ≥ 这个、
@@ -38,6 +56,8 @@ LOST_OTHER_DROP = 0.1   # 且像字分没跌过这么多（「二」「三」、
 
 #: 认字：候选字布尔图列表 → 每个的（首位字，概率）
 Read = Callable[[list[np.ndarray]], Sequence[tuple[str, float]]]
+#: 像不像：（候选字布尔图列表，要问的字）→ 每个图的 {字: 概率}
+Like = Callable[[list[np.ndarray], list[str]], Sequence[dict[str, float]]]
 
 
 def _score(p: float) -> float:
@@ -101,6 +121,39 @@ def strokes(owner: np.ndarray, n: int, period: float) -> list[Stroke]:
     return out
 
 
+def bar_shape(mask, period):
+    """一截是不是「一横」或「一点一横」（亠）→ "bar"／"dot_bar"／None。
+    看各 x 的墨的下沿：横的下沿是一条（可斜的）直线，左右不断；往上最多鼓出一处、窄的（点）。
+    草头、竹头鼓出两处，宀、八、灬的下沿不直或中间断开，都不算。"""
+    ys, xs = np.nonzero(mask)
+    if not len(ys):
+        return None
+    m = mask[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    h, w = m.shape
+    on = m.any(axis=0)
+    if w < BAR_W * period or h > BAR_H * period or on.mean() < BAR_FILL:
+        return None
+    x = np.nonzero(on)[0]
+    low = h - 1 - m[::-1, x].argmax(axis=0)
+    keep = np.ones(len(x), bool)
+    for _ in range(3):                                   # 去掉笔端的顿笔再拟合
+        k, b = np.polyfit(x[keep], low[keep], 1)
+        off = np.abs(low - (k * x + b))
+        keep = off <= max(BAR_WAVE * period, 2)
+        if keep.sum() < 2:
+            return None
+    if keep.mean() < BAR_FILL or abs(k) > BAR_SLOPE:
+        return None
+    rise = low - m[:, x].argmax(axis=0)
+    tall = rise > BAR_THICK * period
+    edge = np.flatnonzero(np.diff(np.concatenate([[0], tall.astype(int), [0]])))
+    humps = [(a, b) for a, b in zip(edge[::2], edge[1::2]) if b - a > 0.03 * period
+             and not (b == len(x) and b - a <= KNOB[0] * w and rise[a:b].max() <= KNOB[1] * period)]
+    if not humps:
+        return "bar"
+    return "dot_bar" if len(humps) == 1 and humps[0][1] - humps[0][0] <= DOT_W * w else None
+
+
 def _tight(m: np.ndarray) -> np.ndarray:
     ys, xs = np.nonzero(m)
     return m[ys.min():ys.max() + 1, xs.min():xs.max() + 1] if len(ys) else m[:1, :1]
@@ -117,40 +170,105 @@ def glyph(parts: Sequence[Stroke]) -> np.ndarray:
 
 @dataclass(frozen=True)
 class Move:
-    """改动后的分法。`owner` 是新的归属图（没成截的零星墨行照旧）；`lines` 是挪了的界线 {i: 第 i、i+1 格之间的新 y}（取上格末截与下格首截的
-    中点）；`changed` 是墨变了的格 [(下标, 原来认作, 现在认作)]，认作＝(字, 概率)；`gain` 是扣完改动代价后净赢的分。"""
+    """改动后的分法。`owner` 是新的归属图（没成截的零星墨行照旧）；`moved` 是挪了的界线（i＝第 i、i+1 格之间）；
+    `changed` 是墨变了的格 [(下标, 原来认作, 现在认作)]，认作＝(字, 概率)；`gain` 是扣完改动代价后净赢的分。"""
     owner: np.ndarray
-    lines: dict[int, float]
+    moved: list[int]
     changed: list[tuple[int, tuple[str, float], tuple[str, float]]]
     gain: float
+    fits: dict[int, tuple[float, float]] = field(default_factory=dict)      # 按「像不像该有的字」比的格 → 那个字的概率（原来, 现在）
 
 
-def reassign(owner: np.ndarray, n: int, period: float, read: Read) -> Move | None:
-    """一段连着的 n 格重新分截。没有更好的分法返回 None。"""
+def ref_supports(changed, moved, fits: dict, words: dict | None = None) -> bool:
+    """整理本支不支持这么换。`changed` 墨变了的格，`moved` 挪过的格界（i＝第 i、i+1 格之间），`fits` 按该有的字比过的格 → 概率（原来, 现在），
+    `words` 格 → 该有的字。
+
+    - 知道该是什么字的格，都要更像那个字、且到 `REF_OK_P`。只要有一格没更像就不算：「闕三」的顶横划给「闕」，「三」成了整理本的「二」，
+      涨得很多，「闕」却没有更像（那是压着下版框的「二」）。
+    - 有的格没有整理本字可比（对不上位、异体太远）时，挪过的每一条格界都要有一侧「原来不像（< `REF_ONE_OLD`）、现在很像（≥ `REF_ONE_NEW`）」。
+      一二三不能单独作证：多一横少一横总能凑成另一个。"""
+    known = {i: fits[i] for i in changed if i in fits}
+    if not known or any(new <= old or new < REF_OK_P for old, new in known.values()):
+        return False
+    if len(known) == len(set(changed)):
+        return True
+    strong = {i for i, (old, new) in known.items() if old < REF_ONE_OLD and new >= REF_ONE_NEW and (words or {}).get(i) not in BAR_WORDS}
+    return all({i, i + 1} & strong for i in moved)
+
+
+def by_ref(mv: Move, words: dict | None = None) -> bool:
+    return ref_supports([i for i, _a, _b in mv.changed], mv.moved, mv.fits, words)
+
+
+def _is_dot(s: Stroke, period: float) -> bool:
+    m = _tight(s.mask)
+    return m.shape[1] < DOT_MAX[0] * period and m.shape[0] < DOT_MAX[1] * period and s.area < DOT_MAX[2] * period * period
+
+
+def _cuts(ss: list[Stroke], shapes: list[str | None], old: list[int], i: int, period: float) -> set[int]:
+    """第 i 条界线（第 i-1、i 格之间，现行在 `old[i]` 截之前）还可以落在哪几截之前：往下、往上各挪过至多 `MAX_BARS` 道横，
+    带点的横（连着的亠，或断开的点＋横）挪过就停。两边都至少留一截。"""
+    here, lo, hi = old[i], old[i - 1], old[i + 1]
+    out, k = {here}, here
+    while k < hi - 1 and k - here < MAX_BARS and shapes[k]:
+        k += 1
+        out.add(k)
+        if shapes[k - 1] == "dot_bar":
+            break
+    if here < hi - 2 and shapes[here + 1] == "bar" and _is_dot(ss[here], period):
+        out.add(here + 2)
+    k = here
+    while k > lo + 1 and here - k < MAX_BARS and shapes[k - 1]:
+        k -= 1
+        out.add(k)
+        if shapes[k] == "dot_bar":
+            break
+        if k > lo + 1 and _is_dot(ss[k - 1], period):
+            out.add(k - 1)
+            break
+    return out
+
+
+def reassign(owner: np.ndarray, n: int, period: float, read: Read, want: Sequence[set[str]] | None = None,
+             like: Like | None = None) -> Move | None:
+    """一段连着的 n 格重新分截（只挪横，见 `_cuts`）。没有更好的分法返回 None。
+
+    `want`：各格按整理本该是什么字（连同它的异体；不知道的给空集），配 `like` 用。知道的格不看「像不像某个字」，改看「像不像该有的那个字」：
+    「二」少一横仍是个像样的「一」，只有这样才分得出对错。该有的字在哪种分法下都认不出来的格，仍按首位概率算。"""
     ss = strokes(owner, n, period)
     first = [next((j for j, s in enumerate(ss) if s.cell == i), None) for i in range(n)]
     if n < 2 or None in first or len(ss) == n:      # 有格没墨，或每格都只有一截：没有可挪的
         return None
     old = [*first, len(ss)]
+    shapes = [bar_shape(s.mask, period) for s in ss]
+    cuts = [{0}, *(_cuts(ss, shapes, old, i, period) for i in range(1, n)), {len(ss)}]
+    if all(len(c) == 1 for c in cuts):
+        return None
     now = set(zip(old, old[1:]))
-    spans = sorted(now | {(a, b) for a in range(len(ss)) for b in range(a + 1, min(len(ss), a + MAX_STROKES) + 1)
-                          if ss[b - 1].y1 - ss[a].y0 <= MAX_H * period})
-    seen = dict(zip(spans, read([glyph(ss[a:b]) for a, b in spans])))
-    score = {k: _score(p) - (0.0 if k in now else MOVE_COST) for k, (_ch, p) in seen.items()}
-    nxt: dict[int, list[int]] = {}
-    for a, b in spans:
-        nxt.setdefault(a, []).append(b)
+    spans = sorted(now | {(a, b) for i in range(n) for a in cuts[i] for b in cuts[i + 1]
+                          if a < b and ss[b - 1].y1 - ss[a].y0 <= MAX_H * period})
+    glyphs = [glyph(ss[a:b]) for a, b in spans]
+    seen = dict(zip(spans, read(glyphs)))
+    was = list(zip(old, old[1:]))
+    score = {(i, k): _score(p) - (0.0 if k == was[i] else MOVE_COST) for i in range(n) for k, (_ch, p) in seen.items()}
+    known: dict[int, dict] = {}
+    if want is not None and like is not None and any(want):
+        probs = like(glyphs, sorted(set().union(*want)))
+        for i, w in enumerate(want):
+            fit = {k: max((d.get(c, 0.0) for c in w), default=0.0) for k, d in zip(spans, probs) if k[0] in cuts[i] and k[1] in cuts[i + 1]}
+            if max(fit.values(), default=0.0) > P_FLOOR_REF:
+                known[i] = fit
+                score.update({(i, k): math.log(max(p, P_FLOOR_REF)) - (0.0 if k == was[i] else REF_COST) for k, p in fit.items()})
     best: dict[int, tuple[float, list[int]]] = {0: (0.0, [0])}
-    for _ in range(n):
+    for i in range(1, n + 1):
         step: dict[int, tuple[float, list[int]]] = {}
         for a, (v, path) in best.items():
-            for b in nxt.get(a, ()):
-                t = v + score[a, b]
-                if b not in step or t > step[b][0]:
-                    step[b] = (t, [*path, b])
+            for b in cuts[i]:
+                if (a, b) in seen and (b not in step or v + score[i - 1, (a, b)] > step[b][0]):
+                    step[b] = (v + score[i - 1, (a, b)], [*path, b])
         best = step
     total, path = best[len(ss)]                     # 现行分法总在候选里，一定走得到
-    gain = total - sum(score[k] for k in now)
+    gain = total - sum(score[i, k] for i, k in enumerate(was))
     if path == old or gain <= 0:
         return None
     new = list(zip(path, path[1:]))
@@ -158,10 +276,34 @@ def reassign(owner: np.ndarray, n: int, period: float, read: Read) -> Move | Non
     for i, (a, b) in enumerate(new):
         for s in ss[a:b]:
             out[s.y0:s.y1][s.mask] = i
-    lines = {i: (max(s.y1 for s in ss[new[i][0]:b]) + min(s.y0 for s in ss[b:new[i + 1][1]])) / 2
-             for i, b in enumerate(path[1:-1]) if b != old[i + 1]}
-    was = list(zip(old, old[1:]))
-    return Move(out, lines, [(i, seen[o], seen[k]) for i, (o, k) in enumerate(zip(was, new)) if o != k], round(gain, 2))
+    moved = [i for i, b in enumerate(path[1:-1]) if b != old[i + 1]]
+    return Move(out, moved, [(i, seen[o], seen[k]) for i, (o, k) in enumerate(zip(was, new)) if o != k],
+                round(gain, 2), {i: (fit[was[i]], fit[new[i]]) for i, fit in known.items()})
+
+
+def straight_lines(owner: np.ndarray, n: int) -> list[tuple[float, int]]:
+    """归属图 → 相邻两格之间切错墨最少的直线格界：[(y, 切到对面的墨像素数)]，一样少的取中间那条。"""
+    rows = np.stack([(owner == i).sum(axis=1) for i in range(n)])
+    out = []
+    for up, down in zip(rows, rows[1:]):
+        # 界线在第 y 行之前：上格 y 行起的墨、下格 y 行前的墨都切错
+        wrong = np.concatenate([np.cumsum(up[::-1])[::-1], [0]]) + np.concatenate([[0], np.cumsum(down)])
+        at = np.flatnonzero(wrong == wrong.min())
+        out.append((float(at[0] + at[-1]) / 2, int(wrong.min())))
+    return out
+
+
+def seam_line(owner: np.ndarray, i: int, x0: int, x1: int, y: float) -> tuple[list[int], int]:
+    """第 i、i+1 格之间的折线：x0..x1 每个 x 取切错墨最少的行，一样少的取离直线 `y` 最近的。返回 (逐 x 的 y, 切到对面的墨像素数)。
+    折线行号的意思同 `CellRec.seam_*`：该行起归下格。"""
+    up, down = owner[:, x0:x1] == i, owner[:, x0:x1] == i + 1
+    pad = np.zeros((1, x1 - x0), int)
+    wrong = (np.concatenate([np.cumsum(up[::-1], axis=0)[::-1], pad])
+             + np.concatenate([pad, np.cumsum(down, axis=0)]))
+    least = wrong.min(axis=0)
+    off = np.abs(np.arange(len(wrong)) - round(y))[:, None]
+    at = np.where(wrong == least, off, len(wrong) + 1).argmin(axis=0)
+    return [int(v) for v in at], int(least.sum())
 
 
 def orphan_strokes(ink: np.ndarray, boxes: Sequence[tuple[float, float, float, float]], period: float,

@@ -362,6 +362,66 @@ def test_model_alt_picked_by_coord_lib_hits():
     assert _pick_alt_cols(*args, boxes(full), boxes([y + 8 for y in full]), trace=tr, **kw) == [] and tr[0][1] == "model_same"
 
 
+def test_stroke_alt_passes_same_cut_only_on_its_own_cells():
+    """只把一道横改归邻格的备选：框几乎不变，不算「没变化」；但多认对的得是框变了的格，原来相合的一个不许少。没标记的列照旧。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.products.kinds.recog import AdmitRec, AlignRec, ColumnAdmit, PageAdmit, PageAlignRef
+    from open_guji_cv.steps.seed_admit_altcut import _pick_alt_cols, stroke_alt_cols, stroke_ref_cols
+
+    ids = [f"b:1:3:{i}" for i in range(1, 7)]
+    adm = PageAdmit(page=1, columns=[ColumnAdmit(col=3, chars=[AdmitRec(id=i, slot=n) for n, i in enumerate(ids, 1)])])
+
+    def ref(slots):
+        return PageAlignRef(page=1, ref_kind="text", chars=[
+            AlignRec(id=ids[i - 1], col=3, slot=i, align_char="甲", align_op="equal") for i in slots])
+
+    def chars(**top):
+        return NS(columns=[NS(col=3, chars=[NS(id=i, slot=n, sub=None, cell_type="char", ink_ratio=0.2,
+                                               bbox_page=[0, 50 * n + top.get(f"s{n}", 0), 50, 50 * n + 40]) for n, i in enumerate(ids, 1)])])
+
+    def pick(eq_main, eq_alt, stroke={3: {"3", "4"}}, said=None):
+        tr = []
+        got = _pick_alt_cols([3], adm, adm, ref(eq_main), ref(eq_alt), chars(), chars(s4=-8), model_cols={3: []}, trace=tr,
+                             stroke_cols=stroke, stroke_refs={3: said})
+        return got or tr[0][1]
+    assert pick([1, 2, 3], [1, 2, 3, 4]) == [3]
+    assert pick([1, 2, 3], [1, 2, 3, 4], stroke={}) == "model_same"
+    assert pick([1, 2, 3], [1, 2, 3, 5]) == "stroke_no_gain"          # 多认对的那格没挪过界线
+    assert pick([1, 2, 3], [1, 2, 4, 5]) == "stroke_no_gain"          # 原来相合的丢了一个
+
+    # 一个字也没多认对，但出表时按整理本字比过：本遍对位还是那个字就换；对位变了、或原来相合的丢了，不换
+    assert pick([1, 2, 3], [1, 2, 3], said={"2": "甲", "3": "甲"}) == [3]
+    assert pick([1, 2, 3], [1, 2, 3], said={"2": "甲", "3": "乙"}) == pick([1, 2, 3], [1, 2, 3]) == "model_ref"
+    assert pick([1, 2, 3], [1, 2], said={"2": "甲", "3": "甲"}) == "model_ref"
+    assert stroke_ref_cols(NS(alt_columns=[NS(col=3, alt_id=None, flags=["stroke_move：…", "stroke_ref：2=之,3b=乘"]),
+                                           NS(col=4, alt_id=None, flags=["stroke_move：…"])])) == {3: {"2": "之", "3b": "乘"}}
+
+    def cell(slot, y0, y1, sub=None):
+        return NS(slot=slot, sub=sub, y0=y0, y1=y1, seam_top=None, seam_bottom=None)
+    cells = NS(columns=[NS(col=3, cells=[cell(1, 0, 9), cell(2, 9, 20), cell(3, 20, 30, "b")])],
+               alt_columns=[NS(col=3, alt_id=None, flags=["stroke_move：…"], cells=[cell(1, 0, 9), cell(2, 9, 18), cell(3, 18, 30, "b")]),
+                            NS(col=4, alt_id=None, flags=["alt_cells：…"]), NS(col=5)])
+    assert stroke_alt_cols(cells) == {3: {"2", "3b"}} and stroke_alt_cols(cells, "a2") == {} and stroke_alt_cols(None) == {}
+
+
+def test_stroke_alt_keeps_main_result_on_unmoved_cells():
+    """换上只挪一道横的备选后，没挪过界线的格照抄主切法那遍（备选那遍少读几样证据，会白白退审），挪过的格用备选那遍。"""
+    from open_guji_cv.products.kinds.recog import AdmitRec, ColumnAdmit, PageAdmit
+    from open_guji_cv.steps.seed_admit_altcut import keep_unmoved
+
+    def adm(*rows):
+        return PageAdmit(page=1, columns=[ColumnAdmit(col=3, chars=[AdmitRec(id=f"b:1:3:{n}", slot=n, char=ch, admit=ok)
+                                                                    for n, (ch, ok) in enumerate(rows, 1)])])
+    main, res = adm(("等", True), ("品", True), ("三", True)), adm(("等", False), ("高", False), ("三", True))
+    assert keep_unmoved(res, main, {3: {"2"}}) == 1
+    assert [(r.char, r.admit) for r in res.columns[0].chars] == [("等", True), ("高", False), ("三", True)]
+    res.columns[0].chars[0].admit = False
+    assert main.columns[0].chars[0].admit                         # 抄的是副本，后面降审不连累主切法那遍
+    other = adm(("等", False), ("高", False), ("三", True))
+    assert keep_unmoved(other, main, {4: {"2"}}) == 0 and not other.columns[0].chars[0].admit
+
+
 def test_model_alt_text_page_keeps_matched_ink_and_one_to_one():
     """逐字对齐的页：已和整理本相合的有墨格不许漏（列尾「一」），没对上的框线渣照漏；现行一字一格全对上时，模型不许多出没对上的格。"""
     from types import SimpleNamespace as NS
@@ -574,6 +634,10 @@ def test_model_ref_only_needs_unchanged_box_or_human_exemplar(tmp_path):
     args = (gm, main, chars({5: 200, 6: 300}), chars({i: i * 100 + (40 if i > 3 else 2) for i in range(1, 10)}), str(db))
     ctx = NS(log=lambda m: None)
     assert model_ref_only_pass(ctx, 1, res, {4}, *args) == 0
+    # 只挪了一道横的列：同一格主切法已放行同一个字的（5）不退审，放的是别的字的（6）照退
+    stroke = res.model_copy(deep=True)
+    assert model_ref_only_pass(ctx, 1, stroke, {3}, *args, stroke_cols={3: {"5", "6"}}) == 5
+    assert [r.slot for r in stroke.columns[0].chars if r.admit] == [1, 2, 4, 5]
     assert model_ref_only_pass(ctx, 1, res, {3}, *args) == 6
     got = {r.slot: r for r in res.columns[0].chars}
     assert [i for i, r in got.items() if r.admit] == [1, 2, 4]
