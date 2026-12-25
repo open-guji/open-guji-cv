@@ -20,6 +20,28 @@ def _have(mod: str) -> bool:
     return importlib.util.find_spec(mod) is not None
 
 
+def rare_index_problem() -> str | None:
+    """罕见字索引能不能与发布版一致：字体档齐、本机规格算出的版本在已发布清单里（判据同 manager `ops/index_gate`）。
+
+    缺字体时索引会用残缺字体现建、不报错，`rare_ref` 静默少认字（康熙候选包 5 格）。
+    放在这里而不放进认字模块：认字模块的源码进步指纹与向量包版本号，改一行就让各书产物过期。"""
+    from .core.font_files import missing
+    gone = [i["path"] for i in missing() if i["path"].lower().endswith((".ttf", ".otf"))]
+    if gone:
+        return (f"缺 {len(gone)} 个字体档（如 {gone[0]}）：罕见字索引会用残缺字体现建，rare_ref 静默少认字。"
+                f"先 `guji font fetch`（要读令牌）")
+    from .clustering import cnn_candidates as cc
+    from .clustering import emb_pack
+    if not Path(cc.DEFAULT_CKPT).is_file():
+        return None                                  # 缺权重另有一条
+    spec = emb_pack.current_spec()
+    if emb_pack.find(spec):
+        return None
+    return (f"罕见字索引版本对不上发布版：本机 {emb_pack.version_of(spec)}，已发布 "
+            f"{', '.join(m['version'] for m in emb_pack.manifests()) or '无'}。"
+            f"先 `guji font fetch`／`guji model fetch`")
+
+
 def check(eng, steps: list[str]) -> list[str]:
     """返回缺的东西，一条一句人话；空表＝齐了。"""
     from .clustering import cnn_candidates as CNN
@@ -49,6 +71,10 @@ def check(eng, steps: list[str]) -> list[str]:
             out.append("没装 torch：Step5-b rare_candidates 没有 embedding 候选")
         elif not Path(CNN.DEFAULT_CKPT).is_file():
             out.append(f"缺识别权重 {CNN.DEFAULT_CKPT}：Step5-b 没有 embedding 候选")
+    if "rare_candidates" in steps or ("glyph_candidate" in steps and _params(eng, "glyph_candidate", "enabled")):
+        msg = rare_index_problem()
+        if msg:
+            out.append(msg)
     if "glyph_candidate" in steps and _params(eng, "glyph_candidate", "enabled"):
         # 3c 按图候选（12-08，CV0 定）：报的「r5 权重或全字表向量包不可用」就是这两样缺一，整步会整页失败、几十分钟后才知道。
         # 全字表包按 current_spec 找、与书无关（不是 12-03 说的按书字表索引）。

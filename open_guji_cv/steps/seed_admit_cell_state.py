@@ -130,7 +130,7 @@ def _symbol_review_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: l
 _SEAL_STRONG = frozenset({"match_ref", "match_solo", "witness3", "match_margin", "iron"})
 
 
-def _seal_blank_flip(out: list, seal: dict, coord: dict) -> int:
+def _seal_blank_flip(out: list, seal: dict, coord: dict, kept: set = frozenset()) -> int:
     """盖章空栏判空的格级保险（`seal_blank_page`，道 B 规格 overview#493）。→ 从放行挪走的格数。
 
     `seal` 是 `occlusion.page_seal_blank` 的候选格（印框内、重叠够）。候选格同时满足下列三条才挪：
@@ -158,9 +158,9 @@ def _seal_blank_flip(out: list, seal: dict, coord: dict) -> int:
             _demote(rec, "seal_blank_flip")
             rec.admit, rec.channel, rec.char, rec.provenance = False, None, None, ""
             rec.doubts = sorted(doubts | {"occluded"})
+            oev = {"via": "none"} if rec.id in kept else {"via": "coord_blank", "ref_blank": True}   # 有字的格只退待审，不判非字
             rec.evidence = {**(rec.evidence or {}),
-                            "occluded": {"via": "coord_blank", "ref_blank": True,
-                                         "seal_blank": hit["seal_score"], "overlap": hit["overlap"]}}
+                            "occluded": {**oev, "seal_blank": hit["seal_score"], "overlap": hit["overlap"]}}
     return demoted
 
 
@@ -221,6 +221,30 @@ def _header_formula_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: 
     return n
 
 
+#: 「坐标位置上整理本没字」只说明没参照，不证明格里没字：字形库首选达到这个覆盖度就当格里有字（史記 39:2:7:10「八」0.92）。
+_KEEP_INK_COV = 0.85
+
+
+def _ink_kept(ctx: RunContext, page: int, match: PageMatch | None = None) -> set[str]:
+    """不许按 `coord_blank` 判非字的格 id：人钉列（`manual_cells`）里有候选字的格，或字形库认得出的格
+    （判 same，或首位覆盖度 ≥ `_KEEP_INK_COV`）。这些格最多挂待审。
+    小印（`crisp`，御覽之寶一类）压着的格不算认得出：篆文笔画库里常配出 0.9 以上的假字（殿本 21:225 空叶）。"""
+    if match is None:
+        match = _opt(ctx, "glyph_match", page)
+        if match is None:
+            return set()
+    cells = _opt(ctx, "cells", page)
+    pinned = {c.col for c in cells.columns if "manual_cells" in (c.flags or [])} if cells is not None else set()
+    seal: set = set()
+    has = getattr(ctx, "has_product", None)
+    if cells is not None and has is not None and has("seals", page):
+        from .occlusion import OCC_CRISP_OVERLAP, seal_overlap_cells
+        seal = set(seal_overlap_cells(cells, ctx.product("seals", page).seals, "crisp", OCC_CRISP_OVERLAP))
+    return {r.id for cc in match.columns for r in cc.chars
+            if (cc.col in pinned and r.candidates)
+            or ((cc.col, r.slot, r.sub or "") not in seal and _lib_reads_char(r, _KEEP_INK_COV))}
+
+
 def _occluded(ctx: RunContext, page: int, match: PageMatch, p: "SeedAdmitParams",
               amap: dict) -> dict[str, tuple[float, str | None, str]]:
     """本页被印章／大片污损遮住的格 → {字位 id: (密度, 默认字, 默认字来源)}。
@@ -240,6 +264,7 @@ def _occluded(ctx: RunContext, page: int, match: PageMatch, p: "SeedAdmitParams"
     if p.occluded_ref_empty_blank and ref is not None:
         past |= {int(k) for k, v in ref.coord_fallback.items() if v == "整理本行为空"}
     manual = _manual_seal_cells(ctx, page) if p.occluded_manual_seal_blank else set()
+    kept = _ink_kept(ctx, page, match)
     out: dict[str, tuple[float, str | None, str]] = {}
     for cc in match.columns:
         # 整理本这半叶没有这一列、现役对位也没给这一列任何字 → 整理本说这儿没字
@@ -270,6 +295,8 @@ def _occluded(ctx: RunContext, page: int, match: PageMatch, p: "SeedAdmitParams"
                 out[r.id] = (dens, None, "coord_blank")
             else:
                 out[r.id] = (dens, None, "none")
+            if out[r.id][2] == "coord_blank" and r.id in kept and not seal_blank:
+                out[r.id] = (dens, None, "none")         # 没参照≠没字：留格、待审，不走 R5 判非字
     return out
 
 

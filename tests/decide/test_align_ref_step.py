@@ -676,11 +676,11 @@ def test_ref2_ignores_fill_references_and_single_reference_keeps_params_hash(tmp
     assert "ref2_fingerprint" not in p.model_dump()
 
 
-def _ref2_gap_ctx(tmp_path, monkeypatch, ws, *, fill):
+def _ref2_gap_ctx(tmp_path, monkeypatch, ws, *, fill, alt=None):
     col = "文華殿大學士臣紀昀等奉敕撰欽定四庫全書總目卷一經部易類一提要"
     refs = [{"file": "prim.txt"}, {"file": "alt.txt"}]
     _write_corpus(ws, "prim.txt", (col.replace("昀等奉", "") + "毫不相干的占位") * 20)   # 主本缺「昀等奉」
-    _write_corpus(ws, "alt.txt", (col + "毫不相干的占位") * 20)
+    _write_corpus(ws, "alt.txt", ((alt or col) + "毫不相干的占位") * 20)
     ctx = make_ctx(tmp_path, make_book(BOOK, references=refs), monkeypatch=monkeypatch)
     kw = {} if fill is None else {"ref2_fill_gaps": fill}
     ctx.params["align_ref"] = AlignRefParams(corpus=str(Path(ws) / "corpus" / "prim.txt"), **kw)
@@ -697,6 +697,18 @@ def test_ref2_fill_gaps_gives_chars_only_to_cells_primary_lacks(tmp_path, monkey
     assert "".join(c1[i].align_char for i in range(9, 12)) == "昀等奉"
     assert all(c1[i].src == "ref2" for i in range(9, 12))
     assert all(not c1[i].src for i in range(1, 9)), "主本已对上的格不动"
+
+
+def test_ref2_fill_gaps_agreement_counts_synonym_variants_as_same(tmp_path, monkeypatch, ws):
+    """两本只差异体写法（爲／為）不该整页拒；补进来的仍是备用本原字。"""
+    base = "文華殿大學士臣紀昀等奉敕撰欽定四庫全書總目卷一經部易類一提要"
+    alt = base.translate(str.maketrans({"文": "爲", "大": "黃", "學": "屬", "士": "臥", "敕": "溫"}))
+    prim = base.translate(str.maketrans({"文": "為", "大": "黄", "學": "属", "士": "卧", "敕": "温"}))
+    ctx, _ = _ref2_gap_ctx(tmp_path, monkeypatch, ws, fill=None, alt=alt)
+    _write_corpus(ws, "prim.txt", (prim.replace("昀等奉", "") + "毫不相干的占位") * 20)
+    ar = STEPS["align_ref"].run_page(ctx, PAGE)["align_ref"]
+    c1 = {c.slot: c for c in ar.chars if c.col == COL}
+    assert "".join(c1[i].align_char for i in range(9, 12) if i in c1) == "昀等奉"
 
 
 def test_ref2_fill_gaps_written_false_keeps_gap(tmp_path, monkeypatch, ws):
