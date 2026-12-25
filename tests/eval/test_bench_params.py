@@ -38,3 +38,14 @@ def test_execute_fails_on_unused_params(tmp_path):
     ctx = B.BenchCtx("988g3f0wsu", [], tmp_path, {"data": str(tmp_path)}, params={"glyph_analyzer": {"enabled": True}})
     r = B.execute(spec, ctx)
     assert r.status == "failed" and "用不上" in r.reason
+
+
+def test_crop_source_info_flags_stale_crops():
+    from open_guji_cv.eval.benches.read import crop_source_info
+    old = {"instances": [{"instance_id": "a"}, {"instance_id": "b"}]}          # 旧版分片没有 crop_src：全算旧块
+    r = crop_source_info(old)
+    assert r["旧块占比"] == 1.0 and "告警" in r
+    new = {"instances": [{"crop_src": "recut-r1224:iou"}] * 8 + [{"crop_src": "old-kept:u→不像"}, {"crop_src": "old-2026-11-05"}],
+           "recut_1224": {"vols": ["02"]}}
+    r = crop_source_info(new)
+    assert r["crop_src"] == {"recut-r1224": 8, "old-kept": 1, "old-2026-11-05": 1} and r["旧块占比"] == 0.2 and "告警" not in r

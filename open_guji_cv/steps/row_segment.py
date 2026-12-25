@@ -138,6 +138,14 @@ def page_cuts_to_column(mapper, x_mid: float, ys_page: "list[float]", out_h: flo
     return out
 
 
+
+def _bnet_bounds_fit(nb: "list[float]", n_body: int, n_raised: int) -> bool:
+    """字间判官挪线后的格线能不能直接当 `segment_column(grid_bounds=…)` 重切：单调，且条数＝正文格＋抬头格＋1。
+    判官改的是试切结果 `res.boundaries`，试切时 DP 之外再拆出的格（夹注拆格、尾格并拆等）会让它比 `n_body+n_raised+1` 多，
+    原先照搬进重切，`segment_column` 抛 `grid_bounds 要 N 条格线，给了 M`，整页失败（脉经 2:69、3:18；v0.12.17 起，
+    `boundary_net_mixed` 缺省开之后）。条数对不上的列这一遍不挪线，维持试切的格线（＝v0.12.16 缺省关时的结果）。"""
+    return len(nb) == n_body + n_raised + 1 and all(b2 > b1 for b1, b2 in zip(nb, nb[1:]))
+
 def _layout_cuts(lay: dict, col_h: int, n_raised: int, mapper=None, x_mid: "float | None" = None) -> "list[float] | None":
     """格位表行里人定的整列格线（`cuts`：列图 y，自上而下，格数＋1 条），校验不过返回 None。
 
@@ -537,13 +545,20 @@ SEAL_OVERLAP, SEAL_STROKE = 0.5, 0.7
 STAIN_GRID_MARGIN = 2
 
 
-def _page_seals(ctx, page: int) -> list[tuple]:
-    """本页的印 [(规范空间印框 x0, y0, x1, y1, 小印笔画掩码或 None)]，掩码是左上原点整页的；读不到产物就是空表。"""
+def _is_halftone_seal(s) -> bool:
+    """网点斑块印（seal_detect.halftone，v0.12.15 起缺省开）：kind=crisp、source=density、无模板。框由网格密度拉出，边界不准。"""
+    return s.kind == "crisp" and s.source == "density" and not s.template
+
+
+def _page_seals(ctx, page: int, halftone: bool = True) -> list[tuple]:
+    """本页的印 [(规范空间印框 x0, y0, x1, y1, 小印笔画掩码或 None)]，掩码是左上原点整页的；读不到产物就是空表。
+    `halftone=False` 不要网点斑块印：职名列路径按框重叠丢「落在印里的字」，网点印框会盖住压在印上的整列职名字
+    （脉经 6:5:2 丢「聞檢院上護」5 字，v0.12.15–v0.12.30）；职名页本就不靠网点印（≤v0.12.14 没有这路印）。"""
     from .seal_detect import stroke_mask
     if not ctx.has_product("seals", page):
         return []
     ps = ctx.product("seals", page)
-    return [(*s.bbox, stroke_mask(s, ps.height, ps.width)) for s in ps.seals]
+    return [(*s.bbox, stroke_mask(s, ps.height, ps.width)) for s in ps.seals if halftone or not _is_halftone_seal(s)]
 
 
 def _seal_rim_residue(items, img, mapper, seals, ink_threshold: int = 128,
@@ -1534,13 +1549,14 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "boundary_net": ("boundary_net_p", "boundary_net_pmin", "boundary_net_swap_padd"), "boundary_net_swap": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (),
     "manual_follow_window": (), "cut_glyph_line": (), "adopt_rel": (), "adopt_rel_min": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "jiazhu_seam_prior": (), "jiazhu_tail_widen": (), "jiazhu_left_solo": (), "page_map_overrides": (),
+    "blank_column_bars": (),   # 2026-12-24 改回缺省关（CV0 定）：缺省关不进 dump，同原缺省开的哈希
 }
 #: 缺省开的开关：开着不进 dump。
 _DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect", "frame_edge_rules", "end_band_clamp",
                # 2026-12-21 改缺省开：开着不进 dump／指纹（指纹随之变，不登 code_equiv）；写 false 才进 dump，重建参数不落回缺省开
                "no_table_raise_guard", "thin_strip_fix", "end_ink_absorb", "short_cell_retry", "boundary_net_mixed",
                "jiazhu_wide_guard", "slots_frame_period", "header_ref_flag", "roster_title_dp", "roster_title_dp_guard",
-               "forced_jz_net_veto", "straight_seam_ink", "blank_column_bars", "dp_fail_ink_cut")
+               "forced_jz_net_veto", "straight_seam_ink", "dp_fail_ink_cut")
 #: 等于缺省值就去键。
 _DROP_IF_DEFAULT: dict[str, object] = {
     "jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_seam_snap": 0.10, "jiazhu_cut_cost": 0.0, "row_pitch": "uniform",
@@ -1988,8 +2004,9 @@ class RowSegmentParams(BaseModel):
     #: **空栏列里的界行／虚线框边不算字墨**（2026-12-22 CV2，汉书 27:119:6：整列无字、只有「彊社稷」虚线框的左边线，列旗 layout_frame_junk 只管列端 2 格，
     #: 列中间的格被表认成字，cell_shrink 把竖线切成字块、出待审卡）：`_blank_column` 判空时先去掉「细长竖条」连通墨（宽 ≤ `BLANK_BAR_MAX_W`×ref_w 且高 ≥ `BLANK_BAR_MIN_H`×ref_w，
     #: 或高 ≥ `BLANK_BAR_TALL`×ref_w 且宽 ≤ `BLANK_BAR_TALL_W`×ref_w 且填充 < `BLANK_BAR_FILL`）；只在「带竖条才不判空、去竖条后判空」的列上，DP 有解时也改出空格网（列旗 blank_column，去掉 layout_frame_junk 旗）。
-    #: 缺省开：开着不进 dump／指纹，写 false 关。
-    blank_column_bars: bool = True
+    #: **2026-12-24 起缺省关（CV0 定）**：新唐书12 164:5「數」、133:3「燄」、脉经5 58:11「不」、汉书 38:59:2「谷」、全唐文 009「戶」共 5 处孤字／近空白列被判整列空而丢字；
+    #: 关掉多出的假框（后汉书02、三国志13、新唐书12、脉经5 共 16 个，列线／版框残墨）在旧包里都被 cell_shrink／定字拦下，没进书文。缺省关不进 dump／指纹（同原缺省开的哈希）；写 true 开。
+    blank_column_bars: bool = False
     #: **弹性 DP 无解的短列按墨迹分格**（2026-12-22 CV2，后汉书 09:36:4「廣衍」、09:37:7「故屬鴈門」、26:103:6「劉虞傳」、29:5:6「張升傳」整列 0 格、线上缺字）：
     #: DP 无解、列也不是空栏时，若有墨的行只占列高 ≤ `INK_CUT_MAX_SPAN`、墨段 ≤ `INK_CUT_MAX_RUNS` 段（短列：列传子目、人名、卷题），
     #: 按墨段出格：段间空白 < `INK_CUT_JOIN`×字距的并成一段，每段按段高÷字距取整等分成 n 格（至少 1 格），格号按距版框上沿的字距数定；
@@ -2327,7 +2344,7 @@ class RowSegmentStep(Step):
                    "open_guji_cv.utils.page_align", "open_guji_cv.utils.daizhige",
                    "open_guji_cv.impl.keben.jiazhu_step", "open_guji_cv.impl.keben.seal_ink",
                    "open_guji_cv.impl.keben.row_hooks", "open_guji_cv.feedback.seg_overrides",
-                   "open_guji_cv.impl.keben.boundary_net", "open_guji_cv.impl.keben.jiazhu_net"),
+                   "open_guji_cv.impl.keben.boundary_net", "open_guji_cv.impl.keben.jiazhu_net", "open_guji_cv.seg.guanxian_cut"),
         soft_params=("roster_glyph_fingerprint", "manual_cells_fingerprint"),
         path_params=("mem_gb", "roster_glyph_db", "layout_prior", "roster_ref_corpus", "roster_ref_pins", "page_map_pins",
                      "page_map_ref_file", "page_map_overrides"),
@@ -2749,7 +2766,7 @@ class RowSegmentStep(Step):
                             old_ = body_[j_].y1
                             k_ = min(range(len(ob_)), key=lambda k: abs(ob_[k] - old_))
                             nb[k_] = y_
-                        if all(b2 > b1 for b1, b2 in zip(nb, nb[1:])):
+                        if _bnet_bounds_fit(nb, n_body, alt[0] if alt is not None else n_raised_col):
                             bounds, grid = nb, False
                             bnet_flags.append("boundary_net：" + "；".join(f"{o}→{n_}（{po}→{pn}）" for _, o, n_, po, pn in log_))
                 out_ = _seg(n_body, alt, grid=grid, bounds=bounds, final=True)
@@ -3738,6 +3755,28 @@ class RowSegmentStep(Step):
         return PageCells(page=pc.page, period=pc.period, ref_w=pc.ref_w, columns=cols)
 
 
+    # ── 官衔页名单列 ──────────────────────────────────────────────────
+    @staticmethod
+    def _guanxian_cut(impl, admitted, imgs, results, thr: int) -> None:
+        """官衔页（`column_geometry` 给页打了 `page_kind_guanxian` 旗）的名单列按 `seg/guanxian_cut` 重切（官衔段字数固定＋人名 2/3 字模板）。
+        只动名单列（墨宽不超过本页各列中位的 1.8 倍；书名框那一列比名单列宽得多，不碰）；挑得准的列换成新切的格，
+        挑不准的列保持职名分支切的、列旗打 `guanxian_cut_uncertain:<原因>` 送人核。本页只有一列时不动。"""
+        from ..seg.guanxian_cut import cut_column, ink_width
+        if len(admitted) < 2:
+            return
+        widths = [ink_width(im, thr) for im, _cx in imgs]
+        med = sorted(widths)[len(widths) // 2]
+        for gc, (im, _cx), w in zip(admitted, imgs, widths):
+            rc = results.get(gc.col)
+            if rc is None or w == 0 or w > 1.8 * med:
+                continue
+            got = cut_column(im, thr)
+            if got.ok:
+                rc.items = [impl.RosterItem(y0=y0, x0=x0, y1=y1, x1=x1) for y0, x0, y1, x1 in got.items]
+                rc.flags = [*(f for f in rc.flags if f not in ("roster_overlap", "roster_ref_refit")), "guanxian_cut"]
+            else:
+                rc.flags = [*rc.flags, f"guanxian_cut_uncertain:{got.why}"]
+
     # ── 职名页分支 ────────────────────────────────────────────────────
     def _run_roster(self, ctx: RunContext, p: RowSegmentParams, page: int,
                     gate: GateManifest, wins: PageWindows, only: set[int] | None = None,
@@ -3791,7 +3830,7 @@ class RowSegmentStep(Step):
                 kw["refs"] = [refs.get(gc.col) for gc in admitted]
                 ref_of = {gc.col: refs.get(gc.col) for gc in admitted}
                 # 按整理本重切前先丢印里的块（同下面切完后的印过滤）：印文笔画会被数成字，字数就对不上
-                seals_pre = ([] if (p.roster_em and chen_fallback) else _page_seals(ctx, page))
+                seals_pre = ([] if (p.roster_em and chen_fallback) else _page_seals(ctx, page, halftone=False))
                 drops = []
                 for gc, (im, _cx) in zip(admitted, imgs):
                     wrec = wins.column(gc.col)
@@ -3821,8 +3860,10 @@ class RowSegmentStep(Step):
                 kw["chen_fallback"] = True
         results = dict(zip((gc.col for gc in admitted),
                            segment_roster_page(imgs, ink_threshold=p.ink_threshold, scorer=scorer, **kw)))
+        if any(str(f).startswith("page_kind_guanxian") for f in gate.flags) and only is None:
+            self._guanxian_cut(_impl("roster_segment"), admitted, imgs, results, p.ink_threshold)
         col_img = {gc.col: im for gc, (im, _cx) in zip(admitted, imgs)}
-        seals = ([] if (p.roster_em and chen_fallback) else _page_seals(ctx, page))
+        seals = ([] if (p.roster_em and chen_fallback) else _page_seals(ctx, page, halftone=False))
         out: list[ColumnCells] = []
         for gc in gate.columns:
             if only is not None and gc.col not in only:

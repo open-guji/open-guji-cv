@@ -356,7 +356,7 @@ def apply_head_raise_verdicts(res, verdicts: dict[int, int], n_rows: int, scale:
     return done
 
 
-def _apply_vline_override(res, xs: list[float], chord_slope: bool = False, robust_slope: bool = False) -> None:
+def _apply_vline_override(res, xs: list, chord_slope: bool = False, robust_slope: bool = False, page=None) -> None:
     """`vline_overrides`：用人核界行替换探到的竖线（按直线），`vline_filled` 全记人核（False）。
     斜率借最近的探测线。`chord_slope`（`vline_track` 开时传）：借弦斜率（版框上下两端连线），不借第一段斜率——
     折线的第一段斜率套成整条直线会斜出去十几 px（殿本 vol01 p100）。"""
@@ -375,8 +375,23 @@ def _apply_vline_override(res, xs: list[float], chord_slope: bool = False, robus
     else:
         _ok = old
     new = []
-    for x in sorted(float(x) for x in xs):
-        sl = min(_ok, key=lambda t: abs(t[0] - x))[1] if _ok else 0.0
+    # 元素二选一：单个数 x（版框中高处 x，斜率借最近探测线）；或 [x_top, x_bottom]（上／下版框线所在 y 处的 x，斜率直接算）。按线中点排序。
+    items = [(((float(e[0]) + float(e[1])) / 2.0 if isinstance(e, (list, tuple)) else float(e)), e) for e in xs]
+    items.sort(key=lambda t: t[0])                 # 只按中点排：同中点时不比较元素本身（list 与数比较会抛 TypeError）
+    pts = [e for _, e in items if isinstance(e, (list, tuple))]
+    if pts:                                        # 有两点元素的页才查：各线上、下版框处 x 都要严格递增，否则是交叉或上下写反
+        for k in range(1, len(items)):
+            for w, nm in ((0, "x_top"), (1, "x_bottom")):
+                xa = float(items[k - 1][1][w]) if isinstance(items[k - 1][1], (list, tuple)) else None
+                xb = float(items[k][1][w]) if isinstance(items[k][1], (list, tuple)) else None
+                if xa is not None and xb is not None and not xb > xa:
+                    raise ValueError(f"vline_overrides 第 {page} 页：按中点排序后第 {k} 与第 {k + 1} 条线的 {nm} 不严格递增"
+                                     f"（{items[k - 1][1]} → {items[k][1]}），线交叉或上下写反")
+    for x, e in items:
+        if isinstance(e, (list, tuple)) and bot_y > top_y:
+            sl = (float(e[1]) - float(e[0])) / (bot_y - top_y)
+        else:
+            sl = min(_ok, key=lambda t: abs(t[0] - x))[1] if _ok else 0.0
         new.append(VLine(x_at_top=x - sl * y_mid, slope=sl))
     res.verticals = new
     res.verticals_straight = list(new)
@@ -386,9 +401,8 @@ def _apply_vline_override(res, xs: list[float], chord_slope: bool = False, robus
 
 #: 开关清理 12-23（CV1 盘点、CV0 汇总）：下面这些原是 `BorderDetectParams` 字段，全库 1340 册生效值全相同，收成代码常量。
 #: 退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
-#: 其余同批固定为「开」的（grid_lattice_fallback、grid_text_fit、edge_text_wide、head_raise_notch、bottom_lock_reslope、edge_half_col、
+#: 其余同批固定为「开」的（grid_lattice_fallback、grid_text_fit、edge_text_wide、edge_half_col、
 #: top_snap_bar、head_raise_clip、vline_override_robust_slope、bottom_open_edge）分支已去掉；关着的 grid_pitch_auto 连分支一起删；edge_half_first 保留（三国志页级开关表有 15 行写 true，归页型，CV0 12-23 退回 #2848）。
-BEND_OUTLIER_PX = 36.0     # 同页离群折线退回同页中位位移的阈值（px，见 `seg/polyline.fix_bend_outliers`）
 
 
 class BorderDetectParams(BaseModel):
@@ -416,12 +430,16 @@ class BorderDetectParams(BaseModel):
     网格与自由两种模式都管）；网格模式另把仍落在粗条上的版框位置从条中心挪到内缘再排槽（`to_inner_edge`），
     否则页边列比列距宽出的半个条宽会让靠边几槽的真界行验不上、被插值线顶替。
     `params: {border_detect: {fat_edge: true}}`。缺省关不进参数 dump，产物与加字段前逐字节相同。"""
-    col_ink_recenter: float = 0.07
-    """**网格模式（column_grid）的修复，2026-12-22 起缺省开 0.07（用户 12-21 令；关写 0）。适用：界行淡成发丝、验线抓到字笔画的网格书（目前只有全上古文触发）；别的书不触发＝不变（脉經、殿本、康熙字典、朱楓林集实测 0 页触发，非网格书钩子不执行）。**
+    col_ink_recenter: float = 0.0
+    """**网格模式（column_grid）的修复，缺省关（12-24 CV0 改回：全上古文 023 的 20 个重定页里 15 页开关结果不同，重定会把首／末列收窄成版心、把夹注列的窗挪偏而丢夹注，见 ai-team domain/CV/CV1/开关清理-1223/重定两臂对照-全上古文023.txt；023:4、023:145 这类靠重定才不被闸拒的页用页级开）；开写 0.07。适用：界行淡成发丝、验线抓到字笔画的网格书（目前只有全上古文触发）；别的书不触发＝不变（脉經、殿本、康熙字典、朱楓林集实测 0 页触发，非网格书钩子不执行）。**
     界行淡成发丝、验线抓到字笔画的页（全上古文 CADAL 刻本 023 的 21 页）：页分（正文列窗内墨质心相对窗心偏移/窗宽，CV2 口径）> 本值且界行斜率抖动 > 0.03，
     或列宽出带/交叉 ≥ 3 列，才按字墨把正文列之间的界行重定到列心中线；界行穿字密度低（真发丝线）、重定后穿字密度没降、非正文页（页型表里非 body 的页）、
     旧线斜率大体一致只有个别离群的页（003 p25，rev 6）都不动。
-    不满足触发条件的页逐位不变，非网格书该开关不生效。缺省值不进参数 dump，开着时 dump 带 `col_ink_recenter_rev`。写法 `params: {border_detect: {col_ink_recenter: 0}}` 关。见 `seg/ink_center.py`（改判据升 INK_CENTER_REV）。"""
+    不满足触发条件的页逐位不变，非网格书该开关不生效。关（0，缺省）不进参数 dump，开着时 dump 带值与 `col_ink_recenter_rev`。写法 `params: {border_detect: {col_ink_recenter: 0.07}}` 开。见 `seg/ink_center.py`（改判据升 INK_CENTER_REV）。"""
+    bend_outlier_px: float = 36.0
+    """折线拟合的同页离群护栏（`seg/polyline.fix_bend_outliers`，在 `col_ink_recenter` 之后、重定过的页不走，CV1 2026-12-22 缺省开 36）：内线的折点位移跟同页其余线中位位移差 > 此值（px）、且偏出去的那段沿线墨覆盖 < 0.55（不是连续印线）时，这条线改借同页中位位移（≈不弯）。
+    治「淡界行页顶区域没有印线、直线位本是字缝空白，折线反被字笔画勾走」：脈經 5:46 右三列页顶推偏 44–51px（列首大字被切成夹注）；全上古文 001 p74/p118 等页最左几条插值线。外框线不适用；有真印线的弯不动；写 0 关。缺省 36 不进参数 dump。
+    **全上古文 023 册层写 0（别的册靠它修线，不写套书层）（12-24，CV0 定）**：该书界行淡成发丝、夹注密，护栏把夹注列的线退回直线位，023 的 20 个重定页里 10/55/150 等页夹注大减或整字误拆（CV2 四臂表，ai-team domain/CV/A22/全上古文023重定20页三臂对照-1224/）；脈經、汉书等别的网格书照旧缺省开（脈經 5:46 要它）。"""
     grid_outer_trim: float = 0.0
     """网格模式（书级 `column_grid` 或点名页）下，首／末列宽于内列中位这么多倍就把外框线收到「内邻线往外一个
     中位列距」，先就近找细线、找不到按列距平移（`trim_outer_columns`）。给半叶图书口紧贴版框、网格模式把书口
@@ -447,6 +465,12 @@ class BorderDetectParams(BaseModel):
     """列距救援按原线数拟不出时，再少 N 条线（1..N）重拟（`pitch_rescue.rescue(drop_max)`）：夹注页两行小字中缝被当界行、一列劈成两个半列，线数虚多，
     按原线数怎么拟都进不了列宽带（汉书 12 册 6/12/14/30/38/44/46、13 册 24/26/32 页，整列 0 格）。缺省 0＝关，不进参数 dump。"""
 
+    bottom_lock_reslope: bool = True
+    """下框线挪到锁定的框条上时连倾角一起重找。12-21 改缺省开、12-23 固定开，12-24 恢复成参数：对照页新唐书 12:156（表页）开着下框线被拧成 -0.044 的斜线（没丢字），殿本 38:7 开着更好。写 false 关，开着不进 dump。"""
+    head_raise_notch: bool = True
+    """一个抬头框都没认出的页，查主上框是不是认在了抬头框上（`notch_top`）；缺省开。写 false 关（进 dump）。
+    12-24 汉书 47:20 被它把上框下移 118px 压到列首字（v0.12.17 起缺省开所致）；要对某册／某页关时用本参数，
+    只适用上框清楚、没有抬头框的书页。"""
     head_raise_scale: float = 1.0
     """抬头框探测的像素尺度（`border_geometry.HR_SCALE_LENGTHS`，2026-10-26，GUJI-748）：本册图相对殿本旧图
     的缩放比。那组长度常数是在旧图上量的绝对像素，换图源 siku-qiefen-v2（约 0.70 倍）后抬头框整片认不出
@@ -510,11 +534,14 @@ class BorderDetectParams(BaseModel):
     """按页列数（2026-11-12，殿本 vol01 p100：图上 10 列、版框只探出 9 列，参校本质检）：`{页: 本页列数}`，覆盖册级 `expected_cols`。
     职名页、个别页列数与册级不同时用；一般同 `vline_overrides` 配用（给出本页全部竖线）。border_detect、border_detect_gate、
     column_gate 三处都要写同一张表。缺省空，空时不进参数 dump，产物与加字段前逐字节相同。"""
-    vline_overrides: dict[int, list[float]] = {}
+    vline_overrides: dict[int, list[float | tuple[float, float]]] = {}
     """页级人核竖线（2026-11-02，史記文淵閣本 06 p63、04 p122 类）：自由／网格模式在右（左）外框被扫描裁掉、
     小注双行带内多出一条假界行的页上都挑不对界行（整列漏掉、小注缝被当成列界）。点名的页用人核给的界行
     **右上原点 x（与 `borders.verticals` 同一空间：离页右缘的距离，版框中高处，升序＝右→左）**整串替换探到的竖线；每条线的斜率取探到的最近一条（没有就 0），一律按直线。
     写法 `params: {border_detect: {vline_overrides: {63: [0, 167, 363, 562, 775, 1055, 1274, 1484, 1735]}}}`。
+    **两点写法**（2026-12-24，CV0 定，斜页用）：元素也可写成 `[x_top, x_bottom]`——x 同上从页右缘量，两个 y 取本页上、下版框线所在 y
+    （`top.y_at(0)`、`bottom.y_at(0)`），斜率由两点直接算、不借邻线；可与单个数混用，按两点中点排序（混写时单个数仍借旧探测线的斜率，漏列页要整页都写两点）；本页有两点元素时，各两点线在上、下版框处的 x 须严格递增，交叉或上下写反抛 ValueError（带页号）。没用新写法的页逐位不变；
+    旧版 cv 读到两点写法会参数校验报错（拒读，不会读错），写了的册配置要钉 cv ≥ 带这项的版。
     缺省空，空时本字段不进参数 dump，产物与加字段前逐字节相同。"""
 
     hline_hints: dict[int, dict[str, float]] = {}
@@ -565,6 +592,12 @@ class BorderDetectParams(BaseModel):
     def _drop_off_merge(self, handler, info):
         """缺省关的开关关着时不进 dump：没开的书 `params_hash` 与加这个字段之前逐位相同。"""
         d = handler(self)
+        if isinstance(d, dict) and self.bottom_lock_reslope:
+            d.pop("bottom_lock_reslope", None)
+        if isinstance(d, dict) and self.bottom_lock_reslope:   # 同上
+            d.pop("bottom_lock_reslope", None)
+        if isinstance(d, dict) and self.head_raise_notch:   # 缺省开不进 dump（与退役期逐位相同）；写 false 才进
+            d.pop("head_raise_notch", None)
         if isinstance(d, dict) and not self.snap_revert_straight:
             d.pop("snap_revert_straight", None)
         if isinstance(d, dict) and not self.bottom_bar_reslope:  # 12-23 起改回缺省关：关时不进 dump（与 v0.12.16 同口径），只有显式开才写出
@@ -583,12 +616,12 @@ class BorderDetectParams(BaseModel):
         if isinstance(d, dict) and not self.grid_half_rules:
             d.pop("grid_half_rules", None)
         if isinstance(d, dict) and not self.col_ink_recenter:
-            d.pop("col_ink_recenter", None)      # 显式关（0）不进 dump
+            d.pop("col_ink_recenter", None)      # 关（0，缺省）不进 dump，与 12-22 之前逐字节相同
         elif isinstance(d, dict):    # 开着才写修订号：改 seg/ink_center 判据就升 INK_CENTER_REV，产物判过期
             from ..seg.ink_center import INK_CENTER_REV
-            if self.col_ink_recenter == 0.07:
-                d.pop("col_ink_recenter", None)  # 缺省值不进 dump（显式写 0.07 与缺省同产物）
             d["col_ink_recenter_rev"] = INK_CENTER_REV
+        if isinstance(d, dict) and self.bend_outlier_px == 36.0:
+            d.pop("bend_outlier_px", None)      # 缺省 36 不进 dump
         if isinstance(d, dict) and not self.fat_edge:
             d.pop("fat_edge", None)
         if isinstance(d, dict) and not self.pitch_rescue_drop:
@@ -726,10 +759,10 @@ class BorderDetectStep(Step):
                                   head_raise_scale=p.head_raise_scale,
                                   top_weak_ratio=p.top_weak_ratio, top_weak_floor=p.top_weak_floor,
                                   **({"bottom_weak_ratio": p.bottom_weak_ratio} if p.bottom_weak_ratio else {}),
-                                  bottom_lock_reslope=True,
+                                  bottom_lock_reslope=p.bottom_lock_reslope,
                                   **({"top_edge_reslope": True} if p.top_edge_reslope else {}),
                                   inner_pull=True,
-                                  head_raise_notch=True,
+                                  head_raise_notch=p.head_raise_notch,
                                   head_raise_fit=True,
                                   bottom_open_edge=True,
                                   **({"bottom_bar_reslope": True} if p.bottom_bar_reslope and page not in _cover_pages(ctx) else {}),
@@ -844,16 +877,16 @@ class BorderDetectStep(Step):
             _xs0 = [float(v.x_at((float(res.top.y_at(0.0)) + float(res.bottom.y_at(0.0))) / 2.0)) for v in res.verticals]
             _body = [c.col for c in classify_columns(_xs0, leaf_layout=ctx.book.leaf_layout) if c.kind == "body"]
             recentered = recenter_lines(res, gray, p.ink_threshold, _body, p.col_ink_recenter)
-        if (not recentered and res.vline_segments == 3 and page not in p.vline_overrides
+        if (p.bend_outlier_px and not recentered and res.vline_segments == 3 and page not in p.vline_overrides
                 and page not in _nonbody
                 and res.top is not None and res.bottom is not None and res.verticals_straight):
             import numpy as np
             from ..seg.polyline import fix_bend_outliers      # 同页离群折线退回同页中位位移（见 bend_outlier_px）
             res.verticals, _n_out = fix_bend_outliers(res.verticals, list(res.verticals_straight), res.top,
                                                       res.bottom, (gray < max(p.ink_threshold, 140)).astype(np.uint8),
-                                                      BEND_OUTLIER_PX, list(res.vline_filled) if res.vline_filled else None)
+                                                      float(p.bend_outlier_px), list(res.vline_filled) if res.vline_filled else None)
         if page in p.vline_overrides:
-            _apply_vline_override(res, p.vline_overrides[page], **({"chord_slope": True} if p.vline_track else {}),
+            _apply_vline_override(res, p.vline_overrides[page], page=page, **({"chord_slope": True} if p.vline_track else {}),
                                   robust_slope=True)
         # 人裁逐列抬头（`lookup.resolved_head_raise`）：补 Step1 漏认的抬头框／去掉认错的。本页没有裁决时不动
         from ..feedback.lookup import resolved_head_raise

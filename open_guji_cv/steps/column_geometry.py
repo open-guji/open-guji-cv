@@ -83,6 +83,7 @@ PERIOD_PRIOR_TOL = 0.1   # 页级周期偏离书级先验超过这个比例回�
 SPAN_INK = 0.05   # 量墨跨度时算「有墨」的行墨门槛
 SPAN_MARGIN = 0.5   # 跨度/period 超出版式格数多少才判「多一格」
 TOP_FLUSH_MIN_FRAC = 0.25   # 顶格判定：顶端一格内 >8% 墨的行数 ≥ 此比例×period 才算字（毛边只有几行）
+GUANXIAN_NARROW_FRAC = 0.2   # 官衔页：窗宽小于页中位窗宽这个比例的窗记非正文（书名叶外框细边）；真衔名列最窄约 0.5 倍
 WIDTH_TOL = 0.15   # 列宽偏离本页中位宽超过这个比例算列宽异常（同 cut_gate L1c）
 COL_KIND_GUESS = True   # 列类型兜底（CV2 Q12，跨板块接口第六节）：第一步没判出类型的列位按贴边＋列宽＋鱼尾认版心、按相邻窄列位认假竖线劈列；判据见 `seg/col_kind.py`，只记不改切分
 COL_KIND_ROUTE = True   # 兜底认出的非正文列位同第一步判的版心一路：拒因 non_body_column，row_segment 不切
@@ -251,6 +252,12 @@ class ColumnGeometryStep(Step):
         wide_cols = {c.col: (w - med_w) / med_w
                      for c, w in zip(cols, widths)
                      if med_w and abs(w - med_w) > WIDTH_TOL * med_w}
+        guanxian_page = any(str(x).startswith("page_kind_guanxian") for x in getattr(page_type_gate, "flags", ()))
+        if guanxian_page:
+            # 官衔页（欽定四庫全書书名框＋校官衔名短列，无版框）的列窗是 guanxian_layout 按墨带给的（书名框一窗、每条衔名墨带一窗、
+            # 带间空白一窗），宽窄本来不等；列宽偏离页中位不是几何坏了，不拿它当拒因（史記 17 等 9 册第 1 页 8 列全被判宽度异常、
+            # 几何正常的列 0 条→整页 0 格，GM2 12-25 摸底）。过窄的窗另算，见下面 GUANXIAN_NARROW_FRAC。
+            wide_cols = {}
 
         # L0c：Step1 已判定不是正文的列位（筒子页的版心 `margin`、版框外的页边
         # `edge`）。**拒因要说清是版式如此，不是几何坏了**——版心本来就该在那儿，
@@ -270,6 +277,12 @@ class ColumnGeometryStep(Step):
             if c.col in table_cols and c.col not in non_body:
                 non_body[c.col] = ("table", "")
 
+        if guanxian_page and med_w:
+            # 官衔页里窄于页中位窗宽 GUANXIAN_NARROW_FRAC 的窗是书名叶外框的细边（史記 04／16／26／27／36 册第 2 列，宽 17–24px，
+            # 被当正文列出 1–7 格噪点）：记非正文页边，不出格。真的衔名列最窄也有中位的 0.5 倍（41 册第 1 页量过）。
+            for c, w in zip(cols, widths):
+                if c.col not in non_body and w < GUANXIAN_NARROW_FRAC * med_w:
+                    non_body[c.col] = ("edge", f"官衔页窄窗 {w:g}px（页中位窗宽 {med_w:g}px 的 {w / med_w:.0%}），书名叶外框细边")
         # 列类型兜底（`col_kind_guess`）：第一步没判成非正文的列位里，认版心与假竖线劈开的半列。只记；`col_kind_route` 开着才并进 non_body。
         col_kinds: dict[int, tuple[str, str]] = {}     # col → (col_kind, col_kind_src)
         guessed: dict[int, str] = {}                   # 兜底认出的列 → 理由
@@ -364,6 +377,12 @@ class ColumnGeometryStep(Step):
             if table_cols:     # 半文半表页：门槛扣掉表格列数 k，下限 1（正文只剩一列也照估，估不出用 period_prior 兜底）
                 k = len(table_cols & {c.col for c in cols})
                 need = max(1, ((len(cols) if p.count_mode == "detected" else expected) - k) // 2)
+            if any(str(x).startswith("page_kind_") for x in getattr(page_type_gate, "flags", ())):
+                need = min(need, max(1, len(cols)))     # 册配置点名的特殊页型（官衔页书名叶只有一栏）：栏数少于常规门槛也照估
+            if any(str(x).startswith("page_kind_guanxian") for x in getattr(page_type_gate, "flags", ())):
+                # 官衔页（2026-12-25 GM2，史記 41 册第 1 页摸底）：名单列疏密不一、窗宽 1.5 倍以上，多数列被判宽度异常，只剩 1–3 条正常列，
+                # 按正文「过半」门槛整页 0 格（17 册同因）。只要有 1 条正常列就估页级先验，估不出走 period_prior／版框格距兜底。只对 page_kind_guanxian 页生效。
+                need = 1
             if len(projs) < need:
                 page_reject.append(
                     f"period_fallback：几何正常的列只剩 {len(projs)} 条，不足以定页级先验")
@@ -605,6 +624,9 @@ class ColumnGeometryStep(Step):
                 col_kind=col_kinds[c.col][0] if c.col in col_kinds else None,
                 col_kind_src=col_kinds[c.col][1] if c.col in col_kinds else None,
             ))
+        if guanxian_page:
+            # 页级旗：官衔页（row_segment 职名页分支据此走 seg/guanxian_cut 的名单列列内切分；非官衔页没有这条旗，产物不变）
+            page_flags.append("page_kind_guanxian：官衔页，名单列列内切分走 seg/guanxian_cut（官衔段字数固定＋人名 2/3 字模板）")
         return {"column_geometry": GateManifest(
             page=page, admitted=page_ok, reject=page_reject, flags=page_flags,
             period=period, ref_w=ref_w, period_from_prior=period_from_prior,

@@ -6,13 +6,15 @@ import random
 from types import SimpleNamespace
 
 from open_guji_cv.utils import cellkey
-from open_guji_cv.utils.jiazhu_order import order_keys, sort_by_reading
+from open_guji_cv.utils.jiazhu_order import order_keys, segments, sort_by_reading
 
 
 def _old_order_keys(pairs):
-    """递归之前（2026-12-11 前）的实现原样，用来证明只有一层子列时逐项相同。"""
-    def adj(a, b):
-        return b == a + 1 or (a == -1 and b == 1)
+    """递归之前（2026-12-11 前）的实现（相邻判定换成现行口径），用来证明只有一层子列时逐项相同。"""
+    def adj(a, b):         # 12-25 起空槽不断段（原为 slot 连续）；例外：「正文[一对]　[一对]正文」两条各自成词
+        def body(s):
+            return s in subs_at and not any(subs_at[s])
+        return not (b - a > 1 and {"a", "b"} <= subs_at[a] and {"a", "b"} <= subs_at[b] and body(a - 1) and body(b + 1))
     subs_at: dict[int, set[str]] = {}
     for slot, sub in pairs:
         subs_at.setdefault(int(slot), set()).add(sub or "")
@@ -90,3 +92,23 @@ def test_parse_card_id_nested_sub():
     assert parse_card_id("bxgb:3:1:21a") == {"book": "bxgb", "page": 3, "col": 1, "slot": 21}
     assert parse_card_id("mj2:17:1:6ba") == {"book": "mj2", "page": 17, "col": 1, "slot": 6}
     assert parse_card_id("mj2:17:1:6bab") == {}
+
+
+def test_blank_gap_does_not_break_a_jiazhu_run():
+    """两行同处留白（记录里缺 slot）仍是同一段：先右行读完再左行；正文格才断段（2026-12-25）。"""
+    pairs = [(1, "a"), (1, "b"), (2, "a"), (2, "b"), (5, "a"), (5, "b")]
+    k = order_keys(pairs)
+    assert [p for p in sorted(pairs, key=k.get)] == [(1, "a"), (2, "a"), (5, "a"), (1, "b"), (2, "b"), (5, "b")]
+    assert segments(pairs) == [[1, 2, 5]]
+    broken = [(1, "a"), (1, "b"), (3, ""), (5, "a"), (5, "b")]
+    k = order_keys(broken)
+    assert sorted(broken, key=k.get) == broken
+    assert segments(broken) == [[1], [5]]
+
+
+def test_two_lone_pairs_across_a_gap_stay_separate():
+    """全唐文 003 p90：「徐[闕名]　[闕姓]字」两处各自成对，读作 闕名、闕姓，不是 闕闕名姓。"""
+    pairs = [(1, ""), (2, "a"), (2, "b"), (5, "a"), (5, "b"), (6, "")]
+    keys = order_keys(pairs)
+    assert sorted(keys, key=keys.get) == [(1, ""), (2, "a"), (2, "b"), (5, "a"), (5, "b"), (6, "")]
+    assert segments(pairs) == [[2], [5]]

@@ -615,3 +615,99 @@ def test_lib_gate_near_excludes_wenyi_group_pairs():
     from open_guji_cv.steps.align_ref import _same_group_near
     assert not _same_group_near("干", "千") and not _same_group_near("日", "曰") and not _same_group_near("未", "末")
     assert _same_group_near("大", "太") and _same_group_near("主", "王")        # 非文意组的形近对照旧
+
+
+# ---------------------------------------------------------------------------
+# ref2：主参校本整页锚不上时换 references 里下一本重锚（CV4 2026-12-24，朱楓林集册2 p35：OCR 稿漏了半叶，SimpleLits 里有）
+# ---------------------------------------------------------------------------
+
+def _ref2_ctx(tmp_path, monkeypatch, ws, *, refs, files):
+    for name, text in files.items():
+        _write_corpus(ws, name, text)
+    ctx = make_ctx(tmp_path, make_book(BOOK, references=refs), monkeypatch=monkeypatch)
+    ctx.params["align_ref"] = AlignRefParams(corpus=str(Path(ws) / "corpus" / refs[0]["file"]))
+    col = "文華殿大學士臣紀昀等奉敕撰"
+    recs = [dict(slot=i + 1, verdict="same", char=ch, cov=0.999, matched_id=f"g{i}") for i, ch in enumerate(col)]
+    write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(PAGE, BOOK, recs=recs, col=COL))
+    return ctx, col
+
+
+def test_ref2_anchors_page_missing_from_primary_reference(tmp_path, monkeypatch, ws):
+    col = "文華殿大學士臣紀昀等奉敕撰"
+    ctx, col = _ref2_ctx(tmp_path, monkeypatch, ws,
+                         refs=[{"file": "prim.txt", "accuracy": "high"}, {"file": "alt.txt", "accuracy": "low"}],
+                         files={"prim.txt": "毫不相干的另一段文字用来占位充数" * 20,
+                                "alt.txt": (col + "欽定四庫全書總目卷一經部易類一") * 20})
+    ar = STEPS["align_ref"].run_page(ctx, PAGE)["align_ref"]
+    assert ar.anchored and ar.anchor_via == "ref2", ar.note
+    c1 = sorted((c for c in ar.chars if c.col == COL), key=lambda c: c.slot)
+    assert "".join(c.align_char for c in c1) == col
+    assert all(c.src == "ref2" for c in ar.chars)
+
+
+def test_ref2_primary_anchored_page_is_untouched(tmp_path, monkeypatch, ws):
+    ctx, col = _ref2_ctx(tmp_path, monkeypatch, ws,
+                         refs=[{"file": "prim.txt"}, {"file": "alt.txt"}],
+                         files={"prim.txt": ("文華殿大學士臣紀昀等奉敕撰" + "欽定四庫全書總目卷一經部易類一") * 20,
+                                "alt.txt": "毫不相干的另一段文字用来占位充数" * 20})
+    ar = STEPS["align_ref"].run_page(ctx, PAGE)["align_ref"]
+    assert ar.anchored and ar.anchor_via == "ngram"
+    assert all(not c.src for c in ar.chars)
+
+
+def test_ref2_stays_unanchored_when_no_reference_has_the_page(tmp_path, monkeypatch, ws):
+    ctx, col = _ref2_ctx(tmp_path, monkeypatch, ws,
+                         refs=[{"file": "prim.txt"}, {"file": "alt.txt"}],
+                         files={"prim.txt": "毫不相干的另一段文字用来占位充数" * 20,
+                                "alt.txt": "完全无关的第三段文字绝不能被锚到" * 20})
+    ar = STEPS["align_ref"].run_page(ctx, PAGE)["align_ref"]
+    assert not ar.anchored
+
+
+def test_ref2_ignores_fill_references_and_single_reference_keeps_params_hash(tmp_path, monkeypatch, ws):
+    from open_guji_cv.steps.align_ref import alt_refs
+    book = make_book(BOOK, references=[{"file": "a.txt"}, {"file": "b.txt", "use": "fill"}])
+    assert alt_refs(book) == []
+    _write_corpus(ws, "a.txt", "甲乙丙丁" * 10)
+    ctx = make_ctx(tmp_path, book, monkeypatch=monkeypatch)
+    ctx.params["align_ref"] = AlignRefParams()
+    p = ctx.params_for(STEPS["align_ref"])
+    assert p.ref2_fingerprint == ""
+    assert "ref2_fingerprint" not in p.model_dump()
+
+
+def _ref2_gap_ctx(tmp_path, monkeypatch, ws, *, fill):
+    col = "文華殿大學士臣紀昀等奉敕撰欽定四庫全書總目卷一經部易類一提要"
+    refs = [{"file": "prim.txt"}, {"file": "alt.txt"}]
+    _write_corpus(ws, "prim.txt", (col.replace("昀等奉", "") + "毫不相干的占位") * 20)   # 主本缺「昀等奉」
+    _write_corpus(ws, "alt.txt", (col + "毫不相干的占位") * 20)
+    ctx = make_ctx(tmp_path, make_book(BOOK, references=refs), monkeypatch=monkeypatch)
+    kw = {} if fill is None else {"ref2_fill_gaps": fill}
+    ctx.params["align_ref"] = AlignRefParams(corpus=str(Path(ws) / "corpus" / "prim.txt"), **kw)
+    recs = [dict(slot=i + 1, verdict="same", char=ch, cov=0.999, matched_id=f"g{i}") for i, ch in enumerate(col)]
+    write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(PAGE, BOOK, recs=recs, col=COL))
+    return ctx, col
+
+
+def test_ref2_fill_gaps_gives_chars_only_to_cells_primary_lacks(tmp_path, monkeypatch, ws):
+    ctx, col = _ref2_gap_ctx(tmp_path, monkeypatch, ws, fill=None)        # None＝用缺省（2026-12-24 起开）
+    ar = STEPS["align_ref"].run_page(ctx, PAGE)["align_ref"]
+    c1 = {c.slot: c for c in ar.chars if c.col == COL}
+    assert ar.anchored and ar.anchor_via == "ngram"
+    assert "".join(c1[i].align_char for i in range(9, 12)) == "昀等奉"
+    assert all(c1[i].src == "ref2" for i in range(9, 12))
+    assert all(not c1[i].src for i in range(1, 9)), "主本已对上的格不动"
+
+
+def test_ref2_fill_gaps_written_false_keeps_gap(tmp_path, monkeypatch, ws):
+    ctx, col = _ref2_gap_ctx(tmp_path, monkeypatch, ws, fill=False)
+    ar = STEPS["align_ref"].run_page(ctx, PAGE)["align_ref"]
+    c1 = {c.slot: c for c in ar.chars if c.col == COL}
+    assert not any(i in c1 for i in range(9, 12))
+    assert "ref2_fill_gaps" not in AlignRefParams().model_dump()      # 没有备用参校本：不适用，不进 dump／指纹
+
+
+def test_ref2_fill_gaps_in_params_only_for_books_with_alt_refs(tmp_path, monkeypatch, ws):
+    """缺省开，但只对配了备用参校本的书进参数 dump（哈希变）；单参校本书哈希不变。"""
+    assert "ref2_fill_gaps" not in AlignRefParams(ref2_fingerprint="").model_dump()
+    assert AlignRefParams(ref2_fingerprint="abc").model_dump()["ref2_fill_gaps"] is True

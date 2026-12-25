@@ -346,7 +346,7 @@ def _hard_pair(c: Cell, x: Context) -> bool:
 
 
 def _near_form(c: Cell, x: Context) -> bool:
-    if {"iron_near_pair", "near_agree_conflict", "pair_clf_opposite", "ctx_oppose"} & set(getattr(c, "codes", None) or ()):
+    if {"iron_near_pair", "near_agree_conflict", "pair_clf_opposite", "ctx_oppose", "pair_clf_oppose", "no_exemplar"} & set(getattr(c, "codes", None) or ()):
         return True          # 铁证近形对近平手闸、3b 近字组结论冲突闸（CV4 12-22）、3b 反向闸（B14）：不新增原因码，落近形护栏
     g = c.evidence.get("guard")
     if g in ("conflict", "never_match", "open_set"):

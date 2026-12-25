@@ -35,6 +35,25 @@ def test_lane_end_thin_flagged_only_at_end():
     assert flat_bar_defects(_cols(cells), {"v:1:1:1", "v:1:1:5"}) == {"v:1:1:1": ["lane_end"]}
 
 
+def _sub_lane_with_thin_head():
+    a = [_cell(i, i * 60.0, 50.0, w=50.0, sub="a") for i in range(1, 7)]
+    a[0] = {**_cell(1, 60.0, 6.0, w=50.0, sub="a"), "id": "v:1:1:1a"}      # 夹注行首的小「一」：0.12×中位数
+    for i, x in enumerate(a[1:], 2):
+        x["id"] = f"v:1:1:{i}a"
+    return a
+
+
+def test_lane_end_skips_jiazhu_half_cell_only_with_ref():
+    """夹注半格（有 sub）且有整理本字：lane_end 不判；没有整理本字照判；主列（无 sub）照拦（CV4 12-24）。"""
+    a = _sub_lane_with_thin_head()
+    assert flat_bar_defects(_cols(a), {"v:1:1:1a"}) == {"v:1:1:1a": ["lane_end"]}                       # 没传整理本字：照拦
+    assert flat_bar_defects(_cols(a), {"v:1:1:1a"}, ref_ids={"v:1:1:1a"}) == {}                          # 有整理本字：不拦
+    main = _lane(); main[0] = _cell(1, 0.0, 13.0)
+    assert flat_bar_defects(_cols(main), {"v:1:1:1"}, ref_ids={"v:1:1:1"}) == {"v:1:1:1": ["lane_end"]}   # 主列照拦
+    thin = _sub_lane_with_thin_head(); thin[0]["height"] = 3.0; thin[0]["bbox_page"] = [0, 60.0, 50.0, 63.0]
+    assert flat_bar_defects(_cols(thin), {"v:1:1:1a"}, ref_ids={"v:1:1:1a"}) == {"v:1:1:1a": ["thin", "long_bar"]}   # 更薄的仍按 thin／long_bar 拦
+
+
 def test_long_bar_and_narrow():
     cells = _lane(); cells[2] = _cell(3, 240.0, 12.0, w=130.0)   # 宽高比 10.8
     cells[5] = _cell(6, 600.0, 30.0, w=40.0)                      # 宽 0.4×中位数
@@ -110,3 +129,18 @@ def test_thick_bar_judged_even_when_lane_short():
     for c in cells:
         c["ink_ratio"] = 0.6
     assert flat_bar_defects(_cols(cells), {"v:1:1:2"}, thick_ids={"v:1:1:2"}) == {"v:1:1:2": ["thick_bar"]}
+
+
+def test_qtw_101_176_9_19_seal_border_must_stay_blocked():
+    """全唐文 101:176:9:19（印章上边框被切成「一」，h33 w295、本列 4 格）必须拦（QTW／CV4 12-24）。
+    它只靠主列 lane_end：h/中位数＝33/223＝0.148（线 0.15）、宽高比 8.9（long_bar 线 9）——以后动 lane_end／FLAT_BAR_END_H／
+    long_bar／夹注半格收窄时，这条必须仍过。几何取自该册 cell_shrink 真值，有整理本字也一样拦（主列）。"""
+    rows = [(19, 33.0, 295.0), (20, 198.0, 290.0), (21, 237.0, 230.0), (22, 223.0, 291.0)]
+    cells, y = [], 0.0
+    for i, h, w in rows:
+        cells.append({"id": f"101:176:9:{i}", "cell_type": "char", "sub": None, "height": h, "width": w,
+                      "bbox_page": [0, y, w, y + h]})
+        y += h + 20.0
+    cid = "101:176:9:19"
+    assert flat_bar_defects(_cols(cells), {cid}) == {cid: ["lane_end"]}
+    assert flat_bar_defects(_cols(cells), {cid}, ref_ids={cid}) == {cid: ["lane_end"]}

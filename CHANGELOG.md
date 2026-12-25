@@ -1,34 +1,206 @@
 # Changelog
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
-本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
-下加一行（档位写明）。
-
-0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
-
-## [0.12.22] - 未发版
-
-- PATCH（CV3 12-24，开关清理批 4；**指纹变更：无**，`check_fp_change` 0 步变，退役键补回原值 true、全库 1365 册 × 39510 步次 params_hash 0 差）：`glyph_match.exclude_self`（恒摘自己）、`batch_knn`（恒整页合批）退役成常量，登记在 `core/retired_params.py`；册配置写 true 照常读（丢掉），写别的值报错。`code_equiv`：汉书01、朱楓林集1 各 6 页逐字节同。
-
-- PATCH（CV2 12-24，开关清理·切字第七批，**指纹变更：无**——缺省开本来不进 dump，`params_hash` 逐位不变，产物逐字节同，已登 code_equiv（刻本全唐文 053＋抄本后汉书 05 各 20 页）；CV0 同意）：`cut_gate.jiazhu_lone`／`jiazhu_lone_roster` 收成固定开（代码常量），退役键 2 个；写 false 的配置或运行覆盖会报错「这个键已退役，删掉这一行即可」（全库各册写的都是 true、近 7000 单交单没有带它的）。
-
-- PATCH（CV2 12-24，开关清理·切字第六批，**指纹变更：无**——缺省 360 本来不进 dump、`head_extend_rev` 一直带，`params_hash` 逐位不变，产物逐字节同，已登 code_equiv（刻本全唐文 053＋抄本后汉书 05 各 20 页）；WYG 同意）：`column_warp.head_extend` 收成代码常量 `HEAD_EXTEND = 360.0`，退役键 1 个（`core/retired_params.py`，写 360 照读、写别的值报错）。
-
-- PATCH（CV0 12-23，开关清理·定字第一批；**指纹变更：有，align_ref 起过期（代码哈希），合前按逐字节比对结果登 code_equiv**）：align_ref 八个固定开的开关退役并删掉关的分支：agree_as_unsure、alt_more、coord_neighbor、coord_ref_hint、edge_noref、gap_hint、gap_noref、lib_gate。书层写 true 照读不报错，写 false 报错（core/retired_params.py）。
+本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下追加条目。
 
 ## [未发版]
 
 - PATCH（CV3 12-24，开关清理批 5；**指纹变更：无**，`check_fp_change` 在登记 code_equiv 后 0 步变）：删环境变量 `GUJI_GUARD_IN_DB`（护栏 1 恒不要求对家在库）和 `GUJI_CONFUSABLE`（形近对恒取手工＋人裁＋字体表）；两者原先都是「对比实验用」、不进指纹，设了会悄悄改 3a 产物。`code_equiv`：汉书01、朱楓林集1 各 6 页 glyph_match／glyph_near 逐字节同。
 - PATCH（CV0 12-23，CV2 报；**指纹变更：无**；随 v0.12.21）：只改图的重算——上游记着图摘要、下游旧条目没记的页判过期重算。此前按「未知」跳过，旧包换版不带 `--force` 时会整页沿用旧结果（全唐文 020 抽 30 页有 22 页不同、定字差 20 格）。上游图本身没重写过的页仍按旧样跳过，所以**从旧包换版一律带 `--force`**。
 - PATCH（CV4 12-24，CV0／协调者定排 **v0.12.22**；**指纹变更：char_decide、cell_state、group_decision 起过期（代码哈希：`seed_admit_cell_state` 的扁条闸）；没有新开关**，并进 `flat_bar_veto`）：扁条闸加竖条判据 `vbar`——放行字是 十／卜、非人裁、字框宽高比 <0.3（只剩一竖）→ 退待审（疑问码 `flat_bar`，`evidence.flat_bar=["vbar"]`）。全库当前★包只读回放 42 格：必拦 11 格里 10 格拦住（1 格人裁不动）；其余 31 格逐格 1 倍原图看过（23＋6＋2＝31），23 格是别字一笔／版框线／墨渣（真错），6 格字对框只包竖画、退审一次，2 格拿不准。上、丶、亅、丨不动。测试 `tests/decide/test_vbar.py`；明细 `doc/4-定字/扁条闸.md`、ai-team `domain/CV/CV4/竖条判据-1224/`。
+- PATCH（CV0 2026-12-25）：看图判裁定 `vis-o1` 不再直接放行，只在待审格记 `evidence.vis_candidate`（用户 12-24「AI 只看图认字，算不算放行的依据：不算」）。人判裁定、`ctx-m1`、`src-1` 不变；用户点过头的批次列进 `seed_admit.vis_o1_release_batches`。已出版的册不重跑、书里的字不变。**指纹变更：seed_admit／char_decide 起过期**（不登记 code_equiv：有 vis-o1 裁定的册产物确实会变）。
+- PATCH（CV2 2026-12-25；**指纹变更：无**——官衔页的 column_geometry／row_segment／row_segment_gate 靠按页键 `guanxian=v1` 过期，非官衔页逐位不变；CV4 复核）：官衔页（`page_kinds.guanxian`）名单列列内切分（`seg/guanxian_cut`：官衔段字数固定＋人名 2/3 字模板 DP，不读参校本，挑不准的列标 `guanxian_cut_uncertain` 待审不硬切）、列窗宽窄不等不算宽度异常（窄窗记非正文）、官衔页页级先验只需 1 条正常列、探测里过宽的带按墨谷再分列。史記 41 册第 1 页字格 1796→2402（9 册原整页 0 格）；汉书 32:120、后汉书 20:62／26:4、三国志 01:2／11:2 切对；殿本／全唐文／康熙／史記／汉书正文页四步逐字节同。**官衔页名单只写册层**（`guanxian_token` 读册自己的 params，写进套书缺省读不到）；已出版册里的官衔页升版后显示过期，要重算才带上修复。
+- PATCH（CV0 2026-12-25；出底库 b50 前）：撤掉 cd3b02250 登记的 幷并 一对（CV4 回放在全唐文 069:1:6:8 由审变放，登记不许让格多放行），其余 16 对保留。
 
-- PATCH（CV0 12-24；**指纹变更：无**，只动 `eval/`）：`read-3a-e2e` 多记一项「错 same·全部格」。原「same 错格／精度」不含 hard_pair 与体检标记格，史記 near_shape 回放因此漏报 1 格新错（汇总 0→0）。
-- PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.22；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
-- PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.22；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
-- PATCH（分层语料模型线 2026-12-24，CV0／CV4 复审要求，随 v0.12.22；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下一条同轮；没有新开关）：`ctx_oppose` 只拦「看上下文」的组——近形登记表 `handling.context` 为真的组加混用字组登记表 `wenyi.json`；登记成异体、异体表同义、没登记的组不拦。70 册回放退审 84→69 格（真错 34、没错 29、存疑 6）；索引外的全上古文 11 册 394,863 放行格退 7 格。
+- MINOR（CV3 2026-12-25，CV0 定；**缺省产物与改前逐字节相同，指纹不变（待 CV0 用 `scripts/code_equiv.py check` 登记）**）：3a 可记按图摘自证的「查过」结果，**只在 `GUJI_IMG_SELF_REPORT=1` 时落盘**（开关不进指纹，开与不开的包指纹相同；开了的页在 `PageMatch.img_self_report=true` 记一笔，回放时认这一栏）。`MatchRec.img_self`：缺键＝没查（旧包、没开开关、匹配器没装来路表、`GUJI_IMG_SELF=0`、`=machine` 对照模式、没传 exclude_id；一律不写 `[]`）；`[]`＝查过没命中；`[[刻例号, "machine"|"other"], …]`＝本格被摘掉的同图刻例（machine＝机器／AI 来路，other＝人裁或不明；≤5 条写全）。`img_self_top`：`[字, 分]`，摘之前相似度最高的被摘刻例，只在它本来是库首位时才有。char_decide 证据里与 guard 同层带同名键（有值才写）。按身份账把旧格号对到 u 的补法会改摘的行为和产物，另开分支，等三史漏网数出来、并到 glyph_match 本来就要过期的那版一起上。
+- PATCH（CV0 2026-12-25，GM2 提；指纹不变）：只设 `GUJI_PRODUCTS_DIR`（指副本）没设 `GUJI_CACHE_DIR` 时，缓存自动用产物目录同级的 `cache-<目录名>`，不再落进共享缓存。
+- PATCH（CV2 2026-12-25，漏切扫描查出；**指纹变更：cell_shrink 起过期**）：墨团闸 `is_ink_blob` 的闭运算核由死的 7 像素改为按格高缩（全唐文格高 210 仍是 7，文渊阁约 117 是 3）。原来小格距的书里「日」的两个口被填满，正文「日」当墨团记空：现行包汉书 13 处、后汉书 9 处。不加开关。
+
+- PATCH（CV4 2026-12-25，纳兰词 172:6；**指纹变更：无**，只动读口）：`RunContext.image("char_patch", …)` 读缓存字块时核尺寸：与现行 char_index 同键格的框（bbox_col）某一边差 > max(3 像素, 15%) → 整页清缓存、按现产物重生，打警告（写册号与字块键），这页本进程只清一次；`GUJI_PATCH_SHAPE=error` 改成停下（缺省关）。页戳只比整页一个值，缓存里混进「别的切分写的字块」而戳仍对得上时原先读不出来（本机构造旧包＋错一格字块＋原页戳：3a 读出一格错位）。局限：上游列图本身脏了、字块仍按框裁出，尺寸等于框，这道核对看不出（页戳记列图内容归 CV0／CV2）。纳兰词全册 24,079 张字块 0 例误报。
+- MINOR（CV3 2026-12-25，跟随格；**指纹变更：无**——只有被借库目录带 `follow_excluded_ids.txt` 或证据带 follow 的才变）：借库（scope=human／human+auto／human+ai）跳过跟随格刻例（manager 出库时把名单解成实例号写进被借库目录 `follow_excluded_ids.txt`）；评测考题与金标采集认 `payload.follow`／`extra.follow`／证据 follow；新增 `feedback/follow_list.py` 读名单（读不到抛错，不当没有）。
+- PATCH（CV0 2026-12-25；指纹不变）：读列图缓存（column_raw／banded／image）时核内容摘要，与页戳里记的不符就当没有、现算覆盖并告警；旧产物没记摘要的照旧读、提示一次。
+
+- PATCH（CV0 2026-12-25；指纹不变）：不带戳写图像缓存时，该页挂着的旧戳连同旧图一起清掉，免得旧戳配新图被带戳读认走。
+
+- PATCH（12-25；**指纹变更：无**，没有步骤用到）：`seg/stroke_owner.py`、`scripts/read_alt_cells.py` 收窄为 v2，只许挪一横、一点一横；直线格界会切掉笔画的列不出备选、只列待看。四书 1710 列全换的改坏 20 → 3，按整理本挑中的 0 改坏；仍不启用，原因与数字见 `doc/2-切字/笔画归属.md`。
+- MINOR（CV3 2026-12-25，借库新增一档 `scope: human+ai`；**指纹变更：无**——缺省档与现有册配置不变，只有把 `glyph_lib.borrow.scope` 改成 `human+ai` 的册，其 glyph_match 借库指纹才变）：借库除人裁外，再借「来源 human、但 level 记成 ai、且准入证据 `confirmed=claude_vision`（逐张看图确认过）、未撤销」的刻例。借来的刻例在借方仍不进 admissions、label_status 记 borrowed_human、same 判决降一档，不当人裁证据；只是能当识别参照。起因：12-23 补写 level 后殿本约 966～1,008 条 AI 确认刻例在 `scope=human` 下不再被借（g15 起全上古文变差）。按逐条属性判，不按批名。
+
+
+
+- PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
+- PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
 - MINOR（分层语料模型线 2026-12-24，用户在决定卡上选「记录和拦错一起上」；**指纹变更：char_decide、cell_state、group_decision 起过期**（代码哈希＋新上游 `context_layered`；v0.12.21 里这三步本来就要过期，赶同一轮），缺省开）：第四步新增 4b `context_layered`，给登记形近字组的每一格记「同样的左右邻字，全库别的书里写哪个字、把握多大」；收尾新增风险遍 `ctx_oppose`，上下文把握 ≥0.99 选了同组另一字、且两字 3a 字形分差 ≤0.01 的放行格退回待审（只放→审、不改字、不动人裁）。70 册识别稿回放退回 84 格（每册约 1.2），看图真错 45、没错 33、存疑 6。新模型 `models/ctx_ngram_v1/index.npz`（47 MB，已传 R2，`guji model fetch` 自动取）。关法：书层 `context_layered.enabled: false` 或 `char_decide.ctx_oppose: false`。见 `doc/4-定字/上下文意见.md`。
 
+## [0.12.39] - 2026-12-25
+
+**指纹变更（对 v0.12.38）：cell_shrink、cell_traits 起过期。底库 b49 不变。** 只为这一处修正发版，从 v0.12.38 切出，不带 dev 上其它改动。出过 v0.1 的册不因此重跑。
+
+- 墨团闸 `is_ink_blob` 的闭运算核由死的 7 像素改为按格高缩（全唐文格高 210 仍是 7，文渊阁约 117 是 3）。原来小格距的书里「日」的两个口被填满，正文「日」当墨团记空：现行包汉书 13 处、后汉书 9 处。不加开关。
+- 图像缓存：页号超过四位时整段取页前缀，p00241 不再牵连 p0024（#2940，指纹不变）。
+
+## [0.12.38] - 2026-12-25
+
+**指纹变更（对 v0.12.37）：无。底库 b49 不变。**
+
+- 读列图缓存（column_raw／column_banded／column_image）时核内容摘要，与页戳里记的不符就当没有、现算覆盖并告警（纳兰词 172:6 脏列图同类）；旧产物没记摘要的照旧读、提示一次。
+- 不带戳写图像缓存时，该页挂着的旧戳连同旧图一起清掉。
+
+## [0.12.37] - 2026-12-24
+
+**指纹变更（对 v0.12.36）：char_decide、cell_state、group_decision 起过期。** 只影响重放出的新包；已落书文的由各书线照 CV4 清单看图，不因此重跑。
+
+- 无整理本字的「一二三」退待审（`noref_bar`，恒开、不分书；lone_yi 与人裁除外）。全部书回放 55,450 格里翻转 676 格（全上古文 557）。看图标注集上拦住该退的 111/113，也会误退真字（25/45，其中夹注半格 20）。
+
+## [0.12.36] - 2026-12-24
+
+**指纹变更（对 v0.12.35）：glyph_match、glyph_near、decide_gate、char_decide、cell_state、group_decision 起过期。**
+
+- 目录页印刷「一」放行：`seed_admit.lone_yi_juan`（本列下一格读「卷」、上一格正常字框；缺省开）。001 回放逐格看图零错。
+- 人裁「原图破损」（damaged）按 u 绑到现格，旧钉作废、占位出 □。
+- 3a 按图摘自证不分来路，加墨量归一防「一」类误摘。
+- `char_decide.pair_clf_oppose`、`no_exemplar`、`no_exemplar_absent_cov` 三个只放→审的开关，缺省关。
+- 取消 AI 放行批次名单（用户 12-25 定）。
+- 评测：read-3a-page 留出后漏题检查；bench 护栏行可写 lib_sha。
+
+## [0.12.35] - 2026-12-24
+
+**指纹变更（对 v0.12.34）：align_ref、context_rank、context_decide、char_decide 起过期（夹注读序改了）。v0.12.34 不要用（夹注读序会读错）。**
+
+- **夹注读序补例外**（修 v0.12.34）：「正文[一对]　[一对]正文」两处小注各自成词、中间空着时不再并段（全唐文总目「徐[闕名]　[闕姓]字寰」曾读成「闕闕名姓」）。表格式分列小注照旧并段。v0.12.34 改动过的 105 列看图核过，只这两列有误。
+- **同一册按页段换参校本**（align_ref）：`reference_profile.segments[].ref` 指到 `references[]` 的另一份时，那几页就用它当主本；被页段点名的本只在自己的页段用，别的页不拿它当备用本。页段重叠照旧报错。册配置没写这种页段的，产物与指纹不变（code_equiv 已登记，全上古文 001 p4–49 逐字节比过）。原来写了会报“第一版只支持 references[0]”。
+
+## [0.12.34] - 2026-12-24
+
+**指纹变更（对 v0.12.33）：align_ref、context_decide、context_rank、char_decide、cell_state、group_decision 起过期（夹注读序、seal 通道收紧）。夹注读序改前改后在史記、康熙、朱楓林集各 3 页实跑，定字与整理本对位逐格相同。已出 v0.1 的册不重跑。** 分层语料模型线（`context_layered`）、#2929 本版不带。
+
+- PATCH（CV0 12-25，KX 报；**指纹变更：align_ref 起过期**（context_decide／context_rank／char_decide 同源），只有「双行两边同处留白」的列读序会变）：`utils/jiazhu_order` 夹注段只在正文格处断开，空槽不再断段（原来读成右上→左上→右下→左下）。已出版书文 355 个文件回放：105 列读序会变（康熙 29、史記 41、後漢書类 23、其余 12）；抽查目录、郡国、世系等列，新读序对得上原书次序。切分、格号、u 不动。行内单格（一侧留白只剩一字、没标 a/b）本版不处理。已出版的书文由各书线看图后自己改。
+- PATCH（CV4 12-25；不改产物，指纹无变化）：打包漏文件复查（GM2 提醒 manager wheel 漏 config）：cv 的资源包按 `git ls-files config models formats precleaned` 打，必需数据文件都在；新增测试 `tests/scripts/test_release_assets_complete.py` 锁住这份清单；读字对表时连 `config/` 目录都没有（只装了 wheel 没装资源包）原来悄悄当空表（异体拦、同义异体合并全失效），改为抛 FileNotFoundError 并提示装资源包（有 config/ 只缺这张表仍当空）。
+- PATCH（CV4 12-25，QTW 看图 320 格转来；**指纹变更：char_decide、cell_state、group_decision 起过期**，已出 v0.1 的册不重跑；只收紧、无新开关／原因码）：seal 通道（`_review_lanes_pass`）遇「字只来自整理本坐标位置（`via=coord`、无逐字对位）、且本页 `align_ref.coord_conflict_ids` ≥20 格」不放，`evidence.lane_skip.why=coord_conflict_page`，格留待审。全唐文 104:106:8 四格纯章被写出「宜其窒惕」；扫全唐文 320 格＋殿本 38/43/18 册 324 格＋文渊阁 三国志 09/14/15、后汉书 01/02/03/10 无逐字对位章格，只拦这 4 格、其余 0 误拦。**不用**「无逐字对位就退」（殿本页 7／序页 ≥60 格看图是真字）与「库 diff＋cov<0.85」（殿本 13 格真字）。
+- PATCH（12-25，用户令找长期方案；**指纹变更：无**，不改主切法、没有新开关）：新增 `seg/stroke_owner.py` 与 `scripts/read_alt_cells.py`。「一二三户音高畫」这类字隔白的横画、点归上字还是下字，改看「归过去两边还是不是字」：格数不变、各种归法认一遍，出整列备选表（`src: model:stroke-owner-v1`），第四步按整理本挑；`lost` 点收框时当渣扔掉的一横。脉经金标列对的格 524→531、无一列变少；数字与局限见 `doc/2-切字/笔画归属.md`。四书 cut-bench 未跑（中心库取不到）。
+- PATCH（书线登记，CV0 改组 id）：混用字组登记 士土（只限殿本）。指纹变更：无；形近组文件变了，随版出新底库。
+
+## [0.12.33] - 2026-12-24
+
+**指纹变更（对 v0.12.32）：column_geometry、row_segment、cell_shrink、column_gate（职名列不用网点斑块印；切点改选，北行日錄 27:8 一格）；glyph_match、glyph_near（3a 摘自证再按图摘）；char_decide、cell_state、group_decision（随 glyph_match 下游）起过期。** 官衔页／卷题页页型（juanti／guanxian）、column_grid 页型：border_detect、border_detect_gate、special_page 已登记 code_equiv（001 前 30 页、汉书05 17 页逐字节相同），点名页才重算，别的页不变。已出 v0.1 的册不重跑。分层语料模型线（`context_layered`）本版不带；#2929 进 v0.12.34。
+
+- PATCH（CV2 12-24，**指纹变更：row_segment 起过期**；已出 v0.1 的册不重跑）：row_segment 职名列路径（`_run_roster` 的「落在印里的字丢掉」）不再用网点斑块印（seal_detect.halftone 的 crisp／density／无模板印）。v0.12.15 起 halftone 缺省开，脉经 6:5 一方淡印压着第 2 列整列职名字，网点印框 [227,2300,627,2800] 盖住整列，职名路径按框重叠≥0.5 丢格（25→20，缺「聞檢院上護」）；≤v0.12.14 没有这路印，职名页本就不靠它。只影响职名列路径，其它路径与网点印照旧。（曾试把 halftone 的大连通块占比上限 0.65→0.6：6:5 为 0.633 可挡，但全上古文 001 p44 的真印也在 0.6–0.65 间被挡，放弃。）
+- PATCH（CV1 12-24，开关清理·合并①，CV0 定等 v0.12.21 发后合；指纹逐位不变，不让产物过期）：退役 `border_detect_gate.expected_cols`（全库 1,340 册都没设，None＝取书级 `expected_cols`），闸只读页表或书级；写了值会报错，指纹里补回原值 None（`core/retired_params.py` always）。`retired_check` 本机 4 个工作区 174 册 5046 步次 params_hash 不同 0 处。`expected_cols_pages` 各步各存一份的统一要碰 `core/book.py`／CV2 的列几何与闸，不在本 PR。
+- PATCH（CV2 2026-12-24；**指纹变更：column_geometry、row_segment、cell_shrink、column_gate 起过期**，只有命中的切点产物会变，已出 v0.1 的册不重跑）：第二步切字，上字的点脚不再被划给下面的「一」。直线格线本来没压到墨、上下有一格只有一道矮横（墨高 ≤0.3 格）时，扩池来的折线若让这格不再是矮横、所在白缝又比直线的窄，就不换（U-Net 常把「寒」的两点分给下面的「一」）。不加开关。修 v0.12.31 已知变差的北行日錄 27:8。对比 v0.12.31（到 cell_shrink 的格名、类型、字框、折线）：北行日錄 54 页只变 27:8 一列；纳兰词 57 页、三国志 05 与后汉书 05 会走到这条规则的 17＋21 页逐格不变。纳兰词 5:7、67:8、67:9 与北行日錄 33:19 是格线本身落进字里，不归这条规则，用整列钉。
+- PATCH（CV3 12-24，CV0 定，随 v0.12.33；**指纹变更：glyph_match 起过期**，对所有书缺省开）：3a 摘自证除按 u／格号外**再按图摘**——相似度前 5 里归一图与本格近乎逐像素相同（整图相等或差异像素 ≤1%）的**机器／AI 来的**刻例（`glyph_signals.origin_of` ∈ auto／ai）也摘掉，错绑到别格的刻例不再给图所属的格自证；用户点过的同图刻例不摘（日志与 `GUJI_IMG_SELF_DUMP` 列出，给 GM2 改绑）。回放对照 `GUJI_IMG_SELF=0` 关（仅对照）。脉经册 2 78 页 1.5 万格、殿本册 01 10 页 1,547 格 char_decide 0 格不同。
+- PATCH（GM2／CV1 12-24；指纹逐位不变，已登记 code_equiv）：页型 `juanti`（卷题页）、`guanxian`（官衔页）与 `column_grid`（#2882）：`page_kinds`→`border_detect_gate` 点名按正文出字，`detectors/special_page` 探测器（官衔页三种形态：双叶拼／衔名叶／书名叶）、`guanxian_layout` 自动列窗、书名叶逐字框 `title_leaf_boxes`；`juanti_pages`／`guanxian_pages` 登记为按页参数，点名的页才过期重算（GUJI-872）。`ops/page_kinds_migrate.py` 的 `KIND_SINCE` 对应 None 改 "0.12.33"。
+
+## [0.12.32] - 2026-12-24
+
+**指纹变更（对 v0.12.31）：char_decide、cell_state、group_decision 起过期（五对同属 near 的登记异体进异体拦，只含放行字是 賓賔 宫宮 塡填 宼寇 候𠉀 之一、库首位是另一形的格；㸔看 被𬒳 踳蹖 进异体拦）；已出 v0.1 的册不重跑。** 分层语料模型线（`context_layered`）、页型 juanti／guanxian（d455251f3，border_detect 指纹变且未登记 code_equiv）本版不带。
+
+- PATCH（CV4 12-24，CV0 定、CV3 登的 V 行；**指纹变更：char_decide、cell_state、group_decision 起过期**（`check_fp_change` 实测；已出 v0.1 的册不重跑），只含放行字是 賓賔 宫宮 塡填 宼寇 候𠉀 之一、库首位是另一形的格，各套多退待审 ≤0.04%、只退不放）：这五对 V 行同属 near 组，`is_variant_pair` 按设计 near 优先、异体拦看不到；新增白名单 `NEAR_VARIANT_HOLD_PAIRS` 与 `is_variant_hold_pair`，只给 `_variant_tie_pass`、`variant_partners`（异体拦各路）用，`is_variant_pair` 总规则不动、五对都不在码位归一表里。
+- PATCH（CV3 12-24，#2924；语料登记文件）：登记表来源 8——`variants.pairkind.tsv` 的 V 行进 v2.json 候选（以前只当证据），㸔看、被𬒳、踳蹖 三对生效进异体拦；登记 彙彚、卽即；`tests/groups/test_pair_kind.py` 加「登记表只增不减」。各套重放（CV4）只退不放，最高 0.0024%。
+- PATCH（CV3 12-24，#2928；不动产物）：`scripts/build_pair_kind.py --check` 改为只读、重写不丢表里已有的行；`variants.pairkind.tsv` 补 帔被、休庥（C，never_group 里有）。
+- PATCH（形近字组线 12-24；缺省关、产物逐字节同、名单空，不放任何格）：`seed_admit.pair_clf_admit`——异体字对分类器按「字对×书」过关清单放行待审格的接法；缺清单拒跑；code_equiv 已登记。
+
+## [0.12.31] - 2026-12-24
+
+**指纹变更（对 v0.12.30）：column_geometry、row_segment、cell_shrink、column_gate 起过期（只有格距小于 110px 的书产物会变）；align_ref、char_decide、cell_state、group_decision 起过期（所有册：`small_box` 闸、原／厡 登记）。`ref2_fill_gaps` 缺省开只影响配了备用参校本的书。已出 v0.1 的册不因此重跑。**
+
+- PATCH（CV4 12-24；用户 12-24 13:44 PST 定默认打开；**指纹变更：align_ref、cell_state、group_decision、char_decide、decide_gate 等 align_ref 下游，只含册配置里配了备用参校本的书（朱楓林集、脉经）；其余书无**）：`align_ref.ref2_fill_gaps` 缺省改**开**（备用参校本补空，见 12-24 PATCH 行）；没有备用参校本的书参数哈希不变，已出 v0.1 的册不重跑；写 false 可关。
+- PATCH（CV4 12-24，CV0 20:26Z 要求；**指纹变更：align_ref 起过期**，只含放行字有 原／厡 的格，影响面见下，按册重跑才生效）：登记 原／厡 为同义异体（pairkind V＋登记表 shape_pairs 单对组，hydzd、twedu 两家字典）。防脉经册6 6:41:2:15b「原」在 ref2_fill_gaps 缺省开（#2914）后漏放。影响面：三国志2册、后汉书2册、汉书1册、史記2册现行包放行格重放 `_variant_tie_pass`，新增退审 0 格（厡 在各书字形库刻例 0 枚，书文里 原 共占各书约 0.04–0.06% 的格，是上界）。另：#2915 登的 133 对里有 23 对不在登记表 v2 的候选字对里（隙隟 駢騈 壻婿 恥耻 䧏降 烽𤇺 袒𥘵 暴𭧂 激𰜹 棘𣗥 裕𥙿 夔虁 笑𥬒 氣𰚾 休𫹎 旨𭥍 仇𬽦 畝𤱔 滿𫞜 䪺頓 誔誕 㭑株 冝宜），`is_variant_pair`／`variant_partners` 看不到、异体拦不生效（含 宜／冝），一并补进 shape_pairs 单对组；賓賔 宫宮 塡填 宼寇 候𠉀 五对同属 near 组，按「near 优先」设计仍不算异体，没动。
+- PATCH（CV4 12-24，CV2 过小格盘点转来；**指纹变更：char_decide、cell_state、group_decision 起过期**，无新开关／疑问码）：`small_box` 闸——已放行格、框高相对**本列车道中位数**过小（frame_line：高<0.12 且宽≥0.6 页框宽中位；speck：高<0.25 且宽<0.25；sliver：高<0.35）→ 退回待审，疑问码 `seg_defect`＋`small_box`、`evidence.seg_kind=frame_residue`；放行字是一二三且整理本字同字的不判，非汉字不判，用户级人裁钉不动。不用页 period（题名列整列挤小会整列判碎），**相邻对 pair（CV2 12-24 并入）**：同车道相邻槽号两格各 ≤0.85 中位、合占 ≤1.3 中位＝一字劈两格（康熙 04:91:3「爲」），保险三道：车道矮格占 ≥20%（格高不匀）不判、一横的字（宽高比 ≥2 且 ≥本车道中位 1.5 倍）不进对、两格放行字都与整理本同字且是两个不同字不判（史記「三」「等」分两格是对的）；split_pair 不并（命中多为本来就矮的上／大／夫／八）。恒开、不分书。回放（19 册 57.7 万放行格）76 格转待审，加 pair 后 17 册本机回放多 1 格（康熙 04:91:3:23a「爲」）、另 023:57:12:10 1 格，其中全上古 61、康熙 03／04 共 5（含「二」被劈）、三国志 7、汉书 3；汉书 12／40／41、三国志 09／14／15、脉经 2／3、全唐文 105／024、史記 03 零命中；看图精确率约 9 成。
+- PATCH（CV2 2026-12-24；**指纹变更：column_geometry、row_segment、cell_shrink、column_gate 起过期**，格距 ≥110px 的册产物逐字节不变，已出 v0.1 的册不重跑）：两字相碰时折线缝的走廊半宽（窄 ±20、宽 ±40、引导 ±45）按格距缩放。这三个数是按字高约 110px 的刻本标定的死像素，纳兰词格距只有 48px，缝会走进下一个字的身子（字框一高一矮）。格距小于 110px 时乘「格距 ÷ 110」，不加开关。
+  - 已知变差（发版时比切线）：纳兰词 57 页 17 列变好、3 列变差（格线本身偏的列）；北行日錄抽 8 页 1 格变好（車／轍）、1 格变差（第 27 页第 8 列「寒／一」，寒的下点被分给「一」）；康熙字典 16 页（含夹注页）、朱楓林集册1 6 页无可见变化。变差处交 CV2 看下方是「一」这类矮字的缝能否改走直线，进下一版。纳兰词重切后先看那 3 列，需要就补钉。
+- PATCH（CV4 12-24；语料登记文件，指纹影响随 `check_fp_change`）：`never_group` 加 帔／被、庥／休（释义不同，防经同义异体行连成一组）。（#2917）
+- PATCH（CV2 2026-12-24，CV0 定，撤销 #2912；**指纹变更：column_band、cut_gate 起过期**，已出 v0.1 的册不因此重跑）：撤掉 v0.12.27 起的 `side_cut` 浮线判据，回到 v0.12.25 的切法。#2912 先后带出两处副作用：①朱楓林集册2 第 9 列整字被判夹注 a 半格（v0.12.27／28 里 7 页 27 格；文字带仍是整窗，字偏窗口一侧被當成單行小注）；②修它的 #2918 把文字带收窄后，三国志14 的 84:9（8 格高度缩小、「日」char→empty）与 55:4（整列槽号 −1，页级量随带宽变）又出变化。三国志14／12、868 副本固定 v0.12.25 不受影响。朱楓林集册2 第 9 列等粗边框列改用整列钉，浮线样本进考题；重做时要比到 cell_shrink 的格名、sub、type、槽号。
+- PATCH（人裁读口，#2919）：用户点过的字（含字卡种子）不再被后来的 AI 钉改成同义异体的另一形。
+
+## [0.12.30] - 2026-12-24
+
+**指纹变更（对 v0.12.29）：column_band、cut_gate 起过期（回到 v0.12.25 的切法与指纹）。v0.12.27–v0.12.29 跑的候选包用本版重跑，不拿旧包换。已出 v0.1 的册不重跑。** 分层语料模型线（`context_layered`）本版不带。
+
+- PATCH（CV4 12-24；语料登记文件，指纹无变化）：`never_group` 加 帔／被、庥／休（释义不同，防经同义异体行连成一组）。（#2917）
+- PATCH（CV2 2026-12-24，CV0 定，撤销 #2912；**指纹变更：column_band、cut_gate 起过期**，已出 v0.1 的册不因此重跑）：撤掉 v0.12.27 起的 `side_cut` 浮线判据，回到 v0.12.25 的切法。#2912 先后带出两处副作用：①朱楓林集册2 第 9 列整字被判夹注 a 半格（v0.12.27／28 里 7 页 27 格；文字带仍是整窗，字偏窗口一侧被當成單行小注）；②修它的 #2918 把文字带收窄后，三国志14 的 84:9（8 格高度缩小、「日」char→empty）与 55:4（整列槽号 −1，页级量随带宽变）又出变化。三国志14／12、868 副本固定 v0.12.25 不受影响。朱楓林集册2 第 9 列等粗边框列改用整列钉，浮线样本进考题；重做时要比到 cell_shrink 的格名、sub、type、槽号。
+
+## [0.12.29] - 2026-12-24
+
+**指纹变更（对 v0.12.28）：align_ref、char_decide、cell_state、group_decision 起过期（所有册）。同义异体登记让各套书放行格多退待审 ≤0.05%。已出 v0.1 的册不重跑。** 脉经册6 重放从本版起。分层语料模型线（`context_layered`）本版不带。
+
+- PATCH（CV3／CV4 12-24，CV0 定；**指纹变更：align_ref、char_decide、cell_state、group_decision 起过期（所有册）**；实际多退待审各套书 ≤0.05%）：同义异体登记批 133 行进 `variants.pairkind.tsv`（冝／宜、棃／梨、襃／褒等；不含 厡／原、即／𭅺；隐／隱 行未登，但经 隐–隠–隱 仍算异体），重建 `near_groups/v2.json`；V 对改用并查集合并（一字多伙伴不再互相盖掉）。（#2915）
+
+## [0.12.28] - 2026-12-24
+
+**指纹变更（对 v0.12.27）：align_ref、char_decide、cell_state、group_decision 起过期（代码变，所有册）；实际产物只变配了备用参校本的书（朱楓林集、脉经）：备用本补来的字遇异体伴字退待审，#2910 朱楓林集册2 p35 由放行回待审 16 格。`ref2_fill_gaps` 缺省关。已出 v0.1 的册不重跑。** 分层语料模型线（`context_layered`）本版不带。
+
+- PATCH（CV4 12-24，朱楓林集册2 p62:4：主参校本整句缺、备用本有；**指纹变更：无**——新参数 `ref2_fill_gaps` 缺省关，不进参数哈希）：`align_ref` 新增 `ref2_fill_gaps`：主参校本整页锚上了，但有格没有对位字时，用备用参校本重锚本页、只给这些格补字（`AlignRec.src="ref2"`）；备用本整页要锚上且两本在共有格上同字率 ≥0.9。只多给参校字，放行照旧要库证据；另：备用参校本补来的字（src=ref2）经 match_ref 放行时，字有登记异体伴字（吳／吴、既／旣）一律退待审（variant_tie，只收紧，挂在 ref_conv_hold 下，不进参数哈希）。
+
+## [0.12.27] - 2026-12-24
+
+**指纹变更（对 v0.12.26）：column_band、cut_gate、align_ref、char_decide、cell_state、group_decision 起过期（代码变，所有册）；实际产物只变有浮线边列、配了备用参校本、或有字卡种子被打回过的地方。已出 v0.1 的册不因此重跑。** 分层语料模型线（`context_layered`）本版不带。
+
+- PATCH（EXE1 12-24，CV0 审；**指纹变更：char_decide、cell_state、group_decision 起过期（代码哈希，所有册）**；产物实际只变有字卡种子被打回过的格，现有包里只朱楓林集 32 格）：字卡页点过的种子（`provenance="seed"`）不再被影子闸、字组、异体／简体并列、整理本分歧等「字对不对」的遍打回待审；框／切分类闸与 AI 压种子不变。（#2911）
+- PATCH（CV2 12-24，朱楓林集册2 对位漏 15 列的边列框线；**指纹变更：column_band 起各步过期（side_cut.py 是代码依赖）；已出 v0.1 的册不因此重跑**）：`seg/side_cut.py` 的框线判据 `side_rule_inner_edge` 原只认贴窗口缘的框线，窗口比别列宽、粗版框离缘 45–65px 时线被当字留下、框进字框（册2 第 9 列字框宽 140 对 100）；现在缘上没线时，若白边后陡起一条峰值≥0.6 的粗线（宽≤列宽 15%）就按框线切。不加开关、不加参数；册2 的 11 列字框宽恢复，其余书逐列比对只变去浮线的列（见 PR）。
+- PATCH（CV4 12-24，朱楓林集册2 p35：OCR 稿漏半叶、第二本参校本 SimpleLits 有；**指纹变更：align_ref、char_decide、cell_state、group_decision 起过期，只含册里配了备用参校本（`references[1:]` 非 `use: fill`）的册——目前朱楓林集、脉经；单本参校册逐字节不变**，不加书级开关、各书缺省生效）：主参校本整页 8-gram 锚不上（没页钉位、低票／合并／邻页兜底都没救回）时，按 `references` 顺序换下一本重锚，采信闸不变，另要 equal 字≥载体串 50%；产出 `AlignRec.src="ref2"`、`anchor_via="ref2"`，备用本的字同转繁字位一样不能单独定字形（要库首位同意才放，`ref_simplified` via=ref2）。验证：朱楓林集册2 80 页只 p35 变、两本都锚上的 78 页字一致率≥0.907；脉经册1／册6 两本都锚上 86 页一致率≥0.76，锚错页（册1 p11，equal 0.17）被闸挡掉。详见 ai-team CV4/备用参校本重锚-1224/
+
+## [0.12.26] - 2026-12-24
+
+**指纹变更（对 v0.12.25）：只有写了 `faint_binarize` 的册整册过期；没写的册指纹不变。** 分层语料模型线（`context_layered`）本版不带。
+
+- MINOR（CV1 12-24，CV0 定、CV2 审；**指纹变更：没写 `faint_binarize` 的册无；写了的册整册过期**（`ctx.raw_page` 读图变了，border_detect 起全部步骤），目标下一版（CV0 定 v0.12.26））：新册配置 `faint_binarize: [页号…]`／`faint_binarize_thr`（缺省 185）：点名页（如全上古文 023 的 29 页灰度淡印图，淡墨落在灰度 128–200，按 <128 算墨时字被判空）在 `raw_page` 读图（旋转后）按灰度<阈值转黑白，只换读进来的图、页图文件不动；没写的册和没点名的页产物逐字节不变（名单空时指纹无此键），写了 `ink` 的册不能再写它（报错）；写错格式（非列表、非整数元素、页号<1）一律报错不静默变空。`utils/faint_ink.py` 的像素判法只是扫描工具，不在读图时自动用。
+
+## [0.12.25] - 2026-12-24
+
+**写了两点列线（`vline_overrides` 里 `[x_top, x_bottom]`）的册要钉 cv v0.12.25 以上，旧版读到会参数校验报错。** 分层语料模型线（`context_layered`）本版不带。
+
+**指纹变更（对 v0.12.24）：cell_shrink、align_ref、char_decide、cell_state、group_decision 起过期。**
+
+- PATCH（CV2 12-24，CV0 定 B：#2903 之后 title_bar 再收一笔；**指纹变更：cell_shrink 起过期**，不加开关）：`cell_shrink` 里 title_bar 命中（單行小注整格只剩书名框上沿形的扁块）不再记空：留框、仍记 char，打旗 `scratch_suspect` 进待审（不再打 `scratch_only`，该旗不再产出）。起因：全上古 024:108:6:2 是「三」的末笔，与书名框上沿同形，被置空丢字。真书名框上沿留框后由整理本对位／人裁兜底。全库 title_bar 命中数见 PR 说明。
+- MINOR（CV1 12-24，CV0 定；**指纹变更：无**，已登 code_equiv，001 前 30 页 border_detect 逐字节相同，目标 v0.12.25）：`border_detect.vline_overrides` 的元素可写成 `[x_top, x_bottom]`（x 从页右缘量，y 取本页上、下版框线 `top.y_at(0)`／`bottom.y_at(0)`），斜率由两点直接算、不借邻线；单个数写法逐位不变、可混用。起因：漏列页旧线倾斜本来就错，借斜率会让下半列偏三十多像素（全上古 023:17）。**旧版 cv 读到两点写法会参数校验报错（拒读，不会读错）**，写了两点的册配置要钉 cv ≥ 带这项的版。
+- PATCH（CV4 12-24，CV0 审 #2899 提的：`circle_sub_line` 重建夹注段时把整理本行中间的空位压掉；**指纹变更：align_ref 起过期（与 #2899 同在 v0.12.24 内，没有新增的过期）**，无新开关）：夹注段里有圈号时，整理本 a／b 两行原来按「非空字」重排，没圈号的那一行（或圈号行自己）中间若有空位，后面的字会往前挪一格、a/b 两行错开；现在只去尾部补位、中间空位原样保留（`_row_keep_gaps`），字位数核对连中间空位一起算。解析器（光盘版、逐列本、`left_solo_line` 压平）产不出行中间有空位的夹注，汉书 8 册（15/26/38/40/41/42/45/46）进圈号补位的约 1670 个夹注段中间空位 0 段，汉书 41、45 对位逐页逐字节不变（217/143 页），所以只是加固；单测 2 条（旧代码下失败）。
+- PATCH（CV2 12-24，CV0 定：#2902 之后 scratch_empty 再收一笔；**指纹变更：cell_shrink、cell_traits 起过期**，不加开关）：细长竖条（整格／夹注半格）一律不再记空，命中就留框（char）、打旗 `scratch_suspect` 进待审，去掉 #2902「一道直线记空」的例外（界栏线与字的残笔分不干净）；`scratch_only` 只剩单行小注整格书名框上沿（title_bar）一条路径，全上古 024:108:6:2「三」末笔走的就是这条（实跑确认），不在本改动内，title_bar 要不要同样改由 CV0 定。
+- PATCH（CV2 12-24，CV0 定「blank_column_bars 缺省关」；**指纹变更：row_segment 起过期**（代码哈希，CI fp-change 实测 a4ffb06d→2068a6ed；缺省关不进 dump，`params_hash` 与此前缺省开逐位相同，参数哈希没变）；**行为变更：整列判空的条件回到不去竖条**，出过 v0.1 的册只标过期、不重跑）：`row_segment.blank_column_bars` 缺省 True→False。归因（同 cv 8962bfc、整册到 row_segment、8 册×基线／关）：开着丢真孤字 5 处（新唐书12 164:5「數」、133:3「燄」，脉经5 58:11「不」，汉书 38:59:2「谷」，全唐文 009「戶」），关掉多出的假框 20 个（后汉书02 6、三国志13 7、新唐书12 4、脉经5 1、史記42 4，全是列线／版框残墨），旧包验证它们都被 cell_shrink／定字拦下、不进书文。要重认的册不必再写 false；要开的册书层写 true。等全唐文046、全上古文023 的 bars-off 结果再合。
+- PATCH（CV4 12-24，脉经 5:34:9；**指纹变更：char_decide、cell_state、group_decision 三步起过期（seed_admit_altcut 代码）**，没有新开关、没有新参数）：备选切法选列（`_pick_alt_cols`）的「墨高变异」门槛在备选整列明显更好时放宽。起因：人钉框的备选格表（脉经 YOLO 备选）开了 `cell_shrink.manual_ink_fit`（12-03 起缺省开）后框贴墨、各格框高差变大，墨高变异系数比旧框高，5:34:9 备选 0.154 对主切 0.114×1.2 被否，整列退回主切法（把夹注「一作」并成一格），读字错位、20 多格不放行；旧包第 34 页是 cv 0.10.35 产的（没有 manual_ink_fit），所以新包看着「变了」。新规：备选待审比主切少 ≥2、背书不少、冲突不多、对上整理本的字（`align_op=equal`）不少时，倍数 1.2→1.5（`ALT_CV_RATIO_STRONG`，仍受 0.35 绝对上限），其余列照旧 1.2。回放：脉经 5 全 58 页（旧包上游＋现行贴墨框）52 页有备选候选列，只有 5:34:9 一列改选，5 格（以嚏一痛作）回到旧包的字；脉经 2 前 44 页（另一批人钉框备选列）只有 2:16:7 改选（列头「其廣德大爲」不再排到列尾，「舊顛」回到「在巔」），汉书 38 129 页、三国志 01 100 页逐格不变。试过「改量备选格表原始框高」，比现状差（旧包选了的列被拒 2 列对 1 列、58 列结论变），没采用。
+- PATCH（CV4 12-24，CV0 定：scratch_suspect 带标放行一律送审；**指纹变更：char_decide、cell_state、group_decision 起过期**（`seed_admit_cell_state`／`admit_gate` 代码），没有新开关、没有新参数、没有新疑问码）：cell_shrink 自 v0.12.24 起把细长竖条留框并打旗 `scratch_suspect`（备选列读 `alt_columns` 里同位置的旗），但放行闸原来不读它，带旗的框可能被直接放行。现在已放行、带旗的格（用户裁定的人裁钉 `evidence.pin_level=human` 除外，AI 钉／级别缺失的不豁免）退回待审，疑问码 `seg_defect`＋`scratch_suspect`、`evidence.seg_kind=frame_residue`。恒开、不分书。冻结包里没有该旗（汉书 41／脉经 2 回放 0 格翻转）。
+- PATCH（CV4 12-24，CV0 令：合框扫 A1 档「一框吞两字」；**指纹变更：同上，char_decide、cell_state、group_decision 起过期**，无新开关／疑问码）：`tall_box` 闸——已放行格、`cell_type=char`、框高 ≥1.5×本列（去首末格、≥5 格）中位数且 ≥1.12×前侧或后侧各 3 格的中位数（任一侧矮就算）、整理本字空（`align_ref` 文字对位与坐标对位都没有）→ 退回待审，疑问码 `seg_defect`＋`tall_box`、`evidence.seg_kind=merged`；用户级人裁钉不动。和原 `seg_box_check` 的 `tall`（>1.6×页 period，不看整理本，缺省关）并存：后者在 A1 放行格上只拦 7/18，且史記卷首大字题会误中，本闸按整理本字空收紧。恒开、不分书。回放（A1 放行格，各册现行包）：脉经 2/3/4/5/6 共 56 格拦 54（漏 2：一格该包不是高框，一格框高比 1.4979 差 0.002），三国志 01 的 10 格拦 8（漏的 2 格是列首连着的高框）；汉书 38／40／41／45、史記 03 共约 13.5 万放行格 0 翻转；全上古文 001（31,837 放行格）翻转 4（看图都是卷题页大字题里的单字，误拦）。
+
+## [0.12.24] - 2026-12-24
+
+**指纹变更（对 v0.12.23）：row_segment、cell_shrink、cell_traits、glyph_candidate_late、align_ref、char_decide、cell_state、group_decision 起过期。** 分层语料模型线（`context_layered`）本版不带。
+
+- PATCH（CV4 12-24，#2899；**指纹变更：align_ref 起过期**）：夹注一行圈号一行字时整理本在圈号位补空位，后一格的字不再落到圈上（汉书 41:10:6 差一格）。随 `coord_circle_ext`，无新开关。
+
+- PATCH（CV2 12-24，CV0 定：#2902 之后 scratch_empty 再收一笔；**指纹变更：cell_shrink、cell_traits 起过期**，不加开关）：细长竖条（整格／夹注半格）一律不再记空，命中就留框（char）、打旗 `scratch_suspect` 进待审，去掉 #2902「一道直线记空」的例外（界栏线与字的残笔分不干净）；`scratch_only` 只剩单行小注整格书名框上沿（title_bar）一条路径，全上古 024:108:6:2「三」末笔走的就是这条（实跑确认），不在本改动内，title_bar 要不要同样改由 CV0 定。
+- PATCH（CV2 12-24，CV0 定「blank_column_bars 缺省关」；**指纹变更：row_segment 起过期**（代码哈希，CI fp-change 实测 a4ffb06d→2068a6ed；缺省关不进 dump，`params_hash` 与此前缺省开逐位相同，参数哈希没变）；**行为变更：整列判空的条件回到不去竖条**，出过 v0.1 的册只标过期、不重跑）：`row_segment.blank_column_bars` 缺省 True→False。归因（同 cv 8962bfc、整册到 row_segment、8 册×基线／关）：开着丢真孤字 5 处（新唐书12 164:5「數」、133:3「燄」，脉经5 58:11「不」，汉书 38:59:2「谷」，全唐文 009「戶」），关掉多出的假框 20 个（后汉书02 6、三国志13 7、新唐书12 4、脉经5 1、史記42 4，全是列线／版框残墨），旧包验证它们都被 cell_shrink／定字拦下、不进书文。要重认的册不必再写 false；要开的册书层写 true。等全唐文046、全上古文023 的 bars-off 结果再合。
+- PATCH（CV4 12-24，脉经 5:34:9；**指纹变更：char_decide、cell_state、group_decision 三步起过期（seed_admit_altcut 代码）**，没有新开关、没有新参数）：备选切法选列（`_pick_alt_cols`）的「墨高变异」门槛在备选整列明显更好时放宽。起因：人钉框的备选格表（脉经 YOLO 备选）开了 `cell_shrink.manual_ink_fit`（12-03 起缺省开）后框贴墨、各格框高差变大，墨高变异系数比旧框高，5:34:9 备选 0.154 对主切 0.114×1.2 被否，整列退回主切法（把夹注「一作」并成一格），读字错位、20 多格不放行；旧包第 34 页是 cv 0.10.35 产的（没有 manual_ink_fit），所以新包看着「变了」。新规：备选待审比主切少 ≥2、背书不少、冲突不多、对上整理本的字（`align_op=equal`）不少时，倍数 1.2→1.5（`ALT_CV_RATIO_STRONG`，仍受 0.35 绝对上限），其余列照旧 1.2。回放：脉经 5 全 58 页（旧包上游＋现行贴墨框）52 页有备选候选列，只有 5:34:9 一列改选，5 格（以嚏一痛作）回到旧包的字；脉经 2 前 44 页（另一批人钉框备选列）只有 2:16:7 改选（列头「其廣德大爲」不再排到列尾，「舊顛」回到「在巔」），汉书 38 129 页、三国志 01 100 页逐格不变。试过「改量备选格表原始框高」，比现状差（旧包选了的列被拒 2 列对 1 列、58 列结论变），没采用。
+- PATCH（CV4 12-24，MBJ D-MBJ1 朱楓林集册 2 判停「整列没对上」；**指纹变更：align_ref 起过期**，排 v0.12.23，CV0 切版）：`align_ref.gap_hint` 页首／页尾缺口也给参校字提示。原先只给「两个实锚之间」的等长缺口，页边整列（右缘第 1 列、左缘末列）读成乱字时两头都没有锚，整列没有对位字、落 seg_page_unaligned 判停；现在页首缺口载体格数＝窗口首锚前字数、页尾缺口载体格数＝最后一个锚到参校块（语料一行）末的字数才给（`window_block_ends` 用 `ref_lines` 行界；锚正好收在行末时取下一行，对应末列单列成一行的页），只写 `ref_hint`＋`cell_ref_kind=gap`，不写 `chars`、不单独放行，待审原因按 ref_gap（参校有字、没对进链）、不再报 S01／S02。无新开关。页首尾位置只有一侧锚，不如两锚之间稳：机器字≠提示字、且库首位分≥0.94 的页首尾格不给提示（`EDGE_CONF_MAX`，机器有高把握时信机器；册 2 真错放 6 格库首位分都≤0.93）。回放：朱楓林集册 2 新增提示 214 格／21 页（原判停名单 16 页中 12 页页边列现在都有参校提示；但其中 10 页的页边列框宽异常——列宽中位/他列 p6 0.54、p42 0.61、p56 0.48 框只罩半个字，p3/5/9/34/39/51/55/70 为 1.33–1.48 框含边线——是 CV2 的切分缺陷，提示只是不再让它们落 S01 判停之外多给一个点校候选，不修切分；只有 p19、p69 是纯对位问题；p5、p20 是边列漏切一格、p60 只是列内 4 格 replace，交 CV2），原自动放行转待审 6 格（看图 3 格确是错放：議→義、勿→余、磯→幾；另 3 格切框含边线）、没有任何格因新提示变成放行；汉书 38 册 15 格／5 页、三国志 01 册 26 格／7 页、康熙 03 册 1 格／1 页、全上古文 001 册 0 格，三册里原已放行的格（17 格）都与提示一致、一格不转待审，全量测试通过。
+- PATCH（CV1／CV0 12-24；**指纹变更：无**，缺省开不进 dump）：`border_detect.head_raise_notch` 从退役常量恢复成参数，缺省仍开，书层／页层写 false 可关。起因：汉书 47:20 上框被它下移压到列首字。
+- PATCH（CV2 12-24，v0.12.17 起缺省开的 `cell_shrink.scratch_empty` 判据收紧，**不加开关**；**指纹变更：cell_shrink、cell_traits 起过期**）：细长竖条不再一律记空。只有「一道直线」（墨 ≥92% 落在一条竖带里、外接框宽 ≤2.2 笔粗、逐行宽最大 ≤2.05 倍中位）才记空、旗 `scratch_only`（界栏线、点线）；带分叉／撇／点的留框（char）、打旗 `scratch_suspect`，经 `cell_traits`（blank 0.6）和 `instance_quality` 疑似层进待审。起因：脉経 2:23:5:12b「中」左半（竖＋腰撇＋点）v0.12.17 起被判划痕置空。正例：868 范围 180 页 v0.12.23 命中 13 格里 11 格界栏线／点线仍置空，3 格转待审；全上古 024 八页 39 格里 8 格字笔（大字拆半格的竖笔）转待审。title_bar（單行小注整格书名框上沿）不动。
+- PATCH（CV0 12-24；**指纹变更：无**，缺省开不进 dump）：`border_detect.bottom_lock_reslope` 从退役常量恢复成参数，缺省仍开，写 false 可关。起因：开关两臂对照里新唐书 12:156 开着下框线被拧斜（没丢字）。
+- PATCH（CV3 12-24，3c `font_rerank` 加 `font_rerank_keep_top1`，缺省关；**指纹变更：glyph_candidate_late 起过期**（代码哈希：按需步的沿用键表加了本键；缺省关时产物不变）；`glyph_candidate` 无变更，缺省关时不进指纹，`code_equiv` 汉书01、朱楓林集1 各 6 页 glyph_candidate 逐字节同）：开着时 `font_rerank` 重排不动原首位，只重排其余，且分不超过原首位原分；用于消掉 `font_rerank=max` 唯一的代价（首位被换掉）。bench `read-3c-cands` 认 `font_rerank_keep_top1`。
+- PATCH（CV3 12-24，开关清理批 4；**指纹变更：无**，`check_fp_change` 0 步变，退役键补回原值 true、全库 1365 册 × 39510 步次 params_hash 0 差）：`glyph_match.exclude_self`（恒摘自己）、`batch_knn`（恒整页合批）退役成常量，登记在 `core/retired_params.py`；册配置写 true 照常读（丢掉），写别的值报错。`code_equiv`：汉书01、朱楓林集1 各 6 页逐字节同。
+- PATCH（CV2 12-24，开关清理·切字第七批，**指纹变更：无**——缺省开本来不进 dump，`params_hash` 逐位不变，产物逐字节同，已登 code_equiv（刻本全唐文 053＋抄本后汉书 05 各 20 页）；CV0 同意）：`cut_gate.jiazhu_lone`／`jiazhu_lone_roster` 收成固定开（代码常量），退役键 2 个；写 false 的配置或运行覆盖会报错「这个键已退役，删掉这一行即可」（全库各册写的都是 true、近 7000 单交单没有带它的）。
+- PATCH（CV2 12-24，开关清理·切字第六批，**指纹变更：无**——缺省 360 本来不进 dump、`head_extend_rev` 一直带，`params_hash` 逐位不变，产物逐字节同，已登 code_equiv（刻本全唐文 053＋抄本后汉书 05 各 20 页）；WYG 同意）：`column_warp.head_extend` 收成代码常量 `HEAD_EXTEND = 360.0`，退役键 1 个（`core/retired_params.py`，写 360 照读、写别的值报错）。
+- PATCH（CV0 12-23，开关清理·定字第一批；**指纹变更：有，align_ref 起过期（代码哈希），合前按逐字节比对结果登 code_equiv**）：align_ref 八个固定开的开关退役并删掉关的分支：agree_as_unsure、alt_more、coord_neighbor、coord_ref_hint、edge_noref、gap_hint、gap_noref、lib_gate。书层写 true 照读不报错，写 false 报错（core/retired_params.py）。
+- PATCH（CV4 12-24，CV0 定排 **v0.12.22**，不进 v0.12.21；全唐文 27 册 `lane_end` 拦了 89 格「一」，其中 53 格是夹注 a／b 半格列首「一作…」的真「一」；**指纹变更：char_decide、cell_state、group_decision 起过期（代码哈希：`seed_admit_cell_state` 的一横扁条闸）；没有新开关**）：`flat_bar` 的 `lane_end`（列首／列尾格 h/mh<0.15）对**夹注半格（sub=a／b）且有整理本字**的格不再判；主列照拦，thin／narrow／long_bar／thick_bar 不动，整理本读失败时仍按 lane_end 拦。回放：新旧代码对比全库当前 ★ 包（全唐文 27、后汉书 32、汉书 53、史記 19 册＋全上古文 001／023／024，汉书 0 变），拦截只少不多（新增拦 0），放开的 58 格（全唐文 50、全上古文 6、后汉书 1、史記 1）1 倍原图逐格看过全是真「一」；全上古文 001 框渣 24 格拦截不变；CV2 提的汉书 3 个窄横条（23:4:7:3b、35:115:8:19b、35:11:2:19a）本来被 thin／narrow 拦，仍拦。同时登记主列 2 格真错（全唐文 094:112:9:19、060:92:9:19 印章上边框）已交书线。测试：`tests/decide/test_flat_bar.py`。证据：ai-team `domain/CV/CV4/一横放行回放-1224/`。
+- PATCH（CV4 12-24，CV0／协调者定排 **v0.12.22**；**指纹变更：char_decide、cell_state、group_decision 起过期（代码哈希：`seed_admit_cell_state` 的扁条闸）；没有新开关**，并进 `flat_bar_veto`）：扁条闸加竖条判据 `vbar`——放行字是 十／卜、非人裁、字框宽高比 <0.3（只剩一竖）→ 退待审（疑问码 `flat_bar`，`evidence.flat_bar=["vbar"]`）。全库当前★包只读回放 42 格：必拦 11 格里 10 格拦住（1 格人裁不动）；其余 31 格逐格 1 倍原图看过（23＋6＋2＝31），23 格是别字一笔／版框线／墨渣（真错），6 格字对框只包竖画、退审一次，2 格拿不准。上、丶、亅、丨不动。测试 `tests/decide/test_vbar.py`；明细 `doc/4-定字/扁条闸.md`、ai-team `domain/CV/CV4/竖条判据-1224/`。
+- PATCH（同义异体守卫 PR #2893 c5296067e，12-24，随 **v0.12.24**；**指纹变更：char_decide、cell_state、group_decision 起过期**（`check_fp_change` c5296067e~1→c5296067e：default、keben 版式都是这三步）；没有新开关）：`char_decide.variant_tie_gap` 缺省改 1.0——放行字＝整理本字≠库首位、互为异体、库没判 same 的格一律退待审（疑问 `variant_tie`），所有通道；书层 `follow_ref`／`ref_carved_pairs`／codepoints 同码对豁免，出过 v0.1 的册不重跑。（CHANGELOG 条目 12-24 CV4 补记：原提交只在提交说明写了「随 v0.12.24」，漏登这一行。）
+- PATCH（CV0 12-24；**指纹变更：无**，只动 `eval/`）：`read-3a-e2e` 多记一项「错 same·全部格」。原「same 错格／精度」不含 hard_pair 与体检标记格，史記 near_shape 回放因此漏报 1 格新错（汇总 0→0）。
 - PATCH（CV0 12-23；**指纹变更：无**，只动 `eval/`）：`read-final` 的 `--params` 只收它真读的键（`glyph_analyzer.topk`、`glyph_candidate.topk／fam_top／fam_after`）；`enabled`、`font_rerank` 等传了两臂会一样，现在直接 failed。
+
+## [0.12.23] - 2026-12-24
+
+- **范围**：只收切分修复（协调者定）。守卫 #2893、font_rerank #2892、#2895、竖条闸、revgate、开关清理、context_layered 排 v0.12.24。
+- **指纹变更（对 v0.12.22）：cell_shrink、cell_traits 起过期**；版框、列、格不过期。
+- PATCH（CV2 12-24，#2897）：列尾夹注格被 `layout_char` 放行后，拆 a/b 不再套「半格孤『一』」放行名单（名单为空会把两半都跳过、退成整格空框＋`lost_patch`，字丢；例三国志 14:112:3:21a/b）。
+- PATCH（CV1／CV0 12-24，#2896；**指纹变更：无**）：`border_detect.head_raise_notch` 从退役常量恢复成参数，缺省仍开，书层／页层写 false 可关（汉书 47:20 上框被它下移压到列首字）。
+
+## [0.12.22] - 2026-12-24
+
+- **指纹变更（对 v0.12.21）：只有 border_detect 起过期**（row_segment 的修复登记为等价）。
+- **发版要注意**：
+  - **不要用本版批量重切或重认已出版的书**（丢框三处开关的全字格扫描还没出来）。
+  - 023：书层写 `params.border_detect.bend_outlier_px: 0`，与升版本同一次提交；钉的 cv 低于 0.12.22 的册不能写（旧版抛 RetiredParamError）。
+  - 汉书 47 册 p20 天头字：册配置写 `hline_hints: {20: {top: 140}}`。
+- **已知问题**：汉书 36:62:2、38:59:2 仍会丢框（v0.12.21 起已有），用整列钉补；001 的 74 页要书层 `vline_overrides`。
+
+- PATCH（CV2 12-24，修 v0.12.17 起的回归：脉经 2:69、3:18 整页 `ValueError: grid_bounds 要 21 条格线，给了 22`；**指纹变更：row_segment 起，代码哈希；产物仅在原来整页失败的列上变（原来出不了结果），其余逐字节不变，待 CV0 定是否登 code_equiv**）：`boundary_net_mixed` 缺省开（9acb93a70）后，字间判官在试切结果上挪线，试切格线比 `n_body+n_raised+1` 多（夹注拆格等）时原样当 `grid_bounds` 重切而抛错；现在条数对不上就不挪线（`row_segment._bnet_bounds_fit`，＝v0.12.16 缺省关时的结果）。不加开关。
+- PATCH（12-24，CV1，**版面**，**指纹变更：border_detect 起过期**，仅 column_grid 书实际变）：①`border_detect.col_ink_recenter` 缺省改回 0（关；写 0.07 才开）；②离群折线护栏 `bend_outlier_px` 从退役常量恢复成参数（缺省 36 开，不进 dump；缺省 dump 与 v0.12.20 相比只少 col_ink_recenter_rev），只在全上古文 023 册层写 0 关（008、020 的线靠它，不写套书层）。原因：v0.12.17 起缺省开的重定和 v0.12.20 的护栏在全上古文 023 的 20 个重定页里让 17 页夹注大减、p10 首列、p55 末列整列丢（重定把边列收窄成版心；护栏把夹注列的线退回直线位），两处都关与 v0.12.16 逐项相同（CV2 四臂表，ai-team domain/CV/A22/全上古文023重定20页三臂对照-1224/）。脈經 5:46 等靠护栏的书不变（脈經 01/1/5 册 yaml 各写 `column_grid: true`（册层），汉书 52 册、全上古文也是，所以不按网格书一刀切）。023 p4 原线被出口闸拒，要书线钉线；001 p74 若退步同样钉线。
 
 ## [0.12.21] - 2026-12-23
 
@@ -39,6 +211,7 @@
   - **从旧包换版一律带 `--force`**（旧包没记图摘要，只改图的改动仍可能整页沿用旧结果）。
   - 全上古文、史記、殿本重切前，先在现行 main 包上 `guji uid anchor-fill <册> --ai --write` 补框并推库。
 - **已知问题**：**夹注多的书先别用 v0.12.17–21 从切分起重跑**（v0.12.17 的 `col_ink_recenter` 缺省 0.07 与 `bend_outlier_px` 护栏会切坏部分夹注，例：全上古文 023:10）。修复排下一个 PATCH。
+- **已知问题（发版后补记）**：脉经册 2、册 3 用 v0.12.17 起的版本从切分起重跑，有页整页报错（`row_segment`：grid_bounds 格线条数不对，例册 2 p69、3:18）；等 v0.12.22。
 
 - PATCH（CV0 12-23，CV2 报；**指纹变更：无**；随 v0.12.21）：只改图的重算——上游记着图摘要、下游旧条目没记的页判过期重算。此前按「未知」跳过，旧包换版不带 `--force` 时会整页沿用旧结果（全唐文 020 抽 30 页有 22 页不同、定字差 20 格）。上游图本身没重写过的页仍按旧样跳过，所以**从旧包换版一律带 `--force`**。
 - PATCH（CV0 12-23；**指纹变更：无**；随 v0.12.21）：图像缓存——带页戳读时没戳的图不认、当场重算（本实例自己刚写的照认）；清整页缓存时连这页的戳一起摘。执行机多张单共用缓存根、按册号分目录，单被杀或页失败留下的别书字图原先会被当本书的读走。

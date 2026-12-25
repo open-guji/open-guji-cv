@@ -393,6 +393,8 @@ def _self_payload(step: Step, book: BookSpec, ph: str) -> dict:
         payload["ink"] = book.ink.token()
     elif getattr(book, "binarized_input", False):
         payload["bin_input"] = True
+    if getattr(book, "faint_binarize", ()) and getattr(book, "ink", None) is None:
+        payload["faint_bin"] = [sorted(book.faint_binarize), int(book.faint_binarize_thr)]   # 点名页淡印转黑白（utils/faint_ink）；没写的册指纹逐位不变
     # 左右外框规则 `side_frame`（版面，2026-11-23）：只给 border_detect、且写了的册加键，没写的册指纹逐位不变
     # （不进 `book_deps`，同 rare_charset，见 core/ref_profile.py 模块头）。
     if step.spec.id == "border_detect" and getattr(book, "side_frame", None):
@@ -471,6 +473,9 @@ def _page_tokens(step: Step, book: BookSpec, page: int, params: BaseModel | None
     pk = period_kind_token(params, book, page)
     if pk:
         out["period_kind"] = pk
+    gx = guanxian_token(step, book, page)       # 新旧口径都带：旧条目（没这个键）判过期，官衔页才会重算
+    if gx:
+        out["guanxian"] = gx
     tok = ref_profile_token(step, book, page)
     if tok:
         out["ref_profile"] = tok
@@ -483,6 +488,25 @@ def _page_tokens(step: Step, book: BookSpec, page: int, params: BaseModel | None
         if fp:
             out["free_pins"] = fp
     return out
+
+
+#: 官衔页代码版本：官衔页（册配置 page_kinds.guanxian，即 border_detect_gate.guanxian_pages）上这几步的产物随官衔页专用代码变
+#: （column_geometry 列窗／页级先验、row_segment 名单列列内切分 seg.guanxian_cut、row_segment_gate 待审旗），
+#: 而指纹登记成了「非官衔页逐字节同」。所以官衔页按页带此键，之后改官衔页代码就把它升一号；非官衔页不写键、指纹逐位不变。
+GUANXIAN_STEPS = frozenset({"column_geometry", "row_segment", "row_segment_gate"})
+GUANXIAN_CODE_VER = "v1"       # v1＝12-25 列窗宽窄不等＋need=1＋seg.guanxian_cut 列内切分（CV2）
+
+
+def guanxian_token(step: Step, book: BookSpec, page: int) -> str | None:
+    """本页在册配置的官衔页名单里、且本步是 `GUANXIAN_STEPS` 之一：给 `GUANXIAN_CODE_VER`；其余 None（不写键）。
+    只读册自己的 params：官衔页名单只写册层（`page_kinds.guanxian`），写进套书缺省读不到。"""
+    if step.spec.id not in GUANXIAN_STEPS:
+        return None
+    raw = ((getattr(book, "params", None) or {}).get("border_detect_gate") or {}).get("guanxian_pages")
+    if not raw:
+        return None
+    from .page_params import _page_in
+    return GUANXIAN_CODE_VER if _page_in(raw, page) else None
 
 
 def period_kind_token(params: BaseModel | None, book: BookSpec, page: int) -> str | None:

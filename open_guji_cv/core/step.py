@@ -223,6 +223,7 @@ _with_book_corpus = _step_param_hook("_with_book_corpus")          # steps/align
 _with_book_real_proto = _step_param_hook("_with_book_real_proto")
 _with_witness_fingerprint = _step_param_hook("_with_witness_fingerprint")
 _with_fill_fingerprint = _step_param_hook("_with_fill_fingerprint")
+_with_ref2_fingerprint = _step_param_hook("_with_ref2_fingerprint")
 _with_book_gw = _step_param_hook("_with_book_gw")
 
 
@@ -331,6 +332,8 @@ class RunContext:
         #: 一步跑批期间的参数缓存 {step_id: 参数}，引擎跑一步时设、跑完清（`Engine._run_one_step`），
         #: 并行 worker 一个进程只跑一步，建 ctx 时就设。None＝不缓存，每次现算（控制台等直接建的 ctx）。
         self._params_memo: dict | None = None
+        #: 字块图尺寸核对（`image`／`_patch_shape_stale`）：这个进程里已经整页清过缓存的页（`p0172`），不再核
+        self._shape_purged: set[str] = set()
 
     @property
     def params(self) -> dict[str, BaseModel]:
@@ -404,6 +407,7 @@ class RunContext:
         p = _with_book_real_proto(p, self)
         p = _with_witness_fingerprint(p, self)
         p = _with_fill_fingerprint(p, self)
+        p = _with_ref2_fingerprint(p, self)   # 备用参校本重锚（CV4 12-24）：册里有备用参校本才非空
         p = _with_book_gw(p, self)
         p = _with_book_step6_ai(p, self)
         p = _with_book_ledger(p, self)  # 用字账按书选（缺省键是殿本的账）
@@ -473,6 +477,11 @@ class RunContext:
             img = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         if getattr(self.book, "writing_mode", "vertical-rl") == "horizontal-tb":
             img = np.rot90(img, -1).copy()   # -1 = 顺时针；copy 保证内存连续
+        fb = getattr(self.book, "faint_binarize", ())
+        if fb and page in fb:
+            # 点名页（册 `faint_binarize`）淡墨灰度页读图时转黑白（utils/faint_ink；放在旋转之后，只换读进来的图）
+            from ..utils.faint_ink import binarize_faint
+            img = binarize_faint(img, int(getattr(self.book, "faint_binarize_thr", 185)))
         if getattr(self.book, "binarized_input", False):
             # 整页二值副本（`book.binarized_input`）。放在旋转**之后**：
             # Sauvola 的窗口是各向同性的，先转后转结果一样，但纸缘护栏
@@ -714,9 +723,73 @@ class RunContext:
         调用方拿到的要么是图、要么是异常，没有第三种（overview#407）。"""
         path = self.materialize(kind_id, key)
         try:
-            return imread(str(path), 0, strict=True)
+            img = imread(str(path), 0, strict=True)
         except OSError as e:
             raise FileNotFoundError(f"缓存图像读不出来: {kind_id} {key}（{path}）: {e}") from e
+        if kind_id == "char_patch" and self._patch_shape_stale(key, img):
+            # 字块图与现行 char_index 的框尺寸对不上：缓存里混进了别的切分写的图（页戳只比整页一个值；两个产物目录共用一个缓存、
+            # 或写图与写戳之间被读，图和戳会错配，戳对得上图却不是这版产物切的——纳兰词 172:6 的疑似成因，2026-12-25）。
+            # 整页清掉、按现产物重生；这页本进程只清一次（重生的图就是按现产物切的，尺寸仍不符多半是特殊格，不再循环）。
+            page = key[:5]
+            import os as _os
+            msg = (f"字块图 册 {self.book.id} {key} 尺寸与 char_index 框不符：缓存里 {page} 的字块不是按这版产物切的（别的切分写的图，页戳对得上也没用）")
+            if _os.environ.get("GUJI_PATCH_SHAPE", "").lower() == "error":      # 缺省关：警告＋重生，不停下
+                raise StaleRenderError(msg + "；GUJI_PATCH_SHAPE=error，停下。清缓存（guji cache clear）后重跑这一页")
+            self.cache.invalidate(self.book.id, kind_id, key_prefix=page)
+            self._shape_purged.add(page)
+            self.log(f"  ⚠️ {msg}：整页清掉按现产物重生。（重生用的是现在缓存里的上游列图；列图本身脏了，字块尺寸仍等于框，这道核对看不出）")
+            path = self.materialize(kind_id, key)
+            try:
+                img = imread(str(path), 0, strict=True)
+            except OSError as e:
+                raise FileNotFoundError(f"缓存图像读不出来: {kind_id} {key}（{path}）: {e}") from e
+        return img
+
+    #: 字块图与框尺寸「对不上」的门槛：某一边差 > max(3 像素, 框边长的 15%)。真字块逐格差 ≤ 1.5 像素（纳兰词全册 24,079 张 0 例超 2），
+    #: 换了切分的旧图框高常差几十像素。
+    _SHAPE_TOL_ABS, _SHAPE_TOL_REL = 3.0, 0.15
+
+    def _patch_shape_stale(self, key: str, img: np.ndarray) -> bool:
+        """这张缓存字块图是不是别的切分写的：与现行 char_index 里同键格的框（bbox_col）尺寸比。只比主切的普通格（备选列、表格页、夹注／并格等
+        找不到同键的不比）；产出它的 cell_shrink 正在跑、或这页本进程清过一次，不比。读不到 char_index 当没有。"""
+        import re as _re
+        m = _re.match(r"^p(\d{4})c(\d+)s(\d+)$", key)
+        if not m or int(m.group(2)) >= 100000 or key[:5] in self._shape_purged:
+            return False
+        if getattr(self, "step_id", None) == self.producer("char_patch").spec.id:
+            return False
+        page = int(m.group(1))
+        try:
+            dims = self._patch_dims(page)
+        except Exception:                      # noqa: BLE001 —— 只是护栏，读不到就不比
+            return False
+        want = dims.get(key)
+        if want is None or img is None or getattr(img, "ndim", 0) < 2:
+            return False
+        h, w = want
+        dh, dw = abs(img.shape[0] - h), abs(img.shape[1] - w)
+        return dh > max(self._SHAPE_TOL_ABS, self._SHAPE_TOL_REL * h) or dw > max(self._SHAPE_TOL_ABS, self._SHAPE_TOL_REL * w)
+
+    def _patch_dims(self, page: int) -> dict[str, tuple[float, float]]:
+        """{字块键: (框高, 框宽)}（现行 char_index 主切各列）。按这一页产物的页戳记忆，产物换了就重取。"""
+        stamp = self.cache_stamp("char_patch", f"p{page:04d}c01s1")
+        memo = self.__dict__.setdefault("_patch_dims_memo", {})
+        hit = memo.get((self.book.id, page))
+        if hit is not None and hit[0] == stamp and stamp is not None:
+            return hit[1]
+        ci = self.product("char_index", page)
+        out: dict[str, tuple[float, float]] = {}
+        for col in getattr(ci, "columns", None) or []:
+            for c in getattr(col, "chars", None) or []:
+                k, b = getattr(c, "patch_key", None), getattr(c, "bbox_col", None)
+                if k and b:
+                    hh, ww = float(b[3]) - float(b[1]), float(b[2]) - float(b[0])
+                    if hh > 0 and ww > 0:              # 退化框（全 0 的占位值）不当尺寸比
+                        out[k] = (hh, ww)
+        while len(memo) >= 64:
+            memo.pop(next(iter(memo)))
+        memo[(self.book.id, page)] = (stamp, out)
+        return out
 
 
 def image_stamp(sha: str, images: dict[str, str] | None, kind_id: str) -> str:

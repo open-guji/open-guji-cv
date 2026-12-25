@@ -2659,6 +2659,10 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
         char_hs = sorted(c.y1 - c.y0 for c in cells if c.kind == "char" and c.sub is None)
         med_h = float(char_hs[len(char_hs) // 2]) if char_hs else 0.0
         content_w = max(1, x_hi - x_lo)
+        # 走廊半宽按字高约 110px 的刻本标定；格距更小的图照格距缩，否则缝会走进邻字的身子（格距 48px 时 ±40px 是大半格）
+        fit = min(1.0, period / _seam.SEAM_REF_PITCH) if period > 0 else 1.0
+        band_n, band_w, band_g = (int(round(b * fit)) for b in (seam_band, _seam.SEAM_BAND_WIDE, _seam.SEAM_BAND_GUIDED))
+        band_p = int(round(_seam.SEAM_BAND * fit))
         _cc_memo: list = []
 
         def _cc():
@@ -2736,6 +2740,8 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                         n_old = len(cands)
                         cands = _expand_pool(cands, up_c, dn_c, k_)
                         adopt = _adopt_expanded(cands, n_old, dis[chosen], 0 if clean else ADOPT_INK)
+                        if clean and adopt is not None and _bar_swells(ink_bin, up_c.y0, dn_c.y1, float(bounds[k_]), cands[adopt].y, period):
+                            adopt = None
                         if adopt is not None:
                             chosen, chosen_by = adopt, "unet"
                         elif dis[chosen] >= ESCALATE_BLOB:
@@ -2786,14 +2792,15 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             extra: list[tuple[str, np.ndarray]] = []
             gs = getattr(cut_judge, "guided_seam", None)
             if gs is not None:
-                sm = gs(col_gray, x_lo, x_hi, int(round(up_c.y0)), int(round(dn_c.y1)), y_line, ink_threshold=ink_threshold)
+                sm = gs(col_gray, x_lo, x_hi, int(round(up_c.y0)), int(round(dn_c.y1)), y_line, ink_threshold=ink_threshold,
+                        band=band_g)
                 if sm is not None and len(sm) == n:
                     extra.append(("unet_seam", np.asarray(sm, dtype=int)))
             if med_h > 0:
                 from ...seg import seam as _seam2
                 for kind, center in (("period_up", int(round(up_c.y0 + med_h))), ("period_dn", int(round(dn_c.y1 - med_h)))):
                     if 0 < center < h and abs(center - y_line) >= 4:
-                        sm = _seam2.find_seam(ink_bin, center, band=_seam2.SEAM_BAND)
+                        sm = _seam2.find_seam(ink_bin, center, band=band_p)
                         extra.append((kind, np.asarray(sm, dtype=int)))
             have = [tuple(int(v) for v in (c.y if c.y is not None else np.full(n, int(round(y_line))))) for c in cands]
             new_c: list[SeamCandidate] = []
@@ -2848,14 +2855,14 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             straight_ink = int(ink_bin[y].sum())
             s_ink = straight_ink if straight_seam_ink else 0
             cands = [SeamCandidate(kind="straight", y=None, seam_ink=s_ink, dev_max=0)]
-            sm = _seam.find_seam(ink_bin, y, band=seam_band)
+            sm = _seam.find_seam(ink_bin, y, band=band_n)
             if int(np.abs(sm - y).max()) > 0:
                 cands.append(SeamCandidate(kind="seam_narrow", y=sm.tolist(),
                                            seam_ink=int(_seam.seam_ink(ink_bin, sm)),
                                            dev_max=int(np.abs(sm - y).max())))
             if _seam.seam_ink(ink_bin, sm) > _seam.SEAM_MAX_INK and seam_band < _seam.SEAM_BAND_WIDE:
                 # 分级走廊：窄走廊绕不开就到宽走廊再找一次（只对"本来要放弃"的格线放宽）
-                sm = _seam.find_seam(ink_bin, y, band=_seam.SEAM_BAND_WIDE)
+                sm = _seam.find_seam(ink_bin, y, band=band_w)
                 if int(np.abs(sm - y).max()) > 0:
                     cands.append(SeamCandidate(kind="seam_wide", y=sm.tolist(),
                                                seam_ink=int(_seam.seam_ink(ink_bin, sm)),
@@ -2950,6 +2957,8 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
     return result
 
 
+BAR_CELL_H = 0.3      # 格里的墨高不超过这么多格高就当「一」这类矮横。U-Net 常把上字的点脚分给下面的「一」（北行日錄 27:8「寒／一」，
+                      # 2026-12-24）；列首列尾的版框残线也是一道矮横，但折线把残线划走后白缝变宽，靠白缝宽窄分开（三国志 05 三列）
 GAP_CORRIDOR_Q = 10   # 白走廊取逐列白段长的这个百分位（容几个霉点、毛边列）
 GAP_INK_COLS = 0.02   # 切线压墨的列数 > max(2, 内容宽 × 这么多) 就不算在白缝里
 
@@ -2996,6 +3005,27 @@ def _gap_corridor(ink_bin: np.ndarray, ys, y_line: float, cap: int, clean: bool 
             b += 1
         runs[x] = b - a + 1
     return float(np.percentile(runs, GAP_CORRIDOR_Q))
+
+
+def _bar_swells(ink_bin: np.ndarray, top: float, bottom: float, y_line: float, ys, period: float) -> bool:
+    """干净直线 `y_line` 上下两格（`top`–`bottom`）有一格只有一道矮横（「一」，见 `BAR_CELL_H`），换成折线 `ys` 就不再是矮横，
+    而且折线所在的白缝比直线的窄：邻字的点脚被划给了「一」，这条折线不该换。"""
+    h, w = ink_bin.shape
+    a, b = max(0, int(round(top))), min(h, int(round(bottom)))
+    if b <= a or w == 0:
+        return False
+    win, rows_y = ink_bin[a:b], np.arange(a, b)[:, None]
+    need = max(2, GAP_INK_COLS * w)
+
+    def is_bar(m: np.ndarray) -> bool:
+        rows = np.nonzero(m.sum(axis=1) > need)[0]
+        return len(rows) > 0 and rows[-1] - rows[0] + 1 <= BAR_CELL_H * period
+
+    up0, up1 = rows_y < int(round(y_line)), rows_y < _line_ys(ys, y_line, w)[None, :]
+    if not any(is_bar(win & m0) and not is_bar(win & m1) for m0, m1 in ((up0, up1), (~up0, ~up1))):
+        return False
+    cap = int(np.ceil(period))
+    return _gap_corridor(ink_bin, ys, y_line, cap) < _gap_corridor(ink_bin, None, y_line, cap)
 
 
 def _gap_guard(cands, chosen: int, chosen_by: str, ink_bin: np.ndarray, y_line: float, period: float,

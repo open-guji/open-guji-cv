@@ -2396,7 +2396,7 @@ def has_stroke(patch: np.ndarray) -> bool:
 # 实心墨，夹在空格之间，列端渣格闸够不着（只走列两端各 2 格），被当字（011:68:1:14，格高 210、墨团 92×92，
 # 内切圆半径 28px）。字是笔画搭的，最粗的笔也只有字高的一小截：006/010 p40–99 共 18,469 张字块，
 # 「主连通体内切圆半径 / 外接框长边」最大 0.198（「忝」「心」的点），墨团 0.30。
-# 判据：闭运算（7×7）后最大连通体占全格墨 ≥ INK_BLOB_SHARE、内切圆半径 ≥ INK_BLOB_R × 外接框长边、
+# 判据：闭运算（核按格高缩，见 `_blob_close`）后最大连通体占全格墨 ≥ INK_BLOB_SHARE、内切圆半径 ≥ INK_BLOB_R × 外接框长边、
 # 长短边比 ≤ INK_BLOB_ASPECT、长边 ≤ INK_BLOB_MAX × 格高（整字大小的实心块交给别的闸，不在这儿判）。
 # 划痕半格（`scratch_empty`，书级 cell_shrink.scratch_empty；2026-12-09 康熙字典殿本第3册 74:2 格4a，KX 整册 A/B 校准）：
 # 夹注半格里只剩一道细长线（纸面刮痕、书名框竖线），不是字。判据：墨最粗处（距离变换 2×最大值）不到 SCRATCH_THICK × 格高，
@@ -2429,6 +2429,14 @@ def is_scratch(patch: np.ndarray, cell_h: float) -> bool:
     return bool(thin and h >= SCRATCH_MIN_H * cell_h and h >= SCRATCH_ASPECT * w)
 
 
+# 细长竖条一律不记空（2026-12-24 CV0 定）：v0.12.17 起缺省开的 scratch_empty 会把字的竖笔半边（脉经 2:23:5:12b「中」左半、全上古 024 一批半格）记空，
+# 判据再收紧（#2902 的「一道直线」例外）也分不干净界栏线与字的残笔。改成命中就留框（char）、打旗 `scratch_suspect`（cell_traits 记 blank 0.6），
+# 由下游 lib／整理本对位和待审决定；界栏线、点线、划痕若被读成字，进待审人看。`scratch_only`（记空）只剩 title_bar 一条路径（见 is_title_bar）。
+def scratch_flags(patch: np.ndarray, cell_h: float) -> list[str]:
+    """细长竖条 → ["scratch_suspect"]（留框待审，不记空）；其余 []。"""
+    return ["scratch_suspect"] if is_scratch(patch, cell_h) else []
+
+
 def is_title_bar(patch: np.ndarray, cell_h: float, cell_w: float) -> bool:
     """單行小注整格里只有书名框上沿：细、扁、横向撑满整格（见上）。"""
     r = _thin_box(patch, cell_h)
@@ -2442,6 +2450,15 @@ INK_BLOB_SHARE = 0.9
 INK_BLOB_R = 0.25
 INK_BLOB_ASPECT = 2.0
 INK_BLOB_MAX = 0.6
+INK_BLOB_CLOSE = 7          # 闭运算核边长（像素），在格高 INK_BLOB_CLOSE_H 的书（全唐文）上标定
+INK_BLOB_CLOSE_H = 210.0
+
+
+def _blob_close(cell_h: float) -> int:
+    """闭运算核边长：按格高等比缩，取奇数，3–7。小格距的书（文渊阁约 117）用死的 7 像素会把「日」的两个口填满，
+    正文「日」被当墨团记空（汉书 9 处、后汉书 9 处，2026-12-25 漏切扫描查出）。"""
+    k = INK_BLOB_CLOSE * cell_h / INK_BLOB_CLOSE_H
+    return min(INK_BLOB_CLOSE, max(3, 2 * round((k - 1) / 2) + 1))
 
 
 def is_ink_blob(patch: np.ndarray, cell_h: float) -> bool:
@@ -2450,7 +2467,7 @@ def is_ink_blob(patch: np.ndarray, cell_h: float) -> bool:
     tot = int(binary.sum())
     if tot < TAIL_JUNK_MIN_INK:
         return False
-    cl = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    cl = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, np.ones((_blob_close(cell_h),) * 2, np.uint8))
     n, lab, st, _c = cv2.connectedComponentsWithStats(cl, 8)
     if n < 2:
         return False
@@ -3890,9 +3907,8 @@ class CharExtractor:
             # 整格里只剩细长竖条（书级 scratch_empty；夹注半格另在拆 a/b 时判）：列端框线格、整格划痕
             if gmeta.get("scratch_empty"):
                 for (_i, _c, _e), (inst, pt) in zip(col_entries, results[len(results) - len(col_entries):]):
-                    if inst.cell_type == "char" and "jiazhu" not in inst.flags and is_scratch(pt, cell_h_ref):
-                        inst.cell_type = "empty"
-                        inst.flags.append("scratch_only")
+                    if inst.cell_type == "char" and "jiazhu" not in inst.flags:
+                        inst.flags.extend(scratch_flags(pt, cell_h_ref))      # 细长竖条：留框进待审，不记空
             # 列端渣格闸：从两端向内走（各最多 2 格），渣格转 empty +
             # tail_junk 旗，遇到第一格真字停。判据在裁紧前的格框图块上算。
             by_idx = {i: inst for i, _c, inst in col_entries}
@@ -3910,8 +3926,11 @@ class CharExtractor:
                     kw_ = {"one_abs": True} if one_abs else {}
                     if i in end_gap and one_abs:
                         kw_["half_gap"] = end_gap[i]
-                    if (i in table_char and has_stroke(info[0])) or not is_end_cell_junk(*info, frame_guard=self.frame_guard, **kw_):
-                        if "half_gap" in kw_ and is_end_cell_junk(*info, frame_guard=self.frame_guard, one_abs=True):
+                    table_kept = i in table_char and has_stroke(info[0])
+                    if table_kept or not is_end_cell_junk(*info, frame_guard=self.frame_guard, **kw_):
+                        # 半格口径名单只记「靠半格孤『一』放行」的格；表认下的字格（layout_char）是另一条放行路，
+                        # 两半都要发（名单为空会把 a、b 都跳过、退成整格空框＋lost_patch，三国志 14:112:3:21）
+                        if "half_gap" in kw_ and not table_kept and is_end_cell_junk(*info, frame_guard=self.frame_guard, one_abs=True):
                             half_rescue[i] = half_one_sides(info[0], kw_["half_gap"], info[1])   # 整格口径判渣、半格口径放行
                         break
                     inst.cell_type = "empty"
@@ -4086,20 +4105,20 @@ class CharExtractor:
                     ty0 = max(0, int(ty.min()) - TIGHT_MARGIN)
                     ty1 = min(hp.shape[0], int(ty.max()) + 1 + TIGHT_MARGIN)
                     hpatch = hp[ty0:ty1, tx0:tx1]
-                    scratch = bool(gmeta.get("scratch_empty")) and is_scratch(hpatch, cell_h_ref)
+                    _sf = scratch_flags(hpatch, cell_h_ref) if gmeta.get("scratch_empty") else []
                     hinst = CharInstance(
                         id=inst.id + sub,
                         book=inst.book, page=inst.page, col=inst.col,
                         idx=inst.idx,
                         bbox=(ax0 + tx0, hy0 + ty0,
                               ax0 + tx1, hy0 + ty1),
-                        cell_type="empty" if scratch else "char",
+                        cell_type="char",
                         ocr_text=None, ocr_confidence=0.0,
                         patch_path=f"patches/{page}/{col_no}_{i}{sub}.png",
                         ink_ratio=round(_patch_ink_ratio(hpatch), 4),
                         height=round(float(ty1 - ty0), 2),
                         width=round(float(tx1 - tx0), 2),
-                        flags=list(inst.flags) + (["scratch_only"] if scratch else []), sub=sub)
+                        flags=list(inst.flags) + _sf, sub=sub)
                     halves.append((hinst, hpatch))
                 if not halves and gmeta.get("jiazhu_empty_half") and i in jz_subs:
                     # Step3 认下的夹注格、所发的半边墨都不够：照 Step3 的半边号发空格，号才与 Step3 的格对得上

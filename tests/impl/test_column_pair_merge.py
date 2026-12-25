@@ -154,7 +154,7 @@ def _gate1_with_flag(tmp_path, xs, *, borders_expected, book_expected=9, gate_pa
     borders = make_borders(w=1900, xs=xs).model_copy(update={"expected_cols": borders_expected})
     ctx = make_ctx(tmp_path, make_book(expected_cols=book_expected), raw={PAGE: blank_page(1900, 1400)})
     if gate_param is not None:
-        ctx.params["border_detect_gate"] = BorderDetectGateParams(expected_cols=gate_param)
+        ctx.params["border_detect_gate"] = BorderDetectGateParams(expected_cols_pages={PAGE: gate_param})   # 闸自己的期望（页表；字段 expected_cols 已退役）
     ctx.store.write(ctx.book.id, "border_detect", f"p{PAGE:04d}",
                     {"borders": borders, "line_index": _line_index_with_flag(xs)})
     return STEPS["border_detect_gate"].run_page(ctx, PAGE)["border_detect_gate_manifest"]

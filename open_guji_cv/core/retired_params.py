@@ -100,13 +100,10 @@ RETIRED: dict[str, Retired] = {
     "border_detect.grid_text_fit": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.grid_pitch_auto": Retired(False, "never", "1.22", "0.12.20", _BDET),
     "border_detect.edge_text_wide": Retired(True, "never", "1.22", "0.12.20", _BDET),
-    "border_detect.head_raise_notch": Retired(True, "never", "1.22", "0.12.20", _BDET),
-    "border_detect.bottom_lock_reslope": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.edge_half_col": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.top_snap_bar": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.head_raise_clip": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.vline_override_robust_slope": Retired(True, "never", "1.22", "0.12.20", _BDET),
-    "border_detect.bend_outlier_px": Retired(36.0, "never", "1.22", "0.12.20", _BDET),
     "border_detect.bottom_open_edge": Retired(True, "never", "1.22", "0.12.20", _BDET),
     # --- seal_detect（CV1 12-23 开关清理第一批：缺省时不进 dump、全库 1340 册生效值＝缺省）---
     "seal_detect.halftone": Retired(True, "never", "1.5", "0.12.20", _SDET),
@@ -347,6 +344,12 @@ RETIRED.update({
     "column_geometry.width_tol": Retired(0.15, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
     "column_geometry.col_kind_guess": Retired(True, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
     "column_geometry.col_kind_route": Retired(True, "always", "1.0", "0.12.20", _CE.format("column_geometry")),
+})
+
+# ---- CV1 合并① 门上重复的 expected_cols（12-24，CV0 定顺序；ai-team domain/CV/CV1/开关清理-1223/合并方案-①expected_cols.md）----
+_EC = "合并①（CV1 12-24）：border_detect_gate.expected_cols 全库 1,340 册都没设（None＝取书级 expected_cols），去掉字段；指纹里补回原值 None"
+RETIRED.update({
+    "border_detect_gate.expected_cols": Retired(None, "always", "1.4", "0.12.21", _EC),
 })
 
 _JL = "开关清理 12-24（CV2）：全库各册显式写的都是 true（与缺省同值）、近 7000 单交单没有带它的，固定为开；写 false 会报错（这个键已退役，删掉即可）（ai-team domain/CV/A22/开关清理-1223/jiazhu_lone系与height_dev-处理清单-1224.md）"

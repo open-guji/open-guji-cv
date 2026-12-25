@@ -16,7 +16,7 @@ from ..utils.gap import GAP_CHARS, is_gap
 from ..utils.ji_yi_si import FAMILY as _JYS
 from ..clustering.col_order import sort_cols
 from .seed_admit_params import _RARE_REF_COORD_MIN_COV, _SEAL_LIB_COV
-from .seed_admit_pick import _ref_ctx_carved, _witness3_near_pair_hold
+from .seed_admit_pick import _ref_ctx_carved, _witness3_near_pair_hold, _witness3_top_oppose
 from .seed_admit_common import (  # noqa: F401
     REFERENCE_TRUST_COV,
     REFERENCE_TRUST_GAP,
@@ -58,7 +58,7 @@ from .seed_admit_common import (  # noqa: F401
     _seal_variant_norm,
     _shape_first_lib,
     _shape_first_ok,
-    _unbound_shifted,
+    _unbound_shifted, _pinned_char
 )
 
 
@@ -1169,9 +1169,13 @@ def _edge_pair_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
     return n
 
 
+#: 本页整理本坐标对位与现役对位的冲突格（align_ref.coord_conflict_ids）≥ 此数，则只靠坐标位置（无逐字对位）的章格不放
+SEAL_COORD_CONFLICT_PAGE = 20
+
+
 def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict,
                        vmap, witnesses_fn, canon=None, lib_n: dict | None = None, knn_veto=None,
-                       variant_hook=None, rank_hook=None) -> int:
+                       variant_hook=None, rank_hook=None, coord_conflict=frozenset()) -> int:
     """待审补放三通道（`lane_witness3`／`lane_coord`／`lane_seal`，overview#433）。→ 放行格数。
 
     `variant_hook`：书级钩子 `follow_ref_hooks.variant_norm`（缺省 None＝不调），`lane_variant_guard` 内建例外都不放时
@@ -1247,6 +1251,8 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
             elif any(mk in s for mk in marks):
                 title_cols.add(col.col)
     page_shift = p.lane_seal and _seal_page_shifted(out, mmap)
+    # 坐标位置本页不可信（CV4 2026-12-25）：整理本坐标对位与现役对位在本页冲突格 ≥ SEAL_COORD_CONFLICT_PAGE
+    page_coord_bad = len(coord_conflict or ()) >= SEAL_COORD_CONFLICT_PAGE
 
     garble_cols = {col.col for col in out for r in (col.chars or []) if set(r.doubts or []) & _LANE_GARBLE}
     n = 0
@@ -1291,6 +1297,12 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
                     hit = ("seal", None, {"via": "coord_blank", "nonchar": True})
                 elif rec.char and occ.get("via") in seal_vias:
                     hit = ("seal", rec.char, {"via": occ.get("via")})
+                    if page_coord_bad and occ.get("via") == "coord" and not ref:
+                        # 字只来自坐标位置（没有逐字对位）、而本页坐标位置与现役对位已多处冲突：位置本身不可信
+                        # （全唐文 104:106:8 四格纯章被写出「宜其窒惕」；全唐文 320 格＋殿本 324 格＋文渊阁 ~230 格无逐字对位的章格 0 误拦）
+                        rec.evidence = {**ev, "lane_skip": {"lane": "seal", "why": "coord_conflict_page",
+                                                            "n": len(coord_conflict)}}
+                        continue
                 if hit is not None and hit[1] and p.lane_seal_lib_veto:
                     m = mmap.get(rec.id)
                     top = (m.candidates[0] if m and m.candidates else None)
@@ -1338,6 +1350,11 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
                             # 库首位高把握、整理本字是它的形近易混字：整理本＋坐标＋证人同字不够，留待审（三国志 12-22 夫失／戸尸 错放）
                             rec.evidence = {**ev, "lane_skip": {"lane": "witness3", "why": "near_pair", **npv}}
                             rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["witness3_near_pair"]))
+                        elif p.witness3_top_oppose_hold and (top_ov := _witness3_top_oppose(
+                                ref, mmap.get(rec.id), p.witness3_top_oppose_cov, p.witness3_top_oppose_gap, vmap)):
+                            # 库首选高把握、且库不支持整理本字（判同／整理本字不在候选／分差够大）：三路同源不算独立证据，留待审
+                            rec.evidence = {**ev, "lane_skip": {"lane": "witness3", "why": "top_oppose", **top_ov}}
+                            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["witness3_top_oppose"]))
                         else:
                             hit = ("witness3", ref, {"cls": cls, "ref": ref, "coord": co, "lib": lib,
                                                      "guard": guard_of(rec.id), "witnesses": wc})
@@ -1388,6 +1405,12 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
                                                             "cov": round(float(top[1]), 4)}}
                         rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["lane_lib_veto"]))
                         continue
+            if (name == "coord_fallback" and char and p.coord_fallback_top_oppose_hold and (top_ov := _witness3_top_oppose(
+                    char, mmap.get(rec.id), p.witness3_top_oppose_cov, p.witness3_top_oppose_gap, vmap))):
+                # 库首选高把握、且库不支持要放的字（判同／该字不在候选／分差够大）：坐标＋证人不算独立证据，留待审（12-25，殿本 723 格核对）
+                rec.evidence = {**ev, "lane_skip": {"lane": "coord_fallback", "why": "top_oppose", **top_ov}}
+                rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["coord_fallback_top_oppose"]))
+                continue
             if p.lane_group_img_veto is not None and char and (
                     gv := _group_img_dissent(ev.get("group"), char, p.lane_group_img_veto)):
                 rec.evidence = {**ev, "lane_skip": {"lane": name, "why": "group_img", **gv}}
@@ -1500,7 +1523,7 @@ def _pair_form_pass(p, out: list, mmap: dict, ctx=None) -> int:
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel == "human":
+            if not rec.admit or not rec.char or _pinned_char(rec):
                 continue
             m = mmap.get(rec.id)
             rows = ((getattr(m, "stage", None) or {}).get("pair") or []) if m is not None else []
@@ -1529,6 +1552,77 @@ def _pair_form_pass(p, out: list, mmap: dict, ctx=None) -> int:
     return n
 
 
+def _pair_clf_admit_pass(p, out: list, amap: dict, mmap: dict, coord: dict | None = None, book: str = "") -> int:
+    """异体字对分类器按「字对×书」放行（`SeedAdmitParams.pair_clf_admit`，缺省关）。→ 放行数净增。
+
+    只放**待审格**（含整理本缺字的格）；已放行、人裁／种子、夹注半格、专名、遮挡／排除格一律不碰。条件：5a.3 的证据行
+    `glyph_match.stage.pair` 里该格有一行 {pair, tier, p, char}，pair 在名单里、`tier` ≥ 名单档、`p` ≥ 名单 `min_p`（有的话）、带 `char`
+    （分类器自己的 p_min 已过）；同一格里名单内的几对给了不同的字 → 不放。冲突不放（留待审，`evidence.pair_clf_admit_conflict` 记 {pair, model, ref, coord, lib_top, kinds}）：①整理本字（对位或坐标对位）是
+    这一对**以外**的第三个字（`ref_third`；整理本是这对里的另一个字不算冲突，同义异体只看刻形）；②库首位是这对里的另一个字（`lib_top_other`，先保留）。
+    整理本缺字、与模型同字、库首位不是另一个字：没发现冲突，不加分。
+    放行：`channel="pair_clf"`、`provenance="match"`、`evidence.pair_clf_admit = {clf, pair, tier, p, p_min, char}`（`clf` 是名单记的权重指纹，
+    按它或按 pair 能整批撤回）。"""
+    from ..groups import pair_clf_admit as _pca
+    tab = _pca.load(p.pair_clf_admit)
+    clf = tab["clf"]
+    pairs = {k: v[book] for k, v in tab["pairs"].items() if book in v}          # 只取本书（工作区 id）列了的对；没列的书一律不放
+    if not pairs:
+        return 0
+    _hard = ("occluded", "excluded", "context_blank_cell", "context_tall_cell")
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            if rec.admit or _pinned_char(rec) or (rec.id or "")[-1:] in ("a", "b"):
+                continue
+            ds = {d for d in (rec.doubts or []) if isinstance(d, str)}
+            if any(d in _hard or d.startswith("护栏:") or "专名" in d or "proper" in d for d in ds) or (rec.evidence or {}).get("occluded"):
+                continue
+            m = mmap.get(rec.id)
+            rows = ((getattr(m, "stage", None) or {}).get("pair") or []) if m is not None else []
+            want: dict[str, dict] = {}
+            for r in rows:
+                pr, ch = r.get("pair"), r.get("char")
+                ent = pairs.get(_pca.pair_key(pr[0], pr[1])) if pr and len(pr) == 2 else None
+                if not ent or not ch or ch not in pr:
+                    continue
+                t = r.get("tier")
+                if not isinstance(t, int) or t < ent["tier"]:
+                    continue
+                if ent["min_p"] is not None:                    # 把握＝max(p, 1−p)（p 是判成乙的概率，char 就是偏向的那个字）
+                    pv = r.get("p")
+                    if pv is None or max(pv, 1 - pv) < ent["min_p"]:
+                        continue
+                want[ch] = r
+            if len(want) != 1:
+                continue
+            new, row = next(iter(want.items()))
+            pr = row["pair"]
+            other = pr[0] if new == pr[1] else pr[1]
+            cands = list(getattr(m, "candidates", None) or [])
+            lib_top = cands[0][0] if cands else None
+            ref = (amap.get(rec.id) or (None,))[0] or None
+            cref = (coord or {}).get(rec.id) or None
+            # 冲突（CV0 12-24 定）：①整理本字／坐标对位字是这一对以外的第三个字（整理本是这对里的另一个字不算：同义异体只看刻形）；
+            # ②库首位是这一对里的另一个字（先保留，回放按两种分开报再定留不留）。
+            conf = {}
+            for who, ch in (("ref", ref), ("coord", cref)):
+                if ch and ch not in pr:
+                    conf["ref_third"] = {"who": who, "char": ch}
+            if lib_top == other:
+                conf["lib_top_other"] = lib_top
+            if conf:
+                rec.evidence = {**(rec.evidence or {}), "pair_clf_admit_conflict": {"pair": pr, "model": new, "ref": ref, "coord": cref, "lib_top": lib_top, "kinds": sorted(conf)}}
+                continue
+            rec.evidence = {**(rec.evidence or {}),
+                            "pair_clf_admit": {"clf": clf, "pair": pr, "tier": row.get("tier"), "p": row.get("p"), "char": new},
+                            # 与 `pair_form` 同键同形：manager 回库（lib_backfill.select）认 evidence.pair_form 不把分类器放的格当刻例回灌（不自我复制）
+                            "pair_form": {"from": rec.char, "to": new, "pair": pr, "tier": row.get("tier"), "p": row.get("p"), "rank": row.get("rank"),
+                                          "via": "pair_clf_admit"}}
+            rec.char, rec.admit, rec.channel, rec.provenance, rec.doubts = new, True, "pair_clf", "match", []
+            n += 1
+    return n
+
+
 def _ref_error_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict) -> int:
     """书级词条字表：整理本系统性错字不按整理本放行（`SeedAdmitParams.ref_error_table`）。→ 降审格数。
 
@@ -1543,7 +1637,7 @@ def _ref_error_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
     for col in out:
         for rec in col.chars or []:
             true = tab.get(rec.char) if (rec.admit and rec.char) else None
-            if true is None or rec.provenance == "human" or rec.channel == "human":
+            if true is None or _pinned_char(rec):
                 continue
             refs = {(amap.get(rec.id) or (None,))[0], coord.get(rec.id)}
             if rec.char not in refs:
@@ -1577,14 +1671,14 @@ def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, c
     gap_top = float(getattr(p, "variant_tie_top_gap", 0.0) or 0.0)
     if gap_all <= 0 and gap_w3 <= 0 and gap_top <= 0:
         return 0
-    from .seed_admit_pick import is_variant_pair
+    from .seed_admit_pick import is_variant_hold_pair as is_variant_pair   # 异体拦：含同属 near 的五对白名单
     carved = _parse_carved_pairs(p.ref_carved_pairs) if getattr(p, "ref_carved_pairs", "") else {}
     from .seed_admit_common import _parse_follow_ref
     follow = _parse_follow_ref(getattr(p, "follow_ref", "") or "")      # 书级已定「照录整理本形」的对（全唐文五对、殿本）
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel in ("human", "group_flow"):
+            if not rec.admit or not rec.char or _pinned_char(rec) or rec.channel == "group_flow":
                 continue
             ch = rec.char
             _m0 = mmap.get(rec.id)
@@ -1649,7 +1743,7 @@ def _simp_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coor
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel in ("human", "group_flow"):
+            if not rec.admit or not rec.char or _pinned_char(rec) or rec.channel == "group_flow":
                 continue
             ch = rec.char
             _er = (rec.evidence or {}).get("ref")
@@ -1695,7 +1789,7 @@ def _ref_simplified_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel == "human":
+            if not rec.admit or not rec.char or _pinned_char(rec):
                 continue
             ch = rec.char
             _er = (rec.evidence or {}).get("ref")
@@ -1737,7 +1831,7 @@ def _ref_conv_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coor
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if rec.id not in conv_ids or not rec.admit or not rec.char or rec.provenance == "human" or rec.channel in ("human", "rare_ref"):
+            if rec.id not in conv_ids or not rec.admit or not rec.char or _pinned_char(rec) or rec.channel == "rare_ref":
                 continue
             ch = rec.char
             al = amap.get(rec.id)
@@ -1748,12 +1842,28 @@ def _ref_conv_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coor
             cands = list(getattr(m, "candidates", None) or [])
             top = cands[0][0] if cands else (getattr(m, "char", None) if m is not None else None)
             if top == ch:
+                # 备用参校本补来的字（src=ref2）：库首位同意也不够——这个字有登记异体伴字（吳／吴、既／旣），形只能看图，参校本的形不算证据 → 退待审（CV4 12-24，MJ 脉经1 1:9:12:19）
+                if isinstance(conv_ids, dict) and conv_ids.get(rec.id) == "ref2" and rec.channel == "match_ref":
+                    from .seed_admit_pick import variant_partners
+                    from .seed_admit_common import _parse_follow_ref
+                    parts = variant_partners(ch)
+                    carved = _parse_carved_pairs(p.ref_carved_pairs) if getattr(p, "ref_carved_pairs", "") else {}
+                    follow = _parse_follow_ref(getattr(p, "follow_ref", "") or "")
+                    parts = frozenset(x for x in parts if frozenset((x, ch)) not in carved and follow.get(ch) != x)
+                    if parts:
+                        chan = rec.channel
+                        _demote(rec, "variant_tie")
+                        rec.admit, rec.channel, rec.provenance = False, None, ""
+                        rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "variant_tie"]))
+                        rec.evidence = {**(rec.evidence or {}), "variant_tie": {"char": ch, "lib_top": top, "via": "ref2", "partners": sorted(parts)[:6], "channel": chan}}
+                        n += 1
                 continue
             chan = rec.channel
             _demote(rec, "ref_simplified")
             rec.admit, rec.channel, rec.provenance = False, None, ""
             rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "ref_simplified"]))
-            rec.evidence = {**(rec.evidence or {}), "ref_simplified": {"char": ch, "lib_top": top, "via": "conv", "channel": chan}}
+            via = conv_ids.get(rec.id, "conv") if isinstance(conv_ids, dict) else "conv"
+            rec.evidence = {**(rec.evidence or {}), "ref_simplified": {"char": ch, "lib_top": top, "via": via, "channel": chan}}
             n += 1
     return n
 
@@ -1773,7 +1883,7 @@ def _ref_diff_hold_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict,
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if not rec.admit or rec.channel not in chans or rec.provenance == "human" or rec.channel == "human":
+            if not rec.admit or rec.channel not in chans or _pinned_char(rec):
                 continue
             al = amap.get(rec.id)
             ref = al[0] if (al and al[1] == "replace") else (None if al else coord.get(rec.id))

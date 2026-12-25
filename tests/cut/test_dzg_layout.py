@@ -412,6 +412,18 @@ def test_page_seals_reads_every_seal_from_the_seals_product():
     assert _page_seals(ctx, 4) == []
 
 
+def test_page_seals_halftone_false_drops_only_halftone_seals():
+    """职名列路径用 `halftone=False`：网点斑块印（crisp／density／无模板）不要，模板小印、大印照留（脉经 6:5:2 印框盖住整列职名字被丢）。"""
+    from types import SimpleNamespace as C
+    from open_guji_cv.steps.row_segment import _page_seals
+    seals = [C(kind="crisp", source="density", template="", bbox=(227.0, 2300.0, 627.0, 2800.0)),
+             C(kind="stain", source="density", template="", bbox=(1.0, 2.0, 3.0, 4.0)),
+             C(kind="crisp", source="template", template="", bbox=(5.0, 6.0, 7.0, 8.0))]
+    ctx = C(has_product=lambda kind, page: True, product=lambda kind, page: C(height=3000, width=2300, seals=seals))
+    assert len(_page_seals(ctx, 1)) == 3
+    assert [b[:4] for b in _page_seals(ctx, 1, halftone=False)] == [(1.0, 2.0, 3.0, 4.0), (5.0, 6.0, 7.0, 8.0)]
+
+
 def test_build_applies_layout_overrides(tmp_path):
     """`layout_overrides.jsonl`：只盖写到的字段，其余沿用 daizhige；表里没有的列整行补进来。"""
     dz = tmp_path / "corpus" / "daizhige"

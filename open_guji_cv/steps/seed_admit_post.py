@@ -28,6 +28,7 @@ from .seed_admit_cell_state import (
     _jiazhu_uneven_pass,
     _seal_blank_flip,
     _flat_bar_pass,
+    _lone_yi_juan_pass,
     near_agree_pass,
     _seg_box_pass,
     _coord_dup_as_blank,
@@ -68,6 +69,7 @@ from .seed_admit_lanes import (
     _human_unbound_pass,
     _p_ref_pass,
     _pair_form_pass,
+    _pair_clf_admit_pass,
     _pua_rule_pass,
     _rare_ref_pass,
     _rare_ref_sparse_pass,
@@ -178,6 +180,11 @@ def group_flow_phase(ctx, page, p, *, amap, coord_cache, dmap, gate, mmap, n_aut
             d_pr = _p_ref_pass(p, out, amap, mmap)
             n_auto += d_pr
             n_review -= d_pr
+        if p.pair_clf_admit:
+            # 异体字对分类器按「字对×书」放行（CV4 12-24，缺省关）：只放待审格，名单见 groups/pair_clf_admit.py
+            d_pc = _pair_clf_admit_pass(p, out, amap, mmap, _coord_refs(ctx, page, coord_cache), book=_book_ws_id())
+            n_auto += d_pc
+            n_review -= d_pc
         if p.fold_groups:
             # 4d（2026-11-28 起缺省开、必需上游）：字框宽高一律读 `group_decision` 产物，不再从 char_index 现算
             _gd = ctx.product("group_decision", page)
@@ -208,6 +215,13 @@ def _rare_emb_kw(ctx, page, p) -> dict:
     return {"emb": emb, "variant_margin": p.rare_ref_variant_margin, "folded": folded}
 
 
+def _book_ws_id() -> str:
+    """书 id（＝工作区 id，`workspace.yaml` 的 id）；没设工作区返回空串（名单里没有空串，不放）。"""
+    from ..core.workspace import _ws_id, workspace_root
+    r = workspace_root()
+    return _ws_id(r) if r else ""
+
+
 def lanes_phase(ctx, page, p, *, amap, coord_cache, cstate, dmap, mmap, mmap_raw, n_auto, n_review, out, rtop, vmap):
     """补放与降级阶段：rare_ref／shadow_veto／seal／各复核通道／follow_ref／edge_pair／ref_lib／solo_5b／book_lanes／5b 否决。
 
@@ -233,6 +247,7 @@ def lanes_phase(ctx, page, p, *, amap, coord_cache, cstate, dmap, mmap, mmap_raw
                                     canon=ctx.book.canonical_char if ctx.book.codepoints else None,
                                     variant_hook=_lane_variant_hook(ctx),
                                     rank_hook=_lane_variant_hook(ctx, "variant_rank"),
+                                    coord_conflict=frozenset(getattr(_opt(ctx, "align_ref", page), "coord_conflict_ids", None) or []),
                                     knn_veto=(_witness3_knn_veto_fn(p, ctx, page)
                                               if p.witness3_knn_veto and p.group_flow_near_knn else None),
                                     lib_n=(_keben_counts(p.db_path) or None)
@@ -300,6 +315,11 @@ def lanes_phase(ctx, page, p, *, amap, coord_cache, cstate, dmap, mmap, mmap_raw
                              cand=_opt(ctx, "glyph_candidate", page) if _r3 else None)
         n_auto += d_s5
         n_review -= d_s5
+    if p.lone_yi_juan:
+        # 5b-y lone_yi_juan（升，CV4 12-25，缺省开、不分书）：孤立扁条「一」下接「卷」放行（目录页印刷一；框形分不开真一与别字一笔，上下文分得开）
+        d_ly = _lone_yi_juan_pass(ctx, page, out)
+        n_auto += d_ly
+        n_review -= d_ly
     _ct = char_track_table(ctx.book.id)
     if _ct:
         # 5b-t char_track（升）：参校本此位无可用字，库首位字在本书字史里 agree≥N、0 次被人推翻（2026-12-15；缺字史表＝不运行）
