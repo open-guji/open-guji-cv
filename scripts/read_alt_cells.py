@@ -131,13 +131,15 @@ def column_row(img: np.ndarray, col, period: float, read, refs: dict | None = No
                 spill = f"{up.slot}{up.sub or ''}"
             lines.append(rec)
         gain += mv.gain
-        sure &= by_ref(mv)
+        sure &= by_ref(mv, dict(enumerate(known)))
         notes += [{"slot": run[i].slot, "sub": run[i].sub, "old": a[0], "new": b[0], **({"ref": known[i], "fit": [round(p, 3) for p in mv.fits[i]]} if i in mv.fits else {})} for i, a, b in mv.changed]
     if not notes:
         return None
     if spill:
         return {"spill": spill, "gain": round(gain, 2), "read": notes}
-    return {"lines": lines, "by_ref": sure, "gain": round(gain, 2), "read": notes}
+    # 整理本支持的行，`read` 只留有整理本字作证的格（第四步拿它核对位没变），没字可比的另放 `other`
+    row = {"lines": lines, "by_ref": sure, "gain": round(gain, 2), "read": [n for n in notes if "ref" in n] if sure else notes}
+    return {**row, "other": [n for n in notes if "ref" not in n]} if sure and len(row["read"]) < len(notes) else row
 
 
 def _pages(ctx, step: str, expr: str) -> list[int]:
@@ -190,7 +192,7 @@ def cmd_gen(a) -> None:
             print(f"{page}:{col.col}", said, f"分 {got['gain']:+.2f}")
             n += 1
             if old is not None:                        # 并进已有那行；`lines_h` 是出表时的列图高，不管那行自己的 `col_h` 过没过时
-                old.update({k: got[k] for k in ("lines", "by_ref", "read")}, lines_h=int(img.shape[0]))
+                old.update({k: got[k] for k in ("lines", "by_ref", "read", "other") if k in got}, lines_h=int(img.shape[0]))
                 continue
             rows.append({"vol": a.book, "page": page, "col": col.col, "col_h": int(img.shape[0]), "lines_h": int(img.shape[0]), **bb, "src": SRC, **got})
     Path(a.out).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in base + rows), encoding="utf-8")
