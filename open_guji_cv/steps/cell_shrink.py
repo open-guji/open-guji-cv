@@ -91,6 +91,56 @@ def _mark_ink(ctx: RunContext, page: int, cols: list, p: InkMarkParams) -> None:
                     r.flags.append(f)
 
 
+STAIN_BIG_AREA = 300        # 大印（stain）里「成块的墨」＝连通块面积 ≥ 此（px，按册页分辨率，殿本／三史／全唐文页同量级）
+STAIN_FLAG_BLANK = "seal_blank"
+STAIN_FLAG_REVIEW = "seal_share_low"
+
+
+def _mark_stain_share(ctx: RunContext, page: int, cells: PageCells, cols: list, p: "CellShrinkParams") -> None:
+    """大印（`seals` 产物 kind=stain 的印框）压着的字格，按原图量「成块墨占比」（CV2 2026-12-25，CV0／CV1 定线）：
+    格内墨落在面积 ≥ STAIN_BIG_AREA 的连通块里的比例 `share`——真字笔画连成大块（≥0.4，史記／后汉书／汉书／三国志 7,119 格真字压印最低 0.148），
+    印的网点是碎点（三史 6 页大印网点格 <0.12）。
+    `share` < `stain_blank_share`（0.12）：格记空（cell_type=empty、不出字块），打 `seal_blank` 旗；
+    `stain_blank_share` ≤ `share` < `stain_review_share`（0.4）：只打 `seal_share_low` 旗（挂待审），格不动；≥0.4 不动。
+    只管 `kind=stain` 的大印（人工框、模板印、小印都不管）；只量主切法（备选不动）。
+    「整理本在该处有对应字就不记空」cv 读不到书文，由下游（定字）按旗处理。"""
+    blank_t, review_t = float(p.stain_blank_share), float(p.stain_review_share)
+    if blank_t <= 0:
+        return
+    has = getattr(ctx, "has_product", None)
+    if has is None or not has("seals", page):
+        return
+    from .occlusion import OCC_SEAL_OVERLAP, seal_overlap_cells
+    hit = seal_overlap_cells(cells, ctx.product("seals", page).seals, "stain", OCC_SEAL_OVERLAP)
+    if not hit:
+        return
+    import cv2
+    gray = ctx.raw_page(page)
+    H, W = gray.shape[:2]
+    bw = (gray < INNER_INK_THRESHOLD).astype(np.uint8)
+    _n, lab, st, _c = cv2.connectedComponentsWithStats(bw, connectivity=8)
+    big = st[:, cv2.CC_STAT_AREA] >= STAIN_BIG_AREA
+    big[0] = False
+    for c in cols:
+        for r in c.chars:
+            if r.cell_type != "char" or not r.bbox_page or (c.col, r.slot, r.sub or "") not in hit:
+                continue
+            x0, y0, x1, y1 = r.bbox_page                      # 右上原点
+            lx0, lx1 = max(0, int(W - 1 - x1)), min(W, int(W - 1 - x0) + 1)
+            ya, yb = max(0, int(y0)), min(H, int(y1) + 1)
+            ink = bw[ya:yb, lx0:lx1] > 0
+            tot = int(ink.sum())
+            if tot == 0:
+                continue
+            share = float(big[lab[ya:yb, lx0:lx1]][ink].sum()) / tot
+            if share < blank_t:
+                r.cell_type, r.patch_key = "empty", None
+                r.flags = [f for f in r.flags if f != "lost_patch"] + [STAIN_FLAG_BLANK]
+            elif share < review_t:
+                r.flags.append(STAIN_FLAG_REVIEW)
+
+
+
 class InkTrimParams(BaseModel):
     """`CellShrinkParams.ink_trim` 的判据（CV2 2026-11-30，shrink-ink 人看金标上量的，见 `ink_trim_box`）。"""
     max_px: int = 2
@@ -792,6 +842,11 @@ class CellShrinkParams(BaseModel):
     `steps/occlusion.page_occluded`（与 seed_admit 入库闸同一入口、同一组默认阈值），**只打标不改几何**——
     框、char/blank、字块一概不动，非遮挡格产物逐字节不变。此前切分完全不知道印章：字块裁得过宽、
     吞进半幅印泥，下游（定字裁决、人审卡）拿不到任何标记。"""
+    stain_blank_share: float = 0.12
+    """大印（stain）压着的字格，格内成块墨占比 < 此值记空（印的网点，不是字）；0＝关。见 `_mark_stain_share`（CV2 2026-12-25，CV0／CV1 定线：
+    殿本／三史／全唐文／史記／后汉书／汉书／三国志 7,119 格真字压印最低 0.148、6 页大印 72 个网点格 <0.12）。"""
+    stain_review_share: float = 0.4
+    """大印压着的字格，成块墨占比在 [stain_blank_share, 此值) 的只打 `seal_share_low` 旗挂待审，格不动。"""
     frame_guard: bool = True
     """首/末格端区抹「版框横条行」（extractor.mask_frame_bars_outside）。刻本开；现代排印本
     （modern_body.yaml）关——没有版框，列末字的底横会被当框线抹掉（2026-09-15 北行日錄）。"""
@@ -1631,7 +1686,7 @@ def _is_raised_frame_bar(slot, cell_type: str, bbox, cc) -> bool:
 @register_step
 class CellShrinkStep(Step):
     spec = StepSpec(
-        id="cell_shrink", title="2e 字框压缩", version="1.26", unit="cell",   # 1.26：inner_frame_cut、inner_frame_profile 缺省开（三套书都开着，Sheldon 11-06 定；写 false 的书参数 dump 与以前相同）；1.25：书级开关 inner_frame_cut——整页拟双边版框内框细线（seg.frame_line），列图上线和线外统一抹白再切字块（殿本新图源列首列尾挂着的一截框线，Sheldon 11-04）；1.24：夹注拆 a/b 跨中缝的连通体，少的一侧伸过中缝超过那侧半宽 1/4 的不整块归边、照中缝切（两行字笔画相碰连成一块，整块归边把另一行整个小字吞进对侧；史記 02:5:3:13a「魏人」，SJ 报，extractor.JIAZHU_SIDE_DEPTH）；1.23：图块最外侧落在本列字缘以外的窄段，在整列条带里上下贯穿 1.6 格以上、或在列端格里连到格外沿（版框拐角）的，是界行／版框竖线，抹白；夹注格不剥（extractor.strip_long_rule；第 9 列列尾「取」「錄」「也」，A23 送审 26 格）；1.22：列端剥框线越过写本框线的毛边判字与线之间的白行，并连毛边一起剥（史記列首格顶线残留，SJ 经 #805 检查器报）；1.21：列端条带按版框提示找框线，容差按格高算、提示以内连着上面笔画的横不当下框（新图 0.69 倍，死 40 行够到半格，「士」「王」「二」底横被当框截掉）；夹注拆 a/b 跨中缝的连通体墨大半在一侧就整块归那侧（右行字越线被切半）（GUJI-748）；1.20：全页框线线位找到版框往内 0.8 格并记线厚，跨度不满 0.85 的实线位置、厚度对上线位也剥（双边框内框贴字脚，vol06 p112「而」）；1.19：列端剥框线认双边框之间的连墨与又厚又满的粗版框（「乾」「者」「尚」）；1.18：归属图里跨格界、不算小部件的连通体整块归墨多的那格（原按伸得深的那格，「上」的底横左段被分给「下」）；1.17：整列先分好每个墨像素归哪格（extractor.partition_strip），图块只留本格的墨，替掉 pad 裁块后的逐块清理；1.16：两字粘成一块、跨格界两边都伸得深的连通体按格界切开（extractor.clip_unions_at_line）；1.15：跨格界部件伸进本格超过 0.1 格就不挪（NEIGHBOR_PART_DEPTH）；1.14：小印压着的字也打 seal_region 旗（occlusion.page_occluded 第 4 期）；1.13：跨格界、墨大半在格界外的邻字部件从本格抹掉（extractor.drop_neighbor_parts）；1.12：seal_region 旗改按印章定位 `seals` 的大印框（occlusion.page_occluded）；1.11：全页框线线位上认淡框线（page_frame_line_offsets）；1.10：列首／列尾格里横贯内容窗口的版框细线（双边框内框）连同线外抹白（extractor.strip_frame_line）；1.9：逐列格位表认下的字格（Step3 layout_char）不进列端渣格闸，列尾「一」不再判渣；1.8：职名列按 Step3 字框各自裁（overview#450）；1.7：夹注拆法一律照 Step3（jiazhu_from_step3，overview#436）
+        id="cell_shrink", title="2e 字框压缩", version="1.26", unit="cell",   # 1.26（含 12-25 大印 stain 压着的字格按成块墨占比：<0.12 记空打 seal_blank、0.12–0.4 打 seal_share_low 旗，stain_blank_share／stain_review_share，CV0／CV1 定线；不升版本号，升号要连带删 retired_params 里登记在 1.26 的 5 项）：inner_frame_cut、inner_frame_profile 缺省开（三套书都开着，Sheldon 11-06 定；写 false 的书参数 dump 与以前相同）；1.25：书级开关 inner_frame_cut——整页拟双边版框内框细线（seg.frame_line），列图上线和线外统一抹白再切字块（殿本新图源列首列尾挂着的一截框线，Sheldon 11-04）；1.24：夹注拆 a/b 跨中缝的连通体，少的一侧伸过中缝超过那侧半宽 1/4 的不整块归边、照中缝切（两行字笔画相碰连成一块，整块归边把另一行整个小字吞进对侧；史記 02:5:3:13a「魏人」，SJ 报，extractor.JIAZHU_SIDE_DEPTH）；1.23：图块最外侧落在本列字缘以外的窄段，在整列条带里上下贯穿 1.6 格以上、或在列端格里连到格外沿（版框拐角）的，是界行／版框竖线，抹白；夹注格不剥（extractor.strip_long_rule；第 9 列列尾「取」「錄」「也」，A23 送审 26 格）；1.22：列端剥框线越过写本框线的毛边判字与线之间的白行，并连毛边一起剥（史記列首格顶线残留，SJ 经 #805 检查器报）；1.21：列端条带按版框提示找框线，容差按格高算、提示以内连着上面笔画的横不当下框（新图 0.69 倍，死 40 行够到半格，「士」「王」「二」底横被当框截掉）；夹注拆 a/b 跨中缝的连通体墨大半在一侧就整块归那侧（右行字越线被切半）（GUJI-748）；1.20：全页框线线位找到版框往内 0.8 格并记线厚，跨度不满 0.85 的实线位置、厚度对上线位也剥（双边框内框贴字脚，vol06 p112「而」）；1.19：列端剥框线认双边框之间的连墨与又厚又满的粗版框（「乾」「者」「尚」）；1.18：归属图里跨格界、不算小部件的连通体整块归墨多的那格（原按伸得深的那格，「上」的底横左段被分给「下」）；1.17：整列先分好每个墨像素归哪格（extractor.partition_strip），图块只留本格的墨，替掉 pad 裁块后的逐块清理；1.16：两字粘成一块、跨格界两边都伸得深的连通体按格界切开（extractor.clip_unions_at_line）；1.15：跨格界部件伸进本格超过 0.1 格就不挪（NEIGHBOR_PART_DEPTH）；1.14：小印压着的字也打 seal_region 旗（occlusion.page_occluded 第 4 期）；1.13：跨格界、墨大半在格界外的邻字部件从本格抹掉（extractor.drop_neighbor_parts）；1.12：seal_region 旗改按印章定位 `seals` 的大印框（occlusion.page_occluded）；1.11：全页框线线位上认淡框线（page_frame_line_offsets）；1.10：列首／列尾格里横贯内容窗口的版框细线（双边框内框）连同线外抹白（extractor.strip_frame_line）；1.9：逐列格位表认下的字格（Step3 layout_char）不进列端渣格闸，列尾「一」不再判渣；1.8：职名列按 Step3 字框各自裁（overview#450）；1.7：夹注拆法一律照 Step3（jiazhu_from_step3，overview#436）
         consumes=("cells", "column_windows", "column_image"), optional_consumes=("seals", "raw_page", "column_raw", "column_bands", "column_ends"),
         optional_consumes_when=(("raw_page", "inner_frame_cut"), ("raw_page", "frame_detect"), ("column_raw", "inner_frame_only")),
         produces=("char_index", "char_patch"),
@@ -2096,6 +2151,7 @@ class CellShrinkStep(Step):
             _trim_ink(ctx, page, out, ctx.params_for(self).ink_trim)  # type: ignore[attr-defined]
         if ctx.params_for(self).ink_marks is not None:  # type: ignore[attr-defined]
             _mark_ink(ctx, page, out, ctx.params_for(self).ink_marks)  # type: ignore[attr-defined]
+        _mark_stain_share(ctx, page, cells, out, ctx.params_for(self))  # 大印网点格记空、碎占比待审
         if alt:
             return {"char_index": PageChars(page=page, columns=out, alt_columns=alt)}
         return {"char_index": PageChars(page=page, columns=out)}

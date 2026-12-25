@@ -2,6 +2,7 @@
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
+- PATCH（CV2 12-25，CV0／CV1 定线；**用户未点头前不合并**；指纹变更：cell_shrink 起过期，已出 v0.1 的册不重跑）：cell_shrink 大印（`seals` 产物 kind=stain，三史等的整页大印框）压着的字格，按原图量「成块墨占比」`share`（格内墨落在面积≥300px 连通块里的比例）：<0.12（`stain_blank_share`）记空（cell_type=empty、不出字块、打 `seal_blank`），0.12–0.4（`stain_review_share`）只打 `seal_share_low` 旗挂待审、格不动，≥0.4 不动；人工框、模板印、小印不套；只主切法。数据：7,119 格真字压印（后汉书／三国志／汉书／史記）最低 0.148（史記 19:2:8:12a「譙」），三史 6 页大印 72 网点格 <0.12，全唐文 315＋123 格真字零误伤。「整理本在该处有对应字就不记空」cv 读不到书文，由下游按 `seal_blank` 旗处理。`stain_blank_share=0` 关。
 
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
 - PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
