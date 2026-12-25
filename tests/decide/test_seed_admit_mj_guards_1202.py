@@ -2,6 +2,8 @@
 """`match_ref_nm_gap`（脉经 1:24:11:13 干/千）：match_ref 遇 never_match 护栏且库第二名差距太小时只送审，缺省关。"""
 from __future__ import annotations
 
+import numpy as np
+
 import open_guji_cv.steps  # noqa: F401
 from helpers import make_book, make_ctx, page_match, write_product
 from open_guji_cv.core.step import STEPS
@@ -51,6 +53,8 @@ def test_no_guard_keeps(tmp_path, monkeypatch):
 def _run_ctx(tmp_path, monkeypatch, *, cands, align, ctx_char, params=None, guard=None, op="replace", seg="wenben"):
     from helpers import page_decision
     ctx = make_ctx(tmp_path, make_book(BOOK, iron_gate=False, seg_impl=seg), monkeypatch=monkeypatch)
+    # 同义异体登记（歲歳 等）后，组内定形（`_image_ranks`）要看本格字块，读不到整页报错；本文件测的是规则，摆一张空白字块。
+    ctx.cache.put(BOOK, "char_patch", f"p{PAGE:04d}c{COL:02d}s{SLOT}", np.full((40, 40), 255, np.uint8))
     write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(
         PAGE, BOOK, col=COL, recs=[dict(slot=SLOT, verdict="unsure", cov=cands[0][1], wmax=9.0, candidates=cands, guard=guard)]))
     write_product(ctx, "align_ref", PAGE, align_ref=PageAlignRef(
@@ -122,9 +126,10 @@ def test_ref_ctx_carved_form_switch_review_keep(tmp_path, monkeypatch):
 def test_ref_ctx_carved_follow_ref_has_priority(tmp_path, monkeypatch):
     """书层 follow_ref（全唐文五对：獵𤢪 妃𡚱 賛贊 歲歳 敎教，Sheldon 11-01/02 定照参校本）优先：开关开着也不改字（`_ref_ctx_carved` 第一道闸）。"""
     from open_guji_cv.steps.seed_admit_common import _direct_variant_edge
-    fr = "獵=𤢪,𤢪=獵,妃=𡚱,𡚱=妃,賛=贊,贊=賛,歲=歳,歳=歲,敎=教,教=敎"
+    # 12-25：歲歳 登记成同义异体后对照组走 match_replace、不再经 ref_ctx，补 說説、於扵（对照组现仍走 ref_ctx 改成刻形）保证至少一对对照
+    fr = "獵=𤢪,𤢪=獵,妃=𡚱,𡚱=妃,賛=贊,贊=賛,歲=歳,歳=歲,敎=教,教=敎,說=説,説=說,於=扵,扵=於"
     n_edge = 0
-    for a, b in ("獵𤢪", "妃𡚱", "賛贊", "歲歳", "敎教"):
+    for a, b in ("獵𤢪", "妃𡚱", "賛贊", "歲歳", "敎教", "說説", "於扵"):
         for ref, top in ((a, b), (b, a)):
             c = dict(cands=[(top, 0.99), (ref, 0.95)], align=ref, ctx_char=ref)
             r = _run_ctx(tmp_path, monkeypatch, **c, params={"ref_ctx_carved_gap": 0.02, "follow_ref": fr})
