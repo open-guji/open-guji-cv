@@ -23,13 +23,13 @@ def event_follow(e: Any) -> bool:
         p, extra = e.get("payload"), e.get("extra")
     else:
         p, extra = getattr(e, "payload", None), getattr(e, "extra", None)
-    if isinstance(p, dict) and _truthy(p.get("follow")):
+    if isinstance(p, dict) and (_truthy(p.get("follow")) or str(p.get("via") or "").strip() in FOLLOW_VIA):
         return True
     if isinstance(extra, dict):
-        if _truthy(extra.get("follow")):
+        if _truthy(extra.get("follow")) or str(extra.get("via") or "").strip() in FOLLOW_VIA:
             return True
         ep = ((extra.get("_ev") or {}).get("p") or {}) if isinstance(extra.get("_ev"), dict) else {}
-        return isinstance(ep, dict) and _truthy(ep.get("follow"))
+        return isinstance(ep, dict) and (_truthy(ep.get("follow")) or str(ep.get("via") or "").strip() in FOLLOW_VIA)
     return False
 
 

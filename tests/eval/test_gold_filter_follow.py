@@ -14,3 +14,12 @@ def test_follow_marks():
     assert not evidence_follow({"level": "human"}) and not evidence_follow("坏")
     assert not is_human_truth({"kind": "confirm", "payload": {"follow": True, "level": "human"}, "batch": "b", "actor": "user"})
     assert is_human_truth({"kind": "confirm", "payload": {"level": "human"}, "batch": "b", "actor": "user"})
+
+
+def test_via_marks():
+    for v in ("cluster_follow", "cluster_unknown"):
+        assert event_follow({"payload": {"via": v}}) and event_not_gold({"payload": {"via": v}})
+        assert evidence_follow({"via": v}) and event_follow({"extra": {"via": v}})
+    for v in ("cluster_shown", "gold", None):
+        assert not event_follow({"payload": {"via": v}}) and not evidence_follow({"via": v})
+    assert not event_follow({"payload": {}})          # 没有 via 不等于跟随格
