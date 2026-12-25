@@ -87,3 +87,25 @@ def test_hold_out_and_plan(tmp_path):
                                    encoding="utf-8")
     assert P.plan(g, "bk", []) == {"1": [3], "2": [9]} and P.plan(g, "bk", ["2"]) == {"2": [9]}
     assert P.load_chars(g)[0]["cut_bench_version"] == "1.4.0"
+
+
+def test_borrow_check_raises_when_borrow_not_loaded(tmp_path):
+    import sqlite3
+    import pytest
+    from open_guji_cv.eval.benches import read_page as RP
+    ws = tmp_path / "ws"
+    (ws / "output").mkdir(parents=True)
+    (ws / "workspace.yaml").write_text("id: x\nglyph_lib:\n  borrow:\n    - {from: 995ejelvk0, scope: human+auto}\n", encoding="utf-8")
+    db = ws / "output" / "glyph.db"
+    c = sqlite3.connect(db)
+    c.execute("create table instances(instance_id text, label text, label_status text)")
+    c.execute("insert into instances values('v2:2:1:1:1','有','human')")
+    c.commit(); c.close()
+    with pytest.raises(RuntimeError, match="借库没装进来"):
+        RP._borrow_check(ws, {})
+    c = sqlite3.connect(db); c.execute("insert into instances values('995:v2:1:1:1:1','有','borrowed_human')"); c.commit(); c.close()
+    info: dict = {}
+    RP._borrow_check(ws, info)
+    assert info["borrowed_instances"] == 1
+    (ws / "workspace.yaml").write_text("id: x\n", encoding="utf-8")   # 没配借库不查
+    RP._borrow_check(ws, {})
