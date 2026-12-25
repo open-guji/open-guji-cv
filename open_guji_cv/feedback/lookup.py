@@ -643,9 +643,9 @@ def _superseded_events(evs: list, bound: dict[str, dict], pre: str) -> set[str]:
     return out
 
 
-#: 无字人裁：人判这格不是字（图形／非字），`human_chars` 按 u 绑后记进 `nochar`（human_by_u 开时）。
+#: 无字人裁：人判这格不是字（图形／非字）或原图破损认不出（damaged，12-25 补），`human_chars` 按 u 绑后记进 `nochar`（human_by_u 开时）。
 #: `unrec`（无法识别字，12-06 从 figure＋unk 拆出）与图片格同口径：图上没有可认的已收字。
-NOCHAR_VERDICTS = ("figure", "unrec", "not_a_char")
+NOCHAR_VERDICTS = ("figure", "unrec", "not_a_char", "damaged")
 
 
 _REVGATE_WARNED: set[str] = set()
@@ -956,6 +956,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 skip_at.pop(sk, None)
                 cleared[sk] = max(cleared.get(sk, ""), e.ts)
                 nochar_at[sk] = {"event": e.id, "ts": e.ts, "v": p["v"], "prev": prev, "orig": e.target.key}
+                if p.get("guess"):
+                    nochar_at[sk]["guess"] = p["guess"]
             continue
         if p.get("v") == "not_a_char" and event_level(e) == "ai":
             # AI 判「不对」否决（CV4 12-21）：不是人裁、不是排除名单，只让这格之前的 AI 钉／种子作废并记下来，放行闸据此退回待审。

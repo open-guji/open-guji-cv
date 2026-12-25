@@ -957,7 +957,8 @@ def _img_self_report(matcher, page: int) -> None:
     if not hits:
         return
     n_ex = sum(1 for h in hits if h[2] == "excluded")
-    log.info("glyph_match p%s: 按图摘自证 摘 %d 条机器刻例，留 %d 条用户点过的同图刻例", page, n_ex, len(hits) - n_ex)
+    n_hu = sum(1 for h in hits if h[2] == "excluded_human")
+    log.info("glyph_match p%s: 按图摘自证 摘 %d 条机器刻例、%d 条用户点过的同图刻例，留 %d 条", page, n_ex, n_hu, len(hits) - n_ex - n_hu)
     path = os.environ.get("GUJI_IMG_SELF_DUMP")
     if path:
         import json

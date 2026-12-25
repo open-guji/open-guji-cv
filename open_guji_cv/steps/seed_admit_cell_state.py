@@ -1263,6 +1263,46 @@ def _small_box_pass(ctx: RunContext, page: int, out: list) -> int:
     return n
 
 
+#: 无整理本字的「一二三」闸（`noref_bar`，CV4 2026-12-25，CV0 定）：整理本没有这一位（match_solo／group_flow／context／seal／coord_fallback／iron 放行）时，
+#: 放行字是 一二三 的格不放（单横类字形里只剩几道横，框切坏、残笔、空白、框线都长这样，没有第二证据分不开）。两路盲看抽样（Sonnet 5.5＋Opus，9 本）：
+#: 「一」100 格里两路都读整字的 58、两路都读非整字的 25（残笔 9／空白或线 10／多字 5／看不清 1）、分歧 16；「二三」99 格里确认错 10（残笔 6／空白或线 2／看不清 1／数错横画 1）、分歧 14。
+NOREF_BAR_CHARS = "一二三"
+
+
+def _noref_bar_pass(ctx: RunContext, page: int, out: list) -> int:
+    """无整理本字的「一二三」闸（只降级，恒开、不分书，CV4 2026-12-25，CV0 定）：已放行、放行字是 一／二／三、align_ref 这一位没有整理本字
+    （chars 与 coord、备选对位都没有同字的；整理本字与放行字不同的也算没背书）的格退回待审：doubt `seg_defect`＋`no_ref_bar`（待审原因仍归 seg_defect，不新增原因码），
+    `evidence.no_ref_bar` 记放行字。豁免：`lone_yi` 通道（孤立「一」下接「卷」，自带上下文证据）、用户裁定的人裁钉（`pin_level == "human"`）。
+    整理本这一位是同字的格不判（整理本同意的「一」是真字）。读不到 align_ref 当没有整理本——不在这里放行任何一格，只可能多退。→ 降级格数。"""
+    cand = [rec for col in out for rec in (col.chars or [])
+            if rec.admit and rec.char and rec.char in NOREF_BAR_CHARS and rec.channel != "lone_yi" and not _scratch_pin_exempt(rec)]
+    if not cand:
+        return 0
+    try:
+        ar = ctx.product("align_ref", page)
+    except Exception:                     # noqa: BLE001
+        ar = None
+    ref: dict[str, set] = {}
+    for x in _g(ar, "chars") or []:
+        if _g(x, "align_char"):
+            ref.setdefault(str(_g(x, "id")), set()).add(_g(x, "align_char"))
+    for x in list(_g(ar, "coord") or []) + list(_g(_g(ar, "alt_draft") or {}, "coord") or []):
+        if _g(x, "ref_char"):
+            ref.setdefault(str(_g(x, "id")), set()).add(_g(x, "ref_char"))
+    hits: list[str] = []
+    for rec in cand:
+        if rec.char in ref.get(rec.id, ()):       # 整理本这一位同字（逐字对位或页钉坐标）：真字，不判
+            continue
+        rec.evidence = {**(rec.evidence or {}), "no_ref_bar": {"char": rec.char, "channel": rec.channel}, "seg_kind": "bar_unbacked"}
+        rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect", "no_ref_bar"]))
+        _demote(rec, "noref_bar")
+        hits.append(f"{rec.id}「{rec.char}」{rec.channel}")
+        rec.admit, rec.channel, rec.provenance = False, None, ""
+    if hits:
+        ctx.log(f"seed_admit p{page}: 无整理本字一二三闸 {len(hits)} 格退回待审（doubt seg_defect／no_ref_bar）：{'；'.join(hits)}")
+    return len(hits)
+
+
 def near_agree_pass(ctx: RunContext, page: int, out: list, p: SeedAdmitParams) -> int:
     """3b 近字组量形结论冲突闸（只降级，`SeedAdmitParams.near_agree_veto`，缺省开）。→ 降级格数。已放行、非人裁的格，放行字 c 在 3b `glyph_near`
     某近字组（`near_agree_groups`，缺省 ts＝土士）的候选里（`sims`），而该组**量形解法**（`near_agree_solvers`，缺省 bars＝上下横长比，

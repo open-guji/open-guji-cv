@@ -5,6 +5,15 @@
 
 ## [未发版]
 
+- PATCH（CV4 2026-12-25，纳兰词 172:6；**指纹变更：无**，只动读口）：`RunContext.image("char_patch", …)` 读缓存字块时核尺寸：与现行 char_index 同键格的框（bbox_col）某一边差 > max(3 像素, 15%) → 整页清缓存、按现产物重生，打警告（写册号与字块键），这页本进程只清一次；`GUJI_PATCH_SHAPE=error` 改成停下（缺省关）。页戳只比整页一个值，缓存里混进「别的切分写的字块」而戳仍对得上时原先读不出来（本机构造旧包＋错一格字块＋原页戳：3a 读出一格错位）。局限：上游列图本身脏了、字块仍按框裁出，尺寸等于框，这道核对看不出（页戳记列图内容归 CV0／CV2）。纳兰词全册 24,079 张字块 0 例误报。
+- MINOR（CV3 2026-12-25，跟随格；**指纹变更：无**——只有被借库目录带 `follow_excluded_ids.txt` 或证据带 follow 的才变）：借库（scope=human／human+auto／human+ai）跳过跟随格刻例（manager 出库时把名单解成实例号写进被借库目录 `follow_excluded_ids.txt`）；评测考题与金标采集认 `payload.follow`／`extra.follow`／证据 follow；新增 `feedback/follow_list.py` 读名单（读不到抛错，不当没有）。
+- PATCH（CV0 2026-12-25；指纹不变）：读列图缓存（column_raw／banded／image）时核内容摘要，与页戳里记的不符就当没有、现算覆盖并告警；旧产物没记摘要的照旧读、提示一次。
+
+- PATCH（CV0 2026-12-25；指纹不变）：不带戳写图像缓存时，该页挂着的旧戳连同旧图一起清掉，免得旧戳配新图被带戳读认走。
+
+- PATCH（12-25；**指纹变更：无**，没有步骤用到）：`seg/stroke_owner.py`、`scripts/read_alt_cells.py` 收窄为 v2，只许挪一横、一点一横；直线格界会切掉笔画的列不出备选、只列待看。四书 1710 列全换的改坏 20 → 3，按整理本挑中的 0 改坏；仍不启用，原因与数字见 `doc/2-切字/笔画归属.md`。
+- MINOR（CV3 2026-12-25，借库新增一档 `scope: human+ai`；**指纹变更：无**——缺省档与现有册配置不变，只有把 `glyph_lib.borrow.scope` 改成 `human+ai` 的册，其 glyph_match 借库指纹才变）：借库除人裁外，再借「来源 human、但 level 记成 ai、且准入证据 `confirmed=claude_vision`（逐张看图确认过）、未撤销」的刻例。借来的刻例在借方仍不进 admissions、label_status 记 borrowed_human、same 判决降一档，不当人裁证据；只是能当识别参照。起因：12-23 补写 level 后殿本约 966～1,008 条 AI 确认刻例在 `scope=human` 下不再被借（g15 起全上古文变差）。按逐条属性判，不按批名。
+
 
 
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
@@ -13,6 +22,23 @@
 - PATCH（证据计分线 CV0 2026-12-24，拟随 v0.12.34；**指纹变更：char_decide 定字结果有变（放→审），缺省值不进参数 dump**）：AI 级钉不再一律当人裁放行（`ai_pin_variant_hold`，缺省开）。**按格判**：这一格的识字前 3 或整理本里出现了钉字的登记异体伴字、且识字首选不是钉字，才退待审；首选就是钉字算有字形依据；三处都没出现另一形不按同义异体处理。通假／异义对（`config/dicts/non_variant_pairs.json`）只在识字首选是对字时退。识字候选和整理本两样都缺时不当作没有争议（异体对上的字退）。`payload.basis_class=用户定口径`、按格例外表 `config/dicts/ai_pin_exempt_cells.tsv`、用户确认过的批、`ai_pin_exempt_batches` 点名的批不退。`ai_pin_require_basis`（没有看图以外依据的退，认 `payload.basis_class`；`landed_only` 补记在识字首选仍是该字时也不退）缺省关，等书线补齐。`match_replace_variant_blind_hold` 缺省关。
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
+
+## [0.12.37] - 2026-12-24
+
+**指纹变更（对 v0.12.36）：char_decide、cell_state、group_decision 起过期。** 只影响重放出的新包；已落书文的由各书线照 CV4 清单看图，不因此重跑。
+
+- 无整理本字的「一二三」退待审（`noref_bar`，恒开、不分书；lone_yi 与人裁除外）。全部书回放 55,450 格里翻转 676 格（全上古文 557）。看图标注集上拦住该退的 111/113，也会误退真字（25/45，其中夹注半格 20）。
+
+## [0.12.36] - 2026-12-24
+
+**指纹变更（对 v0.12.35）：glyph_match、glyph_near、decide_gate、char_decide、cell_state、group_decision 起过期。**
+
+- 目录页印刷「一」放行：`seed_admit.lone_yi_juan`（本列下一格读「卷」、上一格正常字框；缺省开）。001 回放逐格看图零错。
+- 人裁「原图破损」（damaged）按 u 绑到现格，旧钉作废、占位出 □。
+- 3a 按图摘自证不分来路，加墨量归一防「一」类误摘。
+- `char_decide.pair_clf_oppose`、`no_exemplar`、`no_exemplar_absent_cov` 三个只放→审的开关，缺省关。
+- 取消 AI 放行批次名单（用户 12-25 定）。
+- 评测：read-3a-page 留出后漏题检查；bench 护栏行可写 lib_sha。
 
 ## [0.12.35] - 2026-12-24
 

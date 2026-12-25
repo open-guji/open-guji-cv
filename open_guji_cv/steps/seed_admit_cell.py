@@ -218,12 +218,18 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
         # 格号变了挂不上，这里按绑后的现格号补上（CV4 12-02，史記 22:83:7:9a、38:51:3:21a）
         n_excluded += 1
         hn = human_nochar[r.id]
+        evd = {"excluded": f"human:{hn.get('v')}",
+               "human_nochar": {k: hn.get(k) for k in ("event", "prev")}}
+        damaged = hn.get("v") == "damaged"       # 原图破损：字位占住、出 □（同下面排除名单那路）
+        if damaged:
+            evd["damaged"] = True
+            if hn.get("guess"):
+                evd["guess"] = hn["guess"]
         recs.append(AdmitRec(
             id=r.id, slot=r.slot, sub=r.sub, admit=False,
-            channel=None, char=None, provenance="",
+            channel=None, char=("□" if damaged else None), provenance="",
             doubts=["excluded"],
-            evidence={"excluded": f"human:{hn.get('v')}",
-                      "human_nochar": {k: hn.get(k) for k in ("event", "prev")}}))
+            evidence=evd))
         return n_auto, n_review, n_excluded, n_seed
     if r.id in excluded:
         n_excluded += 1

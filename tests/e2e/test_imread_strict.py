@@ -99,6 +99,9 @@ def test_runcontext_image_reads_non_ascii_cache(tmp_path):
         def materialize(self, kind_id, key):
             return f
 
+        def _patch_shape_stale(self, key, im):          # 字块图尺寸核对（2026-12-25）：这里只测非 ASCII 路径读得出，不核尺寸
+            return False
+
     assert np.array_equal(RunContext.image(_Fake(), "char_patch", "p0020c01s1"), img)
 
 

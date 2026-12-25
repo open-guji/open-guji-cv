@@ -943,6 +943,49 @@ def _witness3_near_pair_hold(lib: str | None, ref: str | None, m, min_cov: float
     return {"lib": lib, "ref": ref, "cov": round(cov, 4)}
 
 
+@lru_cache(maxsize=1)
+def _no_method_near_chars() -> frozenset:
+    """只走文意、不做字形区分的 `type=near` 组的字（`handling.methods == []`：日曰、己已巳）：这些字对全书混刻，
+    字形首位本来就不能当证据，`witness3_top_oppose_hold` 不管。进程内缓存。"""
+    from ..groups import near_registry as _nr
+    out: set[str] = set()
+    for _gid, g in _nr.load().groups.items():
+        h = getattr(g, "handling", None)
+        if g.type == "near" and isinstance(h, dict) and "methods" in h and not h["methods"]:
+            out |= set(g.chars)
+    return frozenset(out)
+
+
+def _witness3_top_oppose(ref: str | None, m, min_cov: float, min_gap: float, vmap) -> dict | None:
+    """`witness3_top_oppose_hold` 的判官：witness3 要放整理本字 `ref`，而字形库首选 `top`（`m.candidates[0]`）≠`ref`、语义不同、
+    覆盖度 ≥ `min_cov`，且库在这一格上并不支持 `ref`：库判「同字」（`m.verdict == "same"`，即库对 top 有把握）、
+    或 `ref` 不在候选里、或 `ref` 的分比首选低 ≥ `min_gap` → 返回 `{top, ref, cov, ref_cov, why}`（不放，留待审）；否则 None。
+    日曰、己已巳 这类只走文意的字对不管；异体对（已由 lib_variant 先挡）、两字是同一语义字也不管。
+    依据：殿本 20,918 格 witness3 放行里 384 个已知错格拦下 202（现行 near_pair_hold 82），两路盲看抽 146 格：两路都判放行错 15%、
+    任一路 39%（总体 7%）；各书多退占放行格 0.1–2.2‰。见 ai-team domain/CV/CV4/witness3漏闸判据回放-1225/。"""
+    cands = list(getattr(m, "candidates", None) or [])
+    if not cands or not ref or len(ref) != 1:
+        return None
+    top, tc = cands[0][0], float(cands[0][1])
+    if tc < min_cov or not top or len(top) != 1 or top == ref or is_gap(top) or is_gap(ref):
+        return None
+    if vmap.semantic(top) == vmap.semantic(ref) or _direct_variant_edge(top, ref):
+        return None
+    nm = _no_method_near_chars()
+    if (top in nm and ref in nm) or frozenset((top, ref)) in _WITNESS3_NEAR_PAIR_EXEMPT:
+        return None            # 文意组／12-22 补判 0 错的豁免对（艮良 玉王 司同 十千 大太），与 near_pair_hold 同口径
+    ref_cov = next((float(c) for ch, c in cands if ch == ref), None)
+    if getattr(m, "verdict", None) == "same":
+        why = "same"
+    elif ref_cov is None:
+        why = "ref_absent"
+    elif tc - ref_cov >= min_gap:
+        why = "gap"
+    else:
+        return None
+    return {"top": top, "ref": ref, "cov": round(tc, 4), "ref_cov": None if ref_cov is None else round(ref_cov, 4), "basis": why}
+
+
 def _iron_coord_dissent(iron_char: str, ref: str | None, vmap) -> bool:
     """`iron_coord_guard` 用：坐标对位字与铁证字语义不同、也没有直接异体边。空串（空格位）、`〓`、None 不算证人。"""
     if not ref or is_gap(ref) or ref == iron_char:

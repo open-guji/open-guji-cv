@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 from ..linkcopy import copytree_readonly
 import sqlite3
@@ -32,6 +33,8 @@ from pathlib import Path
 
 from ...core.volume_alias import alias_map
 from .. import char_fold as CF
+from ..lib_holdout import leak_suspects
+from ...utils.cellkey import SUB_RE
 from ..bench import CUT_STEPS
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 from . import read_vol as RV
@@ -74,6 +77,48 @@ def hold_out(db: Path, vol: str, names: tuple[str, ...] = ()) -> int:
     return n
 
 
+def drop_borrowed(db: Path, mode: str) -> int:
+    """借库三情形对照（12-25，MJ 问脉经停不停借）：`none`＝删光借来的刻例（完全停借）；`missing`＝只删「本书自己已有该字刻例」的字的借例
+    （本书没有该字才借）。返回删掉的条数。借来的＝label_status 以 borrowed 开头。"""
+    c = sqlite3.connect(db)
+    if mode == "none":
+        where = "label_status like 'borrowed%'"
+    else:
+        where = ("label_status like 'borrowed%' and label in (select label from instances "
+                 "where label is not null and (label_status is null or label_status not like 'borrowed%'))")
+    n = c.execute(f"select count(*) from instances where {where}").fetchone()[0]
+    c.execute("create temp table _rm as select instance_id from instances where " + where)
+    for t in _LIB_TABLES:
+        cols = [r[1] for r in c.execute(f"pragma table_info({t})")]
+        if "instance_id" in cols:
+            c.execute(f"delete from {t} where instance_id in (select instance_id from _rm)")
+    c.commit()
+    c.execute("vacuum")
+    c.close()
+    return n
+
+
+def _borrow_check(ws: Path, info: dict) -> None:
+    """配了借库（workspace.yaml glyph_lib.borrow）而字形库里一条 `borrowed*` 的刻例都没有＝借库没装进来，分数不可信，直接报错
+    （12-25 脉经 3a 同一 cv 首位 96.8／65.3：65.3 那几次借库没装进来，留出后只剩本书 4110 条）。"""
+    import yaml
+    y = ws / "workspace.yaml"
+    cfg = (yaml.safe_load(y.read_text(encoding="utf-8")) or {}) if y.is_file() else {}
+    if not ((cfg.get("glyph_lib") or {}).get("borrow")):
+        return
+    n = 0
+    for db in sorted((ws / "output").glob("glyph*.db")):
+        c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        try:
+            n += c.execute("select count(*) from instances where label_status like 'borrowed%'").fetchone()[0]
+        finally:
+            c.close()
+    info["borrowed_instances"] = n
+    if n == 0:
+        raise RuntimeError("workspace.yaml 配了 glyph_lib.borrow，但字形库里没有一条借来的刻例：借库没装进来（借库副本缺／被磁盘清理淘汰／旧名对不上），分数不可信；"
+                           "补齐借库副本后重跑")
+
+
 def run(ctx: BenchCtx) -> Path:
     cut, lib = ctx.args.get("cut", "pack"), ctx.args.get("lib", "heldout")
     if cut not in ("pack", "rerun") or lib not in ("heldout", "current"):
@@ -98,7 +143,13 @@ def run(ctx: BenchCtx) -> Path:
         if lib == "heldout":
             d["removed"] = {v: hold_out(db, v, old_names.get(v, ())) for v in todo}
             d["rule"] = "delete instance_id like '[v2:|v1:]<册或旧名>:%'"
+        if ctx.args.get("borrow", "all") in ("none", "missing"):
+            d["borrow_dropped"] = drop_borrowed(db, ctx.args["borrow"])
         d["sha256"] = hashlib.sha256(db.read_bytes()).hexdigest()
+    if ctx.args.get("borrow", "all") not in ("all", "none", "missing"):
+        raise ValueError("--arg borrow=all|none|missing")
+    if ctx.args.get("borrow", "all") == "all":
+        _borrow_check(pred / "ws", info)
     if ctx.res.get("data_home") and (Path(ctx.res["data_home"]) / "main" / ".borrowed").exists():
         copytree_readonly(Path(ctx.res["data_home"]) / "main" / ".borrowed", pred / "datahome" / "main" / ".borrowed")
     env = RV._env(pred)
@@ -162,7 +213,7 @@ def match_rows(gold_rows: list[dict], cells: list[dict], matches: dict[str, dict
                 cands = c.get("candidates") or []
                 top = c.get("char") or (cands[0][0] if cands else None)
                 r.update(verdict=c.get("verdict"), char=c.get("char"), via=c.get("via"), guard=c.get("guard"), cov=c.get("cov"),
-                         wmax=c.get("wmax"), cands=cands[:5], top=top, lib_n_top=libn.get(top, 0) if top else None)
+                         wmax=c.get("wmax"), cands=cands[:5], top=top, cand_id=c.get("cand_id"), lib_n_top=libn.get(top, 0) if top else None)
                 for mode, key in (("strict", "rank"), ("wenyi", "rank_wy")):
                     rk = next((i + 1 for i, (ch, _) in enumerate(cands) if CF.same(ch, gc, mode)), None)
                     if c.get("verdict") == "same" and CF.same(c.get("char"), gc, mode):
@@ -234,6 +285,21 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
         w = _page_width(pred / "ws", data, vol, page)
         rows += match_rows(gs, RV._main_chars(ci), {c["id"]: c for c in RV._main_chars(gm)}, w, libn)
     m = summarize(rows)
+    # 漏题检查（12-25）：留出后库里仍有与考题同册同页列格同字的刻例，不论册名怎么写（lib_holdout.leak_suspects）；占比>2% 直接报错
+    if (pred / "info.json").exists() and json.loads((pred / "info.json").read_text(encoding="utf-8")).get("lib") == "heldout":
+        sus: dict = {}
+        for vol in sorted({str(r["vol"]) for r in rows}):
+            cells = set()
+            for r in rows:
+                mm = re.match(rf"^[^:]+:(\d+):(\d+):(\d+{SUB_RE})$", r.get("cell") or "")
+                if str(r["vol"]) == vol and r.get("gold") and mm:
+                    cells.add((int(mm.group(1)), int(mm.group(2)), mm.group(3), r["gold"]))
+            sus[vol] = {d.name: leak_suspects(d, vol, cells) for d in sorted((pred / "ws" / "output").glob("glyph*.db"))}
+        tot = max(sus.values(), key=lambda d: max(d.values(), default=0), default={})
+        worst = max(tot.values(), default=0)
+        m["疑漏题刻例"] = sus
+        if rows and worst > 0.02 * len(rows):
+            raise RuntimeError(f"留出没删净：库里仍有 {worst} 条与考题同册同页列格同字的刻例（占 {100 * worst / len(rows):.1f}%），分数不可信：{sus}")
     info = json.loads((pred / "info.json").read_text(encoding="utf-8")) if (pred / "info.json").exists() else {}
     m.update(cut=info.get("cut"), lib=info.get("lib"), pins=info.get("pins"), lib_dbs=info.get("dbs"), 口径="严格码位",
              cut_bench_version=meta.get("cut_bench_version"), pages_ref=meta.get("pages_ref"),
@@ -244,7 +310,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
              by_cut={k: {"n": len(v), "首位": _p(sum(1 for r in v if r.get("rank") == 1), len(v)),
                          "same": _p(sum(1 for r in v if r.get("verdict") == "same"), len(v))}
                      for k, v in sorted(_group([r for r in rows if r["src"] in MAIN_SRC and r["answerable"]], _cut_layer).items())})
-    items = [r for r in rows if r["src"] in MAIN_SRC and r["answerable"]]
+    items = [r for r in rows if r["src"] in MAIN_SRC]          # 12-25 起库外字（answerable=false）也留逐格记录，查「novel 误认 same」要用
     return BenchResult("read-3a-page", ctx.book, list(todo), m, "首位", items=items, n=len(items))
 
 
