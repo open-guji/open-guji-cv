@@ -58,3 +58,8 @@ def is_follow_cell(follow: set, ws: str, book: str, u) -> bool:
         return (ws, _norm_vol(book), int(u)) in follow
     except (TypeError, ValueError):
         return False
+
+
+def follow_cells_for_ws(ws: str, on_missing: str = "raise") -> frozenset:
+    """名单里属于本工作区的 {(册, u)}（册号归一）；给 `gold_filter.event_follow(follow_cells=)`、`human_truth.is_human_truth(follow_cells=)` 用。"""
+    return frozenset((b, u) for w, b, u in load_follow_list(on_missing) if w == ws)
