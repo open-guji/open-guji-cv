@@ -774,6 +774,8 @@ class GlyphMatchStep(Step):
                                 for c, v in cands[:p.max_candidates]],
                     guard=guard, n_verified=int(m.n_verified), via=via,
                     cand_id=_cand_id(cands[:p.max_candidates], getattr(m, "cand_ids", None)),
+                    img_self=getattr(m, "img_self", None),
+                    img_self_top=list(m.img_self_top) if getattr(m, "img_self_top", None) else None,
                     cand_variants=cand_variants, near_shape=m.near_shape, stage=stage_ev, agree=agree_ev,
                     open_set=os_ev))
             return ColumnMatch(col=cc.col, ok=True, chars=recs)

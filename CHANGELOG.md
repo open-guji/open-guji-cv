@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- MINOR（CV3 2026-12-25，CV0 定；**指纹变更：glyph_match 起过期**——新字段、代码哈希；不改判决，只多写字段，放行侧由 CV4 接，随 v0.12.38 之后的补丁版）：3a 每格写按图摘自证的「查过」结果。`MatchRec.img_self`：缺键＝没查（旧包、匹配器没装来路表、`GUJI_IMG_SELF=0`、没传 exclude_id；manager 一律按没有第二依据算）；`[]`＝查过没命中；`[[刻例号, "machine"|"other"], …]`＝本格被摘掉的同图刻例（machine＝机器／AI 来路，other＝人裁或不明；写全，≤5 条）。`img_self_top`：`[字, 分]`，摘之前相似度最高的被摘刻例，只在它本来是库首位时才有。首选 `cand_id` 不在 `img_self` 里才算库里的独立依据；`cand_id` 缺省（首选不是库里验到的）本来就不是库刻例依据。按 u 认同格（重切／换图源后图不同的同格刻例）早已在 `_same_cell_rows`（724345acd），这里不改。
+
 - PATCH（CV4 2026-12-25，纳兰词 172:6；**指纹变更：无**，只动读口）：`RunContext.image("char_patch", …)` 读缓存字块时核尺寸：与现行 char_index 同键格的框（bbox_col）某一边差 > max(3 像素, 15%) → 整页清缓存、按现产物重生，打警告（写册号与字块键），这页本进程只清一次；`GUJI_PATCH_SHAPE=error` 改成停下（缺省关）。页戳只比整页一个值，缓存里混进「别的切分写的字块」而戳仍对得上时原先读不出来（本机构造旧包＋错一格字块＋原页戳：3a 读出一格错位）。局限：上游列图本身脏了、字块仍按框裁出，尺寸等于框，这道核对看不出（页戳记列图内容归 CV0／CV2）。纳兰词全册 24,079 张字块 0 例误报。
 - MINOR（CV3 2026-12-25，跟随格；**指纹变更：无**——只有被借库目录带 `follow_excluded_ids.txt` 或证据带 follow 的才变）：借库（scope=human／human+auto／human+ai）跳过跟随格刻例（manager 出库时把名单解成实例号写进被借库目录 `follow_excluded_ids.txt`）；评测考题与金标采集认 `payload.follow`／`extra.follow`／证据 follow；新增 `feedback/follow_list.py` 读名单（读不到抛错，不当没有）。
 - PATCH（CV0 2026-12-25；指纹不变）：读列图缓存（column_raw／banded／image）时核内容摘要，与页戳里记的不符就当没有、现算覆盖并告警；旧产物没记摘要的照旧读、提示一次。
