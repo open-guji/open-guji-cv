@@ -244,9 +244,51 @@ def _by_coord(ref_alt, col: int) -> bool:
     return getattr(ref_alt, "ref_kind", None) != "text" and not any(r.col == col for r in (getattr(ref_alt, "chars", None) or []))
 
 
+#: 整理本列字数签名（`PageAlignRef.col_ref_len`）可信来源；其余（退回原因、空说明等）一律不参评。
+_TRUSTED_REF_LEN_SRCS = frozenset({"coord", "coord_dp", "coord_pair", "col_short", "col_empty"})
+
+
+def _ref_sig_dist(adm: PageAdmit, col: int, ref_main, ref_alt=None) -> tuple[int, int, int] | None:
+    """本列格结构与整理本 `col_ref_len` 签名（n, n_c, n_a, n_b）的单调失配三元组 `(d_tot, d_c + d_side, d_side)`；
+    (0, 0, 0)＝完全吻合。参照缺失、来源不可信、整页行偏移或主备 `line` 不一致时返回 None（退回旧判据）。"""
+    crl = (getattr(ref_main, "col_ref_len", None) or {}).get(str(col))
+    if crl is None or getattr(crl, "n", None) is None or getattr(crl, "src", "") not in _TRUSTED_REF_LEN_SRCS:
+        return None
+    if "行偏移" in (getattr(ref_main, "coord_note", "") or ""):
+        return None
+    crl_alt = (getattr(ref_alt, "col_ref_len", None) or {}).get(str(col)) if ref_alt is not None else None
+    if (crl_alt is not None and getattr(crl_alt, "src", "") in _TRUSTED_REF_LEN_SRCS
+            and getattr(crl_alt, "line", None) is not None and getattr(crl, "line", None) is not None
+            and crl_alt.line != crl.line):
+        return None
+    c = adm.column(col)
+    n_c = n_a = n_b = 0
+    for r in (c.chars if c else []):
+        if "excluded" in (getattr(r, "evidence", None) or {}):
+            continue
+        kind = getattr(r, "kind", None)
+        if kind == "blank":
+            continue
+        sub = getattr(r, "sub", None)
+        if sub == "a" or kind == "jiazhu_solo":
+            n_a += 1
+        elif sub == "b":
+            n_b += 1
+        else:
+            n_c += 1
+    n_tot = n_c + n_a + n_b
+    d_tot = abs(n_tot - crl.n)
+    d_c = 0 if crl.n_c is None else abs(n_c - crl.n_c)
+    d_a = 0 if crl.n_a is None else abs(n_a - crl.n_a)
+    d_b = 0 if crl.n_b is None else abs(n_b - crl.n_b)
+    d_side = d_a + d_b
+    return (d_tot, d_c + d_side, d_side)
+
+
 def _model_col_wins(main: PageAdmit, alt: PageAdmit, col: int, ref_main, ref_alt, lib_main=None, lib_alt=None) -> bool:
     """两路切法（像素算法、整列切分模型）一处裁决：和整理本逐字相合（`align_op == equal`）的字多的赢；一样多时，
-    没对上的格少的赢；还一样就用像素算法。模型那份相合的不到 `ALT_MODEL_EQ_SHARE` 时整理本作不了证，不换。
+    若 `ref_main.col_ref_len` 有可信结构签名则比结构失配距离（小的赢），否则或再一样时没对上的格少的赢；还一样就用像素算法。
+    模型那份相合的不到 `ALT_MODEL_EQ_SHARE` 时整理本作不了证，不换。
     坐标对位的页（备选草稿只有坐标字、没有逐字对齐，后汉书）两份都改数「坐标字＝字形库首位」的格（`lib_*` 是两份的 glyph_match）：
     坐标字只看格的位置，切错了照样有字，要字形库认出来是同一个字才算相合。
     不看待审数、墨高、首格高：那几道门槛是给只会劈字并字的旧备选设的，「只漏一字」「只多一空格」过不了
@@ -259,7 +301,14 @@ def _model_col_wins(main: PageAdmit, alt: PageAdmit, col: int, ref_main, ref_alt
     by_coord = _by_coord(ref_alt, col)
     em, dm, _ = score(main, ref_main, lib_main)
     ea, da, na = score(alt, ref_alt, lib_alt)
-    return na > 0 and ea >= ALT_MODEL_EQ_SHARE * na and (ea, da) > (em, dm)
+    if na <= 0 or ea < ALT_MODEL_EQ_SHARE * na:
+        return False
+    if ea == em:
+        sm = _ref_sig_dist(main, col, ref_main, ref_alt)
+        sa = _ref_sig_dist(alt, col, ref_main, ref_alt)
+        if sm is not None and sa is not None:
+            return (ea, -sa[0], -sa[1], -sa[2], da) > (em, -sm[0], -sm[1], -sm[2], dm)
+    return (ea, da) > (em, dm)
 
 
 #: 主切法人裁格与备选格算「同一格」的框重合
