@@ -129,6 +129,13 @@ class ImageCache:
             d.pop(m.group(0), None)
             self._write_stamps(book, kind_id, d)
 
+    def _drop_on_unstamped_write(self, book: str, kind_id: str, key: str, stamp: str | None) -> None:
+        """不带戳写一张图时，这一页要是还挂着旧戳，先把整页连戳清掉——否则旧戳配上来历不明的新图，
+        带戳读会照认（2026-12-25，纳兰词 172:6 共享缓存脏图同类缺口）。"""
+        m = self._PAGE_RE.match(key)
+        if not stamp and m and self.page_stamp(book, kind_id, key) is not None:
+            self._drop_stale_page(book, kind_id, key)
+
     def get(self, book: str, kind_id: str, key: str, stamp: str | None = None) -> Path | None:
         """`stamp` = 这一页产物现在的 sha。缓存里记着另一个戳 → 这一页该种类缓存整体过期，清掉返回 None。
         页上没记戳 → 只认本实例自己写的图，别的当没有（文件留着，重算时覆盖）。"""
@@ -159,6 +166,7 @@ class ImageCache:
         # 先写临时文件再换上去（2026-10-20）：并行时别的 worker 可能正在读这张图（Step7 铁证
         # 会读别页的人裁刻例），直接写会让它读到半张图、整页记失败。临时名以 `.` 开头，
         # 清缓存与 LRU 都不当它是缓存图（`_is_meta`）。
+        self._drop_on_unstamped_write(book, kind_id, key, stamp)
         tmp = p.with_name(f".{p.stem}.tmp{os.getpid()}{p.suffix}")
         if not imwrite(str(tmp), img):
             tmp.unlink(missing_ok=True)
@@ -177,6 +185,7 @@ class ImageCache:
         if stamp and m and self.page_stamp(book, kind_id, key) is None \
                 and self.has_unstamped_files(book, kind_id, m.group(0)):
             stamp = None
+        self._drop_on_unstamped_write(book, kind_id, key, stamp)
         tmp = p.with_name(f".{p.stem}.tmp{os.getpid()}{p.suffix}")
         tmp.write_bytes(data)
         os.replace(tmp, p)
