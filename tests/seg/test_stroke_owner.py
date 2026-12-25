@@ -93,7 +93,12 @@ def test_known_text_decides_when_both_sides_read_well():
     assert np.array_equal(got.owner, down) and set(got.fits) == {0, 1} and SO.by_ref(got)
     # 只有一边更像、另一边没变：不算整理本支持
     from dataclasses import replace
-    assert not SO.by_ref(replace(got, fits={0: (.5, .5), 1: (.01, .8)})) and not SO.by_ref(replace(got, fits={1: (.01, .8)}))
+    assert not SO.by_ref(replace(got, fits={0: (.5, .5), 1: (.01, .8)}))
+    # 上格没有整理本字可比：下格从不像变成很像才算，一二三不能单独作证
+    one = replace(got, fits={1: (.01, .8)})
+    assert SO.by_ref(one, {1: "高"}) and not SO.by_ref(one, {1: "二"}) and not SO.by_ref(replace(got, fits={1: (.6, .8)}), {1: "高"})
+    # 挪了两条格界，另一条两侧都没有字可比：不算
+    assert SO.ref_supports([0, 1], [0], {1: (.01, .8)}) and not SO.ref_supports([0, 1, 4, 5], [0, 4], {1: (.01, .8)})
     assert np.array_equal(SO.reassign(down, 2, P, read, [{"二"}, {"日"}], like).owner, up)
     # 该有的字怎么分都认不出来：那一格退回看首位概率，不算「按整理本比过」
     got = SO.reassign(up, 2, P, read, [{"一"}, {"龜"}], like)

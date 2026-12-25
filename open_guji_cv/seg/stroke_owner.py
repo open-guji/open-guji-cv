@@ -46,6 +46,8 @@ P_FLOOR = 1e-3       # 像字分的下限：再不像也只记到这里，免得
 MOVE_COST = 0.5      # 候选字与现行不同，每格扣这么多（自然对数）
 P_FLOOR_REF = 1e-4   # 知道该是什么字时，「像那个字」的概率下限（那个字常排在首位之后，留低一档才看得出涨跌）
 REF_OK_P = 0.3       # 换过以后，每一格像该有的字的概率都到这么多、且都比原来高，才算「整理本支持这么换」（`by_ref`）
+REF_ONE_OLD, REF_ONE_NEW = 0.5, 0.6     # 只有一侧有整理本字可比时，那一侧要从不像变成很像（2026-12-25 用户标注 128 张定的，见 doc/2-切字/笔画归属.md）
+BAR_WORDS = frozenset("一二三")
 REF_COST = 0.15      # 知道该是什么字时改动一格扣的：两边都像该有的字这一条本身就严，不用扣 MOVE_COST 那么多
 LOST_NEAR = 0.6      # 丢了的横画离它的字不过这么多格距（「二」两横之间约 0.5）
 LOST_GAIN = 0.5      # 拼回去像字分涨这么多 → 是字的一笔
@@ -177,10 +179,25 @@ class Move:
     fits: dict[int, tuple[float, float]] = field(default_factory=dict)      # 按「像不像该有的字」比的格 → 那个字的概率（原来, 现在）
 
 
-def by_ref(mv: Move) -> bool:
-    """整理本支不支持这么换：墨变了的每一格都知道该是什么字，而且都更像那个字了。只有一边更像的不算——「闕三」的顶横划给「闕」，
-    「三」成了整理本的「二」，涨得很多，「闕」却没有更像（那是压着下版框的「二」）。"""
-    return all(i in mv.fits and mv.fits[i][1] > mv.fits[i][0] and mv.fits[i][1] >= REF_OK_P for i, _a, _b in mv.changed)
+def ref_supports(changed, moved, fits: dict, words: dict | None = None) -> bool:
+    """整理本支不支持这么换。`changed` 墨变了的格，`moved` 挪过的格界（i＝第 i、i+1 格之间），`fits` 按该有的字比过的格 → 概率（原来, 现在），
+    `words` 格 → 该有的字。
+
+    - 知道该是什么字的格，都要更像那个字、且到 `REF_OK_P`。只要有一格没更像就不算：「闕三」的顶横划给「闕」，「三」成了整理本的「二」，
+      涨得很多，「闕」却没有更像（那是压着下版框的「二」）。
+    - 有的格没有整理本字可比（对不上位、异体太远）时，挪过的每一条格界都要有一侧「原来不像（< `REF_ONE_OLD`）、现在很像（≥ `REF_ONE_NEW`）」。
+      一二三不能单独作证：多一横少一横总能凑成另一个。"""
+    known = {i: fits[i] for i in changed if i in fits}
+    if not known or any(new <= old or new < REF_OK_P for old, new in known.values()):
+        return False
+    if len(known) == len(set(changed)):
+        return True
+    strong = {i for i, (old, new) in known.items() if old < REF_ONE_OLD and new >= REF_ONE_NEW and (words or {}).get(i) not in BAR_WORDS}
+    return all({i, i + 1} & strong for i in moved)
+
+
+def by_ref(mv: Move, words: dict | None = None) -> bool:
+    return ref_supports([i for i, _a, _b in mv.changed], mv.moved, mv.fits, words)
 
 
 def _is_dot(s: Stroke, period: float) -> bool:
