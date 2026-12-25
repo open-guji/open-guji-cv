@@ -67,7 +67,7 @@ def test_clean_page_has_no_occlusion():
 
 # ── Step7 ────────────────────────────────────────────────────────────────
 def _run_seed(tmp_path, monkeypatch, *, params=None, coord=None, fallback=None, seals=None, align=None,
-              lib=("same", 0.999)):
+              lib=("same", 0.999), fake_low=True):
     img, cells = _page_and_cells()
     ctx = make_ctx(tmp_path, make_book(BOOK), raw={PAGE: img}, monkeypatch=monkeypatch)
     if params is not None:
@@ -79,6 +79,8 @@ def _run_seed(tmp_path, monkeypatch, *, params=None, coord=None, fallback=None, 
     recs = [MatchRec(id=f"{BOOK}:{PAGE}:3:{s}", slot=s, verdict=lib[0] if s != 15 else "same",
                      char="衡" if (lib[0] == "same" or s == 15) else None, cov=lib[1] if s != 15 else 0.999,
                      candidates=[("衡", lib[1] if s != 15 else 0.999)]) for s in (2, 3, 15)]
+    if fake_low:                                    # slot 2 是印章切出的假格：库认不出
+        recs[0] = recs[0].model_copy(update={"verdict": "diff", "char": None, "cov": 0.6, "candidates": [("衡", 0.6)]})
     write_product(ctx, "glyph_match", PAGE,
                   glyph_match=PageMatch(page=PAGE, columns=[ColumnMatch(col=3, ok=True, chars=recs)]))
     write_product(ctx, "context_decide", PAGE,
@@ -109,7 +111,7 @@ def test_occluded_cells_are_never_admitted_and_default_to_reference(tmp_path, mo
 
 
 def test_gate_off_restores_old_behaviour(tmp_path, monkeypatch):
-    got, _ = _run_seed(tmp_path, monkeypatch, params=SeedAdmitParams(occluded_gate=False))
+    got, _ = _run_seed(tmp_path, monkeypatch, params=SeedAdmitParams(occluded_gate=False), fake_low=False)
     assert got[3].admit and got[2].admit
 
 
@@ -117,24 +119,46 @@ def test_past_leaf_column_defaults_to_blank(tmp_path, monkeypatch):
     """1.29：列过了整理本这半叶末行（卷末印页）→ 无坐标字的遮挡格记 coord_blank，不再是 via=none。"""
     from open_guji_cv.steps.align_ref_coord import COORD_PAST_LEAF
     p = SeedAdmitParams(lane_seal=False)
-    got, _ = _run_seed(tmp_path, monkeypatch, params=p, coord=[], fallback={"3": COORD_PAST_LEAF})
+    got, _ = _run_seed(tmp_path, monkeypatch, params=p, coord=[], lib=("diff", 0.7), fallback={"3": COORD_PAST_LEAF})
     assert got[3].char is None and got[3].evidence["occluded"]["via"] == "coord_blank"
     assert got[3].evidence["occluded"]["ref_blank"]
-    got, _ = _run_seed(tmp_path / "b", monkeypatch, params=p, coord=[], fallback={"3": "列行对应不成立"})
+    got, _ = _run_seed(tmp_path / "b", monkeypatch, params=p, coord=[], lib=("diff", 0.7), fallback={"3": "列行对应不成立"})
     assert got[3].evidence["occluded"]["via"] == "none"
 
 
 def test_ref_empty_column_defaults_to_blank_only_when_switched_on(tmp_path, monkeypatch):
     """`occluded_ref_empty_blank`（书级，缺省关）：整理本这一行是空的（`整理本行为空`）→ 印下无坐标字的遮挡格记 coord_blank。"""
     fb = {"3": "整理本行为空"}
-    got, _ = _run_seed(tmp_path, monkeypatch, params=SeedAdmitParams(lane_seal=False), coord=[], fallback=fb)
+    got, _ = _run_seed(tmp_path, monkeypatch, params=SeedAdmitParams(lane_seal=False), coord=[], lib=("diff", 0.7), fallback=fb)
     assert got[3].evidence["occluded"]["via"] == "none"          # 缺省关：行为不变
     p = SeedAdmitParams(lane_seal=False, occluded_ref_empty_blank=True)
-    got, _ = _run_seed(tmp_path / "b", monkeypatch, params=p, coord=[], fallback=fb)
+    got, _ = _run_seed(tmp_path / "b", monkeypatch, params=p, coord=[], lib=("diff", 0.7), fallback=fb)
     assert got[3].char is None and got[3].evidence["occluded"]["via"] == "coord_blank"
-    got, _ = _run_seed(tmp_path / "c", monkeypatch, params=p, coord=[], fallback={"3": "列行对应不成立"})
+    got, _ = _run_seed(tmp_path / "c", monkeypatch, params=p, coord=[], lib=("diff", 0.7), fallback={"3": "列行对应不成立"})
     assert got[3].evidence["occluded"]["via"] == "none"
     assert "occluded_ref_empty_blank" not in SeedAdmitParams(db_path="x").model_dump()
+
+
+def test_coord_gap_does_not_blank_cells_that_hold_a_character(tmp_path, monkeypatch):
+    """整理本这个位置没字只说明没参照（史記 39:2:7:10「八」：整理本那行少了一字）：库认得出，或人钉列里有候选字的格，
+    不判非字，留待审、默认字空。"""
+    coord = [CoordRec(id=f"{BOOK}:{PAGE}:3:3", col=3, slot=3, ref_char="")]
+    got, _ = _run_seed(tmp_path / "a", monkeypatch, coord=coord, lib=("unsure", 0.92))
+    assert not got[3].admit and got[3].char is None and got[3].evidence["occluded"] == {"density": got[3].evidence["occluded"]["density"], "via": "none"}
+    got, _ = _run_seed(tmp_path / "b", monkeypatch, coord=coord, lib=("diff", 0.6))
+    assert got[3].admit and got[3].channel == "seal" and got[3].char is None, "库认不出、没钉的照旧判非字"
+    import open_guji_cv.steps.seed_admit_cell_state as cs
+    real = cs._opt
+
+    def pinned(ctx, key, page):
+        v = real(ctx, key, page)
+        if key == "cells" and v is not None:
+            v = v.model_copy(update={"columns": [c.model_copy(update={"flags": [*(c.flags or []), "manual_cells"]})
+                                                 for c in v.columns]})
+        return v
+    monkeypatch.setattr(cs, "_opt", pinned)
+    got, _ = _run_seed(tmp_path / "c", monkeypatch, coord=coord, lib=("diff", 0.6))
+    assert not got[3].admit and got[3].evidence["occluded"]["via"] == "none"
 
 
 def _seal_hits(monkeypatch):
@@ -258,3 +282,12 @@ def test_callers_without_the_field_keep_working():
 
 import pytest  # noqa: E402
 pytestmark = pytest.mark.usefixtures("seed_admit_switches_off")   # 老测试按「放行开关缺省全关」造的数据，见 conftest
+
+
+def test_small_seal_cells_are_still_blank(tmp_path, monkeypatch):
+    """小印（御覽之寶）压着的格，库配出高分也照旧判非字（殿本 21:225 空叶的篆文笔画）。"""
+    from open_guji_cv.products.kinds.seals import Seal
+    coord = [CoordRec(id=f"{BOOK}:{PAGE}:3:3", col=3, slot=3, ref_char="")]
+    seal = Seal(kind="crisp", bbox=(700, 200, 800, 900), score=1.0, source="template")
+    got, _ = _run_seed(tmp_path, monkeypatch, coord=coord, seals=[seal], lib=("unsure", 0.92))
+    assert got[3].admit and got[3].channel == "seal" and got[3].char is None
