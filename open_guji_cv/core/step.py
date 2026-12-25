@@ -745,7 +745,7 @@ class RunContext:
                 raise FileNotFoundError(f"缓存图像读不出来: {kind_id} {key}（{path}）: {e}") from e
         return img
 
-    #: 字块图与框尺寸「对不上」的门槛：某一边差 > max(3 像素, 框边长的 15%)。真字块逐格差 ≤ 1.5 像素（纳兰词全册 24,079 张 0 例超 2），
+    #: 字块图与框尺寸「对不上」的门槛：高度差 > max(3 像素, 框高的 15%)（宽度不比，见 _patch_shape_stale）。真字块逐格差 ≤ 1.5 像素（纳兰词全册 24,079 张 0 例超 2），
     #: 换了切分的旧图框高常差几十像素。
     _SHAPE_TOL_ABS, _SHAPE_TOL_REL = 3.0, 0.15
 
@@ -766,26 +766,32 @@ class RunContext:
         want = dims.get(key)
         if want is None or img is None or getattr(img, "ndim", 0) < 2:
             return False
-        h, w = want
-        dh, dw = abs(img.shape[0] - h), abs(img.shape[1] - w)
-        return dh > max(self._SHAPE_TOL_ABS, self._SHAPE_TOL_REL * h) or dw > max(self._SHAPE_TOL_ABS, self._SHAPE_TOL_REL * w)
+        h, w, ph, pw = want
+        tol = lambda n: max(self._SHAPE_TOL_ABS, self._SHAPE_TOL_REL * n)       # noqa: E731
+        # 只看高度：字块宽度常比框宽（按列宽裁、带邻列边缘）或比框窄（贴列图边），框也可能在另一个尺度里（bbox_col 与字块不同尺度的书）。
+        # 高度也对不上、且对页坐标框（bbox_page）也对不上，才算不是按这版产物切的。R2 字块包 520 万张里量过：只比高度、并认页坐标框后，全唐文等书的宽度差与夹注格不再误报，只剩列末截断个位数。
+        if abs(img.shape[0] - h) <= tol(h):
+            return False
+        return not (ph and abs(img.shape[0] - ph) <= tol(ph))
 
-    def _patch_dims(self, page: int) -> dict[str, tuple[float, float]]:
-        """{字块键: (框高, 框宽)}（现行 char_index 主切各列）。按这一页产物的页戳记忆，产物换了就重取。"""
+    def _patch_dims(self, page: int) -> dict[str, tuple[float, float, float, float]]:
+        """{字块键: (框高, 框宽, 页坐标框高, 页坐标框宽)}（现行 char_index 主切各列；页坐标框没有记 0）。按这一页产物的页戳记忆，产物换了就重取。"""
         stamp = self.cache_stamp("char_patch", f"p{page:04d}c01s1")
         memo = self.__dict__.setdefault("_patch_dims_memo", {})
         hit = memo.get((self.book.id, page))
         if hit is not None and hit[0] == stamp and stamp is not None:
             return hit[1]
         ci = self.product("char_index", page)
-        out: dict[str, tuple[float, float]] = {}
+        out: dict[str, tuple[float, float, float, float]] = {}
         for col in getattr(ci, "columns", None) or []:
             for c in getattr(col, "chars", None) or []:
                 k, b = getattr(c, "patch_key", None), getattr(c, "bbox_col", None)
                 if k and b:
                     hh, ww = float(b[3]) - float(b[1]), float(b[2]) - float(b[0])
                     if hh > 0 and ww > 0:              # 退化框（全 0 的占位值）不当尺寸比
-                        out[k] = (hh, ww)
+                        bp = getattr(c, "bbox_page", None)
+                        ph, pw = (float(bp[3]) - float(bp[1]), float(bp[2]) - float(bp[0])) if bp else (0.0, 0.0)
+                        out[k] = (hh, ww, ph, pw)
         while len(memo) >= 64:
             memo.pop(next(iter(memo)))
         memo[(self.book.id, page)] = (stamp, out)

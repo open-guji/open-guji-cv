@@ -17,8 +17,30 @@ import sqlite3
 from typing import Any
 
 
-def event_follow(e: Any) -> bool:
-    """事件是「跟随」格的裁定：events 读 `payload.follow=true`；text_decision 行读 `extra.follow=true`（也认 `extra._ev.p.follow`）。"""
+def _event_cell(e: Any):
+    """事件指向的 (册, u)：`target.book`＋`target.anchor.u`；取不到＝None。"""
+    t = e.get("target") if isinstance(e, dict) else getattr(e, "target", None)
+    if t is None:
+        return None
+    book = t.get("book") if isinstance(t, dict) else getattr(t, "book", None)
+    anc = (t.get("anchor") if isinstance(t, dict) else getattr(t, "anchor", None)) or {}
+    u = anc.get("u") if isinstance(anc, dict) else None
+    if book is None or u is None or isinstance(u, bool):
+        return None
+    from ..feedback.follow_list import _norm_vol
+    try:
+        return (_norm_vol(book), int(u))
+    except (TypeError, ValueError):
+        return None
+
+
+def event_follow(e: Any, follow_cells=None) -> bool:
+    """事件是「跟随」格的裁定：events 读 `payload.follow=true`；text_decision 行读 `extra.follow=true`（也认 `extra._ev.p.follow`）；
+    给了 `follow_cells`（`follow_list.follow_cells_for_ws`＝{(册, u)}）时，旧事件（没有 follow／via 标）命中名单也算（12-25 CV0：名单是唯一真源）。"""
+    if follow_cells:
+        k = _event_cell(e)
+        if k is not None and k in follow_cells:
+            return True
     if isinstance(e, dict):
         p, extra = e.get("payload"), e.get("extra")
     else:
@@ -53,11 +75,11 @@ def evidence_not_gold(evidence: Any) -> bool:
     return any(str(evidence.get(k) or "").strip() == "cluster_judge" for k in ("channel", "source_channel", "via", "来源通道"))
 
 
-def event_not_gold(e: Any) -> bool:
+def event_not_gold(e: Any, follow_cells=None) -> bool:
     """一条人裁**事件**是不是整簇点选（不是逐格裁，评测真值要跳过）。认这几种写法（进库前后各处字段名不一，CV0 12-24）：
     `payload.not_gold=true`、`payload.channel=="cluster_judge"`、`payload.source=="cluster_judge"`、`payload.evidence.selection`。
     ``e`` 可以是 Event 或事件 dict。"""
-    if event_follow(e):
+    if event_follow(e, follow_cells):
         return True
     p = e.get("payload") if isinstance(e, dict) else getattr(e, "payload", None)
     if not isinstance(p, dict):

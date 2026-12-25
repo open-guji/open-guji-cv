@@ -124,12 +124,55 @@ def _env(pred: Path) -> dict:
     return env
 
 
+def _exclude_cells(out_dir: Path, lst: Path) -> None:
+    """`--arg exclude_cells=<文件>`（12-25，机首依据「是不是自证」代查）：文件每行一个格号 `册:页:列:格[ab]`（可再跟制表符 u），
+    沙箱字形库里删掉与这些格同一物理格（册号按数值、页列格相同、夹注只认同半）的刻例，再删掉与它们图字节相同的别号副本，然后 3a 才重放。
+    只改沙箱里的库拷贝。"""
+    import hashlib
+    import re
+    import sqlite3
+    from ..physical_cell import PhysicalCellIndex
+    cells = [ln.split("\t")[0].strip() for ln in lst.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.startswith("#")]
+    for db in sorted(out_dir.glob("glyph*.db")):
+        c = sqlite3.connect(db)
+        rows = c.execute("select instance_id, patch_png from instances").fetchall()
+        idx = PhysicalCellIndex([r[0] for r in rows])
+        rm: set[str] = set()
+        for cell in cells:
+            sub = re.search(r"([ab])$", cell)
+            for i in idx.same(cell):
+                if (i.endswith(sub.group(1)) if sub else not re.search(r"[ab]$", i)):
+                    rm.add(i)
+        shas = {hashlib.sha1(p).hexdigest() for i, p in rows if i in rm}
+        rm |= {i for i, p in rows if hashlib.sha1(p).hexdigest() in shas}
+        try:  # 被删刻例的来历（标签、状态、入库依据），供「本格刻例怎么进库」核查
+            ev = {r[0]: r[1:] for r in c.execute("select instance_id, provenance, evidence, admitted_at from admissions")}
+        except sqlite3.Error:
+            ev = {}
+        lab = {r[0]: r[1:] for r in c.execute("select instance_id, label, label_status from instances")}
+        with (out_dir.parent / "exclude_removed.jsonl").open("a", encoding="utf-8") as fo:
+            for i in sorted(rm):
+                fo.write(json.dumps({"db": db.name, "id": i, "label": lab.get(i, (None, None))[0],
+                                     "status": lab.get(i, (None, None))[1], "adm": ev.get(i)}, ensure_ascii=False) + "\n")
+        c.execute("create temp table _rm(i text primary key)")
+        c.executemany("insert or ignore into _rm values(?)", [(i,) for i in rm])
+        for (t,) in c.execute("select name from sqlite_master where type='table'").fetchall():
+            if t != "_rm" and "instance_id" in [r[1] for r in c.execute(f"pragma table_info({t})")]:
+                c.execute(f"delete from {t} where instance_id in (select i from _rm)")
+        c.commit()
+        c.execute("vacuum")
+        c.close()
+        (out_dir.parent / "exclude_cells.log").open("a", encoding="utf-8").write(f"{db.name}\t删 {len(rm)}\n")
+
+
 def _run_step(ctx: BenchCtx, step: str, need: str, params: dict | None) -> Path:
     pred = ctx.work / "pred"
     if pred.exists():
         shutil.rmtree(pred)
     plan = _freeze(ctx, pred / "ws", step, need)
     ctx.pages = plan
+    if ctx.args.get("exclude_cells"):
+        _exclude_cells(pred / "ws" / "output", Path(str(ctx.args["exclude_cells"])))
     if ctx.res.get("data_home") and (Path(ctx.res["data_home"]) / "main" / ".borrowed").exists():
         copytree_readonly(Path(ctx.res["data_home"]) / "main" / ".borrowed", pred / "datahome" / "main" / ".borrowed")
     env = _env(pred)
