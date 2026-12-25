@@ -83,6 +83,7 @@ PERIOD_PRIOR_TOL = 0.1   # 页级周期偏离书级先验超过这个比例回�
 SPAN_INK = 0.05   # 量墨跨度时算「有墨」的行墨门槛
 SPAN_MARGIN = 0.5   # 跨度/period 超出版式格数多少才判「多一格」
 TOP_FLUSH_MIN_FRAC = 0.25   # 顶格判定：顶端一格内 >8% 墨的行数 ≥ 此比例×period 才算字（毛边只有几行）
+GUANXIAN_NARROW_FRAC = 0.2   # 官衔页：窗宽小于页中位窗宽这个比例的窗记非正文（书名叶外框细边）；真衔名列最窄约 0.5 倍
 WIDTH_TOL = 0.15   # 列宽偏离本页中位宽超过这个比例算列宽异常（同 cut_gate L1c）
 COL_KIND_GUESS = True   # 列类型兜底（CV2 Q12，跨板块接口第六节）：第一步没判出类型的列位按贴边＋列宽＋鱼尾认版心、按相邻窄列位认假竖线劈列；判据见 `seg/col_kind.py`，只记不改切分
 COL_KIND_ROUTE = True   # 兜底认出的非正文列位同第一步判的版心一路：拒因 non_body_column，row_segment 不切
@@ -251,6 +252,12 @@ class ColumnGeometryStep(Step):
         wide_cols = {c.col: (w - med_w) / med_w
                      for c, w in zip(cols, widths)
                      if med_w and abs(w - med_w) > WIDTH_TOL * med_w}
+        guanxian_page = any(str(x).startswith("page_kind_guanxian") for x in getattr(page_type_gate, "flags", ()))
+        if guanxian_page:
+            # 官衔页（欽定四庫全書书名框＋校官衔名短列，无版框）的列窗是 guanxian_layout 按墨带给的（书名框一窗、每条衔名墨带一窗、
+            # 带间空白一窗），宽窄本来不等；列宽偏离页中位不是几何坏了，不拿它当拒因（史記 17 等 9 册第 1 页 8 列全被判宽度异常、
+            # 几何正常的列 0 条→整页 0 格，GM2 12-25 摸底）。过窄的窗另算，见下面 GUANXIAN_NARROW_FRAC。
+            wide_cols = {}
 
         # L0c：Step1 已判定不是正文的列位（筒子页的版心 `margin`、版框外的页边
         # `edge`）。**拒因要说清是版式如此，不是几何坏了**——版心本来就该在那儿，
@@ -270,6 +277,12 @@ class ColumnGeometryStep(Step):
             if c.col in table_cols and c.col not in non_body:
                 non_body[c.col] = ("table", "")
 
+        if guanxian_page and med_w:
+            # 官衔页里窄于页中位窗宽 GUANXIAN_NARROW_FRAC 的窗是书名叶外框的细边（史記 04／16／26／27／36 册第 2 列，宽 17–24px，
+            # 被当正文列出 1–7 格噪点）：记非正文页边，不出格。真的衔名列最窄也有中位的 0.5 倍（41 册第 1 页量过）。
+            for c, w in zip(cols, widths):
+                if c.col not in non_body and w < GUANXIAN_NARROW_FRAC * med_w:
+                    non_body[c.col] = ("edge", f"官衔页窄窗 {w:g}px（页中位窗宽 {med_w:g}px 的 {w / med_w:.0%}），书名叶外框细边")
         # 列类型兜底（`col_kind_guess`）：第一步没判成非正文的列位里，认版心与假竖线劈开的半列。只记；`col_kind_route` 开着才并进 non_body。
         col_kinds: dict[int, tuple[str, str]] = {}     # col → (col_kind, col_kind_src)
         guessed: dict[int, str] = {}                   # 兜底认出的列 → 理由
