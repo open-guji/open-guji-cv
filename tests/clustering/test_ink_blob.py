@@ -33,6 +33,19 @@ def test_big_solid_block_left_to_other_gates():
     assert not is_ink_blob(p, CELL_H)
 
 
+def test_small_ri_is_not_blob():
+    """小格距的书里「日」只有 60×70，两个口宽不到 7 像素缝：闭运算核随格高缩，不填口（后汉书 05:202:3:18）。"""
+    p = np.full((80, 74), 255, np.uint8)
+    p[5:75, 6:66] = 0
+    for y0 in (17, 45):
+        p[y0:y0 + 6, 20:52] = 255          # 两个扁口
+    assert not is_ink_blob(p, 117.0)
+    assert is_ink_blob(p, 210.0)           # 大格距的书核不变，旧行为照旧
+    blob = np.full((60, 60), 255, np.uint8)
+    cv2.circle(blob, (30, 30), 22, 0, -1)
+    assert is_ink_blob(blob, 117.0)        # 真墨团在小格距的书里仍认得出
+
+
 def test_switch_off_not_in_dump():
     assert "ink_blob_empty" not in CellShrinkParams(ink_blob_empty=False).model_dump(context={"hash": True})   # 关＝改缺省前指纹
     assert CellShrinkParams().ink_blob_empty is True                                   # 11-30 起缺省开

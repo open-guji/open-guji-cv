@@ -2396,7 +2396,7 @@ def has_stroke(patch: np.ndarray) -> bool:
 # 实心墨，夹在空格之间，列端渣格闸够不着（只走列两端各 2 格），被当字（011:68:1:14，格高 210、墨团 92×92，
 # 内切圆半径 28px）。字是笔画搭的，最粗的笔也只有字高的一小截：006/010 p40–99 共 18,469 张字块，
 # 「主连通体内切圆半径 / 外接框长边」最大 0.198（「忝」「心」的点），墨团 0.30。
-# 判据：闭运算（7×7）后最大连通体占全格墨 ≥ INK_BLOB_SHARE、内切圆半径 ≥ INK_BLOB_R × 外接框长边、
+# 判据：闭运算（核按格高缩，见 `_blob_close`）后最大连通体占全格墨 ≥ INK_BLOB_SHARE、内切圆半径 ≥ INK_BLOB_R × 外接框长边、
 # 长短边比 ≤ INK_BLOB_ASPECT、长边 ≤ INK_BLOB_MAX × 格高（整字大小的实心块交给别的闸，不在这儿判）。
 # 划痕半格（`scratch_empty`，书级 cell_shrink.scratch_empty；2026-12-09 康熙字典殿本第3册 74:2 格4a，KX 整册 A/B 校准）：
 # 夹注半格里只剩一道细长线（纸面刮痕、书名框竖线），不是字。判据：墨最粗处（距离变换 2×最大值）不到 SCRATCH_THICK × 格高，
@@ -2450,6 +2450,15 @@ INK_BLOB_SHARE = 0.9
 INK_BLOB_R = 0.25
 INK_BLOB_ASPECT = 2.0
 INK_BLOB_MAX = 0.6
+INK_BLOB_CLOSE = 7          # 闭运算核边长（像素），在格高 INK_BLOB_CLOSE_H 的书（全唐文）上标定
+INK_BLOB_CLOSE_H = 210.0
+
+
+def _blob_close(cell_h: float) -> int:
+    """闭运算核边长：按格高等比缩，取奇数，3–7。小格距的书（文渊阁约 117）用死的 7 像素会把「日」的两个口填满，
+    正文「日」被当墨团记空（汉书 9 处、后汉书 9 处，2026-12-25 漏切扫描查出）。"""
+    k = INK_BLOB_CLOSE * cell_h / INK_BLOB_CLOSE_H
+    return min(INK_BLOB_CLOSE, max(3, 2 * round((k - 1) / 2) + 1))
 
 
 def is_ink_blob(patch: np.ndarray, cell_h: float) -> bool:
@@ -2458,7 +2467,7 @@ def is_ink_blob(patch: np.ndarray, cell_h: float) -> bool:
     tot = int(binary.sum())
     if tot < TAIL_JUNK_MIN_INK:
         return False
-    cl = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    cl = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, np.ones((_blob_close(cell_h),) * 2, np.uint8))
     n, lab, st, _c = cv2.connectedComponentsWithStats(cl, 8)
     if n < 2:
         return False
