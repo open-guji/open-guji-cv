@@ -19,9 +19,12 @@
 规则，避免各写一份再漂移。规则本身逐条对应 `reading_order` 的 docstring：
 
 - 正文格按 slot 升序；
-- **连续夹注段**（slot 连续、且该 slot 上有 sub 的格）整体插在段位上，
-  段内先 a 全部（slot 升序）再 b 全部；
-- slot 在抬头/正文交界跳过 0（-1 后面直接是 1），判"相邻"要把这算作相邻。
+- **连续夹注段**整体插在段位上，段内先 a 全部（slot 升序）再 b 全部；
+- **正文格断段；空槽一般不断段**（2026-12-25，KX 报），例外是空槽两边各只有单独一对左右小字（`_two_lone_pairs`，全唐文总目「闕名／闕姓」）：双行两边在同一处留白几格时，记录里没有这几个
+  slot，原来按「slot 连续」把一段劈成两段，读成「右上→左上→右下→左下」。
+
+⚠️ `row_boundaries.reading_order`（只写 Step3 的 `CellRec.order`）与 `extractor.jiazhu_reading_order`（无调用方）
+仍是旧的「slot 连续」口径：改它们会让切分起整链过期，下次那两个模块本来就要动时一起改。下游读序以本模块为准。
 """
 
 from __future__ import annotations
@@ -31,16 +34,11 @@ from typing import Iterable, Sequence, TypeVar
 T = TypeVar("T")
 
 
-def _adjacent(a: int, b: int) -> bool:
-    """slot 跳过 0：-1 与 1 物理相邻。与 `reading_order._adjacent` 同口径。"""
-    return b == a + 1 or (a == -1 and b == 1)
-
-
 def order_keys(pairs: Iterable[tuple[int, str | None]]) -> dict[tuple[int, str], int]:
     """`{(slot, sub or ""): 读序}`。sub 用 `""` 表示正文格（与产物里 `None` 对应）。
 
     子列可以是两层（`ba`＝外层左行里嵌套小注的右行，2026-12-11，doc/design/夹注嵌套小注坐标.md）：
-    同一条规则逐层递归——本层（前缀 P）`sub == P` 的格按 slot 排，连续出现更深一层的 slot 成一段，
+    同一条规则逐层递归——本层（前缀 P）`sub == P` 的格按 slot 排，挨着出现（中间只隔空槽也算）更深一层的 slot 成一段，
     段内先 `P+"a"` 全部、再 `P+"b"` 全部。没有两字母子列的列，结果与递归之前逐项相同。"""
     subs_at: dict[int, set[str]] = {}
     for slot, sub in pairs:
@@ -59,8 +57,8 @@ def _order_level(subs_at: dict[int, set[str]], prefix: str, out: dict[tuple[int,
         s = slots[k]
         if any(len(x) > depth for x in subs_at[s]):          # 这一 slot 上有更深一层的半格
             run = [s]
-            while (k + 1 < len(slots) and _adjacent(slots[k], slots[k + 1])
-                   and any(len(x) > depth for x in subs_at[slots[k + 1]])):
+            while (k + 1 < len(slots) and any(len(x) > depth for x in subs_at[slots[k + 1]])
+                   and not _two_lone_pairs(subs_at, slots, k, prefix)):
                 k += 1
                 run.append(slots[k])
             for lane in (prefix + "a", prefix + "b"):
@@ -74,6 +72,20 @@ def _order_level(subs_at: dict[int, set[str]], prefix: str, out: dict[tuple[int,
             for sub in sorted(subs_at[s]):
                 out[(s, sub)] = len(out)
         k += 1
+
+
+def _two_lone_pairs(subs_at: dict[int, set[str]], slots: list[int], k: int, prefix: str) -> bool:
+    """`slots[k]` 与下一个 slot 之间隔着空槽，两边各是单独一对左右小字（a b 俱全），且前一对紧接着正文、后一对紧跟着正文：
+    「徐[闕名]　[闕姓]字」是两条各自成词的小注（全唐文总目），不并段。表格式分列小注两头不挨正文，照旧并段。"""
+    def body_at(i: int, s: int) -> bool:
+        return 0 <= i < len(slots) and slots[i] == s and all(len(x) <= len(prefix) for x in subs_at[s])
+
+    def pair(i: int) -> bool:
+        return all(any(x.startswith(prefix + c) for x in subs_at[slots[i]]) for c in "ab")
+
+    left, right = slots[k], slots[k + 1]
+    return (right - left > 1 and pair(k) and pair(k + 1)
+            and body_at(k - 1, left - 1) and body_at(k + 2, right + 1))
 
 
 def sort_by_reading(records: Sequence[T]) -> list[T]:
@@ -96,8 +108,8 @@ def segments(pairs: Iterable[tuple[int, str | None]]) -> list[list[int]]:
     while k < len(slots):
         if any(x for x in subs_at[slots[k]]):
             run = [slots[k]]
-            while (k + 1 < len(slots) and _adjacent(slots[k], slots[k + 1])
-                   and any(x for x in subs_at[slots[k + 1]])):
+            while (k + 1 < len(slots) and any(x for x in subs_at[slots[k + 1]])
+                   and not _two_lone_pairs(subs_at, slots, k, "")):
                 k += 1
                 run.append(slots[k])
             runs.append(run)

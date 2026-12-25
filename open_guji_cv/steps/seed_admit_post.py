@@ -28,6 +28,7 @@ from .seed_admit_cell_state import (
     _jiazhu_uneven_pass,
     _seal_blank_flip,
     _flat_bar_pass,
+    _lone_yi_juan_pass,
     near_agree_pass,
     _seg_box_pass,
     _coord_dup_as_blank,
@@ -314,6 +315,11 @@ def lanes_phase(ctx, page, p, *, amap, coord_cache, cstate, dmap, mmap, mmap_raw
                              cand=_opt(ctx, "glyph_candidate", page) if _r3 else None)
         n_auto += d_s5
         n_review -= d_s5
+    if p.lone_yi_juan:
+        # 5b-y lone_yi_juan（升，CV4 12-25，缺省开、不分书）：孤立扁条「一」下接「卷」放行（目录页印刷一；框形分不开真一与别字一笔，上下文分得开）
+        d_ly = _lone_yi_juan_pass(ctx, page, out)
+        n_auto += d_ly
+        n_review -= d_ly
     _ct = char_track_table(ctx.book.id)
     if _ct:
         # 5b-t char_track（升）：参校本此位无可用字，库首位字在本书字史里 agree≥N、0 次被人推翻（2026-12-15；缺字史表＝不运行）
