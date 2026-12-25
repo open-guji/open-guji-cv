@@ -27,15 +27,15 @@ _JUDGMENT_KINDS = ("vision_check", "ctx_ruling", "vis_glyph", "wenyi_glyph")
 def _as_obj(e):
     if isinstance(e, dict):
         return SimpleNamespace(kind=e.get("kind"), payload=e.get("payload") or {}, batch=e.get("batch") or "",
-                               actor=e.get("actor"), extra=e.get("extra"))
+                               actor=e.get("actor"), extra=e.get("extra"), target=e.get("target"))
     return e
 
 
-def is_human_truth(e) -> bool:
+def is_human_truth(e, follow_cells=None) -> bool:
     """这条事件能不能当**人裁真值**（见模块头）。"""
     o = _as_obj(e)
     from .gold_filter import event_not_gold
-    if event_not_gold(o):
+    if event_not_gold(o, follow_cells):
         return False
     lv = event_level(o)
     if lv is not None:

@@ -46,11 +46,14 @@ def load_truth(paths: list[Path]) -> dict[str, tuple[str, str]]:
 
 
 def truth_from_records(recs) -> dict[str, tuple[str, str]]:
+    from open_guji_cv.feedback.follow_list import resolve_follow_cells
+    _fc, _fnote = resolve_follow_cells()      # 跟随格不当真值；读不到名单会醒目提示
+    print("跟随格名单：" + _fnote)
     from open_guji_cv.eval.human_truth import is_human_truth   # 按 level 认人裁（CV0 12-22：AI 写成 actor=user 的不算）
     out: dict[str, tuple[str, str]] = {}
     for e in recs:
         pl = e.get("payload") or {}
-        if is_human_truth(e) and e.get("kind") == "confirm" \
+        if is_human_truth(e, _fc) and e.get("kind") == "confirm" \
                 and pl.get("v") == "confirm" and pl.get("shape"):
             out[e["target"]["key"]] = (pl["shape"], pl.get("reading") or pl["shape"])
     return out

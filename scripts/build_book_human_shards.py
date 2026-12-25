@@ -97,6 +97,10 @@ def cnn_classes() -> set[str]:
     return set(torch.load(DEFAULT_CKPT, map_location="cpu", weights_only=False)["classes"])
 
 
+FOLLOW_NOTE: dict = {}      # glyph.db 路径 → 跟随格名单使用情况（写进 info.json）
+FOLLOW_WS: dict = {}        # glyph.db 路径 → 工作区 id（缺省取 GUJI_WORKSPACE 目录名）
+
+
 def load_human(db: Path, v2_only: bool) -> list[dict]:
     con = sqlite3.connect(str(db))
     has_b = con.execute("select 1 from sqlite_master where name='borrowed'").fetchone()
@@ -105,7 +109,10 @@ def load_human(db: Path, v2_only: bool) -> list[dict]:
     if has_b:
         q += " and a.instance_id not in (select instance_id from borrowed)"
     from open_guji_cv.eval.gold_filter import not_gold_ids
-    skip = not_gold_ids(con)          # 整簇点选入库（evidence.not_gold）：这里出的是评测分片，不能当评测金标（CV0 12-24：训练可用、评测不用）
+    from open_guji_cv.feedback.follow_list import db_follow_instance_ids, resolve_follow_cells
+    _fc, _fnote = resolve_follow_cells(FOLLOW_WS.get(str(db)))    # 跟随格不当金标；读不到名单会醒目提示
+    FOLLOW_NOTE[str(db)] = _fnote
+    skip = not_gold_ids(con) | db_follow_instance_ids(con, _fc)          # 整簇点选入库（evidence.not_gold）：这里出的是评测分片，不能当评测金标（CV0 12-24：训练可用、评测不用）
     rows = []
     for iid, ch, blob in con.execute(q):
         if iid in skip:
@@ -156,6 +163,7 @@ def pick_pages(rows: list[dict], max_instances: int, seed: int) -> set[str]:
 def build_one(shard: str, db: Path, book_id: str, out_root: Path, classes: set[str],
               max_instances: int, seed: int, sc: dict[str, str]) -> dict:
     v2_only = book_id == "96mid1ogzk"
+    FOLLOW_WS[str(db)] = book_id
     rows = load_human(db, v2_only)
     out = out_root / "samples" / shard
     crops = out / "crops"
@@ -253,6 +261,7 @@ def build_one(shard: str, db: Path, book_id: str, out_root: Path, classes: set[s
                              if sc else "这本书建集时没有体检结果，人裁噪声未标"),
         "glyph_db_sha256": db_sha,
         "build_command": "python scripts/build_book_human_shards.py",
+        "follow_cells": FOLLOW_NOTE.get(str(db), "未按名单剔跟随格"),
         "stats": {
             "n_human_total": len(rows), "n_instances": len(instances),
             "n_chars": len({i["char"] for i in instances}), "n_pages": len(chosen),

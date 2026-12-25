@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """字块图尺寸护栏（CV4 2026-12-25，纳兰词 172:6）：页戳只比整页一个值，缓存里混进「别的切分写的图」而戳还对得上时读不出来
 （实测：旧包＋第 4 格位置放了第 3 格的图＋原页戳 → 3a 照读不误，读出一格错位）。`RunContext.image("char_patch", …)` 现在核字块图尺寸与现行
-char_index 框（bbox_col）尺寸：某一边差 > max(3 像素, 15%) 就整页清缓存、按现产物重生；这页本进程只清一次。"""
+char_index 框（bbox_col）尺寸：高度差 > max(3 像素, 15%)（且对页坐标框也对不上）就整页清缓存、按现产物重生；这页本进程只清一次。"""
 from __future__ import annotations
 
 from types import SimpleNamespace as NS
@@ -107,4 +107,19 @@ def test_degenerate_zero_box_is_not_compared(tmp_path):
     ctx = _ctx(tmp_path)
     ctx.product = lambda kind, page: NS(columns=[NS(chars=[NS(patch_key=K4, bbox_col=(0.0, 0.0, 0.0, 0.0))])])
     _put(ctx, K4, *BOX[K4])
+    assert ctx.image("char_patch", K4) is not None and ctx.rebuilt == []
+
+
+def test_width_only_mismatch_is_ignored(tmp_path):
+    """字块按列宽裁（带邻列边缘）比框宽很多、高度对得上：不算错配（全唐文等书 R2 字块包实测大量如此）。"""
+    ctx = _ctx(tmp_path)
+    _put(ctx, K4, BOX[K4][0], BOX[K4][1] + 70)
+    assert ctx.image("char_patch", K4).shape[1] == BOX[K4][1] + 70 and ctx.rebuilt == []
+
+
+def test_height_mismatch_but_page_box_matches_is_ignored(tmp_path):
+    """bbox_col 与字块不在同一尺度的书（朱楓林集等）：高度对不上 bbox_col、对得上 bbox_page 就不算。"""
+    ctx = _ctx(tmp_path)
+    ctx.product = lambda kind, page: NS(columns=[NS(chars=[NS(patch_key=K4, bbox_col=(0.0, 100.0, 30.0, 140.0), bbox_page=(0.0, 0.0, 120.0, 118.0))])])
+    _put(ctx, K4, 119, 114)
     assert ctx.image("char_patch", K4) is not None and ctx.rebuilt == []

@@ -23,3 +23,15 @@ def test_via_marks():
     for v in ("cluster_shown", "gold", None):
         assert not event_follow({"payload": {"via": v}}) and not evidence_follow({"via": v})
     assert not event_follow({"payload": {}})          # 没有 via 不等于跟随格
+
+
+def test_follow_list_cells_for_old_events():
+    cells = frozenset({("4", 12)})
+    ev = {"kind": "confirm", "payload": {"level": "human"}, "batch": "b", "actor": "user",
+          "target": {"book": "04", "anchor": {"u": 12}}}
+    assert event_not_gold(ev, cells) and not is_human_truth(ev, cells)
+    assert not event_not_gold(ev) and is_human_truth(ev)                # 不给名单＝老行为
+    ev2 = dict(ev, target={"book": "05", "anchor": {"u": 12}})          # 同 u 不同册不命中
+    assert not event_not_gold(ev2, cells) and is_human_truth(ev2, cells)
+    ev3 = dict(ev, target={"book": "04"})                               # 没 u：不命中，也不当跟随格
+    assert not event_not_gold(ev3, cells)
