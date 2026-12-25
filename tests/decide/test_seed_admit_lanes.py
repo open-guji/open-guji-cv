@@ -51,6 +51,7 @@ def _mm(lib: dict, guard: dict | None = None, stage: dict | None = None):
 def _run(out, *, lib=None, amap=None, coord=None, wits=(), guard=None, canon=None, lib_n=None, stage=None,
          coord_conflict=frozenset(), **params):
     params.setdefault("witness3_top_oppose_hold", False)      # 旧测试守的是别的闸：缺省关，本闸的测试显式写 True
+    params.setdefault("coord_fallback_top_oppose_hold", False)
     params, consts = split_seed_admit_consts(params)
     with seed_admit_consts(**consts):
         p = SeedAdmitParams(db_path="x", **params)
@@ -988,3 +989,42 @@ def test_witness3_top_oppose_default_on_not_in_dump():
     assert not any(k.startswith("witness3_top_oppose") for k in d)
     d2 = SeedAdmitParams(db_path="x", lane_witness3=True, witness3_top_oppose_hold=False, witness3_top_oppose_gap=0.05).model_dump()
     assert d2["witness3_top_oppose_hold"] is False and d2["witness3_top_oppose_gap"] == 0.05
+
+
+# ── coord_fallback 库首选反对（coord_fallback_top_oppose_hold，殿本 12-25 回放）──────────────
+
+def _coord_top(cands, coord_char="天", **params):
+    chars = BODY[:30]
+    out = _page(chars, {5: dict(doubts=["库 unsure(cov=0.99)", "上下文 margin 不足(0.10)"], char=cands[0][0])})
+    wits = [_wit(f"{k}.txt", "前" + chars[:4] + coord_char + chars[5:] + "後") for k in "dwy"]
+    return _run(out, lib={5: cands}, coord=_ids({5: coord_char}), wits=wits, lane_coord=True, **params)
+
+
+def test_coord_top_oppose_held_and_released():
+    # 首选 口 cov .99、坐标＋证人 天 不在候选：挡
+    n, rs = _coord_top([("口", 0.99)], coord_fallback_top_oppose_hold=True)
+    assert n == 0 and not rs[5].admit
+    assert rs[5].evidence["lane_skip"] == {"lane": "coord_fallback", "why": "top_oppose", "top": "口", "ref": "天",
+                                           "cov": 0.99, "ref_cov": None, "basis": "ref_absent"}
+    assert "coord_fallback_top_oppose" in rs[5].doubts
+    # 分差 0.03：挡；分差 0.01：放；cov .96：放；关：放
+    assert _coord_top([("口", 0.99), ("天", 0.96)], coord_fallback_top_oppose_hold=True)[0] == 0
+    assert _coord_top([("口", 0.99), ("天", 0.98)], coord_fallback_top_oppose_hold=True)[0] == 1
+    assert _coord_top([("口", 0.96)], coord_fallback_top_oppose_hold=True)[0] == 1
+    assert _coord_top([("口", 0.99)], coord_fallback_top_oppose_hold=False)[0] == 1
+
+
+def test_coord_top_oppose_lib_primary_and_exempt_released():
+    # 库首位＝要放的字（lib_coord_primary）：不管
+    n, rs = _coord_top([("天", 0.995)], coord_fallback_top_oppose_hold=True)
+    assert n == 1 and rs[5].char == "天"
+    # 豁免对 太大：不管
+    n, rs = _coord_top([("太", 0.995)], coord_char="大", coord_fallback_top_oppose_hold=True)
+    assert n == 1
+
+
+def test_coord_top_oppose_default_on_not_in_dump():
+    p = SeedAdmitParams(db_path="x", lane_coord=True)
+    assert p.coord_fallback_top_oppose_hold is True
+    assert not any(k.startswith("coord_fallback_top_oppose") for k in p.model_dump())
+    assert SeedAdmitParams(db_path="x", lane_coord=True, coord_fallback_top_oppose_hold=False).model_dump()["coord_fallback_top_oppose_hold"] is False

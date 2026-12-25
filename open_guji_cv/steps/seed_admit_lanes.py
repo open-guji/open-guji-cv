@@ -1405,6 +1405,12 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
                                                             "cov": round(float(top[1]), 4)}}
                         rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["lane_lib_veto"]))
                         continue
+            if (name == "coord_fallback" and char and p.coord_fallback_top_oppose_hold and (top_ov := _witness3_top_oppose(
+                    char, mmap.get(rec.id), p.witness3_top_oppose_cov, p.witness3_top_oppose_gap, vmap))):
+                # 库首选高把握、且库不支持要放的字（判同／该字不在候选／分差够大）：坐标＋证人不算独立证据，留待审（12-25，殿本 723 格核对）
+                rec.evidence = {**ev, "lane_skip": {"lane": "coord_fallback", "why": "top_oppose", **top_ov}}
+                rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["coord_fallback_top_oppose"]))
+                continue
             if p.lane_group_img_veto is not None and char and (
                     gv := _group_img_dissent(ev.get("group"), char, p.lane_group_img_veto)):
                 rec.evidence = {**ev, "lane_skip": {"lane": name, "why": "group_img", **gv}}

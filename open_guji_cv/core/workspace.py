@@ -50,6 +50,7 @@ from __future__ import annotations
 
 from open_guji_cv.cv_root import cv_root
 import os
+import sys
 import re
 from contextvars import ContextVar
 from pathlib import Path
@@ -263,8 +264,25 @@ def products_root() -> Path:
 
 
 def cache_root() -> Path:
-    """派生图像缓存（列图 / 字块 / 归一图块，LRU）。`GUJI_CACHE_DIR` > 工作区 > 仓内。"""
+    """派生图像缓存（列图 / 字块 / 归一图块，LRU）。`GUJI_CACHE_DIR` > 工作区 > 仓内。
+
+    只设了 `GUJI_PRODUCTS_DIR` 指到副本、没设 `GUJI_CACHE_DIR` 时，用产物目录同级的 `cache-<目录名>`
+    （2026-12-25，纳兰词 172:6：副本试跑把列图写进了共享缓存）。产物目录就是缺省位置时照旧。"""
+    prod = os.environ.get("GUJI_PRODUCTS_DIR")
+    if prod and not os.environ.get("GUJI_CACHE_DIR"):
+        p = Path(prod).expanduser().resolve()
+        default = _branch_local(PRODUCTS_REL) or _resolve("GUJI_PRODUCTS_DIR_UNSET", PRODUCTS_REL)
+        if p != Path(default).resolve():
+            alt = p.parent / f"cache-{p.name}"
+            if str(alt) not in _noted_cache:
+                _noted_cache.add(str(alt))
+                print(f"（GUJI_PRODUCTS_DIR 指到副本、没设 GUJI_CACHE_DIR：缓存用 {alt}）", file=sys.stderr)
+            return alt
     return _resolve("GUJI_CACHE_DIR", CACHE_REL)
+
+
+#: 已提示过的副本缓存目录（每进程每个提示一次）
+_noted_cache: set[str] = set()
 
 
 def batches_root() -> Path:

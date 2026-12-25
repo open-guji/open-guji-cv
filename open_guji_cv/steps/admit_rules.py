@@ -117,6 +117,7 @@ LOCKED: frozenset[str] = frozenset({"vis_ruling", "human_unbound", "human_skip",
 CHANNEL_HOLDS: dict[str, tuple[str, str]] = {
     "witness3_near_pair_hold": ("seed_admit_lanes witness3 通道", "doubts: witness3_near_pair"),
     "witness3_top_oppose_hold": ("seed_admit_lanes witness3 通道", "doubts: witness3_top_oppose"),
+    "coord_fallback_top_oppose_hold": ("seed_admit_lanes coord_fallback 通道", "doubts: coord_fallback_top_oppose"),
     "rare_ref_wenyi_hold": ("seed_admit_lanes._rare_ref_ok", "通道返回 None，无疑问码"),
     "rare_ref_variant_hold": ("seed_admit_lanes._rare_ref_ok", "通道返回 None，无疑问码"),
     "guard_variant_tie": ("seed_admit_cell 收尾（guard==variant_tie）", "doubts: variant_tie"),

@@ -267,6 +267,10 @@ class SeedAdmitParams(BaseModel):
     起因的错放（men 组 06:12:5:12a）是旧在线 L3，不是现在的对话双路裁定；放行前须金标验证 0 错。
     【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：夹注半格按看图裁定放行（要 group_flow_llm_skip_half）；放行条件含裁定库，按书核"""
     vis_ruling_ctx_subclasses: str = ""
+    vis_o1_release_batches: str = ""
+    """看图判裁定 `vis-o1` 缺省不直接放行（用户 2026-12-24「AI 只看图认字，算不算放行的依据：不算」，CV0 12-25 定），只在待审格记
+    `evidence.vis_candidate`。这里列用户点过头的批次名（逗号分隔，不含 `~u` 后缀）照放；人判（level=human）的裁定不受限。
+    `*`＝全放（只用于复现旧包与测试）。缺省空（不进参数 dump）。"""
     """文意终审裁定（`ctx-m1`，group=O）在 Z（字组）、N（形近护栏）之外再收哪些子类，逗号分隔（书级，缺省空、空时不进参数 dump、行为不变）。
     粗校第 4 层「AI 处理文意」：没有字组问的待审格（参校本缺字、复审、库缺例等）由两路独立对话盲判，同字且都 high、字在候选内才写
     `admit_ok`，子类按写入方定（全唐文形近字线 11-18 用 `A`）。其余放行条件与 Z/N 相同：整理本对位字须与裁定记的一致、越过整理本要在白名单。
@@ -518,6 +522,13 @@ class SeedAdmitParams(BaseModel):
     """`witness3_top_oppose_hold` 的首选覆盖度门槛（缺省 0.97；缺省不进 dump）。"""
     witness3_top_oppose_gap: float = 0.02
     """`witness3_top_oppose_hold` 的「首选比整理本字高多少」门槛（缺省 0.02；缺省不进 dump）。"""
+    coord_fallback_top_oppose_hold: bool = True
+    """`lane_coord` 的 `coord_fallback` 通道不放「字形库首选高把握、且库不支持要放的字」的格（CV4 2026-12-25，殿本 723 格核对）：与
+    `witness3_top_oppose_hold` 同一判官（`_witness3_top_oppose`，门槛共用 `witness3_top_oppose_cov`／`_gap`）：首选 `top`≠要放的字、语义不同、
+    非豁免对、cov ≥ 门槛，且库判「同字」／要放的字不在候选／首选比它高 ≥ gap → **不放**，留待审并记 `doubts: coord_fallback_top_oppose`、
+    `evidence.lane_skip = {lane: coord_fallback, why: top_oppose, top, ref, cov, ref_cov, basis}`（`ref` 即要放的字）。
+    依据：殿本 723 格逐格核对 coord_fallback 书文错 15 格拦 9、书文没错 1 格拦 0；83 格「首选 cov≥.995」用 #2935 `GUJI_IMG_SELF_REPORT=1`
+    重放，0 格有被摘的本格同图刻例（首选不是自引）。缺省开，写 false 才进参数 dump。"""
     rare_ref_wenyi_hold: bool = True
     """规则 A `rare_ref` 不放「整理本字是文意组字、而库首位不是它」的格（CV4 2026-12-22，与 `witness3_near_pair_hold` 同口径）：
     文意组（日曰、千干、未末、戍戌、汨汩、冑胄；己已巳由 `_JYS` 另管）的字刻形分不出。`rare_ref` 放行字＝整理本字 `ref`，要求 5-b 首位也作 `ref`；

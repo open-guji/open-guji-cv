@@ -769,6 +769,9 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
         doubts=[] if ok else (_doubts(r, d) + doubts),
         evidence={"verdict": r.verdict, "cov": r.cov, "wmax": r.wmax,
                   "guard": r.guard,
+                  # 按图摘自证（CV3 12-25，CV4 定判据）：缺键＝3a 没查（旧包／没装来路表），[]＝查过没命中，非空＝摘掉的同图刻例；与 guard 同层
+                  **({"img_self": r.img_self} if getattr(r, "img_self", None) is not None else {}),
+                  **({"img_self_top": r.img_self_top} if getattr(r, "img_self_top", None) else {}),
                   "ocr": (o.topk[:3] if o else []),
                   "ctx_margin": (d.margin if d else None),
                   **({"form": form_ev} if form_ev else {}),
