@@ -505,6 +505,19 @@ class SeedAdmitParams(BaseModel):
     【适用范围】所有书。依据数：52 册 16,380 格 witness3 放行里约 2,785 格（17%）命中（≥0.97）。"""
     witness3_near_pair_cov: float = 0.97
     """`witness3_near_pair_hold` 的库首位覆盖度门槛（缺省 0.97；缺省不进 dump）。"""
+    witness3_top_oppose_hold: bool = True
+    """witness3 不放「库首选高把握、且库不支持整理本字」的格（CV4 2026-12-25，殿本错字四问／witness3 漏闸回放）：`lane_witness3` 要放整理本字
+    `ref`，字形库首选 `top`（glyph_match 候选首位）≠`ref`、语义不同（异体对另有 lib_variant 先挡）、覆盖度 ≥ `witness3_top_oppose_cov`，
+    且库判「同字」（verdict=same）、或 `ref` 不在候选、或首选比 `ref` 的分高 ≥ `witness3_top_oppose_gap` → **不放**，留待审并记
+    `doubts: witness3_top_oppose`、`evidence.lane_skip = {lane: witness3, why: top_oppose, top, ref, cov, ref_cov, basis: same|ref_absent|gap}`。
+    只走文意的字对（日曰、己已巳）不管。与 `witness3_near_pair_hold` 并用（各拦到不同的错格，两者不同时命中的格里盲看仍有 11–29% 真错）。
+    缺省开（全书通用）；写 false 退回旧行为。缺省不进 dump／指纹。
+    【适用范围】所有书。依据：殿本 20,918 格 witness3 放行里已知 384 错格拦 202（现行闸 82）；两路盲看抽 146 格：两路都判放行错 15%、任一路 39%
+    （总体 7%）；并用后各书多退占放行格 0.1–2.2‰（殿本 2.0、汉书 0.9、后汉书 2.2、三国志 1.3、史記 1.4、全唐文 0.1）。"""
+    witness3_top_oppose_cov: float = 0.97
+    """`witness3_top_oppose_hold` 的首选覆盖度门槛（缺省 0.97；缺省不进 dump）。"""
+    witness3_top_oppose_gap: float = 0.02
+    """`witness3_top_oppose_hold` 的「首选比整理本字高多少」门槛（缺省 0.02；缺省不进 dump）。"""
     rare_ref_wenyi_hold: bool = True
     """规则 A `rare_ref` 不放「整理本字是文意组字、而库首位不是它」的格（CV4 2026-12-22，与 `witness3_near_pair_hold` 同口径）：
     文意组（日曰、千干、未末、戍戌、汨汩、冑胄；己已巳由 `_JYS` 另管）的字刻形分不出。`rare_ref` 放行字＝整理本字 `ref`，要求 5-b 首位也作 `ref`；
