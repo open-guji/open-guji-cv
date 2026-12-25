@@ -985,6 +985,8 @@ def _cut_lands_in(cells, tall) -> bool:
 ALT_CUTS_FLAG = "alt_cuts：按备选格线表切的备选（如 YOLO 字框定的格线），下游按列挑"
 #: 备选列旗：照抄主切法、只换几条格界（`scripts/read_alt_cells.py` 的 `lines` 行）。第四步按它认（`seed_admit_altcut.stroke_alt_cols`）
 ALT_STROKE_FLAG = "stroke_move：主切法只挪了几条格界的备选（横画改归邻格），下游按列挑"
+#: 后面接「格号=整理本字」，逗号分隔：挪过的每一格都按整理本那个字比过，改后更像。第四步对位出同样的字才认这条依据（`stroke_ref_cols`）
+ALT_STROKE_REF = "stroke_ref："
 ALT_CELLS_FLAG = "alt_cells：备选格线表里整列写定的格（YOLO 框字＋小注分类器），下游按列挑"
 
 
@@ -3434,6 +3436,9 @@ class RowSegmentStep(Step):
                 continue
             got = _apply_stroke_lines(c, row["lines"], img, wins.column(c.col), wins.page_size[0], p.ink_threshold)
             if got is not None:
+                read = row.get("read") or []
+                if row.get("by_ref") and read:
+                    got.flags.append(ALT_STROKE_REF + ",".join(f"{r['slot']}{r.get('sub') or ''}={r['ref']}" for r in read))
                 n = sum(a.col == c.col for a in alts)
                 alts.append(got.model_copy(update={"alt_id": f"a{n + 1}"}) if n else got)
         return pc.model_copy(update={"alt_columns": alts}) if len(alts) > len(pc.alt_columns) else pc
