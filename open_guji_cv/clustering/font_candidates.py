@@ -231,6 +231,9 @@ def _index(charset: tuple[str, ...], root: str = "fonts",
     from .features import get_feature
     from .synth import render_char
 
+    if root == "fonts":
+        from ..core.font_files import require_fonts
+        require_fonts(len(charset))
     key = _index_key(charset, root, backend)
     index_dir = _index_dir()
     f = index_dir / f"{key}.npz"

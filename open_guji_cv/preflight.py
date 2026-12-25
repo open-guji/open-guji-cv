@@ -49,6 +49,11 @@ def check(eng, steps: list[str]) -> list[str]:
             out.append("没装 torch：Step5-b rare_candidates 没有 embedding 候选")
         elif not Path(CNN.DEFAULT_CKPT).is_file():
             out.append(f"缺识别权重 {CNN.DEFAULT_CKPT}：Step5-b 没有 embedding 候选")
+    if "rare_candidates" in steps or ("glyph_candidate" in steps and _params(eng, "glyph_candidate", "enabled")):
+        from .core.font_files import fonts_problem
+        msg = fonts_problem()
+        if msg:
+            out.append(msg)
     if "glyph_candidate" in steps and _params(eng, "glyph_candidate", "enabled"):
         # 3c 按图候选（12-08，CV0 定）：报的「r5 权重或全字表向量包不可用」就是这两样缺一，整步会整页失败、几十分钟后才知道。
         # 全字表包按 current_spec 找、与书无关（不是 12-03 说的按书字表索引）。

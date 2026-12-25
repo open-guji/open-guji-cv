@@ -60,3 +60,31 @@ def load_registry() -> list[dict]:
 def missing() -> list[dict]:
     root = _root()
     return [i for i in load_registry() if not (root / i["path"]).exists()]
+
+
+def missing_fonts() -> list[str]:
+    """表里登记的字体档（不含授权文本）本机缺哪些。"""
+    return [i["path"] for i in missing() if i["path"].lower().endswith((".ttf", ".otf"))]
+
+
+def fonts_problem() -> str | None:
+    """缺字体档时给一句人话；齐了返回 None。"""
+    gone = missing_fonts()
+    if not gone:
+        return None
+    return (f"缺 {len(gone)} 个字体档（如 {gone[0]}）：生僻字索引会用残缺字体现建、与发布版不一致，"
+            f"rare_ref 静默少认字。先跑 `guji font fetch`（要读令牌）")
+
+
+def require_fonts(n_chars: int) -> None:
+    """建／读大字表模板索引前调用（小字表照常）：缺字体档就报错停下，不许悄悄降级（CV0 12-25，康熙 5 格）。
+    `GUJI_ALLOW_MISSING_DEPS=1`（等同 `--allow-missing-deps`）放行。"""
+    import os
+
+    from ..utils.inline_index import INLINE_LIMIT
+    if n_chars <= INLINE_LIMIT or os.environ.get("GUJI_ALLOW_MISSING_DEPS") == "1":
+        return
+    msg = fonts_problem()
+    if msg:
+        from ..errors import MissingDependency
+        raise MissingDependency(msg)

@@ -457,8 +457,11 @@ def build_emb_matrix(net, dev, cs: tuple[str, ...], extra: dict, render_char,
     `_emb_index` 模块头）——真正的解法是别在服务器上跑这段，靠预建+分发。
     """
     import torch
+
+    from ..core.font_files import require_fonts
     from .font_candidates import _font_files
 
+    require_fonts(len(cs))
     fonts = _font_files()
     vecs, names = [], []
     n_render_fail = 0
@@ -949,6 +952,8 @@ class CnnCandidates:
         from .synth import render_char
 
         cs = tuple(charset)
+        from ..core.font_files import require_fonts
+        require_fonts(len(cs))
         key, f, extra = self.emb_index_key(cs)
         if f.exists():
             z = np.load(f, allow_pickle=False)
