@@ -2384,7 +2384,7 @@ class RowSegmentStep(Step):
                    "open_guji_cv.utils.page_align", "open_guji_cv.utils.daizhige",
                    "open_guji_cv.impl.keben.jiazhu_step", "open_guji_cv.impl.keben.seal_ink",
                    "open_guji_cv.impl.keben.row_hooks", "open_guji_cv.feedback.seg_overrides",
-                   "open_guji_cv.impl.keben.boundary_net", "open_guji_cv.impl.keben.jiazhu_net"),
+                   "open_guji_cv.impl.keben.boundary_net", "open_guji_cv.impl.keben.jiazhu_net", "open_guji_cv.seg.guanxian_cut"),
         soft_params=("roster_glyph_fingerprint", "manual_cells_fingerprint"),
         path_params=("mem_gb", "roster_glyph_db", "layout_prior", "roster_ref_corpus", "roster_ref_pins", "page_map_pins",
                      "page_map_ref_file", "page_map_overrides"),
@@ -3816,6 +3816,28 @@ class RowSegmentStep(Step):
         return PageCells(page=pc.page, period=pc.period, ref_w=pc.ref_w, columns=cols)
 
 
+    # ── 官衔页名单列 ──────────────────────────────────────────────────
+    @staticmethod
+    def _guanxian_cut(impl, admitted, imgs, results, thr: int) -> None:
+        """官衔页（`column_geometry` 给页打了 `page_kind_guanxian` 旗）的名单列按 `seg/guanxian_cut` 重切（官衔段字数固定＋人名 2/3 字模板）。
+        只动名单列（墨宽不超过本页各列中位的 1.8 倍；书名框那一列比名单列宽得多，不碰）；挑得准的列换成新切的格，
+        挑不准的列保持职名分支切的、列旗打 `guanxian_cut_uncertain:<原因>` 送人核。本页只有一列时不动。"""
+        from ..seg.guanxian_cut import cut_column, ink_width
+        if len(admitted) < 2:
+            return
+        widths = [ink_width(im, thr) for im, _cx in imgs]
+        med = sorted(widths)[len(widths) // 2]
+        for gc, (im, _cx), w in zip(admitted, imgs, widths):
+            rc = results.get(gc.col)
+            if rc is None or w == 0 or w > 1.8 * med:
+                continue
+            got = cut_column(im, thr)
+            if got.ok:
+                rc.items = [impl.RosterItem(y0=y0, x0=x0, y1=y1, x1=x1) for y0, x0, y1, x1 in got.items]
+                rc.flags = [*(f for f in rc.flags if f not in ("roster_overlap", "roster_ref_refit")), "guanxian_cut"]
+            else:
+                rc.flags = [*rc.flags, f"guanxian_cut_uncertain:{got.why}"]
+
     # ── 职名页分支 ────────────────────────────────────────────────────
     def _run_roster(self, ctx: RunContext, p: RowSegmentParams, page: int,
                     gate: GateManifest, wins: PageWindows, only: set[int] | None = None,
@@ -3899,6 +3921,8 @@ class RowSegmentStep(Step):
                 kw["chen_fallback"] = True
         results = dict(zip((gc.col for gc in admitted),
                            segment_roster_page(imgs, ink_threshold=p.ink_threshold, scorer=scorer, **kw)))
+        if any(str(f).startswith("page_kind_guanxian") for f in gate.flags) and only is None:
+            self._guanxian_cut(_impl("roster_segment"), admitted, imgs, results, p.ink_threshold)
         col_img = {gc.col: im for gc, (im, _cx) in zip(admitted, imgs)}
         seals = ([] if (p.roster_em and chen_fallback) else _page_seals(ctx, page, halftone=False))
         out: list[ColumnCells] = []

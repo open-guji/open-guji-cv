@@ -201,3 +201,21 @@ def test_special_kind_pages_are_per_page_tokens():
     assert pp.page_token("border_detect_gate", on, 164) is not None
     assert pp.page_token("border_detect_gate", on, 2) is None
     assert pp.page_token("border_detect_gate", base, 1) is None
+
+
+def test_guanxian_pages_stale_only_on_named_pages():
+    """官衔页专用代码（列窗、列内切分、待审旗）改了官衔页产物而指纹登记成「非官衔页逐字节同」：
+    官衔页名单内的页在 column_geometry／row_segment／row_segment_gate 三步带按页键 `guanxian`（旧条目判过期），
+    名单外的页、其它步不写键＝指纹逐位不变；新旧口径都带（旧口径相符不能把官衔页的旧条目当新鲜）。"""
+    from open_guji_cv.core.engine import _page_tokens
+    book = BookSpec(id="x", title="x", raw_dir="raw", params={"border_detect_gate": {"guanxian_pages": [1, "5-6"]}})
+    plain = BookSpec(id="x", title="x", raw_dir="raw")
+    for sid in ("column_geometry", "row_segment", "row_segment_gate"):
+        st = STEPS[sid]
+        for legacy in (False, True):
+            assert _page_tokens(st, book, 1, None, legacy=legacy).get("guanxian") == "v1"
+            assert _page_tokens(st, book, 6, None, legacy=legacy).get("guanxian") == "v1"
+            assert "guanxian" not in _page_tokens(st, book, 2, None, legacy=legacy)
+            assert _page_tokens(st, plain, 1, None, legacy=legacy) == {}
+    for sid in ("border_detect", "cell_shrink", "cut_gate"):
+        assert "guanxian" not in _page_tokens(STEPS[sid], book, 1, None)

@@ -34,6 +34,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable
@@ -41,8 +42,12 @@ from typing import Callable
 import numpy as np
 
 from ..utils.image_io import imwrite
+from .image_digest import page_digest
 
 DEFAULT_LIMIT_BYTES = 20 * (1 << 30)   # 20 GB
+
+#: 读时核图内容摘要的种类（2026-12-25，纳兰词 172:6：页戳对、图的字节是脏的）。字块图量大，另议
+VERIFY_KINDS = ("column_raw", "column_banded", "column_image")
 
 
 def _is_meta(p: Path) -> bool:
@@ -64,12 +69,16 @@ class ImageCache:
         self._legacy: dict[tuple[str, str, str], bool] = {}
         #: 本实例写过的图（绝对路径串）：还没落戳也认（见模块头「没戳的图」）
         self._mine: set[str] = set()
+        #: (册, 种类, 页, 戳) → 盘上这一页的图与戳里的摘要是否相符（每进程每页只算一次）
+        self._checked: dict[tuple[str, str, str, str], bool] = {}
+        #: (册, 种类) 已提示过「旧戳没带摘要」
+        self._no_digest_noted: set[tuple[str, str]] = set()
 
     def path(self, book: str, kind_id: str, key: str, ext: str = "png") -> Path:
         return self.root / book / kind_id / f"{key}.{ext}"
 
     # ── 页级戳 ───────────────────────────────────────────────────────
-    _PAGE_RE = re.compile(r"^p\d{4}")
+    _PAGE_RE = re.compile(r"^p\d{4,}")   # 页号超过四位时整段取，免得 p00241 被当成 p0024
 
     def _stamps_path(self, book: str, kind_id: str) -> Path:
         return self.root / book / kind_id / "_stamps.json"
@@ -129,6 +138,13 @@ class ImageCache:
             d.pop(m.group(0), None)
             self._write_stamps(book, kind_id, d)
 
+    def _drop_on_unstamped_write(self, book: str, kind_id: str, key: str, stamp: str | None) -> None:
+        """不带戳写一张图时，这一页要是还挂着旧戳，先把整页连戳清掉——否则旧戳配上来历不明的新图，
+        带戳读会照认（2026-12-25，纳兰词 172:6 共享缓存脏图同类缺口）。"""
+        m = re.match(r"^p\d{4}(?!\d)", key)     # 页号后紧跟数字的是别的页（p00241），不牵连 p0024
+        if not stamp and m and self.page_stamp(book, kind_id, key) is not None:
+            self._drop_stale_page(book, kind_id, key)
+
     def get(self, book: str, kind_id: str, key: str, stamp: str | None = None) -> Path | None:
         """`stamp` = 这一页产物现在的 sha。缓存里记着另一个戳 → 这一页该种类缓存整体过期，清掉返回 None。
         页上没记戳 → 只认本实例自己写的图，别的当没有（文件留着，重算时覆盖）。"""
@@ -140,6 +156,9 @@ class ImageCache:
                 return None
             if rec is None and str(p) not in self._mine:
                 return None
+            if kind_id in VERIFY_KINDS and str(p) not in self._mine and p.exists() \
+                    and not self._content_ok(book, kind_id, key, stamp):
+                return None
         if p.exists():
             try:
                 os.utime(p, None)
@@ -147,6 +166,27 @@ class ImageCache:
                 pass
             return p
         return None
+
+    def _content_ok(self, book: str, kind_id: str, key: str, stamp: str) -> bool:
+        """盘上这一页这一种图的内容摘要与戳里记的是否相符（戳＝产物 sha[+图摘要]）。
+
+        不符 → 本进程不认盘上这一页的旧图（当没有、由调用方现算覆盖），**不删文件**；页图不全（惰性补了几列）
+        也会走到这里，代价只是重算。戳里没摘要（旧产物）→ 照旧认，每册每种提示一次。"""
+        _, plus, want = stamp.partition("+")
+        if not plus:
+            if (book, kind_id) not in self._no_digest_noted:
+                self._no_digest_noted.add((book, kind_id))
+                print(f"（{book} {kind_id}：产物没记图摘要，缓存只比页戳、不核图内容）", file=sys.stderr)
+            return True
+        pk = self._PAGE_RE.match(key).group(0)
+        k = (book, kind_id, pk, stamp)
+        if k not in self._checked:
+            got = page_digest(self, book, kind_id, pk)
+            self._checked[k] = got == want
+            if got != want:
+                print(f"⚠ {book} {kind_id} {pk}：缓存图与产物记的摘要不符（不全或被别处写过），这一页现算覆盖",
+                      file=sys.stderr)
+        return self._checked[k]
 
     def put(self, book: str, kind_id: str, key: str, img: np.ndarray,
             stamp: str | None = None) -> Path:
@@ -159,6 +199,7 @@ class ImageCache:
         # 先写临时文件再换上去（2026-10-20）：并行时别的 worker 可能正在读这张图（Step7 铁证
         # 会读别页的人裁刻例），直接写会让它读到半张图、整页记失败。临时名以 `.` 开头，
         # 清缓存与 LRU 都不当它是缓存图（`_is_meta`）。
+        self._drop_on_unstamped_write(book, kind_id, key, stamp)
         tmp = p.with_name(f".{p.stem}.tmp{os.getpid()}{p.suffix}")
         if not imwrite(str(tmp), img):
             tmp.unlink(missing_ok=True)
@@ -177,6 +218,7 @@ class ImageCache:
         if stamp and m and self.page_stamp(book, kind_id, key) is None \
                 and self.has_unstamped_files(book, kind_id, m.group(0)):
             stamp = None
+        self._drop_on_unstamped_write(book, kind_id, key, stamp)
         tmp = p.with_name(f".{p.stem}.tmp{os.getpid()}{p.suffix}")
         tmp.write_bytes(data)
         os.replace(tmp, p)

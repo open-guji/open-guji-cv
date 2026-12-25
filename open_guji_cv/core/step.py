@@ -332,6 +332,8 @@ class RunContext:
         #: 一步跑批期间的参数缓存 {step_id: 参数}，引擎跑一步时设、跑完清（`Engine._run_one_step`），
         #: 并行 worker 一个进程只跑一步，建 ctx 时就设。None＝不缓存，每次现算（控制台等直接建的 ctx）。
         self._params_memo: dict | None = None
+        #: 字块图尺寸核对（`image`／`_patch_shape_stale`）：这个进程里已经整页清过缓存的页（`p0172`），不再核
+        self._shape_purged: set[str] = set()
 
     @property
     def params(self) -> dict[str, BaseModel]:
@@ -721,9 +723,79 @@ class RunContext:
         调用方拿到的要么是图、要么是异常，没有第三种（overview#407）。"""
         path = self.materialize(kind_id, key)
         try:
-            return imread(str(path), 0, strict=True)
+            img = imread(str(path), 0, strict=True)
         except OSError as e:
             raise FileNotFoundError(f"缓存图像读不出来: {kind_id} {key}（{path}）: {e}") from e
+        if kind_id == "char_patch" and self._patch_shape_stale(key, img):
+            # 字块图与现行 char_index 的框尺寸对不上：缓存里混进了别的切分写的图（页戳只比整页一个值；两个产物目录共用一个缓存、
+            # 或写图与写戳之间被读，图和戳会错配，戳对得上图却不是这版产物切的——纳兰词 172:6 的疑似成因，2026-12-25）。
+            # 整页清掉、按现产物重生；这页本进程只清一次（重生的图就是按现产物切的，尺寸仍不符多半是特殊格，不再循环）。
+            page = key[:5]
+            import os as _os
+            msg = (f"字块图 册 {self.book.id} {key} 尺寸与 char_index 框不符：缓存里 {page} 的字块不是按这版产物切的（别的切分写的图，页戳对得上也没用）")
+            if _os.environ.get("GUJI_PATCH_SHAPE", "").lower() == "error":      # 缺省关：警告＋重生，不停下
+                raise StaleRenderError(msg + "；GUJI_PATCH_SHAPE=error，停下。清缓存（guji cache clear）后重跑这一页")
+            self.cache.invalidate(self.book.id, kind_id, key_prefix=page)
+            self._shape_purged.add(page)
+            self.log(f"  ⚠️ {msg}：整页清掉按现产物重生。（重生用的是现在缓存里的上游列图；列图本身脏了，字块尺寸仍等于框，这道核对看不出）")
+            path = self.materialize(kind_id, key)
+            try:
+                img = imread(str(path), 0, strict=True)
+            except OSError as e:
+                raise FileNotFoundError(f"缓存图像读不出来: {kind_id} {key}（{path}）: {e}") from e
+        return img
+
+    #: 字块图与框尺寸「对不上」的门槛：高度差 > max(3 像素, 框高的 15%)（宽度不比，见 _patch_shape_stale）。真字块逐格差 ≤ 1.5 像素（纳兰词全册 24,079 张 0 例超 2），
+    #: 换了切分的旧图框高常差几十像素。
+    _SHAPE_TOL_ABS, _SHAPE_TOL_REL = 3.0, 0.15
+
+    def _patch_shape_stale(self, key: str, img: np.ndarray) -> bool:
+        """这张缓存字块图是不是别的切分写的：与现行 char_index 里同键格的框（bbox_col）尺寸比。只比主切的普通格（备选列、表格页、夹注／并格等
+        找不到同键的不比）；产出它的 cell_shrink 正在跑、或这页本进程清过一次，不比。读不到 char_index 当没有。"""
+        import re as _re
+        m = _re.match(r"^p(\d{4})c(\d+)s(\d+)$", key)
+        if not m or int(m.group(2)) >= 100000 or key[:5] in self._shape_purged:
+            return False
+        if getattr(self, "step_id", None) == self.producer("char_patch").spec.id:
+            return False
+        page = int(m.group(1))
+        try:
+            dims = self._patch_dims(page)
+        except Exception:                      # noqa: BLE001 —— 只是护栏，读不到就不比
+            return False
+        want = dims.get(key)
+        if want is None or img is None or getattr(img, "ndim", 0) < 2:
+            return False
+        h, w, ph, pw = want
+        tol = lambda n: max(self._SHAPE_TOL_ABS, self._SHAPE_TOL_REL * n)       # noqa: E731
+        # 只看高度：字块宽度常比框宽（按列宽裁、带邻列边缘）或比框窄（贴列图边），框也可能在另一个尺度里（bbox_col 与字块不同尺度的书）。
+        # 高度也对不上、且对页坐标框（bbox_page）也对不上，才算不是按这版产物切的。R2 字块包 520 万张里量过：只比高度、并认页坐标框后，全唐文等书的宽度差与夹注格不再误报，只剩列末截断个位数。
+        if abs(img.shape[0] - h) <= tol(h):
+            return False
+        return not (ph and abs(img.shape[0] - ph) <= tol(ph))
+
+    def _patch_dims(self, page: int) -> dict[str, tuple[float, float, float, float]]:
+        """{字块键: (框高, 框宽, 页坐标框高, 页坐标框宽)}（现行 char_index 主切各列；页坐标框没有记 0）。按这一页产物的页戳记忆，产物换了就重取。"""
+        stamp = self.cache_stamp("char_patch", f"p{page:04d}c01s1")
+        memo = self.__dict__.setdefault("_patch_dims_memo", {})
+        hit = memo.get((self.book.id, page))
+        if hit is not None and hit[0] == stamp and stamp is not None:
+            return hit[1]
+        ci = self.product("char_index", page)
+        out: dict[str, tuple[float, float, float, float]] = {}
+        for col in getattr(ci, "columns", None) or []:
+            for c in getattr(col, "chars", None) or []:
+                k, b = getattr(c, "patch_key", None), getattr(c, "bbox_col", None)
+                if k and b:
+                    hh, ww = float(b[3]) - float(b[1]), float(b[2]) - float(b[0])
+                    if hh > 0 and ww > 0:              # 退化框（全 0 的占位值）不当尺寸比
+                        bp = getattr(c, "bbox_page", None)
+                        ph, pw = (float(bp[3]) - float(bp[1]), float(bp[2]) - float(bp[0])) if bp else (0.0, 0.0)
+                        out[k] = (hh, ww, ph, pw)
+        while len(memo) >= 64:
+            memo.pop(next(iter(memo)))
+        memo[(self.book.id, page)] = (stamp, out)
+        return out
 
 
 def image_stamp(sha: str, images: dict[str, str] | None, kind_id: str) -> str:

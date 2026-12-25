@@ -10,12 +10,54 @@
 """
 from __future__ import annotations
 
+from ..utils.follow import FOLLOW_VIA, _truthy, evidence_follow  # noqa: F401 —— glyph_db 也读，放在 utils 层
+
 import json
 import sqlite3
 from typing import Any
 
 
+def _event_cell(e: Any):
+    """事件指向的 (册, u)：`target.book`＋`target.anchor.u`；取不到＝None。"""
+    t = e.get("target") if isinstance(e, dict) else getattr(e, "target", None)
+    if t is None:
+        return None
+    book = t.get("book") if isinstance(t, dict) else getattr(t, "book", None)
+    anc = (t.get("anchor") if isinstance(t, dict) else getattr(t, "anchor", None)) or {}
+    u = anc.get("u") if isinstance(anc, dict) else None
+    if book is None or u is None or isinstance(u, bool):
+        return None
+    from ..feedback.follow_list import _norm_vol
+    try:
+        return (_norm_vol(book), int(u))
+    except (TypeError, ValueError):
+        return None
+
+
+def event_follow(e: Any, follow_cells=None) -> bool:
+    """事件是「跟随」格的裁定：events 读 `payload.follow=true`；text_decision 行读 `extra.follow=true`（也认 `extra._ev.p.follow`）；
+    给了 `follow_cells`（`follow_list.follow_cells_for_ws`＝{(册, u)}）时，旧事件（没有 follow／via 标）命中名单也算（12-25 CV0：名单是唯一真源）。"""
+    if follow_cells:
+        k = _event_cell(e)
+        if k is not None and k in follow_cells:
+            return True
+    if isinstance(e, dict):
+        p, extra = e.get("payload"), e.get("extra")
+    else:
+        p, extra = getattr(e, "payload", None), getattr(e, "extra", None)
+    if isinstance(p, dict) and (_truthy(p.get("follow")) or str(p.get("via") or "").strip() in FOLLOW_VIA):
+        return True
+    if isinstance(extra, dict):
+        if _truthy(extra.get("follow")) or str(extra.get("via") or "").strip() in FOLLOW_VIA:
+            return True
+        ep = ((extra.get("_ev") or {}).get("p") or {}) if isinstance(extra.get("_ev"), dict) else {}
+        return isinstance(ep, dict) and (_truthy(ep.get("follow")) or str(ep.get("via") or "").strip() in FOLLOW_VIA)
+    return False
+
+
 def evidence_not_gold(evidence: Any) -> bool:
+    if evidence_follow(evidence):
+        return True
     if isinstance(evidence, (str, bytes)):
         try:
             evidence = json.loads(evidence)
@@ -33,10 +75,12 @@ def evidence_not_gold(evidence: Any) -> bool:
     return any(str(evidence.get(k) or "").strip() == "cluster_judge" for k in ("channel", "source_channel", "via", "来源通道"))
 
 
-def event_not_gold(e: Any) -> bool:
+def event_not_gold(e: Any, follow_cells=None) -> bool:
     """一条人裁**事件**是不是整簇点选（不是逐格裁，评测真值要跳过）。认这几种写法（进库前后各处字段名不一，CV0 12-24）：
     `payload.not_gold=true`、`payload.channel=="cluster_judge"`、`payload.source=="cluster_judge"`、`payload.evidence.selection`。
     ``e`` 可以是 Event 或事件 dict。"""
+    if event_follow(e, follow_cells):
+        return True
     p = e.get("payload") if isinstance(e, dict) else getattr(e, "payload", None)
     if not isinstance(p, dict):
         return False
@@ -52,7 +96,7 @@ def event_not_gold(e: Any) -> bool:
 def not_gold_ids(conn: sqlite3.Connection) -> set[str]:
     """字形库里 `evidence.not_gold=true`、或 `selection=整簇点选`、或 cluster_judge 通道的实例号。库没有 evidence 列或没有这样的行就是空集。"""
     try:
-        rows = conn.execute("SELECT instance_id, evidence FROM admissions WHERE evidence LIKE '%not_gold%' OR evidence LIKE '%selection%' OR evidence LIKE '%cluster_judge%'").fetchall()
+        rows = conn.execute("SELECT instance_id, evidence FROM admissions WHERE evidence LIKE '%not_gold%' OR evidence LIKE '%selection%' OR evidence LIKE '%cluster_judge%' OR evidence LIKE '%follow%'").fetchall()
     except sqlite3.Error:
         return set()
     return {iid for iid, ev in rows if evidence_not_gold(ev)}
