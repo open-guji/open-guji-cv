@@ -227,6 +227,53 @@ def guanxian_features(gray: np.ndarray) -> dict:
     return out
 
 
+GX_WIDE_BAND = 2.2        # 带宽超过本页各带宽中位数这个倍数，才试着在带内按墨的谷底再分列
+GX_SPLIT_VALLEY = 0.05    # 带内竖向墨量低于峰值这个比例的连续区算谷
+GX_SPLIT_MIN_W = 8        # 谷至少这么宽（px）才当列间空隙（比 min_gap 小：汉书 32 p120 卷末校官页三列贴得近，列间空 ≈20px）
+
+
+def _split_wide_bands(cnt: np.ndarray, bands: list[list[int]]) -> list[list[int]]:
+    """同一页里有一条带宽得多（≥ 中位数的 `GX_WIDE_BAND` 倍）＝几条紧挨的衔名列被连成一带（汉书 32 p120：总校官／校對官／謄錄三列
+    列间空只有 ≈20px，不够 `min_gap_frac`）：在带内墨量的谷底（`GX_SPLIT_VALLEY`、宽 ≥ `GX_SPLIT_MIN_W`）再分开，每段不窄于中位宽的一半才分。
+    本页没有这种宽带（所有史記／汉书／后汉书页正常列宽都在中位数 1.3 倍以内）时原样返回，不改任何已有页的列窗。"""
+    if len(bands) < 3:
+        return bands
+    ws = sorted(b - a for a, b in bands)
+    med = ws[len(ws) // 2]
+    out: list[list[int]] = []
+    for a, b in bands:
+        if b - a <= GX_WIDE_BAND * med:
+            out.append([a, b])
+            continue
+        seg = np.convolve(cnt[a:b + 1].astype(float), np.ones(9) / 9, "same")
+        out.extend(_valley_split(seg, a, GX_SPLIT_VALLEY * float(seg.max()), GX_SPLIT_MIN_W, max(6, med // 2)) or [[a, b]])
+    return out
+
+
+def _valley_split(seg: np.ndarray, a: int, thr: float, min_valley: int, min_part: int) -> list[list[int]]:
+    low = seg < thr
+    parts: list[list[int]] = []
+    start = None
+    i = 0
+    n = len(seg)
+    while i < n:
+        if low[i]:
+            j = i
+            while j < n and low[j]:
+                j += 1
+            if j - i >= min_valley and start is not None and (i - 1) - start >= min_part:
+                parts.append([a + start, a + i - 1])
+                start = None
+            i = j
+        else:
+            if start is None:
+                start = i
+            i += 1
+    if start is not None and (n - 1) - start >= min_part:
+        parts.append([a + start, a + n - 1])
+    return parts if len(parts) >= 2 else []
+
+
 def guanxian_columns(gray: np.ndarray, ink: np.ndarray | None, frame: tuple[float, float] | None = None,
                      min_gap_frac: float = 0.012) -> list[tuple[int, int, int, int]]:
     """框外（书名框左边）的墨带 → 列窗 ``(x0, x1, y0, y1)``（图上左原点，y 是该带墨的首末行）。
@@ -237,7 +284,8 @@ def guanxian_columns(gray: np.ndarray, ink: np.ndarray | None, frame: tuple[floa
         ink = _binarize(gray)
     x_hi = int((frame[0] if frame else W) - 0.01 * W)
     m = int(.02 * W)
-    prof = ink[int(.04 * H):int(.96 * H), m:max(m, x_hi)].sum(0) > 0
+    cnt = ink[int(.04 * H):int(.96 * H), m:max(m, x_hi)].sum(0)
+    prof = cnt > 0
     gap = max(3, int(min_gap_frac * W))
     bands: list[list[int]] = []
     for i, v in enumerate(prof):
@@ -247,6 +295,7 @@ def guanxian_columns(gray: np.ndarray, ink: np.ndarray | None, frame: tuple[floa
             bands[-1][1] = i
         else:
             bands.append([i, i])
+    bands = _split_wide_bands(cnt, bands)
     out = []
     for a, b in bands:
         if b - a < 6:
