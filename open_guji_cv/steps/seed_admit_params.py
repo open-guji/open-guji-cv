@@ -518,6 +518,13 @@ class SeedAdmitParams(BaseModel):
     """`witness3_top_oppose_hold` 的首选覆盖度门槛（缺省 0.97；缺省不进 dump）。"""
     witness3_top_oppose_gap: float = 0.02
     """`witness3_top_oppose_hold` 的「首选比整理本字高多少」门槛（缺省 0.02；缺省不进 dump）。"""
+    coord_fallback_top_oppose_hold: bool = True
+    """`lane_coord` 的 `coord_fallback` 通道不放「字形库首选高把握、且库不支持要放的字」的格（CV4 2026-12-25，殿本 723 格核对）：与
+    `witness3_top_oppose_hold` 同一判官（`_witness3_top_oppose`，门槛共用 `witness3_top_oppose_cov`／`_gap`）：首选 `top`≠要放的字、语义不同、
+    非豁免对、cov ≥ 门槛，且库判「同字」／要放的字不在候选／首选比它高 ≥ gap → **不放**，留待审并记 `doubts: coord_fallback_top_oppose`、
+    `evidence.lane_skip = {lane: coord_fallback, why: top_oppose, top, ref, cov, ref_cov, basis}`（`ref` 即要放的字）。
+    依据：殿本 723 格逐格核对 coord_fallback 书文错 15 格拦 9、书文没错 1 格拦 0；83 格「首选 cov≥.995」用 #2935 `GUJI_IMG_SELF_REPORT=1`
+    重放，0 格有被摘的本格同图刻例（首选不是自引）。缺省开，写 false 才进参数 dump。"""
     rare_ref_wenyi_hold: bool = True
     """规则 A `rare_ref` 不放「整理本字是文意组字、而库首位不是它」的格（CV4 2026-12-22，与 `witness3_near_pair_hold` 同口径）：
     文意组（日曰、千干、未末、戍戌、汨汩、冑胄；己已巳由 `_JYS` 另管）的字刻形分不出。`rare_ref` 放行字＝整理本字 `ref`，要求 5-b 首位也作 `ref`；
