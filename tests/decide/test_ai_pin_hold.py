@@ -53,11 +53,13 @@ def test_basis_class():
     assert _hold(_texts("之", {"basis_class": "机器首选同字"}), "之", on, cands=["之"]) is None
 
 
-def test_missing_data_holds():
+def test_missing_data_holds_only_when_both_missing():
     t = _texts("宜", {})
-    assert _hold(t, "宜", cands=["且"])["doubt"] == "variant_tie"          # 没有整理本对位
-    assert _hold(t, "宜", ref="宜")["doubt"] == "variant_tie"              # 没有识字候选
-    assert _hold(t, "宜", cands=["宜"]) is None                            # 首选就是钉字
+    assert _hold(t, "宜")["doubt"] == "variant_tie"                        # 两样都缺
+    assert _hold(t, "宜", cands=["且"]) is None                            # 只缺整理本，按候选判
+    assert _hold(t, "宜", cands=["冝"])["doubt"] == "variant_tie"
+    assert _hold(t, "宜", ref="宜") is None                                # 只缺候选，按整理本判
+    assert _hold(t, "宜", ref="冝")["doubt"] == "variant_tie"
     assert _hold(_texts("之", {}), "之") is None                            # 没有异体伴字
 
 

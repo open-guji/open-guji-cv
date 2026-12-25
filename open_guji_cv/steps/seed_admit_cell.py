@@ -132,7 +132,7 @@ def ai_pin_hold(p, human_texts, cell_id: str, ch: str, canon=None, cands=(), ref
     """`cell_id` 的现役 AI 钉该不该退待审；该退返回 `{doubt, why, batch}`。`cands`＝识字候选字（首位在前），`ref`＝整理本对位字。
 
     同义异体**按格判**：这一格两个形之间真有争议（库前 3 或整理本出现了登记异体伴字）才退；库首位就是钉的字算有字形依据，不退。
-    识字候选或整理本缺数据时不能当「没有争议」，钉字有异体伴字就退。
+    识字候选和整理本两样都缺时不能当「没有争议」，钉字有异体伴字就退；只缺一样按有的那样判。
     通假／异义对（`non_variant_pairs`）不算同义异体，但库首位是另一字时按刻的字挂待审。用户确认过／点名豁免的批次、`basis_class=用户定口径` 不退。"""
     from ..feedback.lookup import USER_CONFIRMED_AI_BATCHES
     pin = (getattr(human_texts, "ai_pins", None) or {}).get(cell_id)
@@ -159,9 +159,9 @@ def ai_pin_hold(p, human_texts, cell_id: str, ch: str, canon=None, cands=(), ref
         partners = [c for c in all_partners if c in seen]
         if partners:
             return {"doubt": "variant_tie", "why": "登记异体对上的 AI 钉", "batch": batch, "rival": sorted(partners)}
-        # 缺数据（没有识字候选或没有整理本对位）不能当「没有争议」：异体对上的字一律退
-        if all_partners and not (cands and ref):
-            return {"doubt": "variant_tie", "why": "异体对上的 AI 钉，识字候选或整理本缺数据", "batch": batch, "rival": sorted(all_partners)}
+        # 识字候选和整理本对位两样都缺，判不了，不能当「没有争议」：异体对上的字退；只缺一样按有的那样判
+        if all_partners and not cands and not ref:
+            return {"doubt": "variant_tie", "why": "异体对上的 AI 钉，识字候选和整理本都缺", "batch": batch, "rival": sorted(all_partners)}
     if getattr(p, "ai_pin_require_basis", False):
         ok = (basis_class in ("文意", "全书固定写法", "机器测量")
               or (basis_class == "整理本同字" and ref == ch) or (basis_class == "机器首选同字" and top == ch))
