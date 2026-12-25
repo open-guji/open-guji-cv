@@ -184,6 +184,7 @@ from .seed_admit_cell_state import (  # noqa: F401  CV4 整理 P1a（2026-11-28�
     _occluded,
     _seal_blank_flip,
     _flat_bar_pass,
+    _lone_yi_juan_pass,
     _seg_box_pass,
     _foreign_hold_pass,
     foreign_holds,
