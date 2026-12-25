@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field, field_validator, model_serializer, model_
 from ..core.book import _expand_pages
 from ..core.spec import StepSpec, column_key
 from ..core.step import RunContext, Step, register_step
-from ..products.kinds.cells import CellRec, ColumnCells, CutPointCandidates, PageCells, SeamCandidate
+from ..products.kinds.cells import CellRec, ColumnCells, CutPointCandidates, PageCells, SeamCandidate, seam_ys
 from ..products.kinds.columns import PageWindows
 from ..products.kinds.gate import GateManifest
 from ..seg.cut_select import ckpt_fingerprint, get_judge, scale_suffix
@@ -983,6 +983,8 @@ def _cut_lands_in(cells, tall) -> bool:
 
 
 ALT_CUTS_FLAG = "alt_cuts：按备选格线表切的备选（如 YOLO 字框定的格线），下游按列挑"
+#: 备选列旗：照抄主切法、只换几条格界（`scripts/read_alt_cells.py` 的 `lines` 行）。第四步按它认（`seed_admit_altcut.stroke_alt_cols`）
+ALT_STROKE_FLAG = "stroke_move：主切法只挪了几条格界的备选（横画改归邻格），下游按列挑"
 ALT_CELLS_FLAG = "alt_cells：备选格线表里整列写定的格（YOLO 框字＋小注分类器），下游按列挑"
 
 
@@ -1002,6 +1004,44 @@ ALT_PHANTOM_WIDE = 0.08    # 矮首尾格里满宽墨行（≥ALT_WIDE_ROW）达
 ALT_WIDE_ROW = 0.6
 ALT_HALF_SHORT = 0.6       # 小注同一行相邻两格都矮过这个比例的格距、合起来正好是主切法的一格 → 多劈了一格
 ALT_REJECT_FLAG = "alt_rejected"
+
+
+def _apply_stroke_lines(cc: ColumnCells, lines: list[dict], img, wrec, page_w, ink_threshold: int = 128) -> ColumnCells | None:
+    """备选表 `lines` 行（`scripts/read_alt_cells.py`）→ 主切法的副本，只换写到的格界：格数、格号、别的格原样，
+    没挪界线的格不受影响。`seam` 是折线（从文字带左沿起逐 x，列图坐标），没有就是直线。
+
+    表是照着出表那时的主切法写的：哪条界线在主切法里找不到、或位置已不是 `was`（差过 1px），整行不用（返回 None）。
+    格界另一侧的字格只认同一行（整字／a／b）里紧挨着的那格。"""
+    cells = list(cc.cells)
+    bounds = list(cc.boundaries)
+    moved: set[int] = set()
+    x_lo, x_hi = cc.content_x or (0.0, float(img.shape[1]))
+    for ln in lines:
+        sub, was, y = ln.get("sub"), float(ln["was"]), float(ln["y"])
+        seam = seam_ys(ln.get("seam"))
+        i = next((i for i, c in enumerate(cells) if c.slot == ln["slot"] and c.sub == sub and c.kind != "blank"), None)
+        j = next((j for j, c in enumerate(cells) if c.sub == sub and c.kind != "blank" and i is not None and j != i
+                  and abs(c.y0 - cells[i].y1) <= 2 and c.slot != cells[i].slot), None)
+        if j is None or abs(cells[i].y1 - was) > 1 or not cells[i].y0 < y < cells[j].y1:
+            return None
+        if seam is not None and len(seam) != int(round(x_hi)) - int(round(x_lo)):
+            return None
+        if sub is None and 0 < cells[i].pos < len(bounds) and abs(bounds[cells[i].pos] - was) <= 1:
+            bounds[cells[i].pos] = y
+        cells[i] = cells[i].model_copy(update={"y1": y, "seam_bottom": seam})
+        cells[j] = cells[j].model_copy(update={"y0": y, "seam_top": seam})
+        moved |= {i, j}
+    mapper = ColumnMapper.of(page_w, wrec) if wrec is not None else None
+    for i in moved:
+        c = cells[i]
+        cells[i] = c.model_copy(update={
+            "ink_ratio": _box_ink_ratio(img, c.x0, c.y0, c.x1, c.y1, ink_threshold),
+            "quad_page": None if mapper is None else [(round(x, 2), round(v, 2)) for x, v in mapper.quad_tr(c.x0, c.y0, c.x1, c.y1)]})
+    cuts = {cells[i].slot for i in moved}
+    return cc.model_copy(update={
+        "cells": cells, "boundaries": bounds, "origin": ALT_ORIGIN_MODEL, "flags": [*cc.flags, ALT_STROKE_FLAG],
+        # 挪过的切点，原来那几条候选切线不再是它的候选
+        "cut_candidates": [k for k in cc.cut_candidates if not {k.slot_above, k.slot_below} <= cuts]})
 
 
 def _alt_origin_of(flags) -> str:
@@ -3373,9 +3413,30 @@ class RowSegmentStep(Step):
             alt_out = [c for c in alt_out if c.col in keep]
             if alt_out:
                 pc = pc.model_copy(update={"alt_columns": alt_out})
+        if alt_cuts_tab:
+            pc = self._stroke_alts(ctx, p, page, pc, alt_cuts_tab, wins, ov)
         if p.lattice:
             pc = self._lattice(ctx, p, page, pc)
         return {"cells": pc}
+
+    @staticmethod
+    def _stroke_alts(ctx, p, page: int, pc: PageCells, table: dict, wins: PageWindows, ov) -> PageCells:
+        """备选表里的 `lines` 行：只挪几条格界的备选（横画改归邻格）。表照本步最后的主切法写，所以放在最后套；列图高变了、
+        人裁过或人钉的列不套。本列已有别的备选时排在后面另给一个号（a2…，第四步要开 `seed_admit.alt_pick_k`、`alt_pick_swap`
+        才读得到），不挤掉它。没有这种行时 `pc` 原样返回。"""
+        alts = list(pc.alt_columns)
+        for c in pc.columns:
+            row = table.get((page, c.col)) or {}
+            if not row.get("lines") or not c.ok or "roster" in c.flags or ov.column(page, c.col).blocks_layout:
+                continue
+            img = ctx.image("column_image", column_key(page, c.col))
+            if row.get("lines_h") != img.shape[0]:
+                continue
+            got = _apply_stroke_lines(c, row["lines"], img, wins.column(c.col), wins.page_size[0], p.ink_threshold)
+            if got is not None:
+                n = sum(a.col == c.col for a in alts)
+                alts.append(got.model_copy(update={"alt_id": f"a{n + 1}"}) if n else got)
+        return pc.model_copy(update={"alt_columns": alts}) if len(alts) > len(pc.alt_columns) else pc
 
     @staticmethod
     def _lattice(ctx, p, page: int, pc: PageCells) -> PageCells:

@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- MINOR（12-25；**指纹变更：char_decide、cell_state、group_decision 起过期**，`row_segment` 已登记等价、不过期；缺省不启用）：横画归属 v3。备选表多认一种 `lines` 行（只挪几条格界，整字列带折线），`row_segment` 在最后照抄主切法另出一份备选，不挤掉本列别的备选；第四步对这种列只看挪过的格有没有多认对，没挪过的格照抄主切法那遍的结果。五部书 3228 列实跑：出备选 50 列、换上 10 列、改坏 0；改对 4 个认错的字（1 个原来已自动放行），待审多 1 格。数字见 `doc/2-切字/笔画归属.md`。
 - PATCH（12-25；**指纹变更：无**，没有步骤用到）：`seg/stroke_owner.py`、`scripts/read_alt_cells.py` 收窄为 v2，只许挪一横、一点一横；直线格界会切掉笔画的列不出备选、只列待看。四书 1710 列全换的改坏 20 → 3，按整理本挑中的 0 改坏；仍不启用，原因与数字见 `doc/2-切字/笔画归属.md`。
 - MINOR（CV3 2026-12-25，借库新增一档 `scope: human+ai`；**指纹变更：无**——缺省档与现有册配置不变，只有把 `glyph_lib.borrow.scope` 改成 `human+ai` 的册，其 glyph_match 借库指纹才变）：借库除人裁外，再借「来源 human、但 level 记成 ai、且准入证据 `confirmed=claude_vision`（逐张看图确认过）、未撤销」的刻例。借来的刻例在借方仍不进 admissions、label_status 记 borrowed_human、same 判决降一档，不当人裁证据；只是能当识别参照。起因：12-23 补写 level 后殿本约 966～1,008 条 AI 确认刻例在 `scope=human` 下不再被借（g15 起全上古文变差）。按逐条属性判，不按批名。
 
