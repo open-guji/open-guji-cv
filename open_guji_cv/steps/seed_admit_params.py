@@ -1122,6 +1122,9 @@ class SeedAdmitParams(BaseModel):
     """字形分不开、含义不同的字对（`config/dicts/meaning_only_pairs.tsv`：日曰、干千，表里加行即生效）不凭库匹配／整理本放行（CV4 2026-12-25，CV0 令；
     **缺省关**，各书回放新增待审 <放行格 1% 再转缺省开）：放行字在某对里、另一字是整理本字或 3a 前三，且通道不是 context／group_flow／人裁等
     （`admit_risks.MEANING_ONLY_KEEP`）→ 退待审，疑问码 `pure_meaning_pair`。比 `pure_meaning_pairs`（连文意也不放）宽一档。只放→审，不改字，不动人裁。"""
+    meaning_ctx_only_gap: float = 0.008
+    """`meaning_ctx_only` 的库分差界（CV4 2026-12-25）：整理本与首选同字、对位 equal 时，对手字在库第二且与首选 cov 差 < 此值才退待审；≥1＝全退。
+    另三种站不稳（无整理本字、对位非 equal、对手字是库首位）不看这个界，一律退。"""
     pair_clf_oppose: bool = False
     """3b 终判档反对放行字的格退回待审（CV4 2026-12-25，全唐文 272 误字格；CV0 令做成开关、**缺省关**）：任何非人裁通道放的字，
     `glyph_match.stage.pair` 对这字所在的一对有终判档（tier≥3）证据、倾向另一字 → 不放。只放→审，不改字，不动人裁。"""

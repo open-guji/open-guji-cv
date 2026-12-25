@@ -474,34 +474,57 @@ def meaning_only_pairs(path: str | None = None) -> frozenset:
     return frozenset(out)
 
 
-def meaning_ctx_only_pass(res, gm: dict | None, pairs=None) -> int:
-    """就地把「牵涉纯文意字对、却凭库匹配／整理本通道放行」的格降成待审，返回降了几格（CV4 2026-12-25，CV0 令；缺省关）。
-    牵涉＝放行字在某对里，且对里另一个字是整理本字（evidence.ledger.ref）或 3a 候选前三里的一个。通道不在 `MEANING_ONLY_KEEP` 就降，
-    疑问码 `pure_meaning_pair`（待审原因已归 near_form，manager 认），evidence.meaning_only 记 {pair, channel}。
+MEANING_ONLY_GAP = 0.008   # 抽样定的库分差界：整理本与首选同字、对位稳时，对手字在库第二、与首选 cov 差 < 此值才退（脉经 1:24:11:13 差 .0073、1:22:3:18a 差 .0022 必须退住）
+
+
+def meaning_ctx_only_pass(res, gm: dict | None, align: dict | None = None, pairs=None, gap: float = MEANING_ONLY_GAP) -> int:
+    """就地把「牵涉纯文意字对、却凭库匹配／整理本通道放行」且证据站不稳的格降成待审，返回降了几格（CV4 2026-12-25，CV0 令；缺省关）。
+    牵涉＝放行字在某对里，且对里另一个字（对手）是整理本字或 3a 候选前三之一。通道不在 `MEANING_ONLY_KEEP` 才看，且只退「站不稳」的：
+    ① 没有整理本字（只靠库）；② 整理本对位不是 equal（replace 等，对位不稳）；③ 对手字是库首位（库反对放行字）；
+    ④ 对手字在库第二、与首选 cov 差 < `gap`（库分近平分）。整理本与首选同字、对位 equal、库分差明显的照放。`gap`≥1＝不看分差全退。
+    抽样（汉书、史記、后汉书、全唐文各 100 个被全量规则退掉的格，opus／sonnet 两路只凭文意盲判）：0 格两路都不同意放行字，
+    所以不收窄的全量规则（汉书 3.12%）多退的几乎都是本来对的，才有这几条。
+    疑问码 `pure_meaning_pair`（待审原因归 near_form），evidence.meaning_only 记 {pair, channel, why}。
     不动：人裁、provenance=seed、疑问码带 excluded 的格、`MEANING_ONLY_KEEP` 里的通道。只放→审，不改字。"""
     from .seed_admit_common import _demote
     pairs = meaning_only_pairs() if pairs is None else frozenset(pairs)
     if not pairs:
         return 0
     cells = {c["id"]: c for col in (gm or {}).get("columns", []) for c in col.get("chars", [])}
+    aln = {c["id"]: c for c in (align or {}).get("chars", [])}
     n = 0
     for col in res.columns or []:
         for rec in col.chars or []:
             if not rec.admit or _is_human(rec) or rec.provenance == "seed" or rec.channel in MEANING_ONLY_KEEP \
                     or "excluded" in (rec.doubts or []) or not rec.char:
                 continue
-            led = (rec.evidence or {}).get("ledger") or {}
-            ref = led.get("ref")
-            seen = {c[0] for c in sorted((cells.get(rec.id) or {}).get("candidates") or [], key=lambda t: -t[1])[:3]}
-            if isinstance(ref, (list, tuple)) and ref and ref[0]:
-                seen.add(ref[0])
-            hit = next((pr for pr in pairs if rec.char in pr and (pr - {rec.char}) <= seen), None)
+            cs = sorted((cells.get(rec.id) or {}).get("candidates") or [], key=lambda t: -t[1])
+            a = aln.get(rec.id) or {}
+            ref = a.get("align_char")
+            led_ref = ((rec.evidence or {}).get("ledger") or {}).get("ref")
+            ref_op = a.get("align_op")
+            if not ref and isinstance(led_ref, (list, tuple)) and led_ref and led_ref[0]:
+                ref, ref_op = led_ref[0], (led_ref[1] if len(led_ref) > 1 else None)
+            top3 = [c[0] for c in cs[:3]]
+            hit = next((pr for pr in pairs if rec.char in pr and (pr - {rec.char}) <= (set(top3) | ({ref} if ref else set()))), None)
             if hit is None:
+                continue
+            (partner,) = hit - {rec.char}
+            why = None
+            if not ref:
+                why = "no_ref"
+            elif ref_op not in (None, "equal"):
+                why = "ref_unstable"
+            elif cs and cs[0][0] == partner:
+                why = "lib_opposes"
+            elif len(cs) > 1 and cs[1][0] == partner and float(cs[0][1]) - float(cs[1][1]) < gap:
+                why = "lib_tie"
+            if why is None:
                 continue
             ch = rec.channel
             _demote(rec, "meaning_ctx_only")
             rec.admit, rec.channel = False, None
             rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "pure_meaning_pair"]))
-            rec.evidence = {**(rec.evidence or {}), "meaning_only": {"pair": "".join(sorted(hit)), "channel": ch}}
+            rec.evidence = {**(rec.evidence or {}), "meaning_only": {"pair": "".join(sorted(hit)), "channel": ch, "why": why}}
             n += 1
     return n

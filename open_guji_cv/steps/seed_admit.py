@@ -517,7 +517,7 @@ class SeedAdmitStep(Step):
             ctx.log(f"seed_admit p{page}: 3b 与整理本同指一形、放行字相反（pair_clf_opposite）{k} 格送审")
         if p.meaning_ctx_only:
             from .admit_risks import meaning_ctx_only_pass
-            m = _score.traced("meaning_ctx_only", meaning_ctx_only_pass)(res, gm)
+            m = _score.traced("meaning_ctx_only", meaning_ctx_only_pass)(res, gm, align, gap=p.meaning_ctx_only_gap)
             if m:
                 ctx.log(f"seed_admit p{page}: 字形分不开、含义不同的字对不凭库匹配放行（meaning_ctx_only）{m} 格送审")
         if p.pair_clf_oppose:
