@@ -1263,6 +1263,115 @@ def _small_box_pass(ctx: RunContext, page: int, out: list) -> int:
     return n
 
 
+#: 整段等长补配错位闸（`replace_run`，CV4 2026-12-25，CV0 令：纳兰词 172:6 回退）：对位里一整段 replace（等长空档按位置一一对应，册级补丁 align_gap_patch
+#: 或 replace_max_len 放大后出现）默认「一格一字」。这段里有框被切碎（过小）／并格（过高），或有格的 3a 读字很有把握（cov≥0.95）却等于**邻格**的整理本字，
+#: 就说明格与字不是一一对的，整段位置错开一两格——靠整理本位置放行的格（p_ref／context／ref_lib／ref_ctx）退回待审。
+#: 不动：match_ref（机器自己读出同字）、人裁钉、夹注半格、run 外的格。
+REPLACE_RUN_MIN = 3
+REPLACE_RUN_CHANNELS = frozenset({"p_ref", "context", "ref_lib", "ref_ctx"})
+REPLACE_RUN_SMALL, REPLACE_RUN_TALL, REPLACE_RUN_SHIFT_COV, REPLACE_RUN_SHIFT_SPAN = 0.5, 1.6, 0.95, 3
+
+
+def replace_run_defects(columns, ar_chars, top1) -> dict[str, dict]:
+    """主列（无 sub）里连续 replace 段（≥`REPLACE_RUN_MIN` 格、slot 连续）是否「格字不一一对」→ {格 id: {"why", "run": [ids]}}（段内**所有**格，由调用方挑放行格降）。
+    `columns`：列视图（bbox_page）；`ar_chars`：align_ref.chars；`top1(id)`→(字, cov) 或 None（3a 首选）。纯函数。"""
+    import statistics
+    ops = {str(_g(x, "id")): (_g(x, "align_op"), _g(x, "align_char")) for x in ar_chars or []}
+    out: dict[str, dict] = {}
+    for col in columns or []:
+        main = [c for c in (_g(col, "chars") or []) if not _g(c, "sub") and (_g(c, "slot") or 0) > 0 and _g(c, "bbox_page")]
+        main.sort(key=lambda c: _g(c, "slot"))
+        if len(main) < SMALL_BOX_MIN_CELLS:
+            continue
+        hs = [float(_g(c, "bbox_page")[3]) - float(_g(c, "bbox_page")[1]) for c in main]
+        u = statistics.median(hs)
+        if u <= 0:
+            continue
+        i = 0
+        while i < len(main):
+            cid = str(_g(main[i], "id"))
+            if ops.get(cid, (None,))[0] != "replace":
+                i += 1
+                continue
+            j = i
+            while (j + 1 < len(main) and ops.get(str(_g(main[j + 1], "id")), (None,))[0] == "replace"
+                   and _g(main[j + 1], "slot") == _g(main[j], "slot") + 1):
+                j += 1
+            run = list(range(i, j + 1))
+            i = j + 1
+            if len(run) < REPLACE_RUN_MIN:
+                continue
+            ids = [str(_g(main[k], "id")) for k in run]
+            why = None
+            for k in run:
+                r = hs[k] / u
+                if (r < REPLACE_RUN_SMALL and (ops[str(_g(main[k], "id"))][1] or "") in SMALL_BOX_FLAT_CHARS + "".join(_SMALL_BOX_SKIP)):
+                    continue                      # 整理本字本来就是扁的（一二三）或非字（○□）：框扁是对的
+                if r < REPLACE_RUN_SMALL or r > REPLACE_RUN_TALL:
+                    why = {"kind": "geom", "cell": str(_g(main[k], "id")), "h": round(r, 2)}
+                    break
+            if why is None:
+                refs = {k: ops[str(_g(main[k], "id"))][1] for k in run}
+                for k in run:
+                    t = top1(str(_g(main[k], "id")))
+                    if not t or not t[0] or (t[1] or 0) < REPLACE_RUN_SHIFT_COV or t[0] == refs[k]:
+                        continue
+                    for k2 in run:
+                        if k2 != k and abs(k2 - k) <= REPLACE_RUN_SHIFT_SPAN and refs[k2] == t[0]:
+                            why = {"kind": "shift", "cell": str(_g(main[k], "id")), "char": t[0], "ref_at": str(_g(main[k2], "id"))}
+                            break
+                    if why:
+                        break
+            if why:
+                for cid in ids:
+                    out[cid] = {**why, "run": ids}
+    return out
+
+
+def _replace_run_pass(ctx: RunContext, page: int, out: list) -> int:
+    """整段等长补配错位闸（只降级，恒开、不分书，CV4 2026-12-25，CV0 令，判据见 `replace_run_defects`）：段里靠整理本位置放行的格（`REPLACE_RUN_CHANNELS`，
+    人裁钉／夹注半格除外）退回待审：doubt `seg_defect`＋`replace_run`（待审原因仍归 seg_defect，不新增原因码），`evidence.replace_run` 记判据与段。→ 降级格数。"""
+    cand = {rec.id for col in out for rec in (col.chars or []) if rec.admit and rec.channel in REPLACE_RUN_CHANNELS
+            and not _scratch_pin_exempt(rec) and not (rec.sub if hasattr(rec, "sub") else None)}
+    if not cand:
+        return 0
+    try:
+        ar = ctx.product("align_ref", page)
+        ci = ctx.product("char_index", page)
+    except Exception:                     # noqa: BLE001
+        return 0
+    chars = _g(ar, "chars") or []
+    if not any(_g(x, "align_op") == "replace" for x in chars):
+        return 0
+    try:
+        gm = ctx.product("glyph_match", page)
+    except Exception:                     # noqa: BLE001
+        gm = None
+    tops: dict[str, tuple] = {}
+    for col in _g(gm, "columns") or []:
+        for x in _g(col, "chars") or []:
+            cs = _g(x, "candidates") or []
+            if cs:
+                tops[str(_g(x, "id"))] = (cs[0][0], cs[0][1])
+    bad = replace_run_defects(_view_columns(ctx, page, ci), chars, tops.get)
+    n = 0
+    hits: list[str] = []
+    for col in out:
+        for rec in col.chars or []:
+            why = bad.get(rec.id)
+            if not why or rec.id not in cand:
+                continue
+            rec.evidence = {**(rec.evidence or {}), "replace_run": why}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect", "replace_run"]))
+            _demote(rec, "replace_run")
+            hits.append(f"{rec.id}「{rec.char}」{why['kind']}")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: 整段补配错位闸 {len(hits)} 格退回待审（doubt seg_defect／replace_run）：{'；'.join(hits)}")
+    return n
+
+
 #: 无整理本字的「一二三」闸（`noref_bar`，CV4 2026-12-25，CV0 定）：整理本没有这一位（match_solo／group_flow／context／seal／coord_fallback／iron 放行）时，
 #: 放行字是 一二三 的格不放（单横类字形里只剩几道横，框切坏、残笔、空白、框线都长这样，没有第二证据分不开）。两路盲看抽样（Sonnet 5.5＋Opus，9 本）：
 #: 「一」100 格里两路都读整字的 58、两路都读非整字的 25（残笔 9／空白或线 10／多字 5／看不清 1）、分歧 16；「二三」99 格里确认错 10（残笔 6／空白或线 2／看不清 1／数错横画 1）、分歧 14。
