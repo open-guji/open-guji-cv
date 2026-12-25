@@ -452,7 +452,7 @@ class AlignRefParams(BaseModel):
     ref2_fill_gaps: bool = True
     """备用参校本补空（CV4 2026-12-24，朱楓林集册2 p62:4）：主参校本整页锚上了、但某些格没有参校字（主本整句缺／文不同），
     再用备用参校本（同 `ref2_fingerprint` 那组）把本页重锚一遍，**只给主本没有对位字的格补字**（`AlignRec.src="ref2"`）。
-    采信闸：备用本整页要锚上、equal ≥`REF2_MIN_EQUAL_FRAC`，且两本在**都有字的格**上同字率 ≥`REF2_FILL_AGREE`（防锚错）。缺省**开**（2026-12-24 起；只对册里配了备用参校本的书起作用——`ref2_fingerprint` 为空时整个不进参数 dump，没有备用本的书参数哈希不变；有备用本的书哈希变，align_ref 起过期）。
+    采信闸：备用本整页要锚上、equal ≥`REF2_MIN_EQUAL_FRAC`，且两本在**都有字的格**上同字率 ≥`REF2_FILL_AGREE`（防锚错；比同字时同义异体算同字，补进来的仍是备用本原字）。缺省**开**（2026-12-24 起；只对册里配了备用参校本的书起作用——`ref2_fingerprint` 为空时整个不进参数 dump，没有备用本的书参数哈希不变；有备用本的书哈希变，align_ref 起过期）。
     只多给参校字，放行照旧要字形库首位同意（`ref_conv_hold`、`lib_gate`）；补来的字有登记异体伴字一律退待审。"""
     fill_fingerprint: str = ""
     """补缺本（册配置 `references[].use: fill`，GUJI-778）的文件指纹：册里有补缺本时由
@@ -1577,13 +1577,15 @@ def _ref2_fill_gaps(ctx, p: "AlignRefParams", page: int, slots: list[tuple], lab
     if not alt:
         return labs, frozenset()
     alabs = alt[0]
+    from ..clustering.variants import VariantMap
+    fold = VariantMap.load().normalize_text      # 只归并同义异体（脉脈类没登记的、己已类形近异义的不并）
     have = {lab.instance_id: lab for lab in labs}
     shared = same = 0
     for lab in alabs:
         m = have.get(lab.instance_id)
         if m is not None:
             shared += 1
-            same += int(m.char == lab.char)
+            same += int(fold(m.char or "") == fold(lab.char or ""))
     if shared < REF2_FILL_MIN_SHARED or same < REF2_FILL_AGREE * shared:
         return labs, frozenset()
     add = [lab for lab in alabs if lab.instance_id not in have]

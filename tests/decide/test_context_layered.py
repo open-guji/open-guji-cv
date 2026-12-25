@@ -129,10 +129,10 @@ def test_oppose_leaves_alone(kw):
 
 
 def test_only_context_groups():
-    """只拦登记为看上下文的组：异体（陳陣）、只按字形的组（楊揚）、没登记的组（州洲）不拦；混用字组登记表里的天夭照拦（用户 12-23 定按文意）。"""
+    """只拦登记为看上下文的组：异体（陳陣）、只按字形的组（楊揚）、照刻形录的刺剌、没登记的组（州洲）不拦；混用字组登记表里的天夭照拦（用户 12-23 定按文意）。"""
     allowed = ctx_oppose_pairs()
     assert {frozenset(x) for x in ("己已", "日曰", "天夭", "土士", "王玉")} <= allowed
-    assert not {frozenset(x) for x in ("陳陣", "楊揚", "州洲", "王壬")} & allowed
+    assert not {frozenset(x) for x in ("陳陣", "楊揚", "州洲", "王壬", "刺剌")} & allowed
     assert _pass(cands=(("天", .95), ("夭", .95)), group="天夭", pick="夭", char="天")[1] == 1
     assert _pass(cands=(("楊", .95), ("揚", .95)), group="楊揚", pick="揚", char="楊")[1] == 0
 

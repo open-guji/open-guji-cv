@@ -77,6 +77,34 @@ def test_keeps_current_when_not_better():
     assert SO.reassign(owner, 3, P, lambda gs: [("?", .5)] * len(gs)) is None      # 认字分不出高下：维持现状
 
 
+def like(glyphs, chars):
+    """假的「像不像」：首位字照 `read`；另外「一」「二」互相也有一点像（少一横仍是个像样的字）。"""
+    near = {"一": "二", "二": "一"}
+    return [{c: q for c, q in ((ch, p), (near.get(ch), .01)) if c in chars} for ch, p in read(glyphs)]
+
+
+def test_known_text_decides_when_both_sides_read_well():
+    """「二｜日」和「一｜旦」（这里横＋块读作百）两边都成字，认字的首位分不出；知道整理本是「二日」就归上字，是「一百」就归下字。"""
+    ink = np.zeros((200, 100), bool)
+    bar(ink, 20), bar(ink, 70), block(ink, 100, 160)
+    up, down = (np.where(ink, (np.arange(200) >= cut)[:, None].astype(np.int16), np.int16(-1)) for cut in (85, 50))
+    assert SO.reassign(up, 2, P, read, [{"二"}, {"日"}], like) is None
+    got = SO.reassign(up, 2, P, read, [{"一"}, {"百"}], like)
+    assert np.array_equal(got.owner, down) and set(got.fits) == {0, 1} and SO.by_ref(got)
+    # 只有一边更像、另一边没变：不算整理本支持
+    from dataclasses import replace
+    assert not SO.by_ref(replace(got, fits={0: (.5, .5), 1: (.01, .8)}))
+    # 上格没有整理本字可比：下格从不像变成很像才算，一二三不能单独作证
+    one = replace(got, fits={1: (.01, .8)})
+    assert SO.by_ref(one, {1: "高"}) and not SO.by_ref(one, {1: "二"}) and not SO.by_ref(replace(got, fits={1: (.6, .8)}), {1: "高"})
+    # 挪了两条格界，另一条两侧都没有字可比：不算
+    assert SO.ref_supports([0, 1], [0], {1: (.01, .8)}) and not SO.ref_supports([0, 1, 4, 5], [0, 4], {1: (.01, .8)})
+    assert np.array_equal(SO.reassign(down, 2, P, read, [{"二"}, {"日"}], like).owner, up)
+    # 该有的字怎么分都认不出来：那一格退回看首位概率，不算「按整理本比过」
+    got = SO.reassign(up, 2, P, read, [{"一"}, {"龜"}], like)
+    assert got is not None and set(got.fits) == {0}
+
+
 def shape(draw):
     m = np.zeros((40, 100), bool)
     draw(m)
@@ -210,6 +238,10 @@ def test_stroke_alt_keeps_other_alts_and_skips_pinned():
     got = run({(7, n): row for n in (1, 2, 3, 4)})
     assert [(a.col, a.alt_id, a.origin) for a in got.alt_columns] == [(2, None, None), (1, None, "model"), (2, "a2", "model")]
     assert got.columns == pc.columns
+    # 挪过的每一格都按整理本字比过才带上那份依据
+    said = [{"slot": 1, "sub": None, "ref": "一"}, {"slot": 2, "sub": None, "ref": "百"}]
+    flags = [run({(7, 1): {**row, "read": said, "by_ref": ok}}).alt_columns[-1].flags[-1] for ok in (True, False)]
+    assert flags[0] == "stroke_ref：1=一,2=百" and flags[1].startswith("stroke_move")
     assert run({(7, 1): {**row, "lines_h": 310}}) is pc and run({(7, 1): {"cells": []}}) is pc
 
 
@@ -234,5 +266,5 @@ def test_real_column_yi_bai_san():
     x0, x1 = kw["content_x"]
     ys = [1818, 1935, 2048, 2158, 2271, 2351]
     cells = [_cell(17 + i, a, b, x0=x0, x1=x1) for i, (a, b) in enumerate(zip(ys, ys[1:]))]
-    row = m.column_row(img, NS(cells=cells, content_x=(x0, x1)), kw["period"], m.reader())
+    row = m.column_row(img, NS(cells=cells, content_x=(x0, x1)), kw["period"], m.reader()[0])
     assert "".join(n["new"] for n in row["read"]) == "一百三十"

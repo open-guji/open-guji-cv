@@ -11,6 +11,12 @@ from open_guji_cv import cli_v2
 from open_guji_cv import preflight
 
 
+@pytest.fixture(autouse=True)
+def _index_ok(monkeypatch):
+    """CI 没有字体档：罕见字索引检查在本文件里用假结果，它自己的用例在 tests/test_fonts_missing_stop.py。"""
+    monkeypatch.setattr(preflight, "rare_index_problem", lambda: None)
+
+
 def _eng(cut_judge="unet", shadow_veto=False, det_warp=True):
     vals = {"row_segment": SimpleNamespace(cut_judge=cut_judge), "char_decide": SimpleNamespace(shadow_veto=shadow_veto),
             "column_warp": SimpleNamespace(det_warp=det_warp)}

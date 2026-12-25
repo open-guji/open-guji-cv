@@ -117,12 +117,15 @@ def _book_page(target: dict) -> tuple[str | None, int | None]:
 class RevGate:
     """一次读取用一个：按册记住 yaml 的 `source_rev`，并数下不采信的条数（按册）。"""
 
-    def __init__(self, books_dir: Path | None = None):
+    def __init__(self, books_dir: Path | None = None, *, feedback_dir: Path | None = None, allow_u: bool = False):
         self.books_dir = books_dir
+        self.feedback_dir = Path(feedback_dir) if feedback_dir is not None else None
+        self.allow_u = bool(allow_u)
         self._rev: dict[str, int | None] = {}
         self._compat: dict[str, tuple[int, ...]] = {}
         self._excl: dict[str, frozenset[int]] = {}
         self.dropped: dict[str, int] = {}
+        self.admitted_by_u: dict[str, int] = {}
 
     def rev(self, book: str) -> int | None:
         if book not in self._rev:
@@ -133,6 +136,34 @@ class RevGate:
         """这册的判据：`(source_rev, 兼容 rev, 不认兼容的页)`。过闸结果缓存（`EventLog._gate_cached`）按它判是否要重判。"""
         rev = self.rev(book)
         return rev, self._compat.get(book, ()), self._excl.get(book, frozenset())
+
+    def _admits_by_u(self, book: str, target: dict) -> bool:
+        """仅当 `allow_u=True`、`anchor.source_rev is None`、`anchor.u` 为正整数、且现行身份账里该 `u` 唯一指向同格号时放行。"""
+        if not (self.allow_u and self.feedback_dir is not None):
+            return False
+        anchor = (target or {}).get("anchor") or {}
+        if anchor.get("source_rev") is not None:
+            return False
+        u = anchor.get("u")
+        if isinstance(u, bool) or not isinstance(u, int) or u <= 0:
+            return False
+        key = str((target or {}).get("key") or "")
+        if not key:
+            return False
+        try:
+            from .decision_rows import _ledger_current
+            cur = _ledger_current(str(self.feedback_dir), book)
+        except Exception:  # noqa: BLE001
+            return False
+        if not cur:
+            return False
+        cells = cur.get(u)
+        if not cells or len(cells) != 1:
+            return False
+        cell = str(next(iter(cells)))
+        bare_cell = cell[3:] if cell.startswith("v2:") else cell
+        bare_key = key[3:] if key.startswith("v2:") else key
+        return bare_cell == bare_key
 
     def admits(self, kind: str | None, target: dict) -> bool:
         if kind in GATE_EXEMPT_KINDS:
@@ -149,6 +180,9 @@ class RevGate:
                                                             and int(page) not in self._excl.get(book, ())))
         except (TypeError, ValueError):
             ok = False
+        if not ok and got is None and self._admits_by_u(book, target or {}):
+            self.admitted_by_u[book] = self.admitted_by_u.get(book, 0) + 1
+            return True
         if not ok:
             self.dropped[book] = self.dropped.get(book, 0) + 1
         return ok

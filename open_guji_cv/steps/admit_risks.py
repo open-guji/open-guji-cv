@@ -399,17 +399,22 @@ CTX_OPPOSE_P = 0.99
 CTX_OPPOSE_GAP = 0.01
 
 
+#: 刻本就这么刻、一律照刻形录的字对，上下文说了不算：刺／剌 的人裁里模型反对 66 格，66 格都照刻形定「剌」（2026-12-25 量）
+CTX_OPPOSE_SHAPE_ONLY = frozenset({frozenset("刺剌")})
+
+
 @lru_cache(maxsize=1)
 def ctx_oppose_pairs() -> frozenset:
     """上下文可以拦的字对（无序对）：近形登记表 `handling.context` 为真的组，加混用字组登记表（`wenyi.json`，用户定按文意判的，如天夭）。
-    登记成异体的对、`VariantMap` 同语义的对不算：同义异体只按字形判（用户 12-23）；没登记的组缺省不拦（CV0／CV4 12-24）。"""
+    登记成异体的对、`VariantMap` 同语义的对不算：同义异体只按字形判（用户 12-23）；没登记的组缺省不拦（CV0／CV4 12-24）；
+    `CTX_OPPOSE_SHAPE_ONLY` 里照刻形录的对也不算。"""
     from ..clustering.variants import VariantMap
     from ..groups import near_registry, wenyi
     groups = [g.chars for g in near_registry.load().groups.values() if g.type != "variant" and g.handling["context"]]
     groups += wenyi.groups().values()
     sem, var = VariantMap.load().semantic, _pairs()[1]
     return frozenset(p for cs in groups for a in cs for b in cs if a != b
-                     for p in [frozenset((a, b))] if p not in var and sem(a) != sem(b))
+                     for p in [frozenset((a, b))] if p not in var and p not in CTX_OPPOSE_SHAPE_ONLY and sem(a) != sem(b))
 
 
 def ctx_oppose_pass(res, gm: dict | None, layered: dict | None) -> int:
@@ -450,3 +455,39 @@ def ctx_oppose_pass(res, gm: dict | None, layered: dict | None) -> int:
 def count_why(res) -> Counter:
     return Counter(((r.evidence or {}).get("ref_only_form") or {}).get("why")
                    for col in res.columns or [] for r in col.chars or [] if (r.evidence or {}).get("ref_only_form"))
+
+
+def ai_pin_pair_check_hit(rec, gm_rec: dict | None) -> dict | None:
+    """PLANNED `ai_pin_pair_check`（入口检查 C4，纯检测、不改现行缺省放行）：
+    AI 钉（`core.ruling_class.is_ai_pin`）且 `glyph_match.near_shape.pair` 非空、钉字不在 `pair` 内 → 返回命中详情 dict，否则 None。"""
+    from ..core.ruling_class import is_ai_pin
+    ch = rec.get("char") if isinstance(rec, dict) else getattr(rec, "char", None)
+    if not ch or not is_ai_pin(rec):
+        return None
+    ns = (gm_rec or {}).get("near_shape") or {}
+    pair = ns.get("pair")
+    if not pair:
+        return None
+    chars = set("".join(pair)) if isinstance(pair, (list, tuple)) else set(str(pair))
+    if len(chars) < 2 or ch in chars:
+        return None
+    return {"char": ch, "pair": "".join(sorted(chars))}
+
+
+def ai_pin_second_evidence_missing(rec, *, lib_top: str | None = None, ref_char: str | None = None,
+                                   coord_char: str | None = None, same_group=None) -> dict | None:
+    """PLANNED `ai_pin_second_evidence`（与 metrics/ `AI_PIN_NO_SECOND_EVIDENCE_CELLS` 同口径，纯检测）：
+    AI 钉的字与库首位、整理本字、坐标对位字全都不符（且不与其中任一字同组）→ 返回缺失详情 dict，否则 None。"""
+    from ..core.ruling_class import is_ai_pin
+    ch = rec.get("char") if isinstance(rec, dict) else getattr(rec, "char", None)
+    if not ch or not is_ai_pin(rec):
+        return None
+    same = same_group or (lambda a, b: False)
+    supports = []
+    for name, val in (("lib_top", lib_top), ("ref_char", ref_char), ("coord_char", coord_char)):
+        if val and (val == ch or same(ch, val)):
+            supports.append(name)
+    if supports:
+        return None
+    return {"char": ch, "lib_top": lib_top, "ref_char": ref_char, "coord_char": coord_char}
+
