@@ -6,6 +6,7 @@
 ## [未发版]
 
 - MINOR（CV3 2026-12-25，跟随格；**指纹变更：无**——只有被借库目录带 `follow_excluded_ids.txt` 或证据带 follow 的才变）：借库（scope=human／human+auto／human+ai）跳过跟随格刻例（manager 出库时把名单解成实例号写进被借库目录 `follow_excluded_ids.txt`）；评测考题与金标采集认 `payload.follow`／`extra.follow`／证据 follow；新增 `feedback/follow_list.py` 读名单（读不到抛错，不当没有）。
+- PATCH（CV0 2026-12-25；指纹不变）：读列图缓存（column_raw／banded／image）时核内容摘要，与页戳里记的不符就当没有、现算覆盖并告警；旧产物没记摘要的照旧读、提示一次。
 
 - PATCH（CV0 2026-12-25；指纹不变）：不带戳写图像缓存时，该页挂着的旧戳连同旧图一起清掉，免得旧戳配新图被带戳读认走。
 
