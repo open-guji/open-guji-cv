@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 from ..linkcopy import copytree_readonly
 import sqlite3
@@ -32,6 +33,7 @@ from pathlib import Path
 
 from ...core.volume_alias import alias_map
 from .. import char_fold as CF
+from ..lib_holdout import leak_suspects
 from ..bench import CUT_STEPS
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register
 from . import read_vol as RV
@@ -162,7 +164,7 @@ def match_rows(gold_rows: list[dict], cells: list[dict], matches: dict[str, dict
                 cands = c.get("candidates") or []
                 top = c.get("char") or (cands[0][0] if cands else None)
                 r.update(verdict=c.get("verdict"), char=c.get("char"), via=c.get("via"), guard=c.get("guard"), cov=c.get("cov"),
-                         wmax=c.get("wmax"), cands=cands[:5], top=top, lib_n_top=libn.get(top, 0) if top else None)
+                         wmax=c.get("wmax"), cands=cands[:5], top=top, cand_id=c.get("cand_id"), lib_n_top=libn.get(top, 0) if top else None)
                 for mode, key in (("strict", "rank"), ("wenyi", "rank_wy")):
                     rk = next((i + 1 for i, (ch, _) in enumerate(cands) if CF.same(ch, gc, mode)), None)
                     if c.get("verdict") == "same" and CF.same(c.get("char"), gc, mode):
@@ -234,6 +236,21 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
         w = _page_width(pred / "ws", data, vol, page)
         rows += match_rows(gs, RV._main_chars(ci), {c["id"]: c for c in RV._main_chars(gm)}, w, libn)
     m = summarize(rows)
+    # 漏题检查（12-25）：留出后库里仍有与考题同册同页列格同字的刻例，不论册名怎么写（lib_holdout.leak_suspects）；占比>2% 直接报错
+    if (pred / "info.json").exists() and json.loads((pred / "info.json").read_text(encoding="utf-8")).get("lib") == "heldout":
+        sus: dict = {}
+        for vol in sorted({str(r["vol"]) for r in rows}):
+            cells = set()
+            for r in rows:
+                mm = re.match(r"^[^:]+:(\d+):(\d+):(\d+[ab]?)$", r.get("cell") or "")
+                if str(r["vol"]) == vol and r.get("gold") and mm:
+                    cells.add((int(mm.group(1)), int(mm.group(2)), mm.group(3), r["gold"]))
+            sus[vol] = {d.name: leak_suspects(d, vol, cells) for d in sorted((pred / "ws" / "output").glob("glyph*.db"))}
+        tot = max(sus.values(), key=lambda d: max(d.values(), default=0), default={})
+        worst = max(tot.values(), default=0)
+        m["疑漏题刻例"] = sus
+        if rows and worst > 0.02 * len(rows):
+            raise RuntimeError(f"留出没删净：库里仍有 {worst} 条与考题同册同页列格同字的刻例（占 {100 * worst / len(rows):.1f}%），分数不可信：{sus}")
     info = json.loads((pred / "info.json").read_text(encoding="utf-8")) if (pred / "info.json").exists() else {}
     m.update(cut=info.get("cut"), lib=info.get("lib"), pins=info.get("pins"), lib_dbs=info.get("dbs"), 口径="严格码位",
              cut_bench_version=meta.get("cut_bench_version"), pages_ref=meta.get("pages_ref"),
@@ -244,7 +261,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
              by_cut={k: {"n": len(v), "首位": _p(sum(1 for r in v if r.get("rank") == 1), len(v)),
                          "same": _p(sum(1 for r in v if r.get("verdict") == "same"), len(v))}
                      for k, v in sorted(_group([r for r in rows if r["src"] in MAIN_SRC and r["answerable"]], _cut_layer).items())})
-    items = [r for r in rows if r["src"] in MAIN_SRC and r["answerable"]]
+    items = [r for r in rows if r["src"] in MAIN_SRC]          # 12-25 起库外字（answerable=false）也留逐格记录，查「novel 误认 same」要用
     return BenchResult("read-3a-page", ctx.book, list(todo), m, "首位", items=items, n=len(items))
 
 
