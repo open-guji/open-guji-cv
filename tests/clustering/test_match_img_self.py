@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""按图摘自证（2026-12-24，CV3，CV0 定）：错绑刻例（键绑在别的格、图却是本格自己）也要摘；只摘机器／AI 来的；用户点过的留作普通刻例。"""
+"""按图摘自证（2026-12-24，CV3，CV0 定；12-25 CV4 改不分来路）：错绑刻例（键绑在别的格、图却是本格自己）也要摘，机器／AI／用户点过的都摘；GUJI_IMG_SELF=machine 才是旧行为（只摘机器）。"""
 import numpy as np
 
 from open_guji_cv.clustering.match import GlyphMatcher
@@ -29,12 +29,21 @@ def test_machine_row_with_same_image_is_removed_even_if_bound_elsewhere(monkeypa
     assert m.img_self_kept == [("bk:1:1:1", "bk:1:9:9", "excluded")]
 
 
-def test_human_row_with_same_image_is_kept_as_ordinary_and_listed(monkeypatch):
+def test_human_row_with_same_image_is_removed_and_tagged(monkeypatch):
     monkeypatch.delenv("GUJI_IMG_SELF", raising=False)
-    m, a = _lib(set())                # 9:9 不是机器／AI 来的
+    m, a = _lib(set())                # 9:9 不是机器／AI 来的（用户点过或来路不明）：同图也不能给本格作证
     r = m.match(a, exclude_id="bk:1:1:1")
-    assert r.matched_id == "bk:1:9:9"
+    assert r.matched_id != "bk:1:9:9"
+    assert m.img_self_kept == [("bk:1:1:1", "bk:1:9:9", "excluded_human")]
+
+
+def test_machine_only_mode_keeps_old_behaviour(monkeypatch):
+    monkeypatch.setenv("GUJI_IMG_SELF", "machine")
+    m, a = _lib(set())
+    assert m.match(a, exclude_id="bk:1:1:1").matched_id == "bk:1:9:9"
     assert m.img_self_kept == [("bk:1:1:1", "bk:1:9:9", "kept")]
+    m2, a = _lib({"bk:1:9:9"})
+    assert m2.match(a, exclude_id="bk:1:1:1").matched_id != "bk:1:9:9"
 
 
 def test_near_identical_image_removed_but_different_cell_kept(monkeypatch):
@@ -60,3 +69,23 @@ def test_off_when_not_attached_or_env_off(monkeypatch):
 def test_no_exclude_id_is_untouched():
     m, a = _lib({"bk:1:9:9"})          # 建库／评测不带 exclude_id：不摘
     assert m.match(a).matched_id == "bk:1:9:9"
+
+
+def test_thin_stroke_glyph_is_not_merged_with_another_instance(monkeypatch):
+    """墨少的字（「一」）：面积差 <1% 但不同像素占墨并集 >10% ＝ 别格的另一个「一」，不当本格自己摘。"""
+    monkeypatch.delenv("GUJI_IMG_SELF", raising=False)
+    yi = np.zeros((64, 64), np.uint8); yi[30:35, 10:54] = 1                  # 220 像素
+    other = yi.copy(); other[30, 10:30] = 0; other[34, 34:54] = 0            # 40 像素不同＝0.98%，占墨并集 18%
+    m = GlyphMatcher()
+    m.add("bk:1:9:9", "一", other)
+    m.machine_rows = frozenset({"bk:1:9:9"})
+    m.img_self_kept = []
+    assert m.match(yi, exclude_id="bk:1:1:1").matched_id == "bk:1:9:9"
+    assert not m.img_self_kept
+    same = yi.copy(); same[30, 10:14] = 0                                    # 4 像素不同＝占墨 1.8%：同图
+    m2 = GlyphMatcher()
+    m2.add("bk:1:9:9", "一", same)
+    m2.machine_rows = frozenset()
+    m2.img_self_kept = []
+    assert m2.match(yi, exclude_id="bk:1:1:1").matched_id != "bk:1:9:9"
+    assert m2.img_self_kept == [("bk:1:1:1", "bk:1:9:9", "excluded_human")]
