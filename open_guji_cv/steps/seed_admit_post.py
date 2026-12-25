@@ -33,6 +33,7 @@ from .seed_admit_cell_state import (
     _seg_box_pass,
     _coord_dup_as_blank,
     _symbol_ref_blank_pass,
+    _ink_kept,
     _symbol_review_pass,
     _symbol_shape_pass,
     _ring_guard_pass,
@@ -237,7 +238,7 @@ def lanes_phase(ctx, page, p, *, amap, coord_cache, cstate, dmap, mmap, mmap_raw
         n_review += d_veto
     if p.seal_blank_page and p.lane_seal:
         d_seal = _seal_blank_flip(out, cstate.seal_blank_map(),
-                                  _coord_refs(ctx, page, coord_cache))
+                                  _coord_refs(ctx, page, coord_cache), _ink_kept(ctx, page))
         n_auto -= d_seal
         n_review += d_seal
     if p.lane_witness3 or p.lane_coord or p.lane_seal:

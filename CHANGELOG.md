@@ -11,7 +11,6 @@
 
 - MINOR（CV3 2026-12-25，CV0 定；**缺省产物与改前逐字节相同，指纹不变（待 CV0 用 `scripts/code_equiv.py check` 登记）**）：3a 可记按图摘自证的「查过」结果，**只在 `GUJI_IMG_SELF_REPORT=1` 时落盘**（开关不进指纹，开与不开的包指纹相同；开了的页在 `PageMatch.img_self_report=true` 记一笔，回放时认这一栏）。`MatchRec.img_self`：缺键＝没查（旧包、没开开关、匹配器没装来路表、`GUJI_IMG_SELF=0`、`=machine` 对照模式、没传 exclude_id；一律不写 `[]`）；`[]`＝查过没命中；`[[刻例号, "machine"|"other"], …]`＝本格被摘掉的同图刻例（machine＝机器／AI 来路，other＝人裁或不明；≤5 条写全）。`img_self_top`：`[字, 分]`，摘之前相似度最高的被摘刻例，只在它本来是库首位时才有。char_decide 证据里与 guard 同层带同名键（有值才写）。按身份账把旧格号对到 u 的补法会改摘的行为和产物，另开分支，等三史漏网数出来、并到 glyph_match 本来就要过期的那版一起上。
 
-- PATCH（CV0 2026-12-25，GM2 提；指纹不变）：只设 `GUJI_PRODUCTS_DIR`（指副本）没设 `GUJI_CACHE_DIR` 时，缓存自动用产物目录同级的 `cache-<目录名>`，不再落进共享缓存。
 
 - PATCH（CV2 2026-12-25，漏切扫描查出；**指纹变更：cell_shrink 起过期**）：墨团闸 `is_ink_blob` 的闭运算核由死的 7 像素改为按格高缩（全唐文格高 210 仍是 7，文渊阁约 117 是 3）。原来小格距的书里「日」的两个口被填满，正文「日」当墨团记空：现行包汉书 13 处、后汉书 9 处。不加开关。
 
@@ -24,6 +23,15 @@
 - PATCH（CV0 2026-12-25；指纹不变）：不带戳写图像缓存时，该页挂着的旧戳连同旧图一起清掉，免得旧戳配新图被带戳读认走。
 
 - MINOR（CV3 2026-12-25，借库新增一档 `scope: human+ai`；**指纹变更：无**——缺省档与现有册配置不变，只有把 `glyph_lib.borrow.scope` 改成 `human+ai` 的册，其 glyph_match 借库指纹才变）：借库除人裁外，再借「来源 human、但 level 记成 ai、且准入证据 `confirmed=claude_vision`（逐张看图确认过）、未撤销」的刻例。借来的刻例在借方仍不进 admissions、label_status 记 borrowed_human、same 判决降一档，不当人裁证据；只是能当识别参照。起因：12-23 补写 level 后殿本约 966～1,008 条 AI 确认刻例在 `scope=human` 下不再被借（g15 起全上古文变差）。按逐条属性判，不按批名。
+
+## [0.12.43] - 2026-12-25
+
+> 在 v0.12.42 上加四笔。原定号 v0.12.41，因 v0.12.42 先发改为 0.12.43；没有 v0.12.41。指纹对 v0.12.42：align_ref、cell_state、char_decide、group_decision 起过期。出过 v0.1 的册不因此重跑。
+
+- PATCH（CV0 2026-12-25；指纹变更：cell_state、char_decide、group_decision 起过期）：整理本在坐标位置上没字（`coord_blank`）不再直接判非字——人钉列里有候选字的格、或字形库认得出（same，或首位覆盖度 ≥0.85）的格改为待审、默认字空；小印（crisp）压着的格照旧判非字。起因：史記 39:2:7:10「八」（整理本那行少一字）被判非字，导出时丢。现行包里这类格约 87 个，书文未动。
+- PATCH（CV0 2026-12-25；指纹变更：align_ref 起过期；产物只变配了备用参校本的书：脉经、朱楓林集）：备用本补字（`ref2_fill_gaps`）的两本同字率比对按语义异体表归并（同义异体算同字，0.9 线不变，补进来的仍是备用本原字）。此前脉经册4 有整页因 黄／黃、属／屬 这类写法差异被拒。
+- PATCH（12-25；指纹不变）：缺字体或罕见字索引版本对不上时起跑前报错（跑 rare_candidates 或开着的 glyph_candidate 时；`--allow-missing-deps` 放行），不再用残缺字体现建索引、静默少认字。
+- PATCH（CV0 2026-12-25，GM2 提；指纹不变）：只设 `GUJI_PRODUCTS_DIR`（指副本）没设 `GUJI_CACHE_DIR` 时，缓存自动用产物目录同级的 `cache-<目录名>`，不再落进共享缓存。
 
 ## [0.12.42] - 2026-12-25
 > 从 v0.12.40 切，只带横画归属 v2–v4；dev 上其余未发版改动不带。指纹对 v0.12.40：char_decide、cell_state、group_decision 起过期（代码哈希；备选表没有 `lines` 行的册不走新分支），row_segment 已登记等价。出过 v0.1 的册不因此重跑。
