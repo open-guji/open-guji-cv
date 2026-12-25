@@ -135,6 +135,17 @@ def decide_stats(vol_dir: str | Path, ai_cells: set | None = None) -> dict[tuple
         out[("decide_env", "glyph_db_instances")] = Stat(g.get("n_instances"), "count", g.get("n_instances"), text=g.get("file") or "")
         out[("decide_env", "glyph_db_fingerprint")] = Stat(1 if g.get("db_fingerprint") else 0, "flag", None, text=g.get("db_fingerprint") or "")
         out[("decide_env", "cv_commit")] = Stat(1 if env.get("cv_commit") else 0, "flag", None, text=env.get("cv_commit") or "")
+    # 裁定位置核对指标（PATCH E，SA4 设计）：读取收尾步目录 `_ruling_pos.json`；缺文件不伪造 0（留给需要时显式出 MISSING 或不写）。
+    fdir = final_dir(vol.parent, vol.name)
+    if fdir is not None:
+        rp_path = fdir / "_ruling_pos.json"
+        if rp_path.exists():
+            try:
+                rp = json.loads(rp_path.read_text(encoding="utf-8"))
+                out[("decide_evidence", "ruling_pos_mismatch_cells")] = Stat(rp.get("mismatch_cells"), "cells", rp.get("total"))
+                out[("decide_evidence", "ruling_pos_none_cells")] = Stat(rp.get("none_cells"), "cells", rp.get("total"))
+            except (OSError, ValueError):
+                pass
     return out
 
 
