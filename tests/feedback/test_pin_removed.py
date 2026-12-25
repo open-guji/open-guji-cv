@@ -127,3 +127,13 @@ def test_human_chars_skips_u_void_events(tmp_path, monkeypatch):
     assert lookup.human_chars(BOOK, log=log, stale={}, bind=False) == {k(2): "乙", k(3): "丙", k(4): "丁"}
     monkeypatch.setenv("GUJI_VOIDS", "0")
     assert lookup.human_chars(BOOK, log=log, stale={}, bind=False) == {k(1): "甲", k(2): "乙", k(3): "丙", k(4): "丁"}
+
+
+def test_override_prefix_list_cancelled():
+    """12-25 用户定取消放行名单：原六个批次名不再算可越过人裁；只剩 payload.override_human 与 codepoint-unify 批。"""
+    from types import SimpleNamespace as N
+    from open_guji_cv.feedback.events import AI_OVERRIDE_BATCH_PREFIXES, ai_may_override_human
+    assert AI_OVERRIDE_BATCH_PREFIXES == ()
+    for b in ("confirm-recheck-1128", "confirm-ya-1128-a", "hc-fix-1104-redo2", "r65-diff", "r18-misanchor-fix-x", "r16-104-8-fix"):
+        assert not ai_may_override_human(N(payload={}, batch=b))
+    assert ai_may_override_human(N(payload={"override_human": True}, batch="x"))
