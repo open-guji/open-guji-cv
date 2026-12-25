@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（CV0 2026-12-25；指纹变更：align_ref 起过期）：修 4a `align_ref` 整页 TypeError——列里有一格认字没给任何候选时（v0.12.17 起的 col_ref_len 判圈号一处没处理空值；殿本 28:18 整列手钉末格触发）。原先能跑通的页产物不变。
+
 - PATCH（CV4 2026-12-25，跟 PR 2938 的字块尺寸核对收窄；**指纹变更：无**）：`_patch_shape_stale` 只比**高度**（字块高与 bbox_col 框高差 > max(3 像素, 15%)，且对页坐标框 bbox_page 也对不上才算）；宽度不再比。原因：R2 字块包 520 万张里，全唐文、朱楓林集、字貫、脉经的字块宽度常与框不同（按列宽裁、带邻列边缘），朱楓林集的 bbox_col 与字块不在同一尺度，会让一半页被反复整页清缓存重生。`GUJI_PATCH_SHAPE=error` 同样只在上述条件下报错。
 
 - PATCH（CV0 2026-12-25）：看图判裁定 `vis-o1` 不再直接放行，只在待审格记 `evidence.vis_candidate`（用户 12-24「AI 只看图认字，算不算放行的依据：不算」）。人判裁定、`ctx-m1`、`src-1` 不变；用户点过头的批次列进 `seed_admit.vis_o1_release_batches`。已出版的册不重跑、书里的字不变。**指纹变更：seed_admit／char_decide 起过期**（不登记 code_equiv：有 vis-o1 裁定的册产物确实会变）。
