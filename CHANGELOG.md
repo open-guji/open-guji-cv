@@ -23,6 +23,13 @@
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
 
+## [0.12.38] - 2026-12-25
+
+**指纹变更（对 v0.12.37）：无。底库 b49 不变。**
+
+- 读列图缓存（column_raw／column_banded／column_image）时核内容摘要，与页戳里记的不符就当没有、现算覆盖并告警（纳兰词 172:6 脏列图同类）；旧产物没记摘要的照旧读、提示一次。
+- 不带戳写图像缓存时，该页挂着的旧戳连同旧图一起清掉。
+
 ## [0.12.37] - 2026-12-24
 
 **指纹变更（对 v0.12.36）：char_decide、cell_state、group_decision 起过期。** 只影响重放出的新包；已落书文的由各书线照 CV4 清单看图，不因此重跑。
