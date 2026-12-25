@@ -33,6 +33,7 @@ from .seed_admit_cell_state import (
     _seg_box_pass,
     _coord_dup_as_blank,
     _symbol_ref_blank_pass,
+    _ink_kept,
     _symbol_review_pass,
     _symbol_shape_pass,
     _ring_guard_pass,
@@ -237,7 +238,7 @@ def lanes_phase(ctx, page, p, *, amap, coord_cache, cstate, dmap, mmap, mmap_raw
         n_review += d_veto
     if p.seal_blank_page and p.lane_seal:
         d_seal = _seal_blank_flip(out, cstate.seal_blank_map(),
-                                  _coord_refs(ctx, page, coord_cache))
+                                  _coord_refs(ctx, page, coord_cache), _ink_kept(ctx, page))
         n_auto -= d_seal
         n_review += d_seal
     if p.lane_witness3 or p.lane_coord or p.lane_seal:
@@ -469,7 +470,7 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
     n_review += d_fh
     if p.ink_marks:
         # 格级墨迹记号（升降都有，CV2 11-28，缺省关、按书开）：印、墨点对位无字判非字放行，对位有字送审
-        d_im = _ink_mark_pass(ctx, page, out, amap, cstate.ink_facts())
+        d_im = _ink_mark_pass(ctx, page, out, amap, cstate.ink_facts(), _ink_kept(ctx, page))
         n_auto += d_im
         n_review -= d_im
     if os_claims:
