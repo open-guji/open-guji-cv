@@ -15,7 +15,41 @@ import sqlite3
 from typing import Any
 
 
+def _truthy(v: Any) -> bool:
+    return v is True or (isinstance(v, str) and v.strip().lower() == "true")
+
+
+def evidence_follow(evidence: Any) -> bool:
+    """准入证据带「跟随」标（`follow=true`，2026-12-25 CV0 定：跟随格的裁定不降级，但不当新刻例、不当考题）。"""
+    if isinstance(evidence, (str, bytes)):
+        try:
+            evidence = json.loads(evidence)
+        except ValueError:
+            return False
+    if not isinstance(evidence, dict):
+        return False
+    return _truthy(evidence.get("follow")) or _truthy((evidence.get("extra") or {}).get("follow") if isinstance(evidence.get("extra"), dict) else None)
+
+
+def event_follow(e: Any) -> bool:
+    """事件是「跟随」格的裁定：events 读 `payload.follow=true`；text_decision 行读 `extra.follow=true`（也认 `extra._ev.p.follow`）。"""
+    if isinstance(e, dict):
+        p, extra = e.get("payload"), e.get("extra")
+    else:
+        p, extra = getattr(e, "payload", None), getattr(e, "extra", None)
+    if isinstance(p, dict) and _truthy(p.get("follow")):
+        return True
+    if isinstance(extra, dict):
+        if _truthy(extra.get("follow")):
+            return True
+        ep = ((extra.get("_ev") or {}).get("p") or {}) if isinstance(extra.get("_ev"), dict) else {}
+        return isinstance(ep, dict) and _truthy(ep.get("follow"))
+    return False
+
+
 def evidence_not_gold(evidence: Any) -> bool:
+    if evidence_follow(evidence):
+        return True
     if isinstance(evidence, (str, bytes)):
         try:
             evidence = json.loads(evidence)
@@ -37,6 +71,8 @@ def event_not_gold(e: Any) -> bool:
     """一条人裁**事件**是不是整簇点选（不是逐格裁，评测真值要跳过）。认这几种写法（进库前后各处字段名不一，CV0 12-24）：
     `payload.not_gold=true`、`payload.channel=="cluster_judge"`、`payload.source=="cluster_judge"`、`payload.evidence.selection`。
     ``e`` 可以是 Event 或事件 dict。"""
+    if event_follow(e):
+        return True
     p = e.get("payload") if isinstance(e, dict) else getattr(e, "payload", None)
     if not isinstance(p, dict):
         return False
@@ -52,7 +88,7 @@ def event_not_gold(e: Any) -> bool:
 def not_gold_ids(conn: sqlite3.Connection) -> set[str]:
     """字形库里 `evidence.not_gold=true`、或 `selection=整簇点选`、或 cluster_judge 通道的实例号。库没有 evidence 列或没有这样的行就是空集。"""
     try:
-        rows = conn.execute("SELECT instance_id, evidence FROM admissions WHERE evidence LIKE '%not_gold%' OR evidence LIKE '%selection%' OR evidence LIKE '%cluster_judge%'").fetchall()
+        rows = conn.execute("SELECT instance_id, evidence FROM admissions WHERE evidence LIKE '%not_gold%' OR evidence LIKE '%selection%' OR evidence LIKE '%cluster_judge%' OR evidence LIKE '%follow%'").fetchall()
     except sqlite3.Error:
         return set()
     return {iid for iid, ev in rows if evidence_not_gold(ev)}
