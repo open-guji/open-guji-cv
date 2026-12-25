@@ -1346,6 +1346,7 @@
 - 清理 B5（12-04，CV0；汇 CV1–3、GM2 意见＋五仓扫引用，总表 ai-team `domain/CV/规划/cv深度清理-B5出仓总表-2026-12-04.md`）：零引用或负责线点名的 `scripts/_from_overview/`、`artifacts/` 13 项、`research/` 14 个目录、`output/ocr_summary.md`、6 个散脚本出仓，存进分支 `archive/repo-cruft-2026-12`；人裁结果（`*_verdicts.jsonl`、`marks/`、`qtw_solo_replace` 真值）与有引用的一律留；`research/touch_resolve`、`cutline_eval` 挪到 `scripts/`（CV2 定，留重训能力），`y1_admit/remap_gold.py` 挪成 `scripts/remap_gold.py`、y1_admit 其余脚本出仓（金标／标注数据留，`doc/exp` 按路径读），引用处（`config/model-provenance.json`、文档、测试 docstring）同步改。不改产物、不改指纹。
 ## [未发版]
 
+- PATCH（CV0 12-25，KX 报；**指纹变更：align_ref 起过期**（context_decide／context_rank／context_layered／seed_admit／char_decide 同源），只有「双行两边同处留白」的列读序会变）：`utils/jiazhu_order` 夹注段只在正文格处断开，空槽不再断段（原来读成右上→左上→右下→左下）。已出版书文 355 个文件回放：105 列读序会变（康熙 29、史記 41、後漢書类 23、其余 12）；抽查目录、郡国、世系等列，新读序对得上原书次序。切分、格号、u 不动。行内单格（一侧留白只剩一字、没标 a/b）本版不处理。已出版的书文由各书线看图后自己改。
 ## [0.10.54] - 2026-12-09
 
 > 发版说明（CV0，KX 要）：PATCH，从 dev dab4e01e 切。配底库 b38、manager ≥0.7.108。
