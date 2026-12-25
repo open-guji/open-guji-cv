@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""认字重分笔画 → 整列备选格表（`row_segment.alt_cuts`，行带 `cells` 与 `src: model:stroke-owner-v2`）；另点「没有主的横画」。
+"""认字重分笔画 → 备选格界表（`row_segment.alt_cuts`，行带 `lines` 与 `src: model:stroke-owner-v3`）；另点「没有主的横画」。
 
     # 1. 出备选表：现行切法逐列重看，横画／点归上字还是归下字，两种都认一遍，取两边都成字的分法（格数、格号不变）
     python scripts/read_alt_cells.py gen -w <工作区> --book 02 --out <表.jsonl> [--pages 5-7] [--base 已有表.jsonl]
@@ -10,9 +10,10 @@
 算法与常量见 `open_guji_cv/seg/stroke_owner.py` 模块头，数字见 `doc/2-切字/笔画归属.md`。
 
 - 只读产物（`row_segment`、`cell_shrink`）和列图，不改产物。没有更好分法的列不出行。
-- 表走整列切分模型那条现成的路：row_segment 照常切主切法，本表的列另出一份备选（`origin: model`），第四步按和整理本
-  逐字相合多少挑（`align_ref.alt_select: admit`）。没有整理本的册没有第二份证据，不会换列，命令打印的清单就是待看单。
-- `--base`：已有的模型切法表。它有行的列原样保留（一列只用得上一份），本表只补它没有的列。
+- 表行只写挪过的格界（`lines`）：row_segment 照常切主切法，另出一份「照抄主切法、只换这几条界线」的备选（`origin: model`，
+  列旗 `stroke_move`），第四步按和整理本逐字相合多少挑（`align_ref.alt_select: admit`）。没有整理本的册没有第二份证据，不会换列，命令打印的清单就是待看单。
+- `--base`：已有的备选表（整列切分模型出的）。它的行原样保留，挪过的格界（`lines`）并进同一列那一行；row_segment 两份都出，
+  本表那份编号在后（a2），第四步要开 `seed_admit.alt_pick_k: 2`、`alt_pick_swap: true` 才读得到。
 - 人定的列、职名列（`roster`）不看。夹注 a、b 行各看各的；中间隔着空格的不跨。
 """
 from __future__ import annotations
@@ -24,8 +25,8 @@ from pathlib import Path
 
 import numpy as np
 
-SRC = "model:stroke-owner-v2"     # v2（2026-12-25）：只挪一横、一点一横；直线格界会切掉笔画的列不出
-SPILL = 0.01     # 一条直线格界切到对面的墨超过这么多 × 格距²（格距 110px 时约 120px）就不出备选
+SRC = "model:stroke-owner-v3"     # v3（2026-12-25）：分法同 v2（只挪一横、一点一横），表行改写挪过的格界，整字列用折线
+SPILL = 0.01     # 一条格界切到对面的墨超过这么多 × 格距²（格距 110px 时约 120px）就不出备选
 
 
 def reader():
@@ -78,36 +79,39 @@ def track_owner(img: np.ndarray, run: list, x_lo: float, period: float) -> np.nd
 
 
 def column_row(img: np.ndarray, col, period: float, read) -> dict | None:
-    """一列 → 备选表的 `cells` 与改动说明；没有更好的分法返回 None。`col` 是 `ColumnCells`。
+    """一列 → 备选表行的 `lines`（挪过的格界）与改动说明；没有更好的分法返回 None。`col` 是 `ColumnCells`。
 
-    备选表只有直线格界：本列的折线也一并换成切错墨最少的直线（`straight_lines`）。仍会切掉笔画（超过 `SPILL` × 格距²）的列
-    不出备选，返回 {"spill": 格号, "read": …}，只给人看。"""
-    from open_guji_cv.seg.stroke_owner import reassign, straight_lines
-    x_lo = (col.content_x or (0.0, 0.0))[0]
-    line: dict[tuple, dict] = {}
-    notes, gain, spill = [], 0.0, None
+    每条界线写它上面那格的 `slot`／`sub`、新的直线位置 `y`、现行位置 `was`（row_segment 按它认主切法没变），整字列另带折线 `seam`
+    （从文字带左沿起逐 x，存游程）。夹注行的字块按半格直线裁，只写 `y`。
+    仍会切掉笔画（超过 `SPILL` × 格距²）的列不出备选，返回 {"spill": 格号, "read": …}，只给人看。"""
+    from open_guji_cv.products.kinds.cells import seam_runs
+    from open_guji_cv.seg.stroke_owner import reassign, seam_line, straight_lines
+    x_lo, x_hi = (int(round(v)) for v in col.content_x or (0.0, float(img.shape[1])))
+    lines, notes, gain, spill = [], [], 0.0, None
     for run in tracks(col.cells):
         # 小注一行的字比正文矮，拿本段自己的格高当尺子
         unit = float(np.median([c.y1 - c.y0 for c in run])) if run[0].sub else period
-        own = track_owner(img, run, x_lo, unit)
-        mv = reassign(own, len(run), unit, read)
-        seams = [i for i, c in enumerate(run[:-1]) if c.seam_bottom or run[i + 1].seam_top]
-        for i in sorted({*seams, *(mv.moved if mv else ())}):
-            y, wrong = straight_lines(mv.owner if mv else own, len(run))[i]
+        mv = reassign(track_owner(img, run, x_lo, unit), len(run), unit, read)
+        if mv is None:
+            continue
+        straight = straight_lines(mv.owner, len(run))
+        for i in mv.moved:
+            up = run[i]
+            y, wrong = straight[i]
+            rec = {"slot": up.slot, "sub": up.sub, "y": round(y, 1), "was": round(up.y1, 1)}
+            if not up.sub:
+                seam, wrong = seam_line(mv.owner, i, x_lo, x_hi, y)
+                rec["seam"] = seam_runs(seam)
             if wrong > SPILL * unit * unit:
-                spill = f"{run[i].slot}{run[i].sub or ''}"
-            line.setdefault((run[i].slot, run[i].sub), {})["y1"] = round(y, 1)
-            line.setdefault((run[i + 1].slot, run[i + 1].sub), {})["y0"] = round(y, 1)
-        if mv:
-            gain += mv.gain
-            notes += [{"slot": run[i].slot, "sub": run[i].sub, "old": a[0], "new": b[0]} for i, a, b in mv.changed]
+                spill = f"{up.slot}{up.sub or ''}"
+            lines.append(rec)
+        gain += mv.gain
+        notes += [{"slot": run[i].slot, "sub": run[i].sub, "old": a[0], "new": b[0]} for i, a, b in mv.changed]
     if not notes:
         return None
     if spill:
         return {"spill": spill, "gain": round(gain, 2), "read": notes}
-    cells = [{"slot": c.slot, "sub": c.sub, "kind": c.kind, "x0": c.x0, "x1": c.x1,
-              **{"y0": c.y0, "y1": c.y1, **line.get((c.slot, c.sub), {})}} for c in col.cells]
-    return {"cells": cells, "gain": round(gain, 2), "read": notes}
+    return {"lines": lines, "gain": round(gain, 2), "read": notes}
 
 
 def _pages(ctx, step: str, expr: str) -> list[int]:
@@ -138,12 +142,12 @@ def _image(ctx, page: int, col: int) -> np.ndarray:
 def cmd_gen(a) -> None:
     ctx, read = _ctx(a.book), reader()
     base = [json.loads(ln) for ln in Path(a.base).read_text(encoding="utf-8").splitlines() if ln.strip()] if a.base else []
-    have = {(r.get("page"), r.get("col")) for r in base if r.get("vol") == a.book}
-    rows, seen, held = [], 0, 0
+    have = {(r.get("page"), r.get("col")): r for r in base if r.get("vol") == a.book}
+    rows, seen, held, n = [], 0, 0, 0
     for page in _pages(ctx, "row_segment", a.pages):
         pc = ctx.product("cells", page)
         for col in pc.columns:
-            if not col.ok or not col.content_x or "roster" in (col.flags or []) or (page, col.col) in have:
+            if not col.ok or not col.content_x or "roster" in (col.flags or []):
                 continue
             seen += 1
             img = _image(ctx, page, col.col)
@@ -153,13 +157,18 @@ def cmd_gen(a) -> None:
             said = "、".join(f"{n['slot']}{n['sub'] or ''} {n['old']}→{n['new']}" for n in got["read"])
             if "spill" in got:
                 held += 1
-                print(f"{page}:{col.col}", said, f"（待看：第 {got['spill']} 格下的直线会切掉笔画，没出备选）")
+                print(f"{page}:{col.col}", said, f"（待看：第 {got['spill']} 格下的界线会切掉笔画，没出备选）")
                 continue
             bb = {"border_bottom": round(float(col.border_bottom), 1)} if col.border_bottom is not None else {}
-            rows.append({"vol": a.book, "page": page, "col": col.col, "col_h": int(img.shape[0]), **bb, "src": SRC, **got})
+            old = have.get((page, col.col))
             print(f"{page}:{col.col}", said, f"分 {got['gain']:+.2f}")
+            n += 1
+            if old is not None:                        # 并进已有那行；`lines_h` 是出表时的列图高，不管那行自己的 `col_h` 过没过时
+                old.update(lines=got["lines"], lines_h=int(img.shape[0]))
+                continue
+            rows.append({"vol": a.book, "page": page, "col": col.col, "col_h": int(img.shape[0]), "lines_h": int(img.shape[0]), **bb, "src": SRC, **got})
     Path(a.out).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in base + rows), encoding="utf-8")
-    print(a.book, f"看了 {seen} 列，出备选 {len(rows)} 列，另 {held} 列只待看" + (f"，保留已有 {len(base)} 行" if base else ""), "→", a.out)
+    print(a.book, f"看了 {seen} 列，出备选 {n} 列，另 {held} 列只待看" + (f"，保留已有 {len(base)} 行" if base else ""), "→", a.out)
 
 
 def cmd_lost(a) -> None:
@@ -190,7 +199,7 @@ def main() -> None:
         p.add_argument("--book", required=True)
         p.add_argument("--pages", default="", help="页号表达式，如 5-7,16；缺省整册")
     g.add_argument("--out", required=True)
-    g.add_argument("--base", default="", help="已有的模型切法表；它有行的列不动，本表只补没有的列")
+    g.add_argument("--base", default="", help="已有的备选表；它的行原样保留，挪过的格界并进同一列那一行")
     a = ap.parse_args()
     os.environ.setdefault("GUJI_WORKSPACE", a.workspace)
     for k in ("out", "base"):
