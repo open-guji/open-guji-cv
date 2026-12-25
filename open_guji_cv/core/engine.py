@@ -498,7 +498,8 @@ GUANXIAN_CODE_VER = "v1"       # v1＝12-25 列窗宽窄不等＋need=1＋seg.gu
 
 
 def guanxian_token(step: Step, book: BookSpec, page: int) -> str | None:
-    """本页在册配置的官衔页名单里、且本步是 `GUANXIAN_STEPS` 之一：给 `GUANXIAN_CODE_VER`；其余 None（不写键）。"""
+    """本页在册配置的官衔页名单里、且本步是 `GUANXIAN_STEPS` 之一：给 `GUANXIAN_CODE_VER`；其余 None（不写键）。
+    只读册自己的 params：官衔页名单只写册层（`page_kinds.guanxian`），写进套书缺省读不到。"""
     if step.spec.id not in GUANXIAN_STEPS:
         return None
     raw = ((getattr(book, "params", None) or {}).get("border_detect_gate") or {}).get("guanxian_pages")
