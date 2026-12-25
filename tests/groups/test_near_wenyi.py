@@ -81,7 +81,9 @@ def test_bad_registry_rejected(tmp_path, bad):
 def test_wenyi_groups_for_layers_and_overrides():
     """按书取：殿本只有 global；文渊阁系列多戍戌；全唐文日曰被覆盖成 partial，退出 A 档字对。"""
     dian = wenyi.wenyi_groups_for("殿本")
-    assert set(dian) == {"jys", "ry", "wm", "qg", "wushu", "p:汨汩", "zhou", "p:天夭"} == set(wenyi.wenyi_groups_for())
+    base = {"jys", "ry", "wm", "qg", "wushu", "p:汨汩", "zhou", "p:天夭"}
+    assert set(wenyi.wenyi_groups_for()) == base
+    assert set(dian) == base | {"ts"}      # 士土只限殿本（用户 12-24 定登记混用字）
     wyg = wenyi.wenyi_groups_for("史記文渊阁", series="wenyuange")
     assert set(wyg) == {"jys", "ry", "wm", "qg", "wushu", "p:汨汩", "zhou", "p:天夭"}
     assert wenyi.wenyi_groups_for("全唐文")["ry"]["wenyi_kind"] == "partial"
@@ -89,7 +91,7 @@ def test_wenyi_groups_for_layers_and_overrides():
     assert ("日", "曰") in wenyi.mixed_pairs_for("殿本") and ("日", "曰") not in wenyi.mixed_pairs_for("全唐文")
     assert ("未", "末") not in wenyi.mixed_pairs_for("殿本")          # 未末 partial
     assert ("戌", "戍") in wenyi.mixed_pairs_for("x", series="wenyuange") and ("戌", "戍") in wenyi.mixed_pairs_for("殿本")      # 12-13：全书
-    assert wenyi.mixed_pairs_for("殿本") == frozenset({("己", "已"), ("己", "巳"), ("已", "巳"), ("日", "曰"), ("千", "干"), ("戌", "戍"), ("汨", "汩"), ("冑", "胄"), ("天", "夭")})
+    assert wenyi.mixed_pairs_for("殿本") == frozenset({("己", "已"), ("己", "巳"), ("已", "巳"), ("日", "曰"), ("千", "干"), ("戌", "戍"), ("汨", "汩"), ("冑", "胄"), ("天", "夭"), ("土", "士")})
     assert set("未末日曰己已巳") <= wenyi.no_page_chars_for("全唐文") and "戌" in wenyi.no_page_chars_for("殿本")
 
 
