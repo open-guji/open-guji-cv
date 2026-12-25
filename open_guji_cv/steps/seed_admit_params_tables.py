@@ -276,6 +276,7 @@ _DUMP_DROP: tuple = (
     (lambda p: p.witness3_top_oppose_hold, ("witness3_top_oppose_hold",)),    # 缺省开（12-25）：缺省不进 dump／指纹，写 false 才进
     (lambda p: p.witness3_top_oppose_cov == 0.97, ("witness3_top_oppose_cov",)),
     (lambda p: p.witness3_top_oppose_gap == 0.02, ("witness3_top_oppose_gap",)),
+    (lambda p: p.coord_fallback_top_oppose_hold, ("coord_fallback_top_oppose_hold",)),   # 缺省开（12-25）：缺省不进 dump／指纹，写 false 才进
     (lambda p: p.rare_ref_wenyi_hold, ("rare_ref_wenyi_hold",)),    # 缺省开（12-22）：缺省不进 dump／指纹，写 false 才进
     (lambda p: p.rare_ref_variant_hold, ("rare_ref_variant_hold",)),    # 缺省开（12-22）：缺省不进 dump／指纹，写 false 才进
     (lambda p: p.rare_ref_variant_margin == 0.003, ("rare_ref_variant_margin",)),

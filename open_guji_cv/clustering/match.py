@@ -755,6 +755,12 @@ class GlyphMatcher:
                 sims = sims.copy()
                 sims[list(excl)] = -np.inf
             img = self._img_self_rows(norm, sims, exclude_id, same_rows=excl)
+            # 同格号的库行里有没带 u 的：它可能是本格自己的刻例（换图源后图已不同），也可能是旧格号撞来的别格——认不准，
+            # 这一格的自证不能算「查清了」，img_self 记未查（12-25 CV0；各书补 u 之后这类行会没有）。
+            if self._img_info is not None and excl:
+                _meta = getattr(self, "row_meta", None) or {}
+                if any((_meta.get(self._ids[j]) or (None,))[0] is None for j in excl):
+                    self._img_info = None
             self._img_excl = img
             self._img_top = None
             if img:

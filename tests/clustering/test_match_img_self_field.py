@@ -52,3 +52,17 @@ def test_report_switch(monkeypatch):
     from open_guji_cv.products.kinds.recog import PageMatch
     assert "img_self_report" not in PageMatch(page=1).model_dump()
     assert PageMatch(page=1, img_self_report=True).model_dump()["img_self_report"] is True
+
+
+def test_same_cell_row_without_u_makes_it_unchecked(monkeypatch):
+    from tests.clustering.test_match_img_self import _lib
+    monkeypatch.delenv("GUJI_IMG_SELF", raising=False)
+    rng = np.random.default_rng(11)
+    m, a = _lib({"bk:1:9:9"})
+    other = (rng.random((64, 64)) > 0.7).astype(np.uint8)
+    m.add("bk:1:1:1", "龍", other)          # 同格号、图不同、没 u：认不准是不是本格的
+    m.row_meta = {}
+    assert m.match(a, exclude_id="bk:1:1:1").img_self is None
+    m.row_meta = {"bk:1:1:1": (7, None)}    # 有 u（且与本格同）→ 认得准
+    r = m.match(a, exclude_id="bk:1:1:1")
+    assert r.img_self is not None
