@@ -128,6 +128,33 @@ def find(spec: dict, emb_dir: Path = EMB_DIR) -> dict | None:
     return next((m for m in manifests(emb_dir) if m["version"] == v), None)
 
 
+#: 现建索引与发布包（int8，最大差约 0.004）逐行比的容差，与 manager `ops/index_gate.ROW_TOL` 同值
+ROW_TOL = 0.02
+
+
+def index_version_problem() -> str | None:
+    """本机规格算出的罕见字索引版本不在已发布清单里 → 说明；在／算不出（缺权重另有检查）→ None。"""
+    from . import cnn_candidates as cc
+    if not Path(cc.DEFAULT_CKPT).is_file():
+        return None
+    spec = current_spec()
+    if find(spec):
+        return None
+    return (f"罕见字索引版本对不上发布版：本机 {version_of(spec)}，已发布 "
+            f"{', '.join(m['version'] for m in manifests()) or '无'}。字体、模型或渲染代码与发布版不同；"
+            f"先 `guji font fetch`／`guji model fetch`")
+
+
+def bad_rows(mat, names, pack: "EmbPack") -> int:
+    """`names` 里在发布包中的字，行向量与包差超过 ROW_TOL 的行数（残缺字体建的索引会大量不符）。"""
+    idx = [(i, pack.index[c]) for i, c in enumerate(names) if c in pack.index]
+    if not idx:
+        return 0
+    a = mat[[i for i, _ in idx]].astype(np.float32)
+    b = pack.mat[[j for _, j in idx]].astype(np.float32)
+    return int((np.abs(a - b).max(axis=1) > ROW_TOL).sum())
+
+
 # ── 读 ─────────────────────────────────────────────────
 
 class EmbPack:

@@ -52,6 +52,9 @@ def check(eng, steps: list[str]) -> list[str]:
     if "rare_candidates" in steps or ("glyph_candidate" in steps and _params(eng, "glyph_candidate", "enabled")):
         from .core.font_files import fonts_problem
         msg = fonts_problem()
+        if not msg:
+            from .clustering.emb_pack import index_version_problem
+            msg = index_version_problem()
         if msg:
             out.append(msg)
     if "glyph_candidate" in steps and _params(eng, "glyph_candidate", "enabled"):

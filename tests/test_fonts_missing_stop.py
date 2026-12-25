@@ -37,3 +37,20 @@ def test_hog_index_stops_before_building(gone, monkeypatch):
     monkeypatch.setattr(FC, "_index_key", lambda *a: pytest.fail("缺字体不该走到算键"))
     with pytest.raises(MissingDependency):
         FC._index(tuple(chr(0x4E00 + i) for i in range(2100)))
+
+
+def test_bad_rows_flags_index_that_differs_from_published_pack():
+    import numpy as np
+
+    from open_guji_cv.clustering import emb_pack as ep
+
+    pack = ep.EmbPack({"version": "emb-test"}, np.eye(3, dtype=np.float32), ["甲", "乙", "丙"], set())
+    assert ep.bad_rows(np.eye(3, dtype=np.float32), ["甲", "乙", "丙"], pack) == 0
+    assert ep.bad_rows(np.eye(3, dtype=np.float32)[[1, 0]], ["甲", "乙"], pack) == 2
+
+
+def test_published_pack_matches_render_code():
+    """`build_emb_matrix`／`render_char`／`_build_net` 的源码进向量包版本号：顺手改一行，发布包就全部失配。"""
+    from open_guji_cv.clustering import emb_pack as ep
+
+    assert ep.code_fingerprint() in {m["code_fp"] for m in ep.manifests()}
