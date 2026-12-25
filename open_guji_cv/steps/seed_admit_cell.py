@@ -164,7 +164,8 @@ def ai_pin_hold(p, human_texts, cell_id: str, ch: str, canon=None, cands=(), ref
             return {"doubt": "variant_tie", "why": "异体对上的 AI 钉，识字候选和整理本都缺", "batch": batch, "rival": sorted(all_partners)}
     if getattr(p, "ai_pin_require_basis", False):
         ok = (basis_class in ("文意", "全书固定写法", "机器测量")
-              or (basis_class == "整理本同字" and ref == ch) or (basis_class == "机器首选同字" and top == ch))
+              or (basis_class == "整理本同字" and ref == ch) or (basis_class == "机器首选同字" and top == ch)
+              or (bool(payload.get("landed_only")) and top == ch))      # 只认已落字的补记（manager basis-supplement）：首选仍是这个字就不退，重跑后首选变了按没依据
         if not ok:
             return {"doubt": "ai_no_basis", "why": "AI 钉没有看图以外的依据", "batch": batch, "basis_class": basis_class}
     return None

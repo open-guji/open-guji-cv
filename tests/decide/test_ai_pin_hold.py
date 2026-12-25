@@ -69,3 +69,10 @@ def test_exempt_cell_by_u_and_batch():
     assert _hold(t, "嵗", cands=["歲"]) is None
     t.ai_pins = {"1:1:1": ("嵗", {}, "other", 1168)}
     assert _hold(t, "嵗", cands=["歲"])["doubt"] == "variant_tie"
+
+
+def test_landed_only_keeps_while_machine_top_agrees():
+    on = _p(ai_pin_require_basis=True)
+    t = _texts("之", {"landed_only": True})
+    assert _hold(t, "之", on, cands=["之"]) is None
+    assert _hold(t, "之", on, cands=["乏"])["doubt"] == "ai_no_basis"
