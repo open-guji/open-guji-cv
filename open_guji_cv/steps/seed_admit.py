@@ -631,12 +631,12 @@ class SeedAdmitStep(Step):
                        backed_gain=ctx.params_for(self).alt_backed_gain,
                        note_region=ctx.params_for(self).alt_note_region,
                        skip_held=ctx.params_for(self).alt_select_skip_held)
-        from .seed_admit_altcut import keep_unmoved, model_alt_cols, stroke_alt_cols
+        from .seed_admit_altcut import keep_unmoved, model_alt_cols, stroke_alt_cols, stroke_ref_cols
         _cells = _opt_product(ctx, "cells", page)
         _trace: list = []
         chosen = _pick_alt_cols(cand, sel_main, sel_alt, ctx.product("align_ref", page), ref_alt,
                                 _opt_product(ctx, "char_index", page), chars_alt, trace=_trace,
-                                model_cols=model_alt_cols(_cells), stroke_cols=stroke_alt_cols(_cells), libs=(gm_main, gm_alt), **pick_kw)
+                                model_cols=model_alt_cols(_cells), stroke_cols=stroke_alt_cols(_cells), stroke_refs=stroke_ref_cols(_cells), libs=(gm_main, gm_alt), **pick_kw)
         # 只写日志、不进产物：每个候选列的结局与主遍／备选遍待审数（同代码同输入两遍结果不同时，先看这一行）
         ctx.log(f"seed_admit p{page}: alt_cut 选列明细（列,结局,主遍待审,备选遍待审） {_trace}")
         extra: list[int] = []
@@ -653,7 +653,7 @@ class SeedAdmitStep(Step):
             sel_alt_i = _run_cols(frozenset(cand), True, inh) if p_ref else alt_i
             chosen_i = _pick_alt_cols(cand, sel_main, sel_alt_i, ctx.product("align_ref", page), ref_alt,
                                       _opt_product(ctx, "char_index", page), chars_alt,
-                                      same_ids=same_ids or None, model_cols=model_alt_cols(_cells), stroke_cols=stroke_alt_cols(_cells), libs=(gm_main, gm_alt), **pick_kw)
+                                      same_ids=same_ids or None, model_cols=model_alt_cols(_cells), stroke_cols=stroke_alt_cols(_cells), stroke_refs=stroke_ref_cols(_cells), libs=(gm_main, gm_alt), **pick_kw)
             extra = [c for c in chosen_i if c not in chosen]
             if extra and not same_ids:
                 extra = []                     # 算不出框重合就不加（护栏要有同号格框才成立）
@@ -675,7 +675,7 @@ class SeedAdmitStep(Step):
                     gm_x = _opt_product(AltView(ctx), "glyph_match", page)
                 _trace_x: list = []
                 got = _pick_alt_cols(cand_x, sel_main, sel_x, ref_main, ref_x, cm, chars_x, trace=_trace_x,
-                                     model_cols=model_alt_cols(_cells, aid), stroke_cols=stroke_alt_cols(_cells, aid), libs=(gm_main, gm_x), **pick_kw)
+                                     model_cols=model_alt_cols(_cells, aid), stroke_cols=stroke_alt_cols(_cells, aid), stroke_refs=stroke_ref_cols(_cells, aid), libs=(gm_main, gm_x), **pick_kw)
                 ctx.log(f"seed_admit p{page}: alt_cut 选列明细 {aid}（列,结局,主遍待审,备选遍待审） {_trace_x}")
                 alts_by_id[aid] = alt_x
                 for c in got:

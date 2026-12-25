@@ -175,6 +175,25 @@ def stroke_alt_cols(cells, alt_id=None) -> dict[int, set[str]]:
     return out
 
 
+def stroke_ref_cols(cells, alt_id=None) -> dict[int, dict[str, str]]:
+    """同上，出表时挪过的每一格都按整理本字比过「像不像」的列（row_segment `ALT_STROKE_REF`）→ {格号: 那个字}。"""
+    out = {}
+    for c in getattr(cells, "alt_columns", None) or []:
+        for f in getattr(c, "flags", None) or []:
+            if alt_id_of(c) == want_alt_id(alt_id, c.col) and str(f).startswith("stroke_ref："):
+                out[c.col] = dict(x.split("=", 1) for x in str(f).split("：", 1)[1].split(","))
+    return out
+
+
+def _stroke_ref_ok(said: dict[str, str] | None, ref_main, col: int, hits_main: set[str], hits_alt: set[str]) -> bool:
+    """字没多认对一个、但挪过的格改后更像整理本那个字：出表时比的字，本遍对位给同一格配的还是它，且原来相合的一个不少。
+    少一横的字常常照样认对，数相合的字看不出差别，靠这条。"""
+    if not said or not hits_main <= hits_alt:
+        return False
+    now = {f"{r.slot}{r.sub or ''}": r.align_char for r in getattr(ref_main, "chars", None) or [] if r.col == col}
+    return all(now.get(k) == ch for k, ch in said.items())
+
+
 def _stroke_gain(moved: set[str], hits_main: set[str], hits_alt: set[str]) -> bool:
     """只挪了一道横的备选：挪过界线的格里至少多一个和整理本相合，且原来相合的一个不少。
     别的格相合与否变了是对位、识字的起伏，不是切法的，不作数。"""
@@ -657,7 +676,7 @@ def shifted_alt_cols(cells, cols, overlap_min: float = 0.5, shift_min: int = ALT
 def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, chars_main, chars_alt,
                    require_matched: bool = False, backed_gain: int = 0, note_region: bool = False,
                    same_ids=None, trace: "list | None" = None, skip_held: bool = False,
-                   model_cols=None, libs=(None, None), stroke_cols=None) -> list[int]:
+                   model_cols=None, libs=(None, None), stroke_cols=None, stroke_refs=None) -> list[int]:
     """逐列比两遍准入（错格闸已在 align_ref 剔过候选）：待审少 ≥ `ALT_ADMIT_MIN_GAIN`；与坐标字冲突的放行格不多；
     正文整字格墨高一致（够 `ALT_CV_MIN_CELLS` 格才比）；`ALT_REQUIRE_BACKED` 时有字形背书的放行格也不能少；
     备选首格不能过高（`ALT_FIRST_CELL_MAX`）。
@@ -667,18 +686,19 @@ def _pick_alt_cols(cand, main: PageAdmit, alt: PageAdmit, ref_main, ref_alt, cha
     不许漏掉现行有墨的格（`_dropped_cells`：坐标对位的页一格都不许漏，逐字对齐的页管已和整理本相合的字、和夹在模型字格中间的墨）；
     现行一字一格全对上时，不许多出没对上的格（`_loose_cells`）；
     `libs`＝主切法、备选两份的 glyph_match，只给这种页裁模型列用。
-    `stroke_cols`＝模型列里只挪了一道横的（`stroke_alt_cols`，列 → 挪过的格号）：框几乎不变，不过 `_same_cut`，改过 `_stroke_gain`。
+    `stroke_cols`＝模型列里只挪了一道横的（`stroke_alt_cols`，列 → 挪过的格号）：框几乎不变，不过 `_same_cut`，改过 `_stroke_gain`；
+    `stroke_refs`＝其中出表时按整理本字比过的（`stroke_ref_cols`），没多认对字也可以凭 `_stroke_ref_ok` 换。
     `trace`（只给日志用，不影响结果）：传一个 list 就逐列追加 (列, 结局, 主遍待审, 备选遍待审)，结局是 pick／哪一道门槛拦下。"""
     tok = _SKIP_HELD.set(bool(skip_held))
     try:
         return _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_alt, require_matched,
-                                    backed_gain, note_region, same_ids, trace, model_cols, libs, stroke_cols)
+                                    backed_gain, note_region, same_ids, trace, model_cols, libs, stroke_cols, stroke_refs)
     finally:
         _SKIP_HELD.reset(tok)
 
 
 def _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_alt, require_matched, backed_gain,
-                         note_region, same_ids, trace, model_cols=None, libs=(None, None), stroke_cols=None) -> list[int]:
+                         note_region, same_ids, trace, model_cols=None, libs=(None, None), stroke_cols=None, stroke_refs=None) -> list[int]:
     out = []
 
     def _t(col, why):
@@ -689,10 +709,12 @@ def _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_a
         if col in model_cols:
             win = _model_col_wins(main, alt, col, ref_main, ref_alt, *libs)
             why = "pick:model" if win else "model_ref"
-            if win and col in (stroke_cols or {}):
+            if col in (stroke_cols or {}):
                 hits = [_ref_hits(r, col, lib, _by_coord(ref_alt, col)) for r, lib in zip((ref_main, ref_alt), libs)]
-                if not _stroke_gain(stroke_cols[col], *hits):
+                if win and not _stroke_gain(stroke_cols[col], *hits):
                     win, why = False, "stroke_no_gain"
+                if not win and _stroke_ref_ok((stroke_refs or {}).get(col), ref_main, col, *hits):
+                    win, why = True, "pick:stroke_ref"
             elif win and _same_cut(chars_main, chars_alt, col):
                 win, why = False, "model_same"                       # 切的是同一批字，整理本多认对的那个是识字的起伏，不是切法的
             if win and (bad := model_cols[col] or _phantom_cells(chars_alt, col)):

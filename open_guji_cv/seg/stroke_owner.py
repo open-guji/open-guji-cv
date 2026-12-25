@@ -23,7 +23,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Sequence
 
 import numpy as np
@@ -44,6 +44,9 @@ DOT_W = 0.5          # 鼓出来的那处至多占横宽的这么多（亠 的�
 DOT_MAX = (0.3, 0.35, 0.03)   # 与横断开的点：宽、高、墨量（× 格距²）都不到这些
 P_FLOOR = 1e-3       # 像字分的下限：再不像也只记到这里，免得一格的糊字压过全段
 MOVE_COST = 0.5      # 候选字与现行不同，每格扣这么多（自然对数）
+P_FLOOR_REF = 1e-4   # 知道该是什么字时，「像那个字」的概率下限（那个字常排在首位之后，留低一档才看得出涨跌）
+REF_OK_P = 0.3       # 换过以后，每一格像该有的字的概率都到这么多、且都比原来高，才算「整理本支持这么换」（`by_ref`）
+REF_COST = 0.15      # 知道该是什么字时改动一格扣的：两边都像该有的字这一条本身就严，不用扣 MOVE_COST 那么多
 LOST_NEAR = 0.6      # 丢了的横画离它的字不过这么多格距（「二」两横之间约 0.5）
 LOST_GAIN = 0.5      # 拼回去像字分涨这么多 → 是字的一笔
 LOST_OTHER_P = 0.5   # 或者变成另一个字，首位概率 ≥ 这个、
@@ -51,6 +54,8 @@ LOST_OTHER_DROP = 0.1   # 且像字分没跌过这么多（「二」「三」、
 
 #: 认字：候选字布尔图列表 → 每个的（首位字，概率）
 Read = Callable[[list[np.ndarray]], Sequence[tuple[str, float]]]
+#: 像不像：（候选字布尔图列表，要问的字）→ 每个图的 {字: 概率}
+Like = Callable[[list[np.ndarray], list[str]], Sequence[dict[str, float]]]
 
 
 def _score(p: float) -> float:
@@ -169,6 +174,13 @@ class Move:
     moved: list[int]
     changed: list[tuple[int, tuple[str, float], tuple[str, float]]]
     gain: float
+    fits: dict[int, tuple[float, float]] = field(default_factory=dict)      # 按「像不像该有的字」比的格 → 那个字的概率（原来, 现在）
+
+
+def by_ref(mv: Move) -> bool:
+    """整理本支不支持这么换：墨变了的每一格都知道该是什么字，而且都更像那个字了。只有一边更像的不算——「闕三」的顶横划给「闕」，
+    「三」成了整理本的「二」，涨得很多，「闕」却没有更像（那是压着下版框的「二」）。"""
+    return all(i in mv.fits and mv.fits[i][1] > mv.fits[i][0] and mv.fits[i][1] >= REF_OK_P for i, _a, _b in mv.changed)
 
 
 def _is_dot(s: Stroke, period: float) -> bool:
@@ -200,8 +212,12 @@ def _cuts(ss: list[Stroke], shapes: list[str | None], old: list[int], i: int, pe
     return out
 
 
-def reassign(owner: np.ndarray, n: int, period: float, read: Read) -> Move | None:
-    """一段连着的 n 格重新分截（只挪横，见 `_cuts`）。没有更好的分法返回 None。"""
+def reassign(owner: np.ndarray, n: int, period: float, read: Read, want: Sequence[set[str]] | None = None,
+             like: Like | None = None) -> Move | None:
+    """一段连着的 n 格重新分截（只挪横，见 `_cuts`）。没有更好的分法返回 None。
+
+    `want`：各格按整理本该是什么字（连同它的异体；不知道的给空集），配 `like` 用。知道的格不看「像不像某个字」，改看「像不像该有的那个字」：
+    「二」少一横仍是个像样的「一」，只有这样才分得出对错。该有的字在哪种分法下都认不出来的格，仍按首位概率算。"""
     ss = strokes(owner, n, period)
     first = [next((j for j, s in enumerate(ss) if s.cell == i), None) for i in range(n)]
     if n < 2 or None in first or len(ss) == n:      # 有格没墨，或每格都只有一截：没有可挪的
@@ -214,18 +230,28 @@ def reassign(owner: np.ndarray, n: int, period: float, read: Read) -> Move | Non
     now = set(zip(old, old[1:]))
     spans = sorted(now | {(a, b) for i in range(n) for a in cuts[i] for b in cuts[i + 1]
                           if a < b and ss[b - 1].y1 - ss[a].y0 <= MAX_H * period})
-    seen = dict(zip(spans, read([glyph(ss[a:b]) for a, b in spans])))
-    score = {k: _score(p) - (0.0 if k in now else MOVE_COST) for k, (_ch, p) in seen.items()}
+    glyphs = [glyph(ss[a:b]) for a, b in spans]
+    seen = dict(zip(spans, read(glyphs)))
+    was = list(zip(old, old[1:]))
+    score = {(i, k): _score(p) - (0.0 if k == was[i] else MOVE_COST) for i in range(n) for k, (_ch, p) in seen.items()}
+    known: dict[int, dict] = {}
+    if want is not None and like is not None and any(want):
+        probs = like(glyphs, sorted(set().union(*want)))
+        for i, w in enumerate(want):
+            fit = {k: max((d.get(c, 0.0) for c in w), default=0.0) for k, d in zip(spans, probs) if k[0] in cuts[i] and k[1] in cuts[i + 1]}
+            if max(fit.values(), default=0.0) > P_FLOOR_REF:
+                known[i] = fit
+                score.update({(i, k): math.log(max(p, P_FLOOR_REF)) - (0.0 if k == was[i] else REF_COST) for k, p in fit.items()})
     best: dict[int, tuple[float, list[int]]] = {0: (0.0, [0])}
     for i in range(1, n + 1):
         step: dict[int, tuple[float, list[int]]] = {}
         for a, (v, path) in best.items():
             for b in cuts[i]:
-                if (a, b) in score and (b not in step or v + score[a, b] > step[b][0]):
-                    step[b] = (v + score[a, b], [*path, b])
+                if (a, b) in seen and (b not in step or v + score[i - 1, (a, b)] > step[b][0]):
+                    step[b] = (v + score[i - 1, (a, b)], [*path, b])
         best = step
     total, path = best[len(ss)]                     # 现行分法总在候选里，一定走得到
-    gain = total - sum(score[k] for k in now)
+    gain = total - sum(score[i, k] for i, k in enumerate(was))
     if path == old or gain <= 0:
         return None
     new = list(zip(path, path[1:]))
@@ -233,9 +259,9 @@ def reassign(owner: np.ndarray, n: int, period: float, read: Read) -> Move | Non
     for i, (a, b) in enumerate(new):
         for s in ss[a:b]:
             out[s.y0:s.y1][s.mask] = i
-    was = list(zip(old, old[1:]))
     moved = [i for i, b in enumerate(path[1:-1]) if b != old[i + 1]]
-    return Move(out, moved, [(i, seen[o], seen[k]) for i, (o, k) in enumerate(zip(was, new)) if o != k], round(gain, 2))
+    return Move(out, moved, [(i, seen[o], seen[k]) for i, (o, k) in enumerate(zip(was, new)) if o != k],
+                round(gain, 2), {i: (fit[was[i]], fit[new[i]]) for i, fit in known.items()})
 
 
 def straight_lines(owner: np.ndarray, n: int) -> list[tuple[float, int]]:
