@@ -320,6 +320,8 @@ class RulingStore:
                 evs = [e for e in self.log.iter_all(raw=True) if e.kind == KIND and not (self.skip_human and skip_in_eval(e))]
                 for e in sorted(evs, key=replay_key):             # 后到覆盖
                     p = e.payload
+                    if p.get("group") == VIS_RULING_GROUP and base_ver(p.get("prompt_ver") or "") == "vis-o1":
+                        p = {**p, "_batch": str(e.batch).split("~", 1)[0]}   # 放行例外按批次认（`vis_o1_release_batches`）
                     idx[(p.get("group"), (p.get("ctx") or {}).get("hash"), p.get("prompt_ver"))] = p
                     if p.get("cells_sha") and p.get("cell"):
                         k = (p.get("group"), p["cell"], p["cells_sha"])

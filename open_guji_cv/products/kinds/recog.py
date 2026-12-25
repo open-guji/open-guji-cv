@@ -107,9 +107,20 @@ class MatchRec(BaseModel):
     r5 全字表上被认成的字 claim 的余弦、库里没有的字里最高的那个、两者之差。被它降成 unsure 的格另有 `demoted: true`
     （`guard` 暂写 never_match，但对家不在库里，按本栏区分）与 `cand_added`（补进候选的库外首位字）。为 None 时不落盘。"""
 
+    img_self: list | None = None
+    """按图摘自证（cv ≥ 12-25，CV3）：本格自己的刻例（同图副本，不论来路）从库里摘掉后才比。**None＝没查，不落盘**（旧包、匹配器没装来路表、
+    GUJI_IMG_SELF=0）；`[]`＝查过没命中；`[[刻例号, "machine"|"other"], …]`＝被摘掉的同图刻例（machine＝机器／AI 来路，other＝人裁或不明），写全。
+    首选（`cand_id`）不在这里面才算库里的独立依据；`cand_id` 缺省（首选不是库里验到的）本来就不是库刻例依据。"""
+    img_self_top: list | None = None
+    """摘之前相似度最高的被摘刻例 `[字, 分]`，只在它本来是库首位（分高于摘后库里最高分）时才有；没有不落盘。"""
+
     @model_serializer(mode="wrap")
     def _drop_unset_near_shape(self, handler):
         d = handler(self)
+        if isinstance(d, dict) and d.get("img_self") is None:
+            d.pop("img_self", None)
+        if isinstance(d, dict) and d.get("img_self_top") is None:
+            d.pop("img_self_top", None)
         if isinstance(d, dict) and d.get("open_set") is None:
             d.pop("open_set", None)
         if isinstance(d, dict) and d.get("near_shape") is None:
@@ -157,9 +168,15 @@ class PageMatch(BaseModel):
     由 align_ref 坐标对位挑和整理本吻合多的那份（`PageAlignRef.alt_cols`）。不和 `columns` 混放——`.column(col)`
     只取第一个同号列。空表**不落盘**（见下），没开 `alt_cut` 的产物逐字节不变。"""
 
+    img_self_report: bool = False
+    """本页是否开了 `GUJI_IMG_SELF_REPORT=1`（cv 12-25，CV3）：开了才在各格 `MatchRec` 里写 `img_self`／`img_self_top`；False 不落盘
+    （缺省产物与改前逐字节相同）。开关不进指纹，开不开的包指纹相同，靠这一栏认。"""
+
     @model_serializer(mode="wrap")
     def _drop_empty_alt(self, handler):
         d = handler(self)
+        if isinstance(d, dict) and not d.get("img_self_report"):
+            d.pop("img_self_report", None)
         if isinstance(d, dict) and not d.get("alt_columns"):
             d.pop("alt_columns", None)
         return d

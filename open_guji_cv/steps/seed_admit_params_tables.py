@@ -209,6 +209,7 @@ _DUMP_DROP: tuple = (
     (lambda p: p.group_flow_llm_skip_half, ("group_flow_llm_skip_half",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
     (lambda p: not p.vis_ruling_half, ("vis_ruling_half",)),
     (lambda p: not p.vis_ruling_ctx_subclasses, ("vis_ruling_ctx_subclasses",)),
+    (lambda p: not p.vis_o1_release_batches, ("vis_o1_release_batches",)),
     (lambda p: not p.ruling_anchor_loose, ("ruling_anchor_loose",)),
     (lambda p: not p.ruling_by_u, ("ruling_by_u",)),
     (lambda p: not p.vis_ruling_stable_ctx, ("vis_ruling_stable_ctx",)),
@@ -272,6 +273,10 @@ _DUMP_DROP: tuple = (
     (lambda p: p.witness3_knn_veto, ("witness3_knn_veto",)),
     (lambda p: p.witness3_near_pair_hold, ("witness3_near_pair_hold",)),    # 缺省开（12-22）：缺省不进 dump／指纹，写 false 才进
     (lambda p: p.witness3_near_pair_cov == 0.97, ("witness3_near_pair_cov",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
+    (lambda p: p.witness3_top_oppose_hold, ("witness3_top_oppose_hold",)),    # 缺省开（12-25）：缺省不进 dump／指纹，写 false 才进
+    (lambda p: p.witness3_top_oppose_cov == 0.97, ("witness3_top_oppose_cov",)),
+    (lambda p: p.witness3_top_oppose_gap == 0.02, ("witness3_top_oppose_gap",)),
+    (lambda p: p.coord_fallback_top_oppose_hold, ("coord_fallback_top_oppose_hold",)),   # 缺省开（12-25）：缺省不进 dump／指纹，写 false 才进
     (lambda p: p.rare_ref_wenyi_hold, ("rare_ref_wenyi_hold",)),    # 缺省开（12-22）：缺省不进 dump／指纹，写 false 才进
     (lambda p: p.rare_ref_variant_hold, ("rare_ref_variant_hold",)),    # 缺省开（12-22）：缺省不进 dump／指纹，写 false 才进
     (lambda p: p.rare_ref_variant_margin == 0.003, ("rare_ref_variant_margin",)),
@@ -294,6 +299,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.ref_simplified_veto_chars, ("ref_simplified_veto_chars",)),    # 缺省空：不进 dump／指纹
     (lambda p: p.ref_simplified_veto, ("ref_simplified_veto",)),
     (lambda p: p.ref_conv_hold, ("ref_conv_hold",)),    # 缺省 true（2026-12-23 起）：写 false 才进 dump／指纹
+    (lambda p: p.lone_yi_juan, ("lone_yi_juan",)),      # 缺省 true（2026-12-25 起）：写 false 才进 dump／指纹
     (lambda p: p.flat_bar_veto, ("flat_bar_veto",)),    # 缺省 true（2026-12-21 起）：写 false 才进 dump／指纹    # 缺省 true（2026-12-17 起）：写 false 才进 dump／指纹
     (lambda p: not p.admit_rules, ("admit_rules",)),    # 缺省空：不进 dump／指纹
     (lambda p: not p.tie_pairs, ("tie_pairs",)),    # 缺省空：不进 dump／指纹
@@ -353,6 +359,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.group_flow_pair_shape_nm_5b, ("group_flow_pair_shape_nm_5b",)),
     (lambda p: not p.group_flow_near_knn, ("group_flow_near_knn",)),
     (lambda p: not p.pair_form, ("pair_form", "pair_form_fingerprint")),
+    (lambda p: not p.pair_clf_admit, ("pair_clf_admit", "pair_clf_admit_fingerprint")),
     (lambda p: not p.lane_shape_first, ("lane_shape_first", "lane_shape_first_fingerprint")),
     (lambda p: not p.stroke_veto, ("stroke_veto", "stroke_veto_fingerprint")),
     (lambda p: not p.lane_seal_title_tolerance, ("lane_seal_title_tolerance", "lane_seal_title_prefix")),

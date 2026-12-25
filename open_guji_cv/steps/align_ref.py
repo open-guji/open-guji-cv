@@ -449,11 +449,11 @@ class AlignRefParams(BaseModel):
     采信闸同主本（`label_page`：equal 全收、等长 replace 被夹住且 ≤`replace_max_len`），另要 equal 字占载体串 ≥`REF2_MIN_EQUAL_FRAC`（防锚错页）；
     产出的 `AlignRec.src="ref2"`、`PageAlignRef.anchor_via="ref2"`；下游按转繁字位同等对待（`seed_admit.ref_conv_hold`：要字形库首位＝该字才放，
     备用本不能单独决定字形）。"""
-    ref2_fill_gaps: bool = False
+    ref2_fill_gaps: bool = True
     """备用参校本补空（CV4 2026-12-24，朱楓林集册2 p62:4）：主参校本整页锚上了、但某些格没有参校字（主本整句缺／文不同），
     再用备用参校本（同 `ref2_fingerprint` 那组）把本页重锚一遍，**只给主本没有对位字的格补字**（`AlignRec.src="ref2"`）。
-    采信闸：备用本整页要锚上、equal ≥`REF2_MIN_EQUAL_FRAC`，且两本在**都有字的格**上同字率 ≥`REF2_FILL_AGREE`（防锚错）。缺省关（不进参数哈希）。
-    只多给参校字，放行照旧要字形库首位同意（`ref_conv_hold`、`lib_gate`）。"""
+    采信闸：备用本整页要锚上、equal ≥`REF2_MIN_EQUAL_FRAC`，且两本在**都有字的格**上同字率 ≥`REF2_FILL_AGREE`（防锚错）。缺省**开**（2026-12-24 起；只对册里配了备用参校本的书起作用——`ref2_fingerprint` 为空时整个不进参数 dump，没有备用本的书参数哈希不变；有备用本的书哈希变，align_ref 起过期）。
+    只多给参校字，放行照旧要字形库首位同意（`ref_conv_hold`、`lib_gate`）；补来的字有登记异体伴字一律退待审。"""
     fill_fingerprint: str = ""
     """补缺本（册配置 `references[].use: fill`，GUJI-778）的文件指纹：册里有补缺本时由
     `core/step.py::_with_fill_fingerprint` 自动填，非空才在主参校本缺字位上找补缺字（`PageAlignRef.ref_fill`）。
@@ -875,8 +875,8 @@ class AlignRefParams(BaseModel):
             d.pop("fill_fingerprint", None)
         if isinstance(d, dict) and not self.ref2_fingerprint:
             d.pop("ref2_fingerprint", None)
-        if isinstance(d, dict) and not self.ref2_fill_gaps:
-            d.pop("ref2_fill_gaps", None)
+        if isinstance(d, dict) and not self.ref2_fingerprint and self.ref2_fill_gaps:
+            d.pop("ref2_fill_gaps", None)          # 没有备用参校本且取缺省（开）＝不进 dump／指纹；写 false 的照进 dump，免得重建参数时被缺省盖掉
         if isinstance(d, dict) and not self.coord_legacy_line_guard:
             d.pop("coord_legacy_line_guard", None)
         if isinstance(d, dict) and self.alt_select == "align":
@@ -1157,13 +1157,13 @@ class AlignRefStep(Step):
             _strip_none_cols(out["align_ref"], nc)
         p = ctx.params_for(self)
         if (p.page_fill or p.title_whole_match) and "align_ref" in out:
-            self._page_fill(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
+            self._page_fill(ctx, _page_corpus_params(p, ctx, page), page, out["align_ref"])
         if p.fuzzy_replace and "align_ref" in out:
-            self._fuzzy_fill(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
+            self._fuzzy_fill(ctx, _page_corpus_params(p, ctx, page), page, out["align_ref"])
         if p.fixed_lines and "align_ref" in out:
             self._fixed_lines(ctx, p, page, out["align_ref"])
         if "align_ref" in out:
-            self._gap_hint(ctx, _with_book_corpus(p, ctx), page, out["align_ref"])
+            self._gap_hint(ctx, _page_corpus_params(p, ctx, page), page, out["align_ref"])
         if getattr(p, "fill_fingerprint", "") and "align_ref" in out and out["align_ref"].coord:
             from ..utils.ref_script import reference_path
             fills = [(src, *_fill_text(str(reference_path(f)))) for src, f in fill_refs(ctx.book)]
@@ -1363,7 +1363,7 @@ class AlignRefStep(Step):
 
     def _run_page_kind(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         p: AlignRefParams = ctx.params_for(self)  # type: ignore[assignment]
-        p = _with_book_corpus(p, ctx)
+        p = _page_corpus_params(p, ctx, page)
         kind = _ref_kind(ctx.book, page)
         if kind == "none":
             # 册配置说这页本来就没有参照：不读语料、不锚定、不做坐标对位（不再记成「锚定失败」被当切分问题）
@@ -1375,7 +1375,7 @@ class AlignRefStep(Step):
         rare = (topk_src_map(ctx, page, p.rare_topk, p.read_3c)
                 if p.rare_topk else None)
         out = self._run_legacy(ctx, p, page, match, ocr, rare)
-        if not kind and _edge_noref(ctx, p, page, out["align_ref"]):
+        if not kind and _page_ref(ctx.book, page) is None and _edge_noref(ctx, p, page, out["align_ref"]):
             ar0 = out["align_ref"]
             ar0.ref_kind = "none"
             ar0.note = REF_EDGE_NOTE + ("；" + ar0.note if ar0.note else "")
@@ -1532,11 +1532,13 @@ class AlignRefStep(Step):
 REF2_MIN_EQUAL_FRAC = 0.5
 
 
-def alt_refs(book) -> list[tuple[str, str]]:
-    """册配置里的备用参校本 [(label 或 file, file)]：`references[1:]` 里非 `use: fill` 的，按列表顺序。"""
+def alt_refs(book, page: int | None = None) -> list[tuple[str, str]]:
+    """册配置里的备用参校本 [(label 或 file, file)]：`references[1:]` 里非 `use: fill` 的，按列表顺序。
+    给了 `page`（实际取用）时去掉页段点名的本（`_scoped_refs`）；不给（算指纹）时全列，点名的本内容变了照样过期。"""
+    skip = _scoped_refs(book) if page is not None else frozenset()
     out = []
-    for r in (getattr(book, "references", None) or [])[1:]:
-        if isinstance(r, dict) and r.get("file") and r.get("use") != "fill":
+    for i, r in enumerate((getattr(book, "references", None) or [])[1:], 1):
+        if i not in skip and isinstance(r, dict) and r.get("file") and r.get("use") != "fill":
             out.append((str(r.get("label") or r["file"]), r))
     return out
 
@@ -1547,7 +1549,7 @@ def _ref2_fallback(ctx, p: "AlignRefParams", page: int, slots: list[tuple]):
     第一本过关的用。"""
     from ..clustering.align_label import label_page
     from ..utils.ref_script import reference_path
-    for _label, ref in alt_refs(ctx.book):
+    for _label, ref in alt_refs(ctx.book, page):
         path = str(reference_path(ref))
         text = _corpus_text(path)
         if not text:
@@ -1996,19 +1998,42 @@ def _strip_none_cols(ar, cols: frozenset) -> None:
 
 def _ref_kind(book, page: int) -> str:
     """册配置 `reference_profile` 里本页的参照形态：`"none"`／`"text"`；column 与未声明给 `""`（＝今天的行为）。
-
-    第一版只用 `references[0]`（`book_corpus` 那份）：有参照的页声明了别的参校本就报错，不悄悄换语料。"""
+    本页用哪一份参校本看 `_page_ref`。"""
     prof = getattr(book, "reference_profile", None)
     if prof is None or not prof.declared:
         return ""
     k = prof.kind_of(page)
     if k == "none":
         return "none"
-    ri = prof.ref_index(page)
-    if ri not in (None, 0):
-        raise ValueError(f"{book.id} 第 {page} 页 reference_profile 指向 references[{ri}]：align_ref 第一版只支持 "
-                         "references[0]（同一册分段换参校本还没做），请把这份参校本排到 references 第一位")
     return "text" if k == "text" else ""
+
+
+def _page_ref(book, page: int) -> dict | None:
+    """本页用的参校本，只在它**不是** `references[0]` 时给（`reference_profile` 页段的 `ref:`）；其余 None＝照旧用主本。"""
+    prof = getattr(book, "reference_profile", None)
+    if prof is None or not prof.declared:
+        return None
+    ri = prof.ref_index(page)
+    refs = getattr(book, "references", None) or []
+    return refs[ri] if ri and ri < len(refs) else None
+
+
+def _scoped_refs(book) -> frozenset[int]:
+    """被页段 `ref:` 点名的参校本下标（不含 0）：只在自己的页段用，别的页不拿它当备用本。"""
+    prof = getattr(book, "reference_profile", None)
+    if prof is None or not prof.declared:
+        return frozenset()
+    return frozenset(s.ref for s in prof.segments if s.ref)
+
+
+def _page_corpus_params(p, ctx, page: int):
+    """`_with_book_corpus` 再按页换本：页段点了别的参校本就把语料换成那一份。`--params corpus=…` 显式给的不换。"""
+    p = _with_book_corpus(p, ctx)
+    ref = _page_ref(ctx.book, page)
+    if ref is None or p.corpus != book_corpus(ctx.book.id):
+        return p
+    from ..utils.ref_script import reference_path
+    return type(p)(**{**p.model_dump(), "corpus": str(reference_path(ref)), "corpus_fingerprint": ""})
 
 
 def _run_multi_witness(ctx: RunContext, p: AlignRefParams, page: int,
@@ -2212,7 +2237,11 @@ def _coord_enabled(p: "AlignRefParams", book) -> bool:
         return True
     from ..core.ref_profile import ref_is_column
     refs = getattr(book, "references", None) or []
-    if refs and ref_is_column(refs[0]):
+    ref = refs[0] if refs else None
+    if len(refs) > 1 and _scoped_refs(book):       # 页段换了本：按本页实际那份判
+        from ..utils.ref_script import reference_path
+        ref = next((r for r in refs if str(reference_path(r)) == p.corpus), ref)
+    if ref and ref_is_column(ref):
         return True
     return _corpus_line_is_column(p.corpus, int(getattr(book, "chars_per_line", None) or 0))
 

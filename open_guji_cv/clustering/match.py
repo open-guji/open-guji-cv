@@ -142,6 +142,9 @@ class MatchResult:
     #                               # 字 → 给出该字候选分的那条刻例实例 id（不进 to_dict；glyph_match 按最终候选次序写进 MatchRec.cand_ids）
     same_hits: tuple = ()           # same 档：全部判 same 的库条目 (id, cov, wmax)，cov 降序。只给
     #                               # Step5-a 挑「本书优先」用（借来的刻例降一档，共享方案 S6），不进 to_dict
+    img_self: list | None = None    # 按图摘自证（12-25 CV3）：None＝没查（匹配器没挂 machine_rows／GUJI_IMG_SELF=0／没传 exclude_id）；[]＝查过没命中；
+    #                               # [[刻例号, "machine"|"other"], …]＝本格被摘掉的同图刻例（machine＝机器／AI 来路，other＝人裁或不明），写全（≤IMG_SELF_TOPN）
+    img_self_top: tuple | None = None  # (字, 分)：摘之前相似度最高的被摘刻例，且分高于摘后库里最高分才有（＝摘掉的刻例本来是首位）。不进 to_dict
     near_shape_shadow: tuple | None = None  # (候选, 证据)：AI 判／来源已撤的刻例也算原型时近形决胜的胜局。
     #                               # **只给 Step5-a 查拦截用，不能当放行依据**，不进 to_dict
 
@@ -227,6 +230,18 @@ def parse_u(x):
     if t[:1] in ("u", "U"):
         t = t[1:]
     return int(t) if t.isdigit() and int(t) > 0 else None
+
+
+#: 按图摘自证（2026-12-24，CV3，CV0 定；12-25 CV4 改成**不分来路**）：库里的刻例，只要它的归一图与本格归一图**近乎逐像素相同**，
+#: 不管键绑在哪一格、也不管来路是机器／AI／用户点过的，都当本格自己摘掉（错绑刻例在图所属的那格不摘，等于自己给自己作证；
+#: 殿本 198 条错绑刻例里 189 条来路是 human，只摘机器挡不住）。判同一块：整图相等（等价于 sha 相同）直接算，不等再看不同像素占比 ≤ `IMG_SELF_DIFF`。
+#: 门槛要严，免得误摘同书里长得像的别格。**只摘「给本格作证」这一项**：用户对本格的人裁走另一条路（char_decide 的人裁），不受影响；
+#: 被摘的用户刻例仍留在库里给别的格当刻例用，命中记日志（tag=excluded_human），见 `GlyphMatcher.machine_rows`（只用来标来路）。
+IMG_SELF_DIFF = 0.01
+#: 墨少的字（「一」「二」，墨 150–250 像素）1% 面积只有 40 来个像素，别册别格的另一个「一」也进得来：回放 4 册 4,922 格里面积差 ≤1% 的 6 条
+#: 命中全是这样的跨册误命中（不同像素占墨并集 14–19%）；真同图（殿本册 01 p88，错绑刻例）只占 7%。所以再加一条：不同像素 ≤ 两图墨并集的 `IMG_SELF_INK_REL`。
+IMG_SELF_INK_REL = 0.10
+IMG_SELF_TOPN = 5
 
 
 #: `row_cell_meta` 的特殊返回：别书来的刻例（共用库 promote），不参与「同一物理格」判定。
@@ -512,6 +527,72 @@ class GlyphMatcher:
         """暴露特征提取，供调用方批量预计算后喂给 add()。"""
         return self._feature.extract(patches)
 
+    def _img_self_stats(self, norm, top, same_rows, exclude_id) -> None:
+        """回放量误差用（`GUJI_IMG_SELF_STATS=<路径>`）：本格前 N 名邻居和本格自己的旧刻例（按格号／u 认出的同格行）到本格归一图的不同像素占比，逐行追加 json。"""
+        import json
+        path = os.environ.get("GUJI_IMG_SELF_STATS")
+        if not path:
+            return
+        mr = getattr(self, "machine_rows", None)
+        with open(path, "a", encoding="utf-8") as fh:
+            for kind, rows in (("neighbor", [int(j) for j in top]), ("same_cell", sorted(int(j) for j in same_rows))):
+                for rank, j in enumerate(rows):
+                    a = self._patches[j]
+                    d = None if a.shape != norm.shape else float(np.count_nonzero(a != norm)) / a.size
+                    ink_q = int(np.count_nonzero(norm)); ink_r = int(np.count_nonzero(a))
+                    uni = int(np.count_nonzero((a != 0) | (norm != 0))) if a.shape == norm.shape else None
+                    ds = None
+                    if a.shape == norm.shape:                      # 平移 ±2 像素内的最小差（重切后裁图略挪）
+                        b = norm != 0
+                        ds = min(float(np.count_nonzero(np.roll(np.roll(a != 0, dy, 0), dx, 1) != b)) / a.size
+                                 for dy in range(-2, 3) for dx in range(-2, 3))
+                    if kind == "neighbor" and d is not None and d > float(os.environ.get("GUJI_IMG_SELF_STATS_MAX", "1")):
+                        continue                                   # 只记差异不大的邻居（全册回放省盘）
+                    fh.write(json.dumps({"cell": exclude_id, "row": self._ids[j], "kind": kind, "rank": rank, "diff": d,
+                                         "ink_q": ink_q, "ink_r": ink_r, "union": uni, "diff_s2": ds,
+                                         "char": self._chars[j], "machine": bool(mr is not None and self._ids[j] in mr),
+                                         "size": int(norm.size)}, ensure_ascii=False) + "\n")
+
+    def _img_self_rows(self, norm: np.ndarray, sims: np.ndarray, exclude_id: str | None, same_rows=()) -> set[int]:
+        """按图摘自证：相似度前 `IMG_SELF_TOPN` 行里，归一图与 `norm` 近乎逐像素相同的行（见 `IMG_SELF_DIFF`），**不分来路**都摘。
+        环境变量 `GUJI_IMG_SELF=0` 不摘（只给回放对照用）、`GUJI_IMG_SELF=machine` 只摘机器／AI 来的（12-24 旧行为，回放对照用；
+        `machine_rows` 没装（None）一律不摘）。命中的都记进 `img_self_kept`（(格号, 刻例号, excluded／excluded_human／kept)；
+        excluded_human＝来路不是机器／AI、被摘掉的；kept 只在 `GUJI_IMG_SELF=machine` 下出现）。"""
+        mode = os.environ.get("GUJI_IMG_SELF")
+        mr = getattr(self, "machine_rows", None)
+        self._img_info = None
+        if mr is None or mode == "0" or not len(self._ids):
+            return set()           # 没查：img_self 记 None（machine_rows 没装＝没挂在 glyph_match 流程里，与改前逐位相同）
+        self._img_info = []
+        n = min(IMG_SELF_TOPN, len(sims))
+        top = np.argpartition(-sims, n - 1)[:n] if n < len(sims) else np.arange(len(sims))
+        out: set[int] = set()
+        self._img_self_stats(norm, [j for j in top if np.isfinite(sims[int(j)])], same_rows, exclude_id)
+        for j in top:
+            j = int(j)
+            if not np.isfinite(sims[j]):
+                continue
+            a = self._patches[j]
+            if a.shape != norm.shape:
+                continue
+            if not np.array_equal(a, norm):
+                nd = np.count_nonzero(a != norm)
+                if nd / a.size > IMG_SELF_DIFF or nd > IMG_SELF_INK_REL * max(1, np.count_nonzero((a != 0) | (norm != 0))):
+                    continue
+            is_machine = mr is not None and self._ids[j] in mr
+            if mode == "machine" and not is_machine:
+                tag = "kept"
+            else:
+                out.add(j)
+                tag = "excluded" if is_machine else "excluded_human"
+                self._img_info.append([str(self._ids[j]), "machine" if is_machine else "other", int(j)])
+            log = getattr(self, "img_self_kept", None)
+            if log is not None and len(log) < 200000:
+                log.append((exclude_id, self._ids[j], tag))
+        if mode == "machine":
+            self._img_info = None      # 对照模式不摘其他来路的同图刻例：img_self 记「没查」，不能写 []（会被误当摘干净）
+        return out
+
     def _local_shape_score(self, norm: np.ndarray, char: str,
                            excl: set[int], box: tuple[int, int, int, int]
                            ) -> float | None:
@@ -547,7 +628,7 @@ class GlyphMatcher:
             return result
         other = pair[1] if top_char == pair[0] else pair[0]
         box = _SHAPE_BOX[frozenset(pair)]
-        excl = self._same_cell_rows(exclude_id) if exclude_id is not None else set()
+        excl = (self._same_cell_rows(exclude_id) | getattr(self, "_img_excl", set())) if exclude_id is not None else set()
         s_top = self._local_shape_score(norm, top_char, excl, box)
         s_other = self._local_shape_score(norm, other, excl, box)
         if s_other is None or (s_top is not None and s_other <= s_top):
@@ -626,13 +707,21 @@ class GlyphMatcher:
         ``deadline``：`time.monotonic()` 的绝对时刻，None = 不设限。逐个库刻例验证之间检查，
         到点抛 `MatchTimeout`（由 Step5-a 的每格预算接住，记 timeout 转人审）。
         ``sims``：调用方已算好的「整库特征 · 本格特征」（Step5-a 整页合批，`batch_knn`）；None 照旧逐格算。"""
+        self._img_info = self._img_top = None      # 每格先清，免得上一格的结果串过来
         if getattr(self, "near_shape", None) is None or not self._ids:
-            return self._match(norm, feat, exclude_id, deadline, sims)
+            return self._attach_img_self(self._match(norm, feat, exclude_id, deadline, sims))
         if feat is None:
             feat = self._feature.extract(norm[None, ...])[0]
         r = self._match(norm, feat, exclude_id, deadline, sims)
-        excl = self._same_cell_rows(exclude_id) if exclude_id is not None else set()
-        return self._apply_near_shape(r, norm, feat, excl)
+        excl = (self._same_cell_rows(exclude_id) | getattr(self, "_img_excl", set())) if exclude_id is not None else set()
+        return self._attach_img_self(self._apply_near_shape(r, norm, feat, excl), snap=(self._img_info, self._img_top))
+
+    def _attach_img_self(self, r: "MatchResult", snap=None) -> "MatchResult":
+        """把这一格按图摘自证的结果挂到判决上（`MatchResult.img_self`／`img_self_top`，语义见字段注释）。"""
+        info, top = snap if snap is not None else (getattr(self, "_img_info", None), getattr(self, "_img_top", None))
+        r.img_self = None if info is None else [[i, o] for i, o, _ in info]
+        r.img_self_top = top
+        return r
 
     def _match(self, norm: np.ndarray,
                feat: np.ndarray | None = None,
@@ -665,6 +754,28 @@ class GlyphMatcher:
             if excl:
                 sims = sims.copy()
                 sims[list(excl)] = -np.inf
+            img = self._img_self_rows(norm, sims, exclude_id, same_rows=excl)
+            # 同格号的库行里有没带 u 的：它可能是本格自己的刻例（换图源后图已不同），也可能是旧格号撞来的别格——认不准，
+            # 这一格的自证不能算「查清了」，img_self 记未查（12-25 CV0；各书补 u 之后这类行会没有）。
+            if self._img_info is not None and excl:
+                _meta = getattr(self, "row_meta", None) or {}
+                if any((_meta.get(self._ids[j]) or (None,))[0] is None for j in excl):
+                    self._img_info = None
+            self._img_excl = img
+            self._img_top = None
+            if img:
+                jb = max(img, key=lambda j: float(sims[j]))
+                sims = sims.copy() if not excl else sims
+                before = float(sims[jb])
+                sims[list(img)] = -np.inf
+                excl = excl | img
+                after = float(np.max(sims)) if len(sims) else -np.inf
+                if before > after:
+                    self._img_top = (self._chars[jb], round(before, 4))
+        else:
+            self._img_excl = set()
+            self._img_info = None
+            self._img_top = None
         if getattr(self, "per_char", 0) > 0:
             top = self._diverse_top(sims, excl)
             if not top:

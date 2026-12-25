@@ -591,6 +591,17 @@ def is_variant_pair(a: str, b: str) -> bool:
     return bool(va & vb)
 
 
+# 同属 near 组、但字义相同的登记异体（pairkind V 行）：`is_variant_pair` 按设计让 near 优先，不算异体，异体拦就看不到它们。
+# 这里按对白名单补拦（只退不放）：只给「异体拦」各路用（`is_variant_hold_pair`），不动 `is_variant_pair` 总规则。
+# 码位归一表（book-text codepoints.json）已把两字并到一个码位的对不进来（五对都未归一）。（CV0 12-24 定，CV3 量格数）
+NEAR_VARIANT_HOLD_PAIRS = frozenset(frozenset(p) for p in ("賓賔", "宫宮", "塡填", "宼寇", "候𠉀"))
+
+
+def is_variant_hold_pair(a: str, b: str) -> bool:
+    """异体拦用的判法：`is_variant_pair` 或在 `NEAR_VARIANT_HOLD_PAIRS` 白名单里。`tie_to_ref` 等「换字」各路仍用 `is_variant_pair`。"""
+    return is_variant_pair(a, b) or frozenset((a, b)) in NEAR_VARIANT_HOLD_PAIRS
+
+
 def variant_partners(ch: str) -> frozenset:
     """`ch` 的登记异体伴字（`is_variant_pair` 同一个判法）：登记表 `variant` 组与注册字组 `kind=="variant"` 里和它同组的字，去掉文意组／同属 near 组的对。
     没有伴字 → 空集。备用参校本补来的字用它判「这个字有没有异体，没法只凭参校本定形」。"""
@@ -604,7 +615,8 @@ def variant_partners(ch: str) -> frozenset:
         if g.kind == "variant":
             mem |= set(g.members)
     mem.discard(ch)
-    return frozenset(m for m in mem if is_variant_pair(ch, m))
+    mem |= {c for pr in NEAR_VARIANT_HOLD_PAIRS if ch in pr for c in pr if c != ch}
+    return frozenset(m for m in mem if is_variant_hold_pair(ch, m))
 
 
 def tie_to_ref(match: PageMatch, refs: dict, gap: float) -> tuple[PageMatch, int]:
@@ -929,6 +941,49 @@ def _witness3_near_pair_hold(lib: str | None, ref: str | None, m, min_cov: float
     if cov < min_cov or frozenset((lib, ref)) in _WITNESS3_NEAR_PAIR_EXEMPT or not _near_pair_confusable(lib, ref, vmap):
         return None
     return {"lib": lib, "ref": ref, "cov": round(cov, 4)}
+
+
+@lru_cache(maxsize=1)
+def _no_method_near_chars() -> frozenset:
+    """只走文意、不做字形区分的 `type=near` 组的字（`handling.methods == []`：日曰、己已巳）：这些字对全书混刻，
+    字形首位本来就不能当证据，`witness3_top_oppose_hold` 不管。进程内缓存。"""
+    from ..groups import near_registry as _nr
+    out: set[str] = set()
+    for _gid, g in _nr.load().groups.items():
+        h = getattr(g, "handling", None)
+        if g.type == "near" and isinstance(h, dict) and "methods" in h and not h["methods"]:
+            out |= set(g.chars)
+    return frozenset(out)
+
+
+def _witness3_top_oppose(ref: str | None, m, min_cov: float, min_gap: float, vmap) -> dict | None:
+    """`witness3_top_oppose_hold` 的判官：witness3 要放整理本字 `ref`，而字形库首选 `top`（`m.candidates[0]`）≠`ref`、语义不同、
+    覆盖度 ≥ `min_cov`，且库在这一格上并不支持 `ref`：库判「同字」（`m.verdict == "same"`，即库对 top 有把握）、
+    或 `ref` 不在候选里、或 `ref` 的分比首选低 ≥ `min_gap` → 返回 `{top, ref, cov, ref_cov, why}`（不放，留待审）；否则 None。
+    日曰、己已巳 这类只走文意的字对不管；异体对（已由 lib_variant 先挡）、两字是同一语义字也不管。
+    依据：殿本 20,918 格 witness3 放行里 384 个已知错格拦下 202（现行 near_pair_hold 82），两路盲看抽 146 格：两路都判放行错 15%、
+    任一路 39%（总体 7%）；各书多退占放行格 0.1–2.2‰。见 ai-team domain/CV/CV4/witness3漏闸判据回放-1225/。"""
+    cands = list(getattr(m, "candidates", None) or [])
+    if not cands or not ref or len(ref) != 1:
+        return None
+    top, tc = cands[0][0], float(cands[0][1])
+    if tc < min_cov or not top or len(top) != 1 or top == ref or is_gap(top) or is_gap(ref):
+        return None
+    if vmap.semantic(top) == vmap.semantic(ref) or _direct_variant_edge(top, ref):
+        return None
+    nm = _no_method_near_chars()
+    if (top in nm and ref in nm) or frozenset((top, ref)) in _WITNESS3_NEAR_PAIR_EXEMPT:
+        return None            # 文意组／12-22 补判 0 错的豁免对（艮良 玉王 司同 十千 大太），与 near_pair_hold 同口径
+    ref_cov = next((float(c) for ch, c in cands if ch == ref), None)
+    if getattr(m, "verdict", None) == "same":
+        why = "same"
+    elif ref_cov is None:
+        why = "ref_absent"
+    elif tc - ref_cov >= min_gap:
+        why = "gap"
+    else:
+        return None
+    return {"top": top, "ref": ref, "cov": round(tc, 4), "ref_cov": None if ref_cov is None else round(ref_cov, 4), "basis": why}
 
 
 def _iron_coord_dissent(iron_char: str, ref: str | None, vmap) -> bool:

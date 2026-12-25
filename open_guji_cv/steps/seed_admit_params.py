@@ -267,6 +267,10 @@ class SeedAdmitParams(BaseModel):
     起因的错放（men 组 06:12:5:12a）是旧在线 L3，不是现在的对话双路裁定；放行前须金标验证 0 错。
     【留套书／书层·适用范围（12-21 开关扫描，CV4）】放行类：夹注半格按看图裁定放行（要 group_flow_llm_skip_half）；放行条件含裁定库，按书核"""
     vis_ruling_ctx_subclasses: str = ""
+    vis_o1_release_batches: str = ""
+    """看图判裁定 `vis-o1` 缺省不直接放行（用户 2026-12-24「AI 只看图认字，算不算放行的依据：不算」，CV0 12-25 定），只在待审格记
+    `evidence.vis_candidate`。这里列用户点过头的批次名（逗号分隔，不含 `~u` 后缀）照放；人判（level=human）的裁定不受限。
+    `*`＝全放（只用于复现旧包与测试）。缺省空（不进参数 dump）。"""
     """文意终审裁定（`ctx-m1`，group=O）在 Z（字组）、N（形近护栏）之外再收哪些子类，逗号分隔（书级，缺省空、空时不进参数 dump、行为不变）。
     粗校第 4 层「AI 处理文意」：没有字组问的待审格（参校本缺字、复审、库缺例等）由两路独立对话盲判，同字且都 high、字在候选内才写
     `admit_ok`，子类按写入方定（全唐文形近字线 11-18 用 `A`）。其余放行条件与 Z/N 相同：整理本对位字须与裁定记的一致、越过整理本要在白名单。
@@ -505,6 +509,26 @@ class SeedAdmitParams(BaseModel):
     【适用范围】所有书。依据数：52 册 16,380 格 witness3 放行里约 2,785 格（17%）命中（≥0.97）。"""
     witness3_near_pair_cov: float = 0.97
     """`witness3_near_pair_hold` 的库首位覆盖度门槛（缺省 0.97；缺省不进 dump）。"""
+    witness3_top_oppose_hold: bool = True
+    """witness3 不放「库首选高把握、且库不支持整理本字」的格（CV4 2026-12-25，殿本错字四问／witness3 漏闸回放）：`lane_witness3` 要放整理本字
+    `ref`，字形库首选 `top`（glyph_match 候选首位）≠`ref`、语义不同（异体对另有 lib_variant 先挡）、覆盖度 ≥ `witness3_top_oppose_cov`，
+    且库判「同字」（verdict=same）、或 `ref` 不在候选、或首选比 `ref` 的分高 ≥ `witness3_top_oppose_gap` → **不放**，留待审并记
+    `doubts: witness3_top_oppose`、`evidence.lane_skip = {lane: witness3, why: top_oppose, top, ref, cov, ref_cov, basis: same|ref_absent|gap}`。
+    只走文意的字对（日曰、己已巳）不管。与 `witness3_near_pair_hold` 并用（各拦到不同的错格，两者不同时命中的格里盲看仍有 11–29% 真错）。
+    缺省开（全书通用）；写 false 退回旧行为。缺省不进 dump／指纹。
+    【适用范围】所有书。依据：殿本 20,918 格 witness3 放行里已知 384 错格拦 202（现行闸 82）；两路盲看抽 146 格：两路都判放行错 15%、任一路 39%
+    （总体 7%）；并用后各书多退占放行格 0.1–2.2‰（殿本 2.0、汉书 0.9、后汉书 2.2、三国志 1.3、史記 1.4、全唐文 0.1）。"""
+    witness3_top_oppose_cov: float = 0.97
+    """`witness3_top_oppose_hold` 的首选覆盖度门槛（缺省 0.97；缺省不进 dump）。"""
+    witness3_top_oppose_gap: float = 0.02
+    """`witness3_top_oppose_hold` 的「首选比整理本字高多少」门槛（缺省 0.02；缺省不进 dump）。"""
+    coord_fallback_top_oppose_hold: bool = True
+    """`lane_coord` 的 `coord_fallback` 通道不放「字形库首选高把握、且库不支持要放的字」的格（CV4 2026-12-25，殿本 723 格核对）：与
+    `witness3_top_oppose_hold` 同一判官（`_witness3_top_oppose`，门槛共用 `witness3_top_oppose_cov`／`_gap`）：首选 `top`≠要放的字、语义不同、
+    非豁免对、cov ≥ 门槛，且库判「同字」／要放的字不在候选／首选比它高 ≥ gap → **不放**，留待审并记 `doubts: coord_fallback_top_oppose`、
+    `evidence.lane_skip = {lane: coord_fallback, why: top_oppose, top, ref, cov, ref_cov, basis}`（`ref` 即要放的字）。
+    依据：殿本 723 格逐格核对 coord_fallback 书文错 15 格拦 9、书文没错 1 格拦 0；83 格「首选 cov≥.995」用 #2935 `GUJI_IMG_SELF_REPORT=1`
+    重放，0 格有被摘的本格同图刻例（首选不是自引）。缺省开，写 false 才进参数 dump。"""
     rare_ref_wenyi_hold: bool = True
     """规则 A `rare_ref` 不放「整理本字是文意组字、而库首位不是它」的格（CV4 2026-12-22，与 `witness3_near_pair_hold` 同口径）：
     文意组（日曰、千干、未末、戍戌、汨汩、冑胄；己已巳由 `_JYS` 另管）的字刻形分不出。`rare_ref` 放行字＝整理本字 `ref`，要求 5-b 首位也作 `ref`；
@@ -637,6 +661,14 @@ class SeedAdmitParams(BaseModel):
     空＝关（不进参数 dump，行为不变）。"""
     pair_form_fingerprint: str = ""
     """归属表文件指纹，由校验器填，进 params_hash。"""
+    pair_clf_admit: str = ""
+    """异体字对分类器按「字对×书」放行（2026-12-24 CV4，CV0 定分工，缺省关）：名单路径（相对路径先找数据目录，如 `config/groups/pair_clf_passlist.tsv`，
+    唯一真源是 CV3 过关清单，格式与放行条件见 `groups/pair_clf_admit.py`：没列的书一律不放、合并上界不过一格不放）。**只放待审格**（含整理本缺字的格）：5a.3 在 `glyph_match.stage.pair` 给了字（最高档、
+    过 `p_min`，`stages.pair.unsure` 要开着待审格才有证据），整理本字、库首位都不是该对的另一个字（冲突留审）→ 放分类器的字
+    （通道 `pair_clf`，`evidence.pair_clf_admit` 留权重指纹、字对、档、p）。不碰已放行格、人裁／种子、夹注半格、专名、遮挡／排除格。
+    清单的 `clf` 必须等于 `groups.pair_clf` 现用权重指纹，否则拒跑。空＝关（不进参数 dump，行为不变）。"""
+    pair_clf_admit_fingerprint: str = ""
+    """名单＋权重的指纹，由校验器填，进 params_hash。"""
     lane_shape_first: str = ""
     """witness3／coord_fallback 照刻形（2026-11-20，形近字线，缺省关）：形近字对归属表路径（同 `pair_form`，相对路径先找数据目录）。
     表里 `attr: shape` 且 `variant: true` 的对（同字异形，如 寇𡨥、奧奥）：①库否决（`lane_lib_veto`）要否的格，要放的字与库首位恰是这样一对 →
@@ -1094,6 +1126,11 @@ class SeedAdmitParams(BaseModel):
     缺省**开**（关写 `false`；缺省不进参数 dump）。已放行、非人裁、放行字是 一二三丁 且字框形状像框线残段的格退回待审（`_flat_bar_pass`，在字框几何闸之后）：
     框高 <0.10×本侧格高中位数（thin）、本侧列端且 <0.15×（lane_end）、宽 <0.6×格宽中位数（narrow）、宽高比 >9（long_bar）；本侧不足 4 格不判。
     判据全是相对比值，不分书（另有 `thick_bar`：文意通道放行、无整理本字、宽高比 >2.5 且墨比 ≥0.4 的黑条，2026-12-22，001 页下缘黑条被放成「一」）。待审原因归 seg_defect（细分 frame_residue），疑问码 `flat_bar`。回放与误拦数见 `doc/4-定字/扁条闸.md`。"""
+    lone_yi_juan: bool = True
+    """孤立「一」放行（CV4 2026-12-25，CV0 转 SGW：全上古文 001 目录页印刷「一」153 格被判 seg_defect／clipped）：缺省**开**（关写 `false`；缺省不进参数 dump）。
+    未放行、机器读「一」的正文整格，字框是孤立扁条（宽高比 ≥2.5、墨比 <0.4、扁条闸不判）、库 cov ≥0.99、疑问只有库 unsure／上下文 margin 不足／形近护栏、
+    **本列下一格读「卷」**、上一格是正常字框（不是扁条／碎片）→ 放行（通道 `lone_yi`），再照常过后面的降级闸（过小框闸对本通道不判）。
+    框形、框距、像素留白分不开「真一」与「别字的一笔」，分得开的是上下文。001 回放 101 格逐格对图全是整字「一」。详见 `doc/4-定字/孤立一放行.md`。"""
     near_agree_veto: bool = True
     """3b 近字组量形冲突闸（CV4 2026-12-22，CV3 核 001 换字形库 g13→g14 的存疑格）：缺省**开**（关写 `false`；缺省不进参数 dump）。已放行、非人裁的格，
     放行字在 `near_agree_groups` 的 3b 近字组候选里，而该组量形解法 `near_agree_solvers`（上下横长比 bars）的 `agree` 结论是同组另一个字（语义不同，异体不算）
@@ -1111,6 +1148,15 @@ class SeedAdmitParams(BaseModel):
     """语料上下文（`context_layered`）强烈反对放行字、两字字形分又几乎打平的格退回待审（2026-12-24，用户选「记录和拦错一起上」）。
     **暂时缺省关**：CV0 的发版要求，不是用户改主意；打开的条件见 `doc/4-定字/上下文意见.md`「缺省关到什么时候」。
     只放→审，不改字，不动人裁；门槛在 `admit_risks.CTX_OPPOSE_P`／`CTX_OPPOSE_GAP`。`context_layered` 没跑就什么都不拦。"""
+    pair_clf_oppose: bool = False
+    """3b 终判档反对放行字的格退回待审（CV4 2026-12-25，全唐文 272 误字格；CV0 令做成开关、**缺省关**）：任何非人裁通道放的字，
+    `glyph_match.stage.pair` 对这字所在的一对有终判档（tier≥3）证据、倾向另一字 → 不放。只放→审，不改字，不动人裁。"""
+    no_exemplar: bool = False
+    """放行字本书字形库没有刻例、库首位（把握 ≥0.90）又是另一字的格退回待审（CV4 2026-12-25，CV0 12-25 定；**缺省关**）。
+    只放→审，不改字，不动人裁；字形库读不到就什么都不拦。"""
+    no_exemplar_absent_cov: float = 0.0
+    """`no_exemplar` 的「候选缺席」支（CV4 2026-12-25；**缺省 0＝关**）：>0 时，放行字不在 3a 候选里、库首位（把握 ≥ 这个值）是另一字的格也退回待审，
+    不看刻例数（候选只有前几名，真回放里御／葈就是有刻例也排不进）。只放→审，不改字，不动人裁。"""
     tie_pairs: list[dict] = Field(default_factory=list)
     """本书「分不开字对」表（CV4 2026-12-23，CV0 定；离线脚本 ai-team domain/CV/CV4/分不开字对表-1223/tie_pairs.py 产 candidate，人定 active 才写这里）：
     `[{a: 㑹, b: 會, basis: …, note: 日期＋依据}, …]`，只列 active。命中（放行字＝整理本字＝库首位、次位是对手形、分差<0.02、看整理本的通道）退待审，
@@ -2001,6 +2047,14 @@ class SeedAdmitParams(BaseModel):
             if self.pair_form != "-":
                 object.__setattr__(self, "pair_form", _resolve_data_path(self.pair_form))
             object.__setattr__(self, "pair_form_fingerprint", _pf_fp(self.pair_form) if self.pair_form != "-" else "all-shape")
+        if self.pair_clf_admit and not self.pair_clf_admit_fingerprint:
+            from ..groups import pair_clf_admit as _pca
+            object.__setattr__(self, "pair_clf_admit", _resolve_data_path(self.pair_clf_admit))
+            _clf = _resolve_data_path("config/groups/pair_clf.json")
+            if not __import__("pathlib").Path(self.pair_clf_admit).is_file():     # 读不到清单＝明确报出、拒跑（一格不放，不静默沿用旧名单；没开这个参数的书不受影响）
+                raise ValueError(f"pair_clf_admit 读不到过关清单 {self.pair_clf_admit}（config/ 不随包安装，非可编辑安装读不到）：开着这个参数就必须有清单，没开请置空")
+            _pca.check(_pca.load(self.pair_clf_admit), _clf)
+            object.__setattr__(self, "pair_clf_admit_fingerprint", _pca.fingerprint(self.pair_clf_admit, _clf))
         if self.lane_shape_first and not self.lane_shape_first_fingerprint:
             from ..groups.pair_attr import fingerprint as _pf_fp
             object.__setattr__(self, "lane_shape_first", _resolve_data_path(self.lane_shape_first))

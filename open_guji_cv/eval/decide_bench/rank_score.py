@@ -128,6 +128,10 @@ def main() -> None:
     ap.add_argument("--rows")
     a = ap.parse_args()
     items = [json.loads(l) for l in open(a.items, encoding="utf-8") if l.strip()]
+    from open_guji_cv.gold.exclude import filter_items
+    items, _dropped = filter_items(items, a.items)          # gold-exclude 登记在册的格不评
+    if _dropped:
+        print(f"gold-exclude：本次不评 {len(_dropped)} 格")
     runs = dict(r.split("=", 1) for r in a.run)
     m, rows = score_rank(items, {k: Path(v) for k, v in runs.items()})
     print(json.dumps(m, ensure_ascii=False, indent=1))

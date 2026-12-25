@@ -34,6 +34,7 @@ RISKS: dict[str, str] = {
     "book_knn": HOLD,              # 混
     "near_knn": HOLD,              # 混
     "p_ref": HOLD,                 # 混
+    "pair_clf_admit": HOLD,        # 升（CV4 12-24）：异体字对分类器按字对×书放行待审格；升级照做不看表，登记只为表覆盖全部遍
     "fold": HOLD,                  # 混
     # —— lanes 阶段 ——
     "rare_ref": HOLD,              # 升为主；通道内 rare_ref_wenyi_hold／rare_ref_variant_hold 见 CHANNEL_HOLDS（A 表「收紧批」「rare_ref_variant_hold」）
@@ -43,6 +44,7 @@ RISKS: dict[str, str] = {
     "blank_ink": HOLD,
     "header_formula": HOLD,
     "pua_rule": HOLD,
+    "lone_yi_juan": HOLD,          # 升（CV4 12-25）：孤立「一」下接「卷」放行（目录页印刷一）；升级照做不看表，登记只为表覆盖全部遍
     "follow_ref": HOLD,            # A 表「四条旧简繁」follow_ref_skip_simplified 在通道内（不放，不产生 - 步）
     "edge_pair": HOLD,
     "ref_lib_coord": HOLD,
@@ -87,6 +89,7 @@ RISKS: dict[str, str] = {
     "flat_bar": HOLD,
     "tall_box": HOLD,              # 一框吞两字闸（CV4 12-24）：框高≥本列中位1.5倍、整理本字空、cell_type=char 的已放行格（用户裁定人裁钉除外）→退待审
     "small_box": HOLD,             # 过小框闸（CV4 12-24，CV2 盘点转来）：本列相对口径下的扁长条／墨点／碎框已放行格（一二三＋整理本同字、用户裁定人裁钉除外）→退待审
+    "noref_bar": HOLD,             # 无整理本字的一二三闸（CV4 12-25，CV0 定）：放行字是一二三而整理本这一位没有字的已放行格（lone_yi、用户裁定人裁钉除外）→退待审
     "scratch_suspect": HOLD,       # 细长竖条旗闸（CV4 12-24，CV0 定）：cell_shrink 打 scratch_suspect 的已放行格（用户裁定人裁钉除外）→退待审
     "near_agree": HOLD,
     "foreign_hold": HOLD,          # 字框外来墨／质量模型
@@ -100,6 +103,8 @@ RISKS: dict[str, str] = {
     "model_ref_only": HOLD,        # 模型切法列：框变了又没有人裁刻例作证（CV2 54a768c9）
     # —— 二期风险标记（steps/admit_risks.py）——
     "pair_clf_opposite": HOLD,     # 降；库首位替换了整理本字，而 3b 终判档与整理本同指另一形（归类表 B14）
+    "pair_clf_oppose": HOLD,       # 降；3b 终判档反对放行字（任何非人裁通道，CV4 12-25，全唐文误字成因）
+    "no_exemplar": HOLD,           # 降；放行字本书无刻例、库首位高把握是另一字（CV4 12-25，CV0 定）
     "ctx_oppose": HOLD,            # 降；语料上下文（context_layered）强烈反对放行字、字形分又几乎打平（2026-12-24 用户定）
     "lib_tie_pair": HOLD,          # 降；本书登记异体对两形平局（书层表 char_decide.tie_pairs 的 active 字对；CV4 12-23），表空＝不动
     "ref_only_form": HOLD,         # 整理本不能单独证明字形：U1（库首位是同对另一形）＋自动刻例不独立＋match_ref 只差字形，合成一条
@@ -111,6 +116,8 @@ LOCKED: frozenset[str] = frozenset({"vis_ruling", "human_unbound", "human_skip",
 #: 通道内的闸（不产生 - 步）：名 → (位置, 疑问码或说明)
 CHANNEL_HOLDS: dict[str, tuple[str, str]] = {
     "witness3_near_pair_hold": ("seed_admit_lanes witness3 通道", "doubts: witness3_near_pair"),
+    "witness3_top_oppose_hold": ("seed_admit_lanes witness3 通道", "doubts: witness3_top_oppose"),
+    "coord_fallback_top_oppose_hold": ("seed_admit_lanes coord_fallback 通道", "doubts: coord_fallback_top_oppose"),
     "rare_ref_wenyi_hold": ("seed_admit_lanes._rare_ref_ok", "通道返回 None，无疑问码"),
     "rare_ref_variant_hold": ("seed_admit_lanes._rare_ref_ok", "通道返回 None，无疑问码"),
     "guard_variant_tie": ("seed_admit_cell 收尾（guard==variant_tie）", "doubts: variant_tie"),

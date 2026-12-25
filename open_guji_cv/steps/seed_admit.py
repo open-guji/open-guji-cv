@@ -184,6 +184,7 @@ from .seed_admit_cell_state import (  # noqa: F401  CV4 整理 P1a（2026-11-28�
     _occluded,
     _seal_blank_flip,
     _flat_bar_pass,
+    _lone_yi_juan_pass,
     _seg_box_pass,
     _foreign_hold_pass,
     foreign_holds,
@@ -446,7 +447,7 @@ class SeedAdmitStep(Step):
         # note_fingerprint / exclusions_fingerprint（都只认文件名 + 内容哈希）。
         path_params=("db_path", "variants", "note_lexicon", "exclusions", "shadow_model",
                      "group_flow_freq", "group_flow_tables", "group_flow_models", "group_flow_rr_shape", "group_flow_wu_shape", "group_flow_hou_shape", "group_flow_part_shape", "group_flow_pair_shape", "group_flow_pair_shapes", "group_flow_book_knn", "group_flow_near_knn",
-                     "stroke_veto", "pair_form", "lane_shape_first"),
+                     "stroke_veto", "pair_form", "lane_shape_first", "pair_clf_admit"),
     )
 
     def book_params(self, p: "SeedAdmitParams", ctx: RunContext) -> "SeedAdmitParams":
@@ -514,6 +515,18 @@ class SeedAdmitStep(Step):
         k = _score.traced("pair_clf_opposite", pair_opposite_pass)(res, align, gm)
         if k:
             ctx.log(f"seed_admit p{page}: 3b 与整理本同指一形、放行字相反（pair_clf_opposite）{k} 格送审")
+        if p.pair_clf_oppose:
+            from .admit_risks import pair_clf_oppose_pass
+            q = _score.traced("pair_clf_oppose", pair_clf_oppose_pass)(res, gm)
+            if q:
+                ctx.log(f"seed_admit p{page}: 3b 终判档反对放行字（pair_clf_oppose）{q} 格送审")
+        if p.no_exemplar or p.no_exemplar_absent_cov:
+            from .admit_risks import no_exemplar_pass
+            e = _score.traced("no_exemplar", no_exemplar_pass)(
+                res, gm, _keben_counts(str(p.db_path)) if p.db_path and p.no_exemplar else None,
+                absent_cov=p.no_exemplar_absent_cov)
+            if e:
+                ctx.log(f"seed_admit p{page}: 放行字本书无刻例、库首位是另一字（no_exemplar）{e} 格送审")
         if p.ctx_oppose:
             from .admit_risks import ctx_oppose_pass
             o = _score.traced("ctx_oppose", ctx_oppose_pass)(res, gm, _dump(ctx, "context_layered", page))

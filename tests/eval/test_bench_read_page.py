@@ -87,3 +87,43 @@ def test_hold_out_and_plan(tmp_path):
                                    encoding="utf-8")
     assert P.plan(g, "bk", []) == {"1": [3], "2": [9]} and P.plan(g, "bk", ["2"]) == {"2": [9]}
     assert P.load_chars(g)[0]["cut_bench_version"] == "1.4.0"
+
+
+def test_borrow_check_raises_when_borrow_not_loaded(tmp_path):
+    import sqlite3
+    import pytest
+    from open_guji_cv.eval.benches import read_page as RP
+    ws = tmp_path / "ws"
+    (ws / "output").mkdir(parents=True)
+    (ws / "workspace.yaml").write_text("id: x\nglyph_lib:\n  borrow:\n    - {from: 995ejelvk0, scope: human+auto}\n", encoding="utf-8")
+    db = ws / "output" / "glyph.db"
+    c = sqlite3.connect(db)
+    c.execute("create table instances(instance_id text, label text, label_status text)")
+    c.execute("insert into instances values('v2:2:1:1:1','有','human')")
+    c.commit(); c.close()
+    with pytest.raises(RuntimeError, match="借库没装进来"):
+        RP._borrow_check(ws, {})
+    c = sqlite3.connect(db); c.execute("insert into instances values('995:v2:1:1:1:1','有','borrowed_human')"); c.commit(); c.close()
+    info: dict = {}
+    RP._borrow_check(ws, info)
+    assert info["borrowed_instances"] == 1
+    (ws / "workspace.yaml").write_text("id: x\n", encoding="utf-8")   # 没配借库不查
+    RP._borrow_check(ws, {})
+
+
+def test_drop_borrowed_modes(tmp_path):
+    import sqlite3
+    from open_guji_cv.eval.benches import read_page as RP
+    def mk():
+        db = tmp_path / f"g{len(list(tmp_path.glob('g*.db')))}.db"
+        c = sqlite3.connect(db)
+        c.execute("create table instances(instance_id text, label text, label_status text)")
+        c.execute("create table admissions(instance_id text)")
+        c.executemany("insert into instances values(?,?,?)", [("v2:2:1:1:1", "有", "human"), ("b:1", "有", "borrowed_human"), ("b:2", "典", "borrowed_human")])
+        c.executemany("insert into admissions values(?)", [("b:1",), ("b:2",), ("v2:2:1:1:1",)])
+        c.commit(); c.close()
+        return db
+    d1 = mk(); assert RP.drop_borrowed(d1, "none") == 2
+    c = sqlite3.connect(d1); assert c.execute("select count(*) from instances").fetchone()[0] == 1 and c.execute("select count(*) from admissions").fetchone()[0] == 1; c.close()
+    d2 = mk(); assert RP.drop_borrowed(d2, "missing") == 1       # 本书已有「有」→删「有」的借例；「典」本书没有→留
+    c = sqlite3.connect(d2); assert sorted(r[0] for r in c.execute("select instance_id from instances")) == ["b:2", "v2:2:1:1:1"]; c.close()

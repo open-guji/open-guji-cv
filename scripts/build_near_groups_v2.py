@@ -137,8 +137,13 @@ def repo_pair_sources(root: Path = ROOT) -> dict[str, dict]:
     if shape.exists():
         for e in json.loads(shape.read_text(encoding="utf-8")).get("pairs") or ():
             add(str(e["a"]), str(e["b"]), "shape")
+    from open_guji_cv.pair_kind import load_pair_kinds        # 来源 8（2026-12-24，CV3）：人定字对表的 V 行——同义异体登记在这张表，
+    for k, kind in load_pair_kinds(cfg / "dicts" / "variants.pairkind.tsv").items():   # 不进候选就进不了 v2，is_variant_pair 读不到（㸔看 被𬒳 踳蹖 曾因此不生效）
+        if kind == "V" and len(k) == 2:
+            a, b = sorted(k)
+            add(a, b, "pairkind_v")
     drop = read_drop(cfg / "near_groups_drop.tsv")
-    return {k: e for k, e in acc.items() if not (k in drop and not {"hand", "human", "shape"} & e["src"])}
+    return {k: e for k, e in acc.items() if not (k in drop and not {"hand", "human", "shape", "pairkind_v"} & e["src"])}
 
 
 def repo_pair_evidence(keys, root: Path = ROOT) -> dict[str, dict]:

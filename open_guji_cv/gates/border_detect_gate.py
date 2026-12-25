@@ -52,7 +52,6 @@ LONG_RULE_FRAC_LOOSE, LONG_RULE_MIN_LOOSE = 0.1, 10      # 或 ≥0.1 倍的 ≥
 
 
 class BorderDetectGateParams(BaseModel):
-    expected_cols: int | None = None    # None = Book.expected_cols
     page_survey_block: bool = False
     """任务卡 #54 第22条：`page_survey`（Step0）判定尺寸异常且不在白名单的页要不要拦。
     缺省 False——先观察、只记 flag，不拦；书级 `params: {border_detect_gate:
@@ -96,6 +95,18 @@ class BorderDetectGateParams(BaseModel):
     写法同 `body_pages`：`params: {border_detect_gate: {cover_pages: [1]}}`，册配置里用 `page_kinds: {cover: [1]}`。
     缺省空，空时不进参数 dump，产物与加字段前逐字节相同。"""
 
+    juanti_pages: list[int | str] = []
+    """册配置点名的卷题页（GM2 2026-12-24，GUJI-872，用户 12-24 定「出字、标页面类型」）：版框、界行齐全但只有 1–2 列有字
+    （卷题「魏志卷三」、考證题、考證尾行），其余是空栏。原先判 cover／blank 整页跳过、一字不出。点名后一律按正文（body／standard）走，
+    manifest 记 flag `page_kind_juanti`；列窗同正文。自动识别见 `detectors/special_page.classify_juanti`、
+    manager `guji start pagekinds-detect`。册配置写 `page_kinds: {juanti: [62, 166]}`。缺省空，空时不进参数 dump。"""
+
+    guanxian_pages: list[int | str] = []
+    """册配置点名的官衔页（GM2 2026-12-24，GUJI-872）：「欽定四庫全書」书名框＋校官衔名短列，无版框，多为书名叶与衔名叶拼成的
+    双叶拼页（三史每册约 1–3 页、每页约 40–60 字）。原先判 cover 整页跳过。点名后一律按正文走、manifest 记 flag `page_kind_guanxian`；
+    **列窗不能靠版框**：用 `detectors/special_page.guanxian_columns` 按墨带给的列窗（写进 `border_detect.vline_overrides`／
+    `expected_cols_pages`）。册配置写 `page_kinds: {guanxian: [1]}`。缺省空，空时不进参数 dump。"""
+
     grid_width_tol: float = 0.15
 
     @model_serializer(mode="wrap")
@@ -109,12 +120,25 @@ class BorderDetectGateParams(BaseModel):
             d.pop("table_pages", None)
         if isinstance(d, dict) and not self.cover_pages:
             d.pop("cover_pages", None)
+        if isinstance(d, dict) and not self.juanti_pages:
+            d.pop("juanti_pages", None)
+        if isinstance(d, dict) and not self.guanxian_pages:
+            d.pop("guanxian_pages", None)
         if isinstance(d, dict) and not self.table_grid_cross_band_pages:
             d.pop("table_grid_cross_band_pages", None)
         if isinstance(d, dict) and not self.table_grid:
             d.pop("table_grid", None)
         return d
 
+
+
+def _special_kind(p, page: int) -> str | None:
+    """本页被点名的特殊页型（卷题页 juanti／官衔页 guanxian），没点名返回 None。"""
+    for kind in ("juanti", "guanxian"):
+        pages = getattr(p, f"{kind}_pages")
+        if pages and page in set(_expand_pages(pages)):
+            return kind
+    return None
 
 
 def _table_grid_of(raw, flags: list[str], cross_band: bool = False) -> dict | None:
@@ -244,7 +268,7 @@ class BorderDetectGateStep(Step):
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         p: BorderDetectGateParams = ctx.params_for(self)  # type: ignore[assignment]
-        expected = p.expected_cols_pages.get(page) or p.expected_cols or ctx.book.expected_cols
+        expected = p.expected_cols_pages.get(page) or ctx.book.expected_cols
         if not ctx.has_product("borders", page):
             # borders 缺失时不读原图判页型——上游缺产物往往就是因为原图本身
             # 缺失（`raw_page` 会抛 FileNotFoundError），这条分支要的是宽容
@@ -257,6 +281,7 @@ class BorderDetectGateStep(Step):
         forced_from = None
         table_from = None
         cover_from = None
+        special_kind = special_from = None
         if p.table_pages and page in set(_expand_pages(p.table_pages)):
             table_from = f"{page_type}/{policy}"
             page_type, policy = "table", "skip"
@@ -266,6 +291,10 @@ class BorderDetectGateStep(Step):
         elif p.body_pages and page in set(_expand_pages(p.body_pages)) and \
                 (page_type, policy) != ("body", "standard"):
             forced_from = f"{page_type}/{policy}"
+            page_type, policy = "body", "standard"
+        elif _special_kind(p, page) is not None:
+            special_kind = _special_kind(p, page)
+            special_from = f"{page_type}/{policy}"
             page_type, policy = "body", "standard"
         b: Borders = ctx.product("borders", page)
         n_cols = max(0, len(b.verticals) - 1)   # verticals 是 N+1 条外边框线
@@ -279,7 +308,7 @@ class BorderDetectGateStep(Step):
                 page_type, policy = "body", "standard"
         no_frame_from = None
         if policy != "skip" and table_from is None and cover_from is None and \
-                not (p.body_pages and page in set(_expand_pages(p.body_pages))):
+                not (p.body_pages and page in set(_expand_pages(p.body_pages))) and special_kind is None:
             luma = raw
             if getattr(ctx.book, "ink", None) is not None:      # 墨层书：raw 是二值图，另读原图亮度
                 from ..utils.image_io import imread
@@ -289,7 +318,7 @@ class BorderDetectGateStep(Step):
                 page_type, policy = "cover", "skip"
         # 窄对合并（`impl/keben/column_pair_merge`）：Step1 用 expected−1 重探，在 `line_index` 的合并列上打
         # `pair_merged` 旗、并把页上列数记在 `Borders.expected_cols`。**显式认旗，不靠两个数相等去猜**。
-        # 期望列数对着**本闸自己的**期望（`p.expected_cols or 书级`）减一：旗＋探出列数＝Step1 记的列数＝
+        # 期望列数对着**本闸自己的**期望（页表或书级 `expected_cols`）减一：旗＋探出列数＝Step1 记的列数＝
         # 闸期望−1 三者都对得上才放宽；只要有一个对不上（产物不自洽：旗是别的版本留的、闸参数与 Step1 不同…），
         # **不放宽**，仍按本闸期望判（多半落成 `column_count` 拒收），并留一条 `pair_merged_inconsistent` 旗说明。
         # `line_index` 是可选上游：老产物／造数据的用例没有它（`FileNotFoundError`）就当没合并过；别的异常不吞。
@@ -310,6 +339,9 @@ class BorderDetectGateStep(Step):
             flags_forced = [f"page_type_forced：页型规则判「{forced_from}」，册配置 body_pages 点名按正文走"]
         else:
             flags_forced = []
+        if special_kind:
+            flags_forced.append(f"page_kind_{special_kind}：页型规则判「{special_from}」，册配置 {special_kind}_pages 点名为"
+                                f"{'卷题页（只有 1–2 列有字）' if special_kind == 'juanti' else '官衔页（欽定四庫全書书名框＋校官衔名，无版框）'}，按正文走、出字")
         if table_from:
             flags_forced.append(f"page_type_table：页型规则判「{table_from}」，册配置 table_pages 点名为表格页，整页暂不整理")
         if cover_from:

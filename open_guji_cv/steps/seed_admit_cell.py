@@ -141,12 +141,18 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
         # 格号变了挂不上，这里按绑后的现格号补上（CV4 12-02，史記 22:83:7:9a、38:51:3:21a）
         n_excluded += 1
         hn = human_nochar[r.id]
+        evd = {"excluded": f"human:{hn.get('v')}",
+               "human_nochar": {k: hn.get(k) for k in ("event", "prev")}}
+        damaged = hn.get("v") == "damaged"       # 原图破损：字位占住、出 □（同下面排除名单那路）
+        if damaged:
+            evd["damaged"] = True
+            if hn.get("guess"):
+                evd["guess"] = hn["guess"]
         recs.append(AdmitRec(
             id=r.id, slot=r.slot, sub=r.sub, admit=False,
-            channel=None, char=None, provenance="",
+            channel=None, char=("□" if damaged else None), provenance="",
             doubts=["excluded"],
-            evidence={"excluded": f"human:{hn.get('v')}",
-                      "human_nochar": {k: hn.get(k) for k in ("event", "prev")}}))
+            evidence=evd))
         return n_auto, n_review, n_excluded, n_seed
     if r.id in excluded:
         n_excluded += 1
@@ -676,6 +682,9 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
         doubts=[] if ok else (_doubts(r, d) + doubts),
         evidence={"verdict": r.verdict, "cov": r.cov, "wmax": r.wmax,
                   "guard": r.guard,
+                  # 按图摘自证（CV3 12-25，CV4 定判据）：缺键＝3a 没查（旧包／没装来路表），[]＝查过没命中，非空＝摘掉的同图刻例；与 guard 同层
+                  **({"img_self": r.img_self} if getattr(r, "img_self", None) is not None else {}),
+                  **({"img_self_top": r.img_self_top} if getattr(r, "img_self_top", None) else {}),
                   "ocr": (o.topk[:3] if o else []),
                   "ctx_margin": (d.margin if d else None),
                   **({"form": form_ev} if form_ev else {}),
