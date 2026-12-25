@@ -367,7 +367,7 @@ def test_stroke_alt_passes_same_cut_only_on_its_own_cells():
     from types import SimpleNamespace as NS
 
     from open_guji_cv.products.kinds.recog import AdmitRec, AlignRec, ColumnAdmit, PageAdmit, PageAlignRef
-    from open_guji_cv.steps.seed_admit_altcut import _pick_alt_cols, stroke_alt_cols
+    from open_guji_cv.steps.seed_admit_altcut import _pick_alt_cols, stroke_alt_cols, stroke_ref_cols
 
     ids = [f"b:1:3:{i}" for i in range(1, 7)]
     adm = PageAdmit(page=1, columns=[ColumnAdmit(col=3, chars=[AdmitRec(id=i, slot=n) for n, i in enumerate(ids, 1)])])
@@ -380,15 +380,22 @@ def test_stroke_alt_passes_same_cut_only_on_its_own_cells():
         return NS(columns=[NS(col=3, chars=[NS(id=i, slot=n, sub=None, cell_type="char", ink_ratio=0.2,
                                                bbox_page=[0, 50 * n + top.get(f"s{n}", 0), 50, 50 * n + 40]) for n, i in enumerate(ids, 1)])])
 
-    def pick(eq_main, eq_alt, stroke={3: {"3", "4"}}):
+    def pick(eq_main, eq_alt, stroke={3: {"3", "4"}}, said=None):
         tr = []
         got = _pick_alt_cols([3], adm, adm, ref(eq_main), ref(eq_alt), chars(), chars(s4=-8), model_cols={3: []}, trace=tr,
-                             stroke_cols=stroke)
+                             stroke_cols=stroke, stroke_refs={3: said})
         return got or tr[0][1]
     assert pick([1, 2, 3], [1, 2, 3, 4]) == [3]
     assert pick([1, 2, 3], [1, 2, 3, 4], stroke={}) == "model_same"
     assert pick([1, 2, 3], [1, 2, 3, 5]) == "stroke_no_gain"          # 多认对的那格没挪过界线
     assert pick([1, 2, 3], [1, 2, 4, 5]) == "stroke_no_gain"          # 原来相合的丢了一个
+
+    # 一个字也没多认对，但出表时按整理本字比过：本遍对位还是那个字就换；对位变了、或原来相合的丢了，不换
+    assert pick([1, 2, 3], [1, 2, 3], said={"2": "甲", "3": "甲"}) == [3]
+    assert pick([1, 2, 3], [1, 2, 3], said={"2": "甲", "3": "乙"}) == pick([1, 2, 3], [1, 2, 3]) == "model_ref"
+    assert pick([1, 2, 3], [1, 2], said={"2": "甲", "3": "甲"}) == "model_ref"
+    assert stroke_ref_cols(NS(alt_columns=[NS(col=3, alt_id=None, flags=["stroke_move：…", "stroke_ref：2=之,3b=乘"]),
+                                           NS(col=4, alt_id=None, flags=["stroke_move：…"])])) == {3: {"2": "之", "3b": "乘"}}
 
     def cell(slot, y0, y1, sub=None):
         return NS(slot=slot, sub=sub, y0=y0, y1=y1, seam_top=None, seam_bottom=None)
