@@ -1169,9 +1169,13 @@ def _edge_pair_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
     return n
 
 
+#: 本页整理本坐标对位与现役对位的冲突格（align_ref.coord_conflict_ids）≥ 此数，则只靠坐标位置（无逐字对位）的章格不放
+SEAL_COORD_CONFLICT_PAGE = 20
+
+
 def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict,
                        vmap, witnesses_fn, canon=None, lib_n: dict | None = None, knn_veto=None,
-                       variant_hook=None, rank_hook=None) -> int:
+                       variant_hook=None, rank_hook=None, coord_conflict=frozenset()) -> int:
     """待审补放三通道（`lane_witness3`／`lane_coord`／`lane_seal`，overview#433）。→ 放行格数。
 
     `variant_hook`：书级钩子 `follow_ref_hooks.variant_norm`（缺省 None＝不调），`lane_variant_guard` 内建例外都不放时
@@ -1247,6 +1251,8 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
             elif any(mk in s for mk in marks):
                 title_cols.add(col.col)
     page_shift = p.lane_seal and _seal_page_shifted(out, mmap)
+    # 坐标位置本页不可信（CV4 2026-12-25）：整理本坐标对位与现役对位在本页冲突格 ≥ SEAL_COORD_CONFLICT_PAGE
+    page_coord_bad = len(coord_conflict or ()) >= SEAL_COORD_CONFLICT_PAGE
 
     garble_cols = {col.col for col in out for r in (col.chars or []) if set(r.doubts or []) & _LANE_GARBLE}
     n = 0
@@ -1291,6 +1297,12 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
                     hit = ("seal", None, {"via": "coord_blank", "nonchar": True})
                 elif rec.char and occ.get("via") in seal_vias:
                     hit = ("seal", rec.char, {"via": occ.get("via")})
+                    if page_coord_bad and occ.get("via") == "coord" and not ref:
+                        # 字只来自坐标位置（没有逐字对位）、而本页坐标位置与现役对位已多处冲突：位置本身不可信
+                        # （全唐文 104:106:8 四格纯章被写出「宜其窒惕」；全唐文 320 格＋殿本 324 格＋文渊阁 ~230 格无逐字对位的章格 0 误拦）
+                        rec.evidence = {**ev, "lane_skip": {"lane": "seal", "why": "coord_conflict_page",
+                                                            "n": len(coord_conflict)}}
+                        continue
                 if hit is not None and hit[1] and p.lane_seal_lib_veto:
                     m = mmap.get(rec.id)
                     top = (m.candidates[0] if m and m.candidates else None)

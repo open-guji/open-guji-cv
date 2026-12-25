@@ -246,6 +246,7 @@ def lanes_phase(ctx, page, p, *, amap, coord_cache, cstate, dmap, mmap, mmap_raw
                                     canon=ctx.book.canonical_char if ctx.book.codepoints else None,
                                     variant_hook=_lane_variant_hook(ctx),
                                     rank_hook=_lane_variant_hook(ctx, "variant_rank"),
+                                    coord_conflict=frozenset(getattr(_opt(ctx, "align_ref", page), "coord_conflict_ids", None) or []),
                                     knn_veto=(_witness3_knn_veto_fn(p, ctx, page)
                                               if p.witness3_knn_veto and p.group_flow_near_knn else None),
                                     lib_n=(_keben_counts(p.db_path) or None)
