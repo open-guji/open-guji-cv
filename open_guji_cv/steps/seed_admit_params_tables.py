@@ -209,6 +209,7 @@ _DUMP_DROP: tuple = (
     (lambda p: p.group_flow_llm_skip_half, ("group_flow_llm_skip_half",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
     (lambda p: not p.vis_ruling_half, ("vis_ruling_half",)),
     (lambda p: not p.vis_ruling_ctx_subclasses, ("vis_ruling_ctx_subclasses",)),
+    (lambda p: not p.vis_o1_release_batches, ("vis_o1_release_batches",)),
     (lambda p: not p.ruling_anchor_loose, ("ruling_anchor_loose",)),
     (lambda p: not p.ruling_by_u, ("ruling_by_u",)),
     (lambda p: not p.vis_ruling_stable_ctx, ("vis_ruling_stable_ctx",)),
