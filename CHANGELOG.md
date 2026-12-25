@@ -6,6 +6,7 @@
 ## [未发版]
 
 - PATCH（CV0 2026-12-25）：看图判裁定 `vis-o1` 不再直接放行，只在待审格记 `evidence.vis_candidate`（用户 12-24「AI 只看图认字，算不算放行的依据：不算」）。人判裁定、`ctx-m1`、`src-1` 不变；用户点过头的批次列进 `seed_admit.vis_o1_release_batches`。已出版的册不重跑、书里的字不变。
+- PATCH（CV2 2026-12-25；**指纹变更：无**——官衔页的 column_geometry／row_segment／row_segment_gate 靠按页键 `guanxian=v1` 过期，非官衔页逐位不变；CV4 复核）：官衔页（`page_kinds.guanxian`）名单列列内切分（`seg/guanxian_cut`：官衔段字数固定＋人名 2/3 字模板 DP，不读参校本，挑不准的列标 `guanxian_cut_uncertain` 待审不硬切）、列窗宽窄不等不算宽度异常（窄窗记非正文）、官衔页页级先验只需 1 条正常列、探测里过宽的带按墨谷再分列。史記 41 册第 1 页字格 1796→2402（9 册原整页 0 格）；汉书 32:120、后汉书 20:62／26:4、三国志 01:2／11:2 切对；殿本／全唐文／康熙／史記／汉书正文页四步逐字节同。**官衔页名单只写册层**（`guanxian_token` 读册自己的 params，写进套书缺省读不到）；已出版册里的官衔页升版后显示过期，要重算才带上修复。
 - PATCH（CV0 2026-12-25；出底库 b50 前）：撤掉 cd3b02250 登记的 幷并 一对（CV4 回放在全唐文 069:1:6:8 由审变放，登记不许让格多放行），其余 16 对保留。
 
 - MINOR（CV3 2026-12-25，CV0 定；**缺省产物与改前逐字节相同，指纹不变（待 CV0 用 `scripts/code_equiv.py check` 登记）**）：3a 可记按图摘自证的「查过」结果，**只在 `GUJI_IMG_SELF_REPORT=1` 时落盘**（开关不进指纹，开与不开的包指纹相同；开了的页在 `PageMatch.img_self_report=true` 记一笔，回放时认这一栏）。`MatchRec.img_self`：缺键＝没查（旧包、没开开关、匹配器没装来路表、`GUJI_IMG_SELF=0`、`=machine` 对照模式、没传 exclude_id；一律不写 `[]`）；`[]`＝查过没命中；`[[刻例号, "machine"|"other"], …]`＝本格被摘掉的同图刻例（machine＝机器／AI 来路，other＝人裁或不明；≤5 条写全）。`img_self_top`：`[字, 分]`，摘之前相似度最高的被摘刻例，只在它本来是库首位时才有。char_decide 证据里与 guard 同层带同名键（有值才写）。按身份账把旧格号对到 u 的补法会改摘的行为和产物，另开分支，等三史漏网数出来、并到 glyph_match 本来就要过期的那版一起上。
