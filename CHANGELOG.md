@@ -5,12 +5,21 @@
 
 ## [未发版]
 
+
+
 - PATCH（分层语料模型线 2026-12-24，EXE1 问出，随 v0.12.24；**指纹变更：无已发布步骤**，只动未发版的 `context_layered`）：新机器起跑前自动取回 4b 索引后，同一进程仍记着 `ctx_ngram@missing`；改成缺的时候不缓存。
 - PATCH（分层语料模型线 2026-12-24，CV0 发版要求，随 v0.12.24；**指纹变更：char_decide、cell_state、group_decision 起过期**，与下两条同轮）：`char_decide.ctx_oppose` 暂时缺省关，等网站和 manager 认这个疑问码后再请用户打开；`context_layered` 照记意见。关着时定字结果不变。
 - MINOR（分层语料模型线 2026-12-24，用户在决定卡上选「记录和拦错一起上」；**指纹变更：char_decide、cell_state、group_decision 起过期**（代码哈希＋新上游 `context_layered`；v0.12.21 里这三步本来就要过期，赶同一轮），缺省开）：第四步新增 4b `context_layered`，给登记形近字组的每一格记「同样的左右邻字，全库别的书里写哪个字、把握多大」；收尾新增风险遍 `ctx_oppose`，上下文把握 ≥0.99 选了同组另一字、且两字 3a 字形分差 ≤0.01 的放行格退回待审（只放→审、不改字、不动人裁）。70 册识别稿回放退回 84 格（每册约 1.2），看图真错 45、没错 33、存疑 6。新模型 `models/ctx_ngram_v1/index.npz`（47 MB，已传 R2，`guji model fetch` 自动取）。关法：书层 `context_layered.enabled: false` 或 `char_decide.ctx_oppose: false`。见 `doc/4-定字/上下文意见.md`。
 - PATCH（证据计分线 CV0 2026-12-24，拟随 v0.12.34；**指纹变更：char_decide 定字结果有变（放→审），缺省值不进参数 dump**）：AI 级钉不再一律当人裁放行（`ai_pin_variant_hold`，缺省开）。**按格判**：这一格的识字前 3 或整理本里出现了钉字的登记异体伴字、且识字首选不是钉字，才退待审；首选就是钉字算有字形依据；三处都没出现另一形不按同义异体处理。通假／异义对（`config/dicts/non_variant_pairs.json`）只在识字首选是对字时退。识字候选和整理本两样都缺时不当作没有争议（异体对上的字退）。`payload.basis_class=用户定口径`、按格例外表 `config/dicts/ai_pin_exempt_cells.tsv`、用户确认过的批、`ai_pin_exempt_batches` 点名的批不退。`ai_pin_require_basis`（没有看图以外依据的退，认 `payload.basis_class`；`landed_only` 补记在识字首选仍是该字时也不退）缺省关，等书线补齐。`match_replace_variant_blind_hold` 缺省关。
 
 0.9 及更早的版本段已按 MINOR 原样归档到 [`doc/archive/changelog/`](doc/archive/changelog/)（`CHANGELOG-0.X.md`，每个 MINOR 一份）。
+
+## [0.12.35] - 2026-12-24
+
+**指纹变更（对 v0.12.34）：align_ref、context_rank、context_decide、char_decide 起过期（夹注读序改了）。v0.12.34 不要用（夹注读序会读错）。**
+
+- **夹注读序补例外**（修 v0.12.34）：「正文[一对]　[一对]正文」两处小注各自成词、中间空着时不再并段（全唐文总目「徐[闕名]　[闕姓]字寰」曾读成「闕闕名姓」）。表格式分列小注照旧并段。v0.12.34 改动过的 105 列看图核过，只这两列有误。
+- **同一册按页段换参校本**（align_ref）：`reference_profile.segments[].ref` 指到 `references[]` 的另一份时，那几页就用它当主本；被页段点名的本只在自己的页段用，别的页不拿它当备用本。页段重叠照旧报错。册配置没写这种页段的，产物与指纹不变（code_equiv 已登记，全上古文 001 p4–49 逐字节比过）。原来写了会报“第一版只支持 references[0]”。
 
 ## [0.12.34] - 2026-12-24
 

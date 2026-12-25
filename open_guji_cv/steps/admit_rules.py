@@ -44,6 +44,7 @@ RISKS: dict[str, str] = {
     "blank_ink": HOLD,
     "header_formula": HOLD,
     "pua_rule": HOLD,
+    "lone_yi_juan": HOLD,          # 升（CV4 12-25）：孤立「一」下接「卷」放行（目录页印刷一）；升级照做不看表，登记只为表覆盖全部遍
     "follow_ref": HOLD,            # A 表「四条旧简繁」follow_ref_skip_simplified 在通道内（不放，不产生 - 步）
     "edge_pair": HOLD,
     "ref_lib_coord": HOLD,

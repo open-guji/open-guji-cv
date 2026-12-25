@@ -158,9 +158,7 @@ LEVEL_BATCH_OVERRIDES = ("SJ-settle-1127-", "SJ-circle-1127-", "SJ-lac-1129-", "
 #: 2026-11-29（清理审计第 5 步）立的 AI 放行批次名单。**2026-12-23 起 `human_chars` 不再看它**：任何 AI 事件都压不过人裁
 #: （口径：用户本人裁定＞已确认读者票＞AI）；用户看过并批准的 AI 改字写成 `level=human`，按时间取最新。
 #: 名单与 `ai_may_override_human` 只剩撤排除（manager `crop_exclude`）这类**不改人裁字**的用途，不要再往里加。
-AI_OVERRIDE_BATCH_PREFIXES = (
-    "confirm-recheck-", "confirm-ya-", "hc-fix-1104-redo", "r65-diff", "r18-misanchor-fix-", "r16-104-8-fix",
-)
+AI_OVERRIDE_BATCH_PREFIXES: tuple = ()   # 2026-12-25 用户定「取消让 AI 压过人裁的名单」，原六项（confirm-recheck-／confirm-ya-／hc-fix-1104-redo／r65-diff／r18-misanchor-fix-／r16-104-8-fix）清空
 
 
 def ai_may_override_human(e) -> bool:

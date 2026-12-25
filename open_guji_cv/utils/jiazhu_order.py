@@ -20,7 +20,7 @@
 
 - 正文格按 slot 升序；
 - **连续夹注段**整体插在段位上，段内先 a 全部（slot 升序）再 b 全部；
-- **只有正文格断段，空槽不断段**（2026-12-25，KX 报）：双行两边在同一处留白几格时，记录里没有这几个
+- **正文格断段；空槽一般不断段**（2026-12-25，KX 报），例外是空槽两边各只有单独一对左右小字（`_two_lone_pairs`，全唐文总目「闕名／闕姓」）：双行两边在同一处留白几格时，记录里没有这几个
   slot，原来按「slot 连续」把一段劈成两段，读成「右上→左上→右下→左下」。
 
 ⚠️ `row_boundaries.reading_order`（只写 Step3 的 `CellRec.order`）与 `extractor.jiazhu_reading_order`（无调用方）
@@ -57,7 +57,8 @@ def _order_level(subs_at: dict[int, set[str]], prefix: str, out: dict[tuple[int,
         s = slots[k]
         if any(len(x) > depth for x in subs_at[s]):          # 这一 slot 上有更深一层的半格
             run = [s]
-            while k + 1 < len(slots) and any(len(x) > depth for x in subs_at[slots[k + 1]]):
+            while (k + 1 < len(slots) and any(len(x) > depth for x in subs_at[slots[k + 1]])
+                   and not _two_lone_pairs(subs_at, slots, k, prefix)):
                 k += 1
                 run.append(slots[k])
             for lane in (prefix + "a", prefix + "b"):
@@ -71,6 +72,20 @@ def _order_level(subs_at: dict[int, set[str]], prefix: str, out: dict[tuple[int,
             for sub in sorted(subs_at[s]):
                 out[(s, sub)] = len(out)
         k += 1
+
+
+def _two_lone_pairs(subs_at: dict[int, set[str]], slots: list[int], k: int, prefix: str) -> bool:
+    """`slots[k]` 与下一个 slot 之间隔着空槽，两边各是单独一对左右小字（a b 俱全），且前一对紧接着正文、后一对紧跟着正文：
+    「徐[闕名]　[闕姓]字」是两条各自成词的小注（全唐文总目），不并段。表格式分列小注两头不挨正文，照旧并段。"""
+    def body_at(i: int, s: int) -> bool:
+        return 0 <= i < len(slots) and slots[i] == s and all(len(x) <= len(prefix) for x in subs_at[s])
+
+    def pair(i: int) -> bool:
+        return all(any(x.startswith(prefix + c) for x in subs_at[slots[i]]) for c in "ab")
+
+    left, right = slots[k], slots[k + 1]
+    return (right - left > 1 and pair(k) and pair(k + 1)
+            and body_at(k - 1, left - 1) and body_at(k + 2, right + 1))
 
 
 def sort_by_reading(records: Sequence[T]) -> list[T]:
@@ -93,7 +108,8 @@ def segments(pairs: Iterable[tuple[int, str | None]]) -> list[list[int]]:
     while k < len(slots):
         if any(x for x in subs_at[slots[k]]):
             run = [slots[k]]
-            while k + 1 < len(slots) and any(x for x in subs_at[slots[k + 1]]):
+            while (k + 1 < len(slots) and any(x for x in subs_at[slots[k + 1]])
+                   and not _two_lone_pairs(subs_at, slots, k, "")):
                 k += 1
                 run.append(slots[k])
             runs.append(run)

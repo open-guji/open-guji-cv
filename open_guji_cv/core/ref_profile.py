@@ -182,7 +182,7 @@ class RefProfile:
         k = self.kind_of(page)
         nc = self.none_cols(page)
         tail = ("|nc:" + ",".join(map(str, sorted(nc)))) if nc else ""
-        if k == DEFAULT_KIND and not nc:
+        if k == DEFAULT_KIND and not nc and not self.ref_index(page):
             return None
         return f"{k}:{self.ref_index(page)}{tail}"
 
