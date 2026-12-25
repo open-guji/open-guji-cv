@@ -1036,6 +1036,12 @@ class SeedAdmitParams(BaseModel):
     """`variant_tie_gap` 的另一向（CV4 2026-12-22；缺省 0＝关，缺省值不进参数 dump）：放行字本身就是库首位，但库第二名与它互为异体、cov 只落后 ≤ 本值（库 cov 饱和，首位是噪声）→ 同样退待审，
     doubt `variant_tie`、`evidence.variant_tie.side="top"`。依据：汉书 17:133:2:8 禄／祿 cov 0.9714 对 0.9713，库首位恰好是整理本形，看图应放禄；库首位与整理本字哪个在前都是噪声。
     全唐文 40 格抽样（CV4 12-22）这一向 11 格看得清的全是库首位对——开前先按书量翻转与错率，别缺省开。"""
+    one_form_hold_pairs: str = "黑黒,宜冝"
+    """单形刻例异体对退待审（CV4 2026-12-24）：逗号分隔的二字对。放行字是对里一形、本书字形库里它有刻例而另一形一个刻例也没有时，
+    库首位必然落在有刻例那侧、不能当判别证据 → 退待审（doubt `variant_tie`、`evidence.variant_tie.side="one_form"`）。不分放行通道。
+    不碰人裁与 group_flow；书级 `ref_carved_pairs`／`follow_ref` 里的对、书层 `codepoints` 同码的对不动。空串＝关。
+    缺省值不进参数 dump。缺省只放已按笔画看过、确认有错放的两对（脉经 黑→黒、宜→冝，MJ 12-24）。
+    AI 盲看对 黃／滿／明 全看错，别单凭盲看往里加；三国志 暴梁盡卑 四对等 WYG 按笔画复核。"""
     hold_cols: list[str] = Field(default_factory=list)
     """书级（CV3 2026-12-16，三国志 02:20:8 整列对位落到参校本错误段落、match_ref／match_solo 照放；缺省空＝关、关时不进参数 dump、逐字节不变）：
     点名整列退回待审的名单，每项 `"册:页:列"`（如 `"02:20:8"`，册名写法同产物里的格 id；整列所有格，无论哪条通道放的）。

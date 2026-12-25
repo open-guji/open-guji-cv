@@ -1728,6 +1728,41 @@ def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, c
     return n
 
 
+def _one_form_pass(p: "SeedAdmitParams", out: list, counts: dict, canon=None) -> int:
+    """单形刻例异体对退待审（`SeedAdmitParams.one_form_hold_pairs`）。→ 退回待审的格数。`counts`：本书字形库每字刻例数；空（读不了库）＝不拦。"""
+    from .seed_admit_common import _parse_follow_ref
+    partner: dict = {}
+    for pr in str(getattr(p, "one_form_hold_pairs", "") or "").split(","):
+        pr = pr.strip()
+        if len(pr) == 2:
+            a, b = pr
+            partner[a], partner[b] = b, a
+    if not partner or not counts:
+        return 0
+    carved = _parse_carved_pairs(p.ref_carved_pairs) if getattr(p, "ref_carved_pairs", "") else {}
+    follow = _parse_follow_ref(getattr(p, "follow_ref", "") or "")
+    n = 0
+    for col in out:
+        for rec in col.chars or []:
+            if not rec.admit or not rec.char or _pinned_char(rec) or rec.channel == "group_flow":
+                continue
+            ch = rec.char
+            other = partner.get(ch)
+            if other is None or not counts.get(ch) or counts.get(other):
+                continue
+            if frozenset((ch, other)) in carved or follow.get(ch) == other or follow.get(other) == ch \
+                    or (canon is not None and canon(ch) == canon(other)):
+                continue
+            _demote(rec, "variant_tie")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "variant_tie"]))
+            rec.evidence = {**(rec.evidence or {}), "variant_tie": {
+                "char": ch, "rival": other, "side": "one_form", "n_self": counts.get(ch, 0),
+                "channel": (rec.evidence or {}).get("demoted_from", {}).get("channel")}}
+            n += 1
+    return n
+
+
 def simp_tie_hit(top: str | None, ch: str | None, s2t: dict) -> bool:
     """`ref_simp_tie_hold` 的判官：库首位 `top` 是放行字 `ch` 的简笔形（简→繁表里 top→ch），而 `ch` 自己不是表里的简体字。"""
     return bool(top and ch and top != ch and s2t.get(top) == ch and ch not in s2t)
