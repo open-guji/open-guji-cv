@@ -366,6 +366,10 @@ class ColumnGeometryStep(Step):
                 need = max(1, ((len(cols) if p.count_mode == "detected" else expected) - k) // 2)
             if any(str(x).startswith("page_kind_") for x in getattr(page_type_gate, "flags", ())):
                 need = min(need, max(1, len(cols)))     # 册配置点名的特殊页型（官衔页书名叶只有一栏）：栏数少于常规门槛也照估
+            if any(str(x).startswith("page_kind_guanxian") for x in getattr(page_type_gate, "flags", ())):
+                # 官衔页（2026-12-25 GM2，史記 41 册第 1 页摸底）：名单列疏密不一、窗宽 1.5 倍以上，多数列被判宽度异常，只剩 1–3 条正常列，
+                # 按正文「过半」门槛整页 0 格（17 册同因）。只要有 1 条正常列就估页级先验，估不出走 period_prior／版框格距兜底。只对 page_kind_guanxian 页生效。
+                need = 1
             if len(projs) < need:
                 page_reject.append(
                     f"period_fallback：几何正常的列只剩 {len(projs)} 条，不足以定页级先验")
