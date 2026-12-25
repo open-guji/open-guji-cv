@@ -1114,6 +1114,15 @@ class SeedAdmitParams(BaseModel):
     admit_rules: dict = Field(default_factory=dict)
     """证据计分规则表覆盖（CV0 2026-12-23）：`{遍名或风险标记: "hold"|"pass"}`，盖过 `steps/admit_rules.RISKS`；人裁类（LOCKED）写了也不认。
     缺省空＝按表（不进参数 dump）。回放量翻转时用来开关一条规则，如 `{"ref_only_form": "pass"}`＝不拦。"""
+    pair_clf_oppose: bool = False
+    """3b 终判档反对放行字的格退回待审（CV4 2026-12-25，全唐文 272 误字格；CV0 令做成开关、**缺省关**）：任何非人裁通道放的字，
+    `glyph_match.stage.pair` 对这字所在的一对有终判档（tier≥3）证据、倾向另一字 → 不放。只放→审，不改字，不动人裁。"""
+    no_exemplar: bool = False
+    """放行字本书字形库没有刻例、库首位（把握 ≥0.90）又是另一字的格退回待审（CV4 2026-12-25，CV0 12-25 定；**缺省关**）。
+    只放→审，不改字，不动人裁；字形库读不到就什么都不拦。"""
+    no_exemplar_absent_cov: float = 0.0
+    """`no_exemplar` 的「候选缺席」支（CV4 2026-12-25；**缺省 0＝关**）：>0 时，放行字不在 3a 候选里、库首位（把握 ≥ 这个值）是另一字的格也退回待审，
+    不看刻例数（候选只有前几名，真回放里御／葈就是有刻例也排不进）。只放→审，不改字，不动人裁。"""
     tie_pairs: list[dict] = Field(default_factory=list)
     """本书「分不开字对」表（CV4 2026-12-23，CV0 定；离线脚本 ai-team domain/CV/CV4/分不开字对表-1223/tie_pairs.py 产 candidate，人定 active 才写这里）：
     `[{a: 㑹, b: 會, basis: …, note: 日期＋依据}, …]`，只列 active。命中（放行字＝整理本字＝库首位、次位是对手形、分差<0.02、看整理本的通道）退待审，

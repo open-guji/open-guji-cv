@@ -322,6 +322,71 @@ def pair_opposite_pass(res, align: dict | None, gm: dict | None) -> int:
     return n
 
 
-def count_why(res) -> Counter:
-    return Counter(((r.evidence or {}).get("ref_only_form") or {}).get("why")
-                   for col in res.columns or [] for r in col.chars or [] if (r.evidence or {}).get("ref_only_form"))
+#: 3b 终判档下限（`pair_clf_oppose`）：`stage.pair` 里 tier 是整数的才是终判档，"context" 之类字符串不算
+PAIR_OPPOSE_MIN_TIER = 3
+#: `no_exemplar` 的库首位把握线：首位低于它不算「库说是另一字」
+NO_EXEMPLAR_TOP_COV = 0.90
+
+
+def pair_clf_oppose_pass(res, gm: dict | None, *, min_tier: int = PAIR_OPPOSE_MIN_TIER) -> int:
+    """就地把「3b 终判档反对放行字」的格降成待审，返回降了几格（CV4 2026-12-25，全唐文误字成因，CV0 令做成开关）。
+    与 `pair_opposite_pass` 的区别：不要求放行字＝库首位、不要求整理本字、不限放行通道——任何非人裁通道放的字 C，只要
+    3b（`stage.pair`）对 {C, X} 这一对有终判档（tier ≥ `min_tier`）且倾向 X ≠ C，就不放。全唐文 272 个误字格里 3b 本来
+    站在对的一边、被后面的通道改掉的有 57 格（tier≥2 口径）。
+    不动：人裁、provenance=seed 的种子格、疑问码带 excluded 的格、通道 pair_clf（分类器自己的放行）、vis_ruling。
+    退下的格疑问码 `pair_clf_oppose`（待审原因归 near_form_guard），evidence.pair_clf_oppose 记 {pair, tier, p, lean}。"""
+    from .seed_admit_common import _demote
+    cells = {c["id"]: c for col in (gm or {}).get("columns", []) for c in col.get("chars", [])}
+    n = 0
+    for col in res.columns or []:
+        for rec in col.chars or []:
+            if not rec.admit or _is_human(rec) or rec.provenance == "seed" or rec.channel in ("pair_clf", "vis_ruling") \
+                    or "excluded" in (rec.doubts or []) or not rec.char:
+                continue
+            rows = ((cells.get(rec.id) or {}).get("stage") or {}).get("pair") or []
+            row = next((x for x in rows if rec.char in (x.get("pair") or "") and len(x.get("pair") or "") == 2
+                        and x.get("lean") and x["lean"] != rec.char and x["lean"] in x["pair"]
+                        and isinstance(x.get("tier"), int) and x["tier"] >= min_tier), None)
+            if row is None:
+                continue
+            _demote(rec, "pair_clf_oppose")
+            rec.admit, rec.channel = False, None
+            rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "pair_clf_oppose"]))
+            rec.evidence = {**(rec.evidence or {}), "pair_clf_oppose": {"pair": row.get("pair"), "tier": row["tier"],
+                                                                        "p": row.get("p"), "lean": row["lean"]}}
+            n += 1
+    return n
+
+
+def no_exemplar_pass(res, gm: dict | None, counts: dict | None, *, top_cov: float = NO_EXEMPLAR_TOP_COV,
+                     absent_cov: float = 0.0) -> int:
+    """就地把「放行字在本书字形库里没有刻例、库首位又是另一字」的格降成待审，返回降了几格（CV4 2026-12-25，CV0 12-25 定第 1 条）。
+    命中条件：非人裁通道放的字 C，C 不在 3a 候选里、字形库里 C 的刻例数为 0（`counts`，读不到＝空表＝不拦），
+    库首位 T≠C 且把握 ≥ `top_cov`（库明说是另一字）。只放→审、不改字。
+    `absent_cov`>0 时另加一支「候选缺席」：C 不在 3a 候选里（候选只有前几名，C 有刻例也可能排不进）、库首位把握 ≥ `absent_cov`，
+    不看刻例数——真回放里 御／葈 被放成 witness3／rare_ref，库首位銜／𦯧 0.96／0.94，御 在库里其实有刻例，只按刻例数拦不住。
+    不动：人裁、provenance=seed 的种子格、疑问码带 excluded 的格、vis_ruling。
+    退下的格疑问码 `no_exemplar`（待审原因归 near_form_guard），evidence.no_exemplar 记 {lib, cov}。"""
+    from .seed_admit_common import _demote
+    if not counts and not absent_cov:
+        return 0
+    counts = counts or {}
+    cells = {c["id"]: c for col in (gm or {}).get("columns", []) for c in col.get("chars", [])}
+    n = 0
+    for col in res.columns or []:
+        for rec in col.chars or []:
+            if not rec.admit or _is_human(rec) or rec.provenance == "seed" or rec.channel == "vis_ruling" \
+                    or "excluded" in (rec.doubts or []) or not rec.char:
+                continue
+            cs = (cells.get(rec.id) or {}).get("candidates") or []
+            if not cs or cs[0][0] == rec.char or any(c[0] == rec.char for c in cs):
+                continue
+            cov = float(cs[0][1])
+            if not ((counts and cov >= top_cov and counts.get(rec.char, 0) == 0) or (absent_cov and cov >= absent_cov)):
+                continue
+            _demote(rec, "no_exemplar")
+            rec.admit, rec.channel = False, None
+            rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "no_exemplar"]))
+            rec.evidence = {**(rec.evidence or {}), "no_exemplar": {"lib": cs[0][0], "cov": round(float(cs[0][1]), 4)}}
+            n += 1
+    return n

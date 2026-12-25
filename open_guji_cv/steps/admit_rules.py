@@ -101,6 +101,8 @@ RISKS: dict[str, str] = {
     "model_ref_only": HOLD,        # 模型切法列：框变了又没有人裁刻例作证（CV2 54a768c9）
     # —— 二期风险标记（steps/admit_risks.py）——
     "pair_clf_opposite": HOLD,     # 降；库首位替换了整理本字，而 3b 终判档与整理本同指另一形（归类表 B14）
+    "pair_clf_oppose": HOLD,       # 降；3b 终判档反对放行字（任何非人裁通道，CV4 12-25，全唐文误字成因）
+    "no_exemplar": HOLD,           # 降；放行字本书无刻例、库首位高把握是另一字（CV4 12-25，CV0 定）
     "lib_tie_pair": HOLD,          # 降；本书登记异体对两形平局（书层表 char_decide.tie_pairs 的 active 字对；CV4 12-23），表空＝不动
     "ref_only_form": HOLD,         # 整理本不能单独证明字形：U1（库首位是同对另一形）＋自动刻例不独立＋match_ref 只差字形，合成一条
 }
