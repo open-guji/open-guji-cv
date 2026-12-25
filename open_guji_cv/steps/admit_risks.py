@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from collections import Counter
 from functools import lru_cache
+from pathlib import Path
 
 #: 看整理本的放行通道（CV4 U1 口径＋witness3／ref_lib：协调者 12-23「凡是拿库首位去放行的通道都算」）
 REF_CHANNELS = frozenset({"match_ref", "match_replace", "match_ref_weak", "match_margin", "rare_ref", "follow_ref",
@@ -450,3 +451,57 @@ def ctx_oppose_pass(res, gm: dict | None, layered: dict | None) -> int:
 def count_why(res) -> Counter:
     return Counter(((r.evidence or {}).get("ref_only_form") or {}).get("why")
                    for col in res.columns or [] for r in col.chars or [] if (r.evidence or {}).get("ref_only_form"))
+
+#: `meaning_ctx_only_pass` 不降的通道：文意（context）、字组流程（group_flow）、人裁与不看字形的通道（印章、空白、符号、折行）。
+#: 其余通道（match_ref／match_replace／match_margin／match_ref_weak／ref_lib／ref_ctx／rare_ref／witness3／coord_fallback／
+#: match_solo／book_knn／near_knn／iron／consensus_lib／split_ref／edge_pair／rr_shape／pair_shape 等）都靠字形库或整理本，对
+#: 「字形分不开、含义不同」的字对不能当依据。
+MEANING_ONLY_KEEP = frozenset({"context", "group_flow", "human", "seed", "seal", "blank_ink", "symbol_ref_blank", "symbol_shape",
+                               "fold", "juan", "vis_ruling"})
+
+
+@lru_cache(maxsize=2)
+def meaning_only_pairs(path: str | None = None) -> frozenset:
+    """`config/dicts/meaning_only_pairs.tsv` → {frozenset({甲, 乙})}（表里加行即生效；文件缺＝空）。"""
+    from open_guji_cv.cv_root import cv_root
+    p = Path(path) if path else cv_root() / "config" / "dicts" / "meaning_only_pairs.tsv"
+    out = set()
+    if p.exists():
+        for line in p.read_text(encoding="utf-8").splitlines():
+            f = line.split("\t")
+            if line.strip() and not line.startswith("#") and len(f) >= 2 and len(f[0]) == 1 and len(f[1]) == 1 and f[0] != f[1]:
+                out.add(frozenset((f[0], f[1])))
+    return frozenset(out)
+
+
+def meaning_ctx_only_pass(res, gm: dict | None, pairs=None) -> int:
+    """就地把「牵涉纯文意字对、却凭库匹配／整理本通道放行」的格降成待审，返回降了几格（CV4 2026-12-25，CV0 令；缺省关）。
+    牵涉＝放行字在某对里，且对里另一个字是整理本字（evidence.ledger.ref）或 3a 候选前三里的一个。通道不在 `MEANING_ONLY_KEEP` 就降，
+    疑问码 `pure_meaning_pair`（待审原因已归 near_form，manager 认），evidence.meaning_only 记 {pair, channel}。
+    不动：人裁、provenance=seed、疑问码带 excluded 的格、`MEANING_ONLY_KEEP` 里的通道。只放→审，不改字。"""
+    from .seed_admit_common import _demote
+    pairs = meaning_only_pairs() if pairs is None else frozenset(pairs)
+    if not pairs:
+        return 0
+    cells = {c["id"]: c for col in (gm or {}).get("columns", []) for c in col.get("chars", [])}
+    n = 0
+    for col in res.columns or []:
+        for rec in col.chars or []:
+            if not rec.admit or _is_human(rec) or rec.provenance == "seed" or rec.channel in MEANING_ONLY_KEEP \
+                    or "excluded" in (rec.doubts or []) or not rec.char:
+                continue
+            led = (rec.evidence or {}).get("ledger") or {}
+            ref = led.get("ref")
+            seen = {c[0] for c in sorted((cells.get(rec.id) or {}).get("candidates") or [], key=lambda t: -t[1])[:3]}
+            if isinstance(ref, (list, tuple)) and ref and ref[0]:
+                seen.add(ref[0])
+            hit = next((pr for pr in pairs if rec.char in pr and (pr - {rec.char}) <= seen), None)
+            if hit is None:
+                continue
+            ch = rec.channel
+            _demote(rec, "meaning_ctx_only")
+            rec.admit, rec.channel = False, None
+            rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "pure_meaning_pair"]))
+            rec.evidence = {**(rec.evidence or {}), "meaning_only": {"pair": "".join(sorted(hit)), "channel": ch}}
+            n += 1
+    return n

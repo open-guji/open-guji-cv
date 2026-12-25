@@ -1118,6 +1118,10 @@ class SeedAdmitParams(BaseModel):
     """语料上下文（`context_layered`）强烈反对放行字、两字字形分又几乎打平的格退回待审（2026-12-24，用户选「记录和拦错一起上」）。
     **暂时缺省关**：CV0 的发版要求，不是用户改主意；打开的条件见 `doc/4-定字/上下文意见.md`「缺省关到什么时候」。
     只放→审，不改字，不动人裁；门槛在 `admit_risks.CTX_OPPOSE_P`／`CTX_OPPOSE_GAP`。`context_layered` 没跑就什么都不拦。"""
+    meaning_ctx_only: bool = False
+    """字形分不开、含义不同的字对（`config/dicts/meaning_only_pairs.tsv`：日曰、干千，表里加行即生效）不凭库匹配／整理本放行（CV4 2026-12-25，CV0 令；
+    **缺省关**，各书回放新增待审 <放行格 1% 再转缺省开）：放行字在某对里、另一字是整理本字或 3a 前三，且通道不是 context／group_flow／人裁等
+    （`admit_risks.MEANING_ONLY_KEEP`）→ 退待审，疑问码 `pure_meaning_pair`。比 `pure_meaning_pairs`（连文意也不放）宽一档。只放→审，不改字，不动人裁。"""
     pair_clf_oppose: bool = False
     """3b 终判档反对放行字的格退回待审（CV4 2026-12-25，全唐文 272 误字格；CV0 令做成开关、**缺省关**）：任何非人裁通道放的字，
     `glyph_match.stage.pair` 对这字所在的一对有终判档（tier≥3）证据、倾向另一字 → 不放。只放→审，不改字，不动人裁。"""

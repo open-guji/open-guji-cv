@@ -103,6 +103,7 @@ RISKS: dict[str, str] = {
     # —— 二期风险标记（steps/admit_risks.py）——
     "pair_clf_opposite": HOLD,     # 降；库首位替换了整理本字，而 3b 终判档与整理本同指另一形（归类表 B14）
     "pair_clf_oppose": HOLD,       # 降；3b 终判档反对放行字（任何非人裁通道，CV4 12-25，全唐文误字成因）
+    "pure_meaning_pair": HOLD,     # 降；字形分不开、含义不同的字对不凭库匹配／整理本放行（meaning_ctx_only，CV4 12-25，CV0 令；已有的 pure_meaning_pairs 也记这个码）
     "no_exemplar": HOLD,           # 降；放行字本书无刻例、库首位高把握是另一字（CV4 12-25，CV0 定）
     "ctx_oppose": HOLD,            # 降；语料上下文（context_layered）强烈反对放行字、字形分又几乎打平（2026-12-24 用户定）
     "lib_tie_pair": HOLD,          # 降；本书登记异体对两形平局（书层表 char_decide.tie_pairs 的 active 字对；CV4 12-23），表空＝不动
