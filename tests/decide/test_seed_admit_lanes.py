@@ -48,12 +48,14 @@ def _mm(lib: dict, guard: dict | None = None, stage: dict | None = None):
                              guard=(guard or {}).get(s), stage=(stage or {}).get(s)) for s, c in lib.items()}
 
 
-def _run(out, *, lib=None, amap=None, coord=None, wits=(), guard=None, canon=None, lib_n=None, stage=None, **params):
+def _run(out, *, lib=None, amap=None, coord=None, wits=(), guard=None, canon=None, lib_n=None, stage=None,
+         coord_conflict=frozenset(), **params):
     params, consts = split_seed_admit_consts(params)
     with seed_admit_consts(**consts):
         p = SeedAdmitParams(db_path="x", **params)
         n = _review_lanes_pass(p, out, _mm(lib or {}, guard, stage), amap or {}, coord or {}, _vm(),
-                               (lambda: list(wits)) if wits else None, canon=canon, lib_n=lib_n)
+                               (lambda: list(wits)) if wits else None, canon=canon, lib_n=lib_n,
+                               coord_conflict=coord_conflict)
     return n, {r.slot: r for r in out[0].chars}
 
 
@@ -394,6 +396,18 @@ def test_r5_page_shift_guard():
     lib_ok = {i: ch for i, ch in enumerate(text, 1)}
     n, _ = _seal(cells, coord={i: ch for i, ch in enumerate(text, 1)}, lane_seal=True, lib=lib_ok)
     assert n == len(text)
+
+
+def test_r5_coord_only_seal_blocked_on_conflicted_page():
+    """本页坐标对位与现役对位冲突格≥20 时，只靠坐标位置（无逐字对位）的章格不放；有逐字对位的、冲突不够多的照放。"""
+    conf = frozenset(f"{B}:1:{i}" for i in range(1, 21))
+    n, rs = _seal({3: ("宜", "coord")}, coord={3: "宜"}, lane_seal=True, coord_conflict=conf)
+    assert n == 0 and rs[3].evidence["lane_skip"]["why"] == "coord_conflict_page" and not rs[3].admit
+    n, rs = _seal({3: ("宜", "coord")}, coord={3: "宜"}, lane_seal=True, amap={f"{B}:1:3": ("宜", "equal")},
+                  coord_conflict=conf)
+    assert n == 1 and rs[3].char == "宜"                  # 有逐字对位：位置有第二路背书
+    n, rs = _seal({3: ("宜", "coord")}, coord={3: "宜"}, lane_seal=True, coord_conflict=frozenset(list(conf)[:19]))
+    assert n == 1                                          # 冲突不到 20：不动
 
 
 def test_r5_title_column_blocked():
