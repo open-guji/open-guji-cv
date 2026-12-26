@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（CV1 12-26，CV2 报；**指纹变更：border_detect_gate 起过期，只有命中页的闸产物多一条 flag；切分结果不变**）：`border_detect_gate` 加只读告警 `page_size_tall`：页图高 ≥ 册中位的 1.06 倍（未到 page_survey 的 odd 1.3×）标出，不拦。原因：页图裁偏高时上下版框会认到页顶空白、页脚线或下一叶，整页少 1–2 格（后汉书 18:145／18:146、20:63／20:64，三国志 10:167 等）。后汉书、三国志、汉书、史記共 21532 页（现行 main 包）命中 24 页（0.11%），汉书、史記 0 页；间隔清楚（1.049 与 1.064 之间无页）。曾试「版框高度比册中位高」：偏离≥100px 的页占 1.2%，大头是表格页、卷首页（框本来就高），误报太多，不用。测试 `tests/layout/test_page_survey.py`。
+
 - PATCH（分层语料模型线 2026-12-25，用户当天在决定卡上选「带上，拦错也打开」；**指纹变更：char_decide、cell_state、group_decision 起过期**）：第四步 4b `context_layered`（形近字组的格记语料上下文意见）随版发出，`char_decide.ctx_oppose` 改**缺省开**：上下文以 ≥0.99 的把握选同组另一个字、两字字形又打平（差 ≤0.01）的放行格退回待审。只放→审，不改字，不动人裁；单书关写 `char_decide: {ctx_oppose: false}`。70 册回放每册约退 1 格。要索引 `models/ctx_ngram_v1`（47 MB，起跑前自动取回，取不到拒跑）。对应 manager PR 2477、网站 PR 1430。
 
 - PATCH（CV3 12-24，开关清理批 5；**指纹变更：无**，`check_fp_change` 在登记 code_equiv 后 0 步变）：删环境变量 `GUJI_GUARD_IN_DB`（护栏 1 恒不要求对家在库）和 `GUJI_CONFUSABLE`（形近对恒取手工＋人裁＋字体表）；两者原先都是「对比实验用」、不进指纹，设了会悄悄改 3a 产物。`code_equiv`：汉书01、朱楓林集1 各 6 页 glyph_match／glyph_near 逐字节同。
