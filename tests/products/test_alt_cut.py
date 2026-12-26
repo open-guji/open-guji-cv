@@ -802,11 +802,12 @@ def test_inherit_unsafe_reasons_are_general_conditions():
     assert _inherit_unsafe(lib([]), r(), mr()) == "top1"                                 # 没有候选
     assert _inherit_unsafe(lib([("傅", 0.9886), ("傳", 0.9878)]), r("傳"), mr()) == "top1"      # 库首位不是本字（05:172:1:13 那种）
     assert _inherit_unsafe(lib([("逺", 0.9), ("遠", 0.8)]), r("逺"), mr()) == "variant_pair"
-    # 近似对分差：直接用 m.candidates 算（evidence.ref_only_probe 此时还没写）；次位是形近对（pair_kind 非空）且差 < 门槛才挡
+    # 近似对分差：直接用 m.candidates 算（evidence.ref_only_probe 此时还没写）；次位（不要求在 pair_kind 表里）与首位差 < 门槛就挡
     near = lambda gap, sec="太": lib([("大", 0.99), (sec, 0.99 - gap)])   # noqa: E731
     assert _inherit_unsafe(near(ALT_INHERIT_MIN_GAP - 0.001), r("大"), mr()) == "near_gap"            # 大／太 是 C 对、差 0.004
     assert _inherit_unsafe(near(ALT_INHERIT_MIN_GAP + 0.001), r("大"), mr()) is None
-    assert _inherit_unsafe(near(0.001, "丁"), r("大"), mr()) is None                  # 次位不在对照表里：不按近似对挡
+    assert _inherit_unsafe(near(0.001, "丁"), r("大"), mr()) == "near_gap"            # 次位不在对照表里也挡（曰／日、天／夭 都不在表里，差 0.002／0.005）
+    assert _inherit_unsafe(near(0.02, "丁"), r("大"), mr()) is None
     # 带上一个与 candidates 矛盾的 evidence.ref_only_probe 不影响（不读它）
     assert _inherit_unsafe(near(0.02), r("大", ev={"ref_only_probe": {"gap": 0.0}}), mr()) is None
     # 自证：按库首位候选刻例号 cand_id 查；没有 cand_id 再用 matched_id；两个都没有＝没查到、不沿用
