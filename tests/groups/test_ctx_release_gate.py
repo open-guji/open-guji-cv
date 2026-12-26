@@ -72,28 +72,38 @@ def _fold(via, strong, ch, machine, ref=None, **kw):
     rec = AdmitRec(id=f"{B}:1:1", slot=1, admit=False, char=machine, doubts=[], channel=None, provenance="",
                    evidence={"group": {"id": "ry", "solvers": [{"solver": "ctx", "char": ch, "why": "agree", "via": via,
                                                                 **({"strong": True} if strong else {})}]}})
-    p = SeedAdmitParams(db_path="x", fold_lib_top_in_group=False, fold_groups=("ry",), fold_ref_char=False, fold_ctx_vias=["ctx_l3"], **kw)
-    n = _fold_pass(p, [ColumnAdmit(col=1, chars=[rec])], {rec.id: (ref, None)} if ref else {}, None, store=RulingStore.__new__(RulingStore))
+    p = SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_ref_char=False, fold_ctx_vias=["ctx_l3"], **kw)
+    mm = {rec.id: type("M", (), {"candidates": [(ch, 0.9)]})()}
+    n = _fold_pass(p, [ColumnAdmit(col=1, chars=[rec])], {rec.id: (ref, None)} if ref else {}, mm, store=RulingStore.__new__(RulingStore))
     return n, rec
 
 
 def test_fold_ctx_gate_a_tier_passes_and_off_switch():
+    import pytest
     n, r = _fold("ctx:ctx_l3", True, "曰", "日")
     assert n == 1 and r.channel == "fold" and "release_gate_hold" not in r.evidence       # 日曰 A 档
-    n, r = _fold("ctx:ctx_l3", True, "曰", "日", ctx_release_gate=False)
-    assert n == 1
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(db_path="x", ctx_release_gate=False)
     assert _fold("ctx:ctx_l3", False, "曰", "日")[0] == 0                                  # fold_ctx_strong 恒开
 
 
 def test_fold_ctx_gate_mixed_group_char_releases_without_mates():
-    # 12-13：混用组（日曰）里的字不再要求与机器首选／整理本同组，文意给「曰」即放；旧口径这里会被拦
-    n, r = _fold("ctx:ctx_l3", True, "曰", "木", ref="本")
+    # 12-13：混用组（日曰）里的字不再要求与机器首选／整理本同组（木/本同组，diff_hold 不拦）
+    assert rg.ctx_release_gate("曰", "木", "本", strong=True, diff_hold=True) is None
+    # fold_lib_top_in_group 恒开：库首位在组内（曰）且整理本（日）同组时放行；异组（本）被 diff_hold 拦
+    n, r = _fold("ctx:ctx_l3", True, "曰", "曰", ref="日")
     assert n == 1 and r.char == "曰" and "release_gate_hold" not in r.evidence
+    n, r = _fold("ctx:ctx_l3", True, "曰", "曰", ref="本")
+    assert n == 0 and "release_gate_hold" in r.evidence
 
 
 def test_ctx_release_gate_param_not_in_default_dump():
+    import pytest
+    assert "ctx_release_gate" not in SeedAdmitParams.model_fields
     assert "ctx_release_gate" not in SeedAdmitParams(db_path="x").model_dump()
-    assert SeedAdmitParams(db_path="x", ctx_release_gate=False).model_dump()["ctx_release_gate"] is False
+    assert SeedAdmitParams(db_path="x", ctx_release_gate=True).model_dump() == SeedAdmitParams(db_path="x").model_dump()
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(db_path="x", ctx_release_gate=False)
 
 
 def test_put_admit_ok_old_callers_require_second_evidence(tmp_path):

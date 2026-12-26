@@ -11,8 +11,10 @@ def test_is_alt_col_id():
 
 
 def test_default_on_enters_params_hash():
-    """缺省开（CV0 2026-12-01）：进参数 dump，seed_admit 指纹变；写 false 退回旧行为，指纹再变。"""
-    from open_guji_cv.core.engine import params_hash
-    on, on2, off = SeedAdmitParams(), SeedAdmitParams(gd_alt_ids_guard=True), SeedAdmitParams(gd_alt_ids_guard=False)
-    assert on.gd_alt_ids_guard is True and on.model_dump()["gd_alt_ids_guard"] is True
-    assert params_hash(on) == params_hash(on2) != params_hash(off)
+    """2026-12-26 Batch B1-2 退役为恒开（_ALWAYS_ON＋_ALWAYS_ON_IN_DUMP）：dump 里照旧为 true，写 false 报错。"""
+    import pytest
+    assert "gd_alt_ids_guard" not in SeedAdmitParams.model_fields
+    assert SeedAdmitParams().model_dump()["gd_alt_ids_guard"] is True
+    assert SeedAdmitParams(gd_alt_ids_guard=True).model_dump() == SeedAdmitParams().model_dump()
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(gd_alt_ids_guard=False)

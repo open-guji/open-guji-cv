@@ -48,7 +48,7 @@ def _run_solo(tmp_path, monkeypatch, book, matched_id, params=None, page=88, col
         page, book, col=col, recs=[dict(slot=slot, verdict="same", cov=0.9995, wmax=1.4, char="總",
                                         matched_id=matched_id, candidates=[("總", 0.9995), ("管", 0.9519)])]))
     ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "patch_missing": "skip",
-                                                   "solo_coord_dissent": False, **(params or {})})
+                                                   **(params or {})})
     (c,) = STEPS["char_decide"].run_page(ctx, page)["char_decide"].columns
     (r,) = c.chars
     return r

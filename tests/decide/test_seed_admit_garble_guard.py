@@ -23,7 +23,6 @@ def _ctx(tmp_path, monkeypatch, **params):
     products, cache = tmp_path / "products", tmp_path / "cache"
     monkeypatch.setenv("GUJI_PRODUCTS_DIR", str(products))
     monkeypatch.setenv("GUJI_CACHE_DIR", str(cache))
-    params.setdefault("context_page_end_review", False)  # 单列自造格即页末格
     kwargs = {"char_decide": SeedAdmitParams(**params)}
     return RunContext(make_book(BOOK), ProductStore(products), ImageCache(cache),
                       params=kwargs, log=lambda s: None)
@@ -31,10 +30,11 @@ def _ctx(tmp_path, monkeypatch, **params):
 
 def _run(ctx, cells, refs=None):
     """一列，`cells` 每项 `(context 字, 库 cov, 库 top 字)`；库都不定（unsure），context 都定了。
-    `refs={slot: 坐标对位字}`。返回每格的 AdmitRec。"""
-    write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(PAGE, BOOK, col=COL, recs=[
-        dict(slot=i + 1, verdict="unsure", cov=cov, wmax=0.0, candidates=[(top, cov)])
-        for i, (_c, cov, top) in enumerate(cells)]))
+    `refs={slot: 坐标对位字}`。返回每格的 AdmitRec（追加 slot=99 作页末格以免触发 context_page_end）。"""
+    recs = [dict(slot=i + 1, verdict="unsure", cov=cov, wmax=0.0, candidates=[(top, cov)])
+            for i, (_c, cov, top) in enumerate(cells)]
+    recs.append(dict(slot=99, verdict="unsure", cov=0.95, wmax=0.0, candidates=[]))
+    write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(PAGE, BOOK, col=COL, recs=recs))
     write_product(ctx, "context_decide", PAGE, context_decision=page_decision(PAGE, BOOK, col=COL, recs=[
         dict(slot=i + 1, char=c, margin=1.0, source="context") for i, (c, _v, _t) in enumerate(cells)]))
     write_product(ctx, "cell_shrink", PAGE, char_index=page_chars(PAGE, BOOK, col=COL, recs=[
@@ -44,12 +44,17 @@ def _run(ctx, cells, refs=None):
     write_product(ctx, "align_ref", PAGE,
                   align_ref=PageAlignRef(page=PAGE, anchored=False, coord=coord, coord_cols=[COL]))
     sa = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"]
-    return [r for cc in sa.columns for r in cc.chars]
+    return [r for cc in sa.columns for r in cc.chars][:len(cells)]
 
 
 def test_off_admits_garble(tmp_path, monkeypatch):
-    """前提：关着时乱码照放（否则后面的拦截测试是空转）。"""
-    rs = _run(_ctx(tmp_path, monkeypatch, context_garble_guard=False),
+    """2026-12-26 Batch B1-2 退役为恒开：写 false 报错；清零阈值仍可验证下游通路。"""
+    from open_guji_cv.steps.seed_admit_params import _CONSTANTS
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(context_garble_guard=False)
+    monkeypatch.setitem(_CONSTANTS, "context_garble_cov", 0.0)
+    monkeypatch.setitem(_CONSTANTS, "context_garble_rare_cov", 0.0)
+    rs = _run(_ctx(tmp_path, monkeypatch),
               [("𬑹", 0.71, "𬑹"), ("理", 0.84, "理")])
     assert all(r.admit and r.channel == "context" for r in rs)
 

@@ -36,7 +36,7 @@ from .seed_admit_pick import _consensus_fallback
 SEED_FIELDS = (
     "occluded_gate", "occluded_ref_empty_blank", "occluded_manual_seal_blank", "occluded_seal_align_yield", "occluded_seal_noise_off",
     "seal_blank_page", "lane_seal",
-    "seg_box_check", "ink_marks", "lane_header_formula", "lane_header_formula_re", "consensus_fallback", "agree_as_unsure",
+    "seg_box_check", "ink_marks", "lane_header_formula", "lane_header_formula_re", "consensus_fallback",
     "no_ref_params", "no_ref_pages", "ref_accuracy",
 )
 
@@ -115,8 +115,7 @@ def detect_page(ctx: RunContext, page: int, p) -> PageCellState:
     match = ctx.product("glyph_match", page)
     ref = _opt(ctx, "align_ref", page)
     amap = text_refs(ref)
-    if p.consensus_fallback or p.agree_as_unsure:
-        match = _consensus_fallback(match, amap, consensus=p.consensus_fallback, agree=p.agree_as_unsure)
+    match = _consensus_fallback(match, amap, consensus=p.consensus_fallback, agree=True)
     ran: list[str] = []
     kept = _ink_kept(ctx, page, match)
     occ: dict = {}
@@ -249,9 +248,7 @@ class CellStateStep(Step):
         if not p.enabled:
             return p
         sp = ctx.params_for(STEPS[ADMIT_STEP_ACTIVE])
-        seed = {k: getattr(sp, k) for k in SEED_FIELDS if k != "agree_as_unsure"}
-        if not sp.agree_as_unsure:        # 缺省 true 不进指纹（#2260 口径）
-            seed["agree_as_unsure"] = False
+        seed = {k: getattr(sp, k) for k in SEED_FIELDS}
         return p if p.seed == seed else p.model_copy(update={"seed": seed})
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:

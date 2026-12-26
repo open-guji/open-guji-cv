@@ -670,16 +670,16 @@ def test_sa23_registered_queries_match_flow_groups_and_exclude_pairs(monkeypatch
 
     # seed_admit_groups._fold_pass (#19)：p:* 单立对不得当作注册折叠组放行
     rec = SimpleNamespace(
-        id="v:1:1:1", char=pc[0], admit=False, provenance="match", channel=None,
+        id="v:1:1:1", slot=1, char=pc[0], admit=False, provenance="match", channel=None,
         doubts=[], evidence={"group": {"id": pair_only_pair}},
     )
     p = SimpleNamespace(
         fold_groups=(pair_only_pair,), fold_ref_char=True, fold_ruling_first=False,
         fold_occluded=False, fold_occluded_lib_max_cov=None, fold_coord_ref=False,
         fold_lib_top_in_group=False, fold_aspect=None, fold_aspect_ctx_veto=None,
-        fold_ctx_vias=(),
+        fold_ctx_vias=(), group_flow_llm_model="",
     )
-    assert SAG._fold_pass(p, [SimpleNamespace(chars=[rec])], {rec.id: (pc[0],)}) == 0
+    assert SAG._fold_pass(p, [SimpleNamespace(col=1, chars=[rec])], {rec.id: (pc[0],)}) == 0
     assert rec.admit is False
 
     # seed_admit_veto._witness3_knn_veto_fn (#21)：skip_groups 里的 p:* 单立对不得触发跳过

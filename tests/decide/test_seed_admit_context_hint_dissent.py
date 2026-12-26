@@ -19,13 +19,13 @@ def _run(tmp_path, monkeypatch, *, slot="10b", hint=None, params=None):
     ctx = make_ctx(tmp_path, make_book(BOOK, iron_gate=False), monkeypatch=monkeypatch)
     # 第 99 格是本页读序最后一格（context_page_end 只拦它），被测格排在它前面
     write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(
-        PAGE, BOOK, col=COL, recs=[dict(slot=sl, sub=sub, verdict="unsure", cov=0.5, wmax=0.0, candidates=[]),
-                                   dict(slot=99, verdict="unsure", cov=0.5, wmax=0.0, candidates=[])]))
+        PAGE, BOOK, col=COL, recs=[dict(slot=sl, sub=sub, verdict="unsure", cov=0.95, wmax=0.0, candidates=[]),
+                                   dict(slot=99, verdict="unsure", cov=0.95, wmax=0.0, candidates=[])]))
     write_product(ctx, "context_decide", PAGE, context_decision=page_decision(
         PAGE, BOOK, col=COL, recs=[dict(slot=sl, sub=sub, char="又", margin=0.9, source="context")]))
     write_product(ctx, "align_ref", PAGE, align_ref=PageAlignRef(
         page=PAGE, anchored=True, ref_hint={cid: hint} if hint else {}))
-    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "context_garble_guard": False, **(params or {})})
+    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, **(params or {})})
     (col,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns
     return next(r for r in col.chars if r.slot == sl)
 

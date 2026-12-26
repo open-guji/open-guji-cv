@@ -23,9 +23,12 @@ def _match():
 
 
 def test_params_default_and_dump():
-    assert SeedAdmitParams().agree_as_unsure is True and SeedAdmitParams().agree_admit is False
+    import pytest
+    assert "agree_as_unsure" not in SeedAdmitParams.model_fields and SeedAdmitParams().agree_admit is False
     assert "agree_as_unsure" not in SeedAdmitParams().model_dump(mode="json", context={"hash": True})
-    assert SeedAdmitParams(agree_as_unsure=False).model_dump(context={"hash": True})["agree_as_unsure"] is False
+    assert SeedAdmitParams(agree_as_unsure=True).model_dump() == SeedAdmitParams().model_dump()
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(agree_as_unsure=False)
     assert "agree_admit" not in SeedAdmitParams().model_dump()
     assert "agree_as_unsure" not in ContextDecideParams(corpus_fingerprint="x").model_dump()
     assert "agree_as_unsure" not in ContextDecideParams.model_fields      # 12-23 退役：恒开，写 false 报错（core/retired_params）

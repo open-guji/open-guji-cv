@@ -1379,7 +1379,7 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
                     elif not _is_han(co) and lib != co:
                         # 坐标对位字不是汉字（ခ 之类对位错位／符号）、库首位是别的字：不取参校字，留审（史記 r12 03:114:2:20）
                         rec.evidence = {**ev, "lane_skip": {"lane": "coord_fallback", "why": "ref_non_han", "lib": lib, "coord": co}}
-                    elif (p.lane_coord_blind_guard and lib != co and lib_n is not None
+                    elif (lib != co and lib_n is not None
                           and lib_n.get(co, 0) >= p.lane_coord_blind_min_n
                           and _blind_ref_behind(mmap.get(rec.id), co, p.lane_coord_blind_lib_cov, p.lane_coord_blind_gap)):
                         rec.evidence = {**ev, "lane_skip": {"lane": "coord_fallback", "why": "ref_blind", "lib": lib, "coord": co}}
@@ -1416,7 +1416,7 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
                 rec.evidence = {**ev, "lane_skip": {"lane": name, "why": "group_img", **gv}}
                 rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["lane_group_img"]))
                 continue
-            if p.lane_variant_guard and char and not (p.lane_shape_first and lev.get("lib_form")):
+            if char and not (p.lane_shape_first and lev.get("lib_form")):
                 # 放的是库形（刻本原字，`lane_shape_first`）：不是把异体改成通用字，不必拦
                 m = mmap.get(rec.id)
                 forms = [rec.char] + [c for c, _ in ((m.candidates or [])[:max(p.lane_variant_topk, 0)] if m else [])]

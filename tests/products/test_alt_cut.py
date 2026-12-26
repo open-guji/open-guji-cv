@@ -1049,5 +1049,8 @@ def test_alt_select_skip_held_new_gate_cannot_flip_column():
     assert _pick_alt_cols([1], other, alt, ref, ref, None, None, skip_held=True) == [1]
     r = AdmitRec(id="x", slot=1, evidence=ev_skip)
     assert tighten_held(r) and not tighten_held(AdmitRec(id="x", slot=1, admit=True, evidence=ev_skip))
-    assert SeedAdmitParams().alt_select_skip_held is True and "alt_select_skip_held" not in SeedAdmitParams().model_dump()
-    assert "alt_select_skip_held" in SeedAdmitParams(alt_select_skip_held=False).model_dump()
+    assert "alt_select_skip_held" not in SeedAdmitParams.model_fields
+    assert "alt_select_skip_held" not in SeedAdmitParams().model_dump()
+    assert SeedAdmitParams(alt_select_skip_held=True).model_dump() == SeedAdmitParams().model_dump()
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(alt_select_skip_held=False)

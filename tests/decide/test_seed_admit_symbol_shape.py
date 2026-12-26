@@ -88,8 +88,9 @@ def test_skips_human_occluded_and_broken_off(monkeypatch):
              2: {"doubts": ["occluded"]}, 3: {}}
     n, r = _run(cells, {1: "○", 2: "○", 3: "○"}, {i: _gray(_ring()) for i in (1, 2, 3)}, monkeypatch)
     assert n == 1 and r[1].char == "日" and not r[2].admit and r[3].admit
-    n, r = _run({1: {}}, {1: "○"}, {1: _gray(_ring(gap=60))}, monkeypatch, symbol_shape_broken=False)
-    assert n == 0 and not r[1].admit
+    import pytest
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(symbol_shape_broken=False)
 
 
 def test_override_admitted_other_char_not_counted(monkeypatch):

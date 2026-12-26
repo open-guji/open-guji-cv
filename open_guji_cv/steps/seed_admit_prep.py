@@ -175,13 +175,13 @@ def prepare_verdicts(ctx, page, *, self):
         # 按入库时的编号记的人裁，先过绑定表找回现在对应的格（总览/15；重切后挂错格的根治）
         from ..feedback.bindings import rebind_library_shapes
         _lib_origin: dict = {}
-        _same_img = None             # None＝没核图，库刻例都按「同图」（p.human_lib_cell_check 关）
+        _same_img = None             # None＝没核图，库刻例都按「同图」
         human_shapes = rebind_library_shapes(
             ctx.book.id, human_shapes, lost=_lost_lib, origin=_lib_origin,
             lib_ts=_human_lib_ts(p.db_path), machine=_human_machine_rule_ids(p.db_path),
-            relabeled_at=_human_relabeled_at(p.db_path), **({"by_u": ("prefer" if p.human_u_prefer else True)} if p.human_by_u else {}))
+            relabeled_at=_human_relabeled_at(p.db_path), by_u="prefer")
         # 库里的人裁刻例按「格号」记；重切后格号可能指到别的字。库里存的图对不上现格字块的，不当本格人裁（CV4 12-22，殿本01:87:5:2、史記03 9 格）
-        if p.human_lib_cell_check and human_shapes:
+        if human_shapes:
             _sims = _lib_cell_sims(ctx, page, p.db_path, human_shapes, _lib_origin)
             _foreign = {k: v for k, v in _sims.items() if v < p.human_lib_cell_sim}
             _same_img = {k for k, v in _sims.items() if v >= p.human_lib_cell_sim}
@@ -193,7 +193,6 @@ def prepare_verdicts(ctx, page, *, self):
     # 没有它——但字是定了的，文本采信不能丢。见 `feedback/lookup.human_chars`。
     from ..feedback.lookup import human_chars
     _lost_ev: dict = {}
-    _sfr = {"stale_follow_rename": True} if p.stale_follow_rename else {}      # 书级 opt-in，关着不传
     human_skip: dict = {}      # 同格更晚的人跳过盖掉的格（human_by_u 开时；CV4 12-02，脉经 2:26:12:18）
     human_nochar: dict = {}    # 同格更晚的无字人裁（图形／非字），按 u 绑后的现格号（human_by_u 开时；CV4 12-02，史記 22:83:7:9a）
     ai_veto: dict = {}         # 同格最新一条是 AI 判「不对」（level=ai 的 not_a_char）的格（CV4 12-21，字貫册3 单横错放；`_ai_veto_pass` 退回待审）
@@ -201,11 +200,9 @@ def prepare_verdicts(ctx, page, *, self):
     human_voided: dict = {}    # 因字形库撤下／改标标记而作废的格人裁（CV4 12-22，人裁与库刻例冲突）
     human_at: dict = {}        # 现役格人裁的时刻
     human_restored: dict = {}  # 本来被机器规则改标作废、现在放回的格人裁（再核一道，见 `restore_unsupported`）
-    human_texts = (human_chars(ctx.book.id, lost=_lost_ev, by_u=("prefer" if p.human_u_prefer else True),
+    human_texts = (human_chars(ctx.book.id, lost=_lost_ev, by_u="prefer",
                                skipped=human_skip, nochar=human_nochar, seeds=seed_cells, ai_veto=ai_veto,
-                               voided=human_voided, human_at=human_at, restored=human_restored, **_sfr)
-                   if (p.use_human_verdicts and p.human_by_u) else human_chars(ctx.book.id, lost=_lost_ev, seeds=seed_cells, ai_veto=ai_veto,
-                                                                                voided=human_voided, human_at=human_at, restored=human_restored, **_sfr)
+                               voided=human_voided, human_at=human_at, restored=human_restored)
                    if p.use_human_verdicts else {})
     if p.use_human_verdicts:                # 页表 rev 闸丢的人裁事件 id 与裁定位置核对统计留痕（只进内部产物，不进指纹；CV0 12-23 / PATCH E）
         try:
@@ -275,7 +272,7 @@ def prepare_verdicts(ctx, page, *, self):
     evict_rv: dict = {}
     if p.use_human_verdicts:
         from ..feedback.lookup import evict_review_cells
-        evict_rv = evict_review_cells(ctx.book.id, **({"follow_rename": True} if p.stale_follow_rename else {}))
+        evict_rv = evict_review_cells(ctx.book.id)
     for _k, _h in _revoked_rv.items():
         evict_rv.setdefault(_k, _h)
     _ex_cache: dict = {}
@@ -314,12 +311,11 @@ def prepare_tables(ctx, page, p):
         rtop = topk_src_map(ctx, page, 1, getattr(p, "read_3c", False))
     amap = _align(ctx, page)
     mmap_raw = mmap                   # 共识退档前的 glyph_match 记录（solo_5b_same_cov 认库原判 same）
-    if p.consensus_fallback or p.agree_as_unsure:
-        match = _consensus_fallback(match, amap, consensus=p.consensus_fallback, agree=p.agree_as_unsure)
-        n_fb = sum(1 for cc in match.columns if cc.ok for r in cc.chars if r.id in mmap and mmap[r.id] is not r)
-        mmap = {r.id: r for cc in match.columns if cc.ok for r in cc.chars}
-        if n_fb:
-            ctx.log(f"seed_admit p{page}: 共识／一致度升档 same 退回 unsure {n_fb} 格（consensus_fallback／agree_as_unsure）")
+    match = _consensus_fallback(match, amap, consensus=p.consensus_fallback, agree=True)
+    n_fb = sum(1 for cc in match.columns if cc.ok for r in cc.chars if r.id in mmap and mmap[r.id] is not r)
+    mmap = {r.id: r for cc in match.columns if cc.ok for r in cc.chars}
+    if n_fb:
+        ctx.log(f"seed_admit p{page}: 共识／一致度升档 same 退回 unsure {n_fb} 格（consensus_fallback／agree_as_unsure）")
     # guard=open_set（3a 库外字拒识降档，CV3 Q2）：摘掉 guard 当没有 3a 字的普通 unsure 走参校类通道，
     # 收尾 `open_set_pass` 再按「通道是参校类且字≠open_set.claim」把关。没有 open_set 格时什么都不改
     os_claims = open_set_claims(match)
@@ -382,7 +378,7 @@ def prepare_tables(ctx, page, p):
     # 本页读序最后一格（`context_page_end_review`）：末列（col 最大）按读序的最后一个字位
     _ok_cols = [c for c in match.columns if c.ok and c.chars]
     page_last_id = (sort_by_reading(last_col(_ok_cols).chars)[-1].id
-                    if (_ok_cols and p.context_page_end_review) else None)
+                    if _ok_cols else None)
     return _aref, always, amap, apx_ids, apx_only, coord_cache, coord_conflict, cstate, dmap, imap, iron_cp_tie, iron_ctx, iron_ex_missing, iron_ns, iron_scale, match, mmap, mmap_raw, n_auto, n_excluded, n_review, n_seed, occ, omap, os_claims, out, page_last_id, patch_missing, rtop, soft_patch
 
 

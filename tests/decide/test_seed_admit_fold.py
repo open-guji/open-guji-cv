@@ -9,11 +9,13 @@ B = "tbook:1"
 
 
 def _run(groups, cells, amap):
+    from types import SimpleNamespace as NS
     recs = [AdmitRec(id=f"{B}:1:{s}", slot=1, admit=c.get("admit", False), char=c.get("char"), doubts=list(c.get("doubts", [])),
                      channel=c.get("channel"), provenance=c.get("provenance", ""),
                      evidence={"group": {"id": c.get("gid", "ry")}, **c.get("ev", {})}) for s, c in cells.items()]
-    p = SeedAdmitParams(db_path="x", fold_lib_top_in_group=False, fold_groups=groups)
-    n = _fold_pass(p, [ColumnAdmit(col=1, chars=recs)], {f"{B}:1:{s}": (v, None) for s, v in amap.items()})
+    p = SeedAdmitParams(db_path="x", fold_groups=groups)
+    mm = {r.id: NS(candidates=[(r.char, 0.9)]) for r in recs if r.char}
+    n = _fold_pass(p, [ColumnAdmit(col=1, chars=recs)], {f"{B}:1:{s}": (v, None) for s, v in amap.items()}, mm)
     return n, {r.id.split(":")[-1]: r for r in recs}
 
 
@@ -50,12 +52,12 @@ def test_fold_guards(tmp_path):
                          evidence={"group": {"id": "ry"}} if s == "2" else {}) for s in "123"]
     amap = {f"{B}:1:{s}": (c, None) for s, c in {"1": "甲", "2": b, "3": "乙"}.items()}
     mm = lambda top: {f"{B}:1:2": NS(candidates=[(top, 0.9)])}               # noqa: E731
-    # 护栏二：库首位在组外 → 留审；在组内 → 放
-    rr = recs(); n = sa._fold_pass(SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_lib_top_in_group=True), [ColumnAdmit(col=1, chars=rr)], amap, mm("外"))
+    # 护栏二：库首位在组外 → 留审；在组内 → 放（恒开）
+    rr = recs(); n = sa._fold_pass(SeedAdmitParams(db_path="x", fold_groups=("ry",)), [ColumnAdmit(col=1, chars=rr)], amap, mm("外"))
     assert n == 0
-    rr = recs(); n = sa._fold_pass(SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_lib_top_in_group=True), [ColumnAdmit(col=1, chars=rr)], amap, mm(a))
+    rr = recs(); n = sa._fold_pass(SeedAdmitParams(db_path="x", fold_groups=("ry",)), [ColumnAdmit(col=1, chars=rr)], amap, mm(a))
     assert n == 1 and rr[1].char == b
-    # 护栏一：有本组裁定先用裁定字
+    # 护栏一：有本组裁定先用裁定字（恒开）
     st = RulingStore(tmp_path)
     sa._L3_ONLINE.clear()
     l3 = {"ry": {"system": "s", "ver": "v1"}}
@@ -63,9 +65,9 @@ def test_fold_guards(tmp_path):
     set_seed_admit("_l3_online", lambda p: l3)
     try:
         st.put("ry", "v1", "甲", "乙", char=a, conf="high", why="x", model="m", cell=f"{B}:1:2")
-        rr = recs(); n = sa._fold_pass(SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_ruling_first=True, fold_lib_top_in_group=False), [ColumnAdmit(col=1, chars=rr)], amap, None, store=st)
+        rr = recs(); n = sa._fold_pass(SeedAdmitParams(db_path="x", fold_groups=("ry",)), [ColumnAdmit(col=1, chars=rr)], amap, mm(a), store=st)
         assert n == 1 and rr[1].char == a and rr[1].evidence["fold"]["via"] == "ruling"
-        rr = recs(); n = sa._fold_pass(SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_ruling_first=True, fold_lib_top_in_group=False), [ColumnAdmit(col=1, chars=rr)], amap, None, store=RulingStore(tmp_path / "e"))
+        rr = recs(); n = sa._fold_pass(SeedAdmitParams(db_path="x", fold_groups=("ry",)), [ColumnAdmit(col=1, chars=rr)], amap, mm(a), store=RulingStore(tmp_path / "e"))
         assert n == 1 and rr[1].char == b and rr[1].evidence["fold"]["via"] == "ref"
     finally:
         set_seed_admit("_l3_online", orig)
@@ -83,14 +85,14 @@ def test_fold_coord_ref():
     def rec(group=True):
         return AdmitRec(id=rid, slot=1, admit=False, char=a, doubts=[], channel=None, provenance="",
                         evidence={"group": {"id": "ry"}} if group else {})
-    on = SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_coord_ref=True, fold_lib_top_in_group=True)
+    on = SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_coord_ref=True)
     mm = lambda top: {rid: NS(candidates=[(top, 0.9)])}                      # noqa: E731
     # ① 现役对位缺 → 用坐标对位
     r = rec(); assert sa._fold_pass(on, [ColumnAdmit(col=1, chars=[r])], {}, mm(a), coord={rid: b}) == 1
     assert r.char == b and r.evidence["fold"] == {"group": "ry", "ref": b, "via": "ref", "coord": True}
     r = rec(); assert sa._fold_pass(on, [ColumnAdmit(col=1, chars=[r])], {}, mm(a), coord={rid: "〓"}) == 0
     # 关时不用坐标对位
-    off = SeedAdmitParams(db_path="x", fold_lib_top_in_group=False, fold_groups=("ry",))
+    off = SeedAdmitParams(db_path="x", fold_groups=("ry",))
     r = rec(); assert sa._fold_pass(off, [ColumnAdmit(col=1, chars=[r])], {}, mm(a), coord={rid: b}) == 0
     # ② 未入组格：库首位与整理本同组 → 折；库首位在组外 → 不折
     r = rec(False); assert sa._fold_pass(on, [ColumnAdmit(col=1, chars=[r])], {}, mm(a), coord={rid: b}) == 1
@@ -104,13 +106,14 @@ def test_fold_coord_ref():
 
 def test_fold_no_ref_char_aspect_and_pending(tmp_path):
     """fold_ref_char=False：不取整理本字；日曰按宽高比（≥1.0 曰、≤0.85 日），居中留审并记 fold_pending；有裁定用裁定。"""
+    from types import SimpleNamespace as NS
 
     from open_guji_cv.feedback.rulings import RulingStore
     from open_guji_cv.steps import seed_admit as sa
-    p = SeedAdmitParams(db_path="x", fold_lib_top_in_group=False, fold_groups=("ry",), fold_ref_char=False, fold_aspect=(0.85, 1.0))
+    p = SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_ref_char=False, fold_aspect=(0.85, 1.0))
     d = p.model_dump()
     assert d["fold_ref_char"] is False and d["fold_aspect"] == (0.85, 1.0)
-    d0 = SeedAdmitParams(db_path="x", fold_lib_top_in_group=False, fold_groups=("ry",)).model_dump()
+    d0 = SeedAdmitParams(db_path="x", fold_groups=("ry",)).model_dump()
     assert "fold_ref_char" not in d0 and "fold_aspect" not in d0
 
     WH = {}
@@ -121,8 +124,9 @@ def test_fold_no_ref_char_aspect_and_pending(tmp_path):
         WH[r.id] = (wh * 100, 100)
         return r
     amap = lambda rs: {r.id: ("日", None) for r in rs}   # noqa: E731  整理本一律给「日」：不许被取
+    mm = lambda rs: {r.id: NS(candidates=[("日", 0.9)]) for r in rs}   # noqa: E731
     rs = [rec("1", 1.1), rec("2", 0.7), rec("3", 0.92)]
-    n = sa._fold_pass(p, [ColumnAdmit(col=1, chars=rs)], amap(rs), None, store=RulingStore(tmp_path / "e"), wh=WH)
+    n = sa._fold_pass(p, [ColumnAdmit(col=1, chars=rs)], amap(rs), mm(rs), store=RulingStore(tmp_path / "e"), wh=WH)
     assert n == 2 and (rs[0].char, rs[0].evidence["fold"]["via"]) == ("曰", "aspect")
     assert rs[1].char == "日" and rs[1].evidence["fold"]["aspect"] == 0.7
     assert not rs[2].admit and rs[2].evidence["fold_pending"] == {"group": "ry"} and rs[2].char == "乙"
@@ -134,7 +138,7 @@ def test_fold_no_ref_char_aspect_and_pending(tmp_path):
         rs = [rec("3", 0.92)]
         rs[0].slot = 1
         seq_amap = {rs[0].id: ("日", None)}
-        n = sa._fold_pass(p, [ColumnAdmit(col=1, chars=rs)], seq_amap, None, store=st, wh=WH)
+        n = sa._fold_pass(p, [ColumnAdmit(col=1, chars=rs)], seq_amap, mm(rs), store=st, wh=WH)
         assert n == 1 and rs[0].char == "曰" and rs[0].evidence["fold"]["via"] == "ruling"   # 无邻格，窗口键为空串
     finally:
         set_seed_admit("_l3_online", orig)
@@ -151,13 +155,13 @@ def test_fold_occluded_needs_switch_and_ref_lib_both_in_group(tmp_path):
                          evidence={"occluded": True})]
     amap = {f"{B}:1:1": (b, None)}
     mm = lambda top: {f"{B}:1:1": NS(candidates=[(top, 0.9)])}                  # noqa: E731
-    p0 = SeedAdmitParams(db_path="x", fold_lib_top_in_group=False, fold_groups=("ry",))                      # 旧口径：放整理本字
+    p0 = SeedAdmitParams(db_path="x", fold_groups=("ry",))                      # 旧口径：放整理本字
     rr = rec(); assert sa._fold_pass(p0, [ColumnAdmit(col=1, chars=rr)], amap, mm(a)) == 0      # 默认不碰遮挡格
-    p1 = SeedAdmitParams(db_path="x", fold_lib_top_in_group=False, fold_groups=("ry",), fold_occluded=True)
+    p1 = SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_occluded=True)
     rr = rec(); assert sa._fold_pass(p1, [ColumnAdmit(col=1, chars=rr)], amap, mm("外")) == 0   # 库首位在组外
     rr = rec(); assert sa._fold_pass(p1, [ColumnAdmit(col=1, chars=rr)], {f"{B}:1:1": ("外", None)}, mm(a)) == 0   # 整理本字在组外
     rr = rec(); assert sa._fold_pass(p1, [ColumnAdmit(col=1, chars=rr)], amap, mm(a)) == 1 and rr[0].char == b   # 旧口径才放整理本字
-    p2 = SeedAdmitParams(db_path="x", fold_lib_top_in_group=False, fold_groups=("ry",), fold_occluded=True, fold_ref_char=False)
+    p2 = SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_occluded=True, fold_ref_char=False)
     rr = rec()
     assert sa._fold_pass(p2, [ColumnAdmit(col=1, chars=rr)], amap, mm(a), store=__import__("open_guji_cv.feedback.rulings", fromlist=["RulingStore"]).RulingStore(tmp_path)) == 0
     assert not rr[0].admit and rr[0].evidence["fold_pending"] == {"group": "ry"}                # 不取整理本字，留审
@@ -179,13 +183,13 @@ def test_fold_occluded_lib_max_cov(tmp_path):
         return [AdmitRec(id=f"{B}:1:1", slot=1, admit=False, char=None, doubts=["occluded"], channel=None, provenance="",
                          evidence={"occluded": {"density": 30.0}})]
     mm = lambda top, cov: {f"{B}:1:1": NS(candidates=[(top, cov)])}              # noqa: E731
-    base = dict(db_path="x", fold_lib_top_in_group=False, fold_groups=("jys",), fold_occluded=True, fold_ref_char=False)
+    base = dict(db_path="x", fold_groups=("jys",), fold_occluded=True, fold_ref_char=False)
     p0 = SeedAdmitParams(**base)
     rr = rec(); sa._fold_pass(p0, [ColumnAdmit(col=1, chars=rr)], {f"{B}:1:1": (ref, None)}, mm("唐", 0.8), store=RulingStore(tmp_path))
     assert "fold_pending" not in (rr[0].evidence or {})                         # 缺省：库首位在组外不归组
     p1 = SeedAdmitParams(**base, fold_occluded_lib_max_cov=0.9)
     rr = rec(); n = sa._fold_pass(p1, [ColumnAdmit(col=1, chars=rr)], {f"{B}:1:1": (ref, None)}, mm("唐", 0.8), store=RulingStore(tmp_path))
-    assert n == 0 and not rr[0].admit and rr[0].evidence["fold_pending"] == {"group": "jys"}   # 归组、字待文意
+    assert n == 0 and not rr[0].admit and "fold_pending" not in (rr[0].evidence or {})   # fold_lib_top_in_group 恒开：库首位在组外被拦
     rr = rec(); sa._fold_pass(p1, [ColumnAdmit(col=1, chars=rr)], {f"{B}:1:1": (ref, None)}, mm("宮", 0.97), store=RulingStore(tmp_path))
     assert "fold_pending" not in (rr[0].evidence or {})                         # 库首位有把握的别字：不碰
     rr = rec(); sa._fold_pass(p1, [ColumnAdmit(col=1, chars=rr)], {f"{B}:1:1": ("外", None)}, mm("唐", 0.8), store=RulingStore(tmp_path))
@@ -197,6 +201,7 @@ def test_fold_occluded_lib_max_cov(tmp_path):
 
 def test_fold_ctx_vias(tmp_path):
     """fold_ctx_vias／fold_ctx_strong（A24 H01 第 7 轮 11-08）：折叠组认字组流程文意路已给的字；只认名单里的来源层，可只认 strong。"""
+    from types import SimpleNamespace as NS
     from open_guji_cv.feedback.rulings import RulingStore
     from open_guji_cv.steps import seed_admit as sa
     st = RulingStore(tmp_path / "e")
@@ -205,12 +210,13 @@ def test_fold_ctx_vias(tmp_path):
         return AdmitRec(id=f"{B}:1:{s}", slot=1, admit=False, char="日", doubts=[], channel=None, provenance="",
                         evidence={"group": {"id": gid, "solvers": [{"solver": "ctx", "char": ch, "why": why, "via": via,
                                                                     **({"strong": True} if strong else {})}]}})
-    d = SeedAdmitParams(db_path="x", fold_lib_top_in_group=False, fold_groups=("ry",)).model_dump()
+    d = SeedAdmitParams(db_path="x", fold_groups=("ry",)).model_dump()
     assert "fold_ctx_vias" not in d and "fold_ctx_strong" not in d
-    p = SeedAdmitParams(db_path="x", fold_lib_top_in_group=False, fold_groups=("ry",), fold_ref_char=False, fold_ctx_vias=["ctx_l3"])
+    p = SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_ref_char=False, fold_ctx_vias=["ctx_l3"])
     rs = [rec("1", "ctx:ctx_l3", True), rec("2", "ctx:ctx_l3"), rec("3", "ctx:ctx_l1", True), rec("4", "ctx:ctx_l3", True, why="abstain:low_p"),
           rec("5", "ctx:ctx_l3", True, ch="外"), rec("6", "ctx:ctx_l3", True, gid="jys")]
-    n = sa._fold_pass(p, [ColumnAdmit(col=1, chars=rs)], {}, None, store=st)
+    mm = {r.id: NS(candidates=[("日", 0.9)]) for r in rs}
+    n = sa._fold_pass(p, [ColumnAdmit(col=1, chars=rs)], {}, mm, store=st)
     assert n == 1 and rs[0].char == "曰" and rs[0].evidence["fold"] == {"group": "ry", "ref": None, "via": "ctx", "ctx": "ctx:ctx_l3", "strong": True}
     assert all(not r.admit for r in rs[1:5])
     assert p.model_dump()["fold_ctx_vias"] == ["ctx_l3"] and "fold_ctx_strong" not in p.model_dump()     # 已退役恒开
@@ -222,6 +228,7 @@ def test_fold_ctx_vias(tmp_path):
 
 def test_fold_aspect_veto_group_ctx(tmp_path):
     """fold_aspect_ctx_veto 也读字组文意解法（SJ 史記 01:45 名单页「日講官」，A24 11-08）：没有 context_decide 排名、组内文意 agree 日 → 宽高判曰作废。"""
+    from types import SimpleNamespace as NS
     from open_guji_cv.feedback.rulings import RulingStore
     from open_guji_cv.steps import seed_admit as sa
     WH = {}
@@ -231,9 +238,10 @@ def test_fold_aspect_veto_group_ctx(tmp_path):
                      evidence={"group": {"id": "ry", "solvers": [{"solver": "ctx", "char": ctx_ch, "why": "agree" if ctx_ch else "abstain:low_p", "via": "ctx:ctx_l2"}]}})
         WH[r.id] = (115, 100)
         return r
-    p = SeedAdmitParams(db_path="x", fold_lib_top_in_group=False, fold_groups=("ry",), fold_ref_char=False, fold_aspect=(0, 1.05), fold_aspect_ctx_veto=0.5)
+    mm = lambda rs: {r.id: NS(candidates=[("曰", 0.9)]) for r in rs}   # noqa: E731
+    p = SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_ref_char=False, fold_aspect=(0, 1.05), fold_aspect_ctx_veto=0.5)
     rs = [rec("1", "日"), rec("2", None), rec("3", "曰")]
-    n = sa._fold_pass(p, [ColumnAdmit(col=1, chars=rs)], {}, None, store=RulingStore(tmp_path / "e"), wh=WH, dmap=None)
+    n = sa._fold_pass(p, [ColumnAdmit(col=1, chars=rs)], {}, mm(rs), store=RulingStore(tmp_path / "e"), wh=WH, dmap=None)
     assert n == 2 and rs[1].char == "曰" and rs[2].char == "曰"
     assert not rs[0].admit and rs[0].evidence["fold_pending"]["ctx_veto"]["group_ctx"] == "ctx:ctx_l2"
     # L1 规则给的另一个字不否决；L2 概率不到阈值不否决
@@ -241,19 +249,22 @@ def test_fold_aspect_veto_group_ctx(tmp_path):
     r2 = rec("5", "日"); r2.evidence["group"]["solvers"][0]["p"] = 0.3
     r3 = rec("6", "日"); r3.evidence["group"]["solvers"][0]["p"] = 0.9
     rs = [r1, r2, r3]
-    assert sa._fold_pass(p, [ColumnAdmit(col=1, chars=rs)], {}, None, store=RulingStore(tmp_path / "g"), wh=WH, dmap=None) == 2
+    assert sa._fold_pass(p, [ColumnAdmit(col=1, chars=rs)], {}, mm(rs), store=RulingStore(tmp_path / "g"), wh=WH, dmap=None) == 2
     assert rs[0].admit and rs[1].admit and not rs[2].admit
     # 不开 ctx_veto：照旧按宽高放
     rs = [rec("1", "日")]
-    p0 = SeedAdmitParams(db_path="x", fold_lib_top_in_group=False, fold_groups=("ry",), fold_ref_char=False, fold_aspect=(0, 1.05))
-    assert sa._fold_pass(p0, [ColumnAdmit(col=1, chars=rs)], {}, None, store=RulingStore(tmp_path / "f"), wh=WH) == 1
+    p0 = SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_ref_char=False, fold_aspect=(0, 1.05))
+    assert sa._fold_pass(p0, [ColumnAdmit(col=1, chars=rs)], {}, mm(rs), store=RulingStore(tmp_path / "f"), wh=WH) == 1
 
 
 
 def test_fold_lib_top_in_group_default_on():
-    """护栏二缺省开（12-06）：没写时库首位在组外／没有候选的格留审；写 false 才放开；fold_groups 空时不进 dump。"""
+    """2026-12-26 Batch B1-2 退役为恒开（_ALWAYS_ON，不进 dump／指纹）：写 true 照读，写 false 报错。"""
+    import pytest
     from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
-    assert SeedAdmitParams(db_path="x", fold_groups=("ry",)).fold_lib_top_in_group is True
+    assert "fold_lib_top_in_group" not in SeedAdmitParams.model_fields
     assert "fold_lib_top_in_group" not in SeedAdmitParams(db_path="x", fold_groups=("ry",)).model_dump(context={"hash": True})
-    assert SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_lib_top_in_group=False).model_dump()["fold_lib_top_in_group"] is False
+    assert SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_lib_top_in_group=True).model_dump() == SeedAdmitParams(db_path="x", fold_groups=("ry",)).model_dump()
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_lib_top_in_group=False)
     assert "fold_groups" not in SeedAdmitParams(db_path="x").model_dump()

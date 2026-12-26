@@ -174,9 +174,8 @@ def test_book_params_fills_seed_digest(tmp_path, monkeypatch):
     assert p.seed["seg_box_check"] == ("tall",) or list(p.seed["seg_box_check"]) == ["tall"]
     assert set(p.seed) <= set(cs.SEED_FIELDS)
     assert "agree_as_unsure" not in p.seed       # 缺省 true 不进指纹（#2260 口径）
-    ctx_off_a = _ctx(tmp_path, monkeypatch, SeedAdmitParams(agree_as_unsure=False), cs.CellStateParams(enabled=True))
-    p_off_a = STEPS["cell_state"].book_params(cs.CellStateParams(enabled=True), ctx_off_a)
-    assert p_off_a.seed["agree_as_unsure"] is False
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(agree_as_unsure=False)
     off = STEPS["cell_state"].book_params(cs.CellStateParams(enabled=False), ctx)
     assert off.seed == {}
 
@@ -200,9 +199,11 @@ def test_run_page_does_not_shadow_cstate():
 @pytest.mark.strict_4cd
 def test_finale_uses_product_and_errors_when_missing(tmp_path, monkeypatch):
     """收尾读产物里的判据；产物缺失或缺探测器直接报错，不静默退回现算（2026-11-28）。"""
-    base = SeedAdmitParams(seg_box_check=("tall", "frame_line", "speck", "split_pair"), handling_read=False)     # handling_read 缺省已开（12-21），本例没有 4d 产物
+    from open_guji_cv.products.kinds.group_decision import PageGroupDecision
+    base = SeedAdmitParams(seg_box_check=("tall", "frame_line", "speck", "split_pair"))
     ctx = _ctx(tmp_path, monkeypatch, base, cs.CellStateParams())
     _fill(ctx, [_box(1), _box(2), _box(3)], [1, 2, 3])
+    write_product(ctx, "group_decision", PAGE, group_decision=PageGroupDecision(page=PAGE))
     with pytest.raises(Exception):               # 没有产物
         STEPS["char_decide"].run_page(ctx, PAGE)
     st = STEPS["cell_state"].run_page(ctx, PAGE)["cell_state"]

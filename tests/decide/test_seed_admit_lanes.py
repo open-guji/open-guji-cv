@@ -202,18 +202,17 @@ def _blind(cands, coord_char, lib_n, **params):
 
 
 def test_r4_blind_guard_holds_ref_far_behind_lib():
-    """A23 回放（殿本 飲→餘、二→三）：库首位 cov≥0.98、参校字在候选里但低≥0.05、刻例≥3 → 留审。缺省关＝照放；不在候选不拦。"""
+    """A23 回放（殿本 飲→餘、二→三）：库首位 cov≥0.98、参校字在候选里但低≥0.05、刻例≥3 → 留审（2026-12-26 Batch B1-2 恒开）；不在候选不拦。"""
     cands = [("飮", 0.985), ("餘", 0.60)]
     n, rs = _blind(cands, "餘", {"餘": 5})
-    n, rs = _blind(cands, "餘", {"餘": 5}, lane_coord_blind_guard=False)
-    assert n == 1 and rs[5].char == "餘"                                       # 关＝照放（缺省已开，12-21）
-    n, rs = _blind(cands, "餘", {"餘": 5}, lane_coord_blind_guard=True)
     assert n == 0 and not rs[5].admit and rs[5].evidence["lane_skip"]["why"] == "ref_blind"
-    n, rs = _blind(cands, "餘", {"餘": 2}, lane_coord_blind_guard=True)        # 刻例太少
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(lane_coord_blind_guard=False)
+    n, rs = _blind(cands, "餘", {"餘": 2})        # 刻例太少
     assert n == 1
-    n, rs = _blind([("飮", 0.985), ("餘", 0.95)], "餘", {"餘": 5}, lane_coord_blind_guard=True)   # 差不到 0.05
+    n, rs = _blind([("飮", 0.985), ("餘", 0.95)], "餘", {"餘": 5})   # 差不到 0.05
     assert n == 1
-    n, rs = _blind([("飮", 0.985), ("飲", 0.60)], "餘", {"餘": 5}, lane_coord_blind_guard=True)   # 不在候选：不拦
+    n, rs = _blind([("飮", 0.985), ("飲", 0.60)], "餘", {"餘": 5})   # 不在候选：不拦
     assert n == 1
 
 
@@ -459,13 +458,8 @@ def test_lane_variant_guard_blocks_when_candidate_is_variant():
 
 
 def test_lane_variant_guard_off_restores_old_behaviour():
-    chars = BODY[:30]
-    out = _page(chars, {5: dict(doubts=["库 unsure(cov=0.95)", "上下文 margin 不足(0.10)"], char="旨")})
-    wits = [_wit(f"{k}.txt", "前" + chars[:4] + "旨" + chars[5:] + "後") for k in "dwy"]
-    p = SeedAdmitParams(db_path="x", lane_coord=True, lane_variant_guard=False)
-    mm = {f"{B}:1:5": NS(char=None, candidates=[("旨", 0.95), ("㫖", 0.94)], guard=None)}
-    n = _review_lanes_pass(p, out, mm, {}, _ids({5: "旨"}), _vm(), lambda: wits)
-    assert n == 1 and out[0].chars[4].char == "旨"
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(db_path="x", lane_coord=True, lane_variant_guard=False)
 
 
 # ── lane_variant_keep_rare（A24 10-24，vol11–20：整理本照录刻本异体、库首位同形，却被异体护栏拦）──────

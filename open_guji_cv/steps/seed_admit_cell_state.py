@@ -381,7 +381,7 @@ def _symbol_shape_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: li
     from .seed_admit_common import PatchUnavailable, _page_patch
     syms = frozenset(p.symbol_shape)
     frm = frozenset(p.symbol_shape_from)
-    allow_broken = bool(p.symbol_shape_broken)
+    allow_broken = True
     kw = dict(in_band_min=p.symbol_shape_in_band, center_max=p.symbol_shape_center_max,
               ring_cov=p.symbol_shape_ring_cov, broken_cov=p.symbol_shape_broken_cov,
               round_max=p.symbol_shape_round_max)

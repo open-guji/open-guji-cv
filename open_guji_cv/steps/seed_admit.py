@@ -365,7 +365,7 @@ class SeedAdmitStep(Step):
                                 ("rare_candidates", "solo_5b_5b"), ("rare_candidates", "book_lanes"),
                                 ("rare_candidates", "ref_lib_5b_veto"), ("glyph_analyzer", "group_flow_near_p"),
                                 ("glyph_near", "group_flow_near_from_3b"), ("glyph_near", "group_flow_solver_from_3b"), ("glyph_analyzer", "vis3_shadow"),
-                                ("glyph_analyzer", "group_flow_vis3_agree"), ("context_layered", "ctx_oppose")),
+                                ("context_layered", "ctx_oppose")),
         produces=(ADMIT_STEP_ACTIVE,),
         params=SeedAdmitParams,
         needs=("db",),
@@ -682,7 +682,7 @@ class SeedAdmitStep(Step):
         pick_kw = dict(require_matched=ctx.params_for(self).alt_require_matched,
                        backed_gain=ctx.params_for(self).alt_backed_gain,
                        note_region=ctx.params_for(self).alt_note_region,
-                       skip_held=ctx.params_for(self).alt_select_skip_held)
+                       skip_held=True)
         from .seed_admit_altcut import keep_unmoved, model_alt_cols, stroke_alt_cols, stroke_ref_cols
         _cells = _opt_product(ctx, "cells", page)
         _trace: list = []
@@ -733,7 +733,7 @@ class SeedAdmitStep(Step):
                 for c in got:
                     options.setdefault(c, []).append((aid, sel_x, ref_x))
             from .seed_admit_altcut import best_alt_per_col
-            best = best_alt_per_col(options, main, ref_main, skip_held=_pp.alt_select_skip_held)
+            best = best_alt_per_col(options, main, ref_main, skip_held=True)
             if _pp.alt_pick_swap:
                 final_map = best
             else:
@@ -759,7 +759,7 @@ class SeedAdmitStep(Step):
             d_ku = keep_unmoved(res, main, s_cols)
             res.n_auto += d_ku
             res.n_review -= d_ku
-            d_ah = alt_hold_pass(ctx, page, res, alt_cols_map(res.alt_cols), ctx.params_for(self).cut_quality_detail)
+            d_ah = alt_hold_pass(ctx, page, res, alt_cols_map(res.alt_cols), True)
             res.n_auto -= d_ah
             res.n_review += d_ah
             if m_cols := {c for c, a in alt_cols_map(res.alt_cols).items() if c in model_alt_cols(_cells, a)}:
@@ -873,7 +873,7 @@ class SeedAdmitStep(Step):
         # 字组统一流程（group_flow）紧接主循环：组内格先按组判，免得 rare_ref 等补放遍把整理本字
         # 放进来（vol04 A/B：rare_ref 把刻作 𫎇 的格放成整理本的 蒙）
         # `handling_read`（B1 后半，缺省关）：按 4d 产物里的 handling 快照选证据（`HandlingGate`）；关＝不建、各遍原样调
-        gate = HandlingGate.read(ctx, page) if p.handling_read else None
+        gate = HandlingGate.read(ctx, page)
         _score.mark_base(out)          # 证据计分：主循环给的状态是起点，之后各遍的变化记进 evidence.trail
         n_auto, n_review = group_flow_phase(ctx, page, p,
                                             amap=amap, coord_cache=coord_cache, dmap=dmap,

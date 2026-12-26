@@ -13,24 +13,21 @@ from open_guji_cv.steps.seed_admit import SeedAdmitParams
 
 
 def test_defaults_on():
-    p = SeedAdmitParams()
-    assert p.human_by_u is True and p.human_u_prefer is True
+    assert "human_by_u" not in SeedAdmitParams.model_fields
+    assert "human_u_prefer" not in SeedAdmitParams.model_fields
 
 
 def test_dump_and_hash():
+    import pytest
     on = SeedAdmitParams()
-    assert on.model_dump()["human_by_u"] is True and on.model_dump()["human_u_prefer"] is True    # 缺省值进 dump
+    assert on.model_dump()["human_by_u"] is True and on.model_dump()["human_u_prefer"] is True
     h_on = on.model_dump(context={"hash": True})
     assert h_on["human_by_u"] is True and h_on["human_u_prefer"] is True
-    off = SeedAdmitParams(human_by_u=False, human_u_prefer=False)
-    assert off.model_dump()["human_by_u"] is False                      # 普通 dump 保留显式关，重建参数不回到新缺省
-    assert off.model_dump()["human_u_prefer"] is False
-    h_off = off.model_dump(context={"hash": True})
-    assert "human_by_u" not in h_off and "human_u_prefer" not in h_off  # 写 false 的册指纹与改缺省前相同（关着不进 dump）
-    explicit_on = SeedAdmitParams(human_by_u=True, human_u_prefer=True).model_dump(context={"hash": True})
-    assert explicit_on == h_on                                          # 写 true 的册与没写的册指纹相同（写 true 的册指纹也与改前相同）
-    only_by_u = SeedAdmitParams(human_u_prefer=False).model_dump(context={"hash": True})
-    assert only_by_u["human_by_u"] is True and "human_u_prefer" not in only_by_u
+    assert SeedAdmitParams(human_by_u=True, human_u_prefer=True).model_dump(context={"hash": True}) == h_on
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(human_by_u=False)
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(human_u_prefer=False)
 
 
 def _spy(monkeypatch):
@@ -50,13 +47,13 @@ def test_default_binds_by_u_prefer(tmp_path, monkeypatch):
     assert calls and calls[0].get("by_u") == "prefer", calls
 
 
-def test_explicit_false_keeps_old_behavior(tmp_path, monkeypatch):
-    calls = _spy(monkeypatch)
-    _run(tmp_path, monkeypatch, verdict="unsure", params={"human_by_u": False, "human_u_prefer": False})
-    assert calls and "by_u" not in calls[0], calls
+def test_explicit_false_keeps_old_behavior():
+    import pytest
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(human_by_u=False, human_u_prefer=False)
 
 
-def test_by_u_only_without_prefer(tmp_path, monkeypatch):
-    calls = _spy(monkeypatch)
-    _run(tmp_path, monkeypatch, verdict="unsure", params={"human_u_prefer": False})
-    assert calls and calls[0].get("by_u") is True, calls
+def test_by_u_only_without_prefer():
+    import pytest
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(human_u_prefer=False)

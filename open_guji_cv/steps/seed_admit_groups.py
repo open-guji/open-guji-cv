@@ -742,8 +742,8 @@ _FOLD_ASPECT_PAIRS = {"ry": ("日", "曰")}
 
 
 def _rg_carve(p) -> dict:
-    """放行闸的刻形字对表（书级 `ruling_carve_pairs`；`ctx_release_gate` 关或没配＝空）。"""
-    if not getattr(p, "ctx_release_gate", True) or not getattr(p, "ruling_carve_pairs", ""):
+    """放行闸的刻形字对表（书级 `ruling_carve_pairs`；没配＝空）。"""
+    if not getattr(p, "ruling_carve_pairs", ""):
         return {}
     from ..groups import release_gate as _rg
     return _rg.carve_pairs(p.ruling_carve_pairs)
@@ -763,14 +763,13 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
     pairs = _FOLD_ASPECT_PAIRS
     wins: dict = {}
     no_ref = not p.fold_ref_char
-    if p.fold_ruling_first or no_ref:
-        from ..groups.context import WIDTH
-        from ..utils.jiazhu_order import sort_by_reading
-        seq = [r for c in sort_cols(out) for r in sort_by_reading(c.chars)
-               if not (r.doubts and "excluded" in r.doubts)]
-        wins = {r.id: (_clf_ctx(seq, amap, i, -1, WIDTH), _clf_ctx(seq, amap, i, 1, WIDTH)) for i, r in enumerate(seq)}
-        store = store if store is not None else _vis_cache().store_
-        l3 = _l3_online(p)
+    from ..groups.context import WIDTH
+    from ..utils.jiazhu_order import sort_by_reading
+    seq = [r for c in sort_cols(out) for r in sort_by_reading(c.chars)
+           if not (r.doubts and "excluded" in r.doubts)]
+    wins = {r.id: (_clf_ctx(seq, amap, i, -1, WIDTH), _clf_ctx(seq, amap, i, 1, WIDTH)) for i, r in enumerate(seq)}
+    store = store if store is not None else _vis_cache().store_
+    l3 = _l3_online(p)
     n = 0
     for c in out:
         for r in c.chars or []:
@@ -805,10 +804,9 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
             mem = reg[gid].chars
             if not no_ref and (not ref or ref not in mem):
                 continue
-            if p.fold_lib_top_in_group:
-                cands = list(getattr(mmap.get(r.id) if mmap else None, "candidates", None) or [])
-                if not cands or cands[0][0] not in mem:
-                    continue
+            cands = list(getattr(mmap.get(r.id) if mmap else None, "candidates", None) or [])
+            if not cands or cands[0][0] not in mem:
+                continue
             ch, via, extra, veto = None, None, {}, None
             th = p.fold_aspect
             pair = pairs.get(gid)
@@ -840,7 +838,7 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
                             veto = {"aspect": round(ar, 3), "char": ch, "ctx": other, "prob": round(pr, 3),
                                     **({"group_ctx": gt.get("via") or "ctx"} if g_other else {})}
                             ch, via, extra = None, None, {}
-            if ch is None and (p.fold_ruling_first or no_ref) and r.id in wins and gid in l3 and (gate is None or gate.ctx_ok(gid)):
+            if ch is None and r.id in wins and gid in l3 and (gate is None or gate.ctx_ok(gid)):
                 v = getattr(store, "get_equiv", store.get)(gid, l3[gid]["ver"], *wins[r.id])
                 if v is None and cells_sha:
                     # 格锚点后备键（裁定键长期方案③）：格号＋写裁定时 cells_sha＋整理本对位字全对，裁定字在库候选或＝对位字
@@ -880,19 +878,18 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
                 if (t and t.get("char") in mem and str(t.get("why", "")).startswith("agree")
                         and str(t.get("via") or "ctx").split(":")[-1] in p.fold_ctx_vias and t.get("strong")):
                     ch, via, extra = t["char"], "ctx", {"ctx": t.get("via") or "ctx", **({"strong": True} if t.get("strong") else {})}
-                    if getattr(p, "ctx_release_gate", True):
-                        # 文意通道过放行闸（2026-12-04）：只有文意一路证据，B／A 档放，strong 的 G 要看图路（这里没有）、非 strong 只限 A／B 档；
-                        # 被拦就当文意没给字：往下走整理本字（或待文意），记 `evidence.release_gate_hold`
-                        from ..groups import release_gate as _rg
-                        _m = (mmap or {}).get(r.id)
-                        _cands = list(getattr(_m, "candidates", None) or [])
-                        _why = _rg.ctx_release_gate(ch, (_cands[0][0] if _cands else None) or r.char or "", ref or "",
-                                                    strong=bool(t.get("strong")), same=same, carve=_rg_carve(p),
-                                                    diff_hold=getattr(p, "ref_diff_blind_hold", True),
-                                    ref_tier=getattr(p, "ref_quality_tier", "very_high"))
-                        if _why:
-                            r.evidence = {**(r.evidence or {}), "release_gate_hold": {"char": ch, "why": _why, "via": "fold_ctx"}}
-                            ch, via, extra = None, None, {}
+                    # 文意通道过放行闸（2026-12-04）：只有文意一路证据，B／A 档放，strong 的 G 要看图路（这里没有）、非 strong 只限 A／B 档；
+                    # 被拦就当文意没给字：往下走整理本字（或待文意），记 `evidence.release_gate_hold`
+                    from ..groups import release_gate as _rg
+                    _m = (mmap or {}).get(r.id)
+                    _cands = list(getattr(_m, "candidates", None) or [])
+                    _why = _rg.ctx_release_gate(ch, (_cands[0][0] if _cands else None) or r.char or "", ref or "",
+                                                strong=bool(t.get("strong")), same=same, carve=_rg_carve(p),
+                                                diff_hold=getattr(p, "ref_diff_blind_hold", True),
+                                ref_tier=getattr(p, "ref_quality_tier", "very_high"))
+                    if _why:
+                        r.evidence = {**(r.evidence or {}), "release_gate_hold": {"char": ch, "why": _why, "via": "fold_ctx"}}
+                        ch, via, extra = None, None, {}
             if ch is None:
                 if no_ref:
                     fp = {"group": gid, **({"ctx_veto": veto} if veto else {})}
@@ -1063,10 +1060,10 @@ def _flow_config(p, ctx=None, page: int = 0, gate=None):
                      shape_ref_ok=p._rt_shape_ref_ok(),
                      l3_online=_l3_online(p), l3_model=p.group_flow_llm_model, l3_effort=p.group_flow_llm_effort,
                      l3_skip_half=p.group_flow_llm_skip_half, ruling_first=frozenset(p.group_flow_ruling_first), l3_panel=tuple(p.group_flow_llm_panel), l3_panel_groups=tuple(p.group_flow_llm_panel_groups),
-                     ctx_release_gate=getattr(p, "ctx_release_gate", True), ctx_carve=_rg_carve(p), ctx_diff_hold=getattr(p, "ref_diff_blind_hold", True), ctx_ref_tier=getattr(p, "ref_quality_tier", "very_high"),
+                     ctx_release_gate=True, ctx_carve=_rg_carve(p), ctx_diff_hold=getattr(p, "ref_diff_blind_hold", True), ctx_ref_tier=getattr(p, "ref_quality_tier", "very_high"),
                      vis_model=(p.group_flow_llm_model if p.group_flow_vis and p.group_flow_llm_model else None),
                      vis_cache=_vis_cache(),
-                     vis3_agree=p.group_flow_vis3_agree, vis3_support=True, vis3_conf=p.group_flow_vis3_agree_conf,
+                     vis3_agree=False, vis3_support=True, vis3_conf=p.group_flow_vis3_agree_conf,
                      lift_ref_guard=True, provisional=p.group_flow_provisional,
                      coord_outside_skip=True,
                      provisional_to=dict(p.group_flow_provisional_to),
@@ -1135,20 +1132,13 @@ def _group_flow_pass(p, out: list, amap: dict, mmap: dict, ctx=None, page: int =
     # 4d（2026-11-28 起缺省开、必需上游）：待审口径格的入口归属读 `group_decision` 产物；已放行格的 review entry 仍在 group_flow_pass 里现算（它读放行状态）。
     _gd = ctx.product("group_decision", page) if ctx is not None else None
     pre_entry = {c.id: c.lift for c in _gd.cells} if (_gd is not None and "entry" in _gd.ran) else None
-    if pre_entry and p.gd_alt_ids_guard and hasattr(ctx, "alt_cols"):
+    if pre_entry and hasattr(ctx, "alt_cols"):
         # 4d 产物只按主切法出、没有备选版：备选列的格号与主切法同号却可能不是同一格（备选格网剔了列头空白格等），
         # 读主切法的入口归属会把别的格的字组套到这格上（脉经 2:35:5 候→絶）。备选列的格不读，退回现算。
         _altc = set(ctx.alt_cols(page) or ())
         if _altc and not getattr(_gd, "alt_columns", None):
             pre_entry = {k: v for k, v in pre_entry.items() if not _is_alt_col_id(k, _altc)} or None
     vis3_fn = None
-    if p.group_flow_vis3_agree:
-        _fin = _opt(ctx, "glyph_analyzer", page) if ctx is not None else None
-        _fb = _fin.by_id() if _fin is not None else {}
-
-        def vis3_fn(cid: str):
-            fr = _fb.get(cid)
-            return (getattr(fr, "vis", None) or None) if fr is not None else None
     res = group_flow_pass(seq, amap, cands_of, blocked, cfg,
                           ctx_fn=lambda s, i, step: _clf_ctx(s, amap, i, step, WIDTH),
                           patch_fn=patch_fn, canon=canon,

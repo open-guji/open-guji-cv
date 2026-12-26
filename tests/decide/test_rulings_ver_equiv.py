@@ -99,14 +99,15 @@ def test_vis_ruling_pass_exact_hit_no_ruling_key(tmp_path):
 
 def test_fold_pass_equiv_hit(tmp_path):
     from open_guji_cv.steps import seed_admit as sa
-    p = SeedAdmitParams(db_path="x", fold_lib_top_in_group=False, fold_groups=("ry",), fold_ref_char=False, fold_aspect=(0.85, 1.0))
+    p = SeedAdmitParams(db_path="x", fold_groups=("ry",), fold_ref_char=False, fold_aspect=(0.85, 1.0))
     _table(tmp_path, "equiv:\n  - {group: ry, from: v0, to: v1}\n")
     st = RulingStore(tmp_path)
     st.put("ry", "v0", "", "", char="曰", conf="high", why="x", model="m", cell=f"{B}:1:1")
     r = AdmitRec(id=f"{B}:1:1", slot=1, admit=False, char="乙", doubts=[], channel=None, provenance="", evidence={"group": {"id": "ry"}})
+    mm = {r.id: type("M", (), {"candidates": [("日", 0.9)]})()}
     orig = sa._l3_online; set_seed_admit("_l3_online", (lambda p_: {"ry": {"system": "s", "ver": "v1"}}))
     try:
-        n = sa._fold_pass(p, [ColumnAdmit(col=1, chars=[r])], {r.id: ("日", None)}, None, store=st, wh={r.id: (92, 100)})
+        n = sa._fold_pass(p, [ColumnAdmit(col=1, chars=[r])], {r.id: ("日", None)}, mm, store=st, wh={r.id: (92, 100)})
     finally:
         set_seed_admit("_l3_online", orig)
     assert n == 1 and r.char == "曰"

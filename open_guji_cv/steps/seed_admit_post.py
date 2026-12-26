@@ -195,8 +195,8 @@ def group_flow_phase(ctx, page, p, *, amap, coord_cache, dmap, gate, mmap, n_aut
                               wh=_gd.wh_map() if _wh else None,
                               aspect=({c.id: c.aspect for c in _gd.cells} if _wh else None),
                               dmap=dmap if p.fold_aspect_ctx_veto is not None else None,
-                              cells_sha=_anchor_cells_sha(ctx, page) if (p.fold_ruling_first or not p.fold_ref_char) else None,
-                              umap=_uid_map(p, ctx, page) if (p.fold_ruling_first or not p.fold_ref_char) else None,
+                              cells_sha=_anchor_cells_sha(ctx, page),
+                              umap=_uid_map(p, ctx, page),
                               gate=gate, same=ctx.book.codepoint_equal)
             n_auto += d_fd
             n_review -= d_fd
@@ -256,8 +256,7 @@ def lanes_phase(ctx, page, p, *, amap, coord_cache, cstate, dmap, mmap, mmap_raw
                                     coord_conflict=frozenset(getattr(_opt(ctx, "align_ref", page), "coord_conflict_ids", None) or []),
                                     knn_veto=(_witness3_knn_veto_fn(p, ctx, page)
                                               if p.group_flow_near_knn else None),
-                                    lib_n=(_keben_counts(p.db_path) or None)
-                                    if ((p.lane_seal and p.lane_seal_lib_veto_min_n > 0) or p.lane_coord_blind_guard) else None)
+                                    lib_n=(_keben_counts(p.db_path) or None))
         n_auto += d_lane
         n_review -= d_lane
     if p.blank_ink_nonchar:
@@ -364,7 +363,7 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
             n_auto += d_ca
             n_review -= d_ca
     # 5c vis_ruling（升）：待审格的窗口命中看图判裁定 → 放行（无组入口，裁定库缓存；放在降审遍之前）
-    if p.wenyi_read or (getattr(p, "ruling_by_u", False) and _vis_cache().store_.has_u()):
+    if getattr(p, "ruling_by_u", False) and _vis_cache().store_.has_u():
         _warn_u_miss(ctx, page, out)     # 只打日志：这页有格取不到 u（两个按 u 查的读口共用）
     d_vr = _vis_ruling_pass(p, out, amap, cells_sha=_anchor_cells_sha(ctx, page), mmap=mmap, umap=_uid_map(p, ctx, page),
                             same=ctx.book.codepoint_equal,
@@ -376,15 +375,6 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
             ctx.log(f"seed_admit p{page}: vis_ruling 窗口键命中 new {_hk.count('new')}／old {_hk.count('old')}")
     n_auto += d_vr
     n_review -= d_vr
-    if p.wenyi_read:
-        # 5c' 文意缓存读口（升，缺省关）：vis_ruling 之后、只收它没放的待审格；同格不两条都走（已放行的跳过）
-        d_wy = _wenyi_cache_pass(p, out, amap, _wenyi_umap(ctx, page),
-                                 stable=_wenyi_stable(_aref, ctx.product("glyph_match", page)))   # 3a 原始首位，不取共识退档后的
-        n_auto += d_wy
-        n_review -= d_wy
-        d_sw = _seed_wenyi_pass(out)
-        n_auto -= d_sw
-        n_review += d_sw
     if d_vr and p.group_flow and p.group_flow_hou_shape:
         # 5c 补放的 候／𠋫 格补跑刻形判（只判还没判过的格；只改字、不改放行）
         gated_shape_pass(gate, "hou_shape", out, lambda: _hou_shape_pass(p, out, ctx, page, patch_missing, only_unjudged=True))
@@ -419,7 +409,7 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
         d_cl = _consensus_lib_pass(p, out, mmap_raw, amap, _coord_refs(ctx, page, coord_cache))
         n_auto += d_cl
         n_review -= d_cl
-    if p.agree_admit and p.agree_as_unsure:
+    if p.agree_admit:
         # agree_admit（升）：3a 一致度升档 same、库字＝库首位、cov 够、无护栏、字组没留审、与整理本字一致 → 放库字（缺省关；
         # mmap_raw 是退档前的记录；排在 consensus_lib 之后，只收前面通道都没放的格）
         d_ag = _agree_admit_pass(p, out, mmap_raw, amap, _coord_refs(ctx, page, coord_cache))
@@ -468,8 +458,8 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
     # 字框外来墨高置信闸（降，CV0 11-30，缺省开；开关在 cut_gate.foreign_hold_nb）：出口闸标了 hold 的格送审，归 seg_defect／bleed
     # `hold_keep_ref_agree` 只豁免 nb 档（邻字墨比例）的 hold；字框质量模型（cells_quality）拦的 trunc／merge／split／foreign 不豁免——
     # 依据（QTW 12-10 看图 90/90）只覆盖 nb 0.29–0.53 档，质量模型拦截档没验过
-    _qh = quality_hold_heads(ctx, page) if (p.cut_quality_detail or keep_ids) else None
-    d_fh = _foreign_hold_pass(ctx, page, out, foreign_holds(ctx, page), _qh if p.cut_quality_detail else None,
+    _qh = quality_hold_heads(ctx, page)
+    d_fh = _foreign_hold_pass(ctx, page, out, foreign_holds(ctx, page), _qh,
                               keep_ids - frozenset(_qh or ()))
     n_auto -= d_fh
     n_review += d_fh

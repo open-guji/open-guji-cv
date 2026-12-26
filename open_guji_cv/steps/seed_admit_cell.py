@@ -281,7 +281,7 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
           and _solo_ctx_vetoed(dmap.get(r.id), r.candidates, vm_here, p.solo_ctx_veto)):
         ok, channel = False, None
         doubts.append("solo_ctx_veto")
-    elif (ok and p.solo_coord_dissent and channel in _SOLO_CHANNELS
+    elif (ok and channel in _SOLO_CHANNELS
           and _solo_coord_dissented(r, vm_here, _coord_refs(ctx, page, coord_cache))):
         ok, channel = False, None
         doubts.append("solo_coord_dissent")
@@ -305,7 +305,7 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
     if ok and channel == "match_ref" and r.id in coord_conflict:
         ok, channel = False, None
         doubts.append("coord_conflict")
-    if ok and channel == "match_ref" and p.match_ref_diff_guard and r.verdict == "diff":
+    if ok and channel == "match_ref" and r.verdict == "diff":
         ok, channel = False, None
         doubts.append("match_ref_diff")
     if (ok and channel == "match_ref" and p.match_ref_nm_gap > 0 and r.guard == "never_match"
@@ -360,7 +360,7 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
         candidates=list(r.candidates))
     # note_lexicon 只定「读法」（哪个字），形（刻本刻的是异体里的哪一个）看库：库首位与短语字同义、字面不同时，
     # 取库首位的形（异体看刻形，Sheldon 11-24 复核殿本 𨽾→𨽻 6 格：库首位 𨽾 cov 0.97，短语写的是 𨽻）
-    if (ok and channel == "note_lexicon" and p.note_lexicon_lib_form and r.candidates and char
+    if (ok and channel == "note_lexicon" and r.candidates and char
             and r.candidates[0][0] != char and r.candidates[0][0] not in NEAR_FORM_CHARS
             and vm_here.semantic(r.candidates[0][0]) == vm_here.semantic(char)):
         char = r.candidates[0][0]
@@ -470,7 +470,7 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
         elif p.context_max_aspect > 0 and _ir is not None and not r.sub and _ir.width > 0 \
                 and _ir.height / _ir.width > p.context_max_aspect:
             doubts.append("context_tall_cell")
-        elif p.context_garble_guard and (_gg := _garble_guard(
+        elif (_gg := _garble_guard(
                 p, r, d.char, (align_char, _coord_refs(ctx, page, coord_cache).get(r.id),
                                *(c for c, _ in (o.topk if o else []))),
                 vm_here)):
@@ -621,7 +621,7 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
                                iron_ctx, iron_scale, iron_ns,
                                ex_miss,
                                p.db_path,
-                               cp_ties if p.iron_cp_tie else None,
+                               cp_ties,
                                ctx.book.canonical_char)
         if cp_ties:
             doubts.append("iron_cp_tie")
