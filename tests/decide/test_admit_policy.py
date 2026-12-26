@@ -422,3 +422,74 @@ def test_decision_trace_skips_low_signal_probe():
     assert "decision_trace" not in rec_low.evidence
     assert "decision_trace" in rec_high.evidence
     assert cnt["policy_traced"] == 1
+
+
+def test_w9_skzm_p0_lib_human_same_never_promotes_pending_with_coord_conflict():
+    """W9 SKZM 金标 P0 (18:62:8:12): pending + GLYPH_LIB_IND/lib_human_same 不得在无双独立时放行。"""
+    base_kwargs = dict(
+        id="96mid1ogzk:18:62:8:12",
+        slot=12,
+        admit=False,
+        char="木",
+        channel=None,
+        provenance="align",
+    )
+    gm_rec = {
+        "candidates": [["木", 0.901], ["本", 0.898]],
+        "verdict": "same",
+    }
+    align_rec = {"coord_char": "本"}
+
+    # 1. 带 [iron_vs_coord, near_form] 风险：被 SOFT_RISK iron_vs_coord_risk 拦住
+    rec_with_risks = AdmitRec(
+        **base_kwargs,
+        doubts=["iron_vs_coord", "near_form"],
+        evidence={"ledger": {"v": 2, "lib": ["木", 0.901, "human"]}},
+    )
+    sig_r = CS.extract_cell_signals(rec_with_risks, gm_rec=gm_rec, align_rec=align_rec)
+    assert "sup:lib_human_same" in sig_r.supports
+    assert "risk:iron_vs_coord" in sig_r.risks
+    assert "risk:near_form" in sig_r.risks
+    assert sig_r.groups_for("木") == frozenset({"GLYPH_LIB_IND"})
+    res_r = AP.decide_admit(sig_r, mode="engine", current_admit=False, current_char="木")
+    assert res_r.admit is False
+    assert res_r.reason_code == "hold:iron_vs_coord_risk"
+
+    # 仅带 near_form 风险：被 SOFT_RISK near_form_risk 拦住
+    rec_nf = AdmitRec(
+        **base_kwargs,
+        doubts=["near_form"],
+        evidence={"ledger": {"v": 2, "lib": ["木", 0.901, "human"]}},
+    )
+    sig_nf = CS.extract_cell_signals(rec_nf, gm_rec=gm_rec, align_rec=align_rec)
+    res_nf = AP.decide_admit(sig_nf, mode="engine", current_admit=False, current_char="木")
+    assert res_nf.admit is False
+    assert res_nf.reason_code == "hold:near_form_risk"
+
+    # 2. 不带 risks：单源 lib_human_same 也不得在 base_admit=False 时 0→1 翻正
+    rec_no_risks = AdmitRec(
+        **base_kwargs,
+        doubts=[],
+        evidence={"ledger": {"v": 2, "lib": ["木", 0.901, "human"]}},
+    )
+    sig_n = CS.extract_cell_signals(rec_no_risks, gm_rec=gm_rec, align_rec=align_rec)
+    assert "sup:lib_human_same" in sig_n.supports
+    assert not sig_n.risks
+    assert sig_n.groups_for("木") == frozenset({"GLYPH_LIB_IND"})
+    res_n = AP.decide_admit(sig_n, mode="engine", current_admit=False, current_char="木")
+    assert res_n.admit is False
+    assert res_n.reason_code == "hold:no_support"
+
+    # 3. 达成双独立（ind_n >= 2，如 ref 与 lib 同指「木」）：可正常豁免软风险放行
+    rec_dual = AdmitRec(
+        **base_kwargs,
+        doubts=["iron_vs_coord", "near_form"],
+        evidence={"ledger": {"v": 2, "lib": ["木", 0.901, "human"], "ref": ["木", "equal"]}},
+    )
+    sig_d = CS.extract_cell_signals(rec_dual, gm_rec=gm_rec, align_rec=align_rec)
+    assert sig_d.independent_count("木") >= 2
+    res_d = AP.decide_admit(sig_d, mode="engine", current_admit=False, current_char="木")
+    assert res_d.admit is True
+    assert "iron_vs_coord_risk" in res_d.overridden_risks
+    assert "near_form_risk" in res_d.overridden_risks
+

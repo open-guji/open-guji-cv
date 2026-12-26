@@ -193,6 +193,8 @@ POLICY_RULES: tuple[PolicyRule, ...] = (
     _r("iron_near_pair", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 333, signal_tag="risk:iron_near_pair", exempt=_U),
     _r("near_pair_noref", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 334, signal_tag="risk:near_pair_noref", exempt=_U),
     _r("group_flow_variant_weak", PolicyAction.SOFT_RISK, RuleLayer.GROUP, 335, signal_tag="risk:group_flow_variant_weak", exempt=_U),
+    _r("iron_vs_coord_risk", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 337, legacy_gate="", signal_tag="risk:iron_vs_coord", exempt=_U, note="W9 SKZM 金标 P0：铁律与坐标冲突（未达双独立不得放）"),
+    _r("near_form_risk", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 338, legacy_gate="", signal_tag="risk:near_form", exempt=_U, note="W9 SKZM 金标 P0：形近疑问（未达双独立不得放）"),
     _r("pair_clf_oppose", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 340, signal_tag="risk:pair_clf_oppose", exempt=_US),
     _r("lib_tie_pair", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 341, signal_tag="risk:lib_tie_pair", exempt=_US),
     # CHANNEL_HOLDS (7 SOFT_RISK + 1 HARD_VETO guard_variant_tie above)
@@ -507,7 +509,7 @@ def _evaluate_engine(
         or ind_n >= 2
         or "sup:user_pin" in sig.supports
         or "sup:member_pin" in sig.supports
-        or "sup:lib_human_same" in sig.supports
+        or (base_admit and "sup:lib_human_same" in sig.supports)
         or "sup:iron_match" in sig.supports
         or "sup:lone_yi_juan" in sig.supports
         or base_admit
