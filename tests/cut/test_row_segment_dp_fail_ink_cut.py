@@ -3,7 +3,9 @@ from open_guji_cv.steps import row_segment as rs
 
 
 def test_ink_run_grid_params_default_on():
-    assert rs.RowSegmentParams().dp_fail_ink_cut is True
+    from open_guji_cv.core.retired_params import RETIRED
+    assert "dp_fail_ink_cut" not in rs.RowSegmentParams.model_fields
+    assert RETIRED["row_segment.dp_fail_ink_cut"].value is True
 
 
 def test_ink_run_grid_none_when_full_column():

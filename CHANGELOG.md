@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（CV2 12-26，开关清理批 1；**指纹变更：无**，`check_fp_change` 登记 `code_equiv` 后 0 步变）：`RowSegmentParams` 退役 17 个死开关（147→130），键名全数登记进 `core/retired_params.py`（旧 YAML 写了登记值静默兼容、`params_hash` 全库 0 差）：CV0 已定禁用的 `lattice` 组 7 项（`lattice`、`lattice_win`、`lattice_per_win`、`lattice_max_mult`、`lattice_keep`、`lattice_judge`、`lattice_n_alt`，固定关；`seg/lattice.py` 与 `cut-lattice*` bench 照常保留）以及 12-21 改缺省开且全库零册写 `false`、零页开关表引用的 10 项（`boundary_net_mixed`、`dp_fail_ink_cut`、`thin_strip_fix`、`end_ink_absorb`、`jiazhu_wide_guard`、`slots_frame_period`、`header_ref_flag`、`roster_title_dp_guard`、`forced_jz_net_veto`、`straight_seam_ink`，固定开）。`code_equiv` 实测三國志第 11 册 5 页（`9,20,69,70,101`）逐字节相同，`retired_check` 核 50 册 × 1500 步次 0 差。
+
 - PATCH（CV1 12-26，CV2 报；**指纹变更：border_detect_gate 起过期，只有命中页的闸产物多一条 flag；切分结果不变**）：`border_detect_gate` 加只读告警 `page_size_tall`：页图高 ≥ 册中位的 1.06 倍（未到 page_survey 的 odd 1.3×）标出，不拦。原因：页图裁偏高时上下版框会认到页顶空白、页脚线或下一叶，整页少 1–2 格（后汉书 18:145／18:146、20:63／20:64，三国志 10:167 等）。后汉书、三国志、汉书、史記共 21532 页（现行 main 包）命中 24 页（0.11%），汉书、史記 0 页；间隔清楚（1.049 与 1.064 之间无页）。曾试「版框高度比册中位高」：偏离≥100px 的页占 1.2%，大头是表格页、卷首页（框本来就高），误报太多，不用。测试 `tests/layout/test_page_survey.py`。
 
 - PATCH（CV3 12-24，开关清理批 5；**指纹变更：无**，`check_fp_change` 在登记 code_equiv 后 0 步变）：删环境变量 `GUJI_GUARD_IN_DB`（护栏 1 恒不要求对家在库）和 `GUJI_CONFUSABLE`（形近对恒取手工＋人裁＋字体表）；两者原先都是「对比实验用」、不进指纹，设了会悄悄改 3a 产物。`code_equiv`：汉书01、朱楓林集1 各 6 页 glyph_match／glyph_near 逐字节同。

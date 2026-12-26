@@ -53,14 +53,11 @@ NOT_IN_FP: dict[tuple[str, str], str] = {
         "只在 big_head 开时把字典字头大字的相邻两格并成一格（cv#2726，GM1，缺省 False＝关，参数不进 dump，故关时产物逐字节不变，已登 code_equiv）；"
         "开着时参数 dump 带 big_head_rev（seg.big_head.BIG_HEAD_REV），改并格判据须升这个号才让开了的书判过期",
     ("open_guji_cv.steps.row_segment", "open_guji_cv.impl.keben.thin_strip"):
-        "只在 thin_strip_fix 开时挪笔画分离字细条的格线（cv 36174959，CV2 12-09，缺省 False＝关、参数不进 dump，关时产物逐字节不变，"
-        "已登 code_equiv 汉书 01 10 页）；开着时参数 dump 带 thin_strip_rev（impl.keben.thin_strip.THIN_STRIP_REV，CV2 12-09），改细条判据须升这个号才让开了的书判过期",
-    ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.lattice"):
-        "只在 lattice 开时出逐线候选影子键 ColumnCells.lattice／lattice_n_hint（cv#2387，CV2 Q5 续，缺省 False＝关，参数不进 dump、键不落盘，"
-        "故关时产物逐字节不变，已登 code_equiv）；开着时参数 dump 带 lattice_rev（seg.lattice.LATTICE_REV），改候选出法须升这个号才让开了的书判过期",
+        "挪笔画分离字细条的格线（cv 36174959，CV2 12-09；12-26 批 1 已将 thin_strip_fix 退役固定开）；"
+        "参数 dump 恒带 thin_strip_rev（impl.keben.thin_strip.THIN_STRIP_REV，CV2 12-09），改细条判据须升这个号让各书判过期",
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.end_absorb"):
-        "只在 end_ink_absorb 开时把列首尾格框外紧邻连续墨并进格／框外整字打列旗（cv e85be10／ae3122a，WYG 汉书02线 P0-B，缺省 False＝关，参数缺省不进 dump，"
-        "故关时产物逐字节不变，已登 code_equiv）；开着时参数 dump 带 end_ink_absorb_rev（seg.end_absorb.END_ABSORB_REV），改吸收判据须升这个号才让开了的书判过期",
+        "把列首尾格框外紧邻连续墨并进格／框外整字打列旗（cv e85be10／ae3122a，WYG 汉书02线 P0-B；12-26 批 1 已将 end_ink_absorb 退役固定开）；"
+        "参数 dump 恒带 end_ink_absorb_rev（seg.end_absorb.END_ABSORB_REV），改吸收判据须升这个号让各书判过期",
     ("open_guji_cv.steps.column_warp", "open_guji_cv.seg.head_extend"):
         "只在 head_extend>0 时把抬头列窗口上界再上提（cv ae3122a，WYG 汉书02线 P0-B，缺省 0＝关，参数缺省被 pop 出 dump，故关时产物逐字节不变，已登 code_equiv）；"
         "开着时参数 dump 带 head_extend_rev（seg.head_extend.HEAD_EXTEND_REV，cv d114f75），改上提判据须升这个号才让开了的书判过期",
