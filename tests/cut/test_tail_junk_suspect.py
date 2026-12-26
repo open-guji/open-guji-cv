@@ -368,3 +368,57 @@ def test_legacy_is_end_cell_junk_rejects_become_suspect_keep_without_consensus()
         touching_edge, 240.0, frame_guard=True, one_abs=True, patch_y0=0.0, frame_bands=[(225.0, 250.0)],
     ) == "blank"
 
+
+def test_edge_border_sliver_flagged_suspect_even_far_from_frame():
+    """CV4 核 #2951：贴左右边沿的细竖条残渣（如脉经 5:34:4:17 断框旁 18×42 窄条、5:58:10:19 空白+竖框线）
+    即便离上下版框带 ≥0.8×cell_h 或高度 ≥0.35×cell_h，也须返回 suspect_keep，不得裸放为无旗 char。"""
+    short_sliver = np.full((H_CELL, W_COL), 255, np.uint8)
+    short_sliver[40:82, 0:18] = 0                 # 左沿 18×42 窄条（h=42, w=18）
+    tall_border = np.full((H_CELL, W_COL), 255, np.uint8)
+    tall_border[10:125, W_COL - 8:W_COL] = 0      # 右沿 8×115 竖框线（h >= 0.35*cell_h）
+
+    for p in (short_sliver, tall_border):
+        assert end_cell_verdict(
+            p, float(H_CELL), frame_guard=True, one_abs=True, dist_to_frame=400.0,
+        ) == "suspect_keep"
+
+    # 短列离框宽「一」仍为正常 char
+    wide_yi = _make_yi_patch(0.93, 14, 0.0, True, 60)
+    assert end_cell_verdict(
+        wide_yi, float(H_CELL), frame_guard=True, one_abs=True, dist_to_frame=400.0,
+    ) == "char"
+
+
+def test_scratch_suspect_pass_holds_tail_junk_suspect_and_exempts_user_pin():
+    """CV4 核 #2951：_scratch_suspect_pass 必须同样拦下 tail_junk_suspect（如扁横误认成「十」），
+    退回待审（doubt 含 seg_defect + tail_junk_suspect，不新增原因码）；用户人裁钉豁免。"""
+    from types import SimpleNamespace
+    from open_guji_cv.steps.seed_admit_cell_state import _scratch_suspect_pass
+
+    r_hold = SimpleNamespace(id="b:1:1:10", char="十", admit=True, channel="match_ref", provenance="", evidence={}, doubts=[])
+    r_pin = SimpleNamespace(id="b:1:1:11", char="十", admit=True, channel="human", provenance="human", evidence={"pin_level": "human"}, doubts=[])
+    out = [SimpleNamespace(col=1, chars=[r_hold, r_pin])]
+    ci = SimpleNamespace(
+        columns=[SimpleNamespace(col=1, chars=[
+            SimpleNamespace(id="b:1:1:10", flags=[TAIL_JUNK_SUSPECT_FLAG]),
+            SimpleNamespace(id="b:1:1:11", flags=[TAIL_JUNK_SUSPECT_FLAG]),
+        ])],
+        alt_columns=[],
+    )
+
+    class _Ctx:
+        def product(self, name, page):
+            assert name == "char_index"
+            return ci
+        def log(self, _msg):
+            pass
+
+    n = _scratch_suspect_pass(_Ctx(), 1, out)
+    assert n == 1
+    assert r_hold.admit is False
+    assert "seg_defect" in r_hold.doubts and TAIL_JUNK_SUSPECT_FLAG in r_hold.doubts
+    assert r_hold.evidence.get(TAIL_JUNK_SUSPECT_FLAG) is True
+    assert r_hold.evidence.get("seg_kind") == "frame_residue"
+    assert r_pin.admit is True
+
+

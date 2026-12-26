@@ -236,6 +236,7 @@ class CellStateStep(Step):
             "open_guji_cv.steps.seal_detect",
             "open_guji_cv.steps.seed_admit_page_params",
             "open_guji_cv.steps.seed_admit_params",
+            "open_guji_cv.steps.seed_admit_params_tables",
             "open_guji_cv.steps.seed_admit_pick",
             "open_guji_cv.steps.align_ref_coord",
             "open_guji_cv.utils.gap",

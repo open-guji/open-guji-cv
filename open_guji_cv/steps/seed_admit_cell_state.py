@@ -703,11 +703,15 @@ def _scratch_pin_exempt(rec) -> bool:
     return is_user_pin(rec)
 
 
+_TAIL_JUNK_SUSPECT_FLAG = "tail_junk_suspect"
+
+
 def _scratch_suspect_pass(ctx: RunContext, page: int, out: list) -> int:
-    """细长竖条旗闸（只降级，恒开、不分书，CV4 2026-12-24，CV0 定）：cell_shrink 给格打了 `scratch_suspect`（整格／夹注半格里只剩
-    细长竖条，可能是字的半边或界栏残段，不记空、留框）的**已放行格**一律退回待审——放行成字（十、卜、丨…）或放行成非字（空／○）都退，
-    只有用户裁定的人裁钉（`evidence.pin_level == "human"`）不动。doubt `seg_defect`＋`scratch_suspect`（待审原因归 seg_defect，不新增原因码），
-    `evidence.scratch_suspect` 记 True。没放行的格不碰。读不到 char_index 就当没有、不挡收尾（旗在 char_index 各列 chars 的 flags 里；选了备选切法的列读 alt_columns 同位置）。→ 降级格数。"""
+    """细长竖条旗与列端可疑横条旗闸（只降级，恒开、不分书，CV4 2026-12-24 / CV2 2026-12-26）：
+    cell_shrink 给格打了 `scratch_suspect` 或 `tail_junk_suspect`（留框待审、不置空）的**已放行格**一律退回待审——
+    放行成字（十、工、土、卜、丨…）或放行成非字（空／○）都退，只有用户裁定的人裁钉（`evidence.pin_level == "human"`）不动。
+    doubt `seg_defect`＋对应旗名（待审原因归 seg_defect，不新增原因码），`evidence` 记对应旗名为 True。
+    没放行的格不碰。读不到 char_index 就当没有、不挡收尾。→ 降级格数。"""
     cand = {rec.id for col in out for rec in (col.chars or []) if rec.admit and not _scratch_pin_exempt(rec)}
     if not cand:
         return 0
@@ -715,9 +719,14 @@ def _scratch_suspect_pass(ctx: RunContext, page: int, out: list) -> int:
         ci = ctx.product("char_index", page)
     except Exception:                     # noqa: BLE001
         return 0
-    flagged = {str(_g(c, "id")) for col in _view_columns(ctx, page, ci) for c in (_g(col, "chars") or [])
-               if SCRATCH_FLAG in (_g(c, "flags") or [])}
-    hit_ids = cand & flagged
+    flagged: dict[str, list[str]] = {}
+    for col in _view_columns(ctx, page, ci):
+        for c in (_g(col, "chars") or []):
+            fl = _g(c, "flags") or []
+            matched = [f for f in (SCRATCH_FLAG, _TAIL_JUNK_SUSPECT_FLAG) if f in fl]
+            if matched:
+                flagged[str(_g(c, "id"))] = matched
+    hit_ids = cand & set(flagged)
     if not hit_ids:
         return 0
     n = 0
@@ -726,14 +735,18 @@ def _scratch_suspect_pass(ctx: RunContext, page: int, out: list) -> int:
         for rec in col.chars or []:
             if rec.id not in hit_ids:
                 continue
-            rec.evidence = {**(rec.evidence or {}), "scratch_suspect": True, "seg_kind": "frame_residue"}
-            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect", SCRATCH_FLAG]))
-            _demote(rec, SCRATCH_FLAG)
-            hits.append(f"{rec.id}「{rec.char if rec.char is not None else '非字'}」")
+            matched = flagged[rec.id]
+            ev_add = {f: True for f in matched}
+            ev_add["seg_kind"] = "frame_residue"
+            rec.evidence = {**(rec.evidence or {}), **ev_add}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect", *matched]))
+            for f in matched:
+                _demote(rec, f)
+            hits.append(f"{rec.id}「{rec.char if rec.char is not None else '非字'}」({','.join(matched)})")
             rec.admit, rec.channel, rec.provenance = False, None, ""
             n += 1
     if hits:
-        ctx.log(f"seed_admit p{page}: 竖条旗闸 {len(hits)} 格退回待审（doubt seg_defect／scratch_suspect）：{'；'.join(hits)}")
+        ctx.log(f"seed_admit p{page}: 竖条／列端可疑旗闸 {len(hits)} 格退回待审（doubt seg_defect）：{'；'.join(hits)}")
     return n
 
 
