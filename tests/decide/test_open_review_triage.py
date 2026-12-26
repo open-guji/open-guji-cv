@@ -1,0 +1,422 @@
+# -*- coding: utf-8 -*-
+"""open_review_triage 单元测试与 CLI 冒烟校验。"""
+from __future__ import annotations
+
+import ast
+import inspect
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from open_guji_cv.eval import open_review_triage as ORT
+from open_guji_cv.products.kinds.recog import AdmitRec
+from open_guji_cv.steps import cell_signals as CS
+
+
+def test_pure_readonly_no_db_or_network_deps():
+    """模块本身严禁引入 DB / 网络 / 重型 ML 依赖。"""
+    tree = ast.parse(inspect.getsource(ORT))
+    imported: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(a.name.split(".")[0] for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module.split(".")[0])
+    assert not (imported & {"sqlite3", "psycopg", "psycopg2", "requests", "urllib", "torch", "numpy", "cv2", "PIL"})
+
+
+@pytest.mark.parametrize(
+    ("prov", "level", "expected"),
+    [
+        ("human", "human", "human"),
+        ("promote", "human", "human"),
+        ("promote", "auto", "auto"),
+        ("auto", "auto", "auto"),
+        ("human", "ai", "ai"),
+        ("promote", "ai", "ai"),
+        ("human", "voided", "voided"),
+        ("promote", "voided", "voided"),
+        ("promote", "", "unknown"),
+        ("human", None, "unknown"),
+        ("", "mystery", "unknown"),
+        ("", "", "missing"),
+        (None, None, "missing"),
+    ],
+)
+def test_normalize_db_lib_origin(prov, level, expected):
+    assert ORT.normalize_db_lib_origin(prov, level) == expected
+
+
+def test_triage_cell_all_buckets_and_b1_clean_flag():
+    # A_LOCKED_HOLD
+    r_locked = AdmitRec(
+        id="b:1:1:1",
+        slot=1,
+        admit=False,
+        char="日",
+        channel=None,
+        provenance="align",
+        evidence={"human_unbound": {"char": "月", "status": "unanchored"}},
+    )
+    assert ORT.triage_cell(CS.extract_cell_signals(r_locked), current_char="日")["bucket"] == ORT.BUCKET_A_LOCKED_HOLD
+
+    # A_HARD_VETO
+    r_hard = AdmitRec(
+        id="b:1:1:2",
+        slot=2,
+        admit=False,
+        char="日",
+        channel=None,
+        provenance="align",
+        doubts=["tall_box"],
+    )
+    assert ORT.triage_cell(CS.extract_cell_signals(r_hard), current_char="日")["bucket"] == ORT.BUCKET_A_HARD_VETO
+
+    # A_COMBO_RULE
+    r_combo = AdmitRec(
+        id="b:1:1:3",
+        slot=3,
+        admit=False,
+        char="為",
+        channel=None,
+        provenance="align",
+        evidence={"ref_only_form": {"why": "lib_tie"}, "ledger": {"v": 2, "ref": ["為", "equal"]}},
+    )
+    assert ORT.triage_cell(CS.extract_cell_signals(r_combo), current_char="為")["bucket"] == ORT.BUCKET_A_COMBO_RULE
+
+    # A_PAIR_CLF_OPPOSE
+    r_pco = AdmitRec(
+        id="b:1:1:4",
+        slot=4,
+        admit=False,
+        char="曾",
+        channel=None,
+        provenance="align",
+        evidence={
+            "pair_clf_oppose": True,
+            "ledger": {"v": 2, "ref": ["曾", "equal"], "lib": ["曾", 0.95, "human"]},
+        },
+    )
+    assert ORT.triage_cell(CS.extract_cell_signals(r_pco), current_char="曾")["bucket"] == ORT.BUCKET_A_PAIR_CLF_OPPOSE
+
+    # B1_STRICT_DUAL (clean = True)
+    r_b1_clean = AdmitRec(
+        id="b:1:1:5",
+        slot=5,
+        admit=False,
+        char="為",
+        channel=None,
+        provenance="align",
+        evidence={
+            "trail_base": [True, "為", "match_ref"],
+            "ledger": {"v": 2, "ref": ["為", "equal"], "lib": ["為", 0.95, "human", 0.05]},
+        },
+    )
+    res_clean = ORT.triage_cell(
+        CS.extract_cell_signals(r_b1_clean, gm_rec={"candidates": [["為", 0.95], ["爲", 0.90]]}),
+        current_char="為",
+    )
+    assert res_clean["bucket"] == ORT.BUCKET_B1_STRICT_DUAL
+    assert res_clean["b1_strict_dual_clean"] is True
+    assert res_clean["ind_n"] == 2
+
+    # B1_STRICT_DUAL excluded from clean by: 宋
+    r_b1_song = r_b1_clean.model_copy(
+        deep=True,
+        update={
+            "id": "b:1:1:6",
+            "char": "宋",
+            "evidence": {
+                "trail_base": [True, "宋", "match_ref"],
+                "ledger": {"v": 2, "ref": ["宋", "equal"], "lib": ["宋", 0.95, "human"]},
+            },
+        },
+    )
+    res_song = ORT.triage_cell(
+        CS.extract_cell_signals(r_b1_song, gm_rec={"candidates": [["宋", 0.95], ["宗", 0.90]]}),
+        current_char="宋",
+    )
+    assert res_song["bucket"] == ORT.BUCKET_B1_STRICT_DUAL
+    assert res_song["b1_strict_dual_clean"] is False
+
+    # B1_STRICT_DUAL excluded from clean by: PUA
+    pua_ch = "\ue001"
+    r_b1_pua = AdmitRec(
+        id="b:1:1:7",
+        slot=7,
+        admit=False,
+        char=pua_ch,
+        channel=None,
+        provenance="align",
+        evidence={
+            "trail_base": [True, pua_ch, "match_ref"],
+            "ledger": {"v": 2, "ref": [pua_ch, "equal"], "lib": [pua_ch, 0.95, "human"]},
+        },
+    )
+    res_pua = ORT.triage_cell(
+        CS.extract_cell_signals(r_b1_pua, gm_rec={"candidates": [[pua_ch, 0.95], ["甲", 0.80]]}),
+        current_char=pua_ch,
+    )
+    assert res_pua["bucket"] == ORT.BUCKET_B1_STRICT_DUAL
+    assert res_pua["b1_strict_dual_clean"] is False
+
+    # B1_STRICT_DUAL excluded from clean by: lib_gap < 0.03 without PAIR_CLF; rescued WITH PAIR_CLF
+    r_b1_gap = AdmitRec(
+        id="b:1:1:8",
+        slot=8,
+        admit=False,
+        char="甲",
+        channel=None,
+        provenance="align",
+        evidence={
+            "trail_base": [True, "甲", "match_ref"],
+            "ledger": {"v": 2, "ref": ["甲", "equal"], "lib": ["甲", 0.95, "human"]},
+        },
+    )
+    res_gap_no_pc = ORT.triage_cell(
+        CS.extract_cell_signals(r_b1_gap, gm_rec={"candidates": [["甲", 0.95], ["由", 0.94]]}),
+        current_char="甲",
+    )
+    assert res_gap_no_pc["bucket"] == ORT.BUCKET_B1_STRICT_DUAL
+    assert res_gap_no_pc["b1_strict_dual_clean"] is False
+
+    res_gap_with_pc = ORT.triage_cell(
+        CS.extract_cell_signals(
+            r_b1_gap,
+            gm_rec={
+                "candidates": [["甲", 0.95], ["由", 0.94]],
+                "stage": {"pair": [{"pair": "甲由", "lean": "甲", "tier": 3}]},
+            },
+        ),
+        current_char="甲",
+    )
+    assert res_gap_with_pc["bucket"] == ORT.BUCKET_B1_STRICT_DUAL
+    assert res_gap_with_pc["b1_strict_dual_clean"] is True
+
+    # B2_SPECIAL_IND1
+    r_b2 = AdmitRec(
+        id="b:1:1:9",
+        slot=9,
+        admit=False,
+        char="○",
+        channel="symbol_ref_blank",
+        provenance="align",
+        evidence={"trail_base": [False, None, None], "trail": [["symbol_ref_blank", "+", "○", "symbol_ref_blank"]]},
+    )
+    res_b2 = ORT.triage_cell(CS.extract_cell_signals(r_b2), current_char="○", current_channel="symbol_ref_blank")
+    assert res_b2["bucket"] == ORT.BUCKET_B2_SPECIAL_IND1
+    assert res_b2["ind_n"] < 2
+
+    # C_IND0_NO_EVIDENCE
+    r_c0 = AdmitRec(id="b:1:1:10", slot=10, admit=False, char=None, channel=None, provenance="align")
+    assert ORT.triage_cell(CS.extract_cell_signals(r_c0))["bucket"] == ORT.BUCKET_C_IND0_NO_EVIDENCE
+
+    # C_IND1_AUTO_OR_AI_LIB
+    r_c_auto = AdmitRec(
+        id="b:1:1:11",
+        slot=11,
+        admit=False,
+        char="乙",
+        channel=None,
+        provenance="align",
+        evidence={"ledger": {"v": 2, "ref": ["乙", "equal"], "lib": ["乙", 0.92, "auto"]}},
+    )
+    assert ORT.triage_cell(CS.extract_cell_signals(r_c_auto), current_char="乙")["bucket"] == ORT.BUCKET_C_IND1_AUTO_OR_AI_LIB
+
+    # C_IND1_UNKNOWN_LVL
+    r_c_unk = AdmitRec(
+        id="b:1:1:12",
+        slot=12,
+        admit=False,
+        char="丙",
+        channel=None,
+        provenance="align",
+        evidence={"ledger": {"v": 2, "ref": ["丙", "equal"], "lib": ["丙", 0.92, "unknown"]}},
+    )
+    assert ORT.triage_cell(CS.extract_cell_signals(r_c_unk), current_char="丙")["bucket"] == ORT.BUCKET_C_IND1_UNKNOWN_LVL
+
+    # C_IND1_SOFT_RISK
+    r_c_soft = AdmitRec(
+        id="b:1:1:13",
+        slot=13,
+        admit=False,
+        char="丁",
+        channel=None,
+        provenance="align",
+        doubts=["iron_near_pair"],
+        evidence={"ledger": {"v": 2, "ref": ["丁", "equal"]}},
+    )
+    assert ORT.triage_cell(CS.extract_cell_signals(r_c_soft), current_char="丁")["bucket"] == ORT.BUCKET_C_IND1_SOFT_RISK
+
+    # C_IND1_NO_SUPPORT
+    r_c_nosup = AdmitRec(
+        id="b:1:1:14",
+        slot=14,
+        admit=False,
+        char="戊",
+        channel=None,
+        provenance="align",
+        evidence={"ledger": {"v": 2, "ref": ["戊", "equal"]}},
+    )
+    assert ORT.triage_cell(CS.extract_cell_signals(r_c_nosup), current_char="戊")["bucket"] == ORT.BUCKET_C_IND1_NO_SUPPORT
+
+
+def test_cluster_open_items_exact_ratio_math():
+    items = [
+        {"cell_id": f"b:1:1:{i}", "ws": "w1", "book": "bk", "char": "曾", "pair": "曾會", "pending_reason": "hard_pair", "bucket": "A_HARD_VETO"}
+        for i in range(6)
+    ] + [
+        {"cell_id": f"b:1:2:{i}", "ws": "w1", "book": "bk", "char": "為", "pair": "為", "pending_reason": "variant_pair", "bucket": "B1_STRICT_DUAL"}
+        for i in range(4)
+    ]
+    summary = ORT.cluster_open_items(items, key="ws_pair_reason")
+    assert summary["total_cells"] == 10
+    assert summary["total_clusters"] == 2
+    assert summary["ratio"] == 5.0
+    assert summary["reduction_pct"] == 80.0
+    assert summary["top_clusters"][0]["cluster"] == ["w1", "曾會", "hard_pair"]
+    assert summary["top_clusters"][0]["count"] == 6
+    assert summary["top_clusters"][0]["share_pct"] == 60.0
+
+    for k in ORT.CLUSTER_KEYS:
+        out = ORT.cluster_open_items(items, key=k)
+        assert out["total_cells"] == 10
+        assert out["total_clusters"] >= 1
+
+    empty = ORT.cluster_open_items([], key="book_reason")
+    assert empty["total_cells"] == 0
+    assert empty["total_clusters"] == 0
+    assert empty["ratio"] == 0.0
+    assert empty["reduction_pct"] == 0.0
+
+
+def test_triage_workspace_and_cli_smoke(tmp_path: Path):
+    vol = tmp_path / "mj_synth"
+    # Use seed_admit fallback to also cover fallback reading
+    sa = vol / "seed_admit"
+    gm = vol / "glyph_match"
+    ar = vol / "align_ref"
+    sa.mkdir(parents=True)
+    gm.mkdir(parents=True)
+    ar.mkdir(parents=True)
+
+    page_sa = {
+        "seed_admit": {
+            "page": 1,
+            "columns": [
+                {
+                    "col": 1,
+                    "chars": [
+                        {
+                            "id": "mj:1:1:1",
+                            "slot": 1,
+                            "admit": True,
+                            "char": "脉",
+                            "channel": "match_ref",
+                            "provenance": "align",
+                        },
+                        {
+                            "id": "mj:1:1:2",
+                            "slot": 2,
+                            "admit": False,
+                            "char": "為",
+                            "channel": None,
+                            "provenance": "align",
+                            "pending_reason": "variant_pair",
+                            "evidence": {
+                                "trail_base": [True, "為", "match_ref"],
+                                "ledger": {"v": 2, "ref": ["為", "equal"], "lib": ["為", 0.96, "human"]},
+                            },
+                        },
+                        {
+                            "id": "mj:1:1:3",
+                            "slot": 3,
+                            "admit": False,
+                            "char": "曷",
+                            "channel": None,
+                            "provenance": "align",
+                            "pending_reason": "ruling_conflict",
+                            "evidence": {"human_unbound": {"char": "渴", "status": "unanchored"}},
+                        },
+                    ],
+                }
+            ],
+        }
+    }
+    page_gm = {
+        "glyph_match": {
+            "columns": [
+                {
+                    "col": 1,
+                    "chars": [
+                        {"id": "mj:1:1:2", "candidates": [["為", 0.96], ["爲", 0.90]]},
+                    ],
+                }
+            ]
+        }
+    }
+    page_ar = {
+        "align_ref": {
+            "chars": [
+                {"id": "mj:1:1:2", "align_char": "為", "align_op": "equal"},
+            ]
+        }
+    }
+
+    (sa / "p0001.json").write_text(json.dumps(page_sa, ensure_ascii=False), encoding="utf-8")
+    (gm / "p0001.json").write_text(json.dumps(page_gm, ensure_ascii=False), encoding="utf-8")
+    (ar / "p0001.json").write_text(json.dumps(page_ar, ensure_ascii=False), encoding="utf-8")
+
+    report = ORT.triage_workspace(vol, ws="ws_test", book="mj_synth", cluster_key="ws_pair_reason")
+    assert report["decide_dir"] == "seed_admit"
+    assert report["pages_scanned"] == 1
+    assert report["total_cells"] == 3
+    assert report["open_cells"] == 2
+    assert report["bucket_counts"] == {
+        ORT.BUCKET_A_LOCKED_HOLD: 1,
+        ORT.BUCKET_B1_STRICT_DUAL: 1,
+    }
+    assert report["b1_strict_dual_clean_count"] == 1
+    assert report["aux_products"]["glyph_match"] == 1
+    assert report["aux_products"]["align_ref"] == 1
+    assert report["aux_products"]["context_decide"] == 0
+
+    # CLI smoke check (also passes --open-ids-json / --origins-json / --out-json)
+    open_ids_path = tmp_path / "open_ids.json"
+    origins_path = tmp_path / "origins.json"
+    out_path = tmp_path / "out.json"
+    open_ids_path.write_text(json.dumps(["mj:1:1:2", "mj:1:1:3"]), encoding="utf-8")
+    origins_path.write_text(json.dumps({"mj:1:1:2": "human"}), encoding="utf-8")
+
+    cli_script = Path(__file__).resolve().parents[2] / "scripts" / "triage_open_reviews.py"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(cli_script),
+            "--pack-dir",
+            str(vol),
+            "--ws",
+            "ws_test",
+            "--book",
+            "mj_synth",
+            "--open-ids-json",
+            str(open_ids_path),
+            "--origins-json",
+            str(origins_path),
+            "--out-json",
+            str(out_path),
+            "--cluster-key",
+            "book_pair_reason",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "open=2/3" in proc.stdout
+    written = json.loads(out_path.read_text(encoding="utf-8"))
+    assert written["open_cells"] == 2
+    assert written["clusters"]["key"] == "book_pair_reason"
