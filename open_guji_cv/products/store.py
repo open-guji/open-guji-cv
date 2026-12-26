@@ -71,7 +71,8 @@ class ProductStore:
         # 覆盖前把上一代留在 `_prev/`（只留一代）。格级复用（core/reuse.py）要拿
         # 「下游产物当时看到的那份上游」跟新上游逐格比几何——上游一旦被覆盖就没
         # 得比了。是不是"那份"由 manifest 里记的上游 sha 说了算，这里只负责留住。
-        if p.exists():
+        # 内容没变的重写不挪：不然上一代成了现行版自己，人裁时的那代就丢了。
+        if p.exists() and p.read_bytes() != data:
             prev = self.prev_path(book, step_id, key)
             prev.parent.mkdir(parents=True, exist_ok=True)
             os.replace(p, prev)
