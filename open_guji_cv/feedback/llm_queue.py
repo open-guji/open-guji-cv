@@ -57,7 +57,8 @@ def questions_of_page(page_doc: dict) -> list[dict]:
 
 def collect(page_files) -> list[dict]:
     """多页 → 按（组、提示词版本、窗口）去重的待裁清单。"""
-    from ..groups.registry import FLOW_GROUPS
+    from ..groups import near_registry as NR
+    reg = NR.load()
     rows: dict[tuple, dict] = {}
     for f in page_files:
         try:
@@ -68,9 +69,10 @@ def collect(page_files) -> list[dict]:
             k = (q["group"], q["ver"], q["l"], q["r"])
             row = rows.get(k)
             if row is None:
-                spec = FLOW_GROUPS.get(q["group"])
+                spec = reg.groups.get(q["group"])
+                spec = spec if (spec is not None and spec.registered) else None
                 row = rows[k] = {"group": q["group"], "ver": q["ver"], "l": q["l"], "r": q["r"],
-                                 "members": sorted(spec.members) if spec else [],
+                                 "members": sorted(spec.chars) if spec else [],
                                  "prompt": f"config/groups/{q['group']}/prompt.md", "cells": []}
                 if str(q["ver"] or "").startswith("vis"):       # 看图判（groups/vis_llm）：提示词在代码里，要对着字块图判
                     row.update({"vis": True, "prompt": "open_guji_cv/groups/vis_llm.py:SYSTEM",

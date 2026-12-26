@@ -296,13 +296,14 @@ def check_params(params: dict | None) -> dict:
 def knn_settle(m, out: dict, cell: dict) -> dict:
     """near_knn 一格的 3b 输出＋3a 前两个字 → `{char, why}`（`near_knn_pick=settle`，判法见模块头）。"""
     from open_guji_cv.groups.near_methods import near_knn_settle
-    from open_guji_cv.groups.registry import FLOW_GROUPS
+    from open_guji_cv.groups import near_registry as NR
     ev = out.get("evidence") or {}
     if ev.get("error"):
         return {"char": None, "why": "abstain:error"}
     model = m.model
     cs = [c for c in dict.fromkeys((cell.get("char"), *(c for c, _ in cell.get("candidates") or ()))) if c][:2]
-    skip = [frozenset(FLOW_GROUPS[g].members) for g in model["skip_groups"] if g in FLOW_GROUPS]
+    reg = NR.load()
+    skip = [frozenset(reg.groups[g].chars) for g in model["skip_groups"] if g in reg.groups and reg.groups[g].registered]
     if model["skip_chars"] & set(cs) or any(sum(c in s for c in cs) >= 2 for s in skip):
         return {"char": None, "why": "abstain:skip"}
     v = near_knn_settle(ev, model, cs)

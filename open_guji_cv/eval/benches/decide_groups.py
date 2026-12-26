@@ -86,11 +86,12 @@ def E_l2(roots):
 
 def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     from ..decide_bench import group_score as G
-    from ...groups.registry import FLOW_GROUPS
+    from ...groups import near_registry as NR
     rj = json.loads(Path(pred).read_text(encoding="utf-8"))
     roots = rj["roots"]
     vols = [Path(r).name for r in roots]
-    groups = {gid: {"name": g.name, "kind": g.kind, "members": g.members} for gid, g in FLOW_GROUPS.items()}
+    groups = {gid: {"name": g.raw.get("name"), "kind": g.raw["registry"]["kind"], "members": frozenset(g.chars)}
+              for gid, g in NR.load().groups.items() if g.registered}
     all_rows = [json.loads(l) for f in rj["anchored"] for l in Path(f).read_text(encoding="utf-8").splitlines() if l.strip()]
     from ..decide_bench.ruling_cover import split_rows
     rows, cover = split_rows(all_rows)           # 主分只算没被裁定覆盖的格；覆盖档单报（CV0 12-01）

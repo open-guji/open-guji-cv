@@ -1456,8 +1456,8 @@ def _p_ref_pass(p, out: list, amap: dict, mmap: dict | None = None) -> int:
     """P 类取整理本字（`SeedAdmitParams.p_ref_admit`）。→ 放行数净增。
 
     （原 `p_ref_coord`：退到坐标对位的整理本字，P02 11-06 加、无书开，2026-11-23 CV4 删。）"""
-    from ..groups.registry import FLOW_GROUPS
-    in_group = {c for g in FLOW_GROUPS.values() for c in g.members}
+    from ..groups import near_registry as NR
+    in_group = {c for g in NR.load().groups.values() if g.registered for c in g.chars}
 
     def ref_of(r):
         return (amap.get(r.id) or (None,))[0] or None

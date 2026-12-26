@@ -428,9 +428,8 @@ def judge_with(g: str, gray: np.ndarray, bank: dict, spec: IdsSpec | None = None
     """用给定模板库判一格（评测与线上共用）。给字条件：IDS 对上组内成员、margin ≥ `min_margin`、该类模板 ≥ `min_class`；
     `spec.dual` 时另要整字库（`whole`，缺省读 `whole_bank_path`）判成同一字。"""
     from .ids_two import solve_two
-    from .registry import FLOW_GROUPS as GROUPS
     spec = spec or SPECS[g]
-    members = GROUPS[g].members
+    members = _members(g)
     if spec.generic:
         return _judge_generic(g, gray, bank, spec, members, net=net)
     if spec.three:
@@ -581,9 +580,12 @@ def _judge_three(g: str, gray, bank: dict, spec: IdsSpec, net=None) -> GroupVerd
     return GroupVerdict(v.char, conf=min(ms), why="agree", via="ids", extra=extra)
 
 
-def _members(g: str):
-    from .registry import FLOW_GROUPS as GROUPS
-    return GROUPS[g].members
+def _members(g: str) -> frozenset:
+    from . import near_registry as NR
+    ng = NR.load().groups.get(g)
+    if ng is None or not ng.registered:
+        raise KeyError(g)
+    return frozenset(ng.chars)
 
 
 def _judge_by_form(gray, bank: dict, spec: IdsSpec, members, g: str = "", net=None) -> GroupVerdict:
@@ -989,9 +991,8 @@ def _spec_for(g: str, p: Path) -> IdsSpec | None:
 def _pool(g: str, dataset: Path):
     """dataset 人标池 → [(id, 字形, 灰度图, 切线)]。只收 `form` 在组内、切线 ≥2 点的行。"""
     from PIL import Image
-    from .registry import FLOW_GROUPS as GROUPS
     d = Path(dataset) / "char-groups" / "variant" / g
-    mem = GROUPS[g].members
+    mem = _members(g)
     rows = []
     for line in (d / "labels.jsonl").read_text(encoding="utf-8").splitlines():
         if not line.strip():
@@ -1091,9 +1092,8 @@ def build_by_form_unet(g: str, dataset: Path, out_weights: Path) -> dict:
 def _whole_cells(g: str, dataset: Path):
     """整字版：dataset `variant/<g>/labels.jsonl`（`form` 在组内）＋ `crops/` → [(字, 灰度图, 册, 格 id)]。切线不用。"""
     from PIL import Image
-    from .registry import FLOW_GROUPS as GROUPS
     d = Path(dataset) / "char-groups" / "variant" / g
-    mem = GROUPS[g].members
+    mem = _members(g)
     cells = []
     for line in (d / "labels.jsonl").read_text(encoding="utf-8").splitlines():
         if not line.strip():
@@ -1161,7 +1161,6 @@ def main(argv=None) -> int:
             r = evaluate_generic(a.group, a.dataset)
         elif sp.whole:
             from . import ids_whole
-            from .registry import FLOW_GROUPS as GROUPS
             bank = json.loads(bank_path(a.group).read_text(encoding="utf-8"))
             r = ids_whole.evaluate(a.group, bank)
         elif sp.by_form and sp.unet:

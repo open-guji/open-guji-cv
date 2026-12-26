@@ -545,3 +545,64 @@ def test_ref_missing_group_names_book_group_and_ref():
         msg = str(ei.value)
         assert "988g3f0wsu" in msg and "'zy'" in msg and "p:之矣" in msg
         assert isinstance(ei.value, KeyError) and isinstance(ei.value, ValueError)
+
+
+def test_registered_queries_match_flow_groups_and_exclude_pairs(tmp_path):
+    """SA19 迁移等价契约：near_registry 按 g.registered 过滤后的只读查询与 FLOW_GROUPS 192 组 100% 等价，且不混入 p:* 单立对。"""
+    from types import SimpleNamespace
+    from open_guji_cv.feedback import llm_queue
+    from open_guji_cv.groups import ids_online, ids_retrain, near_registry as NR
+    from open_guji_cv.groups.registry import FLOW_GROUPS
+
+    reg = NR.load()
+    registered = {gid: g for gid, g in reg.groups.items() if g.registered}
+    pairs = [gid for gid, g in reg.groups.items() if not g.registered]
+    assert pairs and all(gid.startswith(NR.PAIR_PREFIX) for gid in pairs)
+    sample_pair = pairs[0]
+
+    assert len(registered) == len(FLOW_GROUPS) == 192
+    assert set(registered) == set(FLOW_GROUPS)
+    assert not any(gid.startswith(NR.PAIR_PREFIX) for gid in registered)
+
+    expected = {gid: {"name": g.name, "kind": g.kind, "members": g.members} for gid, g in FLOW_GROUPS.items()}
+    actual = {gid: {"name": g.raw.get("name"), "kind": g.raw["registry"]["kind"], "members": frozenset(g.chars)}
+              for gid, g in reg.groups.items() if g.registered}
+    assert actual == expected
+
+    for gid, g in FLOW_GROUPS.items():
+        assert ids_online._members(gid) == g.members
+        assert ids_retrain._members(gid) == g.members
+    for bad in (sample_pair, "__nonexistent__"):
+        with pytest.raises(KeyError):
+            ids_online._members(bad)
+        with pytest.raises(KeyError):
+            ids_retrain._members(bad)
+
+    # llm_queue.collect：注册组返回排序成员，p:* 单立对返回空
+    reg_gid = next(iter(FLOW_GROUPS))
+    page = tmp_path / "p0001.json"
+    page.write_text(json.dumps({"columns": [{"chars": [
+        {"id": "v:1:1:1", "char": "甲", "evidence": {"group": {"id": reg_gid, "solvers": [
+            {"why": llm_queue.PENDING, "ask": {"ver": "v1", "l": "左", "r": "右"}}]}} },
+        {"id": "v:1:1:2", "char": "乙", "evidence": {"group": {"id": sample_pair, "solvers": [
+            {"why": llm_queue.PENDING, "ask": {"ver": "v1", "l": "左", "r": "右"}}]}} },
+    ]}]}, ensure_ascii=False), encoding="utf-8")
+    by_group = {r["group"]: r["members"] for r in llm_queue.collect([page])}
+    assert by_group[reg_gid] == sorted(FLOW_GROUPS[reg_gid].members)
+    assert by_group[sample_pair] == []
+
+    # eval_near.knn_settle：注册组生效跳过，skip_groups 里的 p:* 单立对不得当作跳过组
+    spec = importlib.util.spec_from_file_location("eval_near", REPO / "scripts" / "eval_near.py")
+    en = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(en)
+    reg_cs = list(FLOW_GROUPS[reg_gid].members)[:2]
+    res_reg = en.knn_settle(SimpleNamespace(model={"skip_groups": [reg_gid], "skip_chars": set()}),
+                            {"evidence": {}}, {"char": reg_cs[0], "candidates": [(reg_cs[1], 0.9)]})
+    assert res_reg["why"] == "abstain:skip"
+    reg_chars = {c for g in FLOW_GROUPS.values() for c in g.members}
+    pair_only_pair = next(gid for gid in pairs if set(reg.groups[gid].chars).isdisjoint(reg_chars))
+    pc = list(reg.groups[pair_only_pair].chars)
+    res_pair = en.knn_settle(SimpleNamespace(model={"skip_groups": [pair_only_pair], "skip_chars": set()}),
+                             {"evidence": {"why": "abstain:no_ink"}}, {"char": pc[0], "candidates": [(pc[1], 0.9)]})
+    assert res_pair["why"] == "abstain:no_ink"
+
