@@ -17,8 +17,24 @@ from ..core.ruling_class import is_user_pin
 from ..core.table_cols import is_table_col
 from .seed_admit_common import _demote
 from .seed_admit_params import SeedAdmitParams
+import os
 import re
 
+
+def _pin_strict_batch2_on() -> bool:
+    """PATCH B 第二批灰度开关（缺省关，环境变量 `GUJI_PIN_STRICT_BATCH2=1` 开）。"""
+    return os.environ.get("GUJI_PIN_STRICT_BATCH2", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _is_human_marked(rec) -> bool:
+    return rec.provenance == "human" or rec.channel == "human"
+
+
+def _batch2_pin_exempt(rec) -> bool:
+    """第二批 7 处 A 类闸的人裁豁免：开关关时沿用旧 `human` 口径，开时只豁免 `is_user_pin(rec)`。"""
+    if _pin_strict_batch2_on():
+        return is_user_pin(rec)
+    return _is_human_marked(rec)
 
 
 _JIAZHU_UNEVEN_RE = re.compile(r"jiazhu_uneven:(\d+)-(\d+)")
@@ -66,7 +82,7 @@ def _jiazhu_uneven_pass(ctx: RunContext, page: int, out: list, mmap: dict | None
         for rec in col.chars or []:
             if rec.sub not in ("a", "b") or not any(a <= rec.slot <= b for a, b in sp):
                 continue
-            if rec.provenance == "human" or rec.channel == "human":
+            if _batch2_pin_exempt(rec):
                 continue
             if rec.admit and _jiazhu_three_agree(rec, (mmap or {}).get(rec.id), amap or {}, coord or {}):
                 continue                      # 放行字＝库首选＝整理本字：图上有字形证据说这格切对了，不降（第 10 轮 8 列 210 格，11-04）
@@ -102,7 +118,7 @@ def _symbol_review_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: l
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if rec.provenance == "human" or rec.channel == "human":
+            if _batch2_pin_exempt(rec):
                 continue
             m = mmap.get(rec.id)
             lib_top = getattr(m, "char", None) if m is not None else None
@@ -145,7 +161,7 @@ def _seal_blank_flip(out: list, seal: dict, coord: dict, kept: set = frozenset()
     for col in out:
         for rec in col.chars or []:
             hit = seal.get((col.col, rec.slot, rec.sub or ""))
-            if hit is None or rec.channel == "human" or rec.provenance == "human":
+            if hit is None or _batch2_pin_exempt(rec):
                 continue
             doubts = set(rec.doubts or [])
             if "excluded" in doubts or "occluded" in doubts:
@@ -156,7 +172,15 @@ def _seal_blank_flip(out: list, seal: dict, coord: dict, kept: set = frozenset()
                 continue
             if rec.admit:
                 demoted += 1
+            non_user_human = _is_human_marked(rec) and not is_user_pin(rec)
             _demote(rec, "seal_blank_flip")
+            if non_user_human:
+                # 非 user 级的 human 标记格（AI 钉／老库未知级别）只退待审，不直接清字、不标 coord_blank 判非字
+                rec.admit, rec.channel, rec.provenance = False, None, ""
+                rec.doubts = sorted(doubts | {"occluded"})
+                rec.evidence = {**(rec.evidence or {}),
+                                "occluded": {"via": "none", "seal_blank": hit["seal_score"], "overlap": hit["overlap"]}}
+                continue
             rec.admit, rec.channel, rec.char, rec.provenance = False, None, None, ""
             rec.doubts = sorted(doubts | {"occluded"})
             oev = {"via": "none"} if rec.id in kept else {"via": "coord_blank", "ref_blank": True}   # 有字的格只退待审，不判非字
@@ -501,7 +525,7 @@ def _symbol_shape_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: li
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if rec.provenance == "human" or rec.channel == "human":
+            if _batch2_pin_exempt(rec):
                 continue
             ref = (amap.get(rec.id) or (None,))[0] or coord.get(rec.id)
             if ref and ref not in syms:
@@ -527,10 +551,18 @@ def _symbol_shape_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: li
             if label != "ring" and not (allow_broken and label == "broken_ring"):
                 continue
             was = rec.admit
+            non_user_human = _is_human_marked(rec) and not is_user_pin(rec)
             _demote(rec, "symbol_shape")
             ev = dict(rec.evidence or {})
             ev["symbol_shape"] = {"sym": sym, "shape": label, "prev": rec.char, "prev_doubts": list(rec.doubts or []),
                                   **{k: feat[k] for k in ("aspect", "in_band", "center", "cov") if k in feat}}
+            if non_user_human:
+                # 非 user 级的 human 标记格（AI 钉／老库未知级别）只退待审，不改放 ○（与 _ring_guard_pass 护栏同口径）
+                ev["symbol_shape"]["via"] = "hold"
+                rec.evidence = ev
+                rec.admit, rec.channel, rec.provenance = False, None, ""
+                rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["symbol"]))
+                continue
             ev.pop("symbol", None)
             rec.evidence = ev
             rec.admit, rec.channel, rec.provenance, rec.char = True, "symbol_shape", "match", sym
@@ -1450,7 +1482,7 @@ def table_hold_pass(ctx: RunContext, page: int, res) -> int:
         if not is_table_col(col.col):
             continue
         for rec in col.chars or []:
-            if not rec.admit or rec.provenance == "human" or rec.channel == "human":
+            if not rec.admit or _batch2_pin_exempt(rec):
                 continue
             _demote(rec, "table_hold")
             rec.evidence = {**(rec.evidence or {}), "table_hold": rec.channel}
@@ -1481,8 +1513,11 @@ def alt_noref_pass(ctx: RunContext, page: int, res, ref, channels=ALT_NOREF_CHAN
         if col.col not in amap:
             continue
         for rec in col.chars or []:
-            if (not rec.admit or rec.id in have or rec.channel not in channels
-                    or rec.provenance == "human" or rec.channel == "human" or "excluded" in (rec.evidence or {})):
+            ch_ok = rec.channel in channels or (
+                _pin_strict_batch2_on() and rec.channel == "human" and not is_user_pin(rec)
+            )
+            if (not rec.admit or rec.id in have or not ch_ok
+                    or _batch2_pin_exempt(rec) or "excluded" in (rec.evidence or {})):
                 continue
             _demote(rec, "alt_noref")
             rec.evidence = {**(rec.evidence or {}), "alt_noref": rec.channel, "seg_kind": "alt_noref"}
@@ -1621,7 +1656,7 @@ def _ink_mark_pass(ctx: RunContext, page: int, out: list, amap: dict,
         for rec in col.chars or []:
             fl = flags.get(rec.id, set())
             doubts = set(rec.doubts or [])
-            if rec.provenance == "human" or rec.channel == "human" or "excluded" in doubts:
+            if _batch2_pin_exempt(rec) or "excluded" in doubts:
                 continue
             seal = "ink_seal" in fl or "occluded" in doubts
             speck = "ink_speck" in fl and not seal
@@ -1631,7 +1666,8 @@ def _ink_mark_pass(ctx: RunContext, page: int, out: list, amap: dict,
             ev = rec.evidence or {}
             if speck and rec.id in half:
                 ev = {**ev, "speck_half": True}       # 贴着同列别的字：多是切坏的半字，不判非字
-            if not ref and not (speck and rec.id in half):
+            non_user_human = _is_human_marked(rec) and not is_user_pin(rec)
+            if not ref and not (speck and rec.id in half) and not non_user_human:
                 if rec.admit and rec.char is None and rec.channel in ("seal", "blank_ink"):
                     continue
                 was = rec.admit
@@ -1645,12 +1681,14 @@ def _ink_mark_pass(ctx: RunContext, page: int, out: list, amap: dict,
             if seal:
                 if "occluded" in doubts and not rec.admit:
                     continue
+                rec.evidence = {**ev, "occluded": ev.get("occluded") or {"via": "ink_seal"}}
+                rec.doubts = sorted(doubts | {"occluded"})
                 if rec.admit:
                     _demote(rec, "ink_marks")
                     n -= 1
-                rec.admit, rec.channel, rec.provenance, rec.char = False, None, "", ref
-                rec.evidence = {**ev, "occluded": ev.get("occluded") or {"via": "ink_seal"}}
-                rec.doubts = sorted(doubts | {"occluded"})
+                rec.admit, rec.channel, rec.provenance = False, None, ""
+                if not non_user_human:
+                    rec.char = ref
             else:
                 rec.evidence = {**ev, "seg_box": sorted(set(ev.get("seg_box") or []) | {"ink_speck"})}
                 rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "seg_defect"]))
