@@ -488,3 +488,27 @@ RETIRED.update({
     "row_segment.short_cell_retry": Retired(True, "never", "1.59", "0.12.46", _RS_B6A_DEAD),
     "row_segment.jiazhu_rows": Retired(True, "never", "1.59", "0.12.46", _RS_B6A_DEAD),
 })
+
+_CG_B6B = "开关清理 12-26（CV2 批 6B）：全库 1365 册零覆写、零页开关表、零交单覆写、无外部调用且无条件不进指纹的 cut_gate 开关"
+_CS_B6B = "开关清理 12-26（CV2 批 6B）：全库 1365 册零覆写、零页开关表、零交单覆写、无外部调用的 cell_shrink 开关"
+_GEO_B6B = "开关清理 12-26（CV2 批 6B）：全库 1340 册零覆写、零页开关表、零交单覆写、无外部调用的 column_geometry 开关"
+RETIRED.update({
+    # cut_gate (35 -> 27)
+    "cut_gate.judge_net": Retired("", "never", "1.0", "0.12.46", _CG_B6B),
+    "cut_gate.judge_min": Retired(0.02, "never", "1.0", "0.12.46", _CG_B6B),
+    "cut_gate.foreign_hold_min_own_h": Retired(0.45, "never", "1.0", "0.12.46", _CG_B6B),
+    "cut_gate.foreign_blob": Retired(False, "never", "1.0", "0.12.46", _CG_B6B),
+    "cut_gate.quality_hold_heads": Retired("foreign,merge,trunc", "never", "1.0", "0.12.46", _CG_B6B),
+    "cut_gate.quality_keep": Retired(0.05, "never", "1.0", "0.12.46", _CG_B6B),
+    "cut_gate.hold_col_flags": Retired("", "never", "1.0", "0.12.46", _CG_B6B),
+    "cut_gate.quality_hold_alt": Retired(True, "never", "1.0", "0.12.46", _CG_B6B),
+    # cell_shrink (36 -> 33)
+    "cell_shrink.strategy": Retired("component_owner", "always", "1.26", "0.12.46", _CS_B6B),
+    "cell_shrink.padding_ratio": Retired(0.08, "always", "1.26", "0.12.46", _CS_B6B),
+    "cell_shrink.end_frame_refit": Retired(False, "never", "1.26", "0.12.46", _CS_B6B),
+    # column_geometry (17 -> 13)
+    "column_geometry.hint_ignore_dash": Retired(False, "always", "1.0", "0.12.46", _GEO_B6B),
+    "column_geometry.col_kind_relax_narrow": Retired(False, "never", "1.0", "0.12.46", _GEO_B6B),
+    "column_geometry.col_kind_strip": Retired(False, "never", "1.0", "0.12.46", _GEO_B6B),
+    "column_geometry.period_frame_check": Retired(0.12, "never", "1.0", "0.12.46", _GEO_B6B),
+})

@@ -101,6 +101,11 @@ NONCHAR_STROKE_PCT = 0.12                     # 非笔画墨方核边长占页�
 OVERLAP_RATIO = 0.1                           # 上下格重叠占比门槛（×格距）
 END_FRAME_ROWS = 1                            # 列首尾字框带上下版框线行数门槛
 
+#: 开关清理 12-26（CV2 批 6B）：以下原 `CutGateParams` 字段全库 1365 册零覆写、零页开关表、零交单覆写、无外部调用且无条件不进指纹，收成代码常量；退役键登记在 `core/retired_params.py`。
+FOREIGN_HOLD_MIN_OWN_H = 0.45                 # 邻字墨高置信拦截档另要本字墨高占比下限
+QUALITY_HOLD_HEADS = "foreign,merge,trunc"    # 质量分拦截只看这几个头（不含 split）
+QUALITY_HOLD_ALT = True                       # 备选切法列也量质量分、也拦
+
 
 class CutGateParams(BaseModel):
     expected_cols: int | None = None    # None = Book.expected_cols
@@ -127,13 +132,6 @@ class CutGateParams(BaseModel):
     #: 那是双线里的细内线（墨 0.24），探针认不出，旧切点切在细线里侧反而对。`band` 仍是旧算法的值（`column_band.side_cut`
     #: 只多抹切点以外），本项照旧比 `band` 与探针。
     cut_inward_max_px: float = 10.0
-    #: **判官分旗**（写本书级，2026-11-29 CV2；缺省关）：用字间界线判官（`impl/keben/boundary_net`，同 row_segment
-    #: `boundary_net`）给本列每条「正文字｜正文字」切线打分（是不是两字之间），最低分 < `judge_min` → 旗 `cut_judge_low`。
-    #: `judge_net`＝models 目录名（如 `boundary_net_shiji_v1`），空＝关；关时两键都不进参数 dump、不调模型。
-    #: 史記 42 cut-gate 304 列（有 torch）：判官最低分 AUC 0.78，粘连条数 0.50；与 `short_cell_ratio` 合用的标定见
-    #: ai-team `domain/CV/A22/写本切字适配-2026-11-29/`。
-    judge_net: str = ""
-    judge_min: float = 0.02
     #: **漏检补两条便宜判据**（2026-11-29，CV2，四期 P4；缺省关，关时不进参数 dump、产物逐字节不变）。
     #: 全唐文 053 cut-gate 35 个坏列里 19 个闸上无旗，看图两类占大头：
     #: - `tall_cell_ratio`：本列最高的正文字格高 > 此比例×格距 → 旗 `cell_tall`（0＝关）。DP 少切一刀、两字并进一格
@@ -200,15 +198,6 @@ class CutGateParams(BaseModel):
     #: 史記 6/7、全唐文 3/3 过 0.5；脉经 2/7、朱楓林集 0/4、殿本 1/36（ZM 五册看图）不过，汉书 1/2 样本太少。版式差别大，
     #: 缺省改 0（只记旗），史記、全唐文书层写 `foreign_hold_nb: 0.3` 开。
     foreign_hold_nb: float = 0.0
-    #: 高置信档另要本字墨高（扣掉外来墨后的行跨度÷框高，`cell_foreign` 的 own_h）≥ 它：「一二三六」这类扁字被 cell_shrink
-    #: 撑成近方框、罩进上一字末笔，或本字顶笔与上一字末笔粘连被算成外来墨，nb 高却不是切分问题（殿本全量 hold 833 格里扁字约 25%）。
-    #: 殿本 84/87/93 册 hold 75 格：扁字 own_h 0.17–0.44（一、二全在 0.31 以下），其余字最低 0.50（CV0 11-30）。0＝不看。缺省值不进参数 dump。
-    foreign_hold_min_own_h: float = 0.45
-    #: 按字块归属量的邻字墨 `nb_blob`（`cell_foreign.blob_foreign`，CV2 2026-12-01）并排记进 `cells_foreign`：**影子量，不进拦截、
-    #: 不加列旗**。已进 `cells_foreign` 的格补记 nb_blob；矩形量没过、nb_blob ≥ `foreign_nb_min` 的格另记一条 hits＝
-    #: `cell_foreign_blob`。缺省关（关时不进参数 dump、产物逐字节不变）；CV0 量拦截档查准后再定换不换判据。
-    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：影子量（只记 nb_blob、不拦不加旗），CV0 还在量拦截档查准、再定换不换判据；开着只多记数据，所以不是开关通用性问题而是等 CV0 定口径，先不开。**
-    foreign_blob: bool = False
     #: **字框质量模型**（2026-11-30，CV2；**2026-12-09 起缺省开 `cellq_v2`、`seam_mask`、`quality_keep` 0.05，缺省不写 `cell_quality` 的书拦截档为 0＝只打分不拦**；写 `cell_quality: ""` 关，关时相关键都不进参数 dump、不调模型）：
     #: `cell_quality`＝models 目录名（如 `cellq_v1`），空＝关。开了就读 `char_index` 紧框与原图，一页一批过小 CNN
     #: （`gates/cell_quality.py`），每格四个分 foreign／trunc／merge／split。四个分里最大的 ≥ 0.3 的格记进本列
@@ -227,32 +216,14 @@ class CutGateParams(BaseModel):
     #: `quality_hold_col_n` 个以上时拦这些格（0＝不用这条）。拦的格并进 `cells_foreign` 的 `hold`（`char_decide` 只读它）。
     #: 人钉的格（整列人定框或单格带 `manual` 旗）不打分、不旗、不拦。
     #: 权重 sha（模型表）进参数 dump：权重一换产物就判过期。开着而缺 torch 或权重时报错，不悄悄不算。
-    #: 拦截只看这几个头（逗号分隔，取它们的最大分比 hold 门槛）。缺省不含 split：殿本 05 册单格 ≥0.9 的 19 格里 split 头 10 格，
-    #: 多是「五下上工井卜」这类笔画简单的字被判成半个字、框其实对；全唐文「二」「八」同样（CV0 2026-12-01，ai-team
-    #: domain/CV/CV0/字框质量模型-按版式AB-2026-12-01/）。split 头仍记分、记旗，只是不拦。缺省值不进参数 dump。
+    #: 拦截只看 `QUALITY_HOLD_HEADS`（不含 split：殿本 05 册单格 ≥0.9 的 19 格里 split 头 10 格，多是笔画简单字误判，仍记分、记旗，只是不拦）。
     cell_quality: str = "cellq_v2"
-    quality_hold_heads: str = "foreign,merge,trunc"
     quality_calib: str = ""
     quality_col_flag: float = 0.15
     quality_flag_min: float = 0.5
     quality_hold_cell: float = 0.9
     quality_hold_col_n: int = 0
     quality_hold_col_min: float = 0.5
-    #: 进 `cells_quality` 的最低分（缺省 0.3＝历来口径，不写进参数 dump、产物逐字节不变）。调低（如 0.05）多记低分格（调高则少记；拦截的格总是记），
-    #: 不影响旗、拦截档与 `quality_sum`（`quality_sum` 仍只加 ≥0.3 的格）。CV3 3d 的 cell_traits 取头分做校准时用（CV2 12-07）。
-    quality_keep: float = 0.05
-    #: **列旗拦截**（CV0 2026-12-03）：逗号分隔的列旗前缀（如 `jiazhu_row_split`）。本列切分产物（row_segment）或格级闸
-    #: 带以它开头的旗时，本列正文字格全记 `hold`（并进 `cells_foreign`，`hits` 记 `col_flag_hold`），定字收尾降回待审
-    #: seg_defect。人钉的格不拦（`manual_cell_keys`）。脉经去钉重切金标页：带 `jiazhu_row_split+N` 的人核列 8 列错 7 列
-    #: （书级钩子 row_split 多切、劈字、并格；ai-team domain/CV/A22/出口闸反馈与格级bench-2026-12-02/ 第七节），
-    #: 全书只十来列，拦下代价小。缺省空＝关，关时不进参数 dump。
-    hold_col_flags: str = ""
-    #: **备选切法列也量质量分、也拦**（CV2 2026-12-09）。**2026-12-21 起缺省开**（写 false 关，缺省不进参数 dump；没有备选列〔row_segment `alt_cut` 关〕、或拦截档 `quality_hold_cell`／`quality_hold_col_n` 都是 0 时一点不起作用）。`cell_quality` 开着才有意义。
-    #: 列改用备选切法（row_segment `alt_cut`）后，定字收尾读的是备选那份框；而上面的 `cells_quality`／`cells_foreign` 是在主切法的框上量的，
-    #: 框不同，所以收尾对备选列一律不压主切法的 hold（`seed_admit_cell_state.foreign_holds`），备选列上分再高的格也放行（后汉书 10:214:5、
-    #: 10:37:1、25:62:7 共 8 格质量分 ≥0.8 仍放行，`quality_hold_cell` 0.8 拦不住）。开了以后备选列按备选框另量一遍，过拦截档的格记进
-    #: 产物 `alt_quality`，收尾在备选那一遍按 (列, alt_id) 读它拦下。
-    quality_hold_alt: bool = True
     #: **质量分拦截要「环墨连通」才算**（CV2 2026-12-11，WYG 汉书／后汉书 bleed 抽验：约 65% 是邻字或栏线笔画挨着框、字完整在框内的误挂）。缺省 0＝关（关时不进
     #: 参数 dump、产物逐字节不变）。>0（页宽的百分比）：`cell_quality` 过拦截档（`quality_hold_cell`／`quality_hold_col_*`）的格，再量框外一圈（宽 `aspect_ring_pct`% 页宽、
     #: 至少 2px）里**与框内笔画连通**的墨（`cell_foreign.ring_connected_ink`：按原图 8 连通，折线抹掉的框内像素不算）；连通墨点数÷环宽÷页宽×100 < 它的格不拦
@@ -292,9 +263,6 @@ class CutGateParams(BaseModel):
                            ("end_ink_rows", 60)):
                 if getattr(self, k) == off:
                     d.pop(k, None)
-            if not self.judge_net:
-                d.pop("judge_net", None)
-                d.pop("judge_min", None)
             for k_ in ("seam_band_erase",):
                 if getattr(self, k_):
                     d.pop(k_, None)                      # 缺省开（2026-12-21）：开着不进 dump，写 false 才进
@@ -304,37 +272,24 @@ class CutGateParams(BaseModel):
                 d.pop("foreign_hold_nb", None)
             if not self.seal_no_hold:
                 d.pop("seal_no_hold", None)              # 缺省关不进 dump
-            if self.foreign_hold_min_own_h == 0.45:
-                d.pop("foreign_hold_min_own_h", None)
             if self.side_clip_min <= 0 or not self.foreign_ink:
                 d.pop("side_clip_min", None)
                 d.pop("side_clip_cells", None)
             if not self.cell_quality:
-                for k in ("cell_quality", "quality_hold_heads", "quality_calib", "quality_col_flag", "quality_flag_min", "quality_hold_cell",
-                          "quality_hold_col_n", "quality_hold_col_min", "quality_keep"):
+                for k in ("cell_quality", "quality_calib", "quality_col_flag", "quality_flag_min", "quality_hold_cell",
+                          "quality_hold_col_n", "quality_hold_col_min"):
                     d.pop(k, None)
             else:
-                if self.quality_keep == QUALITY_KEEP_DEFAULT:
-                    d.pop("quality_keep", None)
-                if self.quality_hold_heads == "foreign,merge,trunc":
-                    d.pop("quality_hold_heads", None)
                 d["cell_quality_sha"] = cellq.weight_sha(self.cell_quality)
                 if self.quality_calib:
                     d["quality_calib_sha"] = cellq.calib_sha(self.cell_quality, self.quality_calib)
                     _wc = cellq.load_calib(self.cell_quality, self.quality_calib)
                     if cellq.is_w_calib(_wc):          # 文渊阁列级判官还依赖字间线判官权重：权重一换产物就判过期
                         d["quality_bnet_sha"] = cellq._registry_sha(f"models/{_wc.get('bnet') or cellq.BNET_DEFAULT}/model.pt")
-            if not self.hold_col_flags:
-                d.pop("hold_col_flags", None)
-            if self.quality_hold_alt or not self.cell_quality:
-                d.pop("quality_hold_alt", None)          # 缺省开（2026-12-21）：开着不进 dump，写 false 才进
             if self.quality_hold_ring_min <= 0 or not self.cell_quality:
                 d.pop("quality_hold_ring_min", None)
-            if not (self.foreign_blob and self.foreign_ink):
-                d.pop("foreign_blob", None)
             if not self.foreign_ink:
-                for k in ("foreign_ink", "foreign_nb_min", "foreign_out_min", "frame_line_rows", "foreign_hold_nb",
-                          "foreign_hold_min_own_h"):
+                for k in ("foreign_ink", "foreign_nb_min", "foreign_out_min", "frame_line_rows", "foreign_hold_nb"):
                     d.pop(k, None)
         return d
 
@@ -544,11 +499,6 @@ class CutGateStep(Step):
                 quality_flags(ctx, page, out["row_segment_gate_manifest"], cells, p)
             else:
                 _log.info("cut_gate p%04d：没有 char_index（cell_shrink 没跑），字框质量分不算", page)
-        if p.hold_col_flags:
-            if ctx.has_product("char_index", page):
-                col_flag_holds(ctx, page, out["row_segment_gate_manifest"], cells, p)
-            else:
-                _log.info("cut_gate p%04d：没有 char_index（cell_shrink 没跑），列旗拦截不做", page)
         return out
 
 
@@ -739,7 +689,7 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         chs = [c for c in col.chars if c.cell_type == "char" and c.bbox_page]
         boxes = [to_tl(c.bbox_page, W) for c in chs]
         others = [bb for k, v in page_boxes.items() if k != col.col for bb in v]
-        blob = _blob_scores(ctx, page, col.col, chs) if p.foreign_blob else {}
+        blob = {}
         erase = _seam_masks(cells, col.col, chs, boxes) if p.seam_mask else [None] * len(chs)
         ends: dict[int, list[str]] = {}
         if end_ink is not None and chs:
@@ -807,7 +757,7 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
             if names:
                 # 带折线的格：拦截档的阈值是照矩形量标定的，仍按矩形量判，另要抹墨后字块里确实还留着邻字墨
                 fr = f if erase[i] is None else foreign_ink(gray, boxes[i], boxes, i, periods.get(col.col), thr)
-                nb_hold = bool(p.foreign_hold_nb and fr["nb"] >= p.foreign_hold_nb and fr["own_h"] >= p.foreign_hold_min_own_h
+                nb_hold = bool(p.foreign_hold_nb and fr["nb"] >= p.foreign_hold_nb and fr["own_h"] >= FOREIGN_HOLD_MIN_OWN_H
                                and (erase[i] is None or f["nb"] >= FOREIGN_NB_MIN)
                                and not (p.seal_no_hold and "seal_region" in (getattr(c, "flags", None) or [])))
                 end_hold = False
@@ -891,40 +841,8 @@ QUALITY_HEADS = ("foreign", "trunc", "merge", "split")
 
 
 def col_flag_holds(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> None:
-    """列旗拦截（见 `CutGateParams.hold_col_flags`）：列旗命中的列，正文字格全记 `hold`。人钉的格不拦。"""
-    pre = tuple(s.strip() for s in p.hold_col_flags.split(",") if s.strip())
-    if not pre:
-        return
-    by_col = {rc.col: rc for rc in man.columns}
-    hit: set[int] = set()
-    for cc in (cells.columns if cells is not None else []):
-        if any(str(f).startswith(pre) for f in (getattr(cc, "flags", None) or [])):
-            hit.add(cc.col)
-    for rc in man.columns:
-        if any(str(f).startswith(pre) for f in (rc.flags or [])):
-            hit.add(rc.col)
-    if not hit:
-        return
-    try:
-        chars = ctx.product("char_index", page)
-    except Exception:
-        return
-    pinned = manual_cell_keys(cells)
-    for col in chars.columns:
-        rc = by_col.get(col.col)
-        if col.col not in hit or rc is None or (col.col, None, None) in pinned:
-            continue
-        for c in col.chars:
-            if c.cell_type != "char" or not c.bbox_page or (col.col, c.slot, c.sub or None) in pinned:
-                continue
-            cf = next((f for f in rc.cells_foreign if f.slot == c.slot and f.sub == c.sub), None)
-            if cf is None:
-                cf = CellForeign(slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
-                                 bbox_page=[round(float(v), 1) for v in c.bbox_page], nb=0.0, out=0.0, hl_rows=0)
-                rc.cells_foreign.append(cf)
-            cf.hold = True
-            if "col_flag_hold" not in cf.hits:
-                cf.hits.append("col_flag_hold")
+    """已退役（CV2 批 6B）：`hold_col_flags` 已固定关，保留空壳兼容 `guji-manager` `PERF_HOOKS`。"""
+    return None
 
 
 def manual_cell_keys(cells) -> set[tuple]:
@@ -944,8 +862,7 @@ def manual_cell_keys(cells) -> set[tuple]:
 
 def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> None:
     """字框质量模型（见 `CutGateParams.cell_quality`）：就地给格级闸各列记 `cells_quality`／`quality_sum`、加旗、并拦截档。"""
-    # quality_hold_alt 缺省开（2026-12-21）：没显式写时不算「会拦」，没 torch／权重照旧降级为未评；显式写 true 才照旧抛错
-    if p.quality_hold_cell <= 0 and p.quality_hold_col_n <= 0 and not (p.quality_hold_alt and "quality_hold_alt" in p.model_fields_set):
+    if p.quality_hold_cell <= 0 and p.quality_hold_col_n <= 0:
         why = cellq.unusable(p.cell_quality)
         if why:      # 只打分不拦的配置（含缺省开）：这台机器算不了就降级为未评（列不落 quality_model），不整页失败、不拦格
             _log.warning("cut_gate p%04d：%s，字框质量分记为未评（只打分不拦的配置，降级）", page, why)
@@ -981,7 +898,7 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         scores, wrong = cellq.score_page(p.cell_quality, gray, cols), None
     thr = None
     qsha = cellq.weight_sha(p.cell_quality)
-    hold_idx = [QUALITY_HEADS.index(h.strip()) for h in p.quality_hold_heads.split(",") if h.strip()]
+    hold_idx = [QUALITY_HEADS.index(h.strip()) for h in QUALITY_HOLD_HEADS.split(",") if h.strip()]
     by_col = {rc.col: rc for rc in man.columns}
     for k, ((cno, chs), cc, sc) in enumerate(zip(metas, cols, scores)):
         rc = by_col.get(cno)
@@ -1009,10 +926,10 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                     hold[i] = False
         recs = []
         rc.quality_model = f"{p.cell_quality}:{qsha[:8]}" if qsha else p.cell_quality
-        rc.quality_keep = float(p.quality_keep)
+        rc.quality_keep = float(QUALITY_KEEP_DEFAULT)
         rc.quality_skipped = [CellRef(slot=c.slot, sub=c.sub) for i, c in enumerate(chs) if cc["skip"][i]]
         for i, c in enumerate(chs):
-            if mx[i] < p.quality_keep and not hold[i]:
+            if mx[i] < QUALITY_KEEP_DEFAULT and not hold[i]:
                 continue
             recs.append(CellQuality(slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),
                                     bbox_page=[round(float(v), 1) for v in c.bbox_page],
@@ -1044,7 +961,7 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                                 f"{len(low)} 格字框质量分 ≥ {p.quality_flag_min:g}（flag 不算错）")
         elif len(low) >= 2 or any(v >= QUALITY_COL_ONE for _, v in low):
             rc.flags.append(f"col_quality_low：本列 {len(low)} 格字框质量分 ≥ {p.quality_flag_min:g}，列判官分 {rc.quality_sum:.2f}（flag 不算错）")
-    if p.quality_hold_alt and getattr(chars, "alt_columns", None):
+    if QUALITY_HOLD_ALT and getattr(chars, "alt_columns", None):
         man.alt_quality = _alt_quality_holds(chars, cells, gray, p, hold_idx, pinned, to_tl, W)
 
 
@@ -1214,12 +1131,6 @@ def book_flag_thresholds(man, cells, p: CutGateParams, col_img=None) -> None:
                     if max(head, tail) >= p.end_ink_rows:
                         flags.append(f"cell_end_missing：{'末' if tail >= head else '首'}格之外还有 {max(head, tail)} 行墨"
                                      f"（≥ {p.end_ink_rows}；书级判据：列端有整个字没切进格，待人核）")
-        if (p.judge_net and col_img is not None and rc.admitted and cc is not None and cc.ok and (cc.period or 0) > 0
-                and "roster" not in (cc.flags or [])):
-            r = judge_min_score(p.judge_net, col_img(rc.col), cc.content_x, cc.cells, cc.period)
-            if r is not None and r[0] < p.judge_min:
-                flags.append(f"cut_judge_low：slot {r[1]} 上沿切线判官分 {r[0]:.3f} < {p.judge_min:g}"
-                             "（写本书级判据：判官看这条线不像两字之间，待人核）")
         rc.flags = flags
 
 

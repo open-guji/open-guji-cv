@@ -85,16 +85,15 @@ def test_own_h_flat_box_not_held():
     cut_gate 的 hold 判据另要 own_h ≥ foreign_hold_min_own_h。"""
     import numpy as np
     from open_guji_cv.gates.cell_foreign import foreign_ink
-    from open_guji_cv.gates.cut_gate import CutGateParams
+    from open_guji_cv.gates.cut_gate import FOREIGN_HOLD_MIN_OWN_H, CutGateParams
     g = np.full((300, 120), 255, np.uint8)
     g[20:110, 50:58] = 0            # 上一字的竖笔，伸进本框上部
     g[180:188, 20:100] = 0          # 本字：一横
     boxes = [(20, 10, 100, 100), (20, 95, 100, 190)]
     f = foreign_ink(g, boxes[1], boxes, 1, 90.0)
     assert f["nb"] > 0.1 and f["own_h"] < 0.2
-    p = CutGateParams()
-    assert p.foreign_hold_min_own_h == 0.45 and "foreign_hold_min_own_h" not in p.model_dump()
-    assert CutGateParams(foreign_hold_min_own_h=0).model_dump()["foreign_hold_min_own_h"] == 0
+    assert FOREIGN_HOLD_MIN_OWN_H == 0.45 and "foreign_hold_min_own_h" not in CutGateParams.model_fields
+    assert "foreign_hold_min_own_h" not in CutGateParams().model_dump()
 
 
 def test_blob_foreign_counts_only_ink_taken_from_neighbour():
@@ -116,9 +115,8 @@ def test_blob_foreign_counts_only_ink_taken_from_neighbour():
 def test_foreign_blob_param_and_field_omitted_when_off():
     from open_guji_cv.gates.cut_gate import CutGateParams
     from open_guji_cv.products.kinds.row_segment_gate import CellForeign
+    assert "foreign_blob" not in CutGateParams.model_fields
     assert "foreign_blob" not in CutGateParams().model_dump()
-    assert CutGateParams(foreign_blob=True).model_dump()["foreign_blob"] is True
-    assert "foreign_blob" not in CutGateParams(foreign_blob=True, foreign_ink=False).model_dump()
     assert "nb_blob" not in CellForeign(slot=1, nb=0.2, out=0.0, hl_rows=0).model_dump(mode="json")
     assert CellForeign(slot=1, nb=0.0, out=0.0, hl_rows=0, nb_blob=0.12, hits=["cell_foreign_blob"]).model_dump(mode="json")["nb_blob"] == 0.12
 
@@ -164,7 +162,7 @@ def test_foreign_ink_erase_drops_cut_away_ink_but_keeps_residue():
     assert foreign_ink(g, box, BOXES, 1, 100.0, erase=np.zeros((3, 3), bool)) == rect  # 形状对不上的掩码不用
 
 
-def test_foreign_flags_seam_mask_switch():
+def test_foreign_flags_seam_mask_switch(monkeypatch):
     """出口闸 seam_mask：缺省关＝照矩形量（旗）；开了按缝抹墨再量（缝把邻字长笔抠掉 → 不旗；残笔仍旗）。"""
     from types import SimpleNamespace
 
@@ -195,10 +193,11 @@ def test_foreign_flags_seam_mask_switch():
     assert not on.flags and not on.cells_foreign
     # 缝只抠掉上面 8 行：字块里还留 14 行残笔 → 仍旗；拦截档＝照矩形量过档、且抹墨后仍过旗的门槛
     rs[1].seam_top = [158 if 30 <= x < 52 else 150 for x in range(80)]
-    res = run(seam_mask=True, foreign_hold_nb=0.15, foreign_hold_min_own_h=0.3).cells_foreign[0]
+    monkeypatch.setattr(cut_gate, "FOREIGN_HOLD_MIN_OWN_H", 0.3)
+    res = run(seam_mask=True, foreign_hold_nb=0.15).cells_foreign[0]
     assert res.hold and 0.1 <= res.nb < res.nb_rect and res.model_dump(mode="json")["nb_rect"] == res.nb_rect
     rs[1].seam_top = [168 if 30 <= x < 52 else 150 for x in range(80)]      # 只剩 4 行残笔：抹墨后不到旗的门槛，不记、不拦
-    assert not run(seam_mask=True, foreign_hold_nb=0.15, foreign_hold_min_own_h=0.3).cells_foreign
+    assert not run(seam_mask=True, foreign_hold_nb=0.15).cells_foreign
     assert "seam_mask" not in cut_gate.CutGateParams().model_dump()                 # 缺省开，不进 dump
     assert cut_gate.CutGateParams(seam_mask=False).model_dump()["seam_mask"] is False
     assert "seam_mask" not in cut_gate.CutGateParams(seam_mask=False, foreign_ink=False, cell_quality="").model_dump()
@@ -265,33 +264,11 @@ def test_foreign_flags_nonchar_ink():
 
 
 def test_col_flag_holds_whole_column_except_manual():
-    """列旗拦截：带 jiazhu_row_split+N 的列，正文字格全记 hold；人钉格、没命中的列不拦；缺省空不进 dump。"""
-    from types import SimpleNamespace
+    """hold_col_flags 已退役（CV2 批 6B）：字段已删，dump 不含；col_flag_holds 保留空壳兼容 guji-manager PERF_HOOKS。"""
     from open_guji_cv.gates import cut_gate
-    from open_guji_cv.products.kinds.row_segment_gate import RowSegmentGateColumn
+    assert "hold_col_flags" not in cut_gate.CutGateParams.model_fields
     assert "hold_col_flags" not in cut_gate.CutGateParams().model_dump()
-    p = cut_gate.CutGateParams(hold_col_flags="jiazhu_row_split")
-    assert p.model_dump()["hold_col_flags"] == "jiazhu_row_split"
-
-    def ch(col, slot, sub=None, kind="char"):
-        return SimpleNamespace(slot=slot, sub=sub, cell_type=kind, id=f"v:1:{col}:{slot}{sub or ''}", bbox_page=[0, 0, 10, 10])
-    chars = SimpleNamespace(columns=[
-        SimpleNamespace(col=1, chars=[ch(1, 1), ch(1, 2, "a"), ch(1, 2, "b"), ch(1, 3, kind="blank")]),
-        SimpleNamespace(col=2, chars=[ch(2, 1)])])
-    ctx = SimpleNamespace(product=lambda kind, page: chars)
-    cells = SimpleNamespace(columns=[
-        SimpleNamespace(col=1, flags=["jiazhu_row_split+2：雙行小注按小字分行"],
-                        cells=[SimpleNamespace(slot=2, sub="b", flags=["manual"])]),
-        SimpleNamespace(col=2, flags=[], cells=[])])
-    man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True), RowSegmentGateColumn(col=2, admitted=True)])
-    cut_gate.col_flag_holds(ctx, 1, man, cells, p)
-    c1, c2 = man.columns
-    assert [(f.slot, f.sub, f.hold, f.hits) for f in c1.cells_foreign] == [
-        (1, None, True, ["col_flag_hold"]), (2, "a", True, ["col_flag_hold"])]
-    assert c1.cells_foreign[0].char_id == "v:1:1:1" and not c2.cells_foreign
-    man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True)])
-    cut_gate.col_flag_holds(ctx, 1, man, cells, cut_gate.CutGateParams())
-    assert not man.columns[0].cells_foreign
+    assert cut_gate.col_flag_holds(None, 1, None, None, cut_gate.CutGateParams()) is None
 
 
 def _clip_page():

@@ -46,11 +46,10 @@ def test_estimate_shared_period_skips_short_columns():
 
 
 def test_column_geometry_period_frame_check_default_and_before_hint(tmp_path, monkeypatch):
-    """column_geometry.period_frame_check 缺省 0.12 且缺省不进 dump；崩塌周期在算 hint 之前就被版框格距纠正。"""
-    p = ColumnGeometryParams()
-    assert p.period_frame_check == 0.12
-    assert "period_frame_check" not in p.model_dump()
-    assert ColumnGeometryParams(period_frame_check=0.0).model_dump()["period_frame_check"] == 0.0
+    """column_geometry.period_frame_check 已退役收成常量 0.12（CV2 批 6B）；崩塌周期在算 hint 之前就被版框格距纠正。"""
+    from open_guji_cv.steps.column_geometry import PERIOD_FRAME_CHECK
+    assert PERIOD_FRAME_CHECK == 0.12 and "period_frame_check" not in ColumnGeometryParams.model_fields
+    assert "period_frame_check" not in ColumnGeometryParams().model_dump()
 
     import open_guji_cv.steps  # noqa: F401
     from open_guji_cv.steps import column_geometry as cg_mod
@@ -191,7 +190,8 @@ def test_global_default_on_switches():
     # 12-22 CV2：side_cut_keep_blobs 与夹注 cut_cost 缺省改回关（康熙03 23:8、59:3、后汉书09 50:2:20b 切坏，三臂 A/B 无净收益）
     assert ColumnBandParams().side_cut_keep_blobs is False
     assert "side_cut_keep_blobs" not in ColumnBandParams().model_dump()
-    assert ColumnGeometryParams().period_frame_check == 0.12
+    from open_guji_cv.steps.column_geometry import PERIOD_FRAME_CHECK
+    assert PERIOD_FRAME_CHECK == 0.12 and "period_frame_check" not in ColumnGeometryParams.model_fields
     rs = RowSegmentParams()
     assert rs.jiazhu_cut_cost == 0.0 and "jiazhu_cut_cost" not in rs.model_dump()
     assert RowSegmentParams(jiazhu_cut_cost=0.25).model_dump()["jiazhu_cut_cost"] == 0.25

@@ -733,7 +733,7 @@ def _apply_straddle(ctx: RunContext, page: int, cells: PageCells, out: list, pad
 #: 值是 None 才去键（对象开关：开了是个参数对象，`{}` 也算开）。
 _DROP_IF_NONE = ("ink_marks", "speck_clean", "frame_strip", "frame_detect")
 #: 值为假就去键。
-_DROP_IF_OFF = ("frame_line_max_off", "bracket_vline_cut", "inner_frame_only", "inner_frame_local", "inner_frame_keep_cross", "end_frame_refit", "inner_frame_cut", "inner_frame_cross_stop", "inner_frame_clip_pad", "inner_frame_profile")
+_DROP_IF_OFF = ("frame_line_max_off", "bracket_vline_cut", "inner_frame_only", "inner_frame_local", "inner_frame_keep_cross", "inner_frame_cut", "inner_frame_cross_stop", "inner_frame_clip_pad", "inner_frame_profile")
 #: 2026-12-21 改缺省开的几项：**开着**不进 dump／指纹（指纹随之变，不登 code_equiv）；写 false 才进 dump，重建参数时不会落回缺省开。
 _DROP_IF_ON = ("frame_line_grow", "jiazhu_end_halves", "jiazhu_strip_rules",
                "inner_frame_fit2", "inner_frame_snap", "jiazhu_keep_residue", "jiazhu_tail_whole",
@@ -773,10 +773,12 @@ JIAZHU_FROM_STEP3 = True
 LONG_RULE_OUTER_ONLY = True
 OWN_INK_TRIM = True
 
+#: 开关清理 12-26（CV2 批 6B）：以下原 `CellShrinkParams` 字段全库 1365 册零覆写、零页开关表、零交单覆写、无外部调用，收成代码常量；退役键登记在 `core/retired_params.py`。
+STRATEGY = "component_owner"
+PADDING_RATIO = 0.08
+
 
 class CellShrinkParams(BaseModel):
-    strategy: str = "component_owner"     # | padding_box
-    padding_ratio: float = 0.08          # 紧框收好后四周外扩 这个比例×格高（字块留边）
     """（2026-12-03，缺省开）框只留本格自己的墨：紧框里的连通墨按**整块**判归属——高≥0.12 格高、质心落在本格行区间之外、整块大半（>70%）在框外的，
     算邻字拖进来的，抹白；框只收被抹的墨探出的那几边、
     各边收缩都不到 0.03 格高的不动；抹后剩余墨不到原来 0.8 的不动。只收不放。
@@ -917,13 +919,6 @@ class CellShrinkParams(BaseModel):
     （`_manual_fit_crop`）。缺省关＝旧行为（按框外扩 padding 直接裁）。开（史記）：正文定框多是满宽、上下相接的
     网格框，外扩的 padding 带进上下邻字，图块认错（08:124:5 连续 7 字、04:122:1、10:2:6；SJ 11-10 报）。
     2026-12-03 起缺省开（只作用于人钉定框列，其它列不动；史記、全唐文、脉经、朱楓林集、汉书 A/B 变坏 0）；书层写 `manual_ink_fit: false` 关，关时不进参数哈希。"""
-
-    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：全唐文 cut-2e-frame（053）变坏 1 格（053:146:4 列首，好转 1）、史記有 3 格吞墨点的反例；只对殿本（刻本，字脚被 2a 削框连带削掉）有益，留殿本／朱楓林集书层。**
-    end_frame_refit: bool = False
-    """列首／列尾字框在原图上贴内框线重收（`_apply_end_refit`→`refit_end_box`，CV2 11-30）。缺省关＝旧行为。
-    开（殿本）：从字那一端往外找内框线，字脚被 2a 削框连带削掉的补回（「儲」「幾」「尾」「書」）、字与线之间有空行而外扩框压过线的
-    收到空行（「傳」「瑢」）、列窗外字头的点补进框（「主」）；改了的格旗 `end_refit:<feet|clip|head>`、字块换成原图上裁的那块。
-    找不到线或没什么要改的格不动（cut-frame 0.4.1 殿本 25 格只动人判坏的 7 格，脉经 36 格不动）。"""
     ink_trim: InkTrimParams | None = Field(default_factory=InkTrimParams)
     """按字形条件浅修字框（CV2 2026-11-30，shrink-ink 新金标）：框边孤立小墨点（`speck_px`，不细长、不是字头居中的點）不算字，
     墨点那一截空白收掉；原图上最外一条没墨的边才往里收（收到离墨 `keep_px`、最多 `max_px`），笔画贴边的边不动。
@@ -1724,7 +1719,7 @@ class CellShrinkStep(Step):
         # blank_frame_keep 已收成固定开
         cells_in, band_pos = frame_band_placeholder(cc.cells) if "roster" not in cc.flags else (cc.cells, set())
         if "roster" in cc.flags:
-            rp = _roster_crops(ctx.book.id, page, cc, img, p.padding_ratio,
+            rp = _roster_crops(ctx.book.id, page, cc, img, PADDING_RATIO,
                                ink_fit=p.manual_ink_fit and "manual_cells" in cc.flags,
                                # manual_ink_fit_foreign 已收成固定开；manual_fit_clamp 已收成固定关
                                drop_foreign=not any(f.startswith("alt_cells") for f in cc.flags),
@@ -1823,8 +1818,8 @@ class CellShrinkStep(Step):
             "columns": [{"index": cc.col, "left_x": float(x0), "right_x": float(x1),
                          "cell_left_x": float(x0), "cell_right_x": float(x1), "cells": cells}],
         }
-        ex = CharExtractor(padding_ratio=p.padding_ratio, min_ink_ratio=MIN_INK_RATIO,
-                           strategy=p.strategy, frame_guard=p.frame_guard)
+        ex = CharExtractor(padding_ratio=PADDING_RATIO, min_ink_ratio=MIN_INK_RATIO,
+                           strategy=STRATEGY, frame_guard=p.frame_guard)
         pairs = ex.extract_page(img, grid, ctx.book.id, str(page))
         if band_pos:
             pairs = [(inst, pt) for inst, pt in pairs if inst.idx + 1 not in band_pos]
@@ -2054,12 +2049,10 @@ class CellShrinkStep(Step):
         alt = [self._column_chars(ctx, page, cc, wins, page_w, frame_lines, seal, alt=True, inner=inner, alt_id=_extra_alt_id(cc))
                for cc in cells.alt_columns]
         if any(_straddle_partner(c) for cc in cells.columns for c in cc.cells):
-            _apply_straddle(ctx, page, cells, out, ctx.params_for(self).padding_ratio)  # type: ignore[attr-defined]
+            _apply_straddle(ctx, page, cells, out, PADDING_RATIO)
         _fd = ctx.params_for(self).frame_detect  # type: ignore[attr-defined]
         if _fd is not None and _fd.seam_open:
             link_frames(out)
-        if ctx.params_for(self).end_frame_refit:  # type: ignore[attr-defined]
-            _apply_end_refit(ctx, page, cells, out, ctx.params_for(self).padding_ratio)  # type: ignore[attr-defined]
         if ctx.params_for(self).end_rule_trim is not None:  # type: ignore[attr-defined]
             _trim_end_rule(ctx, page, out, ctx.params_for(self).end_rule_trim)  # type: ignore[attr-defined]
         if ctx.params_for(self).side_rule_trim is not None:  # type: ignore[attr-defined]
@@ -2284,7 +2277,7 @@ class CellShrinkStep(Step):
         if cc is None or not cc.ok:
             raise KeyError(f"第 {page} 页第 {col} 列没有可用的字格")
         if not alt and not sub and any(c.slot == slot and _straddle_partner(c) for c in cc.cells):
-            got = straddle_patch(ctx, page, cells, col, slot, ctx.params_for(self).padding_ratio)  # type: ignore[attr-defined]
+            got = straddle_patch(ctx, page, cells, col, slot, PADDING_RATIO)
             if got is not None:
                 return got[0]
         cimg = memo["imgs"].get(col) if memo is not None else None
