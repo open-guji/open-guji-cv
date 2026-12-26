@@ -8,7 +8,6 @@
 - PATCH（CV0 12-26，协调者定；**指纹变更：char_decide、group_decision 起过期**（本版 dev 上已有改动从 align_ref 起过期，不另登记 `code_equiv`）；无摘要行时产物逐字节不变：脉经4 第 15／29／43 页与改前相同）：排除名单行可带顶层 `page_sha256`（所在页原图的 sha256，同 manager 页表 `pages[].sha256`）。行里没有这个字段的照旧生效、产物逐字节不变。有且与本页原图不符时：规则行不再排除（`evidence.exclusion_stale`）；人裁行照旧排除机器放行、但退待审（`doubts` 加 `excl_page_changed`），不丢裁定；本页 sha 取不到时照旧排除并记 `evidence.exclusion_page_sha="unknown"`。`scripts/apply_crop_exclusions.py` 同口径：摘要不符的行只列清单、不撤字形库条目。新疑问码 `excl_page_changed`（X08）要配 manager ≥0.8.187。
 
 
-- PATCH（横画归属线 12-26，用户令「集成到管线」；**指纹变更：align_ref、char_decide、cell_state、group_decision 起过期**（代码哈希变，没有改法的页不走新分支）；row_segment 已登记等价，只有要挪格界的页多一个按页键、从 row_segment 起过期）：笔画归属缺省开、管线自动跑。`guji-cv pipeline` 跑到定字收尾后自动出表 `corpus/stroke_moves/<册>.jsonl`，只把表变了的页从 `row_segment` 重跑；不用再手工跑 `scripts/read_alt_cells.py`、不用写四项册配置；本来就给每列另出一份备选的书（史記、脉经）也能读到（`seed_admit.stroke_more_cols`）；重跑前另留人裁时的那一代切分（`ProductStore.keep_prev`），人裁照样挂得上。没有整理本的页不看。关：`row_segment.stroke_moves: false`。新命令 `guji-cv stroke-moves <册>`。同时加两条判据：至少一格的概率要涨 0.25（`REF_GAIN`）；列头列尾的「一二三」让出一横不算整理本支持（版框线会被算成一横）。三国志、漢書、史記共 113 册看图 595 列，见 `doc/2-切字/笔画归属.md`。
 - PATCH（CV2 12-26，开关清理批 2；**指纹变更：无**，`check_fp_change` 登记 `code_equiv` 后 0 步变）：切字 4 步再退役 22 项死/恒开开关（CV2 7 步总计 261→239），键名全数登记进 `core/retired_params.py`（旧 YAML 写登记值静默兼容、`params_hash` 全库 0 差）：
   - `row_segment`（130→116，-14）：固定关 `alt_k`、`alt_origins`、`alt_trigger`、`alt_judge`、`layout_off_tol`、`layout_off_always`、`jiazhu_edge_trim`、`roster_grid_slots`；固定开 `roster_frag_fix`、`roster_dense_refit`、`layout_raise_box`、`frame_edge_rules`、`end_band_clamp`、`page_map_expect`（`seg/profile.py` 未动）。
   - `column_warp`（7→6，-1）：固定关 `rebinarize`。
@@ -42,6 +41,15 @@
 - PATCH（CV0 2026-12-25；指纹不变）：不带戳写图像缓存时，该页挂着的旧戳连同旧图一起清掉，免得旧戳配新图被带戳读认走。
 
 - MINOR（CV3 2026-12-25，借库新增一档 `scope: human+ai`；**指纹变更：无**——缺省档与现有册配置不变，只有把 `glyph_lib.borrow.scope` 改成 `human+ai` 的册，其 glyph_match 借库指纹才变）：借库除人裁外，再借「来源 human、但 level 记成 ai、且准入证据 `confirmed=claude_vision`（逐张看图确认过）、未撤销」的刻例。借来的刻例在借方仍不进 admissions、label_status 记 borrowed_human、same 判决降一档，不当人裁证据；只是能当识别参照。起因：12-23 补写 level 后殿本约 966～1,008 条 AI 确认刻例在 `scope=human` 下不再被借（g15 起全上古文变差）。按逐条属性判，不按批名。
+## [0.12.46] - 2026-12-26
+
+> v0.12.45 没有单独打 tag，它的改动（见下一节）随本版一起发（用户 12-26 定）。底库 b51 不变。指纹变更（对 v0.12.44）：row_segment 起过期，align_ref、char_decide、cell_state、group_decision 代码哈希也变。
+
+- PATCH（横画归属线 12-26，用户令「集成到管线」；**指纹变更：align_ref、char_decide、cell_state、group_decision 起过期**（代码哈希变，没有改法的页不走新分支）；row_segment 已登记等价，只有要挪格界的页多一个按页键、从 row_segment 起过期）：笔画归属缺省开、管线自动跑。`guji-cv pipeline` 跑到定字收尾后自动出表 `corpus/stroke_moves/<册>.jsonl`，只把表变了的页从 `row_segment` 重跑；不用再手工跑 `scripts/read_alt_cells.py`、不用写四项册配置；本来就给每列另出一份备选的书（史記、脉经）也能读到（`seed_admit.stroke_more_cols`）；重跑前另留人裁时的那一代切分（`ProductStore.keep_prev`），人裁照样挂得上。没有整理本的页不看。关：`row_segment.stroke_moves: false`。新命令 `guji-cv stroke-moves <册>`。同时加两条判据：至少一格的概率要涨 0.25（`REF_GAIN`）；列头列尾的「一二三」让出一横不算整理本支持（版框线会被算成一横）。三国志、漢書、史記共 113 册看图 595 列，见 `doc/2-切字/笔画归属.md`。
+
+## [0.12.45] - 2026-12-25（未单独发，随 v0.12.46）
+
+- PATCH（CV2 2026-12-26，CV0 定、CV4 复核；**指纹变更：row_segment 起过期**（`alt_cells_first` 缺省开，row_segment 模块哈希变；cell_shrink／cut_gate…char_decide 随之过期，不登 code_equiv，因带模型备选表的册产物会变）；出过 v0.1 的册只显示过期、不重跑，书文不动）：`row_segment.alt_cells_first` 改缺省开（开着不进 dump，`params_hash` 不变；写 false 才进）——`alt_cuts` 表行带 `cells`（模型切线备选表）的备选可顶掉本列已有的算法备选；只在表行带 cells 的列才读到，**没有这种表的册逐字节不变**（殿本 vol10 8 页 `code_equiv check` 逐字节相同；汉书 02、史記 05、全唐文 024、殿本 10 各 8 页两臂模型候选列无一列胜出、逐字节相同）。配套 `seed_admit_altcut.model_ref_only_pass`：备选那遍丢了整理本对位证据、全落待审的格，**框没变**（与主切法某格框重合 ≥ `ALT_INHERIT_IOU`=0.85）且主切法以 `match_ref` 放行同一个字的沿用放行（`evidence.inherit_main` 记来源 id 与通道，trail 记 `+`），且**只在算法备选被模型备选表整列顶掉的列**（`alt_cells_swap` 标记）沿用；通用条件：库首位须是本字、第二位不是同义异体对（`pair_kind`＝V）、第二位（任何字，不要求在 `pair_kind` 表里；曰／日、天／夭 不在表里）与首位的分差（直接用 `m.candidates` 算，不读后写的 `ref_only_probe`）≥`ALT_INHERIT_MIN_GAP`=0.005（**暂定，依据康熙，没在三国志、后汉书量过**）、自证按库首位刻例号 `cand_id`（没有再用 `matched_id`）查，两个都没有算没查到、不沿用、备选或主切法任一方字组 review 的不沿用；主切法走 match_solo／coord_fallback、人裁、已标排除／切坏的也不沿用；函数返回值改为净降级格数（沿用的记负）。24 页（三国志 05/11、后汉书 23/25）同版同数据：已放行 A0 441→无补丁 378→补丁 403，58 格同字同框降级恢复 25；补丁对无补丁多放行 25 格，**全部是主切法同字已放行的格，没有新放行**，同 id 字零差异（第一版无收窄时多放行 51 格、其中 11 格是 A0 之外新放行，已被限定「顶掉算法备选的列」排除）。通用条件挡不住的少数格（盲读有分歧的几格，主切法同字也放行）按书线挂待审。新增单测：正文列与夹注 a/b、异体对／人裁／排除不沿用、trail 重放。脉经 book_defaults 里原写的 `alt_cells_first: true` 缺省开后写法可删（`params_hash` 随之变）。
 
 ## [0.12.44] - 2026-12-25
 

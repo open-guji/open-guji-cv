@@ -988,6 +988,8 @@ ALT_STROKE_FLAG = "stroke_move：主切法只挪了几条格界的备选（横�
 #: 后面接「格号=整理本字」，逗号分隔：挪过的每一格都按整理本那个字比过，改后更像。第四步对位出同样的字才认这条依据（`stroke_ref_cols`）
 ALT_STROKE_REF = "stroke_ref："
 ALT_CELLS_FLAG = "alt_cells：备选格线表里整列写定的格（YOLO 框字＋小注分类器），下游按列挑"
+#: 备选格表的整列格**顶掉了**本列已有的算法备选（`alt_cells_first` 起作用的那种）：下游 `model_ref_only_pass` 只在这种列沿用主切法的放行。
+ALT_CELLS_SWAP_FLAG = "alt_cells_swap：本列的算法备选被备选格表的整列格顶掉（alt_cells_first）"
 
 
 #: 多备选（`alt_k`）每份备选的来源名（`ColumnCells.origin`）。前四个是原有的备选出法（`alt_cut`／`alt_nojz`／备选表／逐列字数表
@@ -1586,7 +1588,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "roster_title_anchor": (), "cover_tpl_dp": ("cover_tpl_cols", "cover_tpl_clean_pitch", "cover_tpl_max_cost", "cover_tpl_max_cell_cost", "cover_tpl_head_cap", "cover_tpl_max_out", "cover_tpl_max_bar", "cover_tpl_shift_margin", "cover_tpl_gain", "cover_tpl_always", "cover_tpl_head"), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
     "layout_title_fit": (), "jiazhu_dense_rows": (), "roster_cols": (), "jiazhu_single_head": (),
     "jiazhu_half_a": (), "nested_note_split": (), "layout_off_pages": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
-    "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (), "slots_scale": (), "head_frag_fold": (),
+    "col_slots": ("col_slots_fingerprint", "col_slots_version"), "slots_scale": (), "head_frag_fold": (),
     "boundary_net": ("boundary_net_p", "boundary_net_pmin", "boundary_net_swap_padd"), "boundary_net_swap": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (),
     "manual_follow_window": (), "cut_glyph_line": (), "adopt_rel": (), "adopt_rel_min": (), "cut_blob_settle": (), "jiazhu_seam_prior": (), "jiazhu_tail_widen": (), "jiazhu_left_solo": (), "page_map_overrides": (),
@@ -1595,7 +1597,9 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
 #: 缺省开的开关：开着不进 dump。
 _DROP_IF_ON = ("layout_tail_empty",
                # 2026-12-21 改缺省开：开着不进 dump／指纹（指纹随之变，不登 code_equiv）；写 false 才进 dump，重建参数不落回缺省开
-               "no_table_raise_guard", "short_cell_retry", "roster_title_dp")
+               "no_table_raise_guard", "short_cell_retry", "roster_title_dp",
+               # 2026-12-26 改缺省开（CV0 定，配 seed_admit_altcut.model_ref_only_pass 沿用主切法 match_ref 放行）：开着不进 dump／指纹
+               "alt_cells_first")
 #: 等于缺省值就去键。
 _DROP_IF_DEFAULT: dict[str, object] = {
     "jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_seam_snap": 0.10, "jiazhu_cut_cost": 0.0, "row_pitch": "uniform",
@@ -2015,9 +2019,10 @@ class RowSegmentParams(BaseModel):
     col_slots_fingerprint: str = ""      # col_slots 表内容 sha，开着时自动填
     col_slots_version: str = ""          # col_slots 表头的版本号，开着时自动从表头读（手写的值会被表头盖掉）
     #: 表里带 `cells`（整列写定，格式同 manual-cells 的 `expected.cells`）的行出的备选，**顶掉** `alt_nojz` 那份（一列只有一份备选）。
-    #: False（缺省，不进参数 dump）＝本列已有 alt_nojz 备选就不出。
-    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：同 alt_cut：备选格先于主切法的顺序试验，无金标，不开。**
-    alt_cells_first: bool = False
+    #: True（**2026-12-26 起缺省**，开着不进参数 dump）＝表行出的备选顶掉本列已有的 alt_nojz 备选；False＝本列已有 alt_nojz 备选就不出。
+    #: 只在 `alt_cuts` 表行带 `cells` 的列才读到这个开关，没有这种表的册逐字节不变。改缺省的依据与配套（框没变且主切法 match_ref 放行同字的沿用放行）
+    #: 见 `seed_admit_altcut.model_ref_only_pass`、doc/开关登记表.md。
+    alt_cells_first: bool = True
     #: **自动配页**（2026-10-25，`steps/row_segment_pagemap.py`）：不读离线表，Step3 开跑前按全册列窗口与原图
     #: 和 daizhige 逐列本对齐、边跑边生成本册格位表（存 Step3 产物目录复用）。书级设置，三档：
     #: `off`（缺省，用上面 `layout_prior` 的离线表）／`loose`（配不准的页不带先验照切）／
@@ -3217,6 +3222,7 @@ class RowSegmentStep(Step):
                 cc_ = _apply_manual_cells(one, {gc.col: row_ac["cells"]}, gate, wins).columns[0]
                 if cc_ is not out[-1] and not _alt_same_ink_cells(out[-1].cells, cc_.cells):
                     cc_ = cc_.model_copy(update={"flags": [*cc_.flags, ALT_CELLS_FLAG,
+                                                           *([ALT_CELLS_SWAP_FLAG] if any(a_.col == gc.col for a_ in alt_out) else []),
                                                            *([f"alt_follow：备选表按版框平移 {ac_dy:+g}px"] if ac_dy else [])],
                                                  # 表行写了 `src: model:…`（整列切分模型出的格）→ 记来源，定字按「和整理本相合」挑列；别的表照旧不写
                                                  **({"origin": ALT_ORIGIN_MODEL} if str(row_ac.get("src") or "").startswith("model") else {})})
