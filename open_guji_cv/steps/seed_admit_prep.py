@@ -10,8 +10,6 @@
 
 from __future__ import annotations
 
-import os
-
 from ..clustering.exclusions import excluded_ids
 from ..clustering.variants import VariantMap
 from ..products.kinds.recog import ColumnAdmit, PageAlignRef, PageDecision, PageMatch, PageOcr
@@ -154,8 +152,8 @@ def prepare_verdicts(ctx, page, *, self):
     human_shapes = _human_shapes(p.db_path) if p.use_human_verdicts else {}
     _lost_lib: dict = {}
     _revoked_rv: dict = {}
-    if p.use_human_verdicts and os.environ.get("GUJI_VOIDS", "").strip().lower() not in ("0", "false", "no", "off"):
-        # 写库刻例的事件已作废（u_void）或钉已删：库这一路不再当人裁（CV0 12-22，康熙 03 KX 撤的 12-10 AI 确认 56 格）；GUJI_VOIDS=0 关（同 lookup）
+    if p.use_human_verdicts:
+        # 写库刻例的事件已作废（u_void）或钉已删：库这一路不再当人裁（CV0 12-22，康熙 03 KX 撤的 12-10 AI 确认 56 格）
         from ..core.workspace import feedback_root as _fb_root
         from ..feedback.bindings import removed_pin_events, voided_event_ids
         try:

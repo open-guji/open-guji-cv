@@ -952,10 +952,7 @@ def _is_self(cell_id: str, matched_id: str, cell_u=None, meta=None) -> bool:
 
 
 def _revoked_events() -> frozenset:
-    """已作废的来源事件 id（u_void＋钉已删），口径与开关同 `seed_admit_prep`（GUJI_VOIDS=0 关）；没有工作区／读不到＝空。"""
-    import os
-    if os.environ.get("GUJI_VOIDS", "").strip().lower() in ("0", "false", "no", "off"):
-        return frozenset()
+    """已作废的来源事件 id（u_void＋钉已删），口径同 `seed_admit_prep`；没有工作区／读不到＝空。"""
     try:
         from ..core.workspace import feedback_root
         from ..feedback.bindings import removed_pin_events, voided_event_ids

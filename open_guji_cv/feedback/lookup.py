@@ -804,7 +804,7 @@ def write_ruling_pos_stats(step_dir, book: str) -> Path:
 
 class PinTexts(dict):
     """`human_chars` 的返回值：`{格号: 字}` 本身不变，另带 `levels`（`{格号: "human"|"ai"|"seed"}`，该格现役钉的级别）。
-    级别只在级别优先开着（`GUJI_PIN_LEVELS` 不为 0）时有；`dict(x)` 复制会丢掉 `levels`，读用 `getattr(x, "levels", {})`。
+    级别由 `human_chars` 写入（始终开启）；`dict(x)` 复制会丢掉 `levels`，读用 `getattr(x, "levels", {})`。
     给 char_decide 的 `evidence.pin_level` 用——AI 钉与人裁在 `channel`／`provenance` 上都记 human，靠它分开（CV4 12-22，康熙03 12 格实为 AI 钉）。"""
     levels: dict
 
@@ -948,10 +948,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     nochar_at: dict[str, dict] = {}         # 现格号 → 最新一条无字人裁（图形／非字，human_by_u 开时）
     ai_veto_at: dict[str, dict] = {}        # 现格号 → 最新一条 AI 判「不对」（level=ai 的 not_a_char，`ai_veto` 参数）
     cleared: dict[str, str] = {}            # 格号（原编号与现格号）→ 最晚一条人跳过／无字人裁的时间，清绑丢用
-    # 级别优先（GM4 11-26，用户定：人裁>AI>pipeline，同级新覆盖旧；低级覆盖高级要高置信度）。
-    # 2026-11-29 起缺省开（清理审计第 5 步）：同一格已有人裁字，之后写的 AI 钉不覆盖它，除非该 AI 事件带 `payload.override_human=true`
-    # 或批次在 `events.AI_OVERRIDE_BATCH_PREFIXES`（有意改正旧人裁的批次）。`GUJI_PIN_LEVELS=0` 退回旧行为（后到覆盖），排查用。
-    levels_on = not _env_off("GUJI_PIN_LEVELS")
+    # 级别优先（GM4 11-26，用户定：人裁>AI>pipeline，同级新覆盖旧）：同一格已有人裁字，之后写的 AI 钉不覆盖它。
     lv_of: dict[str, str] = {}
     pre = f"{book}:"
     if log is None:
@@ -976,8 +973,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         REVGATE_DROPPED_IDS.pop(book, None)
     from .bindings import _log_root, removed_pin_events, voided_event_ids
     pins_gone = removed_pin_events(_log_root(_log))
-    # 作废记档（u 收口）：原事件不删，这里跳过；GUJI_VOIDS=0 关（排查用）
-    voided_ids = frozenset() if _env_off("GUJI_VOIDS") else voided_event_ids(_log_root(_log))
+    # 作废记档（u 收口）：原事件不删，这里跳过
+    voided_ids = voided_event_ids(_log_root(_log))
     superseded: set[str] = set()
     no_patch: list[str] = []
     # 库内审阅改标的新字（`stale_human_rules` 的 relabel 范围用）
@@ -1028,7 +1025,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 vk = usable(bound.get(e.id)) if e.id in bound else vk
             if vk is None or vk in skip_at or vk in nochar_at:
                 continue
-            if levels_on and lv_of.get(vk) == "human":
+            if lv_of.get(vk) == "human":
                 continue
             prev = out.pop(vk, None)
             lv_of.pop(vk, None)
@@ -1117,14 +1114,13 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         if seed and (lv_of.get(key) == "human" or key in skip_at or key in nochar_at
                      or (key in out and (lv_of.get(key) == "ai" or key not in seed_at))):
             continue                # 种子级别最低：晚到的种子不覆盖已有人裁／AI 钉（也不覆盖别的现役字）
-        if levels_on:
-            lv = event_level(e)
-            if lv == "ai" and lv_of.get(key) == "human":
-                continue            # 后写的 AI 不压人裁（`override_human`／放行批次也不压，12-23；用户批准的 AI 改字要写成 level=human）
-            if (lv == "ai" and lv_of.get(key) == "seed" and str(e.batch or "").split("~", 1)[0] not in USER_CONFIRMED_AI_BATCHES
-                    and _variant_over_click(out.get(key), ch, canon)):
-                continue            # 用户点过的字（含字卡种子）不被后来的 AI 钉改成同义异体另一形（用户 12-23：异体只按字形）
-            lv_of[key] = "seed" if seed else (lv or "ai")
+        lv = event_level(e)
+        if lv == "ai" and lv_of.get(key) == "human":
+            continue            # 后写的 AI 不压人裁（`override_human`／放行批次也不压，12-23；用户批准的 AI 改字要写成 level=human）
+        if (lv == "ai" and lv_of.get(key) == "seed" and str(e.batch or "").split("~", 1)[0] not in USER_CONFIRMED_AI_BATCHES
+                and _variant_over_click(out.get(key), ch, canon)):
+            continue            # 用户点过的字（含字卡种子）不被后来的 AI 钉改成同义异体另一形（用户 12-23：异体只按字形）
+        lv_of[key] = "seed" if seed else (lv or "ai")
         if seed:
             seed_at[key] = {"event": e.id, "ts": e.ts, "char": ch}
         else:
@@ -1133,7 +1129,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         skip_at.pop(key, None)
         nochar_at.pop(key, None)
         ai_veto_at.pop(key, None)        # 更晚的钉／人裁盖过 AI 否决
-        if human_at is not None and not seed and (not levels_on or lv_of.get(key) == "human"):
+        if human_at is not None and not seed and lv_of.get(key) == "human":
             human_at[key] = {"ts": e.ts, "event": e.id}
         if restored is not None:             # 本来要被机器改标作废、现在放回的格人裁（`seed_admit_prep.restore_unsupported` 再核一道）；更晚的事件盖过就不算
             if _was_void:
@@ -1207,11 +1203,6 @@ def evict_review_cells(book: str, log=None, follow_rename: bool = False) -> dict
 
 
 LOST_HUMAN_DEFAULT_MAX = 20   # 每册落空人裁默认放行的上限（开书全流程 S11 口径）
-
-
-def _env_off(name: str) -> bool:
-    import os
-    return os.environ.get(name, "").strip().lower() in ("0", "false", "no", "off")
 
 
 def _env_on(name: str) -> bool:

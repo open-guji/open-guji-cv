@@ -5,8 +5,6 @@
 
 from __future__ import annotations
 
-import os
-
 from ..core.ruling_class import is_user_pin
 from ..core.step import RunContext
 from ..core.table_cols import is_table_col
@@ -92,30 +90,8 @@ from .seed_admit_common import _LANE_HARD, _demote, _pinned_char
 from .seed_admit_params import SeedAdmitParams
 
 
-def _pin_strict_batch2_on() -> bool:
-    """PATCH B 第二批 7 处 A 类闸开关（缺省开；设 `GUJI_PIN_STRICT_BATCH2=0` 可关）。
-
-    SA21（2026-12-25）47 册 / 770,680 格真页核验：4 道闸 0 命中、符号闸现代包 0 误退、
-    备选列无对位闸仅精准退审脉经 3 的 3 格真 AI 钉。
-    硬护栏：若 `GUJI_PIN_LEVELS=0`（不写 `evidence.pin_level` 的旧跑法），自动关闭以免误退真 `human`。
-    """
-    if os.environ.get("GUJI_PIN_LEVELS", "").strip().lower() in ("0", "false", "no", "off"):
-        return False
-    raw = os.environ.get("GUJI_PIN_STRICT_BATCH2")
-    if raw is None or not raw.strip():
-        return True
-    return raw.strip().lower() not in ("0", "false", "no", "off")
-
-
 def _is_human_marked(rec) -> bool:
     return rec.provenance == "human" or rec.channel == "human"
-
-
-def _batch2_pin_exempt(rec) -> bool:
-    """第二批 7 处 A 类闸的人裁豁免：开关关时沿用旧 `human` 口径，开时只豁免 `is_user_pin(rec)`。"""
-    if _pin_strict_batch2_on():
-        return is_user_pin(rec)
-    return _is_human_marked(rec)
 
 
 
@@ -142,7 +118,7 @@ def _jiazhu_uneven_pass(ctx: RunContext, page: int, out: list, mmap: dict | None
         for rec in col.chars or []:
             if rec.sub not in ("a", "b") or not any(a <= rec.slot <= b for a, b in sp):
                 continue
-            if _batch2_pin_exempt(rec):
+            if is_user_pin(rec):
                 continue
             if rec.admit and _jiazhu_three_agree(rec, (mmap or {}).get(rec.id), amap or {}, coord or {}):
                 continue                      # 放行字＝库首选＝整理本字：图上有字形证据说这格切对了，不降（第 10 轮 8 列 210 格，11-04）
@@ -178,7 +154,7 @@ def _symbol_review_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: l
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if _batch2_pin_exempt(rec):
+            if is_user_pin(rec):
                 continue
             m = mmap.get(rec.id)
             lib_top = getattr(m, "char", None) if m is not None else None
@@ -221,7 +197,7 @@ def _seal_blank_flip(out: list, seal: dict, coord: dict, kept: set = frozenset()
     for col in out:
         for rec in col.chars or []:
             hit = seal.get((col.col, rec.slot, rec.sub or ""))
-            if hit is None or _batch2_pin_exempt(rec):
+            if hit is None or is_user_pin(rec):
                 continue
             doubts = set(rec.doubts or [])
             if "excluded" in doubts or "occluded" in doubts:
@@ -388,7 +364,7 @@ def _symbol_shape_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: li
     n = 0
     for col in out:
         for rec in col.chars or []:
-            if _batch2_pin_exempt(rec):
+            if is_user_pin(rec):
                 continue
             ref = (amap.get(rec.id) or (None,))[0] or coord.get(rec.id)
             if ref and ref not in syms:
@@ -984,7 +960,7 @@ def table_hold_pass(ctx: RunContext, page: int, res) -> int:
         if not is_table_col(col.col):
             continue
         for rec in col.chars or []:
-            if not rec.admit or _batch2_pin_exempt(rec):
+            if not rec.admit or is_user_pin(rec):
                 continue
             _demote(rec, "table_hold")
             rec.evidence = {**(rec.evidence or {}), "table_hold": rec.channel}
@@ -1016,10 +992,10 @@ def alt_noref_pass(ctx: RunContext, page: int, res, ref, channels=ALT_NOREF_CHAN
             continue
         for rec in col.chars or []:
             ch_ok = rec.channel in channels or (
-                _pin_strict_batch2_on() and rec.channel == "human" and not is_user_pin(rec)
+                rec.channel == "human" and not is_user_pin(rec)
             )
             if (not rec.admit or rec.id in have or not ch_ok
-                    or _batch2_pin_exempt(rec) or "excluded" in (rec.evidence or {})):
+                    or is_user_pin(rec) or "excluded" in (rec.evidence or {})):
                 continue
             _demote(rec, "alt_noref")
             rec.evidence = {**(rec.evidence or {}), "alt_noref": rec.channel, "seg_kind": "alt_noref"}
@@ -1087,7 +1063,7 @@ def _ink_mark_pass(ctx: RunContext, page: int, out: list, amap: dict,
         for rec in col.chars or []:
             fl = flags.get(rec.id, set())
             doubts = set(rec.doubts or [])
-            if _batch2_pin_exempt(rec) or "excluded" in doubts:
+            if is_user_pin(rec) or "excluded" in doubts:
                 continue
             seal = "ink_seal" in fl or "occluded" in doubts
             speck = "ink_speck" in fl and not seal

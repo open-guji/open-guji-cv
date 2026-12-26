@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import sqlite3
 from pathlib import Path
 
@@ -67,10 +66,8 @@ REVOKED_FILTER_ON = True
 
 
 def revoked_events() -> frozenset[str]:
-    """本工作区**真撤**（u_void，页表／切分变动造成的 stale 不算）或钉已删的事件 id；`GUJI_VOIDS=0` 关，没有工作区就是空。"""
+    """本工作区**真撤**（u_void，页表／切分变动造成的 stale 不算）或钉已删的事件 id；没有工作区就是空。"""
     if not REVOKED_FILTER_ON:
-        return frozenset()
-    if os.environ.get("GUJI_VOIDS", "").strip().lower() in ("0", "false", "no", "off"):
         return frozenset()
     try:
         from ..core.workspace import feedback_root

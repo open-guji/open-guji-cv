@@ -86,7 +86,7 @@ class CellEnv:
 
 def _pin_level_ev(human_texts, cell_id, ht) -> dict:
     """人裁通道格的钉级别（`evidence.pin_level`，CV4 12-22）：`human`＝人裁，`ai`＝AI 钉（level=ai，如「AI文意多数放行」批）；
-    字来自字形库 provenance='human' 记录、事件里没有这格的（`ht` 空）记 `library`——这一类**级别未知**：库里 human 由 `glyphdb_admit` 写，人裁与 level=ai 的钉都进（`counts_as_pin`），机器自动补刻例（`provenance=auto`、lib_backfill）不进；事件在、但级别优先关着（`GUJI_PIN_LEVELS=0`）读不到级别的不写。
+    字来自字形库 provenance='human' 记录、事件里没有这格的（`ht` 空）记 `library`——这一类**级别未知**：库里 human 由 `glyphdb_admit` 写，人裁与 level=ai 的钉都进（`counts_as_pin`），机器自动补刻例（`provenance=auto`、lib_backfill）不进；没走 `human_chars` 读不到级别的不写。
     `channel`／`provenance` 仍记 human 不动（下游老读法照旧）；要分人裁与 AI 钉读这一项。"""
     if not ht:
         return {"pin_level": "library"}
