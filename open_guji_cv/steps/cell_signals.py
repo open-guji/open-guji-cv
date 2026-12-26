@@ -1,0 +1,1148 @@
+# -*- coding: utf-8 -*-
+"""统一不可变格信号表（CellSignals，CV4 阶段 2B）。
+
+严格按《CellSignals 与声明式策略引擎设计》§1 实现：
+- 纯标准库 + `core.ruling_class`（零 numpy/torch/网络/中心库依赖）；
+- 所有数据结构 `frozen=True, slots=True`，深层不可变、可哈希；
+- 只描述「观测到什么事实」，不含放行结论、不修改任何输入对象；
+- `independent_groups(cand, supports, risks)` 严格执行 5 条同源去重铁律：
+  1. `ref` / `coord` / `note_lexicon` 同源折叠进 `TEXT_REF`；`coord_conflict=True` 时 `coord` 剔除不计票；
+  2. `lib_origin in ("auto", "ai", "voided", "unknown")`（含 `auto_exemplar`）折叠进 `TEXT_REF`，不与整理本双计；
+  3. `lib_top_cand_id` 或 `lib_matched_id` 命中 `lib_img_self`（或 `risk:solo_self_exemplar`）摘除，不计入 `GLYPH_LIB_IND`；
+  4. `OCR_HINT` 永不计入独立组数；
+  5. `pair_clf` 仅 `isinstance(tier, int) and not isinstance(tier, bool) and tier >= 3` 入 `PAIR_CLF`。
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Literal, Optional
+
+from ..core.ruling_class import ruling_class_of_rec
+
+RulingClass = Literal["user", "member", "ai", "seed", "machine"]
+PinLevel = Literal["human", "member", "ai", "seed", "library", "unknown", "none"]
+PosStatus = Literal["main", "jiazhu_a", "jiazhu_b", "table", "alt_cut", "excluded", "damaged"]
+LibOrigin = Literal["human", "auto", "ai", "voided", "unknown", "missing"]
+EvidenceGroup = Literal[
+    "HUMAN_DIRECT",   # 用户亲裁直接看图（ruling_class == "user" 且 pin_level == "human"）
+    "MEMBER_VOTE",    # 成员/读者票（ruling_class == "member"）
+    "AI_JUDGMENT",    # AI 钉 / vis_ruling / llm_majority / context_layered
+    "TEXT_REF",       # 整理本 align_ref / ref2 / conv / note_lexicon / coord / auto_exemplar（同源折叠）
+    "GLYPH_LIB_IND",  # 独立人裁刻例支持的字形库（lib_origin == "human" 且非同图自证）
+    "PAIR_CLF",       # 3b 异体/形近字对分类器（stage.pair, int tier >= 3）
+    "GROUP_SOLVE",    # 字组统一求解（group_flow / book_knn / near_knn / p_ref）
+    "OCR_HINT",       # OCR top1（永不计入独立放行票，仅作辅助/探测）
+]
+
+COUNTABLE_GROUPS: frozenset[str] = frozenset({
+    "HUMAN_DIRECT",
+    "MEMBER_VOTE",
+    "AI_JUDGMENT",
+    "TEXT_REF",
+    "GLYPH_LIB_IND",
+    "PAIR_CLF",
+    "GROUP_SOLVE",
+})
+
+_NON_IND_LIB_ORIGINS: frozenset[str] = frozenset({"auto", "ai", "voided", "unknown"})
+_VALID_PIN_LEVELS: frozenset[str] = frozenset({"human", "member", "ai", "seed", "library", "unknown", "none"})
+_VALID_CELL_STATES: frozenset[str] = frozenset({"char", "blank", "occluded", "seal", "seg_bad", "non_char"})
+_GEOM_FLAG_KEYS: tuple[str, ...] = (
+    "flat_bar",
+    "tall_box",
+    "small_box",
+    "noref_bar",
+    "scratch_suspect",
+    "foreign_hold",
+)
+_TABLE_COL_MIN = 100000
+_LIB_STRONG_GAP = 0.03
+_CTX_LAYERED_STRONG_P = 0.90
+_BAR_CHARS: frozenset[str] = frozenset("一二三")
+
+_REF_ONLY_PROBE_MAP: dict[str, str] = {
+    "lib_alone": "probe:lib_alone",
+    "lib_replaces_ref": "probe:lib_replaces_ref_src",
+    "lib_over_ref": "probe:lib_over_ref_gap",
+    "lib_other_near": "probe:lib_other_near",
+    "near_pair_gap": "probe:near_pair_gap",
+    "nonpair_gap": "probe:nonpair_gap",
+    "auto_exemplar": "probe:ref_only_source",
+    "no_level": "probe:lib_origin_no_level",
+    "no_origin": "probe:lib_origin_no_origin",
+    "lib_tie": "probe:ref_only_source",
+}
+
+_DOUBT_TO_RISK: dict[str, str] = {
+    "excluded": "risk:excluded",
+    "near_form": "risk:near_form",
+    "replace_align": "risk:replace_align",
+    "solo_ctx_veto": "risk:solo_ctx_veto",
+    "solo_coord_dissent": "risk:solo_coord_dissent",
+    "solo_self_exemplar": "risk:solo_self_exemplar",
+    "variant_indirect": "risk:variant_indirect",
+    "coord_conflict": "risk:coord_conflict",
+    "match_ref_diff": "risk:match_ref_diff",
+    "match_ref_nm_gap": "risk:match_ref_nm_gap",
+    "form_open": "risk:form_open",
+    "replace_form": "risk:replace_form",
+    "context_vs_ref": "risk:context_vs_ref",
+    "context_blank_cell": "risk:context_blank_cell",
+    "context_tall_cell": "risk:context_tall_cell",
+    "context_garble_guard": "risk:context_garble_guard",
+    "context_guard": "risk:context_guard",
+    "context_variant_form": "risk:context_variant_tie",
+    "context_page_end": "risk:context_page_end",
+    "context_lib_dissent": "risk:context_lib_dissent",
+    "ref_lib_diff": "risk:ref_lib_diff",
+    "ref_lib_coord_dissent": "risk:ref_lib_coord_dissent",
+    "ref_lib_variant": "risk:ref_lib_variant",
+    "ref_lib_variant_indirect": "risk:ref_lib_variant_indirect",
+    "ref_lib_variant_unsure": "risk:ref_lib_variant_unsure",
+    "ref_ctx_lib_dissent": "risk:ref_ctx_lib_dissent",
+    "ref_ctx_variant_form": "risk:ref_ctx_variant_form",
+    "ref_hint_dissent": "risk:ref_hint_dissent",
+    "ref_unsure_cov": "risk:ref_unsure_cov",
+    "pure_meaning_pair": "risk:pure_meaning_pair",
+    "iron_ex_missing": "risk:iron_ex_missing",
+    "iron_vs_ref": "risk:iron_vs_ref",
+    "iron_confusable_ref": "risk:iron_confusable_ref",
+    "iron_vs_coord": "risk:iron_vs_coord",
+    "iron_vs_ctx": "risk:iron_vs_ctx",
+    "variant_tie": "risk:guard_variant_tie",
+    "witness3_near_pair": "risk:witness3_near_pair",
+    "witness3_top_oppose": "risk:witness3_top_oppose",
+    "coord_fallback_top_oppose": "risk:coord_fallback_top_oppose",
+    "ref_only_form": "risk:ref_only_form",
+    "lib_tie_pair": "risk:lib_tie_pair",
+    "pair_clf_opposite": "risk:pair_clf_opposite",
+    "pair_clf_oppose": "risk:pair_clf_oppose",
+    "no_exemplar": "risk:no_exemplar",
+    "ctx_oppose": "risk:ctx_oppose",
+    "human_unbound": "risk:human_unbound",
+    "human_skip": "risk:human_skip",
+    "evict_review": "risk:evict_review",
+    "ai_veto": "risk:ai_veto",
+    "jiazhu_uneven": "risk:jiazhu_uneven",
+    "seg_box": "risk:seg_box",
+    "flat_bar": "risk:flat_bar",
+    "tall_box": "risk:tall_box",
+    "small_box": "risk:small_box",
+    "noref_bar": "risk:noref_bar",
+    "scratch_suspect": "risk:scratch_suspect",
+    "foreign_hold": "risk:foreign_hold",
+    "table_hold": "risk:table_hold",
+    "glyph_timeout": "risk:glyph_timeout",
+    "shadow_veto": "risk:shadow_veto",
+    "seal_blank_flip": "risk:seal_blank_flip",
+    "blank_ink": "risk:blank_ink",
+    "ref_lib_5b_veto": "risk:ref_lib_5b_veto",
+    "symbol_review": "risk:symbol_review",
+    "symbol_ref_blank": "risk:symbol_ref_blank",
+    "symbol_shape": "risk:symbol_shape",
+    "ring_guard": "risk:ring_guard",
+    "stroke_veto": "risk:stroke_veto",
+    "ref_error": "risk:ref_error",
+    "ref_simplified": "risk:ref_simplified",
+    "ink_mark": "risk:ink_mark",
+    "open_set": "risk:open_set",
+    "alt_hold": "risk:alt_hold",
+    "alt_noref": "risk:alt_noref",
+    "model_marks": "risk:model_marks",
+    "merged_cell": "risk:merged_cell",
+    "ref_conv": "risk:ref_conv",
+    "model_ref_only": "risk:model_ref_only",
+    "variant_direction": "risk:variant_direction",
+    "rr_shape": "risk:rr_shape",
+    "wu_shape": "risk:wu_shape",
+    "hou_shape": "risk:hou_shape",
+    "part_shape": "risk:part_shape",
+    "pair_shape": "risk:pair_shape",
+    "book_knn": "risk:book_knn",
+    "near_knn": "risk:near_knn",
+    "p_ref": "risk:p_ref",
+    "fold": "risk:fold",
+    "edge_pair": "risk:edge_pair",
+    "rare_ref_sparse": "risk:rare_ref_sparse",
+    "char_track": "risk:char_track",
+    "pua_code": "risk:pua_code",
+    "wenyi_cache": "risk:wenyi_cache",
+    "seed_wenyi": "risk:seed_wenyi",
+    "simp_tie": "risk:simp_tie",
+    "ref_diff_hold": "risk:ref_diff_hold",
+    "iron_near_pair": "risk:iron_near_pair",
+    "near_pair_noref": "risk:near_pair_noref",
+    "group_flow_variant_weak": "risk:group_flow_variant_weak",
+    "near_agree": "risk:near_agree",
+    "rare_ref_wenyi": "risk:rare_ref_wenyi",
+    "rare_ref_variant": "risk:rare_ref_variant",
+    "follow_ref_skip_simplified": "risk:follow_ref_skip_simplified",
+    "thin_side_hold": "risk:thin_side_hold",
+}
+
+
+def _get(obj: Any, key: str, default: Any = None) -> Any:
+    if obj is None:
+        return default
+    if isinstance(obj, dict):
+        return obj.get(key, default)
+    return getattr(obj, key, default)
+
+
+def _is_real_int(val: Any) -> bool:
+    return isinstance(val, int) and not isinstance(val, bool)
+
+
+def _parse_cell_id(cell_id: str) -> tuple[int, int, int, Optional[str]]:
+    """从 `book:page:col:slot[a|b]` 安全解析 `(page, col, slot, sub)`。"""
+    parts = (cell_id or "").split(":")
+    page = col = slot = 0
+    sub: Optional[str] = None
+    if len(parts) >= 4:
+        try:
+            page = int(parts[1])
+        except ValueError:
+            page = 0
+        try:
+            col = int(parts[2])
+        except ValueError:
+            col = 0
+        raw_slot = parts[3]
+        if raw_slot and raw_slot[-1] in ("a", "b") and raw_slot[:-1].isdigit():
+            slot = int(raw_slot[:-1])
+            sub = raw_slot[-1]
+        else:
+            try:
+                slot = int(raw_slot)
+            except ValueError:
+                slot = 0
+    return page, col, slot, sub
+
+
+def _norm_pin_level(val: Any) -> PinLevel:
+    s = str(val).strip().lower() if val is not None else "none"
+    return s if s in _VALID_PIN_LEVELS else "unknown"  # type: ignore[return-value]
+
+
+def _norm_origin(val: Any) -> LibOrigin:
+    if val is None or val == "":
+        return "missing"
+    s = str(val).strip().lower()
+    if s in ("human", "auto", "ai", "voided", "unknown", "missing"):
+        return s  # type: ignore[return-value]
+    if s in ("align", "match", "context"):
+        return "auto"
+    if s in ("model", "machine"):
+        return "ai"
+    return "unknown"
+
+
+@dataclass(frozen=True, slots=True)
+class SourceInfo:
+    """格子来源与位置语义（唯一真源：core.ruling_class）。"""
+
+    ruling_class: RulingClass
+    pin_level: PinLevel = "none"
+    pos_status: PosStatus = "main"
+    channel: Optional[str] = None
+    provenance: str = ""
+    has_glyph_lib: bool = True
+    seed_event: Optional[str] = None
+    alt_id: Optional[str] = None
+    is_page_last: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class GeomFlags:
+    """来自独立 4c `cell_state` 产品（PageCellState/CellStateRec）与几何检测的只读格况。"""
+
+    state: Literal["char", "blank", "occluded", "seal", "seg_bad", "non_char"] = "char"
+    occluded: bool = False
+    occluded_density: Optional[float] = None
+    occluded_via: Optional[str] = None
+    seal_blank: bool = False
+    seal_score: Optional[float] = None
+    seg_box_reasons: tuple[str, ...] = ()
+    ink_flags: tuple[str, ...] = ()
+    speck_half: bool = False
+    jiazhu_uneven: bool = False
+    ref_blank: bool = False
+    header_line: Optional[str] = None
+    flat_bar: bool = False
+    tall_box: bool = False
+    small_box: bool = False
+    noref_bar: bool = False
+    scratch_suspect: bool = False
+    foreign_ink: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class CandidateRef:
+    """整理本/对位候选快照。"""
+
+    char: Optional[str] = None
+    kind: Optional[str] = None
+    src: Optional[str] = None
+    conv: bool = False
+    hint: Optional[str] = None
+    note_lexicon: Optional[str] = None
+
+
+@dataclass(frozen=True, slots=True)
+class CandidateCtx:
+    """Step6 / context_layered 上下文信号。"""
+
+    char: Optional[str] = None
+    source: Optional[str] = None
+    margin: Optional[float] = None
+    layered_char: Optional[str] = None
+    layered_p: Optional[float] = None
+    layered_group: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class CandidatePairClf:
+    """3b 字对分类器（glyph_match.stage.pair）终判记录。"""
+
+    pair: str
+    lean: Optional[str] = None
+    tier: Optional[int] = None
+    p: Optional[float] = None
+    raw_tier: Optional[str] = None
+
+
+@dataclass(frozen=True, slots=True)
+class CandidateGroup:
+    """字组统一求解与近形登记信息。"""
+
+    group_id: Optional[str] = None
+    group_type: Optional[Literal["variant", "near", "wenyi", "jys"]] = None
+    solve_char: Optional[str] = None
+    solve_margin: Optional[float] = None
+    in_never_match_family: bool = False
+    pure_meaning_pair: bool = False
+    registered_tie_pair: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class CandidateSnapshot:
+    """全渠道候选字与原始置信度（只读快照，不带判决）。"""
+
+    lib_top: Optional[str] = None
+    lib_top_cov: Optional[float] = None
+    lib_top2: Optional[str] = None
+    lib_top2_cov: Optional[float] = None
+    lib_gap: Optional[float] = None
+    lib_verdict: Optional[str] = None
+    lib_wmax: Optional[float] = None
+    lib_guard: Optional[str] = None
+    lib_matched_id: Optional[str] = None
+    lib_top_cand_id: Optional[str] = None
+    lib_origin: LibOrigin = "missing"
+    lib_img_self: tuple[str, ...] = ()
+    lib_img_self_checked: bool = False
+    lib_near_shape_pair: tuple[str, ...] = ()
+    lib_top_in_cands_chars: tuple[str, ...] = ()
+    lib_cand_count_self: Optional[int] = None
+    lib_cand_count_opp_min: Optional[int] = None
+    ref: CandidateRef = field(default_factory=CandidateRef)
+    coord: Optional[str] = None
+    coord_conflict: bool = False
+    ctx: CandidateCtx = field(default_factory=CandidateCtx)
+    pair_clf: tuple[CandidatePairClf, ...] = ()
+    group: CandidateGroup = field(default_factory=CandidateGroup)
+    ocr_top1: Optional[str] = None
+    ocr_top1_prob: Optional[float] = None
+
+
+@dataclass(frozen=True, slots=True)
+class CellSignals:
+    """单格不可变信号快照：CellSignals → PolicyEngine 的唯一输入契约。"""
+
+    cell_id: str
+    page: int
+    col: int
+    slot: int
+    sub: Optional[str]
+    source: SourceInfo
+    geom: GeomFlags
+    candidates: CandidateSnapshot
+    supports: frozenset[str] = frozenset()
+    risks: frozenset[str] = frozenset()
+    probes: frozenset[str] = frozenset()
+    support_groups_for: tuple[tuple[str, frozenset[str]], ...] = ()
+    legacy_doubts: tuple[str, ...] = ()
+    legacy_trail_base: Optional[tuple[bool, Optional[str], Optional[str]]] = None
+    legacy_trail: tuple[tuple[str, str, Optional[str], Optional[str]], ...] = ()
+
+    def groups_for(self, ch: str) -> frozenset[str]:
+        for c, gs in self.support_groups_for:
+            if c == ch:
+                return gs
+        return frozenset()
+
+    def independent_count(self, ch: str) -> int:
+        return independent_count(self.groups_for(ch))
+
+
+def independent_count(groups: frozenset[str]) -> int:
+    """真正独立的证据源组数（严格排除 OCR_HINT）。"""
+    return len(groups & COUNTABLE_GROUPS)
+
+
+def _is_lib_self_exemplar(cand: CandidateSnapshot, risks: frozenset[str]) -> bool:
+    if "risk:solo_self_exemplar" in risks:
+        return True
+    if not cand.lib_img_self:
+        return False
+    self_set = frozenset(cand.lib_img_self)
+    return bool(
+        (cand.lib_top_cand_id and cand.lib_top_cand_id in self_set)
+        or (cand.lib_matched_id and cand.lib_matched_id in self_set)
+    )
+
+
+def independent_groups(
+    cand: CandidateSnapshot,
+    supports: frozenset[str] = frozenset(),
+    risks: frozenset[str] = frozenset(),
+    *,
+    char: Optional[str] = None,
+) -> frozenset[str]:
+    """按 §1.2 同源去重铁律返回独立证据组集合（永不包含 `OCR_HINT`）。
+
+    传入 `char` 时只计算支持该候选字的独立证据组；未传时汇总本快照中所有有效证据组。
+    """
+    groups: set[str] = set()
+
+    def _match(val: Optional[str]) -> bool:
+        return bool(val) and (char is None or val == char)
+
+    # 1. 人工直裁 / 成员票
+    if "sup:user_pin" in supports:
+        groups.add("HUMAN_DIRECT")
+    if "sup:member_pin" in supports:
+        groups.add("MEMBER_VOTE")
+
+    # 2. AI 判断（AI 钉 / vis_ruling / context_layered / dmap.context / pair_clf tier="context" 同组折叠）
+    if "sup:ai_pin" in supports or "sup:ctx_agree" in supports:
+        groups.add("AI_JUDGMENT")
+    elif _match(cand.ctx.char) and cand.ctx.source == "context":
+        groups.add("AI_JUDGMENT")
+    elif _match(cand.ctx.layered_char) and (cand.ctx.layered_p is None or cand.ctx.layered_p >= _CTX_LAYERED_STRONG_P):
+        groups.add("AI_JUDGMENT")
+    elif any(pc.raw_tier == "context" and _match(pc.lean) for pc in cand.pair_clf):
+        groups.add("AI_JUDGMENT")
+
+    # 3. 文本参照层（ref / coord / note_lexicon 同源折叠；coord_conflict 剔除）
+    if _match(cand.ref.char):
+        groups.add("TEXT_REF")
+    if not cand.coord_conflict and _match(cand.coord):
+        groups.add("TEXT_REF")
+    if _match(cand.ref.note_lexicon):
+        groups.add("TEXT_REF")
+
+    # 4. 字形库（摘自证；auto/ai/voided/unknown 折叠进 TEXT_REF；missing 不计入任何组）
+    if _match(cand.lib_top) and not _is_lib_self_exemplar(cand, risks):
+        if cand.lib_origin == "human":
+            groups.add("GLYPH_LIB_IND")
+        elif cand.lib_origin in _NON_IND_LIB_ORIGINS:
+            groups.add("TEXT_REF")
+
+    # 5. 3b 字对分类器（仅 int tier >= 3 且非 bool 入 PAIR_CLF）
+    if any(_is_real_int(pc.tier) and pc.tier >= 3 and _match(pc.lean) for pc in cand.pair_clf):
+        groups.add("PAIR_CLF")
+
+    # 6. 字组统一求解
+    if _match(cand.group.solve_char) and (cand.group.solve_margin is None or cand.group.solve_margin > 0):
+        groups.add("GROUP_SOLVE")
+
+    # 7. OCR_HINT 永不计入独立组数
+    groups.discard("OCR_HINT")
+    return frozenset(groups & COUNTABLE_GROUPS)
+
+
+def _extract_geom(
+    cell_id: str,
+    col: int,
+    slot: int,
+    sub: Optional[str],
+    cstate_rec: Any,
+    cstate_page: Any,
+    doubts: tuple[str, ...],
+) -> GeomFlags:
+    cs_ev = _get(cstate_rec, "evidence") or {}
+    if not isinstance(cs_ev, dict):
+        cs_ev = {}
+
+    raw_state = str(_get(cstate_rec, "state") or "char")
+    state = raw_state if raw_state in _VALID_CELL_STATES else "char"
+
+    occ_ev = cs_ev.get("occluded") if isinstance(cs_ev.get("occluded"), dict) else None
+    occ_page = (_get(cstate_page, "occluded") or {}).get(cell_id) if cstate_page is not None else None
+    occluded = bool(occ_ev) or bool(occ_page) or state == "occluded"
+    occ_density: Optional[float] = None
+    occ_via: Optional[str] = None
+    if occ_ev:
+        if occ_ev.get("density") is not None:
+            occ_density = float(occ_ev["density"])
+        occ_via = occ_ev.get("src")
+    elif isinstance(occ_page, (list, tuple)) and occ_page:
+        if occ_page[0] is not None:
+            occ_density = float(occ_page[0])
+        if len(occ_page) >= 3 and occ_page[2] is not None:
+            occ_via = str(occ_page[2])
+
+    sb_ev = cs_ev.get("seal_blank") if isinstance(cs_ev.get("seal_blank"), dict) else None
+    seal_score: Optional[float] = None
+    seal_blank = bool(sb_ev) or state == "seal"
+    if sb_ev and sb_ev.get("seal_score") is not None:
+        seal_score = float(sb_ev["seal_score"])
+    elif cstate_page is not None:
+        sub_s = sub or ""
+        for item in _get(cstate_page, "seal_blank") or ():
+            if isinstance(item, dict) and item.get("col") == col and item.get("slot") == slot and (item.get("sub") or "") == sub_s:
+                seal_blank = True
+                if item.get("seal_score") is not None:
+                    seal_score = float(item["seal_score"])
+                break
+
+    seg_reasons: list[str] = []
+    if isinstance(cs_ev.get("seg_box"), (list, tuple)):
+        seg_reasons.extend(str(x) for x in cs_ev["seg_box"])
+    if cstate_page is not None:
+        pg_seg = (_get(cstate_page, "seg_box") or {}).get(cell_id)
+        if isinstance(pg_seg, (list, tuple)):
+            for x in pg_seg:
+                sx = str(x)
+                if sx not in seg_reasons:
+                    seg_reasons.append(sx)
+
+    ink_list: list[str] = []
+    if isinstance(cs_ev.get("ink"), (list, tuple, set)):
+        ink_list.extend(str(x) for x in cs_ev["ink"])
+    if cstate_page is not None:
+        pg_ink = (_get(cstate_page, "ink_flags") or {}).get(cell_id)
+        if isinstance(pg_ink, (list, tuple, set)):
+            for x in pg_ink:
+                sx = str(x)
+                if sx not in ink_list:
+                    ink_list.append(sx)
+
+    speck_half = bool(cs_ev.get("speck_half"))
+    if not speck_half and cstate_page is not None:
+        speck_half = cell_id in (_get(cstate_page, "speck_half") or ())
+
+    jiazhu_uneven = "jiazhu_uneven" in doubts
+    if not jiazhu_uneven and cstate_page is not None:
+        spans = (_get(cstate_page, "jiazhu_uneven") or {}).get(str(col)) or ()
+        for sp in spans:
+            if isinstance(sp, (list, tuple)) and len(sp) == 2 and sp[0] <= slot <= sp[1]:
+                jiazhu_uneven = True
+                break
+
+    header_line: Optional[str] = None
+    if cstate_page is not None:
+        hl_map = _get(cstate_page, "header_lines") or {}
+        raw_hl = hl_map.get(str(col)) if isinstance(hl_map, dict) else None
+        if raw_hl is not None:
+            header_line = str(raw_hl)
+
+    gflags: set[str] = set()
+    if isinstance(cs_ev.get("geom_flags"), (list, tuple, set)):
+        gflags.update(str(x) for x in cs_ev["geom_flags"])
+    if cstate_page is not None:
+        pg_gf = (_get(cstate_page, "geom_flags") or {}).get(cell_id)
+        if isinstance(pg_gf, (list, tuple, set)):
+            gflags.update(str(x) for x in pg_gf)
+
+    return GeomFlags(
+        state=state,  # type: ignore[arg-type]
+        occluded=occluded,
+        occluded_density=occ_density,
+        occluded_via=occ_via,
+        seal_blank=seal_blank,
+        seal_score=seal_score,
+        seg_box_reasons=tuple(seg_reasons),
+        ink_flags=tuple(sorted(set(ink_list))),
+        speck_half=speck_half,
+        jiazhu_uneven=jiazhu_uneven,
+        ref_blank=bool(cs_ev.get("ref_blank")),
+        header_line=header_line,
+        flat_bar=("flat_bar" in gflags) or ("flat_bar" in doubts),
+        tall_box=("tall_box" in gflags) or ("tall_box" in doubts),
+        small_box=("small_box" in gflags) or ("small_box" in doubts),
+        noref_bar=("noref_bar" in gflags) or ("noref_bar" in doubts),
+        scratch_suspect=("scratch_suspect" in gflags) or ("scratch_suspect" in doubts),
+        foreign_ink=("foreign_hold" in gflags) or ("foreign_hold" in doubts),
+    )
+
+
+def _extract_candidates(
+    ev: dict[str, Any],
+    *,
+    gm_rec: Any,
+    align_rec: Any,
+    ctx_rec: Any,
+    ledger_rec: Any,
+    origins: dict[str, str] | None,
+    coord_char: Optional[str],
+    coord_conflict: bool,
+    layered_rec: Any,
+    ocr_rec: Any,
+    keben_counts: dict[str, int] | None,
+) -> CandidateSnapshot:
+    cands = _get(gm_rec, "candidates") or ()
+    lib_top: Optional[str] = None
+    lib_top_cov: Optional[float] = None
+    lib_top2: Optional[str] = None
+    lib_top2_cov: Optional[float] = None
+    lib_gap: Optional[float] = None
+    cand_chars: list[str] = []
+    if isinstance(cands, (list, tuple)) and cands:
+        c0 = cands[0]
+        if isinstance(c0, (list, tuple)) and len(c0) >= 2:
+            lib_top = c0[0]
+            lib_top_cov = float(c0[1])
+        if len(cands) > 1 and isinstance(cands[1], (list, tuple)) and len(cands[1]) >= 2:
+            lib_top2 = cands[1][0]
+            lib_top2_cov = float(cands[1][1])
+            if lib_top_cov is not None:
+                lib_gap = round(lib_top_cov - lib_top2_cov, 4)
+        for c in cands[:10]:
+            if isinstance(c, (list, tuple)) and c and c[0]:
+                cand_chars.append(str(c[0]))
+
+    led = ledger_rec if isinstance(ledger_rec, dict) else (ev.get("ledger") if isinstance(ev.get("ledger"), dict) else None)
+    led_lib = led.get("lib") if isinstance(led, dict) and isinstance(led.get("lib"), (list, tuple)) else None
+    if lib_top is None and led_lib and len(led_lib) >= 2:
+        lib_top = led_lib[0]
+        lib_top_cov = float(led_lib[1]) if led_lib[1] is not None else None
+
+    lib_matched_id = _get(gm_rec, "matched_id")
+    lib_top_cand_id = _get(gm_rec, "cand_id")
+    if not lib_top_cand_id:
+        ci = _get(gm_rec, "cand_ids") or ()
+        if isinstance(ci, (list, tuple)) and ci and cands and len(ci) == len(cands) and ci[0]:
+            lib_top_cand_id = str(ci[0])
+
+    raw_origin: Any = None
+    if led_lib and len(led_lib) >= 3:
+        raw_origin = led_lib[2]
+    elif origins:
+        key_id = lib_top_cand_id or lib_matched_id
+        if key_id:
+            raw_origin = origins.get(key_id)
+    if raw_origin is None and isinstance(ev.get("lib_origin"), str):
+        raw_origin = ev["lib_origin"]
+    lib_origin = _norm_origin(raw_origin)
+
+    raw_img_self = ev.get("lib_img_self")
+    if raw_img_self is None and gm_rec is not None:
+        raw_img_self = _get(gm_rec, "img_self")
+    lib_img_self_checked = raw_img_self is not None or bool(ev.get("lib_img_self_checked"))
+    if isinstance(raw_img_self, (list, tuple, set)):
+        lib_img_self = tuple(str(x) for x in raw_img_self)
+    elif isinstance(raw_img_self, str) and raw_img_self:
+        lib_img_self = (raw_img_self,)
+    else:
+        lib_img_self = ()
+
+    ns = _get(gm_rec, "near_shape") or {}
+    ns_pair_raw = _get(ns, "pair") if isinstance(ns, dict) else None
+    if isinstance(ns_pair_raw, (list, tuple)):
+        lib_near_shape_pair = tuple(str(x) for x in ns_pair_raw if x)
+    elif isinstance(ns_pair_raw, str) and ns_pair_raw:
+        lib_near_shape_pair = tuple(ns_pair_raw)
+    else:
+        lib_near_shape_pair = ()
+
+    # ref
+    ref_char = _get(align_rec, "align_char")
+    if ref_char is None and isinstance(led, dict) and isinstance(led.get("ref"), (list, tuple)) and led["ref"]:
+        ref_char = led["ref"][0]
+    ref_kind = _get(align_rec, "align_op")
+    if ref_kind is None and isinstance(led, dict) and isinstance(led.get("ref"), (list, tuple)) and len(led["ref"]) >= 2:
+        ref_kind = led["ref"][1]
+    ref_src = _get(align_rec, "src") or ("ref" if ref_char else None)
+    ref_conv = bool(_get(align_rec, "conv"))
+    ref_hint = _get(align_rec, "ref_hint")
+    note_lexicon = ev.get("note_lexicon") or _get(align_rec, "note_lexicon")
+
+    ref_snap = CandidateRef(
+        char=ref_char,
+        kind=ref_kind,
+        src=ref_src,
+        conv=ref_conv,
+        hint=ref_hint,
+        note_lexicon=note_lexicon,
+    )
+
+    eff_coord = coord_char
+    if eff_coord is None and align_rec is not None:
+        eff_coord = _get(align_rec, "coord_char") or _get(align_rec, "ref_char")
+    eff_coord_conflict = bool(coord_conflict or _get(align_rec, "coord_conflict") or ev.get("coord_conflict"))
+
+    # ctx / context_layered
+    ctx_char = _get(ctx_rec, "char")
+    ctx_source = _get(ctx_rec, "source")
+    raw_ctx_margin = _get(ctx_rec, "margin")
+    ctx_margin = float(raw_ctx_margin) if raw_ctx_margin is not None else None
+    lay_char = _get(layered_rec, "char")
+    raw_lay_p = _get(layered_rec, "p")
+    lay_p = float(raw_lay_p) if raw_lay_p is not None else None
+    raw_lay_group = _get(layered_rec, "group") or ()
+    lay_group = tuple(str(x) for x in raw_lay_group) if isinstance(raw_lay_group, (list, tuple)) else ()
+    ctx_snap = CandidateCtx(
+        char=ctx_char,
+        source=ctx_source,
+        margin=ctx_margin,
+        layered_char=lay_char,
+        layered_p=lay_p,
+        layered_group=lay_group,
+    )
+
+    # pair_clf (stage.pair)
+    stage = _get(gm_rec, "stage") or {}
+    raw_pairs = _get(stage, "pair") if isinstance(stage, dict) else ()
+    pair_rows: list[CandidatePairClf] = []
+    for row in raw_pairs or ():
+        if not isinstance(row, dict):
+            continue
+        p_str = str(row.get("pair") or "")
+        if not p_str:
+            continue
+        rt = row.get("tier")
+        tier_int: Optional[int] = rt if _is_real_int(rt) else None
+        raw_tier_s = None if rt is None else str(rt)
+        rp = row.get("p")
+        pair_rows.append(
+            CandidatePairClf(
+                pair=p_str,
+                lean=row.get("lean"),
+                tier=tier_int,
+                p=float(rp) if rp is not None else None,
+                raw_tier=raw_tier_s,
+            )
+        )
+
+    # group
+    gf = ev.get("group_flow") if isinstance(ev.get("group_flow"), dict) else {}
+    raw_gt = gf.get("type")
+    gt = raw_gt if raw_gt in ("variant", "near", "wenyi", "jys") else None
+    raw_gm = gf.get("margin")
+    group_snap = CandidateGroup(
+        group_id=gf.get("group"),
+        group_type=gt,  # type: ignore[arg-type]
+        solve_char=gf.get("char"),
+        solve_margin=float(raw_gm) if raw_gm is not None else None,
+        in_never_match_family=bool(ev.get("near_form")) or bool(lib_near_shape_pair),
+        pure_meaning_pair=bool(ev.get("pure_meaning_pair")),
+        registered_tie_pair=isinstance(ev.get("lib_tie_pair"), dict),
+    )
+
+    # ocr
+    ocr_top1: Optional[str] = None
+    ocr_top1_prob: Optional[float] = None
+    topk = _get(ocr_rec, "topk") or ()
+    if isinstance(topk, (list, tuple)) and topk and isinstance(topk[0], (list, tuple)) and len(topk[0]) >= 2:
+        ocr_top1 = topk[0][0]
+        ocr_top1_prob = float(topk[0][1])
+
+    raw_wmax = _get(gm_rec, "wmax")
+    count_self = keben_counts.get(lib_top, 0) if (keben_counts is not None and lib_top) else None
+
+    return CandidateSnapshot(
+        lib_top=lib_top,
+        lib_top_cov=lib_top_cov,
+        lib_top2=lib_top2,
+        lib_top2_cov=lib_top2_cov,
+        lib_gap=lib_gap,
+        lib_verdict=_get(gm_rec, "verdict"),
+        lib_wmax=float(raw_wmax) if raw_wmax is not None else None,
+        lib_guard=_get(gm_rec, "guard"),
+        lib_matched_id=str(lib_matched_id) if lib_matched_id else None,
+        lib_top_cand_id=str(lib_top_cand_id) if lib_top_cand_id else None,
+        lib_origin=lib_origin,
+        lib_img_self=lib_img_self,
+        lib_img_self_checked=lib_img_self_checked,
+        lib_near_shape_pair=lib_near_shape_pair,
+        lib_top_in_cands_chars=tuple(cand_chars),
+        lib_cand_count_self=count_self,
+        lib_cand_count_opp_min=None,
+        ref=ref_snap,
+        coord=eff_coord,
+        coord_conflict=eff_coord_conflict,
+        ctx=ctx_snap,
+        pair_clf=tuple(pair_rows),
+        group=group_snap,
+        ocr_top1=ocr_top1,
+        ocr_top1_prob=ocr_top1_prob,
+    )
+
+
+def _extract_tags(
+    source: SourceInfo,
+    geom: GeomFlags,
+    cand: CandidateSnapshot,
+    ev: dict[str, Any],
+    doubts: tuple[str, ...],
+    trail: tuple[tuple[str, str, Optional[str], Optional[str]], ...],
+    target_char: Optional[str],
+) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
+    supports: set[str] = set()
+    risks: set[str] = set()
+    probes: set[str] = set()
+
+    # risks from trail "-" steps
+    for name, act, _ch, _chan in trail:
+        if act == "-":
+            risks.add(f"risk:{name}")
+
+    # risks from doubts
+    for d in doubts:
+        tag = _DOUBT_TO_RISK.get(d)
+        if tag:
+            risks.add(tag)
+
+    # risks from pos_status & geom
+    if source.pos_status in ("excluded", "damaged"):
+        risks.add("risk:excluded")
+    if source.pos_status == "table":
+        risks.add("risk:table_hold")
+    if geom.occluded:
+        risks.add("risk:occluded")
+    if geom.seal_blank:
+        risks.add("risk:seal_blank_flip")
+    if geom.seg_box_reasons:
+        risks.add("risk:seg_box")
+    if geom.jiazhu_uneven:
+        risks.add("risk:jiazhu_uneven")
+    if geom.flat_bar:
+        risks.add("risk:flat_bar")
+    if geom.tall_box:
+        risks.add("risk:tall_box")
+    if geom.small_box:
+        risks.add("risk:small_box")
+    if geom.noref_bar:
+        risks.add("risk:noref_bar")
+    if geom.scratch_suspect:
+        risks.add("risk:scratch_suspect")
+    if geom.foreign_ink:
+        risks.add("risk:foreign_hold")
+
+    # risks from candidate state & evidence
+    if cand.coord_conflict:
+        risks.add("risk:coord_conflict")
+    if cand.lib_guard == "variant_tie":
+        risks.add("risk:guard_variant_tie")
+    elif cand.lib_guard == "timeout":
+        risks.add("risk:glyph_timeout")
+    if _is_lib_self_exemplar(cand, frozenset(risks)):
+        risks.add("risk:solo_self_exemplar")
+    for k in ("ref_only_form", "lib_tie_pair", "pair_clf_opposite", "pair_clf_oppose", "no_exemplar", "ctx_oppose"):
+        if k in ev and ev[k]:
+            risks.add(f"risk:{k}")
+    if target_char and any(
+        _is_real_int(pc.tier) and pc.tier >= 3 and pc.lean and pc.lean != target_char and target_char in pc.pair and pc.lean in pc.pair
+        for pc in cand.pair_clf
+    ):
+        risks.add("risk:pair_clf_oppose")
+
+    # supports
+    if source.ruling_class == "user":
+        supports.add("sup:user_pin")
+    elif source.ruling_class == "member":
+        supports.add("sup:member_pin")
+    elif source.ruling_class == "ai" and (source.channel == "human" or source.pin_level == "ai"):
+        supports.add("sup:ai_pin")
+
+    self_ex = _is_lib_self_exemplar(cand, frozenset(risks))
+    if target_char:
+        if cand.lib_top == target_char and cand.lib_origin == "human" and not self_ex:
+            if cand.lib_verdict == "same":
+                supports.add("sup:lib_human_same")
+            if cand.lib_gap is None or cand.lib_gap >= _LIB_STRONG_GAP:
+                supports.add("sup:lib_strong_gap")
+        if cand.ref.char == target_char and not cand.ref.conv and cand.ref.src != "ref2" and not cand.coord_conflict:
+            supports.add("sup:ref_exact")
+        if cand.ref.char == target_char and cand.coord == target_char and not cand.coord_conflict:
+            supports.add("sup:ref_coord_agree")
+        if any(_is_real_int(pc.tier) and pc.tier >= 3 and pc.lean == target_char for pc in cand.pair_clf):
+            supports.add("sup:pair_clf_agree")
+        if (cand.ctx.char == target_char and cand.ctx.margin is not None) or (
+            cand.ctx.layered_char == target_char and cand.ctx.layered_p is not None and cand.ctx.layered_p >= _CTX_LAYERED_STRONG_P
+        ):
+            supports.add("sup:ctx_agree")
+        if source.pos_status in ("jiazhu_a", "jiazhu_b") and cand.lib_top == target_char and (cand.ref.char or cand.coord) == target_char:
+            supports.add("sup:jiazhu_three_agree")
+        if target_char in _BAR_CHARS and cand.ref.char == target_char:
+            supports.add("sup:bar_ref_same")
+    if source.channel == "iron" and not any(d.startswith("iron_") for d in doubts):
+        supports.add("sup:iron_match")
+    if source.channel == "lone_yi" or any(name == "lone_yi_juan" and act == "+" for name, act, _c, _ch in trail):
+        supports.add("sup:lone_yi_juan")
+
+    # probes (strictly record-only)
+    for item in ev.get("probe_ai_pin") or ():
+        if item == "pair_check":
+            probes.add("probe:ai_pin_pair_check")
+        elif item == "second_evidence_missing":
+            probes.add("probe:ai_pin_second_evidence_missing")
+    rop = ev.get("ref_only_probe")
+    if isinstance(rop, dict):
+        why = str(rop.get("why") or "")
+        ptag = _REF_ONLY_PROBE_MAP.get(why)
+        if ptag:
+            probes.add(ptag)
+    if ev.get("lib_rival_absent"):
+        probes.add("probe:lib_rival_absent")
+    if cand.lib_origin == "missing" and cand.lib_top is not None:
+        probes.add("probe:lib_origin_no_origin")
+    elif cand.lib_origin == "unknown" and cand.lib_top is not None:
+        probes.add("probe:lib_origin_no_level")
+    if "iron_cp_tie" in doubts:
+        probes.add("probe:iron_cp_tie")
+
+    # dual independent check (computed after dedup!)
+    if target_char and independent_count(independent_groups(cand, frozenset(supports), frozenset(risks), char=target_char)) >= 2:
+        supports.add("sup:dual_independent")
+
+    return frozenset(supports), frozenset(risks), frozenset(probes)
+
+
+def extract_cell_signals(
+    rec: Any,
+    *,
+    cstate_rec: Any = None,
+    gm_rec: Any = None,
+    align_rec: Any = None,
+    ctx_rec: Any = None,
+    ledger_rec: Any = None,
+    origins: dict[str, str] | None = None,
+    cstate_page: Any = None,
+    coord_char: Optional[str] = None,
+    coord_conflict: bool = False,
+    layered_rec: Any = None,
+    ocr_rec: Any = None,
+    keben_counts: dict[str, int] | None = None,
+    alt_id: Optional[str] = None,
+    is_page_last: bool = False,
+) -> CellSignals:
+    """从现有 `AdmitRec`（或 dict）及上游可选产物一次只读抽取 `CellSignals`，绝不修改任何输入对象。"""
+    cell_id = str(_get(rec, "id") or "")
+    parsed_page, parsed_col, parsed_slot, parsed_sub = _parse_cell_id(cell_id)
+    slot = _get(rec, "slot")
+    slot = int(slot) if slot is not None else parsed_slot
+    sub = _get(rec, "sub")
+    if sub is None:
+        sub = parsed_sub
+    col = _get(cstate_rec, "col")
+    col = int(col) if col is not None else parsed_col
+    page = parsed_page
+
+    ev_raw = _get(rec, "evidence")
+    ev = ev_raw if isinstance(ev_raw, dict) else {}
+    doubts_raw = _get(rec, "doubts") or ()
+    doubts = tuple(str(d) for d in doubts_raw)
+
+    trail_raw = ev.get("trail") or ()
+    trail_list: list[tuple[str, str, Optional[str], Optional[str]]] = []
+    for step in trail_raw:
+        if isinstance(step, (list, tuple)) and len(step) >= 4:
+            trail_list.append((str(step[0]), str(step[1]), step[2], step[3]))
+    trail = tuple(trail_list)
+
+    tb_raw = ev.get("trail_base")
+    trail_base: Optional[tuple[bool, Optional[str], Optional[str]]] = None
+    if isinstance(tb_raw, (list, tuple)) and len(tb_raw) >= 3:
+        trail_base = (bool(tb_raw[0]), tb_raw[1], tb_raw[2])
+
+    rc = ruling_class_of_rec(rec)
+    pin_level = _norm_pin_level(ev.get("pin_level"))
+    if "excluded" in doubts or ev.get("excluded"):
+        pos_status: PosStatus = "excluded"
+    elif "damaged" in doubts:
+        pos_status = "damaged"
+    elif col >= _TABLE_COL_MIN:
+        pos_status = "table"
+    elif alt_id:
+        pos_status = "alt_cut"
+    elif sub == "a":
+        pos_status = "jiazhu_a"
+    elif sub == "b":
+        pos_status = "jiazhu_b"
+    else:
+        pos_status = "main"
+
+    provenance = str(_get(rec, "provenance") or "")
+    seed_event = str(ev["seed_event"]) if provenance == "seed" and ev.get("seed_event") is not None else None
+    source = SourceInfo(
+        ruling_class=rc,  # type: ignore[arg-type]
+        pin_level=pin_level,
+        pos_status=pos_status,
+        channel=_get(rec, "channel"),
+        provenance=provenance,
+        has_glyph_lib=not bool(ev.get("no_glyph_lib")),
+        seed_event=seed_event,
+        alt_id=alt_id,
+        is_page_last=bool(is_page_last or "context_page_end" in doubts),
+    )
+
+    geom = _extract_geom(cell_id, col, slot, sub, cstate_rec, cstate_page, doubts)
+    cand = _extract_candidates(
+        ev,
+        gm_rec=gm_rec,
+        align_rec=align_rec,
+        ctx_rec=ctx_rec,
+        ledger_rec=ledger_rec,
+        origins=origins,
+        coord_char=coord_char,
+        coord_conflict=coord_conflict,
+        layered_rec=layered_rec,
+        ocr_rec=ocr_rec,
+        keben_counts=keben_counts,
+    )
+
+    target_char = _get(rec, "char") or cand.ref.char or cand.lib_top
+    supports, risks, probes = _extract_tags(source, geom, cand, ev, doubts, trail, target_char)
+
+    cand_chars: set[str] = set()
+    for ch in (
+        target_char,
+        cand.ref.char,
+        cand.coord,
+        cand.ref.note_lexicon,
+        cand.lib_top,
+        cand.ctx.char,
+        cand.ctx.layered_char,
+        cand.group.solve_char,
+    ):
+        if ch:
+            cand_chars.add(ch)
+    for pc in cand.pair_clf:
+        if pc.lean:
+            cand_chars.add(pc.lean)
+
+    support_groups = tuple(
+        (ch, independent_groups(cand, supports, risks, char=ch))
+        for ch in sorted(cand_chars)
+    )
+
+    return CellSignals(
+        cell_id=cell_id,
+        page=page,
+        col=col,
+        slot=slot,
+        sub=sub,
+        source=source,
+        geom=geom,
+        candidates=cand,
+        supports=supports,
+        risks=risks,
+        probes=probes,
+        support_groups_for=support_groups,
+        legacy_doubts=doubts,
+        legacy_trail_base=trail_base,
+        legacy_trail=trail,
+    )
+
+
+def _index_align(align: Any) -> tuple[dict[str, Any], dict[str, str], frozenset[str]]:
+    align_map: dict[str, Any] = {}
+    coord_map: dict[str, str] = {}
+    conflict: set[str] = set()
+    if align is None:
+        return align_map, coord_map, frozenset()
+    for c in _get(align, "chars") or ():
+        cid = _get(c, "id")
+        if cid:
+            align_map[str(cid)] = c
+    for c in _get(align, "coord") or ():
+        cid = _get(c, "id")
+        rc = _get(c, "ref_char")
+        if cid and rc:
+            coord_map[str(cid)] = str(rc)
+    for cid in _get(align, "coord_conflict_ids") or ():
+        if cid:
+            conflict.add(str(cid))
+    return align_map, coord_map, frozenset(conflict)
+
+
+def _index_col_chars(obj: Any) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    if obj is None:
+        return out
+    for col in _get(obj, "columns") or ():
+        for c in _get(col, "chars") or ():
+            cid = _get(c, "id")
+            if cid:
+                out[str(cid)] = c
+    return out
+
+
+def _alt_cols_map(alt_cols: Any) -> dict[int, str]:
+    if not alt_cols:
+        return {}
+    if isinstance(alt_cols, dict):
+        return {int(k): str(v or "a1") for k, v in alt_cols.items()}
+    if isinstance(alt_cols, (list, tuple)):
+        return {int(c): "a1" for c in alt_cols}
+    return {}
+
+
+def build_page_signals(
+    page_admit: Any,
+    *,
+    cstate: Any = None,
+    gm: Any = None,
+    align: Any = None,
+    ctx: Any = None,
+    origins: dict[str, str] | None = None,
+    ocr: Any = None,
+    keben_counts: dict[str, int] | None = None,
+) -> list[CellSignals]:
+    """只读构建一整页的 `list[CellSignals]`（按列/格顺序），绝不修改任何输入对象。"""
+    cstate_map: dict[str, Any] = {}
+    if cstate is not None:
+        for cr in _get(cstate, "cells") or ():
+            cid = _get(cr, "id")
+            if cid:
+                cstate_map[str(cid)] = cr
+    gm_map = _index_col_chars(gm)
+    align_map, coord_map, coord_conflict = _index_align(align)
+    ctx_map = _index_col_chars(ctx)
+    ocr_map = _index_col_chars(ocr)
+    alt_map = _alt_cols_map(_get(page_admit, "alt_cols"))
+
+    out: list[CellSignals] = []
+    cols = _get(page_admit, "columns") or ()
+    for col in cols:
+        col_no = int(_get(col, "col") or 0)
+        aid = alt_map.get(col_no)
+        chars = _get(col, "chars") or ()
+        last_idx = len(chars) - 1
+        for i, rec in enumerate(chars):
+            cid = str(_get(rec, "id") or "")
+            ev = _get(rec, "evidence")
+            led = ev.get("ledger") if isinstance(ev, dict) and isinstance(ev.get("ledger"), dict) else None
+            out.append(
+                extract_cell_signals(
+                    rec,
+                    cstate_rec=cstate_map.get(cid),
+                    gm_rec=gm_map.get(cid),
+                    align_rec=align_map.get(cid),
+                    ctx_rec=None,
+                    ledger_rec=led,
+                    origins=origins,
+                    cstate_page=cstate,
+                    coord_char=coord_map.get(cid),
+                    coord_conflict=(cid in coord_conflict),
+                    layered_rec=ctx_map.get(cid),
+                    ocr_rec=ocr_map.get(cid),
+                    keben_counts=keben_counts,
+                    alt_id=aid,
+                    is_page_last=(i == last_idx),
+                )
+            )
+    return out

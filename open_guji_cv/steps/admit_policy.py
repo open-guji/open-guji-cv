@@ -1,0 +1,699 @@
+# -*- coding: utf-8 -*-
+"""声明式定字放行策略引擎（CV4 阶段 3）。
+
+严格按《CellSignals 与声明式策略引擎设计》§2/§3 实现：
+- `PolicyAction` 枚举：`LOCKED_HOLD` / `HARD_VETO` / `SOFT_RISK` / `SUPPORT` / `COMBO_RULE` / `PROBE_ONLY`（别称 `RuleAction`）；
+- `RuleLayer` 枚举：`ENTRY_LOCK` / `GEOM` / `CHANNEL` / `FORM_PAIR` / `CONTEXT` / `GROUP` / `RECODE` / `SPECIAL`；
+- `POLICY_RULES`：100% 覆盖 `admit_rules.RISKS`（76 条，含 6 条 `LOCKED`）、`CHANNEL_HOLDS`（8 条）、`PLANNED`（6 条）；
+  模块导入时断言 `LOCKED_HOLD` 不可覆盖且无豁免源，id 唯一；
+- 选字（`pick_char`）与放行（`decide_admit`）彻底解耦；
+- 模式开关 `policy_mode()` 读取 `GUJI_ADMIT_POLICY_MODE`（`off|shadow|compat|engine`，缺省 `"compat"`）：
+  - `"off"`：完全跳过，产物不写 `decision_trace`；
+  - `"shadow"` / `"compat"`：与 `admit_score.final_gate` 100% 逐格等价，仅在有 trail / probes / risks / 分歧 / 未放行的格写紧凑 `evidence.decision_trace`；
+  - `"engine"`：启用 4 层声明式策略裁决（`LOCKED_HOLD` → `HARD_VETO` → `COMBO_RULE` → `SOFT_RISK` vs `SUPPORT`）。
+"""
+from __future__ import annotations
+
+import os
+from collections import Counter
+from dataclasses import dataclass
+from enum import Enum
+from typing import Any, Literal, Optional
+
+from . import admit_rules as _ar
+from . import admit_score as _score
+from .cell_signals import CellSignals, RulingClass, build_page_signals, independent_count, independent_groups
+
+VALID_MODES: frozenset[str] = frozenset({"off", "shadow", "compat", "engine"})
+DEFAULT_MODE = "compat"
+DECISION_TRACE_KEY = "decision_trace"
+
+_U: frozenset[RulingClass] = frozenset({"user"})
+_US: frozenset[RulingClass] = frozenset({"user", "seed"})
+_NONE: frozenset[RulingClass] = frozenset()
+
+#: `PLANNED` 别名表（已有条目合并，不重复立规则）
+PLANNED_ALIASES: dict[str, str] = {
+    "ref_pair_not_alone": "ref_only_form",
+}
+
+#: 特殊支持豁免表（蓝图 §1.3 / 表 A）
+_GEOM_SUPPORT_EXEMPT: dict[str, str] = {
+    "jiazhu_uneven": "sup:jiazhu_three_agree",
+    "small_box": "sup:bar_ref_same",
+    "noref_bar": "sup:lone_yi_juan",
+}
+
+
+class PolicyAction(str, Enum):
+    LOCKED_HOLD = "LOCKED_HOLD"
+    HARD_VETO = "HARD_VETO"
+    SOFT_RISK = "SOFT_RISK"
+    SUPPORT = "SUPPORT"
+    COMBO_RULE = "COMBO_RULE"
+    PROBE_ONLY = "PROBE_ONLY"
+
+
+#: 与蓝图命名对齐的别名
+RuleAction = PolicyAction
+
+
+class RuleLayer(str, Enum):
+    ENTRY_LOCK = "entry_lock"
+    GEOM = "geom"
+    CHANNEL = "channel"
+    FORM_PAIR = "form_pair"
+    CONTEXT = "context"
+    GROUP = "group"
+    RECODE = "recode"
+    SPECIAL = "special"
+
+
+@dataclass(frozen=True, slots=True)
+class PolicyRule:
+    id: str
+    action: PolicyAction
+    layer: RuleLayer
+    priority: int
+    legacy_gate: Optional[str] = None
+    signal_tag: Optional[str] = None
+    exempt_sources: frozenset[RulingClass] = frozenset()
+    mutates_char: bool = False
+    overridable: bool = True
+    note: str = ""
+
+    def __post_init__(self) -> None:
+        if self.action == PolicyAction.LOCKED_HOLD and (self.overridable or self.exempt_sources):
+            raise ValueError(f"LOCKED_HOLD rule {self.id!r} must have overridable=False and exempt_sources=frozenset()")
+
+
+def _r(
+    rid: str,
+    action: PolicyAction,
+    layer: RuleLayer,
+    priority: int,
+    *,
+    legacy_gate: Optional[str] = None,
+    signal_tag: Optional[str] = None,
+    exempt: frozenset[RulingClass] = _NONE,
+    mutates_char: bool = False,
+    overridable: Optional[bool] = None,
+    note: str = "",
+) -> PolicyRule:
+    ov = False if action == PolicyAction.LOCKED_HOLD else (True if overridable is None else overridable)
+    ex = _NONE if action == PolicyAction.LOCKED_HOLD else exempt
+    lg = rid if legacy_gate is None else legacy_gate
+    return PolicyRule(
+        id=rid,
+        action=action,
+        layer=layer,
+        priority=priority,
+        legacy_gate=lg,
+        signal_tag=signal_tag,
+        exempt_sources=ex,
+        mutates_char=mutates_char,
+        overridable=ov,
+        note=note,
+    )
+
+
+#: 全量声明式策略表：100% 覆盖 admit_rules.{RISKS(76), LOCKED(6), CHANNEL_HOLDS(8), PLANNED(6)}
+POLICY_RULES: tuple[PolicyRule, ...] = (
+    # ── 0-99: LOCKED_HOLD（硬铁律，永不可覆盖）──────────────────────────
+    _r("vis_ruling", PolicyAction.LOCKED_HOLD, RuleLayer.ENTRY_LOCK, 10, signal_tag="risk:vis_ruling", note="LOCKED：视觉人裁"),
+    _r("human_unbound", PolicyAction.LOCKED_HOLD, RuleLayer.ENTRY_LOCK, 11, signal_tag="risk:human_unbound", note="LOCKED：人裁绑丢"),
+    _r("human_skip", PolicyAction.LOCKED_HOLD, RuleLayer.ENTRY_LOCK, 12, signal_tag="risk:human_skip", note="LOCKED：人裁跳过"),
+    _r("evict_review", PolicyAction.LOCKED_HOLD, RuleLayer.ENTRY_LOCK, 13, signal_tag="risk:evict_review", note="LOCKED：撤库闸 X06 + hold_cols"),
+    _r("ai_veto", PolicyAction.LOCKED_HOLD, RuleLayer.ENTRY_LOCK, 14, signal_tag="risk:ai_veto", note="LOCKED：AI 判不对退审"),
+    _r("table_hold", PolicyAction.LOCKED_HOLD, RuleLayer.ENTRY_LOCK, 15, signal_tag="risk:table_hold", note="LOCKED：表格格一律不放"),
+    _r("excluded", PolicyAction.LOCKED_HOLD, RuleLayer.ENTRY_LOCK, 16, legacy_gate="", signal_tag="risk:excluded", note="排除名单/损坏格"),
+    _r("glyph_timeout", PolicyAction.LOCKED_HOLD, RuleLayer.ENTRY_LOCK, 17, legacy_gate="", signal_tag="risk:glyph_timeout", note="字形匹配超时"),
+
+    # ── 100-199: HARD_VETO（单条即可否决，除非显式 exempt_sources）──────
+    _r("shadow_veto", PolicyAction.HARD_VETO, RuleLayer.CHANNEL, 110, signal_tag="risk:shadow_veto", exempt=_U),
+    _r("seal_blank_flip", PolicyAction.HARD_VETO, RuleLayer.GEOM, 111, signal_tag="risk:seal_blank_flip", exempt=_U),
+    _r("blank_ink", PolicyAction.HARD_VETO, RuleLayer.GEOM, 112, signal_tag="risk:blank_ink", exempt=_U),
+    _r("ref_lib_5b_veto", PolicyAction.HARD_VETO, RuleLayer.CHANNEL, 113, signal_tag="risk:ref_lib_5b_veto", exempt=_U),
+    _r("symbol_review", PolicyAction.HARD_VETO, RuleLayer.SPECIAL, 114, signal_tag="risk:symbol_review", exempt=_U),
+    _r("symbol_ref_blank", PolicyAction.HARD_VETO, RuleLayer.SPECIAL, 115, signal_tag="risk:symbol_ref_blank", exempt=_U),
+    _r("symbol_shape", PolicyAction.HARD_VETO, RuleLayer.SPECIAL, 116, signal_tag="risk:symbol_shape", exempt=_U),
+    _r("ring_guard", PolicyAction.HARD_VETO, RuleLayer.SPECIAL, 117, signal_tag="risk:ring_guard", exempt=_U, mutates_char=True),
+    _r("stroke_veto", PolicyAction.HARD_VETO, RuleLayer.FORM_PAIR, 120, signal_tag="risk:stroke_veto", exempt=_U),
+    _r("ref_error", PolicyAction.HARD_VETO, RuleLayer.FORM_PAIR, 121, signal_tag="risk:ref_error", exempt=_U, mutates_char=True),
+    _r("ref_simplified", PolicyAction.HARD_VETO, RuleLayer.FORM_PAIR, 122, signal_tag="risk:ref_simplified", exempt=_U, mutates_char=True),
+    _r("jiazhu_uneven", PolicyAction.HARD_VETO, RuleLayer.GEOM, 130, signal_tag="risk:jiazhu_uneven", exempt=_U),
+    _r("seg_box", PolicyAction.HARD_VETO, RuleLayer.GEOM, 131, signal_tag="risk:seg_box", exempt=_U),
+    _r("flat_bar", PolicyAction.HARD_VETO, RuleLayer.GEOM, 132, signal_tag="risk:flat_bar", exempt=_U),
+    _r("tall_box", PolicyAction.HARD_VETO, RuleLayer.GEOM, 133, signal_tag="risk:tall_box", exempt=_U),
+    _r("small_box", PolicyAction.HARD_VETO, RuleLayer.GEOM, 134, signal_tag="risk:small_box", exempt=_U),
+    _r("noref_bar", PolicyAction.HARD_VETO, RuleLayer.GEOM, 135, signal_tag="risk:noref_bar", exempt=_U),
+    _r("scratch_suspect", PolicyAction.HARD_VETO, RuleLayer.GEOM, 136, signal_tag="risk:scratch_suspect", exempt=_U),
+    _r("foreign_hold", PolicyAction.HARD_VETO, RuleLayer.GEOM, 137, signal_tag="risk:foreign_hold", exempt=_U),
+    _r("ink_mark", PolicyAction.HARD_VETO, RuleLayer.GEOM, 138, signal_tag="risk:ink_mark", exempt=_U),
+    _r("open_set", PolicyAction.HARD_VETO, RuleLayer.SPECIAL, 140, signal_tag="risk:open_set", exempt=_U),
+    _r("alt_hold", PolicyAction.HARD_VETO, RuleLayer.SPECIAL, 141, signal_tag="risk:alt_hold", exempt=_U),
+    _r("alt_noref", PolicyAction.HARD_VETO, RuleLayer.SPECIAL, 142, signal_tag="risk:alt_noref", exempt=_U),
+    _r("model_marks", PolicyAction.HARD_VETO, RuleLayer.GEOM, 143, signal_tag="risk:model_marks", exempt=_U),
+    _r("guard_variant_tie", PolicyAction.HARD_VETO, RuleLayer.FORM_PAIR, 145, signal_tag="risk:guard_variant_tie", exempt=_U, note="CHANNEL_HOLDS"),
+    _r("merged_cell", PolicyAction.HARD_VETO, RuleLayer.GEOM, 146, signal_tag="risk:merged_cell", exempt=_U, note="PLANNED：真并格"),
+    _r("solo_self_exemplar", PolicyAction.HARD_VETO, RuleLayer.CHANNEL, 147, legacy_gate="", signal_tag="risk:solo_self_exemplar", exempt=_U),
+    _r("coord_conflict", PolicyAction.HARD_VETO, RuleLayer.CHANNEL, 148, legacy_gate="", signal_tag="risk:coord_conflict", exempt=_U),
+
+    # ── 200-299: COMBO_RULE（多信号组合规则）───────────────────────────
+    _r("ref_conv", PolicyAction.COMBO_RULE, RuleLayer.FORM_PAIR, 210, signal_tag="risk:ref_conv", exempt=_U),
+    _r("model_ref_only", PolicyAction.COMBO_RULE, RuleLayer.FORM_PAIR, 211, signal_tag="risk:model_ref_only", exempt=_U),
+    _r("pair_clf_opposite", PolicyAction.COMBO_RULE, RuleLayer.FORM_PAIR, 212, signal_tag="risk:pair_clf_opposite", exempt=_U),
+    _r("no_exemplar", PolicyAction.COMBO_RULE, RuleLayer.FORM_PAIR, 213, signal_tag="risk:no_exemplar", exempt=_US),
+    _r("ctx_oppose", PolicyAction.COMBO_RULE, RuleLayer.CONTEXT, 214, signal_tag="risk:ctx_oppose", exempt=_US),
+    _r("ref_only_form", PolicyAction.COMBO_RULE, RuleLayer.FORM_PAIR, 215, signal_tag="risk:ref_only_form", exempt=_U, note="含 PLANNED alias: ref_pair_not_alone"),
+    _r("variant_direction", PolicyAction.COMBO_RULE, RuleLayer.FORM_PAIR, 220, signal_tag="risk:variant_direction", exempt=_U, note="PLANNED：异体方向证据表"),
+
+    # ── 300-399: SOFT_RISK（软风险：engine 模式可被强独立支持/组合规则抵消）──
+    _r("rr_shape", PolicyAction.SOFT_RISK, RuleLayer.GROUP, 310, signal_tag="risk:rr_shape", exempt=_U),
+    _r("wu_shape", PolicyAction.SOFT_RISK, RuleLayer.GROUP, 311, signal_tag="risk:wu_shape", exempt=_U),
+    _r("hou_shape", PolicyAction.SOFT_RISK, RuleLayer.GROUP, 312, signal_tag="risk:hou_shape", exempt=_U),
+    _r("part_shape", PolicyAction.SOFT_RISK, RuleLayer.GROUP, 313, signal_tag="risk:part_shape", exempt=_U),
+    _r("pair_shape", PolicyAction.SOFT_RISK, RuleLayer.GROUP, 314, signal_tag="risk:pair_shape", exempt=_U),
+    _r("book_knn", PolicyAction.SOFT_RISK, RuleLayer.GROUP, 315, signal_tag="risk:book_knn", exempt=_U),
+    _r("near_knn", PolicyAction.SOFT_RISK, RuleLayer.GROUP, 316, signal_tag="risk:near_knn", exempt=_U),
+    _r("p_ref", PolicyAction.SOFT_RISK, RuleLayer.GROUP, 317, signal_tag="risk:p_ref", exempt=_U),
+    _r("fold", PolicyAction.SOFT_RISK, RuleLayer.GROUP, 318, signal_tag="risk:fold", exempt=_U),
+    _r("edge_pair", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 320, signal_tag="risk:edge_pair", exempt=_U),
+    _r("rare_ref_sparse", PolicyAction.SOFT_RISK, RuleLayer.CHANNEL, 321, signal_tag="risk:rare_ref_sparse", exempt=_U),
+    _r("char_track", PolicyAction.SOFT_RISK, RuleLayer.CHANNEL, 322, signal_tag="risk:char_track", exempt=_U),
+    _r("pua_code", PolicyAction.SOFT_RISK, RuleLayer.SPECIAL, 323, signal_tag="risk:pua_code", exempt=_U),
+    _r("wenyi_cache", PolicyAction.SOFT_RISK, RuleLayer.CONTEXT, 324, signal_tag="risk:wenyi_cache", exempt=_U),
+    _r("seed_wenyi", PolicyAction.SOFT_RISK, RuleLayer.CONTEXT, 325, signal_tag="risk:seed_wenyi", exempt=_U),
+    _r("variant_tie", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 330, signal_tag="risk:variant_tie", exempt=_U),
+    _r("simp_tie", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 331, signal_tag="risk:simp_tie", exempt=_U),
+    _r("ref_diff_hold", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 332, signal_tag="risk:ref_diff_hold", exempt=_U),
+    _r("iron_near_pair", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 333, signal_tag="risk:iron_near_pair", exempt=_U),
+    _r("near_pair_noref", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 334, signal_tag="risk:near_pair_noref", exempt=_U),
+    _r("group_flow_variant_weak", PolicyAction.SOFT_RISK, RuleLayer.GROUP, 335, signal_tag="risk:group_flow_variant_weak", exempt=_U),
+    _r("near_agree", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 336, signal_tag="risk:near_agree", exempt=_U),
+    _r("pair_clf_oppose", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 340, signal_tag="risk:pair_clf_oppose", exempt=_US),
+    _r("lib_tie_pair", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 341, signal_tag="risk:lib_tie_pair", exempt=_US),
+    # CHANNEL_HOLDS (7 SOFT_RISK + 1 HARD_VETO guard_variant_tie above)
+    _r("witness3_near_pair_hold", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 350, signal_tag="risk:witness3_near_pair", exempt=_U, note="CHANNEL_HOLDS"),
+    _r("witness3_top_oppose_hold", PolicyAction.SOFT_RISK, RuleLayer.CHANNEL, 351, signal_tag="risk:witness3_top_oppose", exempt=_U, note="CHANNEL_HOLDS"),
+    _r("coord_fallback_top_oppose_hold", PolicyAction.SOFT_RISK, RuleLayer.CHANNEL, 352, signal_tag="risk:coord_fallback_top_oppose", exempt=_U, note="CHANNEL_HOLDS"),
+    _r("rare_ref_wenyi_hold", PolicyAction.SOFT_RISK, RuleLayer.CONTEXT, 353, signal_tag="risk:rare_ref_wenyi", exempt=_U, note="CHANNEL_HOLDS"),
+    _r("rare_ref_variant_hold", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 354, signal_tag="risk:rare_ref_variant", exempt=_U, note="CHANNEL_HOLDS"),
+    _r("context_variant_tie", PolicyAction.SOFT_RISK, RuleLayer.CONTEXT, 355, signal_tag="risk:context_variant_tie", exempt=_U, note="CHANNEL_HOLDS"),
+    _r("follow_ref_skip_simplified", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 356, signal_tag="risk:follow_ref_skip_simplified", exempt=_U, note="CHANNEL_HOLDS"),
+    # PLANNED SOFT_RISK
+    _r("thin_side_hold", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 360, signal_tag="risk:thin_side_hold", exempt=_U, note="PLANNED：U2 预留"),
+
+    # ── 400-499: SUPPORT（正证据/升级/改字，不产生拦截）──────────────────
+    _r("group_flow", PolicyAction.SUPPORT, RuleLayer.GROUP, 410, exempt=_U),
+    _r("pair_clf_admit", PolicyAction.SUPPORT, RuleLayer.GROUP, 411, signal_tag="sup:pair_clf_agree"),
+    _r("rare_ref", PolicyAction.SUPPORT, RuleLayer.CHANNEL, 412),
+    _r("review_lanes", PolicyAction.SUPPORT, RuleLayer.CHANNEL, 413),
+    _r("header_formula", PolicyAction.SUPPORT, RuleLayer.SPECIAL, 414, mutates_char=True),
+    _r("pua_rule", PolicyAction.SUPPORT, RuleLayer.SPECIAL, 415),
+    _r("lone_yi_juan", PolicyAction.SUPPORT, RuleLayer.SPECIAL, 416, signal_tag="sup:lone_yi_juan"),
+    _r("follow_ref", PolicyAction.SUPPORT, RuleLayer.CHANNEL, 417),
+    _r("ref_lib_coord", PolicyAction.SUPPORT, RuleLayer.CHANNEL, 418),
+    _r("ref_topk", PolicyAction.SUPPORT, RuleLayer.CHANNEL, 419),
+    _r("solo_5b", PolicyAction.SUPPORT, RuleLayer.CHANNEL, 420),
+    _r("pua_code_admit", PolicyAction.SUPPORT, RuleLayer.SPECIAL, 421),
+    _r("consensus_lib", PolicyAction.SUPPORT, RuleLayer.CHANNEL, 422),
+    _r("agree_admit", PolicyAction.SUPPORT, RuleLayer.CHANNEL, 423),
+    _r("pair_form", PolicyAction.SUPPORT, RuleLayer.RECODE, 430, exempt=_U, mutates_char=True),
+    _r("codepoint", PolicyAction.SUPPORT, RuleLayer.RECODE, 431, exempt=_U, mutates_char=True),
+
+    # ── 500+: PROBE_ONLY（只记不拦）────────────────────────────────────
+    _r("ai_pin_pair_check", PolicyAction.PROBE_ONLY, RuleLayer.ENTRY_LOCK, 510, signal_tag="probe:ai_pin_pair_check", note="PLANNED：阶段 2-3 只记不拦"),
+    _r("ai_pin_second_evidence", PolicyAction.PROBE_ONLY, RuleLayer.ENTRY_LOCK, 511, signal_tag="probe:ai_pin_second_evidence_missing", note="PLANNED：阶段 2-3 只记不拦"),
+)
+
+
+def _validate_policy_rules(rules: tuple[PolicyRule, ...]) -> None:
+    seen: set[str] = set()
+    for rule in rules:
+        if rule.id in seen:
+            raise ValueError(f"Duplicate PolicyRule id: {rule.id!r}")
+        seen.add(rule.id)
+
+
+_validate_policy_rules(POLICY_RULES)
+
+
+def rules_by_id(rules: tuple[PolicyRule, ...] = POLICY_RULES) -> dict[str, PolicyRule]:
+    return {r.id: r for r in rules}
+
+
+def rules_by_legacy_gate(rules: tuple[PolicyRule, ...] = POLICY_RULES) -> dict[str, PolicyRule]:
+    return {r.legacy_gate: r for r in rules if r.legacy_gate}
+
+
+def covered_legacy_gates(rules: tuple[PolicyRule, ...] = POLICY_RULES) -> frozenset[str]:
+    base = {r.legacy_gate for r in rules if r.legacy_gate}
+    for alias, target in PLANNED_ALIASES.items():
+        if target in base:
+            base.add(alias)
+    return frozenset(base)
+
+
+def policy_mode() -> str:
+    """读取 `GUJI_ADMIT_POLICY_MODE`（合法值 `off|shadow|compat|engine`，缺省 `"compat"`）。"""
+    raw = (os.environ.get("GUJI_ADMIT_POLICY_MODE") or "").strip().lower()
+    if not raw:
+        return DEFAULT_MODE
+    if raw not in VALID_MODES:
+        return DEFAULT_MODE
+    return raw
+
+
+@dataclass(frozen=True, slots=True)
+class PickResult:
+    """只回答「如果放行，应该输出哪个字符」，不决定是否放行。"""
+
+    char: Optional[str]
+    channel: Optional[str]
+    provenance: str
+    form_replaced: Optional[dict[str, str]] = None
+    pick_reason: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class DecisionResult:
+    """只回答「放不放、为什么」，不篡改选字规则本身。"""
+
+    admit: bool
+    char: Optional[str]
+    channel: Optional[str]
+    reason_code: str
+    triggered_rules: tuple[str, ...]
+    overridden_risks: tuple[str, ...]
+    probes: tuple[str, ...]
+
+
+def pick_char(
+    sig: CellSignals,
+    *,
+    current_char: Optional[str] = None,
+    current_channel: Optional[str] = None,
+    current_provenance: Optional[str] = None,
+    mode: str = "compat",
+) -> PickResult:
+    """选字接口：与放行判定彻底解耦。
+
+    优先使用显式传入的 `current_char`/`current_channel`/`current_provenance`；
+    未传时从 `sig.legacy_trail`（末次带字步骤）→ `sig.legacy_trail_base` → `sig.candidates` 只读推断。
+    """
+    prov = sig.source.provenance if current_provenance is None else current_provenance
+
+    if current_char is not None or current_channel is not None:
+        reason = "human_pin" if sig.source.ruling_class == "user" else "current"
+        return PickResult(char=current_char, channel=current_channel, provenance=prov, pick_reason=reason)
+
+    if mode in ("compat", "compat_trail", "shadow") and sig.legacy_trail:
+        last_ch: Optional[str] = sig.legacy_trail_base[1] if sig.legacy_trail_base else None
+        last_chan: Optional[str] = sig.legacy_trail_base[2] if sig.legacy_trail_base else sig.source.channel
+        for _name, _act, ch, chan in sig.legacy_trail:
+            last_ch, last_chan = ch, chan
+        return PickResult(char=last_ch, channel=last_chan, provenance=prov, pick_reason="trail_last")
+
+    # engine / 无 trail 推断候选字
+    if sig.source.ruling_class == "user" and sig.legacy_trail_base and sig.legacy_trail_base[1]:
+        return PickResult(char=sig.legacy_trail_base[1], channel=sig.source.channel, provenance=prov, pick_reason="human_pin")
+    if sig.legacy_trail:
+        for _name, _act, ch, chan in reversed(sig.legacy_trail):
+            if ch:
+                return PickResult(char=ch, channel=chan or sig.source.channel, provenance=prov, pick_reason="trail_char")
+    if sig.legacy_trail_base and sig.legacy_trail_base[1]:
+        return PickResult(
+            char=sig.legacy_trail_base[1],
+            channel=sig.legacy_trail_base[2] or sig.source.channel,
+            provenance=prov,
+            pick_reason="trail_base",
+        )
+    cand = sig.candidates
+    if cand.group.solve_char:
+        return PickResult(char=cand.group.solve_char, channel=sig.source.channel or "group_flow", provenance=prov, pick_reason="group_solve")
+    if cand.lib_top and cand.lib_origin == "human" and cand.lib_verdict == "same":
+        return PickResult(char=cand.lib_top, channel=sig.source.channel or "match_ref", provenance=prov, pick_reason="lib_human_same")
+    if cand.ref.char:
+        return PickResult(char=cand.ref.char, channel=sig.source.channel or "match_ref", provenance=prov, pick_reason="ref_char")
+    if cand.lib_top:
+        return PickResult(char=cand.lib_top, channel=sig.source.channel or "match_solo", provenance=prov, pick_reason="lib_top")
+    if cand.ctx.layered_char:
+        return PickResult(char=cand.ctx.layered_char, channel=sig.source.channel or "context", provenance=prov, pick_reason="ctx_layered")
+    if cand.ctx.char:
+        return PickResult(char=cand.ctx.char, channel=sig.source.channel or "context", provenance=prov, pick_reason="ctx_char")
+    return PickResult(char=None, channel=None, provenance=prov, pick_reason="none")
+
+
+def _replay_trail_from_signals(
+    sig: CellSignals,
+    legacy_rules: dict[str, Any],
+    *,
+    fallback_admit: bool = False,
+    fallback_char: Optional[str] = None,
+    fallback_channel: Optional[str] = None,
+) -> Optional[tuple[bool, Optional[str], Optional[str]]]:
+    if not sig.legacy_trail:
+        return None
+    admit, char, channel = sig.legacy_trail_base or (fallback_admit, fallback_char, fallback_channel)
+    risks_map = legacy_rules["risks"]
+    for name, act, ch, chan in sig.legacy_trail:
+        if act == "-":
+            action = risks_map.get(name, "hold")
+            if action == "pass":
+                continue
+            admit, char, channel = False, ch, chan
+        elif act == "+":
+            admit, char, channel = True, ch, chan
+        else:
+            char, channel = ch, chan
+    return bool(admit), char, channel
+
+
+def _rule_hit(rule: PolicyRule, sig: CellSignals, minus_gates: frozenset[str], plus_gates: frozenset[str]) -> bool:
+    if rule.action == PolicyAction.PROBE_ONLY:
+        return bool(rule.signal_tag and rule.signal_tag in sig.probes)
+    if rule.action == PolicyAction.SUPPORT:
+        return bool(
+            (rule.signal_tag and rule.signal_tag in sig.supports)
+            or (rule.legacy_gate and rule.legacy_gate in plus_gates)
+        )
+    # LOCKED_HOLD / HARD_VETO / COMBO_RULE / SOFT_RISK
+    if rule.signal_tag and rule.signal_tag in sig.risks:
+        return True
+    if rule.legacy_gate and rule.legacy_gate in minus_gates:
+        return True
+    if rule.id == "table_hold" and sig.source.pos_status == "table":
+        return True
+    if rule.id == "excluded" and sig.source.pos_status in ("excluded", "damaged"):
+        return True
+    return False
+
+
+def _evaluate_engine(
+    sig: CellSignals,
+    pick: PickResult,
+    rules: tuple[PolicyRule, ...],
+    *,
+    current_admit: bool = False,
+) -> DecisionResult:
+    """严格 4 层求值：LOCKED_HOLD → HARD_VETO → COMBO_RULE → SOFT_RISK vs SUPPORT。"""
+    minus_gates = frozenset(name for name, act, _c, _ch in sig.legacy_trail if act == "-")
+    plus_gates = frozenset(name for name, act, _c, _ch in sig.legacy_trail if act == "+")
+    ordered = sorted(rules, key=lambda r: (r.priority, r.id))
+
+    ind_groups = independent_groups(sig.candidates, sig.supports, sig.risks, char=pick.char)
+    ind_n = independent_count(ind_groups)
+    rc = sig.source.ruling_class
+    probes = tuple(sorted(sig.probes))
+
+    triggered: list[str] = []
+    overridden: list[str] = []
+
+    locked_rules = [r for r in ordered if r.action == PolicyAction.LOCKED_HOLD]
+    hard_rules = [r for r in ordered if r.action == PolicyAction.HARD_VETO]
+    combo_rules = [r for r in ordered if r.action == PolicyAction.COMBO_RULE]
+    soft_rules = [r for r in ordered if r.action == PolicyAction.SOFT_RISK]
+    support_rules = [r for r in ordered if r.action == PolicyAction.SUPPORT]
+    probe_rules = [r for r in ordered if r.action == PolicyAction.PROBE_ONLY]
+
+    for pr in probe_rules:
+        if _rule_hit(pr, sig, minus_gates, plus_gates):
+            triggered.append(pr.id)
+
+    # Layer 1: LOCKED_HOLD（强制不可覆盖，无视任何 support / exempt / legacy_overrides）
+    for rule in locked_rules:
+        if _rule_hit(rule, sig, minus_gates, plus_gates):
+            triggered.append(rule.id)
+            return DecisionResult(
+                admit=False,
+                char=pick.char,
+                channel=None,
+                reason_code=f"hold:{rule.id}",
+                triggered_rules=tuple(triggered),
+                overridden_risks=tuple(overridden),
+                probes=probes,
+            )
+
+    # Layer 2: HARD_VETO（仅显式 exempt_sources 或特定几何 support 可豁免）
+    for rule in hard_rules:
+        if _rule_hit(rule, sig, minus_gates, plus_gates):
+            triggered.append(rule.id)
+            sup_exempt = _GEOM_SUPPORT_EXEMPT.get(rule.id)
+            if rc in rule.exempt_sources or (sup_exempt and sup_exempt in sig.supports):
+                overridden.append(rule.id)
+                continue
+            return DecisionResult(
+                admit=False,
+                char=pick.char,
+                channel=None,
+                reason_code=f"hold:{rule.id}",
+                triggered_rules=tuple(triggered),
+                overridden_risks=tuple(overridden),
+                probes=probes,
+            )
+
+    # Layer 3: COMBO_RULE（经同源去重后真正达到 >=2 路独立证据方可解锁）
+    for rule in combo_rules:
+        if _rule_hit(rule, sig, minus_gates, plus_gates):
+            triggered.append(rule.id)
+            if rc in rule.exempt_sources or ind_n >= 2:
+                overridden.append(rule.id)
+                continue
+            return DecisionResult(
+                admit=False,
+                char=pick.char,
+                channel=None,
+                reason_code=f"hold:{rule.id}",
+                triggered_rules=tuple(triggered),
+                overridden_risks=tuple(overridden),
+                probes=probes,
+            )
+
+    # Layer 4: SOFT_RISK vs SUPPORT
+    active_supports: list[str] = []
+    for sr in support_rules:
+        if _rule_hit(sr, sig, minus_gates, plus_gates):
+            active_supports.append(sr.id)
+            triggered.append(sr.id)
+
+    blocking_soft: Optional[PolicyRule] = None
+    for rule in soft_rules:
+        if _rule_hit(rule, sig, minus_gates, plus_gates):
+            triggered.append(rule.id)
+            if rc in rule.exempt_sources or ind_n >= 2:
+                overridden.append(rule.id)
+            elif blocking_soft is None:
+                blocking_soft = rule
+
+    if blocking_soft is not None:
+        return DecisionResult(
+            admit=False,
+            char=pick.char,
+            channel=None,
+            reason_code=f"hold:{blocking_soft.id}",
+            triggered_rules=tuple(triggered),
+            overridden_risks=tuple(overridden),
+            probes=probes,
+        )
+
+    base_admit = bool(sig.legacy_trail_base[0]) if sig.legacy_trail_base is not None else bool(current_admit)
+    has_positive = bool(
+        active_supports
+        or ind_n >= 2
+        or "sup:user_pin" in sig.supports
+        or "sup:member_pin" in sig.supports
+        or "sup:lib_human_same" in sig.supports
+        or "sup:iron_match" in sig.supports
+        or "sup:lone_yi_juan" in sig.supports
+        or base_admit
+        or (ind_n >= 1 and bool(pick.char) and not sig.risks)
+    )
+    if pick.char and has_positive:
+        reason = "admit:user_pin" if rc == "user" else ("admit:dual_independent" if ind_n >= 2 else "admit:support")
+        return DecisionResult(
+            admit=True,
+            char=pick.char,
+            channel=pick.channel or sig.source.channel,
+            reason_code=reason,
+            triggered_rules=tuple(triggered),
+            overridden_risks=tuple(overridden),
+            probes=probes,
+        )
+    return DecisionResult(
+        admit=False,
+        char=pick.char,
+        channel=None,
+        reason_code="hold:no_support",
+        triggered_rules=tuple(triggered),
+        overridden_risks=tuple(overridden),
+        probes=probes,
+    )
+
+
+def decide_admit(
+    sig: CellSignals,
+    rules: tuple[PolicyRule, ...] = POLICY_RULES,
+    *,
+    pick: Optional[PickResult] = None,
+    legacy_overrides: Optional[dict[str, str]] = None,
+    mode: str = "compat",
+    current_admit: bool = False,
+    current_char: Optional[str] = None,
+    current_channel: Optional[str] = None,
+) -> DecisionResult:
+    """放行接口：`mode="compat"|"compat_trail"|"shadow"` 严格重放 trail；`mode="engine"` 启用 4 层声明式求值。"""
+    eff_pick = pick or pick_char(
+        sig,
+        current_char=current_char,
+        current_channel=current_channel,
+        mode=mode,
+    )
+    if mode == "engine":
+        return _evaluate_engine(sig, eff_pick, rules, current_admit=current_admit)
+
+    # compat / compat_trail / shadow: 100% 等价 admit_score.replay
+    legacy_rules = _ar.rules_for(legacy_overrides)
+    replayed = _replay_trail_from_signals(
+        sig,
+        legacy_rules,
+        fallback_admit=current_admit,
+        fallback_char=current_char,
+        fallback_channel=current_channel,
+    )
+    if replayed is not None:
+        c_admit, c_char, c_chan = replayed
+    else:
+        c_admit, c_char, c_chan = bool(current_admit), current_char, current_channel
+
+    minus_gates = frozenset(name for name, act, _c, _ch in sig.legacy_trail if act == "-")
+    plus_gates = frozenset(name for name, act, _c, _ch in sig.legacy_trail if act == "+")
+    hits = tuple(
+        r.id
+        for r in sorted(rules, key=lambda x: (x.priority, x.id))
+        if _rule_hit(r, sig, minus_gates, plus_gates)
+    )
+    return DecisionResult(
+        admit=c_admit,
+        char=c_char,
+        channel=c_chan,
+        reason_code="compat_trail" if replayed is not None else "compat_base",
+        triggered_rules=hits,
+        overridden_risks=(),
+        probes=tuple(sorted(sig.probes)),
+    )
+
+
+def _should_write_trace(sig: CellSignals, compat_admit: bool, shadow_admit: bool) -> bool:
+    return bool(
+        sig.legacy_trail
+        or sig.probes
+        or sig.risks
+        or (compat_admit != shadow_admit)
+        or (not compat_admit)
+    )
+
+
+def apply_policy_page(
+    res: Any,
+    *,
+    rules: tuple[PolicyRule, ...] = POLICY_RULES,
+    legacy_overrides: Optional[dict[str, str]] = None,
+    mode: Optional[str] = None,
+    cstate: Any = None,
+    gm: Any = None,
+    align: Any = None,
+    ctx: Any = None,
+    origins: Optional[dict[str, str]] = None,
+    ocr: Any = None,
+    keben_counts: Optional[dict[str, int]] = None,
+    untracked: int = 0,
+) -> Counter:
+    """在 `_final_gate` 末尾按 `mode` 跑策略引擎并按需写入紧凑 `evidence.decision_trace`。
+
+    - `off`：立即返回空 Counter，不碰产物；
+    - `shadow` / `compat`：绝不改变 `rec.admit`/`rec.char`/`rec.channel`（100% 与 `admit_score.final_gate` 等价）；
+    - `engine`：按 4 层声明式策略结果写回 `rec.admit`/`rec.char`/`rec.channel`；
+    - 仅在 `trail` / `probes` / `risks` 非空、`compat != shadow` 或 `not admit` 的格写 `evidence.decision_trace`。
+    """
+    eff_mode = (mode or policy_mode()).strip().lower()
+    cnt: Counter = Counter()
+    if eff_mode == "off":
+        return cnt
+    if eff_mode not in VALID_MODES:
+        eff_mode = DEFAULT_MODE
+
+    if eff_mode == "compat" and untracked:
+        cnt["policy_untracked"] += int(untracked)
+
+    signals = build_page_signals(
+        res,
+        cstate=cstate,
+        gm=gm,
+        align=align,
+        ctx=ctx,
+        origins=origins,
+        ocr=ocr,
+        keben_counts=keben_counts,
+    )
+    recs = [r for col in (res.columns or []) for r in (col.chars or [])]
+
+    for rec, sig in zip(recs, signals):
+        pick = pick_char(
+            sig,
+            current_char=rec.char,
+            current_channel=rec.channel,
+            current_provenance=rec.provenance,
+            mode=eff_mode,
+        )
+        compat_res = decide_admit(
+            sig,
+            rules,
+            pick=pick,
+            legacy_overrides=legacy_overrides,
+            mode="compat",
+            current_admit=bool(rec.admit),
+            current_char=rec.char,
+            current_channel=rec.channel,
+        )
+        engine_res = decide_admit(
+            sig,
+            rules,
+            pick=pick,
+            legacy_overrides=legacy_overrides,
+            mode="engine",
+            current_admit=bool(rec.admit),
+        )
+        agree = compat_res.admit == engine_res.admit
+        if agree:
+            cnt["policy_agree"] += 1
+        else:
+            cnt["policy_disagree"] += 1
+
+        if eff_mode == "engine":
+            before = (bool(rec.admit), rec.char, rec.channel)
+            after = (bool(engine_res.admit), engine_res.char, engine_res.channel)
+            if after != before:
+                rec.admit, rec.char, rec.channel = after
+                cnt["policy_changed"] += 1
+
+        target_admit = engine_res.admit if eff_mode == "engine" else compat_res.admit
+        if _should_write_trace(sig, target_admit, engine_res.admit):
+            ind_groups = independent_groups(sig.candidates, sig.supports, sig.risks, char=pick.char)
+            hits = list(engine_res.triggered_rules if eff_mode == "engine" else compat_res.triggered_rules)
+            trace = {
+                "mode": eff_mode,
+                "compat": bool(compat_res.admit),
+                "shadow": bool(engine_res.admit),
+                "agree": bool(agree),
+                "ind": sorted(ind_groups),
+                "ind_n": independent_count(ind_groups),
+                "hits": hits,
+                "pick": pick.char,
+            }
+            ev = dict(rec.evidence or {})
+            ev[DECISION_TRACE_KEY] = trace
+            rec.evidence = ev
+            cnt["policy_traced"] += 1
+
+    return cnt

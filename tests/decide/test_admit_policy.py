@@ -1,0 +1,290 @@
+# -*- coding: utf-8 -*-
+"""admit_policy 声明式策略引擎单元测试。"""
+from __future__ import annotations
+
+import pytest
+
+from open_guji_cv.products.kinds.recog import AdmitRec, ColumnAdmit, PageAdmit
+from open_guji_cv.steps import admit_policy as AP
+from open_guji_cv.steps import admit_rules as AR
+from open_guji_cv.steps import admit_score as AS
+from open_guji_cv.steps import cell_signals as CS
+
+
+def test_policy_rules_100_percent_coverage():
+    """契约锁死：admit_rules 新增任何 RISKS/LOCKED/CHANNEL_HOLDS/PLANNED 而 POLICY_RULES 漏登就红。"""
+    covered = AP.covered_legacy_gates()
+    assert not (set(AR.RISKS) - covered), f"RISKS 漏登: {sorted(set(AR.RISKS) - covered)}"
+    assert not (set(AR.CHANNEL_HOLDS) - covered), f"CHANNEL_HOLDS 漏登: {sorted(set(AR.CHANNEL_HOLDS) - covered)}"
+    assert not (set(AR.PLANNED) - covered), f"PLANNED 漏登: {sorted(set(AR.PLANNED) - covered)}"
+
+    locked_ids = {r.legacy_gate for r in AP.POLICY_RULES if r.action == AP.PolicyAction.LOCKED_HOLD}
+    assert AR.LOCKED <= locked_ids, f"LOCKED 未全为 LOCKED_HOLD: {sorted(AR.LOCKED - locked_ids)}"
+    for rule in AP.POLICY_RULES:
+        if rule.action == AP.PolicyAction.LOCKED_HOLD:
+            assert rule.overridable is False
+            assert rule.exempt_sources == frozenset()
+
+
+def test_locked_hold_cannot_be_constructed_overridable():
+    with pytest.raises(ValueError):
+        AP.PolicyRule(
+            id="bad",
+            action=AP.PolicyAction.LOCKED_HOLD,
+            layer=AP.RuleLayer.ENTRY_LOCK,
+            priority=1,
+            overridable=True,
+        )
+    with pytest.raises(ValueError):
+        AP.PolicyRule(
+            id="bad2",
+            action=AP.PolicyAction.LOCKED_HOLD,
+            layer=AP.RuleLayer.ENTRY_LOCK,
+            priority=1,
+            exempt_sources=frozenset({"user"}),
+            overridable=False,
+        )
+
+
+def test_locked_hold_cannot_be_overridden_in_engine_or_compat():
+    """LOCKED_HOLD 在 engine 与 compat 模式下均不可被 user pin / dual independent / legacy_overrides 突破。"""
+    for locked_gate in sorted(AR.LOCKED):
+        rec = AdmitRec(
+            id="b:1:1:1",
+            slot=1,
+            admit=False,
+            char="日",
+            channel=None,
+            provenance="human",
+            doubts=[locked_gate] if locked_gate not in ("vis_ruling", "table_hold") else [],
+            evidence={
+                "pin_level": "human",
+                "trail_base": [True, "日", "human"],
+                "trail": [[locked_gate, "-", "日", None]],
+                "ledger": {"v": 2, "lib": ["日", 0.99, "human"], "ref": ["日", "equal"], "c": ["lib", "ref"]},
+            },
+        )
+        sig = CS.extract_cell_signals(rec)
+        c_res = AP.decide_admit(sig, legacy_overrides={locked_gate: "pass"}, mode="compat")
+        e_res = AP.decide_admit(sig, legacy_overrides={locked_gate: "pass"}, mode="engine")
+        assert c_res.admit is False, f"compat bypassed LOCKED {locked_gate}"
+        assert e_res.admit is False, f"engine bypassed LOCKED {locked_gate}"
+        assert e_res.reason_code == f"hold:{locked_gate}"
+
+
+def test_pick_char_decoupled_from_decide_admit():
+    """pick_char 只回答输出哪个字，decide_admit 只回答放不放，二者完全解耦。"""
+    rec = AdmitRec(
+        id="b:1:1:1",
+        slot=1,
+        admit=False,
+        char=None,
+        channel=None,
+        provenance="align",
+        evidence={
+            "trail_base": [True, "甲", "match_ref"],
+            "trail": [["pair_form", "c", "乙", "match_ref"], ["tall_box", "-", "乙", None]],
+        },
+    )
+    sig = CS.extract_cell_signals(rec)
+    pick = AP.pick_char(sig, mode="engine")
+    assert pick.char == "乙"
+    dec = AP.decide_admit(sig, mode="engine", pick=pick)
+    assert dec.admit is False
+    assert dec.char == "乙"
+    assert dec.channel is None
+    assert dec.reason_code == "hold:tall_box"
+
+
+def test_compat_and_shadow_zero_diff_vs_final_gate():
+    """compat 与 shadow 对 admit_score.final_gate 100% 零差异，且按需写入紧凑 decision_trace。"""
+    r_normal = AdmitRec(id="b:1:1:1", slot=1, admit=True, char="日", channel="match_ref", provenance="align")
+    r_trail = AdmitRec(
+        id="b:1:1:2",
+        slot=2,
+        admit=True,
+        char="為",
+        channel="match_ref",
+        provenance="align",
+        evidence={
+            "trail_base": [False, None, None],
+            "trail": [["review_lanes", "+", "為", "match_ref"], ["pair_form", "c", "為", "match_ref"]],
+        },
+    )
+    r_dem = AdmitRec(
+        id="b:1:1:3",
+        slot=3,
+        admit=False,
+        char="乙",
+        channel=None,
+        provenance="align",
+        evidence={
+            "trail_base": [True, "乙", "match_ref"],
+            "trail": [["iron_near_pair", "-", "乙", None]],
+        },
+    )
+    r_unk = AdmitRec(
+        id="b:1:1:4",
+        slot=4,
+        admit=False,
+        char="丙",
+        channel=None,
+        provenance="align",
+        evidence={
+            "trail_base": [True, "丙", "match_ref"],
+            "trail": [["brand_new_unknown_gate", "-", "丙", None]],
+        },
+    )
+    r_probe = AdmitRec(
+        id="b:1:1:5",
+        slot=5,
+        admit=True,
+        char="丁",
+        channel="human",
+        provenance="human",
+        evidence={"pin_level": "ai", "probe_ai_pin": ["pair_check"]},
+    )
+
+    def _run(mode: str):
+        recs = [r.model_copy(deep=True) for r in (r_normal, r_trail, r_dem, r_unk, r_probe)]
+        page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=recs)])
+        rules = AR.rules_for()
+        n = AS.final_gate(recs, rules, identity=AS.all_hold(rules))
+        assert n["untracked"] == 0
+        expected = [(r.admit, r.char, r.channel) for r in recs]
+        cnt = AP.apply_policy_page(page, mode=mode, untracked=int(n.get("untracked", 0)))
+        actual = [(r.admit, r.char, r.channel) for r in recs]
+        return expected, actual, recs, cnt
+
+    for mode in ("compat", "shadow"):
+        exp, act, recs, cnt = _run(mode)
+        assert act == exp
+        # 正常无 trail/risk/probe/分歧 的 match_ref 格不写 decision_trace（避免产物膨胀）
+        assert "decision_trace" not in recs[0].evidence
+        # 有 trail / 未放行 / probe 的格写入紧凑 decision_trace
+        for idx in (1, 2, 3, 4):
+            dt = recs[idx].evidence["decision_trace"]
+            assert set(dt) == {"mode", "compat", "shadow", "agree", "ind", "ind_n", "hits", "pick"}
+            assert dt["mode"] == mode
+            assert dt["compat"] is recs[idx].admit
+            assert dt["ind_n"] == len(dt["ind"])
+        assert cnt["policy_traced"] == 4
+
+
+def test_engine_four_layer_evaluation():
+    """engine 4 层求值正反用例：HARD_VETO 只豁免 user；COMBO_RULE 需真 2 路独立证据；SOFT_RISK 可被双独立豁免。"""
+    # 1. HARD_VETO geom: ai 钉不豁免，user 钉豁免
+    ai_tall = AdmitRec(
+        id="b:1:1:1",
+        slot=1,
+        admit=True,
+        char="日",
+        channel="human",
+        provenance="human",
+        doubts=["tall_box"],
+        evidence={"pin_level": "ai"},
+    )
+    user_tall = AdmitRec(
+        id="b:1:1:2",
+        slot=2,
+        admit=True,
+        char="日",
+        channel="human",
+        provenance="human",
+        doubts=["tall_box"],
+        evidence={"pin_level": "human"},
+    )
+    assert AP.decide_admit(CS.extract_cell_signals(ai_tall), mode="engine", current_char="日").admit is False
+    u_res = AP.decide_admit(CS.extract_cell_signals(user_tall), mode="engine", current_char="日")
+    assert u_res.admit is True and "tall_box" in u_res.overridden_risks
+
+    # 2. COMBO_RULE ref_only_form: auto_exemplar 折叠成 1 组仍拦截；human 独立刻例凑 2 组放行
+    r_auto = AdmitRec(
+        id="b:1:1:3",
+        slot=3,
+        admit=True,
+        char="為",
+        channel="match_ref",
+        provenance="align",
+        evidence={
+            "ref_only_form": {"why": "auto_exemplar"},
+            "ledger": {"v": 2, "lib": ["為", 0.95, "auto"], "ref": ["為", "equal"]},
+        },
+    )
+    r_ind = AdmitRec(
+        id="b:1:1:4",
+        slot=4,
+        admit=True,
+        char="為",
+        channel="match_ref",
+        provenance="align",
+        evidence={
+            "ref_only_form": {"why": "lib_tie"},
+            "ledger": {"v": 2, "lib": ["為", 0.95, "human"], "ref": ["為", "equal"]},
+        },
+    )
+    assert AP.decide_admit(CS.extract_cell_signals(r_auto), mode="engine", current_char="為").admit is False
+    res_ind = AP.decide_admit(CS.extract_cell_signals(r_ind), mode="engine", current_char="為")
+    assert res_ind.admit is True and "ref_only_form" in res_ind.overridden_risks
+
+    # 3. SOFT_RISK: 无双独立支持拦截，有双独立支持豁免
+    r_soft_1 = AdmitRec(
+        id="b:1:1:5",
+        slot=5,
+        admit=True,
+        char="甲",
+        channel="match_ref",
+        provenance="align",
+        doubts=["iron_near_pair"],
+        evidence={"ledger": {"v": 2, "ref": ["甲", "equal"]}},
+    )
+    r_soft_2 = AdmitRec(
+        id="b:1:1:6",
+        slot=6,
+        admit=True,
+        char="甲",
+        channel="match_ref",
+        provenance="align",
+        doubts=["iron_near_pair"],
+        evidence={"ledger": {"v": 2, "lib": ["甲", 0.95, "human"], "ref": ["甲", "equal"]}},
+    )
+    assert AP.decide_admit(CS.extract_cell_signals(r_soft_1), mode="engine", current_char="甲").admit is False
+    res_s2 = AP.decide_admit(CS.extract_cell_signals(r_soft_2), mode="engine", current_char="甲")
+    assert res_s2.admit is True and "iron_near_pair" in res_s2.overridden_risks
+
+
+def test_ai_pin_probes_do_not_change_admit():
+    """PLANNED ai_pin_pair_check / ai_pin_second_evidence 为 PROBE_ONLY，不改放行。"""
+    rec = AdmitRec(
+        id="b:1:1:1",
+        slot=1,
+        admit=True,
+        char="子",
+        channel="human",
+        provenance="human",
+        evidence={"pin_level": "ai", "probe_ai_pin": ["pair_check", "second_evidence_missing"]},
+    )
+    sig = CS.extract_cell_signals(rec)
+    res = AP.decide_admit(sig, mode="engine", current_char="子", current_channel="human")
+    assert res.admit is True
+    assert "ai_pin_pair_check" in res.triggered_rules
+    assert "ai_pin_second_evidence" in res.triggered_rules
+
+
+def test_policy_mode_env_and_off(monkeypatch):
+    monkeypatch.delenv("GUJI_ADMIT_POLICY_MODE", raising=False)
+    assert AP.policy_mode() == "compat"
+    monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "off")
+    assert AP.policy_mode() == "off"
+    monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "shadow")
+    assert AP.policy_mode() == "shadow"
+    monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "engine")
+    assert AP.policy_mode() == "engine"
+    monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "bogus")
+    assert AP.policy_mode() == "compat"
+
+    rec = AdmitRec(id="b:1:1:1", slot=1, admit=False, char=None, channel=None)
+    page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])])
+    monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "off")
+    assert AP.apply_policy_page(page) == {}
+    assert "decision_trace" not in rec.evidence
