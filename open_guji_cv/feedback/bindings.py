@@ -104,8 +104,9 @@ def strict_enabled() -> bool:
 
 
 def pos_gate_enabled() -> bool:
-    """读口位置核对分级处置开关（缺省关，环境变量 `GUJI_RULING_POS_GATE=1` 开；PATCH E）。
+    """读口位置核对分级处置开关（缺省开；设 `GUJI_RULING_POS_GATE=0` 可关；PATCH E）。
 
+    SA17（2026-12-25）实测 5 册 0 误退 `human`，且 `2bf4f30` 已补齐 `actor="model", level=None` 旧回填事件识别。
     关时只计算并写 `pos_status` / `pos_iou`（统计留痕用），不改现有 `status` / `bound` 判定。
     开时按级别分级处置：
     - `ai` 级：`pos_status in ("mismatch", "drift", "split_merge")` → `status="review"`, `why=f"pos_{pos_status}"`；
@@ -113,7 +114,10 @@ def pos_gate_enabled() -> bool:
       `drift` / `split_merge` → 保留 `warn=f"pos_{pos_status}"`（不改不删原裁定）。
     """
     import os
-    return os.environ.get("GUJI_RULING_POS_GATE", "").strip().lower() in ("1", "true", "yes", "on")
+    raw = os.environ.get("GUJI_RULING_POS_GATE")
+    if raw is None or not raw.strip():
+        return True
+    return raw.strip().lower() not in ("0", "false", "no", "off")
 _MEMO: dict = {}
 _PAGE_MEMO: dict = {}    # (书, 产物库根, 页) → (cells_sha, 本页事件签名, rows)；提交一条裁决只让它那一页失效（GUJI-525）
 _VERSION = 9          # 判定规则/行格式改了就加 1，缓存自动作废（9：无框旧人裁的库图须早于当时那版切分被换掉；4：加 return_to/reason/status 三字段；5：补锚档、_prev 起点；6：图像指纹优先、行加 fp_diff；7：缓存键加字块那一步的 sha、字块图验戳；8：缓存缺字块图现切、行加 why=no_patch）

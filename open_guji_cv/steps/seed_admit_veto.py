@@ -143,10 +143,10 @@ def _shadow_veto_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: lis
 
 def _witness3_knn_veto_fn(p, ctx, page: int):
     """`witness3_knn_veto` 的判官：(栏, 格, 库首位, 整理本字) → 否决证据 dict 或 None（不否决）。见该参数说明。"""
-    from ..groups import near_knn
-    from ..groups.registry import FLOW_GROUPS
+    from ..groups import near_knn, near_registry as NR
     model = near_knn.load(p.group_flow_near_knn)
-    skip_sets = [frozenset(FLOW_GROUPS[g].members) for g in model["skip_groups"] if g in FLOW_GROUPS]
+    reg = NR.load().groups
+    skip_sets = [frozenset(reg[g].chars) for g in model["skip_groups"] if g in reg and reg[g].registered]
 
     def veto(col, rec, lib, ref):
         if not lib or not ref or lib == ref or {lib, ref} & model["skip_chars"]:

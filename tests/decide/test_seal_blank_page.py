@@ -142,7 +142,7 @@ def test_coord_placeholder_counts_as_char():
 
 
 def test_human_and_excluded_untouched():
-    h = _rec("h", 1, channel="human", provenance="human")
+    h = _rec("h", 1, channel="human", provenance="human", evidence={"pin_level": "human"})
     x = _rec("x", 2, doubts=["excluded"])
     assert _seal_blank_flip([_col(h, x)], SEAL, coord={}) == 0
     assert h.admit and x.admit

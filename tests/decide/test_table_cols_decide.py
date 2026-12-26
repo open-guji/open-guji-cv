@@ -35,12 +35,12 @@ def test_map_columns_ignores_table_carriers():
     assert C.leaf_col_shift([(T1, "天地玄黃"), (T2, "宇宙洪荒")], [], 0) == (0, 0)
 
 
-def _rec(i, channel="iron", prov="lib", admit=True):
-    return NS(id=f"b:1:{i}", char="土", admit=admit, channel=channel, provenance=prov, evidence={}, doubts=[])
+def _rec(i, channel="iron", prov="lib", admit=True, ev=None):
+    return NS(id=f"b:1:{i}", char="土", admit=admit, channel=channel, provenance=prov, evidence=dict(ev or {}), doubts=[])
 
 
 def test_table_hold_demotes_machine_keeps_human_and_body():
-    a, h = _rec("x"), _rec("y", channel="human", prov="human")
+    a, h = _rec("x"), _rec("y", channel="human", prov="human", ev={"pin_level": "human"})
     body = _rec("z")
     res = NS(columns=[NS(col=T1, chars=[a, h]), NS(col=3, chars=[body])])
     assert table_hold_pass(NS(log=lambda m: None), 1, res) == 1

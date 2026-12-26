@@ -89,15 +89,15 @@ def test_revgate_allow_u_read_on_write_still_rejected(monkeypatch, tmp_path: Pat
 
     log = EventLog(fb)
 
-    # 缺省关
-    monkeypatch.delenv("GUJI_REVGATE_ALLOW_U", raising=False)
+    # 显式设 0 可关
+    monkeypatch.setenv("GUJI_REVGATE_ALLOW_U", "0")
     assert not revgate_allow_u_enabled()
     assert list(iter_event_dicts(fb / "events")) == []
     assert list(log.read("b")) == []
     assert list(log.iter_all_cached()) == []
 
-    # 开启后：读口仅放行无 source_rev + 唯一 u 同格
-    monkeypatch.setenv("GUJI_REVGATE_ALLOW_U", "1")
+    # 缺省开：读口仅放行无 source_rev + 唯一 u 同格
+    monkeypatch.delenv("GUJI_REVGATE_ALLOW_U", raising=False)
     assert revgate_allow_u_enabled()
     recs = list(iter_event_records(fb / "events"))
     assert [e["seq"] for _f, e in recs] == [1]
@@ -124,7 +124,7 @@ def test_revgate_allow_u_read_on_write_still_rejected(monkeypatch, tmp_path: Pat
 # ── 2. bindings 位置核对与分级处置 ───────────────────────────────────────
 
 def test_pos_gate_off_only_annotates(monkeypatch):
-    monkeypatch.delenv("GUJI_RULING_POS_GATE", raising=False)
+    monkeypatch.setenv("GUJI_RULING_POS_GATE", "0")
     cur = {(1, 1): (0, 0, 10, 10), (1, 2): (0, 20, 10, 30)}
     evs = [
         _make_ev(1, "01:1:1:1", {"bbox": [0, 0, 10, 10]}, level="human"),     # same
@@ -189,9 +189,9 @@ def test_pos_gate_on_graded_ai_and_human(monkeypatch):
 
 def test_bindings_sig_tracks_pos_gate(monkeypatch):
     ev = _make_ev(1, "01:1:1:1", {"bbox": [0, 0, 10, 10]})
-    monkeypatch.delenv("GUJI_RULING_POS_GATE", raising=False)
+    monkeypatch.setenv("GUJI_RULING_POS_GATE", "0")
     s_off = B._sig([ev])
-    monkeypatch.setenv("GUJI_RULING_POS_GATE", "1")
+    monkeypatch.delenv("GUJI_RULING_POS_GATE", raising=False)
     s_on = B._sig([ev])
     assert "|posgate" not in s_off
     assert "|posgate" in s_on

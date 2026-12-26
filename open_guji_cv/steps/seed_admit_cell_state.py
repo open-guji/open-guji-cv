@@ -22,8 +22,18 @@ import re
 
 
 def _pin_strict_batch2_on() -> bool:
-    """PATCH B 第二批灰度开关（缺省关，环境变量 `GUJI_PIN_STRICT_BATCH2=1` 开）。"""
-    return os.environ.get("GUJI_PIN_STRICT_BATCH2", "").strip().lower() in ("1", "true", "yes", "on")
+    """PATCH B 第二批 7 处 A 类闸开关（缺省开；设 `GUJI_PIN_STRICT_BATCH2=0` 可关）。
+
+    SA21（2026-12-25）47 册 / 770,680 格真页核验：4 道闸 0 命中、符号闸现代包 0 误退、
+    备选列无对位闸仅精准退审脉经 3 的 3 格真 AI 钉。
+    硬护栏：若 `GUJI_PIN_LEVELS=0`（不写 `evidence.pin_level` 的旧跑法），自动关闭以免误退真 `human`。
+    """
+    if os.environ.get("GUJI_PIN_LEVELS", "").strip().lower() in ("0", "false", "no", "off"):
+        return False
+    raw = os.environ.get("GUJI_PIN_STRICT_BATCH2")
+    if raw is None or not raw.strip():
+        return True
+    return raw.strip().lower() not in ("0", "false", "no", "off")
 
 
 def _is_human_marked(rec) -> bool:

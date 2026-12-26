@@ -40,8 +40,8 @@ def test_keeps_cells_with_ref_char_text_or_coord():
 
 def test_keeps_ref_channels_human_and_excluded():
     ref = _rec("1", channel="match_ref")
-    hum = _rec("2", channel="iron", prov="human")
-    hum2 = _rec("3", channel="human")
+    hum = _rec("2", channel="iron", prov="human", ev={"pin_level": "human"})
+    hum2 = _rec("3", channel="human", ev={"pin_level": "human"})
     exc = _rec("4", ev={"excluded": 1})
     assert alt_noref_pass(CTX, 1, _res([ref, hum, hum2, exc]), _ref(have_chars=["9"])) == 0
     assert all(r.admit for r in (ref, hum, hum2, exc))

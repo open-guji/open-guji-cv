@@ -130,15 +130,15 @@ def _id_sub(cid: str | None) -> str | None:
 
 
 def _group_members(gid) -> frozenset:
-    from ..groups.registry import FLOW_GROUPS
-    spec = FLOW_GROUPS.get(gid) if gid else None
-    return spec.members if spec is not None else frozenset()
+    from ..groups import near_registry as NR
+    g = NR.load().groups.get(gid) if gid else None
+    return frozenset(g.chars) if g is not None and g.registered else frozenset()
 
 
 def _group_variant(gid) -> bool:
-    from ..groups.registry import FLOW_GROUPS
-    spec = FLOW_GROUPS.get(gid) if gid else None
-    return spec is not None and spec.kind == "variant"
+    from ..groups import near_registry as NR
+    g = NR.load().groups.get(gid) if gid else None
+    return g is not None and g.registered and (g.raw.get("registry") or {}).get("kind") == "variant"
 
 
 def _provisional_forms(gid) -> frozenset:
@@ -383,8 +383,9 @@ def _ruling_han(c) -> bool:
 
 def _override_ok(groups, a: str, b: str) -> bool:
     """a、b 同属 `groups` 里的某个字组（成员含两字）。"""
-    from ..groups.registry import FLOW_GROUPS
-    return any(g in FLOW_GROUPS and a in FLOW_GROUPS[g].members and b in FLOW_GROUPS[g].members for g in groups)
+    from ..groups import near_registry as NR
+    reg = NR.load().groups
+    return any(g in reg and reg[g].registered and a in reg[g].chars and b in reg[g].chars for g in groups)
 
 
 def _anchor_cells_sha(ctx, page: int) -> str | None:
@@ -758,7 +759,8 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
     字形宽高（`fold_aspect`，`wh` 由调用方给）按 `_FOLD_ASPECT_PAIRS` 判窄字／宽字；`fold_aspect_ctx_veto`（`dmap`＝context_decide）可否决。
     夹注 a/b 半格不处理（原 `fold_jiazhu`／`fold_aspect_jiazhu`／`fold_aspect_pairs`／`fold_aspect_ink` 无书开，2026-11-23 CV4 删）。
     框架与各书标定见 `doc/字组/折叠组.md`。"""
-    from ..groups.registry import FLOW_GROUPS
+    from ..groups import near_registry as NR
+    reg = NR.load().groups
     pairs = _FOLD_ASPECT_PAIRS
     wins: dict = {}
     no_ref = not p.fold_ref_char
@@ -788,8 +790,8 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
                 cand0 = (list(getattr(mmap.get(r.id) if mmap else None, "candidates", None) or [(None, 0.0)]))[0]
                 top = cand0[0]
                 lax = p.fold_occluded_lib_max_cov is not None and float(cand0[1] or 0.0) < p.fold_occluded_lib_max_cov
-                gid = next((g for g in p.fold_groups if g in FLOW_GROUPS and ref in FLOW_GROUPS[g].members
-                            and (lax or top in FLOW_GROUPS[g].members)), None)
+                gid = next((g for g in p.fold_groups if g in reg and reg[g].registered and ref in reg[g].chars
+                            and (lax or top in reg[g].chars)), None)
                 if gid is None:
                     continue
             if p.fold_coord_ref:
@@ -797,11 +799,11 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
                     ref, via_coord = coord[r.id], True
                 if gid is None and ref:
                     top = (list(getattr(mmap.get(r.id) if mmap else None, "candidates", None) or [(None,)]))[0][0]
-                    gid = next((g for g in p.fold_groups if g in FLOW_GROUPS and top in FLOW_GROUPS[g].members
-                                and ref in FLOW_GROUPS[g].members), None)
-            if gid not in p.fold_groups or gid not in FLOW_GROUPS:
+                    gid = next((g for g in p.fold_groups if g in reg and reg[g].registered and top in reg[g].chars
+                                and ref in reg[g].chars), None)
+            if gid not in p.fold_groups or gid not in reg or not reg[gid].registered:
                 continue
-            mem = FLOW_GROUPS[gid].members
+            mem = reg[gid].chars
             if not no_ref and (not ref or ref not in mem):
                 continue
             if p.fold_lib_top_in_group:

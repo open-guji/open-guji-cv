@@ -49,9 +49,21 @@ def _three_pins(cid_prefix: str, char: str, *, sub: str | None = None) -> tuple[
 
 def _set_flag(monkeypatch, on: bool) -> None:
     if on:
-        monkeypatch.setenv("GUJI_PIN_STRICT_BATCH2", "1")
-    else:
         monkeypatch.delenv("GUJI_PIN_STRICT_BATCH2", raising=False)
+        monkeypatch.delenv("GUJI_PIN_LEVELS", raising=False)
+    else:
+        monkeypatch.setenv("GUJI_PIN_STRICT_BATCH2", "0")
+
+
+def test_batch2_auto_disabled_when_pin_levels_off(monkeypatch):
+    monkeypatch.delenv("GUJI_PIN_STRICT_BATCH2", raising=False)
+    monkeypatch.delenv("GUJI_PIN_LEVELS", raising=False)
+    assert scs._pin_strict_batch2_on() is True
+    monkeypatch.setenv("GUJI_PIN_LEVELS", "0")
+    assert scs._pin_strict_batch2_on() is False
+    monkeypatch.delenv("GUJI_PIN_LEVELS", raising=False)
+    monkeypatch.setenv("GUJI_PIN_STRICT_BATCH2", "0")
+    assert scs._pin_strict_batch2_on() is False
 
 
 # ── 1. _jiazhu_uneven_pass ────────────────────────────────────────────────────
