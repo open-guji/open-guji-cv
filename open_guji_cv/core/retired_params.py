@@ -384,3 +384,34 @@ RETIRED.update({
     "row_segment.straight_seam_ink": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
 })
 
+_RS_B2_OFF = "开关清理 12-26（CV2 批 2）：全仓配置／页开关表／bench 零启用的 row_segment 死开关（alt_k 4 项、layout_off_tol／always、jiazhu_edge_trim、roster_grid_slots），固定关"
+_RS_B2_ON = "开关清理 12-26（CV2 批 2）：缺省开的 row_segment 开关（roster_frag_fix、roster_dense_refit、layout_raise_box、frame_edge_rules、end_band_clamp、page_map_expect），全库零册写 false、零页开关表引用，固定开"
+_CW_B2 = "开关清理 12-26（CV2 批 2）：全库零启用的 column_warp.rebinarize，固定关"
+_CB_B2_OFF = "开关清理 12-26（CV2 批 2）：全库零启用的 column_band 死开关（stroke_guard_rows、stroke_guard_narrow_reach），固定关"
+_CB_B2_ON = "开关清理 12-26（CV2 批 2）：缺省开的 column_band.rule_keep_blobs，全库零册写 false，固定开"
+_CG_B2_OFF = "开关清理 12-26（CV2 批 2）：全库零启用的 cut_gate 死开关（end_frame_hold_rows、wide_pair_hold），固定关"
+_CG_B2_ON = "开关清理 12-26（CV2 批 2）：缺省开的 cut_gate 开关（cut_inward_gap_exempt、cut_inward_gap_blob），全库零册写 false，固定开"
+RETIRED.update({
+    "row_segment.alt_k": Retired(0, "never", "1.59", "0.12.45", _RS_B2_OFF),
+    "row_segment.alt_origins": Retired(["col_slots"], "never", "1.59", "0.12.45", _RS_B2_OFF),
+    "row_segment.alt_trigger": Retired("suspect", "never", "1.59", "0.12.45", _RS_B2_OFF),
+    "row_segment.alt_judge": Retired("", "never", "1.59", "0.12.45", _RS_B2_OFF),
+    "row_segment.layout_off_tol": Retired(0, "never", "1.59", "0.12.45", _RS_B2_OFF),
+    "row_segment.layout_off_always": Retired(False, "never", "1.59", "0.12.45", _RS_B2_OFF),
+    "row_segment.jiazhu_edge_trim": Retired(0.0, "never", "1.59", "0.12.45", _RS_B2_OFF),
+    "row_segment.roster_grid_slots": Retired(False, "never", "1.59", "0.12.45", _RS_B2_OFF),
+    "row_segment.roster_frag_fix": Retired(True, "never", "1.59", "0.12.45", _RS_B2_ON),
+    "row_segment.roster_dense_refit": Retired(True, "never", "1.59", "0.12.45", _RS_B2_ON),
+    "row_segment.layout_raise_box": Retired(True, "never", "1.59", "0.12.45", _RS_B2_ON),
+    "row_segment.frame_edge_rules": Retired(True, "never", "1.59", "0.12.45", _RS_B2_ON),
+    "row_segment.end_band_clamp": Retired(True, "never", "1.59", "0.12.45", _RS_B2_ON),
+    "row_segment.page_map_expect": Retired(True, "never", "1.59", "0.12.45", _RS_B2_ON),
+    "column_warp.rebinarize": Retired(False, "never", "2.0", "0.12.45", _CW_B2),
+    "column_band.rule_keep_blobs": Retired(True, "never", "1.1", "0.12.45", _CB_B2_ON),
+    "column_band.stroke_guard_rows": Retired(0.0, "never", "1.1", "0.12.45", _CB_B2_OFF),
+    "column_band.stroke_guard_narrow_reach": Retired(0.0, "never", "1.1", "0.12.45", _CB_B2_OFF),
+    "cut_gate.cut_inward_gap_exempt": Retired(True, "never", "1.0", "0.12.45", _CG_B2_ON),
+    "cut_gate.cut_inward_gap_blob": Retired(True, "never", "1.0", "0.12.45", _CG_B2_ON),
+    "cut_gate.end_frame_hold_rows": Retired(0, "never", "1.0", "0.12.45", _CG_B2_OFF),
+    "cut_gate.wide_pair_hold": Retired(False, "never", "1.0", "0.12.45", _CG_B2_OFF),
+})

@@ -524,15 +524,10 @@ def test_foreign_flags_end_frame():
     assert not [f for f in run(500).flags if f.startswith("cell_end_frame")]     # 框收在线上方：不带框
     assert not [f for f in run(600, end_frame_rows=0).flags if f.startswith("cell_end_frame")]
     assert "end_frame_rows" not in cut_gate.CutGateParams().model_dump()
-    # 拦截档：缺省关；开了列尾带框格 hold＋end_hold，细分 frame_residue
+    # end_frame_hold_rows 已退役（CV2 批 2），固定关
     assert not any(f.hold for f in run(600).cells_foreign)
+    assert "end_frame_hold_rows" not in cut_gate.CutGateParams.model_fields
     assert "end_frame_hold_rows" not in cut_gate.CutGateParams().model_dump()
-    assert cut_gate.CutGateParams(end_frame_hold_rows=1).model_dump()["end_frame_hold_rows"] == 1
-    held = [f for f in run(600, end_frame_hold_rows=1).cells_foreign if f.hold]
-    assert [(f.slot, f.end_hold) for f in held] == [(3, True)]
-    assert not any(f.hold for f in run(500, end_frame_hold_rows=1).cells_foreign)
-    d = held[0].model_dump(mode="json")
-    assert d["hold"] and d["end_hold"] and "end_hold" not in cut_gate.CellForeign(slot=1, nb=0, out=0, hl_rows=0).model_dump(mode="json") if hasattr(cut_gate, "CellForeign") else True
     assert cut_gate.CutGateParams(end_frame_rows=0).model_dump()["end_frame_rows"] == 0
 
 
