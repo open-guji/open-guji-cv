@@ -3270,8 +3270,8 @@ class RowSegmentStep(Step):
     @staticmethod
     def _stroke_alts(ctx, p, page: int, pc: PageCells, table: dict, wins: PageWindows, ov) -> PageCells:
         """备选表里的 `lines` 行：只挪几条格界的备选（横画改归邻格）。表照本步最后的主切法写，所以放在最后套；列图高变了、
-        人裁过或人钉的列不套。本列已有别的备选时排在后面另给一个号（a2…，第四步要开 `seed_admit.alt_pick_k`、`alt_pick_swap`
-        才读得到），不挤掉它。没有这种行时 `pc` 原样返回。"""
+        人裁过或人钉的列不套。本列已有别的备选时排在后面另给一个号（a2…，第四步 `stroke_more_cols`
+        会自动读），不挤掉它。没有这种行时 `pc` 原样返回。"""
         alts = list(pc.alt_columns)
         for c in pc.columns:
             row = table.get((page, c.col)) or {}

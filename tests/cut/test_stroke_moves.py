@@ -82,3 +82,16 @@ def test_stroke_columns_go_through_admission():
     assert q.alt_select == "align" and [c.col for c in m.alt_columns] == [4]
     q, m = _stroke_admit(p, match(4), lambda: cells)
     assert q is p and [c.col for c in m.alt_columns] == [4]
+
+
+def test_stroke_alt_behind_other_alts_is_read():
+    """本列已有别的备选时笔画归属排 a2：书没开 `alt_pick_k` 也读得到它，别的 a2 仍不读，已会读的不重复。"""
+    from types import SimpleNamespace as N
+
+    from open_guji_cv.steps.seed_admit_altcut import stroke_more_cols
+    col = lambda n, aid=None, *flags: N(col=n, alt_id=aid, flags=list(flags), cells=[])  # noqa: E731
+    cells = N(columns=[col(4), col(5)], alt_columns=[col(4, "a1"), col(4, "a2", "stroke_move：挪"), col(5, "a1"), col(5, "a2", "alt_cut：别的")])
+    ref = N(alt_more={"a2": N(cand=[4, 5])})
+    assert stroke_more_cols(cells, ref, {}) == {"a2": [4]}
+    assert stroke_more_cols(cells, ref, {"a2": [4, 5]}) == {}
+    assert stroke_more_cols(cells, N(alt_more=None), {}) == {}
