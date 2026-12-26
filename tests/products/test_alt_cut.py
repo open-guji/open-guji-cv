@@ -758,7 +758,7 @@ def _inherit_fixture():
         rec(6, "a", admit=False), rec(6, "b", admit=False, char="丙")])])
     ab = dict(mb)
     ab[(4, None)] = box(345)
-    lib = {r.id: NS(id=r.id, char=r.char, matched_id=("b:1:3:5" if r.slot == 5 else None),
+    lib = {r.id: NS(id=r.id, char=r.char, matched_id=None, cand_id=("b:1:3:5" if r.slot == 5 else f"k:9:9:{r.slot}{r.sub or ''}"),
                     candidates=[(r.char, 0.99), ("丁", 0.5)]) for r in res.columns[0].chars}
     gm = NS(columns=[NS(col=3, chars=list(lib.values()))])
     return res, [gm, main, chars(mb), chars(ab), None], lib
@@ -795,20 +795,62 @@ def test_inherit_unsafe_reasons_are_general_conditions():
     def r(char="甲", ev=None, i=1):
         return AdmitRec(id=f"b:1:3:{i}", slot=i, admit=False, char=char, evidence=ev or {})
     mr = lambda ev=None: AdmitRec(id="b:1:3:9", slot=9, admit=True, channel="match_ref", char="甲", evidence=ev or {})   # noqa: E731
-    lib = lambda cands, mid=None: NS(matched_id=mid, candidates=cands)   # noqa: E731
+    lib = lambda cands, cid="k:9:9:1", mid=None: NS(matched_id=mid, cand_id=cid, candidates=cands)   # noqa: E731
     ok = lib([("甲", 0.99), ("丁", 0.5)])
     assert _inherit_unsafe(ok, r(), mr()) is None
     assert _inherit_unsafe(None, r(), mr()) == "no_lib"                                  # 没有库匹配记录
     assert _inherit_unsafe(lib([]), r(), mr()) == "top1"                                 # 没有候选
     assert _inherit_unsafe(lib([("傅", 0.9886), ("傳", 0.9878)]), r("傳"), mr()) == "top1"      # 库首位不是本字（05:172:1:13 那种）
     assert _inherit_unsafe(lib([("逺", 0.9), ("遠", 0.8)]), r("逺"), mr()) == "variant_pair"
-    assert _inherit_unsafe(ok, r(ev={"ref_only_probe": {"gap": ALT_INHERIT_MIN_GAP - 0.001}}), mr()) == "near_gap"
-    assert _inherit_unsafe(ok, r(ev={"ref_only_probe": {"gap": ALT_INHERIT_MIN_GAP + 0.001}}), mr()) is None
-    assert _inherit_unsafe(lib([("甲", 0.9)], mid="b:1:3:1"), r(i=1), mr()) == "self"        # 备选格号自证
-    assert _inherit_unsafe(lib([("甲", 0.9)], mid="b:1:3:9"), r(i=1), mr()) == "self"        # 主切法那格的刻例就是它
+    # 近似对分差：直接用 m.candidates 算（evidence.ref_only_probe 此时还没写）；次位是形近对（pair_kind 非空）且差 < 门槛才挡
+    near = lambda gap, sec="太": lib([("大", 0.99), (sec, 0.99 - gap)])   # noqa: E731
+    assert _inherit_unsafe(near(ALT_INHERIT_MIN_GAP - 0.001), r("大"), mr()) == "near_gap"            # 大／太 是 C 对、差 0.004
+    assert _inherit_unsafe(near(ALT_INHERIT_MIN_GAP + 0.001), r("大"), mr()) is None
+    assert _inherit_unsafe(near(0.001, "丁"), r("大"), mr()) is None                  # 次位不在对照表里：不按近似对挡
+    # 带上一个与 candidates 矛盾的 evidence.ref_only_probe 不影响（不读它）
+    assert _inherit_unsafe(near(0.02), r("大", ev={"ref_only_probe": {"gap": 0.0}}), mr()) is None
+    # 自证：按库首位候选刻例号 cand_id 查；没有 cand_id 再用 matched_id；两个都没有＝没查到、不沿用
+    assert _inherit_unsafe(lib([("甲", 0.9)], cid="b:1:3:1"), r(i=1), mr()) == "self"        # 备选格号自证
+    assert _inherit_unsafe(lib([("甲", 0.9)], cid="b:1:3:9"), r(i=1), mr()) == "self"        # 主切法那格的刻例就是它
+    assert _inherit_unsafe(lib([("甲", 0.9)], cid=None, mid="b:1:3:1"), r(i=1), mr()) == "self"   # 无 cand_id 退到 matched_id
+    assert _inherit_unsafe(lib([("甲", 0.9)], cid=None, mid=None), r(i=1), mr()) == "no_self_check"   # 都没有：没查到
+    # 字组：备选那遍或主切法那格任一为 review 就挡
     grp = {"group": {"decision": "review"}}
-    assert _inherit_unsafe(ok, r(ev=grp), mr()) == "group_review"                        # 备选那遍字组裁 review、主切法那格不是
-    assert _inherit_unsafe(ok, r(ev=grp), mr(grp)) is None                              # 主切法那格同样是 review：本来就放，照沿用
+    assert _inherit_unsafe(ok, r(ev=grp), mr()) == "group_review"
+    assert _inherit_unsafe(ok, r(ev=grp), mr(grp)) == "group_review"
+    assert _inherit_unsafe(ok, r(), mr(grp)) == "group_review"
+
+
+def test_model_ref_only_inherit_blocked_by_missing_self_proof_and_near_pair_gap():
+    """CV4 12-26 要的「真会挡」：库首位刻例号和命中刻例号都没有＝没查到、不沿用；库次位是形近对且分差 < 门槛不沿用；字组任一方 review 不沿用。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.steps.seed_admit_altcut import ALT_INHERIT_MIN_GAP, model_ref_only_pass
+    res, (gm, main, mc, ac, db), lib = _inherit_fixture()
+    for r in main.columns[0].chars:                      # 主切法与备选都换成「大」，库次位用 C 对「太」
+        r.char = "大"
+    for r in res.columns[0].chars:
+        r.char = "大"
+    for k in lib.values():
+        k.char, k.candidates = "大", [("大", 0.99), ("太", 0.99 - 2 * ALT_INHERIT_MIN_GAP)]
+    got = {(r.slot, r.sub): r for r in res.columns[0].chars}
+    lib["b:1:3:1"].cand_id = None                                              # 1：没有任何刻例号
+    lib["b:1:3:4"].candidates = [("大", 0.99), ("太", 0.99 - ALT_INHERIT_MIN_GAP / 2)]   # 4：分差不够（但框挪了、本来就不沿用，换 6a）
+    lib["b:1:3:6a"].candidates = [("大", 0.99), ("太", 0.99 - ALT_INHERIT_MIN_GAP / 2)]  # 6a：分差不够
+    got[(2, None)].channel = None
+    ctx = NS(log=lambda m: None)
+    model_ref_only_pass(ctx, 1, res, {3}, gm, main, mc, ac, db, inherit_cols={3})
+    assert not got[(1, None)].admit and not got[(6, "a")].admit                # 没查到自证／分差不够：留待审
+    lib["b:1:3:1"].cand_id = "k:9:9:1"
+    lib["b:1:3:6a"].candidates = [("大", 0.99), ("太", 0.5)]
+    model_ref_only_pass(ctx, 1, res, {3}, gm, main, mc, ac, db, inherit_cols={3})
+    assert got[(1, None)].admit and got[(6, "a")].admit                        # 条件解除后照沿用
+    for r in res.columns[0].chars:
+        r.admit, r.channel, r.provenance, r.evidence = False, None, "", {}
+    got[(1, None)].evidence = {"group": {"decision": "review"}}                # 备选那遍字组 review
+    next(r for r in main.columns[0].chars if r.slot == 6 and r.sub == "a").evidence = {"group": {"decision": "review"}}   # 主切法那格 review
+    model_ref_only_pass(ctx, 1, res, {3}, gm, main, mc, ac, db, inherit_cols={3})
+    assert not got[(1, None)].admit and not got[(6, "a")].admit
 
 
 def test_model_ref_only_inherit_skips_synonym_variant_pair_and_human_and_excluded():
@@ -823,7 +865,6 @@ def test_model_ref_only_inherit_skips_synonym_variant_pair_and_human_and_exclude
         r.char = ch
     for k, c in zip(lib.values(), "逺逺逺逺逺丙丙"):
         k.char, k.candidates = c, [(c, 0.9), ("遠" if k.id.endswith(":1") else "丁", 0.8)]
-        k.matched_id = None
     got = res.columns[0].chars
     got[2].channel, got[2].provenance = "human", "human"                    # 人裁（待审态的人裁也不动）
     got[3].evidence = {"excluded": "human:seg_defect"}

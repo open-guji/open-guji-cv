@@ -486,37 +486,41 @@ def model_marks_pass(ctx, page: int, res: PageAdmit, cols, main: PageAdmit, char
     return n_demoted, n_back
 
 
-#: 沿用主切法放行时，库里本字与形近对（`ref_only_probe`／候选第二位）的分差下限：小于它两字难分，留待审（CV0 12-26 定「近似对分差够」，
-#: 数取 `ref_only_probe` 的 `<0.005` 档）。
+#: 沿用主切法放行时，库里本字与候选第二位（形近对或同义异体对，`pair_kind` 非空）的分差下限：小于它两字难分，留待审（CV0 12-26 定「近似对分差够」）。
+#: **0.005 是暂定值，依据康熙那边量的 `ref_only_probe` `<0.005` 档，没在三国志、后汉书上量过**（CV4 12-26）；换书量过再改。
 ALT_INHERIT_MIN_GAP = 0.005
 
 
 def _inherit_unsafe(m, r, mr=None) -> str | None:
     """`model_ref_only_pass` 沿用主切法放行前的拦：返回拦下的原因，None＝可沿用。**查不到值一律当「没查到」、不当「没问题」**（CV0 12-26）。
     ①备选那遍没有这一格的库匹配记录（`m` 为 None）：没查到；
-    ②库命中的刻例就是本格自己（自证；备选格号与主切法那格 `mr.id` 都比，格号口径同 `_is_self`；u 在本步取不到，按图摘自证由 glyph_match 的
-      `img_self_kept` 记录，要证「自证 0」看那份 dump）；
+    ②自证：库首位候选的刻例号（`cand_id`，没有再用 `matched_id`）就是本格自己（备选格号与主切法那格 `mr.id` 都比，口径同 `_is_self`）；
+      两个刻例号都没有＝没查到（`no_self_check`），不沿用；
     ③库候选首位不是本字（傳／傅这类）：没查到首位就当没查到；
-    ④库候选第二位与本字是同义异体对（`pair_kind`＝V）、或 `ref_only_probe`（形近对分差）小于 `ALT_INHERIT_MIN_GAP`：两字难分；
-    ⑤备选那遍被字组裁成 review（`evidence.group.decision`）而主切法那格不是 review：字组的拦是备选那遍新得的信息，不推翻。"""
+    ④库候选第二位与本字是同义异体对（`pair_kind`＝V）：两字难分；第二位与本字是形近对（`pair_kind` 非空）且首位减次位的分差小于
+      `ALT_INHERIT_MIN_GAP`：难分。**分差直接用 `m.candidates` 算**（`evidence.ref_only_probe` 要到后面的 `ref_only_form_pass` 才写，这里读不到）；
+    ⑤字组裁决：备选那遍或主切法那格任一为 review 就不沿用。"""
     if m is None:
         return "no_lib"
     from ..pair_kind import V, pair_kind
+    from .admit_risks import _top_cand_id
     from .char_decide_reasons import _is_self
-    mid = getattr(m, "matched_id", None)
-    if mid and (_is_self(r.id, mid) or (mr is not None and _is_self(mr.id, mid))):
+    cid = _top_cand_id({"cand_id": getattr(m, "cand_id", None), "cand_ids": None}) or getattr(m, "matched_id", None)
+    if not cid:
+        return "no_self_check"
+    if _is_self(r.id, cid) or (mr is not None and _is_self(mr.id, cid)):
         return "self"
     cands = getattr(m, "candidates", None) or []
     if not cands or cands[0][0] != r.char:
         return "top1"
-    if len(cands) > 1 and cands[1][0] != r.char and pair_kind(r.char, cands[1][0]) == V:
-        return "variant_pair"
-    gap = ((r.evidence or {}).get("ref_only_probe") or {}).get("gap")
-    if gap is not None and gap < ALT_INHERIT_MIN_GAP:
-        return "near_gap"
-    if ((r.evidence or {}).get("group") or {}).get("decision") == "review" and \
-            ((getattr(mr, "evidence", None) or {}).get("group") or {}).get("decision") != "review":
-        return "group_review"
+    if len(cands) > 1 and cands[1][0] != r.char and (pk := pair_kind(r.char, cands[1][0])):
+        if pk == V:
+            return "variant_pair"
+        if float(cands[0][1]) - float(cands[1][1]) < ALT_INHERIT_MIN_GAP:
+            return "near_gap"
+    for rec in (r, mr):
+        if ((getattr(rec, "evidence", None) or {}).get("group") or {}).get("decision") == "review":
+            return "group_review"
     return None
 
 
