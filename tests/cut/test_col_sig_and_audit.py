@@ -519,3 +519,40 @@ def test_audit_flat_chars_schema(tmp_path: Path):
     )
     assert res["page_status_counts"]["aligned"] == 1
     assert res["tag_counts"]["exact"] == 1
+
+
+def test_sig_from_dzg_col_counts_mnc_runs():
+    # Modeled directly on real 殿本總目 19:158:4 (id=0001-3264 no=12): 6 Manchu glyph runs.
+    dzg_col = {
+        "no": 12,
+        "runs": [
+            {"t": "note", "start": 2, "r": [[0, "昂"]], "l": []},
+            {"t": "mnc", "start": 3, "s": "ᠠᠣ"},
+            {"t": "note", "start": 4, "r": [[0, "敖"]], "l": []},
+            {"t": "text", "start": 5, "s": "等字反居"},
+            {"t": "mnc", "start": 9, "s": "ᡝ"},
+            {"t": "note", "start": 10, "r": [[0, "額"]], "l": []},
+            {"t": "mnc", "start": 11, "s": "ᡝᡳ"},
+            {"t": "note", "start": 12, "r": [[0, "額依"]], "l": []},
+            {"t": "mnc", "start": 14, "s": "ᡝᠨ"},
+            {"t": "note", "start": 15, "r": [[0, "恩"]], "l": []},
+            {"t": "mnc", "start": 16, "s": "ᡝᠩ"},
+            {"t": "note", "start": 17, "r": [[0, "鞥"]], "l": []},
+            {"t": "mnc", "start": 18, "s": "ᡝᠣ"},
+            {"t": "note", "start": 19, "r": [[0, "歐"]], "l": []},
+            {"t": "text", "start": 20, "s": "等"},
+        ],
+    }
+    sig = col_sig.sig_from_dzg_col(dzg_col)
+    assert sig is not None
+    assert sig.n_char == 11   # 5 Han + 6 mnc cells
+    assert sig.n_a == 8
+    assert sig.n_b == 0
+    assert sig.n_total == 19
+    assert sig.runs_sig == (
+        ("n", 1, 0), ("c", 1), ("n", 1, 0), ("c", 5),
+        ("n", 1, 0), ("c", 1), ("n", 2, 0), ("c", 1),
+        ("n", 1, 0), ("c", 1), ("n", 1, 0), ("c", 1),
+        ("n", 1, 0), ("c", 1),
+    )
+
