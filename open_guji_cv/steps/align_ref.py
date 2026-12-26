@@ -1371,6 +1371,7 @@ class AlignRefStep(Step):
                                               note=REF_NONE_NOTE, ref_kind="none")}
         match: PageMatch | None = _opt(ctx, "glyph_match", page)
         match = agree_unsure(match)
+        p, match = _stroke_admit(p, match, lambda: _opt(ctx, "cells", page))
         ocr: PageOcr | None = None          # Step5-c 已删（2026-10-18）：OCR 这一路恒缺席
         rare = (topk_src_map(ctx, page, p.rare_topk, p.read_3c)
                 if p.rare_topk else None)
@@ -2380,6 +2381,19 @@ def _agree(res: PageAlignRef, carrier, match, col: int) -> int:
            for cc in match.columns if cc.col == col for r in cc.chars}
     return sum(1 for r in res.coord if r.col == col and r.ref_char
                and (carrier(r.id) == r.ref_char or r.ref_char in top.get(r.id, ())))
+
+
+def _stroke_admit(p, match, cells_of):
+    """笔画归属的备选列（row_segment `stroke_moves`，列旗 `stroke_move`）只能由准入后按整理本挑。书没开 `alt_select: admit` 时：
+    本页的备选全是这一种 → 本页按 admit 走；还有别的备选 → 别的照书的设置挑，这一种不看。返回 (参数, 匹配)。"""
+    if match is None or not match.alt_columns or p.alt_select == "admit":
+        return p, match
+    strokes = {(c.col, alt_id_of(c)) for c in getattr(cells_of(), "alt_columns", None) or []
+               if any(str(f).startswith("stroke_move") for f in c.flags or [])}
+    rest = [c for c in match.alt_columns if (c.col, alt_id_of(c)) not in strokes]
+    if not rest:
+        return p.model_copy(update={"alt_select": "admit"}), match
+    return p, (match.model_copy(update={"alt_columns": rest}) if len(rest) < len(match.alt_columns) else match)
 
 
 def _more_alt_ids(match, cells) -> list[str]:

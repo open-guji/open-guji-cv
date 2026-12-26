@@ -1,0 +1,84 @@
+"""笔画归属的两遍跑法：表怎么存、哪些页过期、管线什么时候重跑、第四步怎么认这种备选。算法本身见 tests/seg/test_stroke_owner.py。"""
+from __future__ import annotations
+
+import argparse
+from types import SimpleNamespace as NS
+
+import pytest
+
+import open_guji_cv.steps  # noqa: F401
+from open_guji_cv import cli_v2
+from open_guji_cv.core import stroke_moves as SM
+from open_guji_cv.core.engine import params_hash
+from open_guji_cv.steps.align_ref import _stroke_admit
+from open_guji_cv.steps.row_segment import RowSegmentParams
+
+ROW = {"vol": "b", "page": 3, "col": 5, "lines": [{"slot": 1, "sub": None, "was": 90.0, "y": 70.0}]}
+
+
+@pytest.fixture
+def table(tmp_path, monkeypatch):
+    monkeypatch.setattr(SM, "table_path", lambda book: tmp_path / "stroke_moves" / f"{book}.jsonl")
+
+
+def test_table_only_reports_pages_whose_rows_changed(table):
+    assert SM.load("b") == {} and SM.page_rows("b", 3) == {}
+    assert SM.update("b", {3: {"page": 3, "in": "x", "rows": [ROW]}, 4: {"page": 4, "in": "y", "rows": []}}) == [3]
+    assert SM.page_rows("b", 3) == {5: ROW} and SM.load("b")[4]["in"] == "y"
+    assert SM.update("b", {3: {"page": 3, "in": "z", "rows": [ROW]}}) == []         # 输入变了、改法没变：不用重跑
+    assert SM.update("b", {3: {"page": 3, "in": "z", "rows": []}}) == [3]           # 不用挪了也要重跑，撤掉备选
+
+
+def test_only_pages_with_rows_get_a_fingerprint_key(table):
+    on, off = RowSegmentParams(), RowSegmentParams(stroke_moves=False)
+    assert params_hash(on) == params_hash(off)
+    assert RowSegmentParams(**off.model_dump()).stroke_moves is False
+    assert SM.token("row_segment", on, "b", 3) is None
+    SM.update("b", {3: {"page": 3, "in": "x", "rows": [ROW]}, 4: {"page": 4, "in": "y", "rows": []}})
+    assert SM.token("row_segment", on, "b", 3)
+    assert SM.token("row_segment", on, "b", 4) is None
+    assert SM.token("row_segment", off, "b", 3) is None and SM.token("cell_shrink", on, "b", 3) is None
+
+
+def test_second_pass_reruns_changed_pages_from_row_segment(monkeypatch):
+    from open_guji_cv.ops import stroke_moves_gen as G
+    allsteps = ["row_segment", "cell_shrink", "align_ref", "char_decide"]
+    on = NS(stroke_moves=True)
+    eng = NS(book=NS(id="b"), pipeline=NS(steps=allsteps), ctx=NS(params_for=lambda s: on))
+    monkeypatch.setattr(cli_v2, "cli_steps", lambda e, a, b: allsteps[allsteps.index(a):allsteps.index(b) + 1])
+    monkeypatch.setattr(G, "build", lambda book, pages, jobs, log: [p for p in pages if p == 3])
+    ran = []
+
+    def go(steps):
+        ran.clear()
+        args = argparse.Namespace(pages="3,4", force=True, jobs=1)
+        rc = cli_v2._stroke_second_pass(args, eng, steps, [3, 4], lambda a, st, pg: ran.append((a.pages, a.force, st, pg)) or 7)
+        return rc
+    assert go(allsteps) == 7 and ran == [("3", False, allsteps, [3])]
+    assert go(["align_ref", "char_decide"]) == 7 and ran[0][2] == allsteps          # 从第四步起跑的也回到切字重跑
+    assert go(["row_segment", "cell_shrink"]) == 0 and not ran                      # 没跑到定字收尾
+    on.stroke_moves = False
+    assert go(allsteps) == 0 and not ran
+    on.stroke_moves = True
+
+    def boom(*a, **k):
+        raise RuntimeError("没有模型")
+    monkeypatch.setattr(G, "build", boom)
+    assert go(allsteps) == 0 and not ran                                             # 出表失败：保住第一遍的结果
+
+
+def test_stroke_columns_go_through_admission():
+    """书没开 `alt_select: admit`：本页只有笔画归属的备选 → 按 admit；混着别的备选 → 别的照旧，这一种不看。"""
+    from open_guji_cv.steps.align_ref import AlignRefParams
+
+    def match(*cols):
+        from open_guji_cv.products.kinds.recog import ColumnMatch, PageMatch
+        return PageMatch.model_construct(page=1, columns=[], alt_columns=[ColumnMatch.model_construct(col=c, chars=[], alt_id=None) for c in cols])
+    p = AlignRefParams.model_construct(alt_select="align")
+    cells = NS(alt_columns=[NS(col=3, alt_id=None, flags=["stroke_move：…"]), NS(col=4, alt_id=None, flags=["alt_cut：…"])])
+    q, m = _stroke_admit(p, match(3), lambda: cells)
+    assert q.alt_select == "admit" and len(m.alt_columns) == 1 and p.alt_select == "align"
+    q, m = _stroke_admit(p, match(3, 4), lambda: cells)
+    assert q.alt_select == "align" and [c.col for c in m.alt_columns] == [4]
+    q, m = _stroke_admit(p, match(4), lambda: cells)
+    assert q is p and [c.col for c in m.alt_columns] == [4]

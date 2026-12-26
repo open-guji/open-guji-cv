@@ -15,6 +15,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_serializer, model_validator
 
 from ..core.book import _expand_pages
+from ..core import stroke_moves as _stroke_moves
 from ..core.spec import StepSpec, column_key
 from ..core.step import RunContext, Step, register_step
 from ..products.kinds.cells import CellRec, ColumnCells, CutPointCandidates, PageCells, SeamCandidate, seam_ys
@@ -2044,6 +2045,10 @@ class RowSegmentParams(BaseModel):
     #: 行里带 `cells`（整列写定，`scripts/yolo_alt_cells.py`：YOLO 框字＋小注分类器，夹注分 a/b）时按格出备选（旗 `alt_cells`，
     #: 裁图走职名列逐格裁法，配 `cell_shrink.manual_ink_fit`），列图高与表的 `col_h` 差过 `LAYOUT_CUTS_H_TOL` 不套。
     alt_cuts: str = ""
+    #: **笔画归属**（2026-12-26）：隔白的一横、一点一横归上字还是归下字。管线跑完第四步自动出表（`core/stroke_moves.py`，
+    #: `corpus/stroke_moves/<册>.jsonl`），只把有改动的页从本步重跑：表里的列照抄主切法、换几条格界另出一份备选，第四步按整理本挑。
+    #: **缺省开**（四部文淵閣正史、脉经、殿本等看图验过）；不进参数 dump，有行的页另有按页指纹键。没有整理本的册不出表，等于没开。
+    stroke_moves: bool = True
     alt_cuts_fingerprint: str = ""       # alt_cuts 表内容 sha，开着时自动填
     #: **逐列字数表**（2026-11-30 脉经 Q2，CV2）：逐列格数表（jsonl，行 `{vol, page, col, n}`，可带 `uniform: false`）的路径
     #: （相对工作区，或 `corpus/…`）。表里有的列，主切法的正文格数取表的 `n`，不取册的 `chars_per_line`（同人裁逐列字数
@@ -2246,6 +2251,8 @@ class RowSegmentParams(BaseModel):
             # 写 false 的只在算指纹时去键：普通 dump 留着，重建参数时才不会落回缺省开。
             if self.blank_column_grid or hashing:
                 d.pop("blank_column_grid", None)
+        if self.stroke_moves or hashing:
+            d.pop("stroke_moves", None)       # 指纹走按页键（core/stroke_moves.token）；写 false 的普通 dump 留着，重建时不落回缺省开
         if self.roster_frag_fix or hashing:
             d.pop("roster_frag_fix", None)
         if self.roster_dense_refit or hashing:
@@ -3346,8 +3353,9 @@ class RowSegmentStep(Step):
             alt_out = [c for c in alt_out if c.col in keep]
             if alt_out:
                 pc = pc.model_copy(update={"alt_columns": alt_out})
-        if alt_cuts_tab:
-            pc = self._stroke_alts(ctx, p, page, pc, alt_cuts_tab, wins, ov)
+        moves = {(page, c): r for c, r in _stroke_moves.page_rows(ctx.book.id, page).items()} if p.stroke_moves else {}
+        if alt_cuts_tab or moves:
+            pc = self._stroke_alts(ctx, p, page, pc, {**alt_cuts_tab, **moves}, wins, ov)
         return {"cells": pc}
 
     @staticmethod
