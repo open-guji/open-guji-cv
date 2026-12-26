@@ -163,6 +163,13 @@ def model_alt_cols(cells, alt_id=None) -> dict[int, list[str]]:
     return out
 
 
+def swap_alt_cols(cells, alt_id=None) -> set[int]:
+    """备选那份是备选格表（模型切线）整列格、且**顶掉了本列已有的算法备选**的列（row_segment `ALT_CELLS_SWAP_FLAG`，`alt_cells_first` 起作用的那种）。"""
+    from .row_segment import ALT_CELLS_SWAP_FLAG
+    return {c.col for c in (getattr(cells, "alt_columns", None) or []) if getattr(c, "origin", None) == "model"
+            and any(str(f).startswith("alt_cells_swap") for f in (c.flags or [])) and alt_id_of(c) == want_alt_id(alt_id, c.col)}
+
+
 def stroke_alt_cols(cells, alt_id=None) -> dict[int, set[str]]:
     """备选那份是「照抄主切法、只把一道横改归邻格」的列（row_segment `ALT_STROKE_FLAG`）→ 挪过界线的格号（`3`、`12b`）。
     按格界认，不按裁出来的字框：框末几道修整只走主切法，格界没动的格两边字框也可能差几个像素。"""
@@ -479,23 +486,42 @@ def model_marks_pass(ctx, page: int, res: PageAdmit, cols, main: PageAdmit, char
     return n_demoted, n_back
 
 
-def _inherit_unsafe(m, r) -> bool:
-    """`model_ref_only_pass` 沿用主切法放行前的拦：①库命中的刻例就是本格自己（自证，没有独立证据）；
-    ②库候选第二位与本格字是同义异体对（`pair_kind`＝V：逺／遠、隂／陰、稅／税、㑹／會），整理本取了异体形、
-    这类格两路看图常读成另一形，留待审。"""
+#: 沿用主切法放行时，库里本字与形近对（`ref_only_probe`／候选第二位）的分差下限：小于它两字难分，留待审（CV0 12-26 定「近似对分差够」，
+#: 数取 `ref_only_probe` 的 `<0.005` 档）。
+ALT_INHERIT_MIN_GAP = 0.005
+
+
+def _inherit_unsafe(m, r, mr=None) -> str | None:
+    """`model_ref_only_pass` 沿用主切法放行前的拦：返回拦下的原因，None＝可沿用。**查不到值一律当「没查到」、不当「没问题」**（CV0 12-26）。
+    ①备选那遍没有这一格的库匹配记录（`m` 为 None）：没查到；
+    ②库命中的刻例就是本格自己（自证；备选格号与主切法那格 `mr.id` 都比，格号口径同 `_is_self`；u 在本步取不到，按图摘自证由 glyph_match 的
+      `img_self_kept` 记录，要证「自证 0」看那份 dump）；
+    ③库候选首位不是本字（傳／傅这类）：没查到首位就当没查到；
+    ④库候选第二位与本字是同义异体对（`pair_kind`＝V）、或 `ref_only_probe`（形近对分差）小于 `ALT_INHERIT_MIN_GAP`：两字难分；
+    ⑤备选那遍被字组裁成 review（`evidence.group.decision`）而主切法那格不是 review：字组的拦是备选那遍新得的信息，不推翻。"""
     if m is None:
-        return False
+        return "no_lib"
     from ..pair_kind import V, pair_kind
     from .char_decide_reasons import _is_self
     mid = getattr(m, "matched_id", None)
-    if mid and _is_self(r.id, mid):
-        return True
+    if mid and (_is_self(r.id, mid) or (mr is not None and _is_self(mr.id, mid))):
+        return "self"
     cands = getattr(m, "candidates", None) or []
-    return len(cands) > 1 and cands[1][0] != r.char and pair_kind(r.char, cands[1][0]) == V
+    if not cands or cands[0][0] != r.char:
+        return "top1"
+    if len(cands) > 1 and cands[1][0] != r.char and pair_kind(r.char, cands[1][0]) == V:
+        return "variant_pair"
+    gap = ((r.evidence or {}).get("ref_only_probe") or {}).get("gap")
+    if gap is not None and gap < ALT_INHERIT_MIN_GAP:
+        return "near_gap"
+    if ((r.evidence or {}).get("group") or {}).get("decision") == "review" and \
+            ((getattr(mr, "evidence", None) or {}).get("group") or {}).get("decision") != "review":
+        return "group_review"
+    return None
 
 
 def model_ref_only_pass(ctx, page: int, res: PageAdmit, cols, gm_alt, main: PageAdmit, chars_main, chars_alt, glyph_db=None,
-                        stroke_cols=()) -> int:
+                        stroke_cols=(), inherit_cols=()) -> int:
     """选定模型切法的列（`cols`）里，放行没有独立证据的格退回待审。→ 净降级格数（下面「沿用」的格记负）。
     选列看的就是和整理本相合多少，换过来的格再凭整理本放行，是拿同一份证据用两次。算有独立证据的两种：
     ①**框没变**（主切法有框重合 ≥ `ALT_INHERIT_IOU` 的格，且那格在主切法里也放行了同一个字）：不换列它照样放行，换列没给它添证据；
@@ -523,11 +549,13 @@ def model_ref_only_pass(ctx, page: int, res: PageAdmit, cols, gm_alt, main: Page
         mrec = [(bm[k], r) for r in (cm.chars if cm else []) if r.admit and r.char and (k := (r.slot, r.sub or "")) in bm]
         for r in col.chars or []:
             if not r.admit and r.char and not _is_human(r) and "excluded" not in (r.evidence or {}) and not (r.evidence or {}).get("seg_kind"):
+                if col.col not in inherit_cols:
+                    continue                 # 只在「备选格表顶掉了本列算法备选」的列沿用（ALT_CELLS_SWAP_FLAG）；本来就用着模型备选的列不新放
                 # 框没变（重合 ≥ ALT_INHERIT_IOU）、主切法放行了同一个字：换列没改这一格，备选那遍丢了整理本对位证据才没放，沿用主切法的放行
                 box = ba.get((r.slot, r.sub or ""))
                 mr = next((m for b, m in mrec if box is not None and m.char == r.char and m.channel == "match_ref"
                            and _iou(box, b) >= ALT_INHERIT_IOU), None)
-                if mr is not None and not _inherit_unsafe(lib.get(r.id), r):
+                if mr is not None and _inherit_unsafe(lib.get(r.id), r, mr) is None:
                     r.admit, r.channel, r.provenance = True, mr.channel, mr.provenance
                     r.doubts = list(mr.doubts or [])
                     r.evidence = {**(r.evidence or {}), "inherit_main": {"id": mr.id, "channel": mr.channel}}

@@ -988,6 +988,8 @@ ALT_STROKE_FLAG = "stroke_move：主切法只挪了几条格界的备选（横�
 #: 后面接「格号=整理本字」，逗号分隔：挪过的每一格都按整理本那个字比过，改后更像。第四步对位出同样的字才认这条依据（`stroke_ref_cols`）
 ALT_STROKE_REF = "stroke_ref："
 ALT_CELLS_FLAG = "alt_cells：备选格线表里整列写定的格（YOLO 框字＋小注分类器），下游按列挑"
+#: 备选格表的整列格**顶掉了**本列已有的算法备选（`alt_cells_first` 起作用的那种）：下游 `model_ref_only_pass` 只在这种列沿用主切法的放行。
+ALT_CELLS_SWAP_FLAG = "alt_cells_swap：本列的算法备选被备选格表的整列格顶掉（alt_cells_first）"
 
 
 #: 多备选（`alt_k`）每份备选的来源名（`ColumnCells.origin`）。前四个是原有的备选出法（`alt_cut`／`alt_nojz`／备选表／逐列字数表
@@ -3374,6 +3376,7 @@ class RowSegmentStep(Step):
                 cc_ = _apply_manual_cells(one, {gc.col: row_ac["cells"]}, gate, wins).columns[0]
                 if cc_ is not out[-1] and not _alt_same_ink_cells(out[-1].cells, cc_.cells):
                     cc_ = cc_.model_copy(update={"flags": [*cc_.flags, ALT_CELLS_FLAG,
+                                                           *([ALT_CELLS_SWAP_FLAG] if any(a_.col == gc.col for a_ in alt_out) else []),
                                                            *([f"alt_follow：备选表按版框平移 {ac_dy:+g}px"] if ac_dy else [])],
                                                  # 表行写了 `src: model:…`（整列切分模型出的格）→ 记来源，定字按「和整理本相合」挑列；别的表照旧不写
                                                  **({"origin": ALT_ORIGIN_MODEL} if str(row_ac.get("src") or "").startswith("model") else {})})

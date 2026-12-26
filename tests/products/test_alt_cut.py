@@ -732,8 +732,9 @@ def test_yolo_alt_cuts_clean_and_cuts():
     assert lead[:4] == [0.0, round(top / 3, 1), round(2 * top / 3, 1), round(top, 1)]
 
 
-def _inherit_fixture(sub_a="", sub_b=""):
-    """备选那遍丢了整理本对位证据、全落待审的格：框没变且主切法 match_ref 放行同字的沿用放行（一份正文列、一份夹注 a/b）。"""
+def _inherit_fixture():
+    """备选那遍丢了整理本对位证据、全落待审的格：框没变且主切法 match_ref 放行同字的沿用放行（一份正文列、一份夹注 a/b）。
+    返回 (res, 其余实参, 备选库匹配记录表 lib)；每格都有库匹配记录（首位＝本字）。"""
     from types import SimpleNamespace as NS
 
     from open_guji_cv.products.kinds.recog import AdmitRec, ColumnAdmit, PageAdmit
@@ -757,19 +758,24 @@ def _inherit_fixture(sub_a="", sub_b=""):
         rec(6, "a", admit=False), rec(6, "b", admit=False, char="丙")])])
     ab = dict(mb)
     ab[(4, None)] = box(345)
-    gm = NS(columns=[NS(col=3, chars=[NS(id="b:1:3:5", char="甲", matched_id="b:1:3:5", candidates=[("甲", 0.9), ("丁", 0.1)])])])
-    return res, (gm, main, chars(mb), chars(ab), None)
+    lib = {r.id: NS(id=r.id, char=r.char, matched_id=("b:1:3:5" if r.slot == 5 else None),
+                    candidates=[(r.char, 0.99), ("丁", 0.5)]) for r in res.columns[0].chars}
+    gm = NS(columns=[NS(col=3, chars=list(lib.values()))])
+    return res, [gm, main, chars(mb), chars(ab), None], lib
 
 
 def test_model_ref_only_inherits_main_admit_when_box_and_char_unchanged():
     """alt_cells_first 缺省开的配套（CV4 复核条件）：只沿用主切法 match_ref 放行、同字、框重合 ≥ ALT_INHERIT_IOU 的格；
-    match_solo／coord_fallback、字不同、框挪了、本格自证的刻例都不沿用；夹注 a/b 格同样按（slot, sub）找框。记 evidence.inherit_main。"""
+    match_solo／coord_fallback、字不同、框挪了、本格自证的刻例都不沿用；夹注 a/b 格同样按（slot, sub）找框。记 evidence.inherit_main。
+    只在备选格表顶掉了本列算法备选的列（`inherit_cols`）沿用：本来就用着模型备选的列一格不新放。"""
     from types import SimpleNamespace as NS
 
     from open_guji_cv.steps.seed_admit_altcut import model_ref_only_pass
-    res, args = _inherit_fixture()
+    res, args, _lib = _inherit_fixture()
     ctx = NS(log=lambda m: None)
-    assert model_ref_only_pass(ctx, 1, res, {3}, *args) == -2            # 净降级＝−沿用格数
+    assert model_ref_only_pass(ctx, 1, res, {3}, *args) == 0                     # 没给 inherit_cols：不沿用
+    assert not any(r.admit for r in res.columns[0].chars)
+    assert model_ref_only_pass(ctx, 1, res, {3}, *args, inherit_cols={3}) == -2   # 净降级＝−沿用格数
     got = {(r.slot, r.sub): r for r in res.columns[0].chars}
     assert [k for k, r in got.items() if r.admit] == [(1, None), (6, "a")]
     assert got[(1, None)].evidence["inherit_main"] == {"id": "b:1:3:1", "channel": "match_ref"}
@@ -779,31 +785,55 @@ def test_model_ref_only_inherits_main_admit_when_box_and_char_unchanged():
         assert not got[k].admit and "inherit_main" not in got[k].evidence
 
 
+def test_inherit_unsafe_reasons_are_general_conditions():
+    """沿用前的拦是通用条件、不按格号开名单；查不到值（没有库匹配记录／候选）当没查到、不当没问题（CV0 12-26）。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.products.kinds.recog import AdmitRec
+    from open_guji_cv.steps.seed_admit_altcut import ALT_INHERIT_MIN_GAP, _inherit_unsafe
+
+    def r(char="甲", ev=None, i=1):
+        return AdmitRec(id=f"b:1:3:{i}", slot=i, admit=False, char=char, evidence=ev or {})
+    mr = lambda ev=None: AdmitRec(id="b:1:3:9", slot=9, admit=True, channel="match_ref", char="甲", evidence=ev or {})   # noqa: E731
+    lib = lambda cands, mid=None: NS(matched_id=mid, candidates=cands)   # noqa: E731
+    ok = lib([("甲", 0.99), ("丁", 0.5)])
+    assert _inherit_unsafe(ok, r(), mr()) is None
+    assert _inherit_unsafe(None, r(), mr()) == "no_lib"                                  # 没有库匹配记录
+    assert _inherit_unsafe(lib([]), r(), mr()) == "top1"                                 # 没有候选
+    assert _inherit_unsafe(lib([("傅", 0.9886), ("傳", 0.9878)]), r("傳"), mr()) == "top1"      # 库首位不是本字（05:172:1:13 那种）
+    assert _inherit_unsafe(lib([("逺", 0.9), ("遠", 0.8)]), r("逺"), mr()) == "variant_pair"
+    assert _inherit_unsafe(ok, r(ev={"ref_only_probe": {"gap": ALT_INHERIT_MIN_GAP - 0.001}}), mr()) == "near_gap"
+    assert _inherit_unsafe(ok, r(ev={"ref_only_probe": {"gap": ALT_INHERIT_MIN_GAP + 0.001}}), mr()) is None
+    assert _inherit_unsafe(lib([("甲", 0.9)], mid="b:1:3:1"), r(i=1), mr()) == "self"        # 备选格号自证
+    assert _inherit_unsafe(lib([("甲", 0.9)], mid="b:1:3:9"), r(i=1), mr()) == "self"        # 主切法那格的刻例就是它
+    grp = {"group": {"decision": "review"}}
+    assert _inherit_unsafe(ok, r(ev=grp), mr()) == "group_review"                        # 备选那遍字组裁 review、主切法那格不是
+    assert _inherit_unsafe(ok, r(ev=grp), mr(grp)) is None                              # 主切法那格同样是 review：本来就放，照沿用
+
+
 def test_model_ref_only_inherit_skips_synonym_variant_pair_and_human_and_excluded():
     """库候选第二位与本格字是同义异体对（逺／遠）不沿用；人裁、已标排除、切坏（seg_kind）的格不动。"""
     from types import SimpleNamespace as NS
 
-    from open_guji_cv.products.kinds.recog import AdmitRec, ColumnAdmit, PageAdmit
     from open_guji_cv.steps.seed_admit_altcut import model_ref_only_pass
-    res, (gm, main, mc, ac, db) = _inherit_fixture()
+    res, (gm, main, mc, ac, db), lib = _inherit_fixture()
     for r, ch in zip(main.columns[0].chars, "逺逺逺逺逺乙乙"):
         r.char = ch
     for r, ch in zip(res.columns[0].chars, "逺逺逺逺逺丙丙"):
         r.char = ch
-    gm = NS(columns=[NS(col=3, chars=[NS(id="b:1:3:1", char="逺", matched_id="b:9:9:9", candidates=[("逺", 0.9), ("遠", 0.8)]),
-                                      NS(id="b:1:3:3", char="逺", matched_id="b:9:9:9", candidates=[("逺", 0.9), ("甲", 0.8)])])])
+    for k, c in zip(lib.values(), "逺逺逺逺逺丙丙"):
+        k.char, k.candidates = c, [(c, 0.9), ("遠" if k.id.endswith(":1") else "丁", 0.8)]
+        k.matched_id = None
     got = res.columns[0].chars
     got[2].channel, got[2].provenance = "human", "human"                    # 人裁（待审态的人裁也不动）
     got[3].evidence = {"excluded": "human:seg_defect"}
     got[4].evidence = {"seg_kind": "model_ref_only"}
     ctx = NS(log=lambda m: None)
-    model_ref_only_pass(ctx, 1, res, {3}, gm, main, mc, ac, db)
+    model_ref_only_pass(ctx, 1, res, {3}, gm, main, mc, ac, db, inherit_cols={3})
     adm = {r.slot: r.admit for r in res.columns[0].chars if r.sub is None}
     assert adm == {1: False, 2: False, 3: False, 4: False, 5: False}         # 1 异体对；2 主切法 match_solo；3 人裁；4 排除；5 切坏
-    assert (rr := res.columns[0].chars[0]).evidence.get("inherit_main") is None
-    # 候选第二位不是异体：第 3 格（id b:1:3:3）本该沿用，但它是人裁，这里改回非人裁验证
-    got[2].channel, got[2].provenance = None, ""
-    model_ref_only_pass(ctx, 1, res, {3}, gm, main, mc, ac, db)
+    got[2].channel, got[2].provenance = None, ""                            # 把第 3 格改回非人裁：它本该沿用
+    model_ref_only_pass(ctx, 1, res, {3}, gm, main, mc, ac, db, inherit_cols={3})
     assert res.columns[0].chars[2].admit and res.columns[0].chars[2].evidence["inherit_main"]["id"] == "b:1:3:3"
 
 
@@ -814,10 +844,10 @@ def test_alt_cells_first_trail_replays_inherit():
     from open_guji_cv.steps import admit_score as S
     from open_guji_cv.steps import seed_admit as SA
     from open_guji_cv.steps.admit_rules import rules_for
-    res, args = _inherit_fixture()
+    res, args, _lib = _inherit_fixture()
     ctx = NS(log=lambda m: None)
     S.mark_base([res.columns[0]])
-    SA.model_ref_only_pass(ctx, 1, res, {3}, *args)
+    SA.model_ref_only_pass(ctx, 1, res, {3}, *args, inherit_cols={3})
     got = {(r.slot, r.sub): r for r in res.columns[0].chars}
     assert got[(1, None)].evidence[S.TRAIL][-1][:2] == ["model_ref_only", "+"]
     rules = rules_for()
