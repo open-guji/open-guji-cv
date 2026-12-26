@@ -334,6 +334,10 @@ def _stroke_second_pass(args, eng, steps: list[str], pages: list[int], run) -> i
         return 0
     if not changed:
         return 0
+    from .core.spec import page_key
+    from .report.slots import cells_step
+    for pg in changed:          # 切分产物只留一代：先把人裁时的那代另留，重跑后人裁照样挂得上
+        eng.store.keep_prev(eng.book.id, cells_step(eng.book.id), page_key(pg))
     again = argparse.Namespace(**{**vars(args), "pages": ",".join(map(str, changed)), "force": False})
     print(f"── 笔画归属：{len(changed)} 页从 row_segment 重跑（{again.pages}）", flush=True)
     return run(again, cli_steps(eng, "row_segment", steps[-1]), changed)

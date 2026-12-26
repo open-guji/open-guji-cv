@@ -42,9 +42,11 @@ def test_only_pages_with_rows_get_a_fingerprint_key(table):
 
 def test_second_pass_reruns_changed_pages_from_row_segment(monkeypatch):
     from open_guji_cv.ops import stroke_moves_gen as G
-    allsteps = ["row_segment", "cell_shrink", "align_ref", "char_decide"]
+    allsteps, kept = ["row_segment", "cell_shrink", "align_ref", "char_decide"], []
     on = NS(stroke_moves=True)
-    eng = NS(book=NS(id="b"), pipeline=NS(steps=allsteps), ctx=NS(params_for=lambda s: on))
+    eng = NS(book=NS(id="b"), pipeline=NS(steps=allsteps), ctx=NS(params_for=lambda s: on),
+             store=NS(keep_prev=lambda book, step, key: kept.append((step, key))))
+    monkeypatch.setattr("open_guji_cv.report.slots.cells_step", lambda book: "row_segment")
     monkeypatch.setattr(cli_v2, "cli_steps", lambda e, a, b: allsteps[allsteps.index(a):allsteps.index(b) + 1])
     monkeypatch.setattr(G, "build", lambda book, pages, jobs, log: [p for p in pages if p == 3])
     ran = []
@@ -55,6 +57,7 @@ def test_second_pass_reruns_changed_pages_from_row_segment(monkeypatch):
         rc = cli_v2._stroke_second_pass(args, eng, steps, [3, 4], lambda a, st, pg: ran.append((a.pages, a.force, st, pg)) or 7)
         return rc
     assert go(allsteps) == 7 and ran == [("3", False, allsteps, [3])]
+    assert kept == [("row_segment", "p0003")]                                       # 重写之前先留住人裁时的那一代切分
     assert go(["align_ref", "char_decide"]) == 7 and ran[0][2] == allsteps          # 从第四步起跑的也回到切字重跑
     assert go(["row_segment", "cell_shrink"]) == 0 and not ran                      # 没跑到定字收尾
     on.stroke_moves = False
@@ -95,3 +98,20 @@ def test_stroke_alt_behind_other_alts_is_read():
     assert stroke_more_cols(cells, ref, {}) == {"a2": [4]}
     assert stroke_more_cols(cells, ref, {"a2": [4, 5]}) == {}
     assert stroke_more_cols(cells, N(alt_more=None), {}) == {}
+
+
+def test_keep_prev_survives_one_rewrite_only(tmp_path):
+    """同一次跑批写两遍：人裁时的那一代（上上代）还读得到；再重切一次就不认了，免得张冠李戴。"""
+    from open_guji_cv.products.kinds.cells import PageCells
+    from open_guji_cv.products.store import ProductStore
+    st = ProductStore(tmp_path)
+    put = lambda n: st.write("b", "row_segment", "p0001", {"cells": PageCells(page=n, columns=[], period=1.0, ref_w=1.0)})  # noqa: E731
+    put(1)
+    put(2)                                          # 第一遍：上一代＝1
+    st.keep_prev("b", "row_segment", "p0001")
+    assert st.read_prev("b", "row_segment", "p0001", "cells", kept=True) is None        # 还没重写，不认
+    put(3)                                          # 第二遍：上一代＝2，另留的＝1
+    assert st.read_prev("b", "row_segment", "p0001", "cells").page == 2
+    assert st.read_prev("b", "row_segment", "p0001", "cells", kept=True).page == 1
+    put(4)
+    assert st.read_prev("b", "row_segment", "p0001", "cells", kept=True) is None

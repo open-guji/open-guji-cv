@@ -209,6 +209,11 @@ def _cells_versions(book: str, page: int, store) -> list[tuple[str, float, float
         born = _first_written(store.manifest(book, step).path, key, store.prev_sha(book, step, key))
         if born is not None and born < cur_ts:
             out.append(("prev", born, cur_ts, prev))
+            # 笔画归属在同一次跑批里把这页又写了一遍（`ProductStore.keep_prev`）：上上代才是人裁时的切分，一并认
+            kept = store.read_prev(book, step, key, CELLS_KIND, kept=True)
+            kborn = _first_written(store.manifest(book, step).path, key, store.prev_sha(book, step, key, kept=True)) if kept is not None else None
+            if kborn is not None and kborn < born:
+                out.append(("prev", kborn, born, kept))
     for d in sorted(store.step_dir(book, step).parent.glob(f"{step}.bak-*")):
         f = d / f"{key}.json"
         if not f.exists():

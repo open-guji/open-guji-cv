@@ -614,7 +614,7 @@ class SeedAdmitStep(Step):
         from .seed_admit_altcut import stroke_more_cols
         # 笔画归属的备选排在本列别的备选后面（a2 起）时，不用另开 `alt_pick_k`／`alt_pick_swap`：只看它那几列，挑中就真换
         stroke_more = stroke_more_cols(_opt_product(ctx, "cells", page), _opt_product(ctx, "align_ref", page),
-                                       more_cand if ctx.params_for(self).alt_pick_swap else {})
+                                       more_cand if pk > 0 and ctx.params_for(self).alt_pick_swap else {})
         for aid, cs in stroke_more.items():
             more_cand[aid] = sorted({*more_cand.get(aid, ()), *cs})
         if cand or more_cand:
