@@ -307,6 +307,14 @@ def _model_col_wins(main: PageAdmit, alt: PageAdmit, col: int, ref_main, ref_alt
         sm = _ref_sig_dist(main, col, ref_main, ref_alt)
         sa = _ref_sig_dist(alt, col, ref_main, ref_alt)
         if sm is not None and sa is not None:
+            crl = (getattr(ref_main, "col_ref_len", None) or {}).get(str(col))
+            full_sig = (crl is not None
+                        and getattr(crl, "n_c", None) is not None
+                        and getattr(crl, "n_a", None) is not None
+                        and getattr(crl, "n_b", None) is not None)
+            if full_sig:
+                # 完整 (n_c, n_a, n_b) 在手时 L1 距离 >= d_tot，先比 L1 可在侧别反转且两边各差 1 字时救回完整备选（如三史 7/7 side_flip 列）
+                return (ea, -sa[1], -sa[0], -sa[2], da) > (em, -sm[1], -sm[0], -sm[2], dm)
             return (ea, -sa[0], -sa[1], -sa[2], da) > (em, -sm[0], -sm[1], -sm[2], dm)
     return (ea, da) > (em, dm)
 
