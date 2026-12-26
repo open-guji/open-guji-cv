@@ -97,10 +97,10 @@ def test_seed_admit_sends_uneven_segment_to_review(monkeypatch):
     monkeypatch.setattr(cs, "_opt", lambda ctx, kind, page: cells)
     spans = lambda: cs.jiazhu_uneven_spans(None, 5)          # noqa: E731  2026-11-28 起列旗由 4c cell_state 给
 
-    def rec(slot, sub, channel="lib"):
+    def rec(slot, sub, channel="lib", ev=None):
         return NS(id=f"08:5:4:{slot}{sub}", slot=slot, sub=sub, char="甲", admit=True, channel=channel,
-                  provenance="", doubts=[], evidence={})
-    recs = [rec(3, "a"), rec(7, "b"), rec(5, "a", channel="human"), rec(8, ""), rec(2, ""), rec(6, "a")]
+                  provenance="", doubts=[], evidence=dict(ev or {}))
+    recs = [rec(3, "a"), rec(7, "b"), rec(5, "a", channel="human", ev={"pin_level": "human"}), rec(8, ""), rec(2, ""), rec(6, "a")]
     # 6a：放行字＝库首选＝整理本字，图上有证据，不降
     mmap = {"08:5:4:6a": NS(candidates=[("甲", 0.9)]), "08:5:4:3a": NS(candidates=[("乙", 0.9)])}
     amap = {"08:5:4:6a": ("甲", "equal"), "08:5:4:3a": ("甲", "equal")}
