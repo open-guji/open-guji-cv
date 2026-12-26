@@ -190,6 +190,19 @@ def test_row_writes_only_moved_lines():
     assert [n["new"] for n in row["read"]] == ["一", "百", "三"]
 
 
+def test_frame_line_is_not_a_bar_witness():
+    """列头列尾的「二」让出一横：版框线会被算成一横，整理本不作证（漢書 02:65:3「周廻二」）；补进一横的、列中间的照算。"""
+    m = _script()
+    cells = [_cell(1, 0, 100), _cell(2, 100, 200), _cell(3, 200, 300)]
+    down, up = ({"slot": 2, "was": 200.0, "y": y} for y in (240.0, 160.0))
+    assert m.frame_as_bar(cells, cells, [down], ["廻", "廻", "二"])
+    assert not m.frame_as_bar(cells, cells, [up], ["廻", "廻", "二"])
+    assert not m.frame_as_bar(cells, cells, [down], ["廻", "廻", "高"])
+    assert not m.frame_as_bar([*cells, _cell(4, 300, 400)], cells, [down], ["廻", "廻", "二"])
+    assert m.frame_as_bar(cells, cells, [{"slot": 1, "was": 100.0, "y": 60.0}], ["二", "廻", "廻"])
+    assert not m.frame_as_bar(cells, cells, [{"slot": 1, "was": 100.0, "y": 140.0}], ["二", "廻", "廻"])
+
+
 def test_seam_line_follows_interleaved_strokes():
     """上字的脚伸进下字头的行里：直线必切掉一块，折线一个像素不切；没墨的 x 落在直线上。"""
     ink = np.zeros((200, 100), bool)
