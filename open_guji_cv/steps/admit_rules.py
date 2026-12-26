@@ -72,6 +72,7 @@ RISKS: dict[str, str] = {
     "ref_simplified": HOLD,        # A 表「四条旧简繁」ref_simplified_veto
     "ref_conv": HOLD,              # A 表 ref_conv_hold
     "variant_tie": HOLD,           # A 表 variant_tie（含 variant_tie_gap）
+    "ai_no_basis": HOLD,           # AI 钉没有看图以外依据（ai_pin_require_basis，缺省关）
     "simp_tie": HOLD,              # A 表「四条旧简繁」ref_simp_tie_hold
     "ref_diff_hold": HOLD,
     "human_unbound": HOLD,         # 人裁绑丢（LOCKED）

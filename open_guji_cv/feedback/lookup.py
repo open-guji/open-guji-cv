@@ -744,6 +744,8 @@ class PinTexts(dict):
     级别只在级别优先开着（`GUJI_PIN_LEVELS` 不为 0）时有；`dict(x)` 复制会丢掉 `levels`，读用 `getattr(x, "levels", {})`。
     给 char_decide 的 `evidence.pin_level` 用——AI 钉与人裁在 `channel`／`provenance` 上都记 human，靠它分开（CV4 12-22，康熙03 12 格实为 AI 钉）。"""
     levels: dict
+    #: `{格号: (字, payload, batch)}`：现役钉是 AI 级（level=ai）的格，给 char_decide 查依据（`ai_pin_hold`）。
+    ai_pins: dict
 
 
 #: 用户定过／复核过的归一批次（事件是 level=ai，但改字出自用户的决定）：照旧可以改用户点过的字。
@@ -883,6 +885,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     out: dict[str, tuple[str, str | None]] = {}
     skip_at: dict[str, dict] = {}
     nochar_at: dict[str, dict] = {}         # 现格号 → 最新一条无字人裁（图形／非字，human_by_u 开时）
+    ai_pins: dict[str, tuple] = {}
     ai_veto_at: dict[str, dict] = {}        # 现格号 → 最新一条 AI 判「不对」（level=ai 的 not_a_char，`ai_veto` 参数）
     cleared: dict[str, str] = {}            # 格号（原编号与现格号）→ 最晚一条人跳过／无字人裁的时间，清绑丢用
     # 级别优先（GM4 11-26，用户定：人裁>AI>pipeline，同级新覆盖旧；低级覆盖高级要高置信度）。
@@ -1062,6 +1065,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                     and _variant_over_click(out.get(key), ch, canon)):
                 continue            # 用户点过的字（含字卡种子）不被后来的 AI 钉改成同义异体另一形（用户 12-23：异体只按字形）
             lv_of[key] = "seed" if seed else (lv or "ai")
+            if lv_of[key] == "ai":
+                ai_pins[key] = (ch, dict(p), str(e.batch or "").split("~", 1)[0], (e.target.anchor or {}).get("u"))
         if seed:
             seed_at[key] = {"event": e.id, "ts": e.ts, "char": ch}
         else:
@@ -1107,6 +1112,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                         book, len(miss), ", ".join(miss))
     res = PinTexts(out)
     res.levels = {k: v for k, v in lv_of.items() if k in out}
+    res.ai_pins = {k: v for k, v in ai_pins.items() if res.levels.get(k) == "ai" and out.get(k) == v[0]}
     return res
 
 

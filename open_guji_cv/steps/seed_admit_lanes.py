@@ -1660,6 +1660,15 @@ def _ref_error_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
     return n
 
 
+def _has_shape_rival(ch: str, canon=None, carved=()) -> bool:
+    """`ch` 有没有「只能按字形分」的登记异体伴字：通假／异义对（`non_variant_pairs`）、刻形字对表里的、本书码位表归一后同字的都不算。"""
+    from .seed_admit_cell import non_variant_pairs
+    from .seed_admit_pick import variant_partners
+    nv = non_variant_pairs()
+    return any(frozenset((c, ch)) not in nv and frozenset((c, ch)) not in carved and not (canon is not None and canon(c) == canon(ch))
+               for c in variant_partners(ch))
+
+
 def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, canon=None) -> int:
     """异体对近平分不换整理本形（`SeedAdmitParams.variant_tie_gap`，缺省 0.003 开；CV4 2026-12-22）。→ 退回待审的格数。
     放行字＝整理本字（对位字／坐标字／evidence.ref）、库首位≠它且互为异体、库没判 same →
@@ -1713,6 +1722,16 @@ def _variant_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, c
                     n += 1
                 continue
             gap = gap_w3 if rec.channel == "witness3" else gap_all
+            if (getattr(p, "match_replace_variant_blind_hold", False) and rec.channel == "match_replace" and gap_all > 0
+                    and not is_variant_pair(top, ch) and follow.get(ch) != top and _has_shape_rival(ch, canon, carved)):
+                # 识字首选是第三个字、没认出这对里的任何一形；整理本补进来的字有登记异体伴字时，刻的是哪一形不知道（脉经6 24:4:12 歴 被换成 歷，CV0 12-24）
+                _demote(rec, "variant_tie")
+                rec.admit, rec.channel, rec.provenance = False, None, ""
+                rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "variant_tie"]))
+                rec.evidence = {**(rec.evidence or {}), "variant_tie": {"char": ch, "lib_top": top, "side": "blind",
+                                "channel": (rec.evidence or {}).get("demoted_from", {}).get("channel")}}
+                n += 1
+                continue
             if gap <= 0 or not is_variant_pair(top, ch):
                 continue
             if frozenset((top, ch)) in carved or follow.get(ch) == top or (canon is not None and canon(top) == canon(ch)):

@@ -7,7 +7,10 @@
 
 from __future__ import annotations
 
+import functools
+import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from . import seed_admit_common as _C
@@ -92,6 +95,80 @@ def _pin_level_ev(human_texts, cell_id, ht) -> dict:
         return {"pin_level": "library"}
     lv = (getattr(human_texts, "levels", None) or {}).get(cell_id)
     return {"pin_level": lv} if lv else {}
+
+
+NON_VARIANT_PATH = Path(__file__).resolve().parents[2] / "config" / "dicts" / "non_variant_pairs.json"
+
+
+@functools.lru_cache(maxsize=1)
+def non_variant_pairs() -> frozenset:
+    """`config/dicts/non_variant_pairs.json`：异体关系图有边、实为通假／异义（按文意判）的字对，不当同义异体拦。guji-manager 读同一份。"""
+    try:
+        cfg = json.loads(NON_VARIANT_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return frozenset()
+    return frozenset(frozenset(it["pair"]) for it in cfg.get("pairs") or [] if len(it.get("pair") or "") == 2)
+
+
+#: 事件 `payload.basis_class` 的六类依据（协调者 2026-12-24 定；只看这个字段，`basis` 是给人看的说明）。
+BASIS_CLASSES = ("文意", "全书固定写法", "整理本同字", "机器首选同字", "机器测量", "用户定口径")
+
+
+AI_PIN_EXEMPT_CELLS_PATH = NON_VARIANT_PATH.with_name("ai_pin_exempt_cells.tsv")
+
+
+@functools.lru_cache(maxsize=None)
+def ai_pin_exempt_cells() -> frozenset:
+    """按格例外 `{(u 或 格号, AI 批名, 字)}`：用户定口径／人裁／已过门槛的机器测量，协调者令按格列、不按批名整批放。"""
+    out = set()
+    for line in AI_PIN_EXEMPT_CELLS_PATH.read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            u, cell, batch, ch = line.split("\t")[:4]
+            out.add((int(u) if u else cell, batch, ch))
+    return frozenset(out)
+
+
+def ai_pin_hold(p, human_texts, cell_id: str, ch: str, canon=None, cands=(), ref: str | None = None) -> dict | None:
+    """`cell_id` 的现役 AI 钉该不该退待审；该退返回 `{doubt, why, batch}`。`cands`＝识字候选字（首位在前），`ref`＝整理本对位字。
+
+    同义异体**按格判**：这一格两个形之间真有争议（库前 3 或整理本出现了登记异体伴字）才退；库首位就是钉的字算有字形依据，不退。
+    识字候选和整理本两样都缺时不能当「没有争议」，钉字有异体伴字就退；只缺一样按有的那样判。
+    通假／异义对（`non_variant_pairs`）不算同义异体，但库首位是另一字时按刻的字挂待审。用户确认过／点名豁免的批次、`basis_class=用户定口径` 不退。"""
+    from ..feedback.lookup import USER_CONFIRMED_AI_BATCHES
+    pin = (getattr(human_texts, "ai_pins", None) or {}).get(cell_id)
+    if not pin or pin[0] != ch:
+        return None
+    _, payload, batch = pin[:3]
+    u = pin[3] if len(pin) > 3 else None
+    if any((k, batch, ch) in ai_pin_exempt_cells() for k in (u, cell_id) if k is not None):
+        return None
+    exempt = set(USER_CONFIRMED_AI_BATCHES) | {x.strip() for x in str(getattr(p, "ai_pin_exempt_batches", "") or "").split(",") if x.strip()}
+    basis_class = str(payload.get("basis_class") or "")
+    if batch in exempt or basis_class == "用户定口径":
+        return None
+    top = cands[0] if cands else None
+    if getattr(p, "ai_pin_variant_hold", True) and top != ch:
+        from .seed_admit_pick import variant_partners
+        nv = non_variant_pairs()
+        if top and frozenset((ch, top)) in nv:
+            # 刻本常刻「解」而意思是「懈」，按文意会把刻的字改成本字
+            return {"doubt": "variant_tie", "why": "通假对上的 AI 钉与识字首选不同", "batch": batch, "rival": [top]}
+        seen = {c for c in [*cands[:3], ref] if c}
+        all_partners = [c for c in variant_partners(ch) if frozenset((c, ch)) not in nv
+                        and not (canon and canon(c) == canon(ch))]
+        partners = [c for c in all_partners if c in seen]
+        if partners:
+            return {"doubt": "variant_tie", "why": "登记异体对上的 AI 钉", "batch": batch, "rival": sorted(partners)}
+        # 识字候选和整理本对位两样都缺，判不了，不能当「没有争议」：异体对上的字退；只缺一样按有的那样判
+        if all_partners and not cands and not ref:
+            return {"doubt": "variant_tie", "why": "异体对上的 AI 钉，识字候选和整理本都缺", "batch": batch, "rival": sorted(all_partners)}
+    if getattr(p, "ai_pin_require_basis", False):
+        ok = (basis_class in ("文意", "全书固定写法", "机器测量")
+              or (basis_class == "整理本同字" and ref == ch) or (basis_class == "机器首选同字" and top == ch)
+              or (bool(payload.get("landed_only")) and top == ch))      # 只认已落字的补记（manager basis-supplement）：首选仍是这个字就不退，重跑后首选变了按没依据
+        if not ok:
+            return {"doubt": "ai_no_basis", "why": "AI 钉没有看图以外的依据", "batch": batch, "basis_class": basis_class}
+    return None
 
 
 def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_excluded, n_seed):
@@ -193,6 +270,16 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
     # 「对你的裁决」掉到 210/211。放在排除名单之后、其余通道之前。
     hs = human_shapes.get(r.id)
     ht = human_texts.get(r.id)
+    # AI 级钉（level=ai）不当人裁一票定案：登记异体对上一律退待审；开了 `ai_pin_require_basis` 时没有看图以外依据的也退（CV0 2026-12-24，用户同日「AI 只看图不算依据」）。
+    if ht and not hs and r.id not in seed_cells:
+        why = ai_pin_hold(env.p, human_texts, r.id, ht, getattr(getattr(env.ctx, "book", None), "canonical_char", None),
+                          [c for c, _v in r.candidates[:3]], (amap.get(r.id) or (None,))[0])
+        if why:
+            n_review += 1
+            recs.append(AdmitRec(
+                id=r.id, slot=r.slot, sub=r.sub, admit=False, channel=None, char=ht, provenance="",
+                doubts=[why["doubt"]], evidence={"pin_level": "ai", "ai_pin_hold": why}))
+            return n_auto, n_review, n_excluded, n_seed
     if hs or ht:
         n_auto += 1
         # 字优先取库里那份（进库时经过清洗）；库里没有（人勾了不入库）就取事件里的。
