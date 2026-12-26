@@ -213,7 +213,10 @@ def keep_unmoved(res: PageAdmit, main: PageAdmit, cols: dict[int, set[str]]) -> 
             m = was.get(r.id)
             if m is not None and f"{r.slot}{r.sub or ''}" not in cols[col.col]:
                 d += int(m.admit) - int(r.admit)
-                col.chars[i] = m.model_copy(deep=True)      # 后面还有几道会就地改放行，不能连主切法那遍一起改
+                cloned = m.model_copy(deep=True)            # 后面还有几道会就地改放行，不能连主切法那遍一起改
+                from . import admit_score as _score
+                _score.rebind_base(m, cloned)
+                col.chars[i] = cloned
     return d
 
 

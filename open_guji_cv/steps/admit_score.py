@@ -134,6 +134,13 @@ def mark_base(out) -> None:
         _BASE[id(r)] = (r, (r.admit, r.char, r.channel))
 
 
+def rebind_base(old, new) -> None:
+    """把 `old` 在 `_BASE` 里的起点快照转挂给克隆对象 `new`（如 `keep_unmoved` 用 `model_copy` 替换格对象时）。"""
+    base = _BASE.get(id(old))
+    if base is not None and base[0] is old:
+        _BASE[id(new)] = (new, base[1])
+
+
 def replay(rec, rules: dict, unknown: Counter | None = None):
     """从 trail_base 起按规则表重放 trail，返回 (admit, char, channel)；没有 trail 返回 None（这格没被后处理遍动过）。"""
     ev = rec.evidence or {}

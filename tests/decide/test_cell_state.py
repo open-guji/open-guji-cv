@@ -53,7 +53,8 @@ def test_seed_fields_cover_detector_params():
     used: set[str] = set()
     for mod, names in ((scs, ("_occluded", "_lib_reads_char", "_manual_seal_cells", "header_formula_lines", "seg_box_bad",
                               "ink_mark_facts", "jiazhu_uneven_spans")),
-                       (occlusion, ("page_occluded", "page_seal_blank", "_drop_clean_cells"))):
+                       (occlusion, ("page_occluded", "page_seal_blank", "_drop_clean_cells")),
+                       (cs, ("detect_page",))):
         for n in names:
             tree = ast.parse(inspect.getsource(getattr(mod, n)).lstrip())
             for node in ast.walk(tree):
@@ -139,7 +140,7 @@ def _run_with_cs(tmp_path, monkeypatch, params, boxes, ref_slots):
     dict(),
 ])
 def test_finale_reads_cell_state_and_states(tmp_path, monkeypatch, params):
-    """收尾只读 4c 产物（不再现算）；各格格况按证据分类。"""
+    """验证 char_decide 携带 4c 产物能跑完且格数守恒，并校验 4c 各格格况分类与 ran 探测器列表（缺产物/缺探测器拒跑另由 test_finale_uses_product_and_errors_when_missing 覆盖）。"""
     params = SeedAdmitParams(**params)       # 要在 seed_admit_switches_off 生效后再造
     boxes = [_box(1), _box(2, ["ink_seal"]), _dot(3), _dot(4), _box(5, h=200)]
     ctx, st = _run_with_cs(tmp_path, monkeypatch, params, boxes, [1, 4, 5])
@@ -172,17 +173,27 @@ def test_book_params_fills_seed_digest(tmp_path, monkeypatch):
     p = STEPS["cell_state"].book_params(cs.CellStateParams(enabled=True), ctx)
     assert p.seed["seg_box_check"] == ("tall",) or list(p.seed["seg_box_check"]) == ["tall"]
     assert set(p.seed) <= set(cs.SEED_FIELDS)
+    assert "agree_as_unsure" not in p.seed       # 缺省 true 不进指纹（#2260 口径）
+    ctx_off_a = _ctx(tmp_path, monkeypatch, SeedAdmitParams(agree_as_unsure=False), cs.CellStateParams(enabled=True))
+    p_off_a = STEPS["cell_state"].book_params(cs.CellStateParams(enabled=True), ctx_off_a)
+    assert p_off_a.seed["agree_as_unsure"] is False
     off = STEPS["cell_state"].book_params(cs.CellStateParams(enabled=False), ctx)
     assert off.seed == {}
 
 
 def test_run_page_does_not_shadow_cstate():
-    """bench 抓到过：run_page 里夹注分支用 `cs` 当临时集合，曾把读 cell_state 产物的变量盖掉（史記 03 夹注页整页失败）。"""
+    """bench 抓到过：run_page 里夹注分支用 `cs` 当临时集合，曾把读 cell_state 产物的变量盖掉（史記 03 夹注页整页失败）。
+    同时守住拆分后的 seed_admit_post.py 与 admit_gate.py 不得重新赋值遮蔽 `cstate`。"""
     import textwrap
+    from open_guji_cv.steps import admit_gate, seed_admit_post
     from open_guji_cv.steps.seed_admit import SeedAdmitStep
     tree = ast.parse(textwrap.dedent(inspect.getsource(SeedAdmitStep._run_page)))
     stores = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "cstate" and isinstance(n.ctx, ast.Store)]
     assert len(stores) == 1
+    for mod in (seed_admit_post, admit_gate):
+        mtree = ast.parse(inspect.getsource(mod))
+        mstores = [n for n in ast.walk(mtree) if isinstance(n, ast.Name) and n.id == "cstate" and isinstance(n.ctx, ast.Store)]
+        assert not mstores, f"{mod.__name__} 不得重新赋值遮蔽 cstate：{mstores}"
 
 
 @pytest.mark.usefixtures("seed_admit_switches_off")

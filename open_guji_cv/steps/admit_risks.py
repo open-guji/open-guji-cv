@@ -491,3 +491,36 @@ def ai_pin_second_evidence_missing(rec, *, lib_top: str | None = None, ref_char:
         return None
     return {"char": ch, "lib_top": lib_top, "ref_char": ref_char, "coord_char": coord_char}
 
+
+def probe_ai_pin(res, align: dict | None, gm: dict | None) -> int:
+    """纯 probe（只记不拦）：对 AI 钉跑 `ai_pin_pair_check_hit` 与 `ai_pin_second_evidence_missing`，
+    仅写入 `rec.evidence["probe_ai_pin"]`（命中列表），绝不改 `admit`/`char`/`channel`/`doubts`。返回命中格数。"""
+    align = align or {}
+    gm = gm or {}
+    gm_map = {c["id"]: c for col in gm.get("columns", []) for c in col.get("chars", [])}
+    ref_map = {c["id"]: c.get("align_char") for c in align.get("chars", []) if c.get("align_char")}
+    coord_map = {c["id"]: c.get("ref_char") for c in align.get("coord") or [] if c.get("ref_char")}
+    allp, _ = _pairs()
+    same_group = (lambda a, b: frozenset((a, b)) in allp) if allp else None
+    n = 0
+    for col in res.columns or []:
+        for rec in col.chars or []:
+            gm_rec = gm_map.get(rec.id)
+            hits: list[str] = []
+            if ai_pin_pair_check_hit(rec, gm_rec) is not None:
+                hits.append("pair_check")
+            cands = (gm_rec or {}).get("candidates") or []
+            lib_top = cands[0][0] if cands else None
+            if ai_pin_second_evidence_missing(
+                rec,
+                lib_top=lib_top,
+                ref_char=ref_map.get(rec.id),
+                coord_char=coord_map.get(rec.id),
+                same_group=same_group,
+            ) is not None:
+                hits.append("second_evidence_missing")
+            if hits:
+                rec.evidence = {**(rec.evidence or {}), "probe_ai_pin": hits}
+                n += 1
+    return n
+

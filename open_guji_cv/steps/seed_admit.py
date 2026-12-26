@@ -346,7 +346,8 @@ from . import admit_score as _score
 alt_hold_pass = _score.traced("alt_hold", alt_hold_pass)        # 证据计分一期：收尾三道闸也记 trail
 alt_noref_pass = _score.traced("alt_noref", alt_noref_pass)
 table_hold_pass = _score.traced("table_hold", table_hold_pass)
-from .seed_admit_altcut import model_marks_pass  # noqa: E402
+from .seed_admit_altcut import model_marks_pass as _model_marks_pass  # noqa: E402
+model_marks_pass = _score.traced("model_marks", _model_marks_pass)            # 备选切法列切坏／排除标记
 from .seed_admit_altcut import model_ref_only_pass as _model_ref_only_pass  # noqa: E402
 model_ref_only_pass = _score.traced("model_ref_only", _model_ref_only_pass)   # CV2 54a768c9 模型切法列
 from .seed_admit_common import _edge_pair_excluded, _page_patch  # noqa: F401  只供 import；本模块经 _C 调用，测试换它要 setattr(seed_admit_common, …)
@@ -537,6 +538,11 @@ class SeedAdmitStep(Step):
             m = _score.traced("lib_tie_pair", tie_pair_pass)(res, align, gm, p.tie_pairs)
             if m:
                 ctx.log(f"seed_admit p{page}: 本书异体对两形平局（lib_tie_pair）{m} 格送审")
+        # 纯 probe（只记不拦）：AI 钉入口检查 C4 与第二证据缺失，仅写 evidence.probe_ai_pin，不改放行/字/通道/doubts
+        from .admit_risks import probe_ai_pin
+        ap = probe_ai_pin(res, align, gm)
+        if ap:
+            ctx.log(f"seed_admit p{page}: ai_pin probe 命中 {ap} 格（只记不拦）")
 
     def _alt_noref(self, ctx: RunContext, page: int, res) -> None:
         """备选列无对位字闸（`alt_noref_hold`，缺省开）：选定备选列里不看整理本的通道放的、备选对位在这一格没有字的格退回待审。"""

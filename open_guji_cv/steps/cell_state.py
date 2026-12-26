@@ -34,7 +34,7 @@ from .seed_admit_pick import _consensus_fallback
 SEED_FIELDS = (
     "occluded_gate", "occluded_ref_empty_blank", "occluded_manual_seal_blank", "occluded_seal_align_yield", "occluded_seal_noise_off",
     "seal_blank_page", "lane_seal",
-    "seg_box_check", "ink_marks", "lane_header_formula", "lane_header_formula_re", "consensus_fallback",
+    "seg_box_check", "ink_marks", "lane_header_formula", "lane_header_formula_re", "consensus_fallback", "agree_as_unsure",
     "no_ref_params", "no_ref_pages", "ref_accuracy",
 )
 
@@ -190,7 +190,7 @@ class CellStateStep(Step):
         if not p.enabled:
             return p
         sp = ctx.params_for(STEPS[ADMIT_STEP_ACTIVE])
-        seed = {k: getattr(sp, k) for k in SEED_FIELDS}
+        seed = {k: getattr(sp, k) for k in SEED_FIELDS if k != "agree_as_unsure"}
         if not sp.agree_as_unsure:        # 缺省 true 不进指纹（#2260 口径）
             seed["agree_as_unsure"] = False
         return p if p.seed == seed else p.model_copy(update={"seed": seed})

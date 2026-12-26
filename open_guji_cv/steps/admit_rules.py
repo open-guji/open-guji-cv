@@ -99,6 +99,7 @@ RISKS: dict[str, str] = {
     "alt_hold": HOLD,              # 备选切法列
     "alt_noref": HOLD,             # 备选列无对位字
     "table_hold": HOLD,            # 表格格不放行
+    "model_marks": HOLD,           # 模型切法列：切坏／排除标记接到新格送审
     "model_ref_only": HOLD,        # 模型切法列：框变了又没有人裁刻例作证（CV2 54a768c9）
     # —— 二期风险标记（steps/admit_risks.py）——
     "pair_clf_opposite": HOLD,     # 降；库首位替换了整理本字，而 3b 终判档与整理本同指另一形（归类表 B14）
