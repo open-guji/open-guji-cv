@@ -792,8 +792,13 @@ def _edge_tier():
 @lru_cache(maxsize=1)
 def _are_variants():
     try:
-        from ..variants import are_variants
-        return are_variants
+        from ..variants import variant_edge
+
+        def _is_non_never_variant(a: str, b: str) -> bool:
+            ve = variant_edge(a, b)
+            return ve.has_edge and not ve.never_only
+
+        return _is_non_never_variant
     except Exception:  # noqa: BLE001
         return None
 

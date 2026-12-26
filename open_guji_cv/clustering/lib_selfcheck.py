@@ -490,9 +490,10 @@ def relation(a: str, b: str, part: dict | None = None) -> str:
         return ""
     if folded(a, b):
         return "fold"
-    from ..variants import are_variants
+    from ..variants import variant_edge
     part = part if part is not None else partners()
-    if are_variants(a, b) or b in part["variant"].get(a, ()):
+    ve = variant_edge(a, b)
+    if (ve.has_edge and not ve.never_only) or b in part["variant"].get(a, ()):
         return "variant"
     return "near" if b in part["near"].get(a, ()) else "other"
 
