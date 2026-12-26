@@ -593,8 +593,8 @@ def is_variant_pair(a: str, b: str) -> bool:
 
 # 同属 near 组、但字义相同的登记异体（pairkind V 行）：`is_variant_pair` 按设计让 near 优先，不算异体，异体拦就看不到它们。
 # 这里按对白名单补拦（只退不放）：只给「异体拦」各路用（`is_variant_hold_pair`），不动 `is_variant_pair` 总规则。
-# 码位归一表（book-text codepoints.json）已把两字并到一个码位的对不进来（五对都未归一）。（CV0 12-24 定，CV3 量格数）
-NEAR_VARIANT_HOLD_PAIRS = frozenset(frozenset(p) for p in ("賓賔", "宫宮", "塡填", "宼寇", "候𠉀"))
+# 码位归一表（book-text codepoints.json）已把两字并到一个码位的对不进来（五对都未归一）。（CV0 12-24 定，CV3 量格数；候𠋫 12-25 补：侯𠋫 改 C 后它没有 V 边护着，汉书 49 两格放成 𠋫，CV4 回放）
+NEAR_VARIANT_HOLD_PAIRS = frozenset(frozenset(p) for p in ("賓賔", "宫宮", "塡填", "宼寇", "候𠉀", "候𠋫"))
 
 
 def is_variant_hold_pair(a: str, b: str) -> bool:

@@ -71,7 +71,7 @@ def test_every_registered_v_row_is_visible_to_variant_hold():
     """variants.pairkind.tsv 的每个 V 行，is_variant_pair 都要认（登了却不生效会让异体拦、#2433 待核池悄悄漏掉）。
     例外只许在下面登记，新增例外要写原因。"""
     from open_guji_cv.steps.seed_admit_pick import is_variant_pair
-    NEAR_FIRST = {"賓賔", "宫宮", "塡填", "宼寇", "候𠉀"}  # 同属 near 组，设计上 near 优先
+    NEAR_FIRST = {"賓賔", "宫宮", "塡填", "宼寇", "候𠉀", "候𠋫"}  # 同属 near 组，设计上 near 优先
     LEGACY = {"㓂寇", "侯𠋫", "象𧰼", "隸𨽻"}  # 早于 #2915 的 V 行，v2 里不在 variant 组（成因未查，待 CV0 定）；㸔看 被𬒳 踳蹖 已由 v2 的来源 8（pairkind V 行）补上
     bad = []
     for key, kind in load_pair_kinds().items():
@@ -103,3 +103,16 @@ def test_near_registry_v2_group_count_never_shrinks():
     from pathlib import Path
     g = json.loads((Path(__file__).resolve().parents[2] / "config" / "near_groups" / "v2.json").read_text(encoding="utf-8"))
     assert len(g["groups"]) >= MIN_V2_GROUPS, len(g["groups"])
+
+
+def test_hou_pairs_and_chang_dang_stay_held_as_variants():
+    """12-26 定：侯候、嘗當 不登（GM3 盲看侯候没过、嘗當样本太少）；侯𠋫 保持现状 V（改 C 会让异体守卫少拦一道）；候𠋫 V。
+    四对全局异体图都认（are_variants），照现状拦；候𠋫 另在 near 白名单里，异体拦也看得见。"""
+    from open_guji_cv.steps.seed_admit_pick import is_variant_hold_pair
+    from open_guji_cv.variants import are_variants
+    for a, b in ("侯候", "嘗當", "侯𠋫", "候𠋫"):
+        assert are_variants(a, b) is True and are_variants(b, a) is True, (a, b)
+    assert pair_kind("侯", "候") is None and pair_kind("嘗", "當") is None
+    assert pair_kind("侯", "𠋫") == V and pair_kind("候", "𠋫") == V
+    assert is_variant_hold_pair("候", "𠋫") and is_variant_hold_pair("𠋫", "候")
+    assert pair_kind("揚", "楊") == C and pair_kind("熊", "能") == C

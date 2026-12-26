@@ -7,7 +7,7 @@ from open_guji_cv.shadow import signals as S
 from open_guji_cv.steps import char_decide_reasons as CDR
 from open_guji_cv.variants import are_variants, variant_edge
 
-BORROWED_ONLY = [("侯", "候"), ("揚", "楊"), ("嘗", "當"), ("問", "聞"), ("侍", "待")]
+BORROWED_ONLY = [("侯", "候"), ("嘗", "當"), ("問", "聞"), ("侍", "待")]
 SPOOFING_ONLY = [("㐊", "㐋"), ("㒨", "𠑗")]
 REAL_VARIANTS = [("爲", "為"), ("裡", "裏"), ("晩", "晚")]
 
