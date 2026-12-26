@@ -3393,10 +3393,18 @@ class RowSegmentStep(Step):
                             forced_main if lay is None else None, r_explore if not judged or r_explore is None else (*r_explore, "judged"),
                             col_slots_tab.get((page, gc.col)) if col_slots_tab else None, NONUNIFORM_LAM)
         pc = PageCells(page=page, period=gate.period, ref_w=gate.ref_w, columns=out)
-        pc = self._header_columns(ctx, p, page, gate, wins, pc)
-        pc = self._cover_tpl(ctx, p, page, gate, wins, pc)
+        replaced: set[int] = set()
+
+        def _replace(new_pc: PageCells) -> PageCells:
+            if new_pc is not pc:
+                prev = {c.col: c.cells for c in pc.columns}
+                replaced.update(c.col for c in new_pc.columns if c.cells is not prev.get(c.col))
+            return new_pc
+
+        pc = _replace(self._header_columns(ctx, p, page, gate, wins, pc))
+        pc = _replace(self._cover_tpl(ctx, p, page, gate, wins, pc))
         pc = self._header_ref_flags(ctx, p, page, pc)
-        pc = self._roster_cols(ctx, p, page, gate, wins, pc)
+        pc = _replace(self._roster_cols(ctx, p, page, gate, wins, pc))
         pc = _apply_thin_strip(pc, ctx, p, page, wins)
         if p.straddle_merge is not None:
             pairs = straddle_pairs(ctx.raw_page(page), pc, p.straddle_merge)
@@ -3404,14 +3412,13 @@ class RowSegmentStep(Step):
                 pairs = [t for t in pairs if t[0] not in manual and t[2] not in manual]
             pc = _apply_straddle(pc, pairs)
         pc = _apply_end_absorb(pc, ctx, p, page, wins, set(manual))
-        pc = _apply_manual_cells(pc, manual, gate, wins, geoms=_page_manual_geom(ctx.book.id, page) if manual else None,
-                                 img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=p.ink_threshold,
-                                 nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=p.manual_follow_window,
-                                 repage=p.manual_repage)
+        pc = _replace(_apply_manual_cells(pc, manual, gate, wins, geoms=_page_manual_geom(ctx.book.id, page) if manual else None,
+                                          img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=p.ink_threshold,
+                                          nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=p.manual_follow_window,
+                                          repage=p.manual_repage))
         if alt_out:
-            # 卷端标题列、人工指定的列已换掉主切法，备选不再有意义：只留主切法仍是本步切出来那份的列
-            mains = {id(c.cells) for c in out}
-            keep = {c.col for c in pc.columns if id(c.cells) in mains}
+            # 卷端标题／封面／职名／人钉列已换掉主切法，备选不再有意义；薄条挪线／骑线并格／端墨吸收与列旗只修补主切法，须保留备选
+            keep = {c.col for c in pc.columns} - replaced
             alt_out = [c for c in alt_out if c.col in keep]
             if alt_out:
                 pc = pc.model_copy(update={"alt_columns": alt_out})
@@ -4296,13 +4303,15 @@ def _apply_end_absorb(pc: PageCells, ctx, p: "RowSegmentParams", page: int, wins
             continue
         wrec = wins.column(cc.col)
         mapper = ColumnMapper.of(page_w, wrec) if wrec is not None else None
-        cells, flags = list(cc.cells), list(cc.flags)
+        cells, flags = None, list(cc.flags)
         H = img.shape[0]
         for i, end, act, e in plan:
-            c = cells[i]
+            c = cc.cells[i] if cells is None else cells[i]
             if act == "overrun":
                 flags.append(f"end_overrun:{end}:{c.slot}{c.sub or ''}:{e}")
                 continue
+            if cells is None:
+                cells = list(cc.cells)
             y0, y1 = c.y0, c.y1
             if end == "head":
                 y0 = max(0.0, y0 - e - _ea.PAD)
@@ -4314,7 +4323,8 @@ def _apply_end_absorb(pc: PageCells, ctx, p: "RowSegmentParams", page: int, wins
                            [(round(x, 2), round(y, 2)) for x, y in mapper.quad_tr(c.x0, y0, c.x1, y1)]),
                 flags=[*c.flags, "end_absorb"]))
             flags.append(f"end_absorb:{end}:{c.slot}{c.sub or ''}:{e}")
-        cols.append(cc.model_copy(update=dict(cells=cells, flags=flags)))
+        upd = {"flags": flags} if cells is None else {"cells": cells, "flags": flags}
+        cols.append(cc.model_copy(update=upd))
         changed = True
     return pc.model_copy(update=dict(columns=cols)) if changed else pc
 
