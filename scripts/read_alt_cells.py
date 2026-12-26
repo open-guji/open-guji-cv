@@ -104,6 +104,16 @@ def track_owner(img: np.ndarray, run: list, x_lo: float, period: float) -> np.nd
     return full
 
 
+def frame_as_bar(cells: list, run: list, lines: list[dict], known: list) -> bool:
+    """列头列尾的「一二三」让出了一道横：格里常留着一道版框线，读字时算成一横，「二」加版框像「三」，让出一横反倒更像「二」
+    （漢書 02:65:3「周廻二」，下横被划给了「廻」）。这种换法整理本作不了证。`lines` 是 `run` 这一段挪过的格界。"""
+    from open_guji_cv.seg.stroke_owner import BAR_WORDS
+    down = {ln["slot"]: ln["y"] > ln["was"] for ln in lines}
+    head = (known[0] in BAR_WORDS and run[0].y0 <= min(c.y0 for c in cells) and down.get(run[0].slot) is False)
+    tail = (known[-1] in BAR_WORDS and run[-1].y1 >= max(c.y1 for c in cells) and down.get(run[-2].slot) is True)
+    return head or tail
+
+
 def column_row(img: np.ndarray, col, period: float, read, refs: dict | None = None, like=None) -> dict | None:
     """一列 → 备选表行的 `lines`（挪过的格界）与改动说明；没有更好的分法返回 None。`col` 是 `ColumnCells`。
 
@@ -121,7 +131,7 @@ def column_row(img: np.ndarray, col, period: float, read, refs: dict | None = No
         mv = reassign(track_owner(img, run, x_lo, unit), len(run), unit, read, [same_words(k) if k else set() for k in known], like)
         if mv is None:
             continue
-        straight = straight_lines(mv.owner, len(run))
+        straight, first = straight_lines(mv.owner, len(run)), len(lines)
         for i in mv.moved:
             up = run[i]
             y, wrong = straight[i]
@@ -133,7 +143,7 @@ def column_row(img: np.ndarray, col, period: float, read, refs: dict | None = No
                 spill = f"{up.slot}{up.sub or ''}"
             lines.append(rec)
         gain += mv.gain
-        sure &= by_ref(mv, dict(enumerate(known)))
+        sure &= by_ref(mv, dict(enumerate(known))) and not frame_as_bar(col.cells, run, lines[first:], known)
         notes += [{"slot": run[i].slot, "sub": run[i].sub, "old": a[0], "new": b[0], **({"ref": known[i], "fit": [round(p, 3) for p in mv.fits[i]]} if i in mv.fits else {})} for i, a, b in mv.changed]
     if not notes:
         return None
