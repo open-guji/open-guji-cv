@@ -21,6 +21,7 @@ from helpers import FIXTURE_RAW, make_book, run_keben_from_raw
 pytestmark = pytest.mark.e2e     # 从冻结原图真跑，慢；快测 -m "not e2e" 不选
 
 FIX = FIXTURE_RAW.parent.parent                 # tests/fixtures
+SHIFT = 20
 LAYOUTS = {
     "keben": (FIXTURE_RAW / "keben" / "1.png", 8),
     "jiazhu_sgz05_41": (FIX / "jiazhu_sgz05" / "05_41.png", 8),
@@ -41,17 +42,18 @@ def _run(tmp, monkeypatch, name, params):
 
 
 def _table(path, book_id, ctx, cells_out):
-    """用本次主切法的格造一行「模型备选」：下半列整体挪 40px，与主切法不同；col_h 取本次列图高。"""
+    """用本次主切法的格造「模型备选」行（每个够长的正文列一行）：下半列整体挪 SHIFT px（不超出列图），与主切法不同；col_h 取本次列图高。"""
     from open_guji_cv.core.spec import column_key
-    col = next(c for c in cells_out["cells"].columns if c.ok and len(c.cells) >= 12)
-    h = ctx.image("column_image", column_key(1, col.col)).shape[0]
-    half = len(col.cells) // 2
-    cells = [{"slot": c.slot, "sub": c.sub, "kind": "char" if c.kind in ("char", "body") else c.kind,
-              "x0": c.x0, "x1": c.x1, "y0": c.y0 + (40 if i >= half else 0), "y1": c.y1 + (40 if i >= half - 1 else 0)}
-             for i, c in enumerate(col.cells)]
-    path.write_text(json.dumps({"vol": book_id, "page": 1, "col": col.col, "col_h": h, "src": "model:g5", "cells": cells},
-                               ensure_ascii=False) + "\n", encoding="utf-8")
-    return col.col, len(cells)
+    rows = {}
+    for col in (c for c in cells_out["cells"].columns if c.ok and len(c.cells) >= 12):
+        h = ctx.image("column_image", column_key(1, col.col)).shape[0]
+        half = len(col.cells) // 2
+        cells = [{"slot": c.slot, "sub": c.sub, "kind": "char" if c.kind in ("char", "body") else c.kind,
+                  "x0": c.x0, "x1": c.x1, "y0": min(c.y0 + (SHIFT if i >= half else 0), h - 30),
+                  "y1": min(c.y1 + (SHIFT if i >= half - 1 else 0), h)} for i, c in enumerate(col.cells)]
+        rows[col.col] = {"vol": book_id, "page": 1, "col": col.col, "col_h": h, "src": "model:g5", "cells": cells}
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows.values()), encoding="utf-8")
+    return rows
 
 
 def _dump(prods):
@@ -65,17 +67,19 @@ def test_alt_cells_first_default_on_from_raw(name, monkeypatch, tmp_path):
     ctx0, base = _run(tmp_path / "base", monkeypatch, name, {})
     _, off = _run(tmp_path / "off", monkeypatch, name, {"row_segment": {"alt_cells_first": False}})
     assert _dump(base) == _dump(off) and not base["cells"].alt_columns
-    # ② 有表：缺省多出本列的模型备选，主切法与别的列不动
+    # ② 有表：缺省多出套上表的那些列的模型备选，主切法不动
     tab = tmp_path / "alt_cells.jsonl"
-    col, n = _table(tab, f"e2e_{name}", ctx0, base)
+    rows = _table(tab, f"e2e_{name}", ctx0, base)
     prm = {"row_segment": {"alt_cuts": str(tab)}}
     _ctx, on = _run(tmp_path / "on", monkeypatch, name, prm)
-    alts = [a for a in on["cells"].alt_columns if a.col == col]
-    assert len(alts) == 1 and ALT_CELLS_FLAG in alts[0].flags and alts[0].origin == "model" and len(alts[0].cells) == n
+    alts = {a.col: a for a in on["cells"].alt_columns}
+    assert alts and set(alts) <= set(rows)                                      # 至少一列套上了表，没有表的列不出备选
+    for col, a in alts.items():
+        assert ALT_CELLS_FLAG in a.flags and a.origin == "model" and len(a.cells) == len(rows[col]["cells"])
     assert [c.cells for c in on["cells"].columns] == [c.cells for c in base["cells"].columns]
-    assert [a.col for a in on["cells"].alt_columns] == [col]
     ci = on["char_index"]
-    assert [c.col for c in ci.alt_columns] == [col] and len(ci.alt_columns[0].chars) == n      # 第四步出了备选字块
+    assert {c.col for c in ci.alt_columns} == set(alts)                         # 第四步出了备选字块
+    assert all(len(c.chars) == len(alts[c.col].cells) for c in ci.alt_columns)
     # ③ 本列没有别的算法备选：写 false 与缺省结果相同
     _ctx, forced = _run(tmp_path / "forced", monkeypatch, name,
                         {"row_segment": {"alt_cuts": str(tab), "alt_cells_first": False}})
