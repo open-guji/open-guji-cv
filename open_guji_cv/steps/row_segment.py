@@ -1017,6 +1017,7 @@ ALT_CELLS_SWAP_FLAG = "alt_cells_swap：本列的算法备选被备选格表的�
 #: 这列被判官挪过线时）、格数少一／多一、放宽等距先验让线落墨谷。
 #: 备选格来自整列切分模型（备选表行 `src: model:<版本>`）；不属 `alt_origins` 可选项，只由表行带出
 ALT_ORIGIN_MODEL = "model"
+ALT_ORIGIN_DZG_RUNS = "dzg_runs"
 ALT_ORIGINS = ("table", "noprior", "nojz", "col_slots", "judge", "nojudge", "n-1", "n+1", "lattice")
 #: `alt_trigger: suspect` 的触发：正文字格有高过本列中位字高这么多倍的 → 出 n+1；有矮过这么多倍的 → 出 n-1
 ALT_TALL, ALT_SHORT = 1.3, 0.72
@@ -2279,7 +2280,8 @@ class RowSegmentStep(Step):
                    "open_guji_cv.utils.page_align", "open_guji_cv.utils.daizhige",
                    "open_guji_cv.impl.keben.jiazhu_step", "open_guji_cv.impl.keben.seal_ink",
                    "open_guji_cv.impl.keben.row_hooks", "open_guji_cv.feedback.seg_overrides",
-                   "open_guji_cv.impl.keben.boundary_net", "open_guji_cv.impl.keben.jiazhu_net", "open_guji_cv.seg.guanxian_cut"),
+                   "open_guji_cv.impl.keben.boundary_net", "open_guji_cv.impl.keben.jiazhu_net", "open_guji_cv.seg.guanxian_cut",
+                   "open_guji_cv.seg.candidate_pool"),
         soft_params=("roster_glyph_fingerprint", "manual_cells_fingerprint"),
         path_params=("mem_gb", "roster_glyph_db", "layout_prior", "roster_ref_corpus", "roster_ref_pins", "page_map_pins",
                      "page_map_ref_file", "page_map_overrides"),
@@ -3205,6 +3207,21 @@ class RowSegmentStep(Step):
                                            ) for cp in r.cut_candidates],
                                        **base))
             out.append(_emit(r, base, prior_flags, lay, occ, n_raised_col))
+            from ..seg.candidate_pool import (DEFAULT_MAX_ALTS, DEFAULT_ORIGIN_PRIORITY,
+                                              CandidatePool)
+            pool = CandidatePool(out[-1].cells, same_ink=_alt_same_ink_cells,
+                                 max_k=DEFAULT_MAX_ALTS, swap_flag=ALT_CELLS_SWAP_FLAG)
+            if (p.use_dzg_runs_spec and lay is not None and not human_col and r is not None and lay_cuts is None
+                    and any(k in lay for k in ("runs_spec", "half_a", "half_b"))
+                    and any(str(f).startswith("layout_off") for f in prior_flags)):
+                dzg_kw, dzg_fjz, dzg_fmain = _layout_kw(lay, occ, n_body_col, n_raised_col,
+                                                        use_runs_spec=True, seg_params=_sig)
+                if any(k in dzg_kw for k in ("half_a_notes", "half_b_notes", "note_run_counts")):
+                    rd = _seg(n_body_col, (n_raised_col, top_slack, dzg_kw, dzg_fjz, dzg_fmain), final=True)
+                    if rd is not None:
+                        cd = _emit(rd, base, [*prior_flags, "dzg_runs：逐段小注字数（runs_spec）备选，下游按列挑"],
+                                   lay, occ, n_raised_col)
+                        pool.add(cd, origin=ALT_ORIGIN_DZG_RUNS, set_origin=True)
             if p.alt_cut and in_table and lay is not None:
                 ra = _seg(n_body_col, (gate_raised, gc.top_slack, {}, None, None))
                 if ra is not None:
@@ -3221,9 +3238,8 @@ class RowSegmentStep(Step):
                         alt_fl += fl_
                     ca = _emit(ra, dict(base, n_raised=gate_raised, top_slack=gc.top_slack),
                                alt_fl, None, occ, gate_raised)
-                    if not _alt_same_ink_cells(out[-1].cells, ca.cells):
-                        alt_out.append(ca)
-            if (p.alt_nojz and not human_col and r is not None and all(a_.col != gc.col for a_ in alt_out)
+                    pool.add(ca, origin="noprior")
+            if (p.alt_nojz and not human_col and r is not None
                     and any(c_.kind in ("jiazhu_a", "jiazhu_b") for c_ in out[-1].cells)):
                 nojz[0] = True
                 try:
@@ -3232,8 +3248,7 @@ class RowSegmentStep(Step):
                     nojz[0] = False
                 if rn is not None:
                     cn = _emit(rn, base, [*prior_flags, ALT_NOJZ_FLAG], lay, occ, n_raised_col)
-                    if not _alt_same_ink_cells(out[-1].cells, cn.cells):
-                        alt_out.append(cn)
+                    pool.add(cn, origin="nojz")
             row_ac = alt_cuts_tab.get((page, gc.col)) if alt_cuts_tab else None
             ac_dy = 0.0
             if row_ac is not None and not human_col and r is not None and lay_cuts is None:
@@ -3244,19 +3259,20 @@ class RowSegmentStep(Step):
                     row_ac, ac_dy = fol["row"], fol["dy"]
             if (row_ac is not None and row_ac.get("cells") and not human_col and r is not None and lay_cuts is None
                     and abs(int(row_ac.get("col_h") or -99) - img.shape[0]) <= LAYOUT_CUTS_H_TOL
-                    and (p.alt_cells_first or all(a_.col != gc.col for a_ in alt_out))):
+                    and (p.alt_cells_first or len(pool) == 0)):
                 # 整列写定的备选格（`scripts/yolo_alt_cells.py`：YOLO 框字＋小注分类器，夹注分 a/b 逐字切）
                 one = PageCells(page=page, period=gate.period, ref_w=gate.ref_w, columns=[out[-1]])
                 cc_ = _apply_manual_cells(one, {gc.col: row_ac["cells"]}, gate, wins).columns[0]
-                if cc_ is not out[-1] and not _alt_same_ink_cells(out[-1].cells, cc_.cells):
+                if cc_ is not out[-1]:
+                    is_model = str(row_ac.get("src") or "").startswith("model")
                     cc_ = cc_.model_copy(update={"flags": [*cc_.flags, ALT_CELLS_FLAG,
-                                                           *([ALT_CELLS_SWAP_FLAG] if any(a_.col == gc.col for a_ in alt_out) else []),
                                                            *([f"alt_follow：备选表按版框平移 {ac_dy:+g}px"] if ac_dy else [])],
                                                  # 表行写了 `src: model:…`（整列切分模型出的格）→ 记来源，定字按「和整理本相合」挑列；别的表照旧不写
-                                                 **({"origin": ALT_ORIGIN_MODEL} if str(row_ac.get("src") or "").startswith("model") else {})})
-                    alt_out = [a_ for a_ in alt_out if a_.col != gc.col] + [cc_]
-            elif (row_ac is not None and not row_ac.get("cells") and not human_col and r is not None and lay_cuts is None
-                    and all(a_.col != gc.col for a_ in alt_out)):
+                                                 **({"origin": ALT_ORIGIN_MODEL} if is_model else {})})
+                    orig_ = ALT_ORIGIN_MODEL if is_model else "table"
+                    prio_ = DEFAULT_ORIGIN_PRIORITY["model"] if is_model else DEFAULT_ORIGIN_PRIORITY["table"]
+                    pool.add(cc_, origin=orig_, priority=prio_, is_cells_first=bool(p.alt_cells_first))
+            elif (row_ac is not None and not row_ac.get("cells") and not human_col and r is not None and lay_cuts is None):
                 ac = _layout_cuts(row_ac, img.shape[0], n_raised_col)
                 if ac is not None:
                     n_ac = len(ac) - 1 - n_raised_col
@@ -3265,8 +3281,8 @@ class RowSegmentStep(Step):
                         cy = _emit(ry, dict(base, n_body_slots=n_ac), [*prior_flags, ALT_CUTS_FLAG,
                                                                 *([f"alt_follow：备选表按版框平移 {ac_dy:+g}px"] if ac_dy else [])],
                                    lay, occ, n_raised_col)
-                        if not _alt_same_ink_cells(out[-1].cells, cy.cells):
-                            alt_out.append(cy)
+                        pool.add(cy, origin="table", priority=DEFAULT_ORIGIN_PRIORITY["table_cuts"])
+            alt_out.extend(pool.finalize())
         pc = PageCells(page=page, period=gate.period, ref_w=gate.ref_w, columns=out)
         replaced: set[int] = set()
 
@@ -3320,8 +3336,9 @@ class RowSegmentStep(Step):
                 read = row.get("read") or []
                 if row.get("by_ref") and read:
                     got.flags.append(ALT_STROKE_REF + ",".join(f"{r['slot']}{r.get('sub') or ''}={r['ref']}" for r in read))
-                n = sum(a.col == c.col for a in alts)
-                alts.append(got.model_copy(update={"alt_id": f"a{n + 1}"}) if n else got)
+                from ..seg.candidate_pool import next_stroke_alt_id
+                next_id = next_stroke_alt_id(alts, c.col)
+                alts.append(got.model_copy(update={"alt_id": next_id}) if next_id else got)
         return pc.model_copy(update={"alt_columns": alts}) if len(alts) > len(pc.alt_columns) else pc
 
     def _cover_tpl(self, ctx: RunContext, p: RowSegmentParams, page: int, gate: GateManifest, wins: PageWindows,
