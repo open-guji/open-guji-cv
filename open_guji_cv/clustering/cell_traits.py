@@ -16,7 +16,7 @@ Sheldon 11-27 定：切的动作留在第二步，「这格图有没有毛病」
 | `residue` | 混入上下字残留 | 上下带里与字身隔开、的一块墨 `blob`（`extractor._defect_features` 的 edge_blob 同口径，字身取全部非边带连通块、去掉字自己的横画）；旗 `edge_blob`（0.7）。**书级开关 `residue_touch`**（缺省关，11-29 金标 v1）：只认贴着字块上／下边的块，不贴边的孤立墨点是污点，记进 stain 证据 `speck`、不算残笔，旗 `edge_blob` 降到 0.3、`tail_junk`（0.6）。左右空隙 `x_gap` 只记证据 |
 | `stain` | 背景污染／印章遮挡 | 格四周扩半格的中等墨点密度（`steps/occlusion.cell_densities` 同口径）；与大印／小印外框的重叠（`occlusion.seal_overlap_cells` 同口径）；旗 `seal_region`（0.6）；开 `residue_touch` 时另记字块上下带里不贴边的孤立墨点 `speck`（只记证据，待金标定分） |
 | `merged` | 两字并一格 | 墨高 ÷ 格高（夹注按本列夹注半格墨高中位）＋竖向投影中段低谷（seg_defect `_valley_split`／「超高无低谷」） |
-| `blank` | 空格有墨／非字 | 字块墨量 ÷ 本页字块墨量中位（小＝像墨点、句读、残笔），乘 (1 − 3a 置信)（seed_admit `_blank_ink_pass` 的图像部分：有墨而库认不出）；旗 `suspect_empty`／`ink_blob`／`scratch_suspect`（0.6）、`sliver`（0.5） |
+| `blank` | 空格有墨／非字 | 字块墨量 ÷ 本页字块墨量中位（小＝像墨点、句读、残笔），乘 (1 − 3a 置信)（seed_admit `_blank_ink_pass` 的图像部分：有墨而库认不出）；旗 `suspect_empty`／`ink_blob`／`scratch_suspect`／`tail_junk_suspect`（0.6）、`sliver`（0.5） |
 
 键可以加；加键不改格式。
 
@@ -90,6 +90,7 @@ FLAG_SCORES: dict[str, tuple[str, float]] = {
     "seal_region": ("stain", 0.6),
     "suspect_empty": ("blank", 0.6),
     "scratch_suspect": ("blank", 0.6),   # 细长竖条但带分叉／点（可能是字的半边），留框待审（12-24 脉经 2:23:5:12b）
+    "tail_junk_suspect": ("blank", 0.6), # 列端扁横（可能是独立「一/二」或版框残渣，非页级共识框带），留框待审（12-26 D-P2）
     "ink_blob": ("blank", 0.6),
     "sliver": ("blank", 0.5),
 }

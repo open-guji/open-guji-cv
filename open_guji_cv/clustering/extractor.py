@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, asdict
 from pathlib import Path
+from typing import Sequence
 
 import cv2
 import numpy as np
@@ -2392,6 +2393,98 @@ def has_stroke(patch: np.ndarray) -> bool:
     return any(int(st[k, 4]) >= TAIL_JUNK_MIN_INK and int(st[k, 3]) >= 4 for k in range(1, n))
 
 
+# ── 阶段 1 D-P2：列端扁横留框待审（对齐 scratch_suspect 范式，2026-12-26）────────
+# 独立列首/尾「一」「二」在各书宽从 0.38W 到 0.93W 不等，靠常量窗口硬置空反复误杀（全唐文 17/123、
+# 脉经宽一 0.83W、康熙夹注半格）。改为三档裁决（0 新增开关）：
+# 1) 离真实版框带 ≥ TAIL_FAR_FRAME_RATIO×格高：绝不可能是版框残渣，直接留为正常 "char"；
+# 2) 落入页级跨列共识版框带（stroke_owner.page_frame_bands，≥3 列一致）的真版框线（或纯白纸/微尘噪点）：判 "blank"；
+# 3) 其余命中原 is_end_cell_junk 的临界列端扁横：不再硬置空丢 patch_key，留框 "suspect_keep" 并打
+#    `tail_junk_suspect` 旗（cell_traits 记 blank=0.6，供下游 glyph_match/整理本裁决）。
+TAIL_FAR_FRAME_RATIO = 0.80   # 离真实版框带 ≥ 0.80 × 格高 → 直接留正常 char
+TAIL_SUSPECT_MIN_INK = 25     # 留框待审最小有效连通块面积（px；纯白纸／微尘噪点仍判 blank）
+TAIL_CONSENSUS_NEAR = 0.18    # 显式传 dist_to_frame + is_consensus_frame 时的贴框上限（× 格高）
+TAIL_JUNK_SUSPECT_FLAG = "tail_junk_suspect"
+
+
+def _dist_to_frame(patch: np.ndarray, patch_y0: float, frame_ref: float, *, bottom: bool) -> float | None:
+    """有效墨块（面积 ≥ TAIL_SUSPECT_MIN_INK 且高 ≥ 4）到真实版框内沿 `frame_ref` 的纵向距离（px）。无有效墨返回 None。"""
+    binary = (patch < BINARY_THRESHOLD_PATCH).astype(np.uint8)
+    if not binary.any():
+        return None
+    n, _lab, st, _ = cv2.connectedComponentsWithStats(binary, 8)
+    ys0: list[float] = []
+    ys1: list[float] = []
+    for k in range(1, n):
+        if int(st[k, 4]) >= TAIL_SUSPECT_MIN_INK and int(st[k, 3]) >= 4:
+            y, h = int(st[k, 1]), int(st[k, 3])
+            ys0.append(patch_y0 + y)
+            ys1.append(patch_y0 + y + h)
+    if not ys0:
+        return None
+    return max(0.0, frame_ref - max(ys1)) if bottom else max(0.0, min(ys0) - frame_ref)
+
+
+def end_cell_verdict(
+    patch: np.ndarray,
+    cell_h: float,
+    *,
+    frame_guard: bool = True,
+    one_abs: bool = False,
+    half_gap: int | None = None,
+    patch_y0: float | None = None,
+    frame_bands: Sequence[tuple[float, float]] | None = None,
+    dist_to_frame: float | None = None,
+    is_consensus_frame: bool | None = None,
+) -> str:
+    """列首/列尾格 D-P2 三档裁决：返回 ``"char"`` / ``"suspect_keep"`` / ``"blank"``。
+
+    - 无有效墨块（空图或所有连通块面积 < `TAIL_SUSPECT_MIN_INK` 或高 < 4px）→ ``"blank"``；
+    - `frame_guard=False`（无物理版框的现代排印本）：过最小噪点闸（`TAIL_JUNK_MIN_INK`、高 ≥4）即 ``"char"``，否则 ``"blank"``；
+    - 有足够高的字身或非满宽多笔跨度（≥ `TAIL_JUNK_CC_H` / `TAIL_JUNK_SPAN`）→ ``"char"``；
+    - 离真实版框带够远（`dist_to_frame >= TAIL_FAR_FRAME_RATIO * cell_h`）→ ``"char"``；
+    - 落入页级跨列共识版框带（全部有效墨块中心位于 `frame_bands` 内，或显式 `is_consensus_frame=True` 且
+      `dist_to_frame <= TAIL_CONSENSUS_NEAR * cell_h`）→ ``"blank"``；
+    - 其余格：原 `is_end_cell_junk` 为 False → ``"char"``；为 True → ``"suspect_keep"``（留框并打 `tail_junk_suspect`）。
+    """
+    binary = (patch < BINARY_THRESHOLD_PATCH).astype(np.uint8)
+    if not binary.any():
+        return "blank"
+    W = patch.shape[1]
+    n, _lab, st, _ = cv2.connectedComponentsWithStats(binary, 8)
+    if not frame_guard:
+        for k in range(1, n):
+            if int(st[k, 4]) >= TAIL_JUNK_MIN_INK and int(st[k, 3]) >= 4:
+                return "char"
+        return "blank"
+    valid: list[tuple[int, int, int, int, int]] = []
+    for k in range(1, n):
+        x, y, w, h, area = (int(st[k, 0]), int(st[k, 1]), int(st[k, 2]), int(st[k, 3]), int(st[k, 4]))
+        if area >= TAIL_SUSPECT_MIN_INK and h >= 4:
+            valid.append((x, y, w, h, area))
+    if not valid:
+        return "blank"
+    if any(v[3] >= TAIL_JUNK_W2W_H * cell_h for v in valid):
+        return "char"
+    if dist_to_frame is not None and dist_to_frame >= TAIL_FAR_FRAME_RATIO * cell_h:
+        return "char"
+    if frame_bands and patch_y0 is not None:
+        if all(any(fa <= (patch_y0 + y + 0.5 * h) <= fb for fa, fb in frame_bands)
+               for _x, y, _w, h, _a in valid):
+            return "blank"
+    non_bar = [v for v in valid if not (v[2] >= TAIL_JUNK_W2W * W and v[3] < TAIL_JUNK_W2W_H * cell_h)]
+    if non_bar:
+        nb_max_h = max(v[3] for v in non_bar)
+        nb_top = min(v[1] for v in non_bar)
+        nb_bot = max(v[1] + v[3] for v in non_bar)
+        if nb_max_h >= TAIL_JUNK_CC_H * cell_h or (nb_bot - nb_top) >= TAIL_JUNK_SPAN * cell_h:
+            return "char"
+    if not frame_bands and is_consensus_frame and (dist_to_frame is None or dist_to_frame <= TAIL_CONSENSUS_NEAR * cell_h):
+        return "blank"
+    if not is_end_cell_junk(patch, cell_h, frame_guard=True, one_abs=one_abs, half_gap=half_gap):
+        return "char"
+    return "suspect_keep"
+
+
 # 墨团闸（`ink_blob`，书级 cell_shrink.ink_blob_empty，缺省关；2026-11-05 全唐文 S6）：纸上滴的墨、污渍是一整团
 # 实心墨，夹在空格之间，列端渣格闸够不着（只走列两端各 2 格），被当字（011:68:1:14，格高 210、墨团 92×92，
 # 内切圆半径 28px）。字是笔画搭的，最粗的笔也只有字高的一小截：006/010 p40–99 共 18,469 张字块，
@@ -3632,7 +3725,7 @@ class CharExtractor:
             # 拿它切边会把列首格**下方的邻字残余**也当框线切掉。
             head_cell = order[0] if order else None
             tail_cell = order[-1] if order else None
-            end_patches: dict[int, tuple[np.ndarray, float]] = {}
+            end_patches: dict[int, tuple[np.ndarray, float, float]] = {}
             end_gap: dict[int, int] = {}
             half_rescue: dict[int, list[str]] = {}   # 只靠半格口径放行的列尾格 → 放行的是哪几个半格（拆 a/b 时另一半不发，免得框线碎屑变字格）
             _jz_cx = [float(c_["jiazhu_cx"]) for c_ in cells if c_.get("jiazhu_cx") is not None]
@@ -3810,7 +3903,7 @@ class CharExtractor:
                 ink = _patch_ink_ratio(patch)
                 flags: list[str] = []
                 if idx in end_cand:
-                    end_patches[idx] = (patch.copy(), cell_h)
+                    end_patches[idx] = (patch.copy(), cell_h, py0)
                     gcx = cell.get("jiazhu_cx")
                     if gcx is None and col_jz_cx is not None:
                         gcx = col_jz_cx                 # 夹注列尾没认成夹注的单字：借本列夹注缝位置
@@ -3909,29 +4002,59 @@ class CharExtractor:
                 for (_i, _c, _e), (inst, pt) in zip(col_entries, results[len(results) - len(col_entries):]):
                     if inst.cell_type == "char" and "jiazhu" not in inst.flags:
                         inst.flags.extend(scratch_flags(pt, cell_h_ref))      # 细长竖条：留框进待审，不记空
-            # 列端渣格闸：从两端向内走（各最多 2 格），渣格转 empty +
-            # tail_junk 旗，遇到第一格真字停。判据在裁紧前的格框图块上算。
+            # 页级跨列共识版框带（由 cell_shrink 调 stroke_owner.page_frame_offsets + resolve_frame_bands 传入，≥3 列一致）
+            page_bands = [(float(a), float(b)) for a, b in (gmeta.get("page_frame_bands") or ())]
+            top_bands = [b for b in page_bands if 0.5 * (b[0] + b[1]) < 0.5 * img_h]
+            bot_bands = [b for b in page_bands if 0.5 * (b[0] + b[1]) >= 0.5 * img_h]
+            top_frame_ref = (max(b[1] for b in top_bands) if top_bands
+                             else (float(frame_top_hint) if frame_top_hint is not None else float(frame_in_top)))
+            bot_frame_ref = (min(b[0] for b in bot_bands) if bot_bands
+                             else (float(frame_bottom_hint) if frame_bottom_hint is not None else float(frame_in_bot)))
+            # 列端渣格闸（阶段 1 D-P2，对齐 scratch_suspect 范式）：从两端向内走（各最多 2 格），遇到第一格留框即停。
+            # - 离真实版框带 ≥ 0.8×格高：直接保留为正常 char；
+            # - 落入页级跨列共识版框带（≥3 列一致）的真版框线或无有效墨块：判 empty + tail_junk；
+            # - 其余命中原 is_end_cell_junk 的临界列端扁横：不硬置空，留框 char + 打 tail_junk_suspect 旗待审。
             by_idx = {i: inst for i, _c, inst in col_entries}
-            for seq in (order[:2], order[::-1][:2]):
-                full = order if seq[0] == order[0] else order[::-1]
+            for side, seq in (("top", order[:2]), ("bottom", order[::-1][:2])):
+                full = order if side == "top" else order[::-1]
+                side_bands = top_bands if side == "top" else bot_bands
+                frame_ref = top_frame_ref if side == "top" else bot_frame_ref
                 for j, i in enumerate(seq):
                     info, inst = end_patches.get(i), by_idx.get(i)
                     if info is None or inst is None:
                         break
-                    if "tail_junk" in inst.flags:
+                    if "tail_junk" in inst.flags or inst.cell_type != "char":
                         continue
+                    patch_i, ch_i, py0_i = info
                     # tail_one_abs：只在往里一格是字时放「一」（列尾空着、只剩框线的短列，框线不算「一」，010:123:2:22）
                     nxt = by_idx.get(full[j + 1]) if j + 1 < len(full) and abs(full[j + 1] - i) == 1 else None
                     one_abs = bool(gmeta.get("tail_one_abs")) and nxt is not None and nxt.cell_type == "char"
                     kw_ = {"one_abs": True} if one_abs else {}
                     if i in end_gap and one_abs:
                         kw_["half_gap"] = end_gap[i]
-                    table_kept = i in table_char and has_stroke(info[0])
-                    if table_kept or not is_end_cell_junk(*info, frame_guard=self.frame_guard, **kw_):
+                    table_kept = i in table_char and has_stroke(patch_i)
+                    if table_kept:
+                        break
+                    dist_fr = _dist_to_frame(patch_i, py0_i, frame_ref, bottom=(side == "bottom"))
+                    verdict = end_cell_verdict(
+                        patch_i, ch_i,
+                        frame_guard=self.frame_guard,
+                        patch_y0=py0_i,
+                        frame_bands=side_bands,
+                        dist_to_frame=dist_fr,
+                        **kw_,
+                    )
+                    if verdict == "char":
                         # 半格口径名单只记「靠半格孤『一』放行」的格；表认下的字格（layout_char）是另一条放行路，
                         # 两半都要发（名单为空会把 a、b 都跳过、退成整格空框＋lost_patch，三国志 14:112:3:21）
-                        if "half_gap" in kw_ and not table_kept and is_end_cell_junk(*info, frame_guard=self.frame_guard, one_abs=True):
-                            half_rescue[i] = half_one_sides(info[0], kw_["half_gap"], info[1])   # 整格口径判渣、半格口径放行
+                        if ("half_gap" in kw_
+                                and (dist_fr is None or dist_fr < TAIL_FAR_FRAME_RATIO * ch_i)
+                                and is_end_cell_junk(patch_i, ch_i, frame_guard=self.frame_guard, one_abs=True)):
+                            half_rescue[i] = half_one_sides(patch_i, kw_["half_gap"], ch_i)   # 整格口径判渣、半格口径放行
+                        break
+                    if verdict == "suspect_keep":
+                        if TAIL_JUNK_SUSPECT_FLAG not in inst.flags:
+                            inst.flags.append(TAIL_JUNK_SUSPECT_FLAG)
                         break
                     inst.cell_type = "empty"
                     inst.flags.append("tail_junk")
@@ -3942,7 +4065,7 @@ class CharExtractor:
                 info, inst = end_patches.get(i), by_idx.get(i)
                 if info is None or inst is None or inst.cell_type != "char" or (i in table_char and has_stroke(info[0])):
                     continue
-                if is_head_cell_junk(*info):
+                if is_head_cell_junk(info[0], info[1]):
                     inst.cell_type = "empty"
                     if "tail_junk" not in inst.flags:
                         inst.flags.append("tail_junk")
