@@ -19,7 +19,7 @@ from ..utils.jiazhu_order import sort_by_reading
 from ..variant_ledger import BookLedger
 from ..core.step import RunContext
 from .decide import _opt, open_set_claims, open_set_unsure, text_refs as _text_refs_of
-from .seed_admit_common import PatchUnavailable, _log
+from .seed_admit_common import PatchUnavailable, _demote, _log
 from .seed_admit_groups import _human_lib_events, _human_lib_ts, _human_machine_rule_ids, drop_revoked_library, revoked_event_cells, revoked_lib_cells, _lib_cell_sims, _human_relabeled_at, _human_shapes, set_vis_skip_human as _set_vis_skip_human
 from .seed_admit_page_params import accuracy_page_params, no_ref_page_params
 from .seed_admit_params import SeedAdmitParams
@@ -123,6 +123,44 @@ def restore_unsupported(restored: dict, ref_of: dict, top_of: dict, semantic) ->
     return out
 
 
+def _page_sha(ctx, page: int) -> str | None:
+    """本页原图的 sha256；原图不在本机 → None。"""
+    p = ctx.book.raw_path(page)
+    return ctx.store.raw_sha(ctx.book.id, p) if p.exists() else None
+
+
+def _exclusion_gate(ctx, page: int, path: str):
+    from ..clustering.exclusions import load_exclusions, page_gate
+    return page_gate(load_exclusions(path), page, lambda: _page_sha(ctx, page))
+
+
+def _exclusion_off(ctx, page: int, path: str) -> frozenset[str]:
+    rule, human, _unknown = _exclusion_gate(ctx, page, path)
+    return frozenset(rule) | frozenset(human)
+
+
+def exclusion_page_pass(ctx, page: int, res, path: str) -> None:
+    """收尾：把页图摘要对不上／取不到的排除行记到格上。人裁行对不上的格退待审（doubts `excl_page_changed`）。
+    本页没有带 page_sha256 的行时什么都不改。"""
+    from ..clustering.exclusions import default_path
+    rule, human, unknown = _exclusion_gate(ctx, page, path or str(default_path()))
+    if not (rule or human or unknown):
+        return
+    for col in res.columns or []:
+        for rec in col.chars or []:
+            if rec.id in rule:
+                rec.evidence = {**(rec.evidence or {}), "exclusion_stale": rule[rec.id]}
+            elif rec.id in human:
+                _demote(rec, "exclusion_page_changed")
+                rec.evidence = {**(rec.evidence or {}), "exclusion_stale": {**human[rec.id], "human": True}}
+                rec.admit, rec.channel = False, None
+                if "excl_page_changed" not in (rec.doubts or []):
+                    rec.doubts = [*(rec.doubts or []), "excl_page_changed"]
+            elif rec.id in unknown:
+                rec.evidence = {**(rec.evidence or {}), "exclusion_page_sha": "unknown"}
+    ctx.log(f"seed_admit p{page}: 排除名单页图摘要——规则行失效 {len(rule)}、人裁行失效 {len(human)}（退待审）、取不到本页 sha {len(unknown)}")
+
+
 def prepare_verdicts(ctx, page, *, self):
     """页准备（一）：页级参数（无参照页／准确度）、字形变体表、人裁与排除名单、撤库回放表；返回后面各段要用的局部状态。
 
@@ -144,6 +182,10 @@ def prepare_verdicts(ctx, page, *, self):
     _ex_path = p.exclusions or str(_ex_default())
     _origins = tuple(s.strip() for s in (p.exclusion_origins or "").split(",") if s.strip())
     excluded = excluded_ids(_ex_path, _origins or None)
+    # 行带 page_sha256、与本页现行原图对不上的（换过图）：本页不按它排除（`exclusions.page_gate`）
+    ex_off = _exclusion_off(ctx, page, _ex_path)
+    if ex_off:
+        excluded = excluded - ex_off
     # 人裁过的位：**人裁是最强证据，任何自动通道都不许改写它**（2026-09-06）。
     # 实测 vol02:18:9:5——图上刻的是 曾（八字头），用户人裁 曾 且已进库
     # （provenance=human），但整理本这一处印 會，`context` 通道就按整理本放行成了
@@ -280,7 +322,7 @@ def prepare_verdicts(ctx, page, *, self):
         # run_page 内（名单是外部状态，不跨页缓存）。
         if not _ex_cache:
             from ..clustering.exclusions import load_exclusions
-            _ex_cache.update(load_exclusions(_ex_path) or {"": {}})
+            _ex_cache.update({k: v for k, v in load_exclusions(_ex_path).items() if k not in ex_off} or {"": {}})
         return _ex_cache
 
     def excluded_note(iid: str) -> str:

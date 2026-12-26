@@ -49,3 +49,15 @@ cutovers:
     symptom: 待 GM2 补（旧 manager 遇到 variant_tie 的表现）
     guard: GM2 在 manager 0.8.81 加交单自动抬最低 manager（读本表）
     evidence: GM2 12-22（经协调者）；cv v0.12.13（前四史补丁线，CV4 c36fad61f）
+  - id: exclusion-page-changed-1226
+    cv: "0.12.46"
+    min_manager: "0.8.187"
+    code: EXCL_PAGE_CHANGED
+    at: null
+    kind: format
+    what: "排除名单行可带 page_sha256（页原图摘要）；页图换过的人裁行退待审，新疑问码 excl_page_changed（X08）"
+    steps: [char_decide]
+    books: all
+    symptom: "旧 manager 不认这个疑问码，待审原因归错类"
+    guard: null
+    evidence: "CV0 2026-12-26（协调者定）；manager b1b5e700 登记"

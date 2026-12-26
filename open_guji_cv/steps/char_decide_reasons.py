@@ -372,6 +372,8 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
         or (c.frag and not c.ref and not is_symbol_cell(c)),
     # X06 evict_recheck（12-11 从 seg_defect 拆出，owner CV3，cv 不写，留 None 由 manager 补；这里要判出来才不会被后面的原因抢走）
     "evict_recheck": lambda c, x: EVICT_REVIEW in c.codes,
+    # X08 excl_page_changed（owner CV0，manager 补；同上，判出来才不会被后面的原因抢走）：排除名单里人裁过的格、页原图换过
+    "excl_page_changed": lambda c, x: "excl_page_changed" in c.codes,
     "symbol_cell": lambda c, x: is_symbol_cell(c),
     "occluded_with_ref": lambda c, x: _occluded(c) and c.has_ref and not _occluded_hard_ref(c),
     "occluded_no_ref": lambda c, x: _occluded(c) and not _occluded_hard_ref(c),

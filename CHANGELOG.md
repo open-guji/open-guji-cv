@@ -5,6 +5,9 @@
 
 ## [未发版]
 
+- PATCH（CV0 12-26，协调者定；**指纹变更：char_decide、group_decision 起过期**（本版 dev 上已有改动从 align_ref 起过期，不另登记 `code_equiv`）；无摘要行时产物逐字节不变：脉经4 第 15／29／43 页与改前相同）：排除名单行可带顶层 `page_sha256`（所在页原图的 sha256，同 manager 页表 `pages[].sha256`）。行里没有这个字段的照旧生效、产物逐字节不变。有且与本页原图不符时：规则行不再排除（`evidence.exclusion_stale`）；人裁行照旧排除机器放行、但退待审（`doubts` 加 `excl_page_changed`），不丢裁定；本页 sha 取不到时照旧排除并记 `evidence.exclusion_page_sha="unknown"`。`scripts/apply_crop_exclusions.py` 同口径：摘要不符的行只列清单、不撤字形库条目。新疑问码 `excl_page_changed`（X08）要配 manager ≥0.8.187。
+
+
 - PATCH（横画归属线 12-26，用户令「集成到管线」；**指纹变更：align_ref、char_decide、cell_state、group_decision 起过期**（代码哈希变，没有改法的页不走新分支）；row_segment 已登记等价，只有要挪格界的页多一个按页键、从 row_segment 起过期）：笔画归属缺省开、管线自动跑。`guji-cv pipeline` 跑到定字收尾后自动出表 `corpus/stroke_moves/<册>.jsonl`，只把表变了的页从 `row_segment` 重跑；不用再手工跑 `scripts/read_alt_cells.py`、不用写四项册配置；本来就给每列另出一份备选的书（史記、脉经）也能读到（`seed_admit.stroke_more_cols`）；重跑前另留人裁时的那一代切分（`ProductStore.keep_prev`），人裁照样挂得上。没有整理本的页不看。关：`row_segment.stroke_moves: false`。新命令 `guji-cv stroke-moves <册>`。同时加两条判据：至少一格的概率要涨 0.25（`REF_GAIN`）；列头列尾的「一二三」让出一横不算整理本支持（版框线会被算成一横）。三国志、漢書、史記共 113 册看图 595 列，见 `doc/2-切字/笔画归属.md`。
 - PATCH（CV2 12-26，开关清理批 2；**指纹变更：无**，`check_fp_change` 登记 `code_equiv` 后 0 步变）：切字 4 步再退役 22 项死/恒开开关（CV2 7 步总计 261→239），键名全数登记进 `core/retired_params.py`（旧 YAML 写登记值静默兼容、`params_hash` 全库 0 差）：
   - `row_segment`（130→116，-14）：固定关 `alt_k`、`alt_origins`、`alt_trigger`、`alt_judge`、`layout_off_tol`、`layout_off_always`、`jiazhu_edge_trim`、`roster_grid_slots`；固定开 `roster_frag_fix`、`roster_dense_refit`、`layout_raise_box`、`frame_edge_rules`、`end_band_clamp`、`page_map_expect`（`seg/profile.py` 未动）。

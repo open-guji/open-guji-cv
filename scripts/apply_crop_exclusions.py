@@ -8,13 +8,17 @@
 instances 四表行，并清掉因此变空的壳 glyph），与体检页「撤库重审」同一条路。
 
 **撤库不等于删证据**：名单本身留在 `config/crop_exclusions.jsonl`，重扫之后
-按名单逐条对新图复核、该回来的回来。本脚本另出一份撤库回执
+按名单逐条对新图复核、该回来的回来。
+
+行里带 ``page_sha256`` 且与现行页图不符的（换过图，格号套不到新图）**只列清单、不撤**；
+没带摘要的照旧。查现行摘要要 ``GUJI_WORKSPACE``（读本机原图）；查不到的照旧撤并报条数。本脚本另出一份撤库回执
 （`--receipt`），记下每条撤的是哪个字、当初怎么进来的——`glyph.db` 是可重建
 索引，回执才是这次动作的账。
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sqlite3
 import sys
@@ -25,8 +29,25 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 from open_guji_cv.clustering.audit import evict_instance  # noqa: E402
-from open_guji_cv.clustering.exclusions import load_exclusions  # noqa: E402
+from open_guji_cv.clustering.exclusions import changed_rows, load_exclusions  # noqa: E402
 from open_guji_cv.clustering.glyph_db import GlyphDB  # noqa: E402
+
+
+def raw_sha_of():
+    """(册, 页) → 本机原图的 sha256；没设工作区、没这册、原图不在 → None。"""
+    books: dict = {}
+
+    def f(vol: str, page: int) -> str | None:
+        if vol not in books:
+            try:
+                from open_guji_cv.core.book import load_book
+                books[vol] = load_book(vol)
+            except Exception as e:                  # noqa: BLE001
+                print(f"  ⚠ 读不到册 {vol}：{type(e).__name__}: {e}")
+                books[vol] = None
+        p = books[vol].raw_path(page) if books[vol] is not None else None
+        return hashlib.sha256(p.read_bytes()).hexdigest() if p is not None and p.exists() else None
+    return f
 
 
 def main() -> None:
@@ -42,7 +63,13 @@ def main() -> None:
     rows = {r[0]: (r[1], r[2]) for r in con.execute(
         """SELECT i.instance_id, i.label, a.provenance FROM instances i
            LEFT JOIN admissions a USING(instance_id)""")}
-    hit = [i for i in rows if i in ex]
+    changed, unknown = changed_rows({i: ex[i] for i in rows if i in ex}, raw_sha_of())
+    if changed:
+        print(f"页图换过、只列不撤 {len(changed)} 条：{' '.join(sorted(changed)[:40])}{' …' if len(changed) > 40 else ''}")
+    if unknown:
+        print(f"⚠ 带页图摘要但查不到现行原图 {len(unknown)} 条（照旧撤；要核先设 GUJI_WORKSPACE）")
+    skip = set(changed)
+    hit = [i for i in rows if i in ex and i not in skip]
     n_before = len(rows)
     n_glyph = con.execute("SELECT count(*) FROM glyphs").fetchone()[0]
     con.close()

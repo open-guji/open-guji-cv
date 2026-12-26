@@ -340,7 +340,7 @@ from .seed_admit_page_params import (  # noqa: F401  CV4 整理 P1a（2026-11-28
 from .decide import _opt, _ref_placeholder_norm, open_set_claims, open_set_pass, open_set_unsure, coord_refs as _coord_refs_of, text_refs as _text_refs_of  # noqa: F401  `_opt` 等搬到 decide；本模块的 _align／_coord_refs 仍经本模块的 `_opt` 取产物（测试换它）
 from . import seed_admit_common as _C
 from .seed_admit_cell import CellEnv, admit_cell
-from .seed_admit_prep import _align, prepare_tables, prepare_verdicts
+from .seed_admit_prep import _align, exclusion_page_pass, prepare_tables, prepare_verdicts
 from .seed_admit_post import _coord_refs, checks_phase, group_flow_phase, holds_phase, lanes_phase
 from . import admit_score as _score
 alt_hold_pass = _score.traced("alt_hold", alt_hold_pass)        # 证据计分一期：收尾三道闸也记 trail
@@ -475,6 +475,8 @@ class SeedAdmitStep(Step):
         self._alt_noref(ctx, page, out[ADMIT_STEP_ACTIVE])
         table_hold_pass(ctx, page, out[ADMIT_STEP_ACTIVE])         # 表格格（col≥100000）一律不放行；正文页无此列号，逐字节不变
         self._final_gate(ctx, page, out[ADMIT_STEP_ACTIVE])
+        _xp: SeedAdmitParams = ctx.params_for(self)  # type: ignore[assignment]
+        exclusion_page_pass(ctx, page, out[ADMIT_STEP_ACTIVE], _xp.exclusions)
         _recount(ctx, page, out[ADMIT_STEP_ACTIVE])
         # P3a-2（2026-11-28）收尾直接写送审原因与选形来源：只读本页产物、不改放行（见 char_decide_reasons 模块头）
         from .char_decide_reasons import stamp_page
