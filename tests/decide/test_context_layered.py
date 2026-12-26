@@ -128,6 +128,13 @@ def test_oppose_leaves_alone(kw):
     assert n == 0 and rec.admit
 
 
+def test_default_on():
+    """拦错缺省开（用户 2026-12-25 定），书层写 false 可关。"""
+    from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
+    assert SeedAdmitParams().ctx_oppose and cl.ContextLayeredParams.model_fields["enabled"].default
+    assert not SeedAdmitParams(ctx_oppose=False).ctx_oppose
+
+
 def test_only_context_groups():
     """只拦登记为看上下文的组：异体（陳陣）、只按字形的组（楊揚）、照刻形录的刺剌、没登记的组（州洲）不拦；混用字组登记表里的天夭照拦（用户 12-23 定按文意）。"""
     allowed = ctx_oppose_pairs()
