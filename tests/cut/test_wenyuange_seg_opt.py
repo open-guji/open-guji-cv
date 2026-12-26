@@ -199,22 +199,22 @@ def test_global_default_on_switches():
     assert rs.period_frame_check == 0.12
     assert rs.tall_cell_veto == 1.55
     assert rs.short_cell_veto == 0.55
-    assert rs.short_cell_retry is True
     from open_guji_cv.core.retired_params import RETIRED
-    for k_ in ("end_ink_absorb", "thin_strip_fix", "forced_jz_net_veto", "jiazhu_wide_guard", "boundary_net_mixed"):
+    for k_ in ("end_ink_absorb", "thin_strip_fix", "forced_jz_net_veto", "jiazhu_wide_guard", "boundary_net_mixed", "short_cell_retry"):
         assert k_ not in RowSegmentParams.model_fields and RETIRED[f"row_segment.{k_}"].value is True
     from open_guji_cv.steps.row_segment import JIAZHU_SEAM_SNAP
     assert "jiazhu_seam_snap" not in RowSegmentParams.model_fields
     assert JIAZHU_SEAM_SNAP == 0.10 and RETIRED["row_segment.jiazhu_seam_snap"].value == 0.1
-    # boundary_net 12-22 退回缺省关（朱楓林集刻本缺省开只有负收益）；门槛／换格门槛缺省＝6d788f3 之前的旧规则，写本组层写新值
+    # boundary_net 12-22 退回缺省关（朱楓林集刻本缺省开只有负收益）；pmin／swap_padd 批 6A 退役收成 boundary_net 模块缺省常量
     assert rs.boundary_net == ""
     assert rs.boundary_net_swap == 0
-    assert rs.boundary_net_pmin == 0.0 and rs.boundary_net_swap_padd == 0.3
+    assert "boundary_net_pmin" not in RowSegmentParams.model_fields and RETIRED["row_segment.boundary_net_pmin"].value == 0.0
+    assert "boundary_net_swap_padd" not in RowSegmentParams.model_fields and RETIRED["row_segment.boundary_net_swap_padd"].value == 0.3
     d = rs.model_dump()
-    assert "boundary_net" not in d and "boundary_net_pmin" not in d and "boundary_net_swap_padd" not in d
-    on = RowSegmentParams(boundary_net="boundary_net_shiji_v1", boundary_net_pmin=0.5, boundary_net_swap=1, boundary_net_swap_padd=0.5)
+    assert "boundary_net" not in d
+    on = RowSegmentParams(boundary_net="boundary_net_shiji_v1", boundary_net_swap=1)
     d2 = on.model_dump()
-    assert d2["boundary_net"] == "boundary_net_shiji_v1" and d2["boundary_net_pmin"] == 0.5 and d2["boundary_net_swap_padd"] == 0.5
+    assert d2["boundary_net"] == "boundary_net_shiji_v1" and d2["boundary_net_swap"] == 1
     cs = CellShrinkParams()
     assert cs.jiazhu_tail_whole is True
     assert cs.jiazhu_empty_half is True
