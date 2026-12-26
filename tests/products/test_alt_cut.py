@@ -541,9 +541,9 @@ def test_model_alt_keeps_human_and_ink():
 
     # 模型说是字、框里没墨的格：整列不换；标成 blank 的空格不算
     from open_guji_cv.steps.cell_shrink import MIN_INK_RATIO
-    from open_guji_cv.steps.row_segment import RowSegmentParams
+    from open_guji_cv.steps.row_segment import MIN_INK_RATIO as ROW_MIN_INK_RATIO
     from open_guji_cv.steps.seed_admit_altcut import MODEL_BLANK_INK
-    assert MODEL_BLANK_INK == RowSegmentParams.model_fields["min_ink_ratio"].default == MIN_INK_RATIO
+    assert MODEL_BLANK_INK == ROW_MIN_INK_RATIO == MIN_INK_RATIO
     for kind, ink, want in (("char", 0.0, []), ("char", 0.03, [3]), ("blank", 0.0, [3])):
         ca = chars()
         ca.columns[0].chars[4].cell_type, ca.columns[0].chars[4].ink_ratio = kind, ink

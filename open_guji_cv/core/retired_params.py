@@ -512,3 +512,18 @@ RETIRED.update({
     "column_geometry.col_kind_strip": Retired(False, "never", "1.0", "0.12.46", _GEO_B6B),
     "column_geometry.period_frame_check": Retired(0.12, "never", "1.0", "0.12.46", _GEO_B6B),
 })
+
+_RS_B7_ALWAYS = "开关清理 12-26（CV2 批 7）：全库 1340 册零覆写、零交单、零页开关表的 row_segment 恒值字段（always＝指纹里补回原值，params_hash 逐位不变）"
+_RS_B7_DEAD = "开关清理 12-26（CV2 批 7）：全库 1340 册零覆写、零交单、零页开关表的 row_segment 缺省关开关，收成模块常量"
+RETIRED.update({
+    # 6 in_dump=always 恒值字段
+    "row_segment.ink_threshold": Retired(128, "always", "1.59", "0.12.47", _RS_B7_ALWAYS),
+    "row_segment.min_ink_ratio": Retired(0.01, "always", "1.59", "0.12.47", _RS_B7_ALWAYS),
+    "row_segment.raise_tol": Retired(2.0, "always", "1.59", "0.12.47", _RS_B7_ALWAYS),
+    "row_segment.detect_jiazhu": Retired(True, "always", "1.59", "0.12.47", _RS_B7_ALWAYS),
+    "row_segment.seam_band": Retired(20, "always", "1.59", "0.12.47", _RS_B7_ALWAYS),
+    "row_segment.detect_bottom_bar": Retired(True, "always", "1.59", "0.12.47", _RS_B7_ALWAYS),
+    # 2 in_dump=never 缺省关开关
+    "row_segment.jiazhu_seam_prior": Retired(0.0, "never", "1.59", "0.12.47", _RS_B7_DEAD),
+    "row_segment.jiazhu_tail_widen": Retired(0.0, "never", "1.59", "0.12.47", _RS_B7_DEAD),
+})
