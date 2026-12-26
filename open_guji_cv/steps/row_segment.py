@@ -2617,6 +2617,7 @@ class RowSegmentStep(Step):
                     **({"forced_jz_net_veto": True} if _forced_jz_net_veto else {}),
                     **({"jiazhu_seam_snap": p.jiazhu_seam_snap} if p.jiazhu_seam_snap else {}),
                     **({"jiazhu_cut_w": p.jiazhu_cut_cost} if "jiazhu_cut_w" in inspect.signature(segment_column).parameters else {}),
+                    **({"trim_tail": bool(final)} if "trim_tail" in inspect.signature(segment_column).parameters else {}),
                     **({"lam": lam} if lam is not None else
                        {"lam": NONUNIFORM_LAM} if (slot_override is not None and not slot_override.uniform)
                        or (auto_slots is not None and auto_slots.get("uniform") is False) else {}))

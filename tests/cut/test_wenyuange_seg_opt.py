@@ -92,6 +92,31 @@ def test_char_bottom_dead_white_clamp_preserves_ink():
     assert (last.y1 - last.y0) <= 1.25 * period, f"列尾纯白边未被裁剪：h={last.y1 - last.y0}"
 
 
+def test_char_bottom_dead_white_clamp_deferred_during_trial():
+    """试切阶段（trim_tail=False）保留 >1.30×period 列尾纯白，不提前抹掉 row_segment._uneven() 罚分。"""
+    period = 100.0
+    n_slots = 5
+    h, w = 620, 80
+    img = np.full((h, w), 255, dtype=np.uint8)
+    for k in range(n_slots):
+        y0 = 20 + k * 100
+        img[y0:y0 + 75, 15:65] = 0
+    r_trial = RB.segment_column(
+        img, border_top=10.0, border_bottom=590.0, period=period,
+        n_body_slots=n_slots, content_x=(10.0, 70.0), detect_jiazhu=False,
+        seam_band=0, cut_judge=None, trim_tail=False,
+    )
+    r_final = RB.segment_column(
+        img, border_top=10.0, border_bottom=590.0, period=period,
+        n_body_slots=n_slots, content_x=(10.0, 70.0), detect_jiazhu=False,
+        seam_band=0, cut_judge=None, trim_tail=True,
+    )
+    assert r_trial is not None and r_final is not None
+    assert (r_trial.cells[-1].y1 - r_trial.cells[-1].y0) > 1.30 * period
+    assert (r_final.cells[-1].y1 - r_final.cells[-1].y0) <= 1.25 * period
+    assert r_final.cells[-1].y1 >= 495.0
+
+
 def test_boundary_net_rejects_low_confidence_destination(monkeypatch):
     """pmin=0.5（写本组层新规则）时目标候选线判官分 <0.5 不挪线（防止跨字体粗墨本从 0.02 挪到 0.05）；
     缺省 pmin=0（6d788f3 之前的旧规则）不设下限——脉经册 2–6 靠 0.23–0.43 的低分挪线救回 39 处。"""
