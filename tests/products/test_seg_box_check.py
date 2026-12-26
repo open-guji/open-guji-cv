@@ -95,3 +95,17 @@ def test_pick_criteria(tmp_path, monkeypatch):
         SeedAdmitParams(seg_box_check=["oops"])
     r = _run(tmp_path, monkeypatch, SeedAdmitParams(seg_box_check=["tall", "split_pair"]), BOXES)
     assert all(x.admit for x in r.values())          # 没开 frame_line：扁条不拦（殿本「一」本来就扁）
+
+
+def test_roster_column_skipped_all_criteria():
+    boxes = [
+        _box(1, 0, 8, w=95),                         # frame_line
+        _box(2, 100, 15, w=15),                      # speck
+        _box(3, 200, 45, w=70), _box(4, 250, 45, w=70),  # split_pair
+        _box(5, 400, 180),                           # tall
+    ]
+    cols = _col(boxes).columns
+    assert seg_box_defects(cols, PER, RW, cell_cols=[{"col": COL, "ok": True, "period": PER, "flags": ["roster"], "cells": []}]) == {}
+    # Non-roster column still flags all criteria.
+    assert len(seg_box_defects(cols, PER, RW, cell_cols=[{"col": COL, "ok": True, "period": PER, "flags": [], "cells": []}])) == 5
+

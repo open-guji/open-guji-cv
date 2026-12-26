@@ -421,3 +421,27 @@ def test_computed_pair_clf_oppose_tightened_w8():
     assert "risk:pair_clf_oppose" in CS.extract_cell_signals(rec_ev).risks
     rec_dbt = AdmitRec(id="b:1:1:3", slot=3, admit=False, char="子", doubts=["pair_clf_oppose"])
     assert "risk:pair_clf_oppose" in CS.extract_cell_signals(rec_dbt).risks
+
+
+def test_seg_box_bar_exempt_w10():
+    """W10 SKZM 金标实测：frame_line/split_pair/sliver 仅在 ref 或无冲突 coord 佐证的「一二三」上豁免；tall/speck 与无佐证照拦。"""
+    rec_yi = AdmitRec(id="03:5:9:19", slot=19, admit=True, char="一", channel="match_ref", provenance="align")
+    cs_frame = PageCellState(page=1, cells=[], seg_box={"03:5:9:19": ["frame_line"]})
+    cs_split = PageCellState(page=1, cells=[], seg_box={"03:5:9:19": ["split_pair"]})
+    cs_tall = PageCellState(page=1, cells=[], seg_box={"03:5:9:19": ["tall"]})
+    cs_speck = PageCellState(page=1, cells=[], seg_box={"03:5:9:19": ["speck"]})
+
+    # Backed by align_ref or non-conflicting coord -> exempt
+    assert "risk:seg_box" not in CS.extract_cell_signals(rec_yi, cstate_page=cs_frame, align_rec={"align_char": "一"}).risks
+    assert "risk:seg_box" not in CS.extract_cell_signals(rec_yi, cstate_page=cs_split, coord_char="一").risks
+    # Conflicting coord -> still held
+    assert "risk:seg_box" in CS.extract_cell_signals(rec_yi, cstate_page=cs_frame, coord_char="一", coord_conflict=True).risks
+    # Unbacked bar char -> still held
+    assert "risk:seg_box" in CS.extract_cell_signals(rec_yi, cstate_page=cs_frame).risks
+    # Non-bar char -> still held
+    rec_shan = AdmitRec(id="03:5:9:19", slot=19, admit=True, char="山", channel="match_ref", provenance="align")
+    assert "risk:seg_box" in CS.extract_cell_signals(rec_shan, cstate_page=cs_frame, align_rec={"align_char": "山"}).risks
+    # tall / speck even on backed 「一」 -> still held
+    assert "risk:seg_box" in CS.extract_cell_signals(rec_yi, cstate_page=cs_tall, align_rec={"align_char": "一"}).risks
+    assert "risk:seg_box" in CS.extract_cell_signals(rec_yi, cstate_page=cs_speck, align_rec={"align_char": "一"}).risks
+

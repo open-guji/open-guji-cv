@@ -61,6 +61,7 @@ _CTX_LAYERED_STRONG_P = 0.90
 _PAIR_CLF_OPPOSE_MIN_P = 0.99
 _BAR_CHARS: frozenset[str] = frozenset("一二三")
 _FLAT_BAR_CHARS: frozenset[str] = frozenset("一二三丁")
+_SEG_BOX_BAR_EXEMPT: frozenset[str] = frozenset({"frame_line", "split_pair", "sliver"})
 
 _REF_ONLY_PROBE_MAP: dict[str, str] = {
     "lib_alone": "probe:lib_alone",
@@ -824,7 +825,11 @@ def _extract_tags(
         risks.add("risk:occluded")
     if geom.seal_blank:
         risks.add("risk:seal_blank_flip")
-    if geom.seg_box_reasons:
+    if geom.seg_box_reasons and not (
+        set(geom.seg_box_reasons) <= _SEG_BOX_BAR_EXEMPT
+        and target_char in _BAR_CHARS
+        and (cand.ref.char == target_char or (not cand.coord_conflict and cand.coord == target_char))
+    ):
         risks.add("risk:seg_box")
     if geom.jiazhu_uneven:
         risks.add("risk:jiazhu_uneven")

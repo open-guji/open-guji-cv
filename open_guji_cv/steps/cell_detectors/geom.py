@@ -37,9 +37,12 @@ def seg_box_defects(char_cols, period: float | None, ref_w: float | None,
     `char_cols` 逐列逐字框（`cell_type == "char"`）按格高 `period`、参考列宽 `ref_w` 判 frame_line／speck／split_pair／tall；
     `cell_cols`（Step3 `cells.columns`，可缺）补 sliver：格高 < `SEG_BOX_SLIVER`×本列 period 的正文格（职名列、小字格不查）。"""
     out: dict[str, list[str]] = {}
+    roster_cols = {_g(cc, "col") for cc in (cell_cols or []) if "roster" in (_g(cc, "flags") or [])}
     if period and period > 0:
         rw = ref_w if ref_w and ref_w > 0 else None
         for c in char_cols or []:
+            if _g(c, "col") in roster_cols:
+                continue
             chars = [x for x in (_g(c, "chars") or []) if _g(x, "cell_type") == "char"]
             main = [x for x in chars if not _g(x, "sub")]
             for x in chars:
@@ -109,8 +112,7 @@ def seg_box_bad(ctx: RunContext, page: int, kinds=SEG_BOX_CRITERIA) -> dict[str,
                     if _g(x, "cell_type") == "char" and not _g(x, "sub"))
         ref_w = ws[len(ws) // 2] if ws else None
     on = set(kinds)
-    bad = {k: w for k, why in seg_box_defects(_g(ci, "columns"), period, ref_w,
-                                              _g(cells, "columns") if "sliver" in on else None).items()
+    bad = {k: w for k, why in seg_box_defects(_g(ci, "columns"), period, ref_w, _g(cells, "columns")).items()
            if (w := [x for x in why if x in on])}
     return bad
 
