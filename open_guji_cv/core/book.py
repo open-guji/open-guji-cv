@@ -122,6 +122,10 @@ class BookSpec:
     #: 页型表（yaml 的 `page_kinds:`，2026-11-04）：`{body|table|roster: [页号…]}`，一张表说清哪些页是什么页。
     #: 读配置时翻成 `params` 里原有的三个 Step 参数（`core/page_kinds.py`），值不变、指纹不变；老写法照旧能用。
     page_kinds: dict = field(default_factory=dict)
+    #: 性质驱动切分配置（yaml 的 `seg_properties:`，2026-12-26，`core/seg_properties.py`）：
+    #: 6 项正交书级属性（edition / edition_tier / rhythm / frame_layers / ink_source / has_raised_head / headed_frame）。
+    #: 空字典（缺省）＝不启用，指纹与行为逐位不变；非空时展开为基线层，严格垫在显式 `params` 之下。
+    seg_properties: dict = field(default_factory=dict)
     notes: str = ""
     #: 已删：Step5-c `ocr_candidates` 与 Step6b `group_decide` 两步连同书级开关
     #: `ocr_candidates:` / `group_decide:`（2026-10-18，sheldon 定）。老 yaml 里还写着
@@ -528,6 +532,23 @@ class BookSpec:
         return self.chars_per_line
 
     def __post_init__(self) -> None:
+        if self.seg_properties:
+            from .seg_properties import load_seg_properties, merge_into_params
+            self.seg_properties = load_seg_properties(self.seg_properties)
+            if self.seg_properties:
+                rs = (self.params or {}).get("row_segment")
+                has_roster = bool(
+                    (self.page_kinds or {}).get("roster")
+                    or (self.page_kinds or {}).get("roster_cols")
+                    or (isinstance(rs, dict) and (rs.get("roster_pages") or rs.get("roster_cols")))
+                )
+                self.params = merge_into_params(
+                    self.params,
+                    self.seg_properties,
+                    book_title=self.title,
+                    has_roster=has_roster,
+                    filter_retired=True,
+                )
         if self.page_kinds:
             from .page_kinds import merge_into_params
             self.params = merge_into_params(self.params, self.page_kinds)
@@ -539,6 +560,8 @@ class BookSpec:
             "chars_per_line": self.chars_per_line, "edition": self.edition,
             **({"chars_per_line_pages": {str(k): v for k, v in sorted(self.chars_per_line_pages.items())}}
                if self.chars_per_line_pages else {}),
+            **({"seg_properties": dict(self.seg_properties)}
+               if self.seg_properties else {}),
             "dev_set": list(self.dev_set), "n_pages": len(self.all_pages()),
             "sets": {k: list(v) for k, v in self.sets.items()},
             "jiazhu": dict(self.jiazhu),
@@ -825,6 +848,7 @@ def load_book(book_id: str, books_dir: Path | None = None) -> BookSpec:
         layout=_load_layout(d.get("layout")),
         layout_hints=_load_layout_hints(d.get("layout_hints")),
         page_kinds=_page_kinds_of(d.get("params")),
+        seg_properties=dict(d.get("seg_properties") or {}),
         notes=d.get("notes", ""),
         iron_gate=bool(d.get("iron_gate", True)),      # 缺省开（sheldon 10-23 定；11-03 起 load_book 与 dataclass 缺省一致）
         references=[dict(r) for r in (d.get("references") or [])],

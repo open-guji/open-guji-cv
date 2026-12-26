@@ -358,6 +358,23 @@ def effective_book_dict(book_yaml: Path, *, apply_override: bool = True) -> dict
         d = {}
         for _, layer in ls:
             d = merge(d, layer)
+    if d.get("seg_properties"):
+        from .seg_properties import load_seg_properties, merge_into_params as merge_seg_props
+        try:
+            sp = load_seg_properties(d["seg_properties"])
+        except ValueError as e:
+            raise BookConfigError(str(e)) from None
+        d["seg_properties"] = sp
+        if sp:
+            rs = (d.get("params") or {}).get("row_segment")
+            has_roster = isinstance(rs, dict) and bool(rs.get("roster_pages") or rs.get("roster_cols"))
+            d["params"] = merge_seg_props(
+                d.get("params") or {},
+                sp,
+                book_title=str(d.get("title") or d.get("book_title") or ""),
+                has_roster=has_roster,
+                filter_retired=True,
+            )
     return expand_book_placeholders(d, str(d.get("id") or Path(book_yaml).stem))
 
 
@@ -402,7 +419,15 @@ def params_provenance(book_yaml: Path, pipeline_params: dict | None = None,
     base = base_layers if base_layers is not None else [("管线 yaml", pipeline_params or {})]
     ls = [(name, {"params": pp or {}}) for name, pp in base] + layers(book_yaml)
     from .page_kinds import load_page_kinds, to_params
+    merged_sp: dict = {}
+    sp_src = ""
+    title = ""
     for name, layer in ls:
+        if layer.get("seg_properties"):
+            merged_sp = merge(merged_sp, layer["seg_properties"])
+            sp_src = name
+        if layer.get("title"):
+            title = str(layer["title"])
         # 页型表 `page_kinds` 翻成的三个参数记在同一层，来源标「（page_kinds）」；同层写了老写法的在它之上
         pk = to_params(load_page_kinds(layer.get("page_kinds")))
         explicit = layer.get("params") or {}
@@ -420,6 +445,12 @@ def params_provenance(book_yaml: Path, pipeline_params: dict | None = None,
                     out.pop(key, None)
                 else:
                     out[key] = (v, name)
+    if merged_sp:
+        from .seg_properties import expand_seg_properties
+        has_roster = bool("row_segment.roster_pages" in out or "row_segment.roster_cols" in out)
+        for sid, kv in expand_seg_properties(merged_sp, book_title=title, has_roster=has_roster, filter_retired=True).items():
+            for k, v in kv.items():
+                out.setdefault(f"{sid}.{k}", (v, f"{sp_src}（seg_properties）"))
     return dict(sorted(out.items()))
 
 
