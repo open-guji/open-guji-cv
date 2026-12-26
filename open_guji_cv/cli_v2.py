@@ -274,6 +274,8 @@ def cmd_pipeline(args) -> None:
         try:
             with book_run_lock(eng.book.id, wait=getattr(args, "wait", False)):
                 rc = _run_steps_isolated(args, steps)
+                if rc == 0:
+                    rc = _stroke_second_pass(args, eng, steps, pages, lambda a, st, _pg: _run_steps_isolated(a, st))
         except RunLockHeld as e:
             print(f"✗ {e}", file=sys.stderr)
             sys.exit(3)
@@ -292,6 +294,13 @@ def cmd_pipeline(args) -> None:
         with book_run_lock(eng.book.id, wait=getattr(args, "wait", False)):
             rep = eng.run(steps=steps, pages=pages, force=args.force, stop_on_error=args.stop_on_error,
                           jobs=getattr(args, "jobs", 1))
+
+            def _again(a, st, pg) -> int:
+                more = eng.run(steps=st, pages=pg, stop_on_error=a.stop_on_error, jobs=getattr(a, "jobs", 1))
+                rep.outcomes.extend(more.outcomes)
+                return 0
+            if not any(o.status == "failed" for o in rep.outcomes):
+                _stroke_second_pass(args, eng, steps, pages, _again)
     except RunLockHeld as e:
         print(f"✗ {e}", file=sys.stderr)
         sys.exit(3)
@@ -305,6 +314,39 @@ def cmd_pipeline(args) -> None:
     if n_failed and args.stop_on_error:
         sys.exit(1)
     sys.exit(_report_failed_steps(_step_tally_report(rep), args) if n_failed else 0)
+
+
+def _stroke_second_pass(args, eng, steps: list[str], pages: list[int], run) -> int:
+    """笔画归属（`core/stroke_moves.py`）：定字收尾跑完后出表，把表变了的页从 row_segment 再跑到这次的最后一步。
+    `run(args, steps, pages)` 跑一遍、返回返回码。没有整理本的页、开关关着的册、没跑到收尾的一律什么都不做。
+
+    出表失败只提醒：第一遍的结果是完整的，只是少了这一道修正。"""
+    if not {"align_ref", "char_decide"} <= set(steps) or "row_segment" not in eng.pipeline.steps:
+        return 0
+    from .core.step import STEPS
+    if not getattr(eng.ctx.params_for(STEPS["row_segment"]), "stroke_moves", False):
+        return 0
+    try:
+        from .ops.stroke_moves_gen import build
+        changed = build(eng.book.id, list(pages), jobs=max(1, getattr(args, "jobs", 1) or 1), log=lambda m: print(m, flush=True))
+    except Exception as e:      # noqa: BLE001
+        print(f"  ⚠ 笔画归属没出成表（{type(e).__name__}: {e}），沿用第一遍的结果；可单独跑 guji-cv stroke-moves {eng.book.id}", file=sys.stderr)
+        return 0
+    if not changed:
+        return 0
+    again = argparse.Namespace(**{**vars(args), "pages": ",".join(map(str, changed)), "force": False})
+    print(f"── 笔画归属：{len(changed)} 页从 row_segment 重跑（{again.pages}）", flush=True)
+    return run(again, cli_steps(eng, "row_segment", steps[-1]), changed)
+
+
+def cmd_stroke_moves(args) -> None:
+    """只出笔画归属表，不重跑。"""
+    from .core.workspace import assert_workspace_declared
+    from .ops.stroke_moves_gen import build
+    assert_workspace_declared()
+    eng = _engine(args.book, args.pipeline)
+    changed = build(args.book, eng.book.resolve_pages(args.pages or "all"), jobs=max(1, args.jobs or 1))
+    print(f"要从 row_segment 重跑的页：{','.join(map(str, changed)) or '没有'}")
 
 
 #: 有一步这批页全失败（或 `--strict-pages` 下有任一页失败）的退出码。只打「⚠ N 页失败」行、返回 0 的老口径
@@ -1097,6 +1139,7 @@ COMMANDS_V2 = {
     "status": cmd_status,
     "rename-seal": cmd_rename_seal,
     "migrate-name": cmd_migrate_name,
+    "stroke-moves": cmd_stroke_moves,
     "fp-migrate": cmd_fp_migrate,
     "book": cmd_book,
     "rare": cmd_rare,
@@ -1531,6 +1574,12 @@ def register_subcommands(sub: argparse._SubParsersAction, plugins: bool = True) 
     p.add_argument("--json", action="store_true")
     _add_override(p)
 
+    p = sub.add_parser("stroke-moves", help="单独出笔画归属表（一横归上字还是归下字；`pipeline` 跑到定字收尾时会自动出并重跑受影响的页）")
+    p.add_argument("book")
+    p.add_argument("--pipeline", default=DEFAULT_PIPELINE)
+    p.add_argument("--pages", default="all", help="页号表达式，缺省整册")
+    p.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
+
     p = sub.add_parser("migrate-name", help="收尾步产物原地改名 seed_admit/→char_decide/（只改名不删，换算指纹，留 sha 清单）")
     p.add_argument("book")
     p.add_argument("--pipeline", default=DEFAULT_PIPELINE)
@@ -1575,7 +1624,7 @@ def register_subcommands(sub: argparse._SubParsersAction, plugins: bool = True) 
 #: 跑管线、单步、状态、册配置这些不属于某一大步的命令不带前缀。
 STAGE_COMMANDS: dict[str, tuple[str, ...]] = {
     "layout": ("survey", "preclean", "split", "locate-gutter", "calibrate", "binarize"),
-    "cut": (),
+    "cut": ("stroke-moves",),
     "read": ("rare", "calibrate-font", "witness-align", "witness-align-stream", "seed-witness"),
     "decide": ("variants", "migrate-name"),
 }
