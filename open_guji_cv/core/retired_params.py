@@ -445,3 +445,11 @@ RETIRED.update({
     "cell_shrink.rebinarize": Retired(False, "never", "1.26", "0.12.46", _CS_B3_OFF),
     "cell_shrink.manual_fit_clamp": Retired(False, "never", "1.26", "0.12.46", _CS_B3_OFF),
 })
+
+_RS_B4_DEAD = "开关清理 12-26（CV2 批 4）：全库 1340 册生效值均等于缺省、零页开关表、零交单覆写、缺省不进指纹的 row_segment 开关"
+RETIRED.update({
+    "row_segment.adopt_rel_min": Retired(0.0, "never", "1.59", "0.12.46", _RS_B4_DEAD),
+    "row_segment.jiazhu_cc_min": Retired(500, "never", "1.59", "0.12.46", _RS_B4_DEAD),
+    "row_segment.jiazhu_seam_snap": Retired(0.1, "never", "1.59", "0.12.46", _RS_B4_DEAD),
+    "row_segment.jiazhu_left_solo": Retired(False, "never", "1.59", "0.12.46", _RS_B4_DEAD),
+})

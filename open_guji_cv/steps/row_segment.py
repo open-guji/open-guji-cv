@@ -1612,7 +1612,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "col_slots": ("col_slots_fingerprint", "col_slots_version"), "slots_scale": (), "head_frag_fold": (),
     "boundary_net": ("boundary_net_p", "boundary_net_pmin", "boundary_net_swap_padd"), "boundary_net_swap": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (),
-    "manual_follow_window": (), "cut_glyph_line": (), "adopt_rel": (), "adopt_rel_min": (), "cut_blob_settle": (), "jiazhu_seam_prior": (), "jiazhu_tail_widen": (), "jiazhu_left_solo": (), "page_map_overrides": (),
+    "manual_follow_window": (), "cut_glyph_line": (), "adopt_rel": (), "cut_blob_settle": (), "jiazhu_seam_prior": (), "jiazhu_tail_widen": (), "page_map_overrides": (),
     "blank_column_bars": (),   # 2026-12-24 改回缺省关（CV0 定）：缺省关不进 dump，同原缺省开的哈希
     "use_dzg_runs_spec": (),
 }
@@ -1624,11 +1624,13 @@ _DROP_IF_ON = ("layout_tail_empty",
                "alt_cells_first")
 #: 等于缺省值就去键。
 _DROP_IF_DEFAULT: dict[str, object] = {
-    "jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_seam_snap": 0.10, "jiazhu_cut_cost": 0.0, "row_pitch": "uniform",
-    "frame_edge_near": 0.2, "cut_judge_scale": 1.0, "jiazhu_cc_min": 500, "jiazhu_span_t": 0.75,
+    "jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_cut_cost": 0.0, "row_pitch": "uniform",
+    "frame_edge_near": 0.2, "cut_judge_scale": 1.0, "jiazhu_span_t": 0.75,
     "body_slots_tol": 0.55, "grid_end_regrow": 60, "manual_nogeom": "refuse", "manual_repage": "refuse",
     "period_frame_check": 0.12, "tall_cell_veto": 1.55, "short_cell_veto": 0.55,
 }
+#: 退役后的夹注缝吸附容差常量（原 RowSegmentParams.jiazhu_seam_snap，开关清理批 4）。
+JIAZHU_SEAM_SNAP = 0.10
 
 
 class RowSegmentParams(BaseModel):
@@ -1923,12 +1925,6 @@ class RowSegmentParams(BaseModel):
     #: 字大（脉经 ≈156px）、笔画粗时，正确的 U-Net 引导缝常穿墨 20–55px、分歧几十到两百，绝对门槛全挡在外，格线切进下字头（善、黄、痛）。
     #: 只在最终那遍切用。书级参数；0＝关（缺省，不进参数哈希）。
     adopt_rel: float = 0.0
-    #: `adopt_rel` 起作用的现选分歧下限，字格面积（period²）的倍数；0＝用常量 `ADOPT_REL_MIN`（1500px，脉经标定）。2026-12-09 史記 42:43
-    #: 现选分歧 1217px 被挡在 1500 外（U-Net 缝分歧 59、正确）。书级参数；0＝缺省（不进参数哈希），要配 `adopt_rel` 才有用。
-    adopt_rel_min: float = 0.0
-    #: **雙行小注噪点段否决门槛**（2026-11-18 A22 U3，`jiazhu_split.link_runs` 的 `cc_min`）：段中位「两侧较小最大连通体」低于这么多 px
-    #: 整段当纸面碎点否决。缺省 500 是殿本小字标定；脉经小字笔画细（单字最大连通体 200–600px）取 200。书级参数；500＝缺省（不进参数哈希）。
-    jiazhu_cc_min: int = 500
     #: **雙行小注单格判据的跨度下限**（2026-11-19 MJ，`jiazhu_split.gap_center` 的 `span_t`）：墨跨度/列距不到这么多的格不当双行小注。
     #: 缺省 0.75 是殿本标定（正文字跨度中位 0.59）；脉经字宽，正文字跨度中位 0.79、73% 过 0.75，左右结构的字（肺、脉、謂、師）
     #: 中缝一宽就被劈成 a/b，取 0.82。只影响切分（`segment_column`），交接闸的 `column_frac` 不变。书级参数；0.75＝缺省（不进参数哈希）。
@@ -1939,11 +1935,6 @@ class RowSegmentParams(BaseModel):
     #: **单字尾 a 格左缘放宽**（2026-12-22 CV2，三史夹注 JZN 清单「字框外丢墨」类）：夹注段尾只剩右行一个字（`adopt_run_tails` 收成只发 a 半的格）时，
     #: a 格按邻格量到的缝切，字越过缝往左伸的那截留在框外（「恭」「南」「餘」半个字丢笔）。开了以后 a 格左缘放宽到连着的墨边（最多退这么多×列距），缝跟着挪。0＝关（缺省，不进参数哈希）。建议 0.3。
     jiazhu_tail_widen: float = 0.0
-    #: **左行单行小注**（2026-12-22 CV2，三史夹注「半格宽」清单；方案征求 CV0/CV3/CV4 同意，GM2/GM4 读侧 manager ≥0.8.70）：夹注只写左行、右半空的列
-    #: （「王列侯始封貴人公主薨」一整句写在左行）。右半没有字、只有印污／邻字笔画时，a 半会多发一个很宽的假 a 格（宽≈1.6×半格宽，读成怪字或空格）。
-    #: 开了以后：本列连续 ≥4 个格号只有 b 半有字（最大连通体 ≥250px）、a 半没有字（无墨、或最大连通体 <120px、或墨占格比 <0.08）时，这一段不发假 a 格，
-    #: 并在 `cells.columns[i].flags` 写 `jiazhu_left_solo:<首格>-<末格>`（格号＝slot，闭区间；一段一条）。b 格的 slot/sub 不变。人钉的列不动。缺省 false（不进参数哈希）。
-    jiazhu_left_solo: bool = False
     #: **雙行小注段摘左右结构大字**（2026-11-30 CV2，脉经第 2 册，`jiazhu_split.whole_char_cells`）：段里两半各自从格顶通到格底、
     #: 中段没有横向白带的格是左右结构的正文大字（鹹、指、刺、脉），不是并排两小字，从段里摘掉按整格切。2026-11-30 起缺省开（CV2 切字开关盘点）；
     #: 书层写 false 关（关时不进参数哈希）；套书 `segment_column` 没这个参数时缺省开当关，书层显式写 true 才报错。
@@ -1961,10 +1952,6 @@ class RowSegmentParams(BaseModel):
     #: （缺省 0＝关；建议 0.5，低于放行线 0.9）、且整宽格里墨的竖向投影中段有 ≥3% 格宽的整列空缝、缝两侧各有 ≥8% 的墨时，也把它并进
     #: 雙行小注段（单格判据量不出缝：一侧只有一横之类的稀疏小字）。要同时开着 `jiazhu_net`。书级；0＝关（缺省，不进参数哈希，关时逐字节不变）。
     nested_pair_gate: float = 0.0
-    #: **夹注缝吸附**（2026-12-09 KX，康熙字典殿本 v03 速审「单字被劈半」；2026-12-21 起缺省开 0.10，0＝关）：夹注段里量不出缝、由分类器或段端收编补进来的格，缝取的是
-    #: 该格墨跨度中点（`forced_split_center`）；右行已空、只剩左行一个字的格墨全在左半，中点落进字里，字被劈成两半。开了（值＝容差，
-    #: × 页级列距，建议 0.1）就把这类格的缝吸到上下 ±3 格量到的缝中位数（要有 ≥2 格可比），离得超过容差才改；段端紧挨着、两小字中间夹着书名框竖边量不出缝的格（13:5:1「丁｜子」）也并进段（`jiazhu_split.rule_split_cells`）。
-    jiazhu_seam_snap: float = 0.10
     #: **夹注连通块切割代价权重**（2026-12-21 随 6d788f3 带进、无开关；2026-12-22 CV2 补键并缺省关）：>0（建议 0.25）时，雙行夹注沿 2D 竖缝分左右后，
     #: 每侧选横切线再叠「切线劈开的连通墨块量」代价，防切线落进字身内白缝。**缺省 0＝关**：后汉书09:50:2:20b「滅」（切线 2178→2251 落进字中白缝、框顶被削）、
     #: 康熙03 59:3:17a「韻」（1464→1482）两处真退步；后汉书09（1488 列）、三国志03（1734 列）只此一处边内收≥6px、无可见好处。竖缝本身（find_vertical_seam）保留。0＝关、不进参数 dump。
@@ -2379,8 +2366,6 @@ class RowSegmentStep(Step):
             raise ValueError(f"row_segment.cut_gap_guard：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.cut_free_seam and "cut_free_seam" not in inspect.signature(segment_column).parameters:
             raise ValueError(f"row_segment.cut_free_seam：本册套书的 {RB.__name__}.segment_column 没有这个参数")
-        if p.jiazhu_cc_min != 500 and "jiazhu_cc_min" not in inspect.signature(segment_column).parameters:
-            raise ValueError(f"row_segment.jiazhu_cc_min：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.jiazhu_span_t != 0.75 and "jiazhu_span_t" not in inspect.signature(segment_column).parameters:
             raise ValueError(f"row_segment.jiazhu_span_t：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.jiazhu_tail_widen and "jiazhu_tail_widen" not in inspect.signature(segment_column).parameters:
@@ -2392,11 +2377,7 @@ class RowSegmentStep(Step):
             raise ValueError(f"row_segment.jiazhu_pair_check：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.jiazhu_net and "jiazhu_net" not in p.model_fields_set and importlib.util.find_spec("torch") is None:
             p = p.model_copy(update={"jiazhu_net": ""})      # 缺省开、本机没装 torch（只有写了键才要求 torch）：当关
-        if p.jiazhu_seam_snap and "jiazhu_seam_snap" not in inspect.signature(segment_column).parameters:
-            if "jiazhu_seam_snap" not in p.model_fields_set:
-                p = p.model_copy(update={"jiazhu_seam_snap": 0.0})
-            else:
-                raise ValueError(f"row_segment.jiazhu_seam_snap：本册套书的 {RB.__name__}.segment_column 没有这个参数")
+        _jiazhu_seam_snap = JIAZHU_SEAM_SNAP if "jiazhu_seam_snap" in _sig else 0.0
         if p.jiazhu_cut_cost and "jiazhu_cut_w" not in inspect.signature(segment_column).parameters:
             raise ValueError(f"row_segment.jiazhu_cut_cost：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.nested_pair_gate and "nested_pair_gate" not in inspect.signature(segment_column).parameters:
@@ -2413,7 +2394,7 @@ class RowSegmentStep(Step):
                 raise ValueError(f"row_segment.nested_note_split：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         _straight_seam_ink = "straight_seam_ink" in _sig
         _forced_jz_net_veto = bool(p.jiazhu_net) and "forced_jz_net_veto" in _sig
-        for k_ in ("cut_gap_keep_glyph", "cut_white_row", "cut_glyph_line", "adopt_rel", "adopt_rel_min", "cut_blob_settle"):
+        for k_ in ("cut_gap_keep_glyph", "cut_white_row", "cut_glyph_line", "adopt_rel", "cut_blob_settle"):
             if getattr(p, k_) and k_ not in inspect.signature(segment_column).parameters:
                 raise ValueError(f"row_segment.{k_}：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         gate: GateManifest = ctx.product("column_geometry", page)
@@ -2642,22 +2623,20 @@ class RowSegmentStep(Step):
                     **({"slot_scale": _sc_tab} if _sc_tab else {}),
                     **({"cut_gap_guard": p.cut_gap_guard} if p.cut_gap_guard and final else {}),
                     **({"cut_free_seam": p.cut_free_seam} if p.cut_free_seam and final else {}),
-                    **{k_: getattr(p, k_) for k_ in ("cut_gap_keep_glyph", "cut_white_row", "cut_glyph_line", "adopt_rel", "adopt_rel_min", "cut_blob_settle")
+                    **{k_: getattr(p, k_) for k_ in ("cut_gap_keep_glyph", "cut_white_row", "cut_glyph_line", "adopt_rel", "cut_blob_settle")
                        if getattr(p, k_) and final},
                     **({"straight_seam_ink": True} if _straight_seam_ink and final else {}),
-                    **({"jiazhu_cc_min": p.jiazhu_cc_min} if p.jiazhu_cc_min != 500 else {}),
                     **({"jiazhu_span_t": p.jiazhu_span_t} if p.jiazhu_span_t != 0.75 else {}),
                     **({"jiazhu_seam_prior": p.jiazhu_seam_prior} if p.jiazhu_seam_prior else {}),
                     **({"jiazhu_tail_widen": p.jiazhu_tail_widen} if p.jiazhu_tail_widen else {}),
                     **({"jiazhu_pair_check": True} if jiazhu_pair_check else {}),
                     **({"jiazhu_pair_wide_aspect": p.jiazhu_pair_wide_aspect} if p.jiazhu_pair_wide_aspect and jiazhu_pair_check else {}),
                     **({"jiazhu_wide_guard": True} if p.jiazhu_pair_wide_aspect and jiazhu_pair_check else {}),
-                    **({"jiazhu_left_solo": True} if p.jiazhu_left_solo and p.jiazhu_pair_wide_aspect and jiazhu_pair_check else {}),
                     **({"jiazhu_net": p.jiazhu_net} if p.jiazhu_net else {}),
                     **({"nested_pair_gate": p.nested_pair_gate} if p.nested_pair_gate and p.jiazhu_net else {}),
                     **({"nested_note": True} if p.nested_note_split and p.jiazhu_net else {}),
                     **({"forced_jz_net_veto": True} if _forced_jz_net_veto else {}),
-                    **({"jiazhu_seam_snap": p.jiazhu_seam_snap} if p.jiazhu_seam_snap else {}),
+                    **({"jiazhu_seam_snap": _jiazhu_seam_snap} if _jiazhu_seam_snap else {}),
                     **({"jiazhu_cut_w": p.jiazhu_cut_cost} if "jiazhu_cut_w" in inspect.signature(segment_column).parameters else {}),
                     **({"trim_tail": bool(final)} if "trim_tail" in inspect.signature(segment_column).parameters else {}),
                     **({"lam": lam} if lam is not None else
@@ -3149,9 +3128,6 @@ class RowSegmentStep(Step):
                             if abs(bd_[k_] - old_) < 1.0:
                                 bd_[k_] = e_
                                 r.boundaries = bd_
-                left_solo: list[tuple[int, int]] = []
-                if p.jiazhu_left_solo and not human_col:
-                    left_solo = _left_solo_runs(r, img, p.ink_threshold)      # 只有左行有字的段：摘假 a 格，记列旗
                 big_heads: list[int] = []            # 并格后的字头大字格号（`big_head`）
                 if p.big_head and not human_col:
                     r, big_heads = _merge_big_heads(r, img, p, gate.period)
@@ -3179,7 +3155,6 @@ class RowSegmentStep(Step):
                     flags.append(f"edge_frame_only：列端第 {'、'.join(map(str, edge_fo))} 格只有版框线，记空")
                 if big_heads:
                     flags.append(f"big_head+{len(big_heads)}：字头大字占 2 个小字格，第 {'、'.join(map(str, big_heads))} 格是并起来的大字")
-                flags.extend(f"jiazhu_left_solo:{lo}-{hi}" for lo, hi in left_solo)
                 extra = int(getattr(r, "row_split_extra", 0) or 0)
                 if extra:
                     # 书级 `jiazhu_step.row_split`：n_body_slots 写逻辑格数（下游「排满」等按格号比），闸3 用 `row_split_extra` 还原物理格数
@@ -3331,7 +3306,14 @@ class RowSegmentStep(Step):
             img = ctx.image("column_image", column_key(page, c.col))
             if row.get("lines_h") != img.shape[0]:
                 continue
-            got = _apply_stroke_lines(c, row["lines"], img, wins.column(c.col), wins.page_size[0], p.ink_threshold)
+            base_alt_id = row.get("base_alt_id")
+            if base_alt_id is not None:
+                base = pc.alt_of(c.col, base_alt_id)
+                if base is None or not base.ok or "roster" in base.flags:
+                    continue
+            else:
+                base = c
+            got = _apply_stroke_lines(base, row["lines"], img, wins.column(c.col), wins.page_size[0], p.ink_threshold)
             if got is not None:
                 read = row.get("read") or []
                 if row.get("by_ref") and read:
