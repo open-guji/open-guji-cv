@@ -154,6 +154,7 @@ POLICY_RULES: tuple[PolicyRule, ...] = (
     _r("alt_hold", PolicyAction.HARD_VETO, RuleLayer.SPECIAL, 141, signal_tag="risk:alt_hold", exempt=_U),
     _r("alt_noref", PolicyAction.HARD_VETO, RuleLayer.SPECIAL, 142, signal_tag="risk:alt_noref", exempt=_U),
     _r("model_marks", PolicyAction.HARD_VETO, RuleLayer.GEOM, 143, signal_tag="risk:model_marks", exempt=_U),
+    _r("near_agree", PolicyAction.HARD_VETO, RuleLayer.FORM_PAIR, 144, signal_tag="risk:near_agree", exempt=_U, note="未验收分类器前禁止 PAIR_CLF 覆写近形一致拦截"),
     _r("guard_variant_tie", PolicyAction.HARD_VETO, RuleLayer.FORM_PAIR, 145, signal_tag="risk:guard_variant_tie", exempt=_U, note="CHANNEL_HOLDS"),
     _r("merged_cell", PolicyAction.HARD_VETO, RuleLayer.GEOM, 146, signal_tag="risk:merged_cell", exempt=_U, note="PLANNED：真并格"),
     _r("solo_self_exemplar", PolicyAction.HARD_VETO, RuleLayer.CHANNEL, 147, legacy_gate="", signal_tag="risk:solo_self_exemplar", exempt=_U),
@@ -178,6 +179,7 @@ POLICY_RULES: tuple[PolicyRule, ...] = (
     _r("near_knn", PolicyAction.SOFT_RISK, RuleLayer.GROUP, 316, signal_tag="risk:near_knn", exempt=_U),
     _r("p_ref", PolicyAction.SOFT_RISK, RuleLayer.GROUP, 317, signal_tag="risk:p_ref", exempt=_U),
     _r("fold", PolicyAction.SOFT_RISK, RuleLayer.GROUP, 318, signal_tag="risk:fold", exempt=_U),
+    _r("group_flow_demote", PolicyAction.SOFT_RISK, RuleLayer.GROUP, 319, legacy_gate="", signal_tag="risk:group_flow", exempt=_U, note="group_flow 降级（- 步）"),
     _r("edge_pair", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 320, signal_tag="risk:edge_pair", exempt=_U),
     _r("rare_ref_sparse", PolicyAction.SOFT_RISK, RuleLayer.CHANNEL, 321, signal_tag="risk:rare_ref_sparse", exempt=_U),
     _r("char_track", PolicyAction.SOFT_RISK, RuleLayer.CHANNEL, 322, signal_tag="risk:char_track", exempt=_U),
@@ -190,7 +192,6 @@ POLICY_RULES: tuple[PolicyRule, ...] = (
     _r("iron_near_pair", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 333, signal_tag="risk:iron_near_pair", exempt=_U),
     _r("near_pair_noref", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 334, signal_tag="risk:near_pair_noref", exempt=_U),
     _r("group_flow_variant_weak", PolicyAction.SOFT_RISK, RuleLayer.GROUP, 335, signal_tag="risk:group_flow_variant_weak", exempt=_U),
-    _r("near_agree", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 336, signal_tag="risk:near_agree", exempt=_U),
     _r("pair_clf_oppose", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 340, signal_tag="risk:pair_clf_oppose", exempt=_US),
     _r("lib_tie_pair", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 341, signal_tag="risk:lib_tie_pair", exempt=_US),
     # CHANNEL_HOLDS (7 SOFT_RISK + 1 HARD_VETO guard_variant_tie above)
@@ -219,6 +220,8 @@ POLICY_RULES: tuple[PolicyRule, ...] = (
     _r("pua_code_admit", PolicyAction.SUPPORT, RuleLayer.SPECIAL, 421),
     _r("consensus_lib", PolicyAction.SUPPORT, RuleLayer.CHANNEL, 422),
     _r("agree_admit", PolicyAction.SUPPORT, RuleLayer.CHANNEL, 423),
+    _r("symbol_ref_blank_admit", PolicyAction.SUPPORT, RuleLayer.SPECIAL, 424, legacy_gate="", signal_tag="sup:symbol_ref_blank", note="○ 符号放行（+ 步）"),
+    _r("symbol_shape_admit", PolicyAction.SUPPORT, RuleLayer.SPECIAL, 425, legacy_gate="", signal_tag="sup:symbol_shape", note="○ 符号放行（+ 步）"),
     _r("pair_form", PolicyAction.SUPPORT, RuleLayer.RECODE, 430, exempt=_U, mutates_char=True),
     _r("codepoint", PolicyAction.SUPPORT, RuleLayer.RECODE, 431, exempt=_U, mutates_char=True),
 
@@ -507,7 +510,7 @@ def _evaluate_engine(
         or "sup:iron_match" in sig.supports
         or "sup:lone_yi_juan" in sig.supports
         or base_admit
-        or (ind_n >= 1 and bool(pick.char) and not sig.risks)
+        or (bool(sig.legacy_trail) and ind_n >= 1 and bool(pick.char) and not sig.risks)
     )
     if pick.char and has_positive:
         reason = "admit:user_pin" if rc == "user" else ("admit:dual_independent" if ind_n >= 2 else "admit:support")

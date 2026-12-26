@@ -265,7 +265,7 @@ def test_ai_pin_probes_do_not_change_admit():
         evidence={"pin_level": "ai", "probe_ai_pin": ["pair_check", "second_evidence_missing"]},
     )
     sig = CS.extract_cell_signals(rec)
-    res = AP.decide_admit(sig, mode="engine", current_char="子", current_channel="human")
+    res = AP.decide_admit(sig, mode="engine", current_admit=True, current_char="子", current_channel="human")
     assert res.admit is True
     assert "ai_pin_pair_check" in res.triggered_rules
     assert "ai_pin_second_evidence" in res.triggered_rules
@@ -288,3 +288,103 @@ def test_policy_mode_env_and_off(monkeypatch):
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "off")
     assert AP.apply_policy_page(page) == {}
     assert "decision_trace" not in rec.evidence
+
+
+def test_real_data_polish_rules():
+    """W5-REAL-STATS 实测暴露的 5 项精确修复回归测试。"""
+    # 1. group_flow "-" 步 emit risk:group_flow，由 group_flow_demote(SOFT_RISK) 拦截，不被 ind=1 放过
+    gf_dem = AdmitRec(
+        id="b:26:6:4",
+        slot=4,
+        admit=False,
+        char="入",
+        channel=None,
+        provenance="align",
+        evidence={
+            "trail_base": [True, "入", "match_ref"],
+            "trail": [["group_flow", "-", "入", None]],
+            "ledger": {"v": 2, "ref": ["入", "equal"]},
+        },
+    )
+    gf_sig = CS.extract_cell_signals(gf_dem)
+    assert "risk:group_flow" in gf_sig.risks
+    gf_res = AP.decide_admit(gf_sig, mode="engine", current_admit=False, current_char="入")
+    assert gf_res.admit is False
+    assert gf_res.reason_code == "hold:group_flow_demote"
+
+    # 2. symbol_ref_blank / symbol_shape "+" 步 emit sup:* 并保持放行；"-" 步仍为 HARD_VETO
+    for sym_gate in ("symbol_ref_blank", "symbol_shape"):
+        sym_pos = AdmitRec(
+            id="b:9:3:1a",
+            slot=1,
+            admit=True,
+            char="○",
+            channel=sym_gate,
+            provenance="align",
+            evidence={"trail_base": [False, None, None], "trail": [[sym_gate, "+", "○", sym_gate]]},
+        )
+        sym_sig = CS.extract_cell_signals(sym_pos)
+        assert f"sup:{sym_gate}" in sym_sig.supports
+        sym_res = AP.decide_admit(sym_sig, mode="engine", current_admit=True, current_char="○", current_channel=sym_gate)
+        assert sym_res.admit is True, sym_gate
+
+        sym_neg = AdmitRec(
+            id="b:9:3:2a",
+            slot=2,
+            admit=False,
+            char="○",
+            channel=None,
+            provenance="align",
+            evidence={"trail_base": [True, "○", "match_ref"], "trail": [[sym_gate, "-", "○", None]]},
+        )
+        neg_res = AP.decide_admit(CS.extract_cell_signals(sym_neg), mode="engine", current_admit=False, current_char="○")
+        assert neg_res.admit is False and neg_res.reason_code == f"hold:{sym_gate}"
+
+    # 3. 旧无 trail 且 current_admit=False 的格，即使 ind=1 且无 risks 也不自动翻正
+    legacy_pending = AdmitRec(
+        id="b:10:1:1",
+        slot=1,
+        admit=False,
+        char="甲",
+        channel=None,
+        provenance="align",
+        evidence={"ledger": {"v": 2, "ref": ["甲", "equal"]}},
+    )
+    lp_sig = CS.extract_cell_signals(legacy_pending)
+    assert not lp_sig.legacy_trail and not lp_sig.risks
+    lp_res = AP.decide_admit(lp_sig, mode="engine", current_admit=False, current_char="甲")
+    assert lp_res.admit is False and lp_res.reason_code == "hold:no_support"
+
+    # 4. near_agree 为 HARD_VETO：PAIR_CLF + TEXT_REF (ind=2) 不可覆写，仅 user pin 可豁免
+    na_machine = AdmitRec(
+        id="b:11:4:5b",
+        slot=5,
+        admit=False,
+        char="土",
+        channel=None,
+        provenance="align",
+        evidence={
+            "trail_base": [True, "土", "match_ref"],
+            "trail": [["near_agree", "-", "土", None]],
+            "ledger": {"v": 2, "ref": ["土", "equal"], "pair": [{"pair": "士土", "lean": "土", "tier": 3}]},
+        },
+    )
+    na_res = AP.decide_admit(CS.extract_cell_signals(na_machine), mode="engine", current_admit=False, current_char="土")
+    assert na_res.admit is False and na_res.reason_code == "hold:near_agree"
+
+    na_user = na_machine.model_copy(
+        deep=True,
+        update={"provenance": "human", "evidence": {**na_machine.evidence, "pin_level": "human"}},
+    )
+    na_user_res = AP.decide_admit(CS.extract_cell_signals(na_user), mode="engine", current_admit=False, current_char="土")
+    assert na_user_res.admit is True and "near_agree" in na_user_res.overridden_risks
+
+    # 5. geom.flat_bar 仅在目标字属「一二三丁」时才产 risk:flat_bar
+    from types import SimpleNamespace
+
+    cs_flat = SimpleNamespace(state="char", evidence={"geom_flags": ["flat_bar"]}, flags=(), occluded=False, seal_blank=False)
+    normal_rec = AdmitRec(id="b:1:1:1", slot=1, admit=True, char="日", channel="match_ref", provenance="align")
+    bar_rec = AdmitRec(id="b:1:1:2", slot=2, admit=True, char="一", channel="match_ref", provenance="align")
+    assert "risk:flat_bar" not in CS.extract_cell_signals(normal_rec, cstate_rec=cs_flat).risks
+    assert "risk:flat_bar" in CS.extract_cell_signals(bar_rec, cstate_rec=cs_flat).risks
+
