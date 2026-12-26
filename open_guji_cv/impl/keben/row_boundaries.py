@@ -1907,6 +1907,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_heads=None,
                     half_a_left=None,
                     jiazhu_pair_ok=None,
+                    trim_tail: bool = True,
                     **dp_kwargs) -> RowBoundaryResult | None:
     """**Step 3 的正门**：Step 2 的单列矩形图 → 带类型的字格列表。
 
@@ -2609,8 +2610,10 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
         result.boundaries = new_bounds
         result.row_split_extra = shift
         n_slots = len(new_bounds) - 1
-    if bar_y is None and cells and cells[-1].kind == "char" and not cells[-1].raised:
-        # 列尾纯白边裁剪（2026-12-21）：column_end 抹掉下双线版框后留 40–50px 纯白，DP 尾裁（tail_trim）对纯白不敏感，
+    if trim_tail and bar_y is None and cells and cells[-1].kind == "char" and not cells[-1].raised:
+        # 列尾纯白边裁剪（2026-12-21；2026-12-26 改为仅终选裁 trim_tail=final）：
+        # 试切候选打分前若按 >1.30×period 裁白边，会抹掉 row_segment._uneven() 罚分，令波动弹性 DP 反超 uniform_grid
+        # （汉书 26:95:6/7 lost_cols=2、史記 42:78:7 split 0→6）。因此试切传 trim_tail=False，终选定案后才收边。
         # 末格（仅正文整字 char；不动夹注，避免改 jiazhu_rows 底部基准）会被拉长到 1.3–1.5 格。仅当末格 >1.30×period
         # 且末字笔画以下为纯白时，收回到 max(y0 + period, y_end + max(6, 0.08×period))。
         lc = cells[-1]
