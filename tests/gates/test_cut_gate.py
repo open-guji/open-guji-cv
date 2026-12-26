@@ -201,9 +201,8 @@ def test_inward_gap_exempt_blob_tells_char_ink_from_specks_and_rules():
     assert inward_gap_exempt(g, band, pts, 0, h) == (True, False)
 
 
-def test_cut_inward_gap_exempt_default_not_in_dump():
+def test_cut_inward_gap_exempt_retired():
     from open_guji_cv.gates.cut_gate import CutGateParams
+    assert not {"cut_inward_gap_exempt", "cut_inward_gap_blob"} & set(CutGateParams.model_fields)
     assert "cut_inward_gap_exempt" not in CutGateParams().model_dump()
-    assert CutGateParams(cut_inward_gap_exempt=False).model_dump()["cut_inward_gap_exempt"] is False
     assert "cut_inward_gap_blob" not in CutGateParams().model_dump()
-    assert CutGateParams(cut_inward_gap_blob=False).model_dump()["cut_inward_gap_blob"] is False

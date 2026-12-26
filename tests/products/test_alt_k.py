@@ -19,9 +19,10 @@ def _cell(slot, y0, y1, x0=0, x1=100, kind="char", sub=None):
 
 def test_off_by_default_no_new_keys():
     from open_guji_cv.products.kinds.cells import ColumnCells
+    retired = {"alt_k", "alt_origins", "alt_trigger", "alt_judge"}
+    assert not (retired & set(RS.RowSegmentParams.model_fields))
     d = RS.RowSegmentParams(cut_judge="rule").model_dump()
-    assert not {"alt_k", "alt_origins", "alt_trigger", "alt_judge"} & set(d)
-    assert RS.RowSegmentParams(cut_judge="rule", alt_k=2).model_dump()["alt_k"] == 2
+    assert not (retired & set(d))
     js = ColumnCells(col=1, ok=True, n_body_slots=3).model_dump_json()
     assert "alt_id" not in js and "origin" not in js and "cut_score" not in js
     c = ColumnCells(col=1, ok=True, n_body_slots=3, alt_id="a2", origin="n+1", cut_score={"split": 0})
@@ -63,55 +64,6 @@ def _col(n, shift=0.0, flags=(), top=100.0, h=100.0):
                      kind="char", order=k + 1) for k in range(n)]
     return ColumnCells(col=3, ok=True, n_body_slots=n, content_x=(0.0, 100.0), cells=cells, flags=list(flags),
                        boundaries=[top + shift + k * h for k in range(n + 1)])
-
-
-def _run_alt_k(p, main, existing=(), seg=None):
-    img = np.full((900, 100), 255, np.uint8)
-    for k in range(4):
-        img[110 + k * 100:190 + k * 100, 20:80] = 0
-    out, alt_out = [main], list(existing)
-    seg = seg or (lambda n, alt=None, final=False, **kw: NS(n=n, kw=kw))
-    emit = lambda r, base, fl, lay, occ, nr: _col(r.n, 3.0 * r.n + (7.0 if r.kw.get("lam") else 0.0), fl, h=400.0 / r.n)
-    RS.RowSegmentStep._alt_k(p, NS(period=100.0), NS(col=3, content_x=(0.0, 100.0)), img, out, alt_out, seg, emit,
-                         {}, [], set(), 4, 4, 0, 0.0, None, None, None, None, 0.08)
-    return out[0], alt_out
-
-
-def test_alt_k_ids_origins_scores_and_cap():
-    """每列都出（all）：n-1／n+1／lattice 三份，k=2 留前两份（按 ALT_ORIGINS 的先后）；带 alt_id、origin、cut_score，主切法也带。"""
-    p = RS.RowSegmentParams(cut_judge="rule", alt_k=2, alt_trigger="all", alt_origins=["n-1", "n+1", "lattice"])
-    main, alts = _run_alt_k(p, _col(4))
-    assert [(a.alt_id, a.origin) for a in alts] == [("a1", "n-1"), ("a2", "n+1")]
-    assert all(set(a.cut_score) == {"judge_min", "judge_mean", "split"} for a in alts) and main.cut_score is not None
-    assert [a.n_body_slots for a in alts] == [3, 5]
-    # k 放大：三份都留；原有备选（alt_cut 的 noprior）排最前
-    p5 = RS.RowSegmentParams(cut_judge="rule", alt_k=5, alt_trigger="all", alt_origins=["n-1", "n+1", "lattice"])
-    old = _col(4, 11.0, ["alt_cut：不带先验的备选格网"])
-    _m, alts = _run_alt_k(p5, _col(4), [old])
-    assert [(a.alt_id, a.origin) for a in alts] == [("a1", "noprior"), ("a2", "n-1"), ("a3", "n+1"), ("a4", "lattice")]
-
-
-def test_alt_k_suspect_trigger_dedupe_and_selfcheck():
-    # suspect：格高齐的列不出 n±1
-    p = RS.RowSegmentParams(cut_judge="rule", alt_k=2)
-    main, alts = _run_alt_k(p, _col(4))
-    assert alts == [] and main.cut_score is None
-    # 和主切法有字格全同的不出
-    pa = RS.RowSegmentParams(cut_judge="rule", alt_k=2, alt_trigger="all", alt_origins=["lattice"])
-    same = lambda n, alt=None, final=False, **kw: NS(n=n, kw={})
-    img_main = _col(4)
-    out, alt_out = [img_main], []
-    RS.RowSegmentStep._alt_k(pa, NS(period=100.0), NS(col=3, content_x=(0.0, 100.0)), np.full((900, 100), 255, np.uint8),
-                         out, alt_out, same, lambda r, base, fl, lay, occ, nr: _col(4), {}, [], set(), 4, 4, 0, 0.0,
-                         None, None, None, None, 0.08)
-    assert alt_out == []
-    # 自检：备选列首多出一格空格 → 不出，主切法记旗
-    pn = RS.RowSegmentParams(cut_judge="rule", alt_k=2, alt_trigger="all", alt_origins=["n+1"])
-    out, alt_out = [_col(4)], []
-    RS.RowSegmentStep._alt_k(pn, NS(period=100.0), NS(col=3, content_x=(0.0, 100.0)), np.full((900, 100), 255, np.uint8),
-                         out, alt_out, same, lambda r, base, fl, lay, occ, nr: _col(5, top=0.0), {}, [], set(), 4, 4, 0, 0.0,
-                         None, None, None, None, 0.08)
-    assert alt_out == [] and any(f.startswith(RS.ALT_REJECT_FLAG) for f in out[0].flags)
 
 
 @pytest.mark.needs_r2   # 要 R2 上按 sha 钉死的模型文件（缺了跳过，见 conftest）
