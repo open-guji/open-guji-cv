@@ -336,6 +336,53 @@ def test_classify_geom_flags_and_page_detection(tmp_path, monkeypatch):
     assert back.ink_kept == out.ink_kept and back.geom_flags == out.geom_flags
 
 
+def test_page_geom_flags_quality_hold_only_and_height_ratio(tmp_path, monkeypatch):
+    from open_guji_cv.products.kinds.row_segment_gate import CellForeign, RowSegmentGateColumn, RowSegmentGateManifest
+    from open_guji_cv.steps.cell_detectors.geom import foreign_holds, page_geom_flags
+
+    ctx = _ctx(tmp_path, monkeypatch, SeedAdmitParams(occluded_gate=False, seal_blank_page=False, lane_seal=False), cs.CellStateParams())
+    # 7 boxes so inner=[1..5] median height is 100.
+    boxes = [
+        _box(1, h=100),  # outer
+        _box(2, h=100),  # pure quality_low, h/med=1.00 -> quality_hold_only + quality_hold_normal_h
+        _box(3, h=121),  # pure quality_low, h/med=1.21 -> quality_hold_only only (not normal_h)
+        _box(4, h=100),  # foreign_ink + quality_low -> foreign_hold only (no quality_hold_only)
+        _box(5, h=100),  # col_flag_hold -> foreign_hold only
+        _box(6, h=160),  # pure quality_low + tall_box -> foreign_hold + quality_hold_only + tall_box
+        _box(7, h=100),  # end_hold -> foreign_hold only
+    ]
+    write_product(ctx, "cell_shrink", PAGE, char_index=PageChars(page=PAGE, columns=[
+        ColumnChars(col=COL, ok=True, n_instances=len(boxes), chars=boxes)]))
+    cid = lambda s: f"{BOOK}:{PAGE}:{COL}:{s}"
+    write_product(ctx, "cut_gate", PAGE, row_segment_gate_manifest=RowSegmentGateManifest(
+        page=PAGE, admitted=True, columns=[RowSegmentGateColumn(
+            col=COL, admitted=True, cells_foreign=[
+                CellForeign(slot=2, char_id=cid(2), nb=0.0, out=0.0, hl_rows=0, hold=True, hits=["cell_quality_low"]),
+                CellForeign(slot=3, char_id=cid(3), nb=0.0, out=0.0, hl_rows=0, hold=True, hits=["cell_quality_low"]),
+                CellForeign(slot=4, char_id=cid(4), nb=0.28, out=0.0, hl_rows=0, hold=True, hits=["cell_foreign_ink", "cell_quality_low"]),
+                CellForeign(slot=5, char_id=cid(5), nb=0.0, out=0.0, hl_rows=0, hold=True, hits=["col_flag_hold"]),
+                CellForeign(slot=6, char_id=cid(6), nb=0.0, out=0.0, hl_rows=0, hold=True, hits=["cell_quality_low"]),
+                CellForeign(slot=7, char_id=cid(7), nb=0.0, out=0.0, hl_rows=0, hold=True, end_hold=True, end_rows=2, hits=["cell_quality_low"]),
+            ])]))
+
+    holds = foreign_holds(ctx, PAGE)
+    assert holds[cid(2)].get("quality_only") is True
+    assert holds[cid(3)].get("quality_only") is True
+    assert "quality_only" not in holds[cid(4)]
+    assert "quality_only" not in holds[cid(5)]
+    assert holds[cid(6)].get("quality_only") is True
+    assert "quality_only" not in holds[cid(7)]
+
+    gf = page_geom_flags(ctx, PAGE)
+    assert set(gf[cid(2)]) == {"foreign_hold", "quality_hold_only", "quality_hold_normal_h"}
+    assert set(gf[cid(3)]) == {"foreign_hold", "quality_hold_only"}
+    assert set(gf[cid(4)]) == {"foreign_hold"}
+    assert set(gf[cid(5)]) == {"foreign_hold"}
+    assert {"foreign_hold", "quality_hold_only", "tall_box"} <= set(gf[cid(6)])
+    assert "quality_hold_normal_h" not in gf[cid(6)]
+    assert set(gf[cid(7)]) == {"foreign_hold"}
+
+
 def test_alt_page_supports_alt_id_a2():
     from types import SimpleNamespace as NS
     from open_guji_cv.products.kinds.cell_state import CellStateRec

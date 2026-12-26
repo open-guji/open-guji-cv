@@ -445,3 +445,48 @@ def test_seg_box_bar_exempt_w10():
     assert "risk:seg_box" in CS.extract_cell_signals(rec_yi, cstate_page=cs_tall, align_rec={"align_char": "一"}).risks
     assert "risk:seg_box" in CS.extract_cell_signals(rec_yi, cstate_page=cs_speck, align_rec={"align_char": "一"}).risks
 
+
+def test_foreign_hold_quality_low_exempt_w11():
+    """W11 脉经 6 / 三国志 05 实测：仅纯 quality_low 且正常高度、非 tall_box、且 (ref==char 或 (ai_pin 且 lib_top==char)) 豁免 risk:foreign_hold；其余一律照拦。"""
+    cid = "6:16:3:20"
+    cs_q_norm = PageCellState(page=16, cells=[], geom_flags={cid: ["foreign_hold", "quality_hold_only", "quality_hold_normal_h"]})
+    cs_q_tall_h = PageCellState(page=16, cells=[], geom_flags={cid: ["foreign_hold", "quality_hold_only"]})
+    cs_q_tall_box = PageCellState(page=16, cells=[], geom_flags={cid: ["foreign_hold", "quality_hold_only", "quality_hold_normal_h", "tall_box"]})
+    cs_foreign = PageCellState(page=16, cells=[], geom_flags={cid: ["foreign_hold"]})
+
+    rec_ref = AdmitRec(id=cid, slot=20, admit=True, char="血", channel="match_ref", provenance="align")
+    rec_ai = AdmitRec(id=cid, slot=20, admit=True, char="要", channel="human", provenance="human", evidence={"pin_level": "ai"})
+    rec_mach = AdmitRec(id=cid, slot=20, admit=True, char="要", channel="lib", provenance="match")
+    gm_yao = {"candidates": [["要", 0.945]]}
+    gm_han = {"candidates": [["韓", 0.90]]}
+
+    # Suppressed: pure quality_low + normal_h + not tall_box + (ref==char OR (ai_pin and lib_top==char))
+    assert "risk:foreign_hold" not in CS.extract_cell_signals(rec_ref, cstate_page=cs_q_norm, align_rec={"align_char": "血"}).risks
+    assert "risk:foreign_hold" not in CS.extract_cell_signals(rec_ai, cstate_page=cs_q_norm, gm_rec=gm_yao).risks
+
+    # Kept: true foreign_ink / legacy foreign_hold (no quality_hold_only) even when ref==char or ai_pin+lib_top==char
+    assert "risk:foreign_hold" in CS.extract_cell_signals(rec_ref, cstate_page=cs_foreign, align_rec={"align_char": "血"}).risks
+    assert "risk:foreign_hold" in CS.extract_cell_signals(rec_ai, cstate_page=cs_foreign, gm_rec=gm_yao).risks
+
+    # Kept: tall_box + quality_low (never suppressed, both risks present)
+    tb_risks = CS.extract_cell_signals(rec_ref, cstate_page=cs_q_tall_box, align_rec={"align_char": "血"}).risks
+    assert "risk:foreign_hold" in tb_risks and "risk:tall_box" in tb_risks
+
+    # Kept: pure quality_low with h/med > 1.2 (no quality_hold_normal_h)
+    assert "risk:foreign_hold" in CS.extract_cell_signals(rec_ref, cstate_page=cs_q_tall_h, align_rec={"align_char": "血"}).risks
+    assert "risk:foreign_hold" in CS.extract_cell_signals(rec_ai, cstate_page=cs_q_tall_h, gm_rec=gm_yao).risks
+
+    # Kept: unbacked pure quality_low (no ref, no ai_pin)
+    rec_yi = AdmitRec(id=cid, slot=20, admit=True, char="一", channel="lib", provenance="match")
+    assert "risk:foreign_hold" in CS.extract_cell_signals(rec_yi, cstate_page=cs_q_norm).risks
+
+    # Kept: ref != char pure quality_low (e.g. 05:82:6:8 一, ref=以, lib=韓)
+    assert "risk:foreign_hold" in CS.extract_cell_signals(rec_yi, cstate_page=cs_q_norm, align_rec={"align_char": "以"}, gm_rec=gm_han).risks
+
+    # Kept: ai_pin without lib_top == char; non-ai_pin with lib_top == char
+    assert "risk:foreign_hold" in CS.extract_cell_signals(rec_ai, cstate_page=cs_q_norm, gm_rec=gm_han).risks
+    assert "risk:foreign_hold" in CS.extract_cell_signals(rec_mach, cstate_page=cs_q_norm, gm_rec=gm_yao).risks
+
+    # Kept: explicit legacy doubt "foreign_hold"
+    rec_dbt = AdmitRec(id=cid, slot=20, admit=True, char="血", doubts=["foreign_hold"])
+    assert "risk:foreign_hold" in CS.extract_cell_signals(rec_dbt, cstate_page=cs_q_norm, align_rec={"align_char": "血"}).risks

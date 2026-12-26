@@ -327,15 +327,47 @@ def _small_box_pairs(columns, ids, ref_of, char_of) -> dict[str, dict]:
     return out
 
 
+#: 纯 `cell_quality_low` 拦截在 `geom_flags` 里允许被强证据豁免的最高相对框高（`h / 列内去首末格中位数`）。
+QUALITY_HOLD_MAX_H_RATIO = 1.2
+
+
+def _is_quality_only_hold(f) -> bool:
+    """`CellForeign.hold` 是否仅来自 `cell_quality_low`（无外来墨／框线／列旗／列端／并格拦截）。"""
+    if getattr(f, "end_hold", False) or getattr(f, "wide_hold", False):
+        return False
+    hits = set(getattr(f, "hits", None) or ())
+    return hits == {"cell_quality_low"}
+
+
+def _column_height_ratios(columns) -> dict[str, float]:
+    """列视图里每格相对本列（去首末格）框高中位数的比例 `h / med`；列不足 `TALL_BOX_MIN_CELLS` 格时不输出。"""
+    out: dict[str, float] = {}
+    for col in columns or []:
+        ch = [c for c in (_g(col, "chars") or []) if _g(c, "bbox_page")]
+        if len(ch) < TALL_BOX_MIN_CELLS:
+            continue
+        hs = [float(_g(c, "bbox_page")[3]) - float(_g(c, "bbox_page")[1]) for c in ch]
+        inner = hs[1:-1] if len(hs) > 4 else hs
+        med = statistics.median(inner)
+        if med <= 0:
+            continue
+        for c, h in zip(ch, hs):
+            out[str(_g(c, "id"))] = h / med
+    return out
+
+
 # ── 出口闸字框外来墨高置信档／质量分拦截 ────────────────────────────────────────────────────────
 def _hold_rec(f) -> dict:
-    """拦截格记进 evidence.foreign_ink 的字典；列端带框档（`end_hold`）另带 end_rows，细分写 frame_residue。"""
+    """拦截格记进 evidence.foreign_ink 的字典；列端带框档（`end_hold`）另带 end_rows，细分写 frame_residue；
+    仅由 `cell_quality_low` 促成的拦截另记 `quality_only: True`。"""
     d = {"nb": f.nb, "out": f.out, "hl_rows": f.hl_rows}
     if getattr(f, "end_hold", False):
         d["end_rows"] = getattr(f, "end_rows", None)
         d["end_hold"] = True
     if getattr(f, "wide_hold", False):
         d["wide_hold"] = True
+    if _is_quality_only_hold(f):
+        d["quality_only"] = True
     return d
 
 
@@ -355,7 +387,7 @@ def _alt_quality_cols(ctx: RunContext, page: int, man, alt_cols) -> list:
 
 def foreign_holds(ctx: RunContext, page: int) -> dict[str, dict]:
     """出口闸字框外来墨**高置信档**（cv `CutGateParams.foreign_hold_nb`，`row_segment_gate_manifest.columns[].cells_foreign[].hold`）
-    → {格号: {nb, out, hl_rows}}。没有出口闸产物、旧产物没有 `cells_foreign`、书层把档关了（`foreign_hold_nb: 0`）都是空。"""
+    → {格号: {nb, out, hl_rows[, quality_only]}}。没有出口闸产物、旧产物没有 `cells_foreign`、书层把档关了（`foreign_hold_nb: 0`）都是空。"""
     has = getattr(ctx, "has_product", None)
     if has is None or not has("row_segment_gate_manifest", page):
         return {}
@@ -404,7 +436,8 @@ def quality_hold_heads(ctx: RunContext, page: int) -> dict[str, str]:
 def page_geom_flags(ctx: RunContext, page: int, match=None, ref=None) -> dict[str, list[str]]:
     """无条件探测本页纯物理／几何旗标（绝不读 `r.admit`）→ {格 id: [旗标…]}。
 
-    包含：`flat_bar`、`vbar`、`scratch_suspect`、`tall_box`、`small_box`、`foreign_hold`。"""
+    包含：`flat_bar`、`vbar`、`scratch_suspect`、`tall_box`、`small_box`、`foreign_hold`、
+    以及纯 `cell_quality_low` 拦截细分旗 `quality_hold_only`、`quality_hold_normal_h`。"""
     flags: dict[str, set[str]] = {}
 
     def _add(cid: str, name: str) -> None:
@@ -415,8 +448,10 @@ def page_geom_flags(ctx: RunContext, page: int, match=None, ref=None) -> dict[st
     except Exception:                     # noqa: BLE001
         ci = None
 
+    h_ratios: dict[str, float] = {}
     if ci is not None:
         cols = _view_columns(ctx, page, ci)
+        h_ratios = _column_height_ratios(cols)
         all_ids = {str(_g(x, "id")) for col in cols for x in (_g(col, "chars") or [])
                    if _g(x, "cell_type") == "char"}
         for col in cols:
@@ -454,7 +489,12 @@ def page_geom_flags(ctx: RunContext, page: int, match=None, ref=None) -> dict[st
         for cid in small_box_defects(cols, all_ids, ref_map.get, char_map.get):
             _add(cid, "small_box")
 
-    for cid in foreign_holds(ctx, page):
+    for cid, hrec in foreign_holds(ctx, page).items():
         _add(cid, "foreign_hold")
+        if hrec.get("quality_only"):
+            _add(cid, "quality_hold_only")
+            hr = h_ratios.get(str(cid))
+            if hr is not None and hr <= QUALITY_HOLD_MAX_H_RATIO:
+                _add(cid, "quality_hold_normal_h")
 
     return {cid: sorted(fs) for cid, fs in flags.items() if fs}
