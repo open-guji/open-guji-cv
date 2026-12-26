@@ -50,13 +50,20 @@ def test_switch_must_differ_and_fire(tmp_path):
     assert ag.check_arms(old2, new2, ["b1"], "any", ("my_switch",))[0] == []
 
 
-def test_env_record_comparable(tmp_path):
+def test_env_record_comparable(tmp_path, monkeypatch):
     root = tmp_path / "r"
     _arm(root, hits=1)
+    monkeypatch.delenv("GUJI_ALLOW_MISSING_DEPS", raising=False)
+    monkeypatch.delenv("GUJI_ALLOW_MISSING_GLYPH_DB", raising=False)
+    monkeypatch.delenv("GUJI_CORPUS_DRIFT", raising=False)
     e = ag.env_record(root, "b1", ("my_switch",))
     assert e["switch_hits"] == {"my_switch": 1} and e["cv_commit"] == "c" * 40 and e["glyph_db"]["file"] == "glyph-g24.db"
     ok, miss = ag.comparable(e)
     assert ok and not miss
+    monkeypatch.setenv("GUJI_ALLOW_MISSING_DEPS", "1")
+    ok_bad, miss_bad = ag.comparable(ag.env_record(root, "b1", ("my_switch",)))
+    assert not ok_bad and any(m.startswith("forbidden_allow_envs:") for m in miss_bad)
+    monkeypatch.delenv("GUJI_ALLOW_MISSING_DEPS", raising=False)
     (root / "b1" / "_deps.json").unlink()
     ok, miss = ag.comparable(ag.env_record(root, "b1"))
     assert not ok and "glyph_db.db_fingerprint" in miss
