@@ -587,10 +587,13 @@ def decide_admit(
     )
 
 
+_LOW_SIGNAL_PROBES: frozenset[str] = frozenset({"probe:lib_origin_no_origin"})
+
+
 def _should_write_trace(sig: CellSignals, compat_admit: bool, shadow_admit: bool) -> bool:
     return bool(
         sig.legacy_trail
-        or sig.probes
+        or (sig.probes - _LOW_SIGNAL_PROBES)
         or sig.risks
         or (compat_admit != shadow_admit)
         or (not compat_admit)

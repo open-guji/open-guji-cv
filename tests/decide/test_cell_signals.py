@@ -258,3 +258,74 @@ def test_real_data_bugs_1_2_3_fixed():
         sig = CS.extract_cell_signals(rec)
         assert f"risk:{k}" in sig.risks, f"ev[{k!r}] did not emit risk:{k}"
 
+
+def test_human_unbound_void_does_not_over_trigger():
+    """Bug #4（脉经 6 实测 38/38 误杀）：ev.human_unbound status=='void' 且不在 doubts/trail 时不发 risk:human_unbound。"""
+    # 1. (True, 'void', same=True, in_doubts=False) -> NO risk:human_unbound
+    rec_void_same = AdmitRec(
+        id="mj6:1:1:1",
+        slot=1,
+        admit=True,
+        char="脉",
+        channel="match_ref",
+        provenance="align",
+        doubts=[],
+        evidence={"human_unbound": {"char": "脉", "status": "void", "event": "e1"}},
+    )
+    assert "risk:human_unbound" not in CS.extract_cell_signals(rec_void_same).risks
+
+    # 2. (False, 'unanchored', same=False/True, in_doubts=False) -> YES risk:human_unbound（保 Bug #3 修复）
+    for ch in ("曷", "渴"):
+        rec_unanchored = AdmitRec(
+            id="mj6:26:12:19",
+            slot=19,
+            admit=False,
+            char=ch,
+            channel=None,
+            provenance="align",
+            doubts=[],
+            evidence={"human_unbound": {"char": "渴", "status": "unanchored", "event": "e2"}},
+        )
+        assert "risk:human_unbound" in CS.extract_cell_signals(rec_unanchored).risks
+
+    # 3. (False, 'void', same=False, in_doubts=True) -> YES risk:human_unbound（经 doubts）
+    rec_void_doubt = AdmitRec(
+        id="mj6:2:3:4",
+        slot=4,
+        admit=False,
+        char="甲",
+        channel=None,
+        provenance="align",
+        doubts=["human_unbound"],
+        evidence={"human_unbound": {"char": "乙", "status": "void", "event": "e3"}},
+    )
+    assert "risk:human_unbound" in CS.extract_cell_signals(rec_void_doubt).risks
+
+    # 4. trail 中 ["-"] 仍发 risk:human_unbound
+    rec_void_trail = AdmitRec(
+        id="mj6:2:3:5",
+        slot=5,
+        admit=False,
+        char="甲",
+        channel=None,
+        provenance="align",
+        doubts=[],
+        evidence={
+            "human_unbound": {"char": "甲", "status": "void"},
+            "trail": [["human_unbound", "-", "甲", None]],
+        },
+    )
+    assert "risk:human_unbound" in CS.extract_cell_signals(rec_void_trail).risks
+
+    # 5. 非 dict truthy 标记仍发 risk:human_unbound
+    rec_marker = AdmitRec(
+        id="mj6:2:3:6",
+        slot=6,
+        admit=False,
+        char="甲",
+        channel=None,
+        provenance="align",
+        doubts=[],
+        evidence={"human_unbound": True},
+    )
+    assert "risk:human_unbound" in CS.extract_cell_signals(rec_marker).risks

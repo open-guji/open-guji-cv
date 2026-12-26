@@ -851,8 +851,12 @@ def _extract_tags(
         "no_exemplar",
         "ctx_oppose",
     ):
-        if k in ev and ev[k]:
-            risks.add(f"risk:{k}")
+        val = ev.get(k)
+        if not val:
+            continue
+        if k == "human_unbound" and isinstance(val, dict) and val.get("status") == "void":
+            continue
+        risks.add(f"risk:{k}")
     if target_char and any(
         _is_real_int(pc.tier) and pc.tier >= 3 and pc.lean and pc.lean != target_char and target_char in pc.pair and pc.lean in pc.pair
         for pc in cand.pair_clf

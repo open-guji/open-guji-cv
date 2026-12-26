@@ -388,3 +388,37 @@ def test_real_data_polish_rules():
     assert "risk:flat_bar" not in CS.extract_cell_signals(normal_rec, cstate_rec=cs_flat).risks
     assert "risk:flat_bar" in CS.extract_cell_signals(bar_rec, cstate_rec=cs_flat).risks
 
+
+def test_decision_trace_skips_low_signal_probe():
+    """仅含低信号 probe:lib_origin_no_origin 且无分歧/risk/trail 的放行格不写 decision_trace；高信号 probe 仍写。"""
+    rec_low = AdmitRec(
+        id="mj6:1:1:1",
+        slot=1,
+        admit=True,
+        char="脉",
+        channel="match_ref",
+        provenance="align",
+        evidence={"ledger": {"v": 2, "lib": ["脉", 0.95], "ref": ["脉", "equal"]}},
+    )
+    rec_high = AdmitRec(
+        id="mj6:1:1:2",
+        slot=2,
+        admit=True,
+        char="经",
+        channel="human",
+        provenance="human",
+        evidence={"pin_level": "ai", "probe_ai_pin": ["pair_check"]},
+    )
+    sig_low = CS.extract_cell_signals(rec_low)
+    sig_high = CS.extract_cell_signals(rec_high)
+    assert sig_low.probes == frozenset({"probe:lib_origin_no_origin"})
+    assert AP._should_write_trace(sig_low, True, True) is False
+    assert AP._should_write_trace(sig_low, True, False) is True
+    assert "probe:ai_pin_pair_check" in sig_high.probes
+    assert AP._should_write_trace(sig_high, True, True) is True
+
+    page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec_low, rec_high])])
+    cnt = AP.apply_policy_page(page, mode="compat")
+    assert "decision_trace" not in rec_low.evidence
+    assert "decision_trace" in rec_high.evidence
+    assert cnt["policy_traced"] == 1
