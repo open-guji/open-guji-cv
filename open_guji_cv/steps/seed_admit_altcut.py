@@ -163,6 +163,13 @@ def model_alt_cols(cells, alt_id=None) -> dict[int, list[str]]:
     return out
 
 
+def swap_alt_cols(cells, alt_id=None) -> set[int]:
+    """备选那份是备选格表（模型切线）整列格、且**顶掉了本列已有的算法备选**的列（row_segment `ALT_CELLS_SWAP_FLAG`，`alt_cells_first` 起作用的那种）。"""
+    from .row_segment import ALT_CELLS_SWAP_FLAG
+    return {c.col for c in (getattr(cells, "alt_columns", None) or []) if getattr(c, "origin", None) == "model"
+            and any(str(f).startswith("alt_cells_swap") for f in (c.flags or [])) and alt_id_of(c) == want_alt_id(alt_id, c.col)}
+
+
 def stroke_alt_cols(cells, alt_id=None) -> dict[int, set[str]]:
     """备选那份是「照抄主切法、只把一道横改归邻格」的列（row_segment `ALT_STROKE_FLAG`）→ 挪过界线的格号（`3`、`12b`）。
     按格界认，不按裁出来的字框：框末几道修整只走主切法，格界没动的格两边字框也可能差几个像素。"""
@@ -172,6 +179,18 @@ def stroke_alt_cols(cells, alt_id=None) -> dict[int, set[str]]:
         if alt_id_of(c) == want_alt_id(alt_id, c.col) and any(str(f).startswith("stroke_move") for f in getattr(c, "flags", None) or []):
             was = {(x.slot, x.sub): (x.y0, x.y1, x.seam_top, x.seam_bottom) for x in (main[c.col].cells if c.col in main else ())}
             out[c.col] = {f"{x.slot}{x.sub or ''}" for x in c.cells if was.get((x.slot, x.sub)) != (x.y0, x.y1, x.seam_top, x.seam_bottom)}
+    return out
+
+
+def stroke_more_cols(cells, ref, read: dict) -> dict[str, list[int]]:
+    """笔画归属的备选里排在 a2 起、`read`（书开了 `alt_pick_k` ＋ `alt_pick_swap` 已会读的 {份: 列}）没包括的列：{份: [列]}。
+    只收 align_ref 出了草稿的（`alt_more`）。书没开挑路时也读它们：不然本来就给每列另出一份备选的书，笔画归属永远轮不到。"""
+    out = {}
+    for aid, mo in (getattr(ref, "alt_more", None) or {}).items():
+        mine = stroke_alt_cols(cells, aid)
+        cols = [c for c in mo.cand if c in mine and c not in read.get(aid, ())]
+        if cols:
+            out[aid] = cols
     return out
 
 
@@ -479,14 +498,55 @@ def model_marks_pass(ctx, page: int, res: PageAdmit, cols, main: PageAdmit, char
     return n_demoted, n_back
 
 
+#: 沿用主切法放行时，库里本字与候选第二位的分差下限（不要求次位在 `pair_kind` 表里）：小于它两字难分，留待审（CV0 12-26 定「近似对分差够」）。
+#: **0.005 是暂定值，依据康熙那边量的 `ref_only_probe` `<0.005` 档，没在三国志、后汉书上量过**（CV4 12-26）；换书量过再改。
+ALT_INHERIT_MIN_GAP = 0.005
+
+
+def _inherit_unsafe(m, r, mr=None) -> str | None:
+    """`model_ref_only_pass` 沿用主切法放行前的拦：返回拦下的原因，None＝可沿用。**查不到值一律当「没查到」、不当「没问题」**（CV0 12-26）。
+    ①备选那遍没有这一格的库匹配记录（`m` 为 None）：没查到；
+    ②自证：库首位候选的刻例号（`cand_id`，没有再用 `matched_id`）就是本格自己（备选格号与主切法那格 `mr.id` 都比，口径同 `_is_self`）；
+      两个刻例号都没有＝没查到（`no_self_check`），不沿用；
+    ③库候选首位不是本字（傳／傅这类）：没查到首位就当没查到；
+    ④库候选第二位与本字是同义异体对（`pair_kind`＝V）：两字难分；第二位（任何字，**不要求在 `pair_kind` 表里**：曰／日、天／夭 不在表里）与首位的分差小于
+      `ALT_INHERIT_MIN_GAP`：难分。**分差直接用 `m.candidates` 算**（`evidence.ref_only_probe` 要到后面的 `ref_only_form_pass` 才写，这里读不到）；
+    ⑤字组裁决：备选那遍或主切法那格任一为 review 就不沿用。"""
+    if m is None:
+        return "no_lib"
+    from ..pair_kind import V, pair_kind
+    from .admit_risks import _top_cand_id
+    from .char_decide_reasons import _is_self
+    cid = _top_cand_id({"cand_id": getattr(m, "cand_id", None), "cand_ids": None}) or getattr(m, "matched_id", None)
+    if not cid:
+        return "no_self_check"
+    if _is_self(r.id, cid) or (mr is not None and _is_self(mr.id, cid)):
+        return "self"
+    cands = getattr(m, "candidates", None) or []
+    if not cands or cands[0][0] != r.char:
+        return "top1"
+    if len(cands) > 1 and cands[1][0] != r.char:
+        if pair_kind(r.char, cands[1][0]) == V:
+            return "variant_pair"
+        if float(cands[0][1]) - float(cands[1][1]) < ALT_INHERIT_MIN_GAP:
+            return "near_gap"          # 不要求次位在 pair_kind 表里：曰／日、天／夭 不在表里，差 0.0021、0.0046（三国志 05:74:2:3、后汉书／史 11:101:4:3）
+    for rec in (r, mr):
+        if ((getattr(rec, "evidence", None) or {}).get("group") or {}).get("decision") == "review":
+            return "group_review"
+    return None
+
+
 def model_ref_only_pass(ctx, page: int, res: PageAdmit, cols, gm_alt, main: PageAdmit, chars_main, chars_alt, glyph_db=None,
-                        stroke_cols=()) -> int:
-    """选定模型切法的列（`cols`）里，放行没有独立证据的格退回待审。→ 降级格数。
+                        stroke_cols=(), inherit_cols=()) -> int:
+    """选定模型切法的列（`cols`）里，放行没有独立证据的格退回待审。→ 净降级格数（下面「沿用」的格记负）。
     选列看的就是和整理本相合多少，换过来的格再凭整理本放行，是拿同一份证据用两次。算有独立证据的两种：
     ①**框没变**（主切法有框重合 ≥ `ALT_INHERIT_IOU` 的格，且那格在主切法里也放行了同一个字）：不换列它照样放行，换列没给它添证据；
     ②框变了，但字形库命中的刻例（`gm_alt` 的 `matched_id`）就是这个字、来源是人裁、不是本格自己（来源口径 `glyph_signals.origin_of`；
     auto／ai／voided／unknown、没有命中刻例的都不算）。人裁不动。
     只挪了一道横的列（`stroke_cols`）格号没动、是同一格：①不看框，主切法同一格已放行同一个字就算（不会多放行一格）。
+    反向（2026-12-26，`alt_cells_first` 缺省开的配套）：备选那遍丢了整理本对位证据、整格落待审的，**框没变**（重合 ≥ `ALT_INHERIT_IOU`）且主切法
+    以 `match_ref` 放行同一个字，沿用主切法的放行（`evidence.inherit_main`＝{id, channel}）；主切法走 match_solo／coord_fallback、库命中的刻例是本格自己
+    （自证）、库候选第二位与本格字是同义异体对（`pair_kind`＝V，见 `_inherit_unsafe`）的不沿用；人裁、已排除、切坏的不动。
     退回的格同 `alt_noref_pass`：doubt `seg_defect`、`evidence.seg_kind`＝`model_ref_only`；待审原因落已有的码：
     字、整理本、库首位三者一致且分够高的落 lib_unrecognized（细分 doubt_blocked），其余落 seg_defect。"""
     from ..products.alt_inherit import ALT_INHERIT_IOU
@@ -495,13 +555,28 @@ def model_ref_only_pass(ctx, page: int, res: PageAdmit, cols, gm_alt, main: Page
     lib = {m.id: m for c in (getattr(gm_alt, "columns", None) or []) if c.col in cols for m in (getattr(c, "chars", None) or [])}
     org = _origins_for(glyph_db, {m.matched_id for m in lib.values() if getattr(m, "matched_id", None)})
     hits = []
+    n_promoted = 0
     for col in res.columns:
         if col.col not in cols:
             continue
         bm, ba = _boxes(chars_main, col.col), _boxes(chars_alt, col.col)
         cm = main.column(col.col)
         same = [(bm[k], r.char) for r in (cm.chars if cm else []) if r.admit and r.char and (k := (r.slot, r.sub or "")) in bm]
+        mrec = [(bm[k], r) for r in (cm.chars if cm else []) if r.admit and r.char and (k := (r.slot, r.sub or "")) in bm]
         for r in col.chars or []:
+            if not r.admit and r.char and not _is_human(r) and "excluded" not in (r.evidence or {}) and not (r.evidence or {}).get("seg_kind"):
+                if col.col not in inherit_cols:
+                    continue                 # 只在「备选格表顶掉了本列算法备选」的列沿用（ALT_CELLS_SWAP_FLAG）；本来就用着模型备选的列不新放
+                # 框没变（重合 ≥ ALT_INHERIT_IOU）、主切法放行了同一个字：换列没改这一格，备选那遍丢了整理本对位证据才没放，沿用主切法的放行
+                box = ba.get((r.slot, r.sub or ""))
+                mr = next((m for b, m in mrec if box is not None and m.char == r.char and m.channel == "match_ref"
+                           and _iou(box, b) >= ALT_INHERIT_IOU), None)
+                if mr is not None and _inherit_unsafe(lib.get(r.id), r, mr) is None:
+                    r.admit, r.channel, r.provenance = True, mr.channel, mr.provenance
+                    r.doubts = list(mr.doubts or [])
+                    r.evidence = {**(r.evidence or {}), "inherit_main": {"id": mr.id, "channel": mr.channel}}
+                    n_promoted += 1
+                continue
             if not r.admit or _is_human(r) or "excluded" in (r.evidence or {}):
                 continue
             if col.col in stroke_cols and (was := next((x for x in (cm.chars if cm else []) if x.id == r.id), None)) and was.admit and was.char == r.char:
@@ -521,7 +596,9 @@ def model_ref_only_pass(ctx, page: int, res: PageAdmit, cols, gm_alt, main: Page
             r.admit, r.channel, r.provenance = False, None, ""
     if hits:
         ctx.log(f"seed_admit p{page}: 模型切法列框变了又没有独立证据的 {len(hits)} 格退回待审：{'；'.join(hits)}")
-    return len(hits)
+    if n_promoted:
+        ctx.log(f"seed_admit p{page}: 模型切法列框没变、主切法放行同一个字的 {n_promoted} 格沿用放行")
+    return len(hits) - n_promoted
 
 
 def _note_spans(chars, col: int) -> list[tuple[float, float]]:

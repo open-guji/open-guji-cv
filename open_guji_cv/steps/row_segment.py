@@ -15,6 +15,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_serializer, model_validator
 
 from ..core.book import _expand_pages
+from ..core import stroke_moves as _stroke_moves
 from ..core.spec import StepSpec, column_key
 from ..core.step import RunContext, Step, register_step
 from ..products.kinds.cells import CellRec, ColumnCells, CutPointCandidates, PageCells, SeamCandidate, seam_ys
@@ -988,6 +989,8 @@ ALT_STROKE_FLAG = "stroke_move：主切法只挪了几条格界的备选（横�
 #: 后面接「格号=整理本字」，逗号分隔：挪过的每一格都按整理本那个字比过，改后更像。第四步对位出同样的字才认这条依据（`stroke_ref_cols`）
 ALT_STROKE_REF = "stroke_ref："
 ALT_CELLS_FLAG = "alt_cells：备选格线表里整列写定的格（YOLO 框字＋小注分类器），下游按列挑"
+#: 备选格表的整列格**顶掉了**本列已有的算法备选（`alt_cells_first` 起作用的那种）：下游 `model_ref_only_pass` 只在这种列沿用主切法的放行。
+ALT_CELLS_SWAP_FLAG = "alt_cells_swap：本列的算法备选被备选格表的整列格顶掉（alt_cells_first）"
 
 
 #: 多备选（`alt_k`）每份备选的来源名（`ColumnCells.origin`）。前四个是原有的备选出法（`alt_cut`／`alt_nojz`／备选表／逐列字数表
@@ -1586,7 +1589,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "roster_title_anchor": (), "cover_tpl_dp": ("cover_tpl_cols", "cover_tpl_clean_pitch", "cover_tpl_max_cost", "cover_tpl_max_cell_cost", "cover_tpl_head_cap", "cover_tpl_max_out", "cover_tpl_max_bar", "cover_tpl_shift_margin", "cover_tpl_gain", "cover_tpl_always", "cover_tpl_head"), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
     "layout_title_fit": (), "jiazhu_dense_rows": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
     "jiazhu_half_a": (), "nested_note_split": (), "layout_off_pages": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
-    "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (), "slots_scale": (), "head_frag_fold": (),
+    "col_slots": ("col_slots_fingerprint", "col_slots_version"), "slots_scale": (), "head_frag_fold": (),
     "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "layout_off_always": (),
     "boundary_net": ("boundary_net_p", "boundary_net_pmin", "boundary_net_swap_padd"), "boundary_net_swap": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (),
@@ -1598,7 +1601,9 @@ _DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect", "fram
                # 2026-12-21 改缺省开：开着不进 dump／指纹（指纹随之变，不登 code_equiv）；写 false 才进 dump，重建参数不落回缺省开
                "no_table_raise_guard", "thin_strip_fix", "end_ink_absorb", "short_cell_retry", "boundary_net_mixed",
                "jiazhu_wide_guard", "slots_frame_period", "header_ref_flag", "roster_title_dp", "roster_title_dp_guard",
-               "forced_jz_net_veto", "straight_seam_ink", "dp_fail_ink_cut")
+               "forced_jz_net_veto", "straight_seam_ink", "dp_fail_ink_cut",
+               # 2026-12-26 改缺省开（CV0 定，配 seed_admit_altcut.model_ref_only_pass 沿用主切法 match_ref 放行）：开着不进 dump／指纹
+               "alt_cells_first")
 #: 等于缺省值就去键。
 _DROP_IF_DEFAULT: dict[str, object] = {
     "jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_seam_snap": 0.10, "jiazhu_cut_cost": 0.0, "row_pitch": "uniform",
@@ -2079,6 +2084,10 @@ class RowSegmentParams(BaseModel):
     #: 行里带 `cells`（整列写定，`scripts/yolo_alt_cells.py`：YOLO 框字＋小注分类器，夹注分 a/b）时按格出备选（旗 `alt_cells`，
     #: 裁图走职名列逐格裁法，配 `cell_shrink.manual_ink_fit`），列图高与表的 `col_h` 差过 `LAYOUT_CUTS_H_TOL` 不套。
     alt_cuts: str = ""
+    #: **笔画归属**（2026-12-26）：隔白的一横、一点一横归上字还是归下字。管线跑完第四步自动出表（`core/stroke_moves.py`，
+    #: `corpus/stroke_moves/<册>.jsonl`），只把有改动的页从本步重跑：表里的列照抄主切法、换几条格界另出一份备选，第四步按整理本挑。
+    #: **缺省开**（四部文淵閣正史、脉经、殿本等看图验过）；不进参数 dump，有行的页另有按页指纹键。没有整理本的册不出表，等于没开。
+    stroke_moves: bool = True
     alt_cuts_fingerprint: str = ""       # alt_cuts 表内容 sha，开着时自动填
     #: **逐列字数表**（2026-11-30 脉经 Q2，CV2）：逐列格数表（jsonl，行 `{vol, page, col, n}`，可带 `uniform: false`）的路径
     #: （相对工作区，或 `corpus/…`）。表里有的列，主切法的正文格数取表的 `n`，不取册的 `chars_per_line`（同人裁逐列字数
@@ -2132,9 +2141,10 @@ class RowSegmentParams(BaseModel):
     #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：同 lattice：CV0 定不许开。**
     lattice_n_alt: bool = False
     #: 表里带 `cells`（整列写定，格式同 manual-cells 的 `expected.cells`）的行出的备选，**顶掉** `alt_nojz` 那份（一列只有一份备选）。
-    #: False（缺省，不进参数 dump）＝本列已有 alt_nojz 备选就不出。
-    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：同 alt_cut：备选格先于主切法的顺序试验，无金标，不开。**
-    alt_cells_first: bool = False
+    #: True（**2026-12-26 起缺省**，开着不进参数 dump）＝表行出的备选顶掉本列已有的 alt_nojz 备选；False＝本列已有 alt_nojz 备选就不出。
+    #: 只在 `alt_cuts` 表行带 `cells` 的列才读到这个开关，没有这种表的册逐字节不变。改缺省的依据与配套（框没变且主切法 match_ref 放行同字的沿用放行）
+    #: 见 `seed_admit_altcut.model_ref_only_pass`、doc/开关登记表.md。
+    alt_cells_first: bool = True
     #: **自动配页**（2026-10-25，`steps/row_segment_pagemap.py`）：不读离线表，Step3 开跑前按全册列窗口与原图
     #: 和 daizhige 逐列本对齐、边跑边生成本册格位表（存 Step3 产物目录复用）。书级设置，三档：
     #: `off`（缺省，用上面 `layout_prior` 的离线表）／`loose`（配不准的页不带先验照切）／
@@ -2314,6 +2324,8 @@ class RowSegmentParams(BaseModel):
             # 写 false 的只在算指纹时去键：普通 dump 留着，重建参数时才不会落回缺省开。
             if self.blank_column_grid or hashing:
                 d.pop("blank_column_grid", None)
+        if self.stroke_moves or hashing:
+            d.pop("stroke_moves", None)       # 指纹走按页键（core/stroke_moves.token）；写 false 的普通 dump 留着，重建时不落回缺省开
         if self.roster_frag_fix or hashing:
             d.pop("roster_frag_fix", None)
         if self.roster_dense_refit or hashing:
@@ -3371,6 +3383,7 @@ class RowSegmentStep(Step):
                 cc_ = _apply_manual_cells(one, {gc.col: row_ac["cells"]}, gate, wins).columns[0]
                 if cc_ is not out[-1] and not _alt_same_ink_cells(out[-1].cells, cc_.cells):
                     cc_ = cc_.model_copy(update={"flags": [*cc_.flags, ALT_CELLS_FLAG,
+                                                           *([ALT_CELLS_SWAP_FLAG] if any(a_.col == gc.col for a_ in alt_out) else []),
                                                            *([f"alt_follow：备选表按版框平移 {ac_dy:+g}px"] if ac_dy else [])],
                                                  # 表行写了 `src: model:…`（整列切分模型出的格）→ 记来源，定字按「和整理本相合」挑列；别的表照旧不写
                                                  **({"origin": ALT_ORIGIN_MODEL} if str(row_ac.get("src") or "").startswith("model") else {})})
@@ -3415,8 +3428,9 @@ class RowSegmentStep(Step):
             alt_out = [c for c in alt_out if c.col in keep]
             if alt_out:
                 pc = pc.model_copy(update={"alt_columns": alt_out})
-        if alt_cuts_tab:
-            pc = self._stroke_alts(ctx, p, page, pc, alt_cuts_tab, wins, ov)
+        moves = {(page, c): r for c, r in _stroke_moves.page_rows(ctx.book.id, page).items()} if p.stroke_moves else {}
+        if alt_cuts_tab or moves:
+            pc = self._stroke_alts(ctx, p, page, pc, {**alt_cuts_tab, **moves}, wins, ov)
         if p.lattice:
             pc = self._lattice(ctx, p, page, pc)
         return {"cells": pc}
@@ -3424,8 +3438,8 @@ class RowSegmentStep(Step):
     @staticmethod
     def _stroke_alts(ctx, p, page: int, pc: PageCells, table: dict, wins: PageWindows, ov) -> PageCells:
         """备选表里的 `lines` 行：只挪几条格界的备选（横画改归邻格）。表照本步最后的主切法写，所以放在最后套；列图高变了、
-        人裁过或人钉的列不套。本列已有别的备选时排在后面另给一个号（a2…，第四步要开 `seed_admit.alt_pick_k`、`alt_pick_swap`
-        才读得到），不挤掉它。没有这种行时 `pc` 原样返回。"""
+        人裁过或人钉的列不套。本列已有别的备选时排在后面另给一个号（a2…，第四步 `stroke_more_cols`
+        会自动读），不挤掉它。没有这种行时 `pc` 原样返回。"""
         alts = list(pc.alt_columns)
         for c in pc.columns:
             row = table.get((page, c.col)) or {}

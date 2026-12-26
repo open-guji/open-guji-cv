@@ -99,6 +99,8 @@ def test_known_text_decides_when_both_sides_read_well():
     assert SO.by_ref(one, {1: "高"}) and not SO.by_ref(one, {1: "二"}) and not SO.by_ref(replace(got, fits={1: (.6, .8)}), {1: "高"})
     # 挪了两条格界，另一条两侧都没有字可比：不算
     assert SO.ref_supports([0, 1], [0], {1: (.01, .8)}) and not SO.ref_supports([0, 1, 4, 5], [0, 4], {1: (.01, .8)})
+    # 两格都只涨一点：不算（三国志 06:126:8「遷轉」）
+    assert not SO.ref_supports([0, 1], [0], {0: (.546, .706), 1: (.469, .678)}) and SO.ref_supports([0, 1], [0], {0: (.546, .706), 1: (.4, .678)})
     assert np.array_equal(SO.reassign(down, 2, P, read, [{"二"}, {"日"}], like).owner, up)
     # 该有的字怎么分都认不出来：那一格退回看首位概率，不算「按整理本比过」
     got = SO.reassign(up, 2, P, read, [{"一"}, {"龜"}], like)
@@ -186,6 +188,19 @@ def test_row_writes_only_moved_lines():
     assert [(ln["slot"], ln["was"]) for ln in row["lines"]] == [(1, 90.0), (2, 195.0)] and row["lines"][0]["y"] < 75
     assert all(len(seam_ys(ln["seam"])) == 100 for ln in row["lines"])
     assert [n["new"] for n in row["read"]] == ["一", "百", "三"]
+
+
+def test_frame_line_is_not_a_bar_witness():
+    """列头列尾的「二」让出一横：版框线会被算成一横，整理本不作证（漢書 02:65:3「周廻二」）；补进一横的、列中间的照算。"""
+    m = _script()
+    cells = [_cell(1, 0, 100), _cell(2, 100, 200), _cell(3, 200, 300)]
+    down, up = ({"slot": 2, "was": 200.0, "y": y} for y in (240.0, 160.0))
+    assert m.frame_as_bar(cells, cells, [down], ["廻", "廻", "二"])
+    assert not m.frame_as_bar(cells, cells, [up], ["廻", "廻", "二"])
+    assert not m.frame_as_bar(cells, cells, [down], ["廻", "廻", "高"])
+    assert not m.frame_as_bar([*cells, _cell(4, 300, 400)], cells, [down], ["廻", "廻", "二"])
+    assert m.frame_as_bar(cells, cells, [{"slot": 1, "was": 100.0, "y": 60.0}], ["二", "廻", "廻"])
+    assert not m.frame_as_bar(cells, cells, [{"slot": 1, "was": 100.0, "y": 140.0}], ["二", "廻", "廻"])
 
 
 def test_seam_line_follows_interleaved_strokes():

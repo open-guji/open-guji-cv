@@ -43,6 +43,8 @@ zy/vol28_170_5_7_yu.png    殿本 vol28:170:5:7「于」字块一张（8 KB）�
                            zy 组笔画判法回归
 ink_center/                全上古文两张真页（灰度 PNG，≈1.4 MB，2026-12-22，CV1）：001 p137（淡界行、旧线穿字心，col_ink_recenter 触发且变好）、
                            023 p113（疏墨正文页，不触发）。`layout/test_ink_center_pages.py` 开/关各跑 border_detect 钉行为
+jiazhu_sgz05/05_41.png     三国志 05 第 41 页真页（文渊阁本，八列、夹注列多；灰度 PNG，192 KB，2026-12-26，CV2；来源中心库页表 rev 取当日）。
+                           `cut/test_alt_cells_first_default_e2e.py` 从原图跑 Step1–4（第二种版式），与 keben 样页各一份
 pua/glyph_pending_codes.json
                            私用码待收字登记表（5 KB，2026-12-07 从 research/a24/pua_src/ 同名文件 @89941bc 原样复制）；
                            `utils/test_glyph_pending_codes.py` 的格式守卫输入

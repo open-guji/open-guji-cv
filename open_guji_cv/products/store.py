@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -81,13 +82,31 @@ class ProductStore:
     def prev_path(self, book: str, step_id: str, key: str) -> Path:
         return self.step_dir(book, step_id) / "_prev" / f"{key}.json"
 
-    def prev_sha(self, book: str, step_id: str, key: str) -> str | None:
+    def prev_sha(self, book: str, step_id: str, key: str, kept: bool = False) -> str | None:
         p = self.prev_path(book, step_id, key)
+        if kept:
+            p = self._kept_path(book, step_id, key, self.prev_sha(book, step_id, key))
         return sha256_file(p) if p.exists() else None
 
-    def read_prev(self, book: str, step_id: str, key: str, kind_id: str) -> BaseModel | None:
+    def _kept_path(self, book: str, step_id: str, key: str, before: str | None) -> Path:
+        return self.step_dir(book, step_id) / "_prev" / f"keep-{(before or '')[:16]}-{key}.json"
+
+    def keep_prev(self, book: str, step_id: str, key: str) -> None:
+        """同一次跑批要把这一页再写一遍之前调：现有的上一代另留一份，等现行版变成上一代之后仍读得到（`read_prev(kept=True)`）。
+        文件名带现行版的 sha：只有紧接着的那一次重写后才认，再重切一次就不认了。"""
+        d = self.step_dir(book, step_id) / "_prev"
+        for old in d.glob(f"keep-*-{key}.json"):
+            old.unlink()
+        p, cur = self.prev_path(book, step_id, key), self.sha(book, step_id, key)
+        if p.exists() and cur:
+            shutil.copyfile(p, self._kept_path(book, step_id, key, cur))
+
+    def read_prev(self, book: str, step_id: str, key: str, kind_id: str, kept: bool = False) -> BaseModel | None:
+        """上一代；`kept=True` 读 `keep_prev` 另留的那份（上上代）。"""
         from ..core.step import kind_of
         p = self.prev_path(book, step_id, key)
+        if kept:
+            p = self._kept_path(book, step_id, key, self.prev_sha(book, step_id, key))
         if not p.exists():
             return None
         with open(p, encoding="utf-8") as f:

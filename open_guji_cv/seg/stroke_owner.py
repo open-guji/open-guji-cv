@@ -46,6 +46,7 @@ P_FLOOR = 1e-3       # 像字分的下限：再不像也只记到这里，免得
 MOVE_COST = 0.5      # 候选字与现行不同，每格扣这么多（自然对数）
 P_FLOOR_REF = 1e-4   # 知道该是什么字时，「像那个字」的概率下限（那个字常排在首位之后，留低一档才看得出涨跌）
 REF_OK_P = 0.3       # 换过以后，每一格像该有的字的概率都到这么多、且都比原来高，才算「整理本支持这么换」（`by_ref`）
+REF_GAIN = 0.25      # 至少有一格的概率涨这么多；两格都只涨一点，多半是把捺脚这类笔画挪错了（三国志 06:126:8「遷轉」，涨 0.16、0.21）
 REF_ONE_OLD, REF_ONE_NEW = 0.5, 0.6     # 只有一侧有整理本字可比时，那一侧要从不像变成很像（2026-12-25 用户标注 128 张定的，见 doc/2-切字/笔画归属.md）
 BAR_WORDS = frozenset("一二三")
 REF_COST = 0.15      # 知道该是什么字时改动一格扣的：两边都像该有的字这一条本身就严，不用扣 MOVE_COST 那么多
@@ -185,10 +186,13 @@ def ref_supports(changed, moved, fits: dict, words: dict | None = None) -> bool:
 
     - 知道该是什么字的格，都要更像那个字、且到 `REF_OK_P`。只要有一格没更像就不算：「闕三」的顶横划给「闕」，「三」成了整理本的「二」，
       涨得很多，「闕」却没有更像（那是压着下版框的「二」）。
+    - 其中至少一格要涨 `REF_GAIN`。
     - 有的格没有整理本字可比（对不上位、异体太远）时，挪过的每一条格界都要有一侧「原来不像（< `REF_ONE_OLD`）、现在很像（≥ `REF_ONE_NEW`）」。
       一二三不能单独作证：多一横少一横总能凑成另一个。"""
     known = {i: fits[i] for i in changed if i in fits}
     if not known or any(new <= old or new < REF_OK_P for old, new in known.values()):
+        return False
+    if max(new - old for old, new in known.values()) < REF_GAIN:
         return False
     if len(known) == len(set(changed)):
         return True

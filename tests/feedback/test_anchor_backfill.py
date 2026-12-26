@@ -100,11 +100,13 @@ class _Store:
         m.get = lambda k: NS(ts=2000.0)
         return m
 
-    def read_prev(self, *a):
-        return self.prev
+    kept = None
 
-    def prev_sha(self, *a):
-        return "PREV"
+    def read_prev(self, *a, kept=False):
+        return self.kept if kept else self.prev
+
+    def prev_sha(self, *a, kept=False):
+        return "KEPT" if kept else "PREV"
 
     def step_dir(self, *a):
         return self.tmp / "row_segment"
@@ -118,6 +120,18 @@ def test_prev_starts_when_manifest_first_wrote_it(tmp_path, monkeypatch):
                                         {"key": "p0001", "sha256": "CURSHA", "ts": 2000.0}])
     v = B._cells_versions("v", 1, st)
     assert [(lab, s, e) for lab, s, e, _ in v] == [("prev", 1500.0, 2000.0), ("current", 2000.0, float("inf"))]
+
+
+def test_kept_prev_covers_time_before_prev(tmp_path, monkeypatch):
+    """同一次跑批把一页写了两遍（笔画归属第二遍）：另留的上上代管它自己那段时间，人裁照旧认得。"""
+    import open_guji_cv.report.slots as slots
+    monkeypatch.setattr(slots, "cells_step", lambda book: "row_segment")
+    st = _Store(tmp_path, "CUR", "OLD", [{"key": "p0001", "sha256": "KEPT", "ts": 900.0},
+                                        {"key": "p0001", "sha256": "PREV", "ts": 1500.0},
+                                        {"key": "p0001", "sha256": "CURSHA", "ts": 2000.0}])
+    st.kept = "OLDER"
+    v = B._cells_versions("v", 1, st)
+    assert [(s, e, c) for _, s, e, c in v] == [(900.0, 1500.0, "OLDER"), (1500.0, 2000.0, "OLD"), (2000.0, float("inf"), "CUR")]
 
 
 def test_prev_of_unknown_age_is_not_used(tmp_path, monkeypatch):
