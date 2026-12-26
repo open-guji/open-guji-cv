@@ -2201,6 +2201,17 @@ TAIL_JUNK_W2W_H = 0.35     # 满宽体高 ≥ 此比例 × 格高 → 不是条�
 TAIL_JUNK_MIN_INK = 60     # 字证据连通体的最小墨量（px），滤碎点
 TAIL_JUNK_CC_H = 0.30      # 单连通体高 ≥ 此比例 × 格高 → 直接是字
 TAIL_JUNK_SPAN = 0.35      # 字证据连通体纵向总跨度 ≥ 此比例 × 格高 → 字
+# ── [DEPRECATED / 仅内部辅助，见 #2951 D-P2] 5 层孤「一」逃生口常量 ───────
+# 自 #2951（阶段 1 D-P2）起，列端裁决统一入口为下方 `end_cell_verdict`（离框 ≥0.8P 直留 +
+# 页级共识版框带判空 + 其余 `tail_junk_suspect` 留框）。本节 `TAIL_JUNK_ONE_INK`、
+# `TAIL_JUNK_ONE_FRAC`、`TAIL_ONE_ABS_*`、`_merge_hstrokes`、`half_one_sides`、`_half_one`
+# 仍被两条现役生产路径调用，**不可在此步硬删**：
+# 1) `end_cell_verdict`（本文件 L2483）：用 `is_end_cell_junk` 区分「稳妥独立『一』」(`"char"`)
+#    与「临界扁横」(`"suspect_keep"` + `tail_junk_suspect`、`cell_traits.blank=0.6`)；
+# 2) `CharExtractor.extract_page`（本文件 L4052–4053）：用 `is_end_cell_junk` + `half_one_sides`
+#    计算夹注列尾 `half_rescue` 名单，丢弃另一半框线碎屑（`cell_shrink.TAIL_ONE_ABS = True`）。
+# 另：`guji_manager/cli_perf.py:399` 登记了 `is_end_cell_junk` 性能采样钩子。
+# 待后续 `cell_traits` / `glyph_match` 验证稳妥「一」可经 `suspect_keep` 消化且替换 `half_rescue` 后再彻底退役。
 TAIL_JUNK_ONE_INK = 1000   # 孤「一」逃生口：单连通体墨量下限（实测条渣
 TAIL_JUNK_ONE_W = 0.45     #   非满宽块 ≤725）、宽度下限（× 墙距）
 TAIL_JUNK_ONE_H = 0.13     #   与高度下限（× 格高）——仅 frame_guard=True
@@ -2215,7 +2226,7 @@ TAIL_JUNK_ONE_H = 0.13     #   与高度下限（× 格高）——仅 frame_gua
 TAIL_JUNK_ONE_FRAC = 0.03
 TAIL_JUNK_ONE_H_REL = 0.10 # 相对路的高度下限（× 格高）：北行「一」连通体高 7~14px
 TAIL_JUNK_ONE_EDGE = 8     # 连通体上下沿离图块两端至少这么远（px）
-# 孤「一」绝对量逃生口（`one_abs`，书级 cell_shrink.tail_one_abs，缺省关；2026-11-05 全唐文切分线）：上面两道
+# 孤「一」绝对量逃生口（`one_abs`，cell_shrink.TAIL_ONE_ABS=True；2026-11-05 全唐文切分线）：上面两道
 # 逃生口的高度门槛都按格高算（0.13／0.10×格高）。全唐文嘉慶本列端格高 205–240px，列尾「一」一横只高 25–32px
 # （0.11–0.13 格高），墨量 2000 上下也够不着相对路的 3%×墙距×格高，005–015 册列尾、列首的「一」
 # 每列 22 字只剩 21 格（006:135:5:22、009:103:9:22、012:31:3:1…，Sheldon 审页标「切分有问题」）。
@@ -2235,7 +2246,10 @@ TAIL_ONE_ABS_MAXW = 0.8    # 连通体宽不超过这么多 × 墙距（真「�
 
 def is_end_cell_junk(patch: np.ndarray, cell_h: float,
                       frame_guard: bool = True, one_abs: bool = False, half_gap: int | None = None) -> bool:
-    """列首/列尾格：清理后只剩条痕残渣（非字）则 True。只应对端格调用。
+    """[DEPRECATED for external callers; internal helper for `end_cell_verdict` / `half_rescue`]
+
+    列首/列尾格：清理后只剩条痕残渣（非字）则 True。新调用方应统一使用 `end_cell_verdict`
+    （返回 ``"char"`` / ``"suspect_keep"`` / ``"blank"``），不再直接凭本函数硬置空。
 
     `frame_guard`：本书有没有物理版框（同 `CharExtractor.frame_guard`）。
 

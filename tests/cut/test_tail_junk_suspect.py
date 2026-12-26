@@ -351,3 +351,20 @@ def test_cell_traits_and_instance_quality_recognize_tail_junk_suspect():
     assert ev["blank"]["sub"][f"flag:{TAIL_JUNK_SUSPECT_FLAG}"] == 0.6
     assert TAIL_JUNK_SUSPECT_FLAG in ev["flags"]
     assert TAIL_JUNK_SUSPECT_FLAG in SUSPECT_FLAGS
+
+
+def test_legacy_is_end_cell_junk_rejects_become_suspect_keep_without_consensus():
+    """对照旧 `is_end_cell_junk` 的硬置空边界用例（偏右残段、宽条、贴端条）：
+    在 `D-P2` 新契约 `end_cell_verdict` 下，无页级共识版框带时不硬置空（留 `suspect_keep`），
+    落入页级共识版框带内才判 `blank`。"""
+    # 偏右 0.19W、宽 0.85W（贴近 0.80W 上限）、贴底端 2px
+    off_center = _make_yi_patch(0.54, 18, 0.19, False, 100, w_col=340, h_cell=250)
+    too_wide = _make_yi_patch(0.85, 16, -0.02, False, 215, w_col=340, h_cell=250)
+    touching_edge = _make_yi_patch(0.56, 18, 0.0, False, 230, w_col=340, h_cell=250)
+    for p in (off_center, too_wide, touching_edge):
+        assert is_end_cell_junk(p, 240.0, frame_guard=True, one_abs=True) is True
+        assert end_cell_verdict(p, 240.0, frame_guard=True, one_abs=True, patch_y0=0.0, frame_bands=[]) == "suspect_keep"
+    assert end_cell_verdict(
+        touching_edge, 240.0, frame_guard=True, one_abs=True, patch_y0=0.0, frame_bands=[(225.0, 250.0)],
+    ) == "blank"
+
