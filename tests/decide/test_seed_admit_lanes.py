@@ -930,7 +930,8 @@ def test_witness3_near_pair_hold_exempt_pairs_released():
 def test_witness3_near_pair_hold_default_not_in_dump():
     d = SeedAdmitParams(db_path="x", lane_witness3=True).model_dump()
     assert "witness3_near_pair_hold" not in d and "witness3_near_pair_cov" not in d
-    d2 = SeedAdmitParams(db_path="x", lane_witness3=True, witness3_near_pair_hold=False, witness3_near_pair_cov=0.9).model_dump()
+    with seed_admit_consts(witness3_near_pair_cov=0.9):
+        d2 = SeedAdmitParams(db_path="x", lane_witness3=True, witness3_near_pair_hold=False).model_dump()
     assert d2["witness3_near_pair_hold"] is False and d2["witness3_near_pair_cov"] == 0.9
 
 
