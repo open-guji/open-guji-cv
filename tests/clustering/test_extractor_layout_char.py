@@ -40,14 +40,20 @@ def _tail(res):
     return next(i for i, _p in res if int(i.idx) == 2)
 
 
-def test_thin_tail_bar_is_junk_without_table():
+def test_thin_tail_bar_is_suspect_without_table_and_empty_in_consensus_frame():
+    """阶段 1 D-P2：无页级共识版框带时，列尾扁横不再硬置空，而是留框 char + 打 tail_junk_suspect；
+    落入页级共识版框带时仍判 empty + tail_junk。"""
     t = _tail(CharExtractor().extract_page(_column(), _grid(False), "t", "1"))
-    assert t.cell_type == "empty" and "tail_junk" in t.flags
+    assert t.cell_type == "char" and "tail_junk_suspect" in t.flags and "tail_junk" not in t.flags
+    g_cons = _grid(False)
+    g_cons["grid"]["page_frame_bands"] = [(285.0, float(3 * int(P) + 40))]
+    t_cons = _tail(CharExtractor().extract_page(_column(), g_cons, "t", "1"))
+    assert t_cons.cell_type == "empty" and "tail_junk" in t_cons.flags
 
 
 def test_table_confirmed_tail_char_is_kept():
     t = _tail(CharExtractor().extract_page(_column(), _grid(True), "t", "1"))
-    assert t.cell_type == "char" and "tail_junk" not in t.flags
+    assert t.cell_type == "char" and "tail_junk" not in t.flags and "tail_junk_suspect" not in t.flags
 
 
 def test_table_confirmed_blank_paper_is_still_empty():

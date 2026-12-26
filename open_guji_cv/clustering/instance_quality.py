@@ -45,7 +45,8 @@ DEFECTS = ("contaminated", "truncated", "not_text")
 # 以及审查队列会被多少噪声灌满。
 CERTAIN_FLAGS = ("rule_bar", "edge_blob", "frame_bars")
 SUSPECT_FLAGS = ("wide_gap", "boundary_ink", "off_center",
-                 "suspect_empty", "bad_seg", "scratch_suspect")
+                 "suspect_empty", "bad_seg", "scratch_suspect",
+                 "tail_junk_suspect")
 
 
 @dataclass

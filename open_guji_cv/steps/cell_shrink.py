@@ -1640,7 +1640,7 @@ class CellShrinkStep(Step):
         # 产物还报「新鲜、跳过」，改了等于没改（feedback_fingerprint_book_deps）。
         book_deps=("frame_bar_strategy",),
         code_deps=("open_guji_cv.clustering.extractor", "open_guji_cv.clustering.bar_rules", "open_guji_cv.clustering.crop_quality",
-                   "open_guji_cv.clustering.frame_bar_strategy", "open_guji_cv.seg.seam", "open_guji_cv.seg.frame_line", "open_guji_cv.seg.end_rule", "open_guji_cv.seg.frame_strip", "open_guji_cv.seg.frame_detect", "open_guji_cv.seg.patch_line", "open_guji_cv.seg.ring_read",
+                   "open_guji_cv.clustering.frame_bar_strategy", "open_guji_cv.seg.seam", "open_guji_cv.seg.frame_line", "open_guji_cv.seg.end_rule", "open_guji_cv.seg.frame_strip", "open_guji_cv.seg.frame_detect", "open_guji_cv.seg.patch_line", "open_guji_cv.seg.ring_read", "open_guji_cv.seg.stroke_owner",
                    "open_guji_cv.steps.occlusion", "open_guji_cv.steps.seal_detect",
                    "open_guji_cv.impl.keben.patch_clean", "open_guji_cv.steps._colview"),
     )
@@ -1680,14 +1680,24 @@ class CellShrinkStep(Step):
 
     def _page_frame_lines(self, ctx: RunContext, page: int, cells: PageCells) -> dict:
         """全页的框线线位（列图坐标）和线厚：各列框线离版框一样远，拿全页的实线定线位，淡线按线位认
-        （extractor.page_frame_line_offsets）。"""
+        （extractor.page_frame_line_offsets）；同时求页级跨列共识版框带（stroke_owner.page_frame_offsets，≥3 列一致）
+        供 D-P2 列端扁横判定用。"""
         from ..clustering.extractor import page_frame_line_offsets
+        from ..seg.stroke_owner import page_frame_offsets, resolve_frame_bands
         cols = [cc for cc in cells.columns if cc.ok and "roster" not in cc.flags and cc.content_x]
         if not cols:
             return {}
         cell_h = float(np.median([cc.period for cc in cols]))
         imgs = {cc.col: _col_image(ctx, column_key(page, cc.col), ctx.params_for(self)) for cc in cols}
         out = {}
+        # 页级跨列共识版框带（阶段 1 D-P2，≥3 列一致）：只有真正落入共识版框带的列端扁横才判空，其余留框打 tail_junk_suspect
+        top_bands, bot_offsets = page_frame_offsets(
+            [imgs[cc.col] for cc in cols], period=cell_h, content_xs=[cc.content_x for cc in cols])
+        if top_bands or bot_offsets:
+            out["page_frame_bands"] = {
+                cc.col: resolve_frame_bands(top_bands, bot_offsets, int(imgs[cc.col].shape[0]))
+                for cc in cols
+            }
         for key, bottom in (("frame_lines_bottom", True), ("frame_lines_top", False)):
             edge = {cc.col: cc.border_bottom if bottom else cc.border_top for cc in cols}
             offs = page_frame_line_offsets(
