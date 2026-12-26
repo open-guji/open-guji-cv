@@ -193,8 +193,9 @@ def test_head_frag_fold_off_by_default_and_enters_hash_when_on():
     assert params_hash(RowSegmentParams(head_frag_fold=0.3)) != params_hash(RowSegmentParams())
 
 
-def test_slots_scale_off_by_default_and_enters_hash_when_on():
-    """slots_scale（非等距列逐格目标高度）：缺省空表不进 dump、指纹不变；写了进 dump 改指纹。"""
-    from open_guji_cv.core.engine import params_hash
-    assert "slots_scale" not in RowSegmentParams().model_dump()
-    assert params_hash(RowSegmentParams(slots_scale={"34": [1.0] * 34})) != params_hash(RowSegmentParams())
+def test_slots_scale_retired():
+    """开关清理批 6A：slots_scale（全库 1340 册零覆写）已退役并登记在 retired_params。"""
+    from open_guji_cv.core import retired_params as rp
+    assert "slots_scale" not in RowSegmentParams.model_fields
+    assert rp.RETIRED["row_segment.slots_scale"].value == {}
+    assert rp.check_layer({"row_segment": {"slots_scale": {}}}, "test") == {"row_segment": {}}

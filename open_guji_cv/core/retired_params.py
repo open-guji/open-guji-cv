@@ -453,3 +453,38 @@ RETIRED.update({
     "row_segment.jiazhu_seam_snap": Retired(0.1, "never", "1.59", "0.12.46", _RS_B4_DEAD),
     "row_segment.jiazhu_left_solo": Retired(False, "never", "1.59", "0.12.46", _RS_B4_DEAD),
 })
+
+_RS_B6A_CONST = "开关清理 12-26（CV2 批 6A）：全库 1340 册零覆写、零交单、零页开关表的 row_segment 内部阈值，收成模块常量"
+_RS_B6A_ALWAYS = "开关清理 12-26（CV2 批 6A）：全库 1340 册零覆写、零交单、零页开关表的 row_segment 恒值字段（always＝指纹里补回原值，params_hash 逐位不变）"
+_RS_B6A_DEAD = "开关清理 12-26（CV2 批 6A）：全库 1340 册生效值均等于缺省、零交单、零页开关表的 row_segment 开关"
+RETIRED.update({
+    # 10 cover_tpl_* 阈值 + cover_tpl_always（收成 _COVER_TPL_DEFAULTS / 固定 False）
+    "row_segment.cover_tpl_cols": Retired(5, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_head": Retired("欽定四庫全書", "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_clean_pitch": Retired(1.45, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_max_cost": Retired(0.85, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_max_cell_cost": Retired(0.95, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_head_cap": Retired(1.4, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_max_out": Retired(0.25, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_max_bar": Retired(8.0, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_shift_margin": Retired(0.03, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_gain": Retired(0.05, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_always": Retired(False, "never", "1.59", "0.12.46", _RS_B6A_DEAD),
+    # 2 big_head_* 阈值（收成 BIG_HEAD_MAX_ROWS / BIG_HEAD_MIN_W）
+    "row_segment.big_head_max_rows": Retired(2.2, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.big_head_min_w": Retired(0.55, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    # 2 boundary_net_* 阈值（沿用 impl/keben/boundary_net.py 里的 P_NEW_MIN / SWAP_P_ADD）
+    "row_segment.boundary_net_pmin": Retired(0.0, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.boundary_net_swap_padd": Retired(0.3, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    # 4 in_dump=always 恒值字段
+    "row_segment.dash_blank": Retired(False, "always", "1.59", "0.12.46", _RS_B6A_ALWAYS),
+    "row_segment.dash_h_frac": Retired(0.3, "always", "1.59", "0.12.46", _RS_B6A_ALWAYS),
+    "row_segment.dash_w_frac": Retired(0.25, "always", "1.59", "0.12.46", _RS_B6A_ALWAYS),
+    "row_segment.only_admitted": Retired(True, "always", "1.59", "0.12.46", _RS_B6A_ALWAYS),
+    # 5 零覆写死开关 / 恒开开关
+    "row_segment.manual_follow_window": Retired(False, "never", "1.59", "0.12.46", _RS_B6A_DEAD),
+    "row_segment.blank_column_bars": Retired(False, "never", "1.59", "0.12.46", _RS_B6A_DEAD),
+    "row_segment.slots_scale": Retired({}, "never", "1.59", "0.12.46", _RS_B6A_DEAD),
+    "row_segment.short_cell_retry": Retired(True, "never", "1.59", "0.12.46", _RS_B6A_DEAD),
+    "row_segment.jiazhu_rows": Retired(True, "never", "1.59", "0.12.46", _RS_B6A_DEAD),
+})
