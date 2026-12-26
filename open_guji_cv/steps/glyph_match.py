@@ -653,11 +653,21 @@ class GlyphMatchStep(Step):
             matcher = _FontTier(full, sub, tier)
         else:
             matcher = _PageBatch(matcher, _page_queries(ctx, page, chars, reuse, normalize_patch))
-        cnt = {"reused": 0, "total": 0, "timeout": 0}
+        cnt = {"reused": 0, "total": 0, "timeout": 0, "alt_reused": 0, "alt_total": 0}
+        alt_main_idx: dict[tuple[int, str], list[tuple]] = {}
+        patch_cache: dict[str, np.ndarray] = {}
+
+        def _load_main_patch(key: str) -> np.ndarray:
+            arr = patch_cache.get(key)
+            if arr is None:
+                arr = _patch(ctx, key, page)
+                patch_cache[key] = arr
+            return arr
 
         def _match_column(cc, alt: bool = False) -> ColumnMatch:
-            # `alt`：row_segment `alt_cut` 备选切法的列（chars.alt_columns）——不走格级复用（id 与主切法同号，
-            # 复用记录是主切法的），在主切法之后单独逐格判，不进 _PageBatch 的分块（主切法的浮点结果不受影响）
+            # `alt`：row_segment `alt_cut` 备选切法的列（chars.alt_columns）——不走跨轮次格级复用（id 与主切法同号，
+            # 复用记录是主切法的），在主切法之后单独判；仅当同列同 sub 存在 IoU≥0.92 且图块像素完全一致的
+            # 主格匹配结果（且非 timeout／非自引用）时复用主格结果，不进 _PageBatch 的分块（主切法的浮点结果不受影响）
             if not cc.ok:
                 return ColumnMatch(col=cc.col, ok=False, error=cc.error)
             recs: list[MatchRec] = []
@@ -665,6 +675,8 @@ class GlyphMatchStep(Step):
                 if r.cell_type != "char" or not r.patch_key:
                     continue
                 cnt["total"] += 1
+                if alt:
+                    cnt["alt_total"] += 1
                 if not alt and r.id in reuse:
                     recs.append(reuse[r.id])
                     cnt["reused"] += 1
@@ -673,6 +685,12 @@ class GlyphMatchStep(Step):
                 # 2026-10-05 前这里吞异常记成 diff+`no_patch`，接着往下放行，读图出问题时
                 # 整页静默变质而状态显示正常（overview#407）。
                 img = _patch(ctx, r.patch_key, page)
+                if alt and alt_main_idx:
+                    reused_alt = _find_alt_reuse(r, cc.col, img, alt_main_idx, _load_main_patch)
+                    if reused_alt is not None:
+                        recs.append(reused_alt)
+                        cnt["alt_reused"] += 1
+                        continue
                 is_punct = (getattr(r, "step3_kind", None) == "punct")
                 # 预算关着就不传 deadline 关键字（老接口的匹配器替身不认它）
                 dl = ({"deadline": time.monotonic() + p.cell_budget_s}
@@ -781,9 +799,14 @@ class GlyphMatchStep(Step):
             return ColumnMatch(col=cc.col, ok=True, chars=recs)
 
         out: list[ColumnMatch] = [_match_column(cc) for cc in chars.columns]
+        if chars.alt_columns:
+            alt_main_idx = _build_alt_reuse_index(chars.columns, out)
         alt_out: list[ColumnMatch] = [carry_alt_id([_match_column(cc, alt=True)], [cc])[0] for cc in chars.alt_columns]
         n_reused, n_total, n_timeout = cnt["reused"], cnt["total"], cnt["timeout"]
         log_reuse(ctx, self, page, n_reused, n_total)
+        if cnt["alt_reused"]:
+            log.info("glyph_match p%s: 备选列复用主列 %d/%d 格（IoU≥%.2f 且图块一致）",
+                     page, cnt["alt_reused"], cnt["alt_total"], ALT_REUSE_IOU)
         if tier is not None:
             log.info("glyph_match p%s: 分级查库 %d 次查询里 %d 次查了整库", page, matcher.n_query, matcher.n_full)
         if n_timeout:
@@ -794,6 +817,78 @@ class GlyphMatchStep(Step):
             page=page, db_fingerprint=p.db_fingerprint, columns=out,
             **({"alt_columns": alt_out} if alt_out else {}),
             **({"img_self_report": True} if _IMG_SELF_REPORT() else {}))}
+
+
+ALT_REUSE_IOU = 0.92
+
+
+def _bbox_iou(a, b) -> float:
+    ax0, ay0, ax1, ay1 = a
+    bx0, by0, bx1, by1 = b
+    ix0, iy0 = max(ax0, bx0), max(ay0, by0)
+    ix1, iy1 = min(ax1, bx1), min(ay1, by1)
+    iw, ih = ix1 - ix0, iy1 - iy0
+    if iw <= 0.0 or ih <= 0.0:
+        return 0.0
+    inter = iw * ih
+    area_a = max(0.0, ax1 - ax0) * max(0.0, ay1 - ay0)
+    area_b = max(0.0, bx1 - bx0) * max(0.0, by1 - by0)
+    union = area_a + area_b - inter
+    return inter / union if union > 0.0 else 0.0
+
+
+def _build_alt_reuse_index(main_cols, main_out) -> dict[tuple[int, str], list[tuple]]:
+    """主列匹配结果索引：(col, sub) -> [(main_char_rec, main_match_rec), ...] 供备选列复用。"""
+    idx: dict[tuple[int, str], list[tuple]] = {}
+    for cc, cm in zip(main_cols, main_out):
+        if not cc.ok or not cm.ok:
+            continue
+        rec_by_id = {rec.id: rec for rec in cm.chars}
+        for mr in cc.chars:
+            if mr.cell_type != "char" or not mr.patch_key or not mr.bbox_page or len(mr.bbox_page) != 4:
+                continue
+            mrec = rec_by_id.get(mr.id)
+            if mrec is None:
+                continue
+            if (mrec.guard == "timeout" or mrec.via == "timeout"
+                    or mrec.matched_id == mr.id or mrec.cand_id == mr.id):
+                continue
+            idx.setdefault((cc.col, mr.sub or ""), []).append((mr, mrec))
+    return idx
+
+
+def _patches_equal(a: np.ndarray, b: np.ndarray) -> bool:
+    return a.shape == b.shape and a.dtype == b.dtype and bool(np.array_equal(a, b))
+
+
+def _find_alt_reuse(alt_r, col: int, alt_img: np.ndarray, main_idx: dict,
+                    load_patch) -> "MatchRec | None":
+    """备选格在同列同 sub 的主格中找 IoU≥ALT_REUSE_IOU 且图块像素完全一致的匹配结果。"""
+    if not alt_r.bbox_page or len(alt_r.bbox_page) != 4 or alt_r.cand_variants:
+        return None
+    cands = main_idx.get((col, alt_r.sub or ""))
+    if not cands:
+        return None
+    alt_is_punct = (getattr(alt_r, "step3_kind", None) == "punct")
+    scored: list[tuple[float, object, MatchRec]] = []
+    for mr, mrec in cands:
+        if (getattr(mr, "step3_kind", None) == "punct") != alt_is_punct:
+            continue
+        if mrec.matched_id == alt_r.id or mrec.cand_id == alt_r.id:
+            continue
+        iou = _bbox_iou(alt_r.bbox_page, mr.bbox_page)
+        if iou >= ALT_REUSE_IOU:
+            scored.append((iou, mr, mrec))
+    if not scored:
+        return None
+    scored.sort(key=lambda t: t[0], reverse=True)
+    for _iou, mr, mrec in scored:
+        if _patches_equal(alt_img, load_patch(mr.patch_key)):
+            return mrec.model_copy(
+                update={"id": alt_r.id, "slot": alt_r.slot, "sub": alt_r.sub, "cand_variants": []},
+                deep=True,
+            )
+    return None
 
 
 def _IMG_SELF_REPORT() -> bool:
