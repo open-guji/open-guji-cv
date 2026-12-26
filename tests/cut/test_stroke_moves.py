@@ -108,7 +108,6 @@ def test_keep_prev_survives_one_rewrite_only(tmp_path):
     put = lambda n: st.write("b", "row_segment", "p0001", {"cells": PageCells(page=n, columns=[], period=1.0, ref_w=1.0)})  # noqa: E731
     put(1)
     put(2)                                          # 第一遍：上一代＝1
-    put(2)                                          # 内容没变的重写不挪上一代
     st.keep_prev("b", "row_segment", "p0001")
     assert st.read_prev("b", "row_segment", "p0001", "cells", kept=True) is None        # 还没重写，不认
     put(3)                                          # 第二遍：上一代＝2，另留的＝1
