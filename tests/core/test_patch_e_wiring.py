@@ -160,10 +160,12 @@ def test_pos_gate_on_graded_ai_and_human(monkeypatch):
     e_hu_sm = _make_ev(5, "01:1:1:1", {"bbox": [0, 0, 10, 30]}, level="human")
     # Force human split_merge with valid status via u_prefer matching (1,1) while bbox spans both cells
     e_hu_sm_u = _make_ev(6, "01:1:1:1", {"bbox": [0, 0, 10, 30], "u": 201}, level="human")
+    # 康熙 04 旧回填事件：actor="model" 且 payload.level=None（SA17 检出）
+    e_model_nolevel = _make_ev(7, "01:1:1:1", {"bbox": [0, 2, 10, 12]}, level=None, actor="model", by="kx-backfill")
 
     rows = _run_compute(
         monkeypatch,
-        [e_ai_drift, e_hu_drift, e_hu_u_mismatch, e_ai_ok, e_hu_sm, e_hu_sm_u],
+        [e_ai_drift, e_hu_drift, e_hu_u_mismatch, e_ai_ok, e_hu_sm, e_hu_sm_u, e_model_nolevel],
         cur_sm,
         umap={"01:1:1:2": 101, "01:1:1:1": 201},
         u_prefer=True,
@@ -181,6 +183,8 @@ def test_pos_gate_on_graded_ai_and_human(monkeypatch):
     # human + split_merge (u_prefer 落 (1,1) 但框覆盖两格) → 保留 valid, warn=pos_split_merge
     assert by_seq[6]["pos_status"] == "split_merge"
     assert by_seq[6]["status"] == "valid" and by_seq[6]["warn"] == "pos_split_merge"
+    # actor="model", level=None + drift → review, why=pos_drift
+    assert by_seq[7]["status"] == "review" and by_seq[7]["why"] == "pos_drift"
 
 
 def test_bindings_sig_tracks_pos_gate(monkeypatch):
