@@ -875,6 +875,36 @@ def dense_rows(inks: dict[str, np.ndarray], top: float, bot: float, n_grid: int,
     return out or None
 
 
+def fit_note_counts(inks: dict[str, np.ndarray], top: float, bot: float,
+                    k_a: int, k_b: int) -> dict[str, list[float]] | None:
+    """按参校本给出的精确字数 `(k_a, k_b)` 切一段雙行小注的左右两行。
+
+    复用 `_dense_fit`（即 `seg/seam.fit_row_cuts`）：
+    - 字数为 0 的一侧直接跳过，不发空半格；
+    - 字数为 1 的一侧直接返回 `[float(t), float(b)]`；
+    - 某侧无图、无墨或段高不足 `2 * k` 时跳过该侧。
+    返回 `{行: 切线}`（含段两端，升序），两侧都没切出时返回 None。
+    """
+    t, b = int(round(top)), int(round(bot))
+    if t < 0 or t >= b or k_a < 0 or k_b < 0 or k_a + k_b <= 0:
+        return None
+    out: dict[str, list[float]] = {}
+    for sub, k in (("a", k_a), ("b", k_b)):
+        if k == 0 or sub not in inks:
+            continue
+        ink = inks[sub]
+        if ink.ndim != 2 or ink.shape[1] < 1 or b > ink.shape[0] or b - t < 2 * k or not ink[t:b].any():
+            continue
+        if k == 1:
+            out[sub] = [float(t), float(b)]
+            continue
+        rows = ink.sum(axis=1) / float(ink.shape[1])
+        fit = _dense_fit(rows, t, b, k)
+        if fit is not None and len(fit["cuts"]) == k + 1:
+            out[sub] = [float(y) for y in fit["cuts"]]
+    return out or None
+
+
 # ---- 嵌套小注并格（2026-12-04，CV2，脉经第 2 册；`row_segment.nested_note_split`；原独立模块 nested_note，并进本模块免得加 code_dep）----
 # 嵌套小注并格（2026-12-04，CV2，脉经第 2 册）：一个整宽 char 格里装了 ≥3 个半尺寸小字，基线没拆。
 # 
