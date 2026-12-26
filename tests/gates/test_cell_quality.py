@@ -60,8 +60,8 @@ def test_params_dump_off_by_default_and_sha_when_on():
     d = CutGateParams(cell_quality="").model_dump()
     assert not [k for k in d if k.startswith("quality_") or k.startswith("cell_quality")]
     d = CutGateParams(cell_quality="cellq_v1").model_dump()
+    assert "quality_hold_heads" not in CutGateParams.model_fields
     assert "quality_hold_heads" not in d
-    assert CutGateParams(cell_quality="cellq_v1", quality_hold_heads="foreign").model_dump()["quality_hold_heads"] == "foreign"
     assert d["cell_quality"] == "cellq_v1" and d["quality_hold_cell"] == 0.9 and "cell_quality_sha" in d
     assert d["quality_calib"] == "" and "quality_calib_sha" not in d and d["quality_col_flag"] == 0.15     # 缺省不出列级判官
     assert "quality_calib_sha" in CutGateParams(cell_quality="cellq_v1", quality_calib="keben").model_dump()
@@ -126,12 +126,14 @@ def test_quality_hold_column_rule_and_off(monkeypatch):
 
 
 def test_split_head_not_held_by_default(monkeypatch):
-    """split 头高（笔画简单的字常被判成半个字）只记旗不拦；改 quality_hold_heads 才拦。"""
+    """split 头高（笔画简单的字常被判成半个字）只记旗不拦；改 QUALITY_HOLD_HEADS 常量才拦。"""
+    from open_guji_cv.gates import cut_gate
     sc = [[0.0, 0.0, 0.0, 0.97], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]]
     rc = _fake_gate(monkeypatch, sc)
     assert not rc.cells_foreign and rc.cells_quality[0].hold is False
     assert any(f.startswith("cell_quality_low：slot 1") for f in rc.flags)
-    rc = _fake_gate(monkeypatch, sc, quality_hold_heads="foreign,trunc,merge,split")
+    monkeypatch.setattr(cut_gate, "QUALITY_HOLD_HEADS", "foreign,trunc,merge,split")
+    rc = _fake_gate(monkeypatch, sc)
     assert rc.cells_quality[0].hold is True and rc.cells_foreign[0].hold is True
 
 
@@ -258,18 +260,20 @@ def test_page_inputs_masks_only_change_masked_cell():
 
 
 def test_quality_keep_lowers_record_floor_and_model_tag(monkeypatch):
-    """quality_keep 调低只多记低分格；quality_sum、旗不变；每列记 quality_model；缺省值不进参数 dump。"""
+    """quality_keep 已退役收成常量 QUALITY_KEEP_DEFAULT=0.05（CV2 批 6B）；调低只多记低分格，quality_sum 与旗不变。"""
     from open_guji_cv.gates import cut_gate
     sc = [[0.95, 0.0, 0.9, 0.0], [0.1, 0.35, 0.0, 0.0], [0.0, 0.08, 0.0, 0.0]]
-    base = _fake_gate(monkeypatch, sc, quality_keep=0.3)
-    low = _fake_gate(monkeypatch, sc, quality_keep=0.05)
+    monkeypatch.setattr(cut_gate, "QUALITY_KEEP_DEFAULT", 0.3)
+    base = _fake_gate(monkeypatch, sc)
+    monkeypatch.setattr(cut_gate, "QUALITY_KEEP_DEFAULT", 0.05)
+    low = _fake_gate(monkeypatch, sc)
     assert [q.slot for q in base.cells_quality] == [1, 2] and [q.slot for q in low.cells_quality] == [1, 2, 3]
     assert low.quality_sum == base.quality_sum and low.flags == base.flags
     assert base.quality_model and base.quality_model.startswith("cellq_v1")
     assert not base.quality_skipped
     p = cut_gate.CutGateParams(cell_quality="cellq_v1")
-    assert "quality_keep" not in p.model_dump(mode="json")      # 缺省 0.05 不进 dump
-    assert cut_gate.CutGateParams(cell_quality="cellq_v1", quality_keep=0.3).model_dump(mode="json")["quality_keep"] == 0.3
+    assert "quality_keep" not in cut_gate.CutGateParams.model_fields
+    assert "quality_keep" not in p.model_dump(mode="json")
     assert low.quality_keep == 0.05 and base.quality_keep == 0.3      # 每列 manifest 记打分时的 keep
 
 
@@ -305,23 +309,25 @@ def _alt_gate(monkeypatch, main_scores, alt_scores, **params):
 
 
 def test_quality_hold_alt_scores_alt_boxes_and_records_holds(monkeypatch):
-    """备选列另量：主切法框上第 1 格高分、备选框上第 2 格（trunc）高分、第 3 格只有 split 高（不拦）；只有开 quality_hold_alt 才记。"""
+    """备选列另量：主切法框上第 1 格高分、备选框上第 2 格（trunc）高分、第 3 格只有 split 高（不拦）；quality_hold_alt 已收成常量 QUALITY_HOLD_ALT=True。"""
+    from open_guji_cv.gates import cut_gate
     main = [[0.95, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
     alt = [[0, 0, 0, 0], [0, 0.97, 0, 0], [0, 0, 0, 0.99]]
-    man = _alt_gate(monkeypatch, main, alt, quality_hold_alt=True)
+    man = _alt_gate(monkeypatch, main, alt)
     assert [(a.col, a.alt_id, [q.slot for q in a.cells_quality], [f.hold for f in a.cells_foreign]) for a in man.alt_quality] \
         == [(1, "a1", [2], [True])]
     assert [q.slot for q in man.columns[0].cells_quality] == [1]                        # 主切法记录不变
-    man = _alt_gate(monkeypatch, main, alt, quality_hold_alt=False)
-    assert man.alt_quality == []                                                       # 写 false：不量备选（缺省开，2026-12-21）
+    monkeypatch.setattr(cut_gate, "QUALITY_HOLD_ALT", False)
+    man = _alt_gate(monkeypatch, main, alt)
+    assert man.alt_quality == []
 
 
 def test_quality_hold_alt_params_and_manifest_dump():
-    from open_guji_cv.gates.cut_gate import CutGateParams
+    from open_guji_cv.gates.cut_gate import QUALITY_HOLD_ALT, CutGateParams
     from open_guji_cv.products.kinds.row_segment_gate import AltQualityCol, RowSegmentGateManifest
-    assert "quality_hold_alt" not in CutGateParams(cell_quality="cellq_v1").model_dump(mode="json")        # 缺省开：不进 dump
-    assert CutGateParams(cell_quality="cellq_v1", quality_hold_alt=False).model_dump(mode="json")["quality_hold_alt"] is False
-    assert "quality_hold_alt" not in CutGateParams(cell_quality="", quality_hold_alt=True).model_dump(mode="json")      # 模型关着没意义
+    assert QUALITY_HOLD_ALT is True and "quality_hold_alt" not in CutGateParams.model_fields
+    assert "quality_hold_alt" not in CutGateParams(cell_quality="cellq_v1").model_dump(mode="json")
+    assert "quality_hold_alt" not in CutGateParams(cell_quality="").model_dump(mode="json")
     m = RowSegmentGateManifest(page=1, admitted=True)
     assert "alt_quality" not in m.model_dump(mode="json")
     m.alt_quality = [AltQualityCol(col=2, alt_id="a1")]
@@ -380,9 +386,9 @@ def test_alt_hold_defer_and_pass(monkeypatch):
 
 def test_default_on_cellq_v2_scores_without_holding():
     """2026-12-09 缺省开 cellq_v2＋seam_mask＋quality_keep 0.05；没写 cell_quality 的书拦截档为 0（只打分不拦），写了的仍缺省 0.9。"""
-    from open_guji_cv.gates.cut_gate import CutGateParams
+    from open_guji_cv.gates.cut_gate import QUALITY_KEEP_DEFAULT, CutGateParams
     p = CutGateParams.model_validate({})
-    assert p.cell_quality == "cellq_v2" and p.seam_mask and p.quality_keep == 0.05 and p.quality_hold_cell == 0.0
+    assert p.cell_quality == "cellq_v2" and p.seam_mask and QUALITY_KEEP_DEFAULT == 0.05 and p.quality_hold_cell == 0.0
     assert CutGateParams.model_validate({"cell_quality": "cellq_v2"}).quality_hold_cell == 0.9
     assert CutGateParams.model_validate({"quality_hold_cell": 0.8}).quality_hold_cell == 0.8
     assert CutGateParams.model_validate({"cell_quality": ""}).cell_quality == ""

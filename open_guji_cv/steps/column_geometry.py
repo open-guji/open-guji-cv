@@ -88,6 +88,9 @@ WIDTH_TOL = 0.15   # 列宽偏离本页中位宽超过这个比例算列宽异�
 COL_KIND_GUESS = True   # 列类型兜底（CV2 Q12，跨板块接口第六节）：第一步没判出类型的列位按贴边＋列宽＋鱼尾认版心、按相邻窄列位认假竖线劈列；判据见 `seg/col_kind.py`，只记不改切分
 COL_KIND_ROUTE = True   # 兜底认出的非正文列位同第一步判的版心一路：拒因 non_body_column，row_segment 不切
 
+#: 开关清理 12-26（CV2 批 6B）：以下原 `ColumnGeometryParams` 字段全库 1340 册零覆写、零页开关表、零交单覆写、无外部调用，收成代码常量；退役键登记在 `core/retired_params.py`。
+PERIOD_FRAME_CHECK = 0.12   # 页级周期×版框高对账门槛（>12% 且 ≥3 列极差 <10% 时改用版框字距）
+
 
 class ColumnGeometryParams(BaseModel):
     expected_cols: int | None = None    # None = Book.expected_cols
@@ -98,9 +101,6 @@ class ColumnGeometryParams(BaseModel):
     count_mode: str = "exact"           # exact：列数必须等于版式列数 | detected：列数由 Step1 探出，只要求 ≥1（现代链）
     chars_per_line: int | None = None   # None = Book.chars_per_line；算 n_raised_hint 的基准
     max_raised_hint: int = 2       # hint 上限，防跨度估歪时暴走
-    #: 兜底 hint 量跨度前先剥掉两端孤立的薄虚线段（见 `trim_dash_ends`）。**默认关**，关着时产物逐字节不变。
-    #: （2026-10-02 S2 道：vol03 p28c2/p39c9 一类假抬头；开关清理 12-23 保留：虚线簇三个门槛仍是代码常量 `HINT_DASH_*`）
-    hint_ignore_dash: bool = False
     #: **鱼尾相对判据**（2026-12-09，朱楓林集册 2 右缘正文列被判版心整列 0 格，cv 0137c995）：开着时鱼尾峰值还得比同页
     #: 正文列中位高出 `col_kind.FISHTAIL_MARGIN`；**默认关**（关着时与加这条前逐字节相同，各书 column_geometry 不过期），
     #: 粗笔画书（朱楓林集）在书层开。
@@ -126,32 +126,13 @@ class ColumnGeometryParams(BaseModel):
     #: 产物口径：`column_widths` 仍记全部列，`median_width` 只按正文列算。册配置里写 `page_kinds: {table_cols: …}`
     #: （`core/page_kinds.py` 翻成本参数）。缺省空，空时不进参数 dump，产物与加字段前逐字节相同。
     table_cols: dict[int, list[int | str]] = {}
-    #: **版心兜底放宽两路**（CV1 12-20，GM1-B 抽查「版心当末列」：新唐书 12:164 版心鱼尾淡、三国志 03:135/151/167/197 版心被格网拉成整宽列；`col_kind_guess` 的附加判据）：
-    #: ①窄边（≤0.85 倍）列鱼尾放宽到峰≥0.72 且比同页正文列高 ≥0.20；②贴边列宽 0.85–1.5 倍时也问鱼尾（峰≥0.93 且高 ≥0.25）。两路量峰前先抹掉贯通粗竖条。
-    #: 缺省关——密墨本（全上古文 007，贴边正文列峰 0.9–1.0、旁带粗版框条）会误中，12-20 SGW 报 94 列整列被丢；文渊阁套书缺省写开（三国志、新唐书、汉书 0 误报）。关着不进参数 dump，产物与加入前逐字节同。
-    col_kind_relax_narrow: bool = False
-    """版心兜底窄边**宽松路**（窄边列鱼尾峰 ≥0.72 且比同页正文列中位高 ≥0.20；新唐书 12:164 淡鱼尾版心峰 0.79 vs 正文 0.55，差 0.24）。**缺省关**（2026-12-21 CV1）：
-    全上古文 007:43、007:145 的真正文窄边列（大字／粗笔画）峰 0.86／0.92 vs 同页正文中位 0.64／0.70，差 0.22，与新唐书真版心差 0.24 分不开（真版心 007:35 差 0.36），
-    开了会整列 cells=0 误杀正文列。要认淡鱼尾窄版心的书（新唐书）放套书层写 true。`col_kind_relax`（整宽路）不受影响。缺省关、不进参数 dump。"""
     col_kind_relax: bool = False
     """版心兜底**整宽路**：贴边列宽 0.85–1.5 倍时也问鱼尾。**缺省关**（2026-12-22 CV2，12-21 曾改缺省开）：朱楓林集 01:76:1（列宽 1.12 倍、「之至謹奉箋稱賀以聞」9 字真正文）
     被判成版心、整列 0 格且不出旗；此前全上古文 007 也误杀过 94 列。整列丢字比多切一列版心严重。要认整宽版心的书（三国志 03）放书层写 true。"""
-    #: **版心条当列**（CV1 12-23，`seg/col_kind.label_strip`）：最外两个列位（每侧）的列图里是贯通粗黑条＋一小段页码小字、无正文，认成版心（拒因 `non_body_column`），
-    #: 不再切成「弹性 DP 无解」或把页码小字当字切。**缺省关**（2026-12-23 CV2/CV0 要求：有黑口条的非全上古文册还没验，待补验再定；曾缺省开，当日改回）。已验：全上古文 023 十列、001 两列无解→版心条，
-    #: 023 的有黑口条真正文列不动；脈經册 1 68 页、全唐文 002 前 60 页、全上古文 003 28 页 0 新增误中。要开写 `col_kind_strip: true`。开关清理 12-23：CV1 还没定缺省，不收常量。
-    col_kind_strip: bool = False
     #: **页级 period 记账**（2026-12-01，CV2 Q8）：`{页: period}`，由 `scripts/period_hold.py` 从上一遍 `column_geometry` 产物出；本页自相关估值与记账值相差不超过 `period_hold_tol` 时沿用记账值，
     #: 超过了说明这页真变了，用估值并打旗 `period_hold_off`。缺省空＝关，空时不进参数 dump，产物逐字节不变（开关清理 12-23 保留：工具链在用，测试 `test_column_geometry_period_hold`）。
     period_hold: dict[int, float] = {}
     period_hold_tol: float = 0.08
-
-    #: **页级周期×版框高对账（2026-12-21 起缺省开，0.12；0＝关）**：稀疏页／卷首页自相关估出崩塌周期
-    #: （如史記 42:2 估 96.5、汉书 02:2 估 97.0、汉书 13:89 估 70，真值约 121）时，若放到下游 row_segment 才改，
-    #: 本步已用崩塌周期算出假 `n_raised_hint=2` 与错误 `top_slack`、整页仍毁。
-    #: 本步在算 `n_raised_hint` 之前直接用非抬头正文列 `(border_bottom - border_top) / expected_slots` 的中位数对账：
-    #: ≥3 列一致（极差 < 10%）且与自相关周期相差 > `period_frame_check` 时改用版框字距。缺省值不进 dump。
-    period_frame_check: float = 0.12
-
 
     @model_serializer(mode="wrap")
     def _drop_off_period_override(self, handler):
@@ -168,17 +149,11 @@ class ColumnGeometryParams(BaseModel):
                 d.pop("expected_cols_pages", None)
             if not self.table_cols:
                 d.pop("table_cols", None)
-            if not self.col_kind_strip:                  # 缺省关：关着不进 dump，产物同旧
-                d.pop("col_kind_strip", None)
             if not self.period_hold:
                 d.pop("period_hold", None)
                 d.pop("period_hold_tol", None)
             if not self.col_kind_relax:                  # 2026-12-22 退回缺省关：关着不进 dump
                 d.pop("col_kind_relax", None)
-            if not self.col_kind_relax_narrow:
-                d.pop("col_kind_relax_narrow", None)
-            if self.period_frame_check == 0.12:
-                d.pop("period_frame_check", None)
         return d
 
 
@@ -310,8 +285,7 @@ class ColumnGeometryStep(Step):
             def _fishtail(col: int, narrow: bool = False, mid: bool = False, band: bool = False) -> bool:
                 if mid and not p.col_kind_relax:
                     mid = False                          # 整宽路（col_kind_relax，缺省关）
-                if narrow and not p.col_kind_relax_narrow:
-                    narrow = False                       # 窄边宽松路（col_kind_relax_narrow，缺省关）：窄列照旧走严判据（0.80–0.85 档另加 0.25 门槛）
+                narrow = False                           # 窄边宽松路（col_kind_relax_narrow）已退役固定关
                 relaxed = narrow or mid                  # 放宽两路：先抹掉贯通粗竖条再量（贴边正文列旁的粗版框条不当鱼尾）
                 mine = _peak(col, relaxed)
                 if mine is None:
@@ -327,17 +301,9 @@ class ColumnGeometryStep(Step):
                     return bool(inner_all) and mine >= FISHTAIL_DENSITY and mine - float(np.median(inner_all)) >= FISHTAIL_MARGIN_MID
                 return has_fishtail_peak(mine, others, inner_all if narrow else [])
 
-            def _strip(col: int) -> bool:
-                c = by_col[col]
-                try:
-                    return label_strip(ctx.image("column_image", column_key(page, col)), c.border_top_in_column,
-                                       c.border_bottom_in_column, INK_THRESHOLD)
-                except Exception:
-                    return False
-
             for g in guess_col_kinds([c.col for c in cand],
                                      [li_w.get(c.col, float(c.band[1] - c.band[0])) for c in cand], _fishtail, mid_ok=p.col_kind_relax,
-                                     strip=_strip if p.col_kind_strip else None):
+                                     strip=None):
                 if g.kind != "body":
                     guessed[g.col] = g.why
                     col_kinds[g.col] = (g.kind, "cut")
@@ -418,7 +384,7 @@ class ColumnGeometryStep(Step):
                         page_flags.append(
                             f"period_fallback：页级周期估值 {period_est:g}px 偏离书级先验超过 "
                             f"{PERIOD_PRIOR_TOL:.0%}，已用先验 {period:g}px")
-                    if (p.period_frame_check > 0 and not period_from_prior and not hold_used
+                    if (PERIOD_FRAME_CHECK > 0 and not period_from_prior and not hold_used
                             and expected_slots is not None):
                         fp_list = sorted(
                             (float(c.border_bottom_in_column) - max(0.0, float(c.border_top_in_column))) / expected_slots
@@ -429,12 +395,12 @@ class ColumnGeometryStep(Step):
                         )
                         if len(fp_list) >= 3:
                             med_fp = fp_list[len(fp_list) // 2]
-                            if (med_fp > 0 and (med_fp - period) / med_fp > p.period_frame_check
+                            if (med_fp > 0 and (med_fp - period) / med_fp > PERIOD_FRAME_CHECK
                                     and (fp_list[-1] - fp_list[0]) / med_fp < 0.10):
                                 period = round(med_fp, 1)
                                 page_flags.append(
                                     f"period_frame_check：页级周期估值 {period_est:g}px 低于版框格距 "
-                                    f"{med_fp:.1f}px 超过 {p.period_frame_check:.0%}，已用版框格距 {period:g}px")
+                                    f"{med_fp:.1f}px 超过 {PERIOD_FRAME_CHECK:.0%}，已用版框格距 {period:g}px")
                 except ValueError as e:
                     # 空栏页兜底（2026-09-13）：栏内没有字就推不出纵向节律，
                     # 这不是故障——界行齐全、九列切得出来，该正常产出一个
@@ -563,13 +529,6 @@ class ColumnGeometryStep(Step):
                         p.max_raised_hint)
                 else:
                     ink = np.flatnonzero(prof > SPAN_INK)
-                    if p.hint_ignore_dash and ink.size:
-                        ends = trim_dash_ends(prof > SPAN_INK, period,
-                                              HINT_DASH_RUN_MAX_FRAC,
-                                              HINT_DASH_GAP_MIN_FRAC,
-                                              HINT_DASH_MERGE_FRAC)
-                        if ends is not None:
-                            ink = np.array(ends)
                     if ink.size:
                         span = float(ink[-1] - ink[0])
                         extra = int(span / period - expected_slots + SPAN_MARGIN)

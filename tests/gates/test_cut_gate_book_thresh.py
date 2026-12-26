@@ -44,20 +44,9 @@ def test_roster_and_sub_cells_skipped():
     assert man.columns[0].flags == []
 
 
-def test_judge_flag(monkeypatch):
-    import numpy as np
-    from open_guji_cv.impl.keben import boundary_net as bnet
-    seen = {}
-
-    def fake_score(name, gcol, ys, period):
-        seen["ys"] = list(ys)
-        return np.array([0.9, 0.005][:len(ys)])
-    monkeypatch.setattr(bnet, "score", fake_score)
-    cells = PageCells(page=1, ref_w=50.0, period=100.0, columns=[_col(1, [100, 100, 100])])
-    man = RowSegmentGateManifest(page=1, admitted=True, columns=[RowSegmentGateColumn(col=1, admitted=True)])
-    book_flag_thresholds(man, cells, CutGateParams(judge_net="x", judge_min=0.02), lambda col: np.full((300, 50), 255, np.uint8))
-    assert seen["ys"] == [100, 200]
-    assert man.columns[0].flags[0].startswith("cut_judge_low：slot 3")
+def test_judge_flag():
+    """judge_net／judge_min 已退役（CV2 批 6B）：字段已删，dump 不含。"""
+    assert not {"judge_net", "judge_min"} & set(CutGateParams.model_fields)
     assert "judge_net" not in CutGateParams().model_dump() and "judge_min" not in CutGateParams().model_dump()
 
 

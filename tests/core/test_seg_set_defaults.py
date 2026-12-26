@@ -44,7 +44,7 @@ def test_seg_set_defaults_replace_pipeline_params():
     assert bp["column_gate"] == {"count_mode": "detected", "width_tol": 0.5}
     cs = dict(bp["cell_shrink"])
     for k in ("jiazhu_end_halves", "jiazhu_strip_rules", "jiazhu_keep_residue", "jiazhu_tail_whole", "jiazhu_empty_half",
-              "frame_line_grow", "end_frame_refit", "partition_head_keep", "scratch_empty"):
+              "frame_line_grow", "partition_head_keep", "scratch_empty"):
         assert cs.pop(k) is False                    # 2026-12-21 一批开关改缺省开，现代套书钉旧行为（无金标）
     assert cs == {"frame_guard": False, "inner_frame_cut": False, "inner_frame_profile": False}
     assert bp["glyph_match"] == {"norm_stroke": 3}
