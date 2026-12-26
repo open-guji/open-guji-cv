@@ -63,6 +63,11 @@ entries:
     scope: 通用
     readers: [clustering/rare_panel.py]
     owner: CV4
+  - path: gold_books.yaml
+    scope: 通用
+    readers: [eval/gold_book_bench.py, scripts/run_gold_book_bench.py]
+    owner: CV4
+    note: 成熟准金标/金标书登记表（CV4 回归与无偏错率基准）
   - path: groups/
     scope: 来自书:殿本
     readers: [ops/model_blobs.py, manager_api]
