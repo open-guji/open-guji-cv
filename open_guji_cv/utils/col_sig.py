@@ -118,6 +118,14 @@ def sig_from_dzg_col(col: dict) -> ColSig | None:
             n_a += ra_cnt
             n_b += rb_cnt
             _merge_run(runs, ("n", ra_cnt, rb_cnt))
+        elif rtype == "mnc":
+            # Each Manchu glyph run occupies 1 full-width cell regardless of Unicode codepoint count.
+            start = int(r.get("start", 0))
+            n_char += 1
+            sl = slot_of(start)
+            if sl < 0 and (min_neg is None or sl < min_neg):
+                min_neg = sl
+            _merge_run(runs, ("c", 1))
 
     if n_char + n_a + n_b == 0:
         return None
