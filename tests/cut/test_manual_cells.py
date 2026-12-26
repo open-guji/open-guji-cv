@@ -84,7 +84,7 @@ def test_manual_ink_fit_default_on_off_not_in_hash():
     off = CellShrinkParams(manual_ink_fit=False)
     assert off.model_dump(mode="json")["manual_ink_fit"] is False
     d = off.model_dump(mode="json", context={"hash": True})
-    assert "manual_ink_fit" not in d and "manual_ink_fit_rev" not in d and "manual_ink_fit_foreign" not in d
+    assert "manual_ink_fit" not in d and "manual_ink_fit_rev" not in d
 
 
 def test_manual_ink_fit_keeps_own_stroke_crossing_box():
@@ -103,7 +103,7 @@ def test_manual_ink_fit_keeps_own_stroke_crossing_box():
 
 
 def test_manual_ink_fit_foreign_drops_neighbour_tail_inside_box():
-    """manual_ink_fit_foreign：邻字伸进本框的那截（连通墨框内不到三成）也抹白、不撑墨框；相连两字（框内三成以上）不动。"""
+    """manual_ink_fit_foreign（12-26 批 3 已退役固定开）：邻字伸进本框的那截（连通墨框内不到三成）也抹白、不撑墨框；相连两字（框内三成以上）不动。"""
     import numpy as np
     from open_guji_cv.steps.cell_shrink import CellShrinkParams, _manual_fit_crop
     img = np.full((300, 80), 255, np.uint8)
@@ -120,9 +120,8 @@ def test_manual_ink_fit_foreign_drops_neighbour_tail_inside_box():
     _, p3, _, _ = _manual_fit_crop(img2, (0, 0, 80, 80), 0.0, drop_foreign=True)
     _, p4, _, _ = _manual_fit_crop(img2, (0, 0, 80, 80), 0.0)
     assert (p3 == p4).all()
-    assert "manual_ink_fit_foreign" not in CellShrinkParams(manual_ink_fit=False, manual_ink_fit_foreign=True).model_dump(mode="json")
-    assert "manual_ink_fit_foreign" not in CellShrinkParams(manual_ink_fit=True, manual_ink_fit_foreign=False).model_dump(mode="json", context={"hash": True})
-    assert CellShrinkParams(manual_ink_fit=True, manual_ink_fit_foreign=True).model_dump(mode="json")["manual_ink_fit_foreign"] is True
+    assert "manual_ink_fit_foreign" not in CellShrinkParams.model_fields
+    assert "manual_fit_clamp" not in CellShrinkParams.model_fields
 
 
 def test_manual_ink_fit_rev_only_in_dump_when_on():
