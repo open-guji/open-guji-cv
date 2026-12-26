@@ -720,6 +720,7 @@ class SeedAdmitStep(Step):
             ref_main = ctx.product("align_ref", page)
             cm = _opt_product(ctx, "char_index", page)
             options: dict[int, list] = {c: [("a1", sel_alt, ref_alt)] for c in chosen}
+            libs_by_id: dict[str, object] = {"a1": gm_alt}
             for aid, cand_x in sorted(more_cand.items()):
                 alt_x = _run_cols(frozenset(cand_x), False, alt_id=aid)
                 sel_x = _run_cols(frozenset(cand_x), True, alt_id=aid) if p_ref else alt_x
@@ -732,10 +733,16 @@ class SeedAdmitStep(Step):
                                      model_cols=model_alt_cols(_cells, aid), stroke_cols=stroke_alt_cols(_cells, aid), stroke_refs=stroke_ref_cols(_cells, aid), libs=(gm_main, gm_x), **pick_kw)
                 ctx.log(f"seed_admit p{page}: alt_cut 选列明细 {aid}（列,结局,主遍待审,备选遍待审） {_trace_x}")
                 alts_by_id[aid] = alt_x
+                libs_by_id[aid] = gm_x
                 for c in got:
                     options.setdefault(c, []).append((aid, sel_x, ref_x))
             from .seed_admit_altcut import best_alt_per_col
-            best = best_alt_per_col(options, main, ref_main, skip_held=True)
+            best = best_alt_per_col(
+                options, main, ref_main, skip_held=True,
+                libs_by_id=libs_by_id,
+                cells=_cells,
+                col_ref_lens=getattr(ref_main, "col_ref_len", None) or None,
+            )
             if _pp.alt_pick_swap:
                 final_map = best
             else:

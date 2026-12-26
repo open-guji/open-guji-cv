@@ -5,7 +5,7 @@ CV4 整理 P1a（2026-11-28）从 seed_admit.py **原样搬来，不改行为**�
 
 from __future__ import annotations
 
-from ..products.alt_id import alt_cols_map, alt_id_of, want_alt_id
+from ..products.alt_id import alt_col, alt_cols_map, alt_id_of, want_alt_id
 from ..products.kinds.recog import PageAdmit
 from contextvars import ContextVar
 
@@ -270,22 +270,41 @@ def _by_coord(ref_alt, col: int) -> bool:
 _TRUSTED_REF_LEN_SRCS = frozenset({"coord", "coord_dp", "coord_pair", "col_short", "col_empty"})
 
 
-def _ref_sig_dist(adm: PageAdmit, col: int, ref_main, ref_alt=None) -> tuple[int, int, int] | None:
-    """本列格结构与整理本 `col_ref_len` 签名（n, n_c, n_a, n_b）的单调失配三元组 `(d_tot, d_c + d_side, d_side)`；
-    (0, 0, 0)＝完全吻合。参照缺失、来源不可信、整页行偏移或主备 `line` 不一致时返回 None（退回旧判据）。"""
-    crl = (getattr(ref_main, "col_ref_len", None) or {}).get(str(col))
+def _is_full_ref_sig(crl) -> bool:
+    """`ColRefLen` 是否具备完整的 `(n_c, n_a, n_b)` 结构签名（L1 优先判据前置条件）。"""
+    return (crl is not None
+            and getattr(crl, "n_c", None) is not None
+            and getattr(crl, "n_a", None) is not None
+            and getattr(crl, "n_b", None) is not None)
+
+
+def _lookup_crl(col_ref_lens, col: int):
+    if not col_ref_lens:
+        return None
+    crl = col_ref_lens.get(str(col))
+    return crl if crl is not None else col_ref_lens.get(col)
+
+
+def _sig_eligible_crl(col: int, ref_main, ref_alt=None, col_ref_lens=None):
+    """取该列可用于结构签名比对的可信 `ColRefLen`；参照缺失、来源不可信、整页行偏移或主备 `line` 不一致时返回 None。"""
+    src_map = col_ref_lens if col_ref_lens is not None else (getattr(ref_main, "col_ref_len", None) or {})
+    crl = _lookup_crl(src_map, col)
     if crl is None or getattr(crl, "n", None) is None or getattr(crl, "src", "") not in _TRUSTED_REF_LEN_SRCS:
         return None
     if "行偏移" in (getattr(ref_main, "coord_note", "") or ""):
         return None
-    crl_alt = (getattr(ref_alt, "col_ref_len", None) or {}).get(str(col)) if ref_alt is not None else None
+    crl_alt = _lookup_crl(getattr(ref_alt, "col_ref_len", None), col) if ref_alt is not None else None
     if (crl_alt is not None and getattr(crl_alt, "src", "") in _TRUSTED_REF_LEN_SRCS
             and getattr(crl_alt, "line", None) is not None and getattr(crl, "line", None) is not None
             and crl_alt.line != crl.line):
         return None
-    c = adm.column(col)
+    return crl
+
+
+def _count_sig_items(items) -> tuple[int, int, int]:
+    """按 `(n_c, n_a, n_b)` 计数非排除、非 blank 的格；`sub=='a'` 或 `kind=='jiazhu_solo'` 计入 `n_a`。"""
     n_c = n_a = n_b = 0
-    for r in (c.chars if c else []):
+    for r in items:
         if "excluded" in (getattr(r, "evidence", None) or {}):
             continue
         kind = getattr(r, "kind", None)
@@ -298,6 +317,11 @@ def _ref_sig_dist(adm: PageAdmit, col: int, ref_main, ref_alt=None) -> tuple[int
             n_b += 1
         else:
             n_c += 1
+    return n_c, n_a, n_b
+
+
+def _sig_dist_from_counts(n_c: int, n_a: int, n_b: int, crl) -> tuple[int, int, int]:
+    """由 `(n_c, n_a, n_b)` 与 `ColRefLen` 算 `(d_tot, d_c + d_side, d_side)`；(0, 0, 0)＝完全吻合。"""
     n_tot = n_c + n_a + n_b
     d_tot = abs(n_tot - crl.n)
     d_c = 0 if crl.n_c is None else abs(n_c - crl.n_c)
@@ -305,6 +329,35 @@ def _ref_sig_dist(adm: PageAdmit, col: int, ref_main, ref_alt=None) -> tuple[int
     d_b = 0 if crl.n_b is None else abs(n_b - crl.n_b)
     d_side = d_a + d_b
     return (d_tot, d_c + d_side, d_side)
+
+
+def _alt_sig_dist(adm: PageAdmit, col: int, aid: str, cells, crl) -> tuple[int, int, int]:
+    """备选 `(col, aid)` 相对 `crl` 的结构失配三元组：优先用 `cells` 中对应备选列的 `CellRec`（含 `blank`/`jiazhu_solo` 分类，
+    并扣除 `adm` 中标记 `excluded` 的同格位），取不到备选列时退回 `adm.column(col).chars`。"""
+    c = adm.column(col)
+    ac = alt_col(getattr(cells, "alt_columns", None), col, aid) if cells is not None else None
+    ac_cells = getattr(ac, "cells", None) if ac is not None else None
+    if ac_cells:
+        ex_keys = {
+            (getattr(r, "slot", None), getattr(r, "sub", None) or "")
+            for r in (c.chars if c else ())
+            if "excluded" in (getattr(r, "evidence", None) or {})
+        }
+        items = ([x for x in ac_cells if (getattr(x, "slot", None), getattr(x, "sub", None) or "") not in ex_keys]
+                 if ex_keys else ac_cells)
+    else:
+        items = c.chars if c else ()
+    return _sig_dist_from_counts(*_count_sig_items(items), crl)
+
+
+def _ref_sig_dist(adm: PageAdmit, col: int, ref_main, ref_alt=None) -> tuple[int, int, int] | None:
+    """本列格结构与整理本 `col_ref_len` 签名（n, n_c, n_a, n_b）的单调失配三元组 `(d_tot, d_c + d_side, d_side)`；
+    (0, 0, 0)＝完全吻合。参照缺失、来源不可信、整页行偏移或主备 `line` 不一致时返回 None（退回旧判据）。"""
+    crl = _sig_eligible_crl(col, ref_main, ref_alt)
+    if crl is None:
+        return None
+    c = adm.column(col)
+    return _sig_dist_from_counts(*_count_sig_items(c.chars if c else ()), crl)
 
 
 def _model_col_wins(main: PageAdmit, alt: PageAdmit, col: int, ref_main, ref_alt, lib_main=None, lib_alt=None) -> bool:
@@ -330,11 +383,7 @@ def _model_col_wins(main: PageAdmit, alt: PageAdmit, col: int, ref_main, ref_alt
         sa = _ref_sig_dist(alt, col, ref_main, ref_alt)
         if sm is not None and sa is not None:
             crl = (getattr(ref_main, "col_ref_len", None) or {}).get(str(col))
-            full_sig = (crl is not None
-                        and getattr(crl, "n_c", None) is not None
-                        and getattr(crl, "n_a", None) is not None
-                        and getattr(crl, "n_b", None) is not None)
-            if full_sig:
+            if _is_full_ref_sig(crl):
                 # 完整 (n_c, n_a, n_b) 在手时 L1 距离 >= d_tot，先比 L1 可在侧别反转且两边各差 1 字时救回完整备选（如三史 7/7 side_flip 列）
                 return (ea, -sa[1], -sa[0], -sa[2], da) > (em, -sm[1], -sm[0], -sm[2], dm)
             return (ea, -sa[0], -sa[1], -sa[2], da) > (em, -sm[0], -sm[1], -sm[2], dm)
@@ -951,18 +1000,80 @@ def _merge_admit(main: PageAdmit, alt, chosen) -> PageAdmit:
                      columns=cols, alt_cols=(dict(sorted(amap.items())) if multi else sorted(ch)))
 
 
-def best_alt_per_col(options: dict, main: PageAdmit, ref_main, skip_held: bool = False) -> dict:
+def best_alt_per_col(
+    options: dict,
+    main: PageAdmit,
+    ref_main,
+    skip_held: bool = False,
+    libs_by_id: dict | None = None,
+    cells=None,
+    col_ref_lens: dict | None = None,
+) -> dict:
     """一列多份备选挑路（`alt_pick_k`）：`options` ＝ {列: [(alt_id, 备选那遍选列用的 PageAdmit, 备选那份 align_ref)]}，都是已过
-    `_pick_alt_cols` 门槛的份。每列取待审最少者（同数取字形背书多者，再同取序号小者）→ {列: alt_id}。"""
+    `_pick_alt_cols` 门槛的份。统一裁决顺序 → {列: alt_id}：
+    1. 若传入 `cells` 且 `col_ref_lens` 对该列有完整 `(n_c, n_a, n_b)` 可信签名（无行偏移／行号漂移）：先比 L1（`d_c + d_side`）、
+       再比总字数差 `d_tot`、再比 `d_side`（复用 `_ref_sig_dist` 口径）；
+    2. 若本列任一候选有整理本命中（`_ref_hits` 非零：逐字对齐数 equal，坐标对位配合 `libs_by_id` 数「坐标字＝字形库首位」）：
+       命中多者优先；全为 0 时跳过本级，保持旧排序；
+    3. 兜底平局：(待审少, 字形背书多, 备选序号小)（与旧版逐一相同）。
+    只传旧 3 元组且不传额外参数时，完整保留旧行为。"""
     out = {}
     tok = _SKIP_HELD.set(bool(skip_held))
     try:
         for col, opts in options.items():
-            def key(o):
-                aid, adm, ref = o
+            if not opts:
+                continue
+            dists: list[tuple[int, int, int]] | None = None
+            if cells is not None and col_ref_lens is not None:
+                cand_dists: list[tuple[int, int, int]] = []
+                ok = True
+                for aid, adm, ref in opts:
+                    crl = _sig_eligible_crl(col, ref_main, ref, col_ref_lens)
+                    if not _is_full_ref_sig(crl):
+                        ok = False
+                        break
+                    cand_dists.append(_alt_sig_dist(adm, col, aid, cells, crl))
+                if ok:
+                    dists = cand_dists
+
+            hits_list = [
+                len(_ref_hits(ref, col, libs_by_id.get(aid) if libs_by_id else None, _by_coord(ref, col)))
+                for aid, _adm, ref in opts
+            ]
+            use_hits = any(h > 0 for h in hits_list)
+
+            def key(i):
+                aid, adm, ref = opts[i]
                 r, b, _k = _col_stats(adm, col, ref)
-                return (r, -b, int(aid[1:]) if aid[1:].isdigit() else 0)
-            out[col] = min(opts, key=key)[0]
+                idx = int(aid[1:]) if aid[1:].isdigit() else 0
+                parts = []
+                if dists is not None:
+                    d = dists[i]
+                    parts.extend((d[1], d[0], d[2]))
+                if use_hits:
+                    parts.append(-hits_list[i])
+                parts.extend((r, -b, idx))
+                return tuple(parts)
+
+            out[col] = opts[min(range(len(opts)), key=key)][0]
     finally:
         _SKIP_HELD.reset(tok)
     return out
+
+
+def summarize_alt_winners(res: PageAdmit, cells) -> dict:
+    """只读统计本页备选池规模与各来源胜出列数（供日志／SCADA 遥测使用，不改产物）。
+
+    返回 ``{origin: count, ..., "pool_total_alts": int, "pool_cols": int}``；
+    备选列缺失 ``origin``（如旧单备选产物）时记为 ``"unknown"``。"""
+    alts = list(getattr(cells, "alt_columns", None) or ())
+    out: dict[str, int] = {
+        "pool_total_alts": len(alts),
+        "pool_cols": len({c.col for c in alts}),
+    }
+    for col, aid in alt_cols_map(getattr(res, "alt_cols", None)).items():
+        ac = alt_col(alts, col, aid)
+        origin = (getattr(ac, "origin", None) if ac is not None else None) or "unknown"
+        out[origin] = out.get(origin, 0) + 1
+    return out
+
