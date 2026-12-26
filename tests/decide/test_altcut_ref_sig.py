@@ -211,3 +211,37 @@ def test_sig_tie_falls_back_to_e_minus_n():
     assert _ref_sig_dist(main, col, ref_main, ref_alt) == (1, 1, 0)
     assert _ref_sig_dist(alt, col, ref_main, ref_alt) == (1, 1, 0)
     assert _model_col_wins(main, alt, col, ref_main, ref_alt) is True
+
+
+# ── ⑧ 真包 side_flip 回归：满格备选（42）胜过错侧缺字主切（41）；roster 退化不误换 ──────────────
+def test_full_sig_l1_rescues_side_flip_alt():
+    """复现后汉书 05:224:7 / 06:72:5 / 三国志 08:84:5 / 15:86:5 等 7/7 真实 R2 列：
+    参校本少 1 字（n20/21=41），主切错侧少 1 字（n21/20=41，d_tot=0, L1=2），
+    备选全切对（n21/21=42，d_tot=1, L1=1）。完整签名下 L1 优先，应救回备选。"""
+    col = 5
+    crl = ColRefLen(n=41, n_c=0, n_a=20, n_b=21, line=10, src="coord")
+    main = _adm(col, _cols_of(col, 0, n_a=21, n_b=20))
+    alt = _adm(col, _cols_of(col, 0, n_a=21, n_b=21))
+    ref_main = _ref(col, 35, crl)
+    ref_alt = _ref(col, 35, crl)
+    assert _ref_sig_dist(main, col, ref_main, ref_alt) == (0, 2, 2)
+    assert _ref_sig_dist(alt, col, ref_main, ref_alt) == (1, 1, 1)
+    assert _model_col_wins(main, alt, col, ref_main, ref_alt) is True
+
+    # 反例：光盘版缺 n_a/n_b 时仍以 d_tot 为先，不凭不完整签名盲换
+    crl_partial = ColRefLen(n=41, n_c=0, n_a=None, n_b=None, line=10, src="coord")
+    assert _model_col_wins(main, alt, col, _ref(col, 35, crl_partial), _ref(col, 35, crl_partial)) is False
+
+
+def test_full_sig_l1_guards_roster_overcut():
+    """复现后汉书 10:3:6 / 10:33:8 / 21:58:8：备选多切时 L1 更差或 L1 平局但 d_tot 更差，均不换。"""
+    # 10:3:6: ref (0,9,11), main (0,11,9) L1=4 d_tot=0, alt (3,11,9) L1=7 d_tot=3
+    r1 = _ref(6, 15, ColRefLen(n=20, n_c=0, n_a=9, n_b=11, line=1, src="coord"))
+    assert _model_col_wins(_adm(6, _cols_of(6, 0, 11, 9)), _adm(6, _cols_of(6, 3, 11, 9)), 6, r1, r1) is False
+    # 10:33:8: ref (0,8,9), main (0,9,8) L1=2 d_tot=0, alt (0,10,9) L1=2 d_tot=3
+    r2 = _ref(8, 12, ColRefLen(n=17, n_c=0, n_a=8, n_b=9, line=1, src="coord"))
+    assert _model_col_wins(_adm(8, _cols_of(8, 0, 9, 8)), _adm(8, _cols_of(8, 0, 10, 9)), 8, r2, r2) is False
+    # 21:58:8: ref (9,12,11), main (9,12,11) L1=0 d_tot=0, alt (10,12,11) L1=1 d_tot=1
+    r3 = _ref(8, 25, ColRefLen(n=32, n_c=9, n_a=12, n_b=11, line=1, src="coord"))
+    assert _model_col_wins(_adm(8, _cols_of(8, 9, 12, 11)), _adm(8, _cols_of(8, 10, 12, 11)), 8, r3, r3) is False
+
