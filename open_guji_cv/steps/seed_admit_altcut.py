@@ -182,6 +182,18 @@ def stroke_alt_cols(cells, alt_id=None) -> dict[int, set[str]]:
     return out
 
 
+def stroke_more_cols(cells, ref, read: dict) -> dict[str, list[int]]:
+    """笔画归属的备选里排在 a2 起、`read`（书开了 `alt_pick_k` ＋ `alt_pick_swap` 已会读的 {份: 列}）没包括的列：{份: [列]}。
+    只收 align_ref 出了草稿的（`alt_more`）。书没开挑路时也读它们：不然本来就给每列另出一份备选的书，笔画归属永远轮不到。"""
+    out = {}
+    for aid, mo in (getattr(ref, "alt_more", None) or {}).items():
+        mine = stroke_alt_cols(cells, aid)
+        cols = [c for c in mo.cand if c in mine and c not in read.get(aid, ())]
+        if cols:
+            out[aid] = cols
+    return out
+
+
 def stroke_ref_cols(cells, alt_id=None) -> dict[int, dict[str, str]]:
     """同上，出表时挪过的每一格都按整理本字比过「像不像」的列（row_segment `ALT_STROKE_REF`）→ {格号: 那个字}。"""
     out = {}

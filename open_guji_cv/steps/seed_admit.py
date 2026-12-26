@@ -571,6 +571,12 @@ class SeedAdmitStep(Step):
                         more_cand[aid] = list(mo.cand)
             except Exception:                  # noqa: BLE001
                 more_cand = {}
+        from .seed_admit_altcut import stroke_more_cols
+        # 笔画归属的备选排在本列别的备选后面（a2 起）时，不用另开 `alt_pick_k`／`alt_pick_swap`：只看它那几列，挑中就真换
+        stroke_more = stroke_more_cols(_opt_product(ctx, "cells", page), _opt_product(ctx, "align_ref", page),
+                                       more_cand if ctx.params_for(self).alt_pick_swap else {})
+        for aid, cs in stroke_more.items():
+            more_cand[aid] = sorted({*more_cand.get(aid, ()), *cs})
         if (cand or more_cand) and ctx.params_for(self).alt_slot_guard:
             # alt_slot_guard：备选列格号与主切法同一物理位置错位的列不挑（整列 id 会错一格）。一列多份备选按 (列, alt_id) 分开认
             from .seed_admit_altcut import shifted_alt_cols
@@ -691,17 +697,19 @@ class SeedAdmitStep(Step):
             if _pp.alt_pick_swap:
                 final_map = best
             else:
+                final_map.update({c: a for c, a in best.items() if c in stroke_more.get(a, ())})
                 shadow = {c: a for c, a in best.items() if final_map.get(c) != a}
         if chosen or extra or final_map:
             ctx.log(f"seed_admit p{page}: alt_cut 候选 {cand} → 换 {chosen}" + (f"，继承 5-b 加换 {extra}" if extra else "")
-                    + (f"；多份备选{'挑中' if _pp.alt_pick_swap else '影子'} { {c: a for c, a in sorted(best.items())} }" if more_cand else ""))
-        if _pp.alt_pick_swap and more_cand:
+                    + (f"；多份备选{'挑中' if _pp.alt_pick_swap or stroke_more else '影子'} { {c: a for c, a in sorted(best.items())} }" if more_cand else ""))
+        if more_cand and (_pp.alt_pick_swap or any(a != "a1" for a in final_map.values())):
             res = _merge_admit(main, alts_by_id, final_map)
         else:
             res = _merge_admit(main, alt, chosen)
-        if extra:
+        if extra := [c for c in extra if final_map.get(c, "a1") == "a1"]:
+            others = {c: a for c, a in final_map.items() if a != "a1"}
             res = _merge_admit(res, alt_i, extra)
-            res.alt_cols = sorted(set(chosen) | set(extra))
+            res.alt_cols = {**{c: "a1" for c in sorted({*chosen, *extra})}, **others} if others else sorted(set(chosen) | set(extra))
         if shadow:
             res.alt_shadow = shadow
         if res.alt_cols:
