@@ -15,7 +15,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Literal, Optional
+from typing import Any, Callable, Literal, Optional
 
 from ..core.ruling_class import ruling_class_of_rec
 
@@ -58,6 +58,7 @@ _GEOM_FLAG_KEYS: tuple[str, ...] = (
 _TABLE_COL_MIN = 100000
 _LIB_STRONG_GAP = 0.03
 _CTX_LAYERED_STRONG_P = 0.90
+_PAIR_CLF_OPPOSE_MIN_P = 0.99
 _BAR_CHARS: frozenset[str] = frozenset("一二三")
 _FLAT_BAR_CHARS: frozenset[str] = frozenset("一二三丁")
 
@@ -626,12 +627,11 @@ def _extract_candidates(
             lib_top_cand_id = str(ci[0])
 
     raw_origin: Any = None
-    if led_lib and len(led_lib) >= 3:
+    key_id = lib_top_cand_id or lib_matched_id
+    if origins and key_id and key_id in origins:
+        raw_origin = origins.get(key_id)
+    if raw_origin is None and led_lib and len(led_lib) >= 3:
         raw_origin = led_lib[2]
-    elif origins:
-        key_id = lib_top_cand_id or lib_matched_id
-        if key_id:
-            raw_origin = origins.get(key_id)
     if raw_origin is None and isinstance(ev.get("lib_origin"), str):
         raw_origin = ev["lib_origin"]
     lib_origin = _norm_origin(raw_origin)
@@ -780,6 +780,15 @@ def _extract_candidates(
     )
 
 
+def _pair_clf_p_lean(pc: CandidatePairClf) -> Optional[float]:
+    """Orient pair classifier probability toward `pc.lean`."""
+    if pc.p is None:
+        return None
+    if len(pc.pair) == 2 and pc.lean == pc.pair[0]:
+        return 1.0 - pc.p
+    return pc.p
+
+
 def _extract_tags(
     source: SourceInfo,
     geom: GeomFlags,
@@ -788,6 +797,8 @@ def _extract_tags(
     doubts: tuple[str, ...],
     trail: tuple[tuple[str, str, Optional[str], Optional[str]], ...],
     target_char: Optional[str],
+    *,
+    same_semantic_variant: Optional[Callable[[str, str], bool]] = None,
 ) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
     supports: set[str] = set()
     risks: set[str] = set()
@@ -858,7 +869,16 @@ def _extract_tags(
             continue
         risks.add(f"risk:{k}")
     if target_char and any(
-        _is_real_int(pc.tier) and pc.tier >= 3 and pc.lean and pc.lean != target_char and target_char in pc.pair and pc.lean in pc.pair
+        _is_real_int(pc.tier)
+        and pc.tier >= 3
+        and pc.lean
+        and pc.lean != target_char
+        and target_char in pc.pair
+        and pc.lean in pc.pair
+        and cand.lib_top == pc.lean
+        and (p_lean := _pair_clf_p_lean(pc)) is not None
+        and p_lean >= _PAIR_CLF_OPPOSE_MIN_P
+        and not (same_semantic_variant is not None and same_semantic_variant(target_char, pc.lean))
         for pc in cand.pair_clf
     ):
         risks.add("risk:pair_clf_oppose")
@@ -944,6 +964,7 @@ def extract_cell_signals(
     layered_rec: Any = None,
     ocr_rec: Any = None,
     keben_counts: dict[str, int] | None = None,
+    same_semantic_variant: Optional[Callable[[str, str], bool]] = None,
     alt_id: Optional[str] = None,
     is_page_last: bool = False,
 ) -> CellSignals:
@@ -1023,7 +1044,10 @@ def extract_cell_signals(
     )
 
     target_char = _get(rec, "char") or cand.ref.char or cand.lib_top
-    supports, risks, probes = _extract_tags(source, geom, cand, ev, doubts, trail, target_char)
+    supports, risks, probes = _extract_tags(
+        source, geom, cand, ev, doubts, trail, target_char,
+        same_semantic_variant=same_semantic_variant,
+    )
 
     cand_chars: set[str] = set()
     for ch in (
@@ -1119,6 +1143,7 @@ def build_page_signals(
     origins: dict[str, str] | None = None,
     ocr: Any = None,
     keben_counts: dict[str, int] | None = None,
+    same_semantic_variant: Optional[Callable[[str, str], bool]] = None,
 ) -> list[CellSignals]:
     """只读构建一整页的 `list[CellSignals]`（按列/格顺序），绝不修改任何输入对象。"""
     cstate_map: dict[str, Any] = {}
@@ -1159,6 +1184,7 @@ def build_page_signals(
                     layered_rec=ctx_map.get(cid),
                     ocr_rec=ocr_map.get(cid),
                     keben_counts=keben_counts,
+                    same_semantic_variant=same_semantic_variant,
                     alt_id=aid,
                     is_page_last=(i == last_idx),
                 )

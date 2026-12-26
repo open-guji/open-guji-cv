@@ -329,3 +329,95 @@ def test_human_unbound_void_does_not_over_trigger():
         evidence={"human_unbound": True},
     )
     assert "risk:human_unbound" in CS.extract_cell_signals(rec_marker).risks
+
+
+def test_live_origins_beats_stale_ledger_lib2():
+    rec = AdmitRec(
+        id="b:1:1:1",
+        slot=1,
+        admit=True,
+        char="雲",
+        channel="match_ref",
+        provenance="match",
+        evidence={"ledger": {"v": 2, "lib": ["雲", 0.97, "human"], "ref": ["雲", "equal"]}},
+    )
+    gm = {"candidates": [["雲", 0.97]], "cand_id": "ex_1"}
+
+    # Live origins overrides stale ledger.lib[2]
+    sig_ai = CS.extract_cell_signals(rec, gm_rec=gm, origins={"ex_1": "ai"})
+    assert sig_ai.candidates.lib_origin == "ai"
+    assert "GLYPH_LIB_IND" not in sig_ai.groups_for("雲")
+
+    # Fallback to ledger.lib[2] when origins has no entry for key_id
+    sig_fb = CS.extract_cell_signals(rec, gm_rec=gm, origins={"other": "ai"})
+    assert sig_fb.candidates.lib_origin == "human"
+    assert "GLYPH_LIB_IND" in sig_fb.groups_for("雲")
+
+    # Fallback to ledger.lib[2] when origins is None
+    sig_none = CS.extract_cell_signals(rec, gm_rec=gm, origins=None)
+    assert sig_none.candidates.lib_origin == "human"
+
+
+def test_computed_pair_clf_oppose_tightened_w8():
+    # True positive: 05:100:8:7 子→予, lean==pair[0] => p_lean = 1.0 - 0.004 = 0.996 >= 0.99, lib_top==lean
+    rec_tp = AdmitRec(id="05:100:8:7", slot=7, admit=True, char="子", channel="match_ref", provenance="align")
+    gm_tp = {
+        "candidates": [["予", 0.95], ["子", 0.90]],
+        "stage": {"pair": [{"pair": "予子", "lean": "予", "tier": 3, "p": 0.004}]},
+    }
+    sig_tp = CS.extract_cell_signals(rec_tp, gm_rec=gm_tp, same_semantic_variant=lambda a, b: False)
+    assert "risk:pair_clf_oppose" in sig_tp.risks
+
+    # Oriented p_lean when lean==pair[1]: p_lean = p = 0.995 >= 0.99
+    gm_p1 = {
+        "candidates": [["予", 0.95], ["子", 0.90]],
+        "stage": {"pair": [{"pair": "子予", "lean": "予", "tier": 3, "p": 0.995}]},
+    }
+    assert "risk:pair_clf_oppose" in CS.extract_cell_signals(rec_tp, gm_rec=gm_p1).risks
+
+    # Eliminated: wrong orientation (p=0.995 when lean==pair[0] => p_lean=0.005 < 0.99)
+    gm_low_orient = {
+        "candidates": [["予", 0.95], ["子", 0.90]],
+        "stage": {"pair": [{"pair": "予子", "lean": "予", "tier": 3, "p": 0.995}]},
+    }
+    assert "risk:pair_clf_oppose" not in CS.extract_cell_signals(rec_tp, gm_rec=gm_low_orient).risks
+
+    # Eliminated: p_lean < 0.99
+    gm_low_p = {
+        "candidates": [["予", 0.95], ["子", 0.90]],
+        "stage": {"pair": [{"pair": "子予", "lean": "予", "tier": 3, "p": 0.989}]},
+    }
+    assert "risk:pair_clf_oppose" not in CS.extract_cell_signals(rec_tp, gm_rec=gm_low_p).risks
+
+    # Eliminated: p is None
+    gm_none_p = {
+        "candidates": [["予", 0.95], ["子", 0.90]],
+        "stage": {"pair": [{"pair": "子予", "lean": "予", "tier": 3, "p": None}]},
+    }
+    assert "risk:pair_clf_oppose" not in CS.extract_cell_signals(rec_tp, gm_rec=gm_none_p).risks
+
+    # Eliminated: cand.lib_top != pc.lean
+    gm_lib_mismatch = {
+        "candidates": [["子", 0.95], ["予", 0.90]],
+        "stage": {"pair": [{"pair": "子予", "lean": "予", "tier": 3, "p": 0.999}]},
+    }
+    assert "risk:pair_clf_oppose" not in CS.extract_cell_signals(rec_tp, gm_rec=gm_lib_mismatch).risks
+
+    # Eliminated: same semantic variant (e.g. 來/来)
+    rec_var = AdmitRec(id="b:1:1:1", slot=1, admit=True, char="來", channel="match_ref", provenance="align")
+    gm_var = {
+        "candidates": [["来", 0.95], ["來", 0.90]],
+        "stage": {"pair": [{"pair": "來来", "lean": "来", "tier": 3, "p": 0.999}]},
+    }
+    sig_var = CS.extract_cell_signals(
+        rec_var,
+        gm_rec=gm_var,
+        same_semantic_variant=lambda a, b: {a, b} == {"來", "来"},
+    )
+    assert "risk:pair_clf_oppose" not in sig_var.risks
+
+    # Explicit legacy ev/doubts pair_clf_oppose remain intact
+    rec_ev = AdmitRec(id="b:1:1:2", slot=2, admit=False, char="子", evidence={"pair_clf_oppose": True})
+    assert "risk:pair_clf_oppose" in CS.extract_cell_signals(rec_ev).risks
+    rec_dbt = AdmitRec(id="b:1:1:3", slot=3, admit=False, char="子", doubts=["pair_clf_oppose"])
+    assert "risk:pair_clf_oppose" in CS.extract_cell_signals(rec_dbt).risks

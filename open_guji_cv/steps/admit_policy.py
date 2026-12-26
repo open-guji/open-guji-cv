@@ -18,7 +18,8 @@ import os
 from collections import Counter
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Literal, Optional
+from functools import lru_cache
+from typing import Any, Callable, Literal, Optional
 
 from . import admit_rules as _ar
 from . import admit_score as _score
@@ -600,6 +601,17 @@ def _should_write_trace(sig: CellSignals, compat_admit: bool, shadow_admit: bool
     )
 
 
+@lru_cache(maxsize=1)
+def default_same_semantic_variant() -> Optional[Callable[[str, str], bool]]:
+    """懒加载 `VariantMap.semantic` 判同义异体（供 `cell_signals` 计算 `risk:pair_clf_oppose`）。"""
+    try:
+        from ..clustering.variants import VariantMap
+        vm = VariantMap.load()
+        return lambda a, b: vm.semantic(a) == vm.semantic(b)
+    except (ImportError, OSError):
+        return None
+
+
 def apply_policy_page(
     res: Any,
     *,
@@ -613,6 +625,7 @@ def apply_policy_page(
     origins: Optional[dict[str, str]] = None,
     ocr: Any = None,
     keben_counts: Optional[dict[str, int]] = None,
+    same_semantic_variant: Optional[Callable[[str, str], bool]] = None,
     untracked: int = 0,
 ) -> Counter:
     """在 `_final_gate` 末尾按 `mode` 跑策略引擎并按需写入紧凑 `evidence.decision_trace`。
@@ -632,6 +645,7 @@ def apply_policy_page(
     if eff_mode == "compat" and untracked:
         cnt["policy_untracked"] += int(untracked)
 
+    eff_same_sem = default_same_semantic_variant() if same_semantic_variant is None else same_semantic_variant
     signals = build_page_signals(
         res,
         cstate=cstate,
@@ -641,6 +655,7 @@ def apply_policy_page(
         origins=origins,
         ocr=ocr,
         keben_counts=keben_counts,
+        same_semantic_variant=eff_same_sem,
     )
     recs = [r for col in (res.columns or []) for r in (col.chars or [])]
 

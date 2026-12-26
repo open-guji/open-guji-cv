@@ -312,6 +312,25 @@ def _resolve_pack_dir(pack_dir: str | Path, book: str) -> tuple[Path, Path]:
     raise FileNotFoundError(f"No char_decide or seed_admit directory found under {base}")
 
 
+def _resolve_page_files(vol_dir: Path) -> tuple[list[tuple[str, Path]], dict[str, int]]:
+    """逐页合并 `ADMIT_STEPS`（`char_decide` 优先于 `seed_admit`），避免混合产物包漏页。"""
+    by_name: dict[str, tuple[str, Path]] = {}
+    for step in ADMIT_STEPS:
+        d = vol_dir / step
+        if not d.is_dir():
+            continue
+        for pf in sorted(d.glob("p*.json")):
+            if pf.name not in by_name:
+                by_name[pf.name] = (step, pf)
+    counts: Counter[str] = Counter()
+    entries: list[tuple[str, Path]] = []
+    for pname in sorted(by_name):
+        step, pf = by_name[pname]
+        counts[step] += 1
+        entries.append((step, pf))
+    return entries, dict(sorted(counts.items()))
+
+
 def _load_json(path: Path) -> Any | None:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -338,7 +357,7 @@ def triage_workspace(
     top_n: int = 25,
     rules: tuple[PolicyRule, ...] = POLICY_RULES,
 ) -> dict[str, Any]:
-    """只读扫描产物目录（优先 `char_decide`，兜底 `seed_admit`），输出分流与聚类报告。"""
+    """只读扫描产物目录（逐页优先 `char_decide`，兜底 `seed_admit`），输出分流与聚类报告。"""
     vol_dir, decide_dir = _resolve_pack_dir(pack_dir, book)
     eff_book = book or vol_dir.name
     open_set: set[str] | None = set(str(x) for x in open_ids) if open_ids is not None else None
@@ -352,7 +371,10 @@ def triage_workspace(
         else:
             aux_present[kind] = 0
 
-    page_files = sorted(decide_dir.glob("p*.json"))
+    page_entries, decide_sources = _resolve_page_files(vol_dir)
+    from ..steps.admit_policy import default_same_semantic_variant
+
+    same_sem_fn = default_same_semantic_variant()
     items: list[dict[str, Any]] = []
     bucket_counts: Counter[str] = Counter()
     ind_dist: Counter[str] = Counter()
@@ -360,7 +382,7 @@ def triage_workspace(
     skipped_admitted = 0
     clean_b1_count = 0
 
-    for pf in page_files:
+    for _step_name, pf in page_entries:
         raw_doc = _load_json(pf)
         if not isinstance(raw_doc, dict):
             continue
@@ -390,6 +412,7 @@ def triage_workspace(
             align=align,
             ctx=ctx,
             origins=origins,
+            same_semantic_variant=same_sem_fn,
         )
 
         # Optional read-only aux presence markers (never mutate inputs)
@@ -433,7 +456,8 @@ def triage_workspace(
         "book": eff_book,
         "pack_dir": str(vol_dir),
         "decide_dir": decide_dir.name,
-        "pages_scanned": len(page_files),
+        "decide_sources": decide_sources,
+        "pages_scanned": len(page_entries),
         "total_cells": total_cells,
         "open_cells": len(items),
         "skipped_admitted": skipped_admitted,

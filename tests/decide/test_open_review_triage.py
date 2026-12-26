@@ -420,3 +420,44 @@ def test_triage_workspace_and_cli_smoke(tmp_path: Path):
     written = json.loads(out_path.read_text(encoding="utf-8"))
     assert written["open_cells"] == 2
     assert written["clusters"]["key"] == "book_pair_reason"
+
+
+def test_triage_workspace_hybrid_char_decide_over_seed_admit(tmp_path: Path):
+    vol = tmp_path / "hyb_vol"
+    cd = vol / "char_decide"
+    sa = vol / "seed_admit"
+    cd.mkdir(parents=True)
+    sa.mkdir(parents=True)
+
+    # p0001 exists in BOTH: char_decide must win over seed_admit
+    p1_old = {
+        "seed_admit": {
+            "page": 1,
+            "columns": [{"col": 1, "chars": [{"id": "h:1:1:1", "slot": 1, "admit": False, "char": "舊"}]}],
+        }
+    }
+    p1_new = {
+        "char_decide": {
+            "page": 1,
+            "columns": [{"col": 1, "chars": [{"id": "h:1:1:1", "slot": 1, "admit": False, "char": "新"}]}],
+        }
+    }
+    # p0002 exists ONLY in seed_admit: fallback must include it
+    p2_sa = {
+        "seed_admit": {
+            "page": 2,
+            "columns": [{"col": 1, "chars": [{"id": "h:2:1:1", "slot": 1, "admit": False, "char": "留"}]}],
+        }
+    }
+    (sa / "p0001.json").write_text(json.dumps(p1_old, ensure_ascii=False), encoding="utf-8")
+    (cd / "p0001.json").write_text(json.dumps(p1_new, ensure_ascii=False), encoding="utf-8")
+    (sa / "p0002.json").write_text(json.dumps(p2_sa, ensure_ascii=False), encoding="utf-8")
+
+    report = ORT.triage_workspace(vol, ws="ws_hyb", book="hyb_vol")
+    assert report["pages_scanned"] == 2
+    assert report["decide_dir"] == "char_decide"
+    assert report["decide_sources"] == {"char_decide": 1, "seed_admit": 1}
+    assert report["total_cells"] == 2
+    assert report["open_cells"] == 2
+    by_id = {it["cell_id"]: it["current_char"] for it in report["items"]}
+    assert by_id == {"h:1:1:1": "新", "h:2:1:1": "留"}

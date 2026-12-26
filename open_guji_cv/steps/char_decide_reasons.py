@@ -906,12 +906,13 @@ def build_ledger(rec: dict, cands: list | None, ref: str | None, ref_op: str | N
     pair: dict = {}
     if not ch:
         missing.append("no_char")
+    lib_ind = lib_origin in (None, "human")
     if cands:
         top, cov = cands[0][0], cands[0][1]
         led["lib"] = [top, cov] if lib_origin is None else [top, cov, lib_origin]
-        if ch and top == ch:
+        if ch and lib_ind and top == ch:
             classes.append("lib")
-        if ch and _same_sem(ch, top):
+        if ch and lib_ind and _same_sem(ch, top):
             sem.append("lib")
         if ch and top != ch and pair_fn is not None:
             pair["lib"] = pair_fn(ch, top)
@@ -1007,7 +1008,13 @@ def stamp_from_dumps(page_admit, align: dict | None, gm: dict | None, glyph_db: 
     cand = {c["id"]: c.get("candidates") or [] for col in gm.get("columns", []) for c in col.get("chars", [])}
     unreadable = bool(align.get("ref_unreadable")) and align.get("ref_kind") != "none"
     pf = _pair_fn()
-    mid = {c["id"]: c.get("matched_id") for col in gm.get("columns", []) for c in col.get("chars", []) if c.get("matched_id")}
+    from .admit_risks import _top_cand_id
+    mid = {
+        c["id"]: k
+        for col in gm.get("columns", [])
+        for c in col.get("chars", [])
+        if (k := _top_cand_id(c) or c.get("matched_id"))
+    }
     org = _origins_for(glyph_db, set(mid.values())) if mid else {}
     meta = {}
     if mid and (cell_u or event_u is not None):

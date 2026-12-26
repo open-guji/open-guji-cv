@@ -29,36 +29,58 @@ REF_STATUS = frozenset({"align", "match"})
 KINDS = ("human", "ref", "solo", "borrow", "other", "unknown")
 
 
+def _parse_evidence(evidence: str | dict | None) -> dict:
+    if isinstance(evidence, dict):
+        return evidence
+    if isinstance(evidence, str):
+        try:
+            parsed = json.loads(evidence or "{}")
+        except ValueError:
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+    return {}
+
+
 def classify(label_status: str | None, provenance: str | None, evidence: str | dict | None,
-             *, has_instance: bool = True, borrowed: bool = False) -> str:
+             *, has_instance: bool = True, borrowed: bool = False,
+             revoked: frozenset[str] = frozenset()) -> str:
     """一条刻例归哪一类（见模块头）。纯函数。"""
+    from .glyph_fp import is_ai_evidence, is_revoked_evidence
+
     if borrowed:
         return "borrow"
     if not has_instance:
         return "unknown"
     st = (label_status or "").strip()
+    prov = (provenance or "").strip()
+    if st.startswith("human_revoked") or prov.startswith("human_revoked"):
+        return "other"
+    ev = _parse_evidence(evidence)
+    if is_revoked_evidence(ev, revoked) or str(ev.get("level") or "").strip().lower() == "voided":
+        return "other"
     if st == "human":
+        if is_ai_evidence(ev):
+            return "other"
         return "human"
     if st == "borrowed_human":
         return "borrow"
     if st in REF_STATUS:
+        if is_ai_evidence(ev):
+            return "other"
         return "ref"
-    if st == "auto" or provenance == "auto":
-        ev = evidence
-        if isinstance(ev, str):
-            try:
-                ev = json.loads(ev or "{}")
-            except ValueError:
-                ev = {}
-        ch = (ev or {}).get("channel")
+    if st == "auto" or prov == "auto":
+        ch = ev.get("channel")
         if not ch:
             return "other"
         return "solo" if ch in SOLO_CHANNELS else "ref"
     return "other"
 
 
-def keben_breakdown(db_path: str | Path) -> dict[str, dict[str, int]]:
+def keben_breakdown(db_path: str | Path, *, revoked: frozenset[str] | None = None) -> dict[str, dict[str, int]]:
     """字 → {human, ref, solo, borrow, other, trusted}。读不了库＝空表。"""
+    from .glyph_fp import revoked_events
+
+    eff_revoked = revoked_events() if revoked is None else revoked
     out: dict[str, dict[str, int]] = {}
     try:
         with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as c:
@@ -76,7 +98,7 @@ def keben_breakdown(db_path: str | Path) -> dict[str, dict[str, int]]:
         if str(iid or "").startswith("font:"):
             continue
         d = out.setdefault(str(ch), dict.fromkeys(KINDS, 0))
-        d[classify(st, prov, ev, has_instance=bool(has), borrowed=bool(bor))] += 1
+        d[classify(st, prov, ev, has_instance=bool(has), borrowed=bool(bor), revoked=eff_revoked)] += 1
     for d in out.values():
         d["trusted"] = d["human"] + d["ref"]
     return out
