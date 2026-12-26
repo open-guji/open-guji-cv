@@ -42,8 +42,8 @@ def test_no_band_returns_same_cells():
     assert band == set() and out == cells
 
 
-def test_param_default_on():
-    assert CellShrinkParams().blank_frame_keep is True
+def test_param_retired():
+    assert "blank_frame_keep" not in CellShrinkParams.model_fields
 
 
 def _col(flags):
@@ -62,14 +62,13 @@ def _img():
     return img
 
 
-def _ids(keep, flags=("frame_line",)):
+def _ids(flags=("frame_line",)):
     ctx = SimpleNamespace(book=SimpleNamespace(id="t"),
-                          params_for=lambda _s: CellShrinkParams(blank_frame_keep=keep, padding_ratio=0.0))
+                          params_for=lambda _s: CellShrinkParams(padding_ratio=0.0))
     pairs = CellShrinkStep()._extract_column(ctx, 1, _col(flags), _img())
     return sorted(inst.idx for inst, _pt in pairs)
 
 
 def test_band_cell_instance_dropped_neighbors_kept():
-    assert _ids(True) == [1, 2, 3, 4, 5]               # 带格（idx0）不出实例，真字照出
-    assert _ids(False) == [1, 2, 3, 4, 5]              # 关着＝记空后的旧行为：同样不出
-    assert _ids(True, flags=()) == [1, 2, 3, 4, 5]     # 没有 frame_line 旗的空格不占位，也不出实例
+    assert _ids() == [1, 2, 3, 4, 5]                   # 带格（idx0）不出实例，真字照出
+    assert _ids(flags=()) == [1, 2, 3, 4, 5]           # 没有 frame_line 旗的空格不占位，也不出实例

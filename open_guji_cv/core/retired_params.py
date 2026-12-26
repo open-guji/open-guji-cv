@@ -434,3 +434,14 @@ RETIRED.update({
     "cut_gate.end_frame_rows": Retired(1, "never", "1.0", "0.12.46", _CG_B5_CONST),
     "cut_gate.ring_flag_min": Retired(0.0, "never", "1.0", "0.12.46", _CG_B5_OFF),
 })
+
+_CS_B3_ON = "开关清理 12-26（CV2 批 3）：全库 1365 册生效值全为 true、零册写 false、零套书缺省覆写的 cell_shrink 开关（blank_frame_keep、frame_band_dense、frame_line_tail_all、manual_ink_fit_foreign），固定开"
+_CS_B3_OFF = "开关清理 12-26（CV2 批 3）：全库 1365 册生效值全为 false、零启用的 cell_shrink 死开关（rebinarize、manual_fit_clamp），固定关"
+RETIRED.update({
+    "cell_shrink.blank_frame_keep": Retired(True, "always", "1.26", "0.12.46", _CS_B3_ON),
+    "cell_shrink.frame_band_dense": Retired(True, "always", "1.26", "0.12.46", _CS_B3_ON),
+    "cell_shrink.frame_line_tail_all": Retired(True, "always", "1.26", "0.12.46", _CS_B3_ON),
+    "cell_shrink.manual_ink_fit_foreign": Retired(True, "always", "1.26", "0.12.46", _CS_B3_ON),
+    "cell_shrink.rebinarize": Retired(False, "never", "1.26", "0.12.46", _CS_B3_OFF),
+    "cell_shrink.manual_fit_clamp": Retired(False, "never", "1.26", "0.12.46", _CS_B3_OFF),
+})
