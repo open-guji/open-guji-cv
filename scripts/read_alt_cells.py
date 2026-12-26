@@ -151,6 +151,23 @@ def _pages(ctx, step: str, expr: str) -> list[int]:
     return [p for p in have if want is None or p in want]
 
 
+def _windows_once(cls) -> None:
+    """`column_warp` 再生一列图要算整页的列窗；本工具逐列要图，同一页只算一次（不然慢十倍以上）。"""
+    inner = cls._windows
+    if getattr(inner, "_once", False):
+        return
+    last: dict = {}
+
+    def once(self, ctx, page):
+        key = (id(ctx), page)
+        if key not in last:
+            last.clear()
+            last[key] = inner(self, ctx, page)
+        return last[key]
+    once._once = True
+    cls._windows = once
+
+
 def _ctx(book: str):
     from open_guji_cv.core.book import load_book
     from open_guji_cv.core.step import RunContext
@@ -158,6 +175,8 @@ def _ctx(book: str):
     from open_guji_cv.products.cache import ImageCache
     from open_guji_cv.products.store import ProductStore
     import open_guji_cv.steps  # noqa: F401  —— 注册各步与产物种类
+    from open_guji_cv.steps.column_warp import ColumnWarpStep
+    _windows_once(ColumnWarpStep)
     ctx = RunContext(load_book(book), ProductStore(), ImageCache(), log=lambda s: None)
     ctx.step_id = "row_segment"
     return ctx
@@ -332,17 +351,22 @@ def lost_column_row(
 
 
 def cmd_gen(a) -> None:
+    from open_guji_cv.core.step import StaleRenderError
     ctx, (read, like) = _ctx(a.book), reader()
     base = [json.loads(ln) for ln in Path(a.base).read_text(encoding="utf-8").splitlines() if ln.strip()] if a.base else []
     have = {(r.get("page"), r.get("col")): r for r in base if r.get("vol") == a.book}
-    rows, seen, held, n = [], 0, 0, 0
+    rows, seen, held, n, stale = [], 0, 0, 0, []
     for page in _pages(ctx, "row_segment", a.pages):
         pc, refs = ctx.product("cells", page), ref_chars(ctx, page)
         for col in pc.columns:
             if not col.ok or not col.content_x or "roster" in (col.flags or []):
                 continue
+            try:
+                img = _image(ctx, page, col.col)
+            except StaleRenderError:                   # 列图再生不出产物当时那张：格界对不上，整页不看
+                stale.append(page)
+                break
             seen += 1
-            img = _image(ctx, page, col.col)
             got = column_row(img, col, col.period or pc.period, read, {k[1:]: v for k, v in refs.items() if k[0] == col.col}, like)
             if got is None:
                 continue
@@ -359,7 +383,11 @@ def cmd_gen(a) -> None:
                 old.update({k: got[k] for k in ("lines", "by_ref", "read", "other") if k in got}, lines_h=int(img.shape[0]))
                 continue
             rows.append({"vol": a.book, "page": page, "col": col.col, "col_h": int(img.shape[0]), "lines_h": int(img.shape[0]), **bb, "src": SRC, **got})
+    if getattr(a, "supported", False):
+        rows = [r for r in rows if r["by_ref"]]
     Path(a.out).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in base + rows), encoding="utf-8")
+    if stale:
+        print(f"产物旧、列图对不上，跳过 {len(stale)} 页：{','.join(map(str, stale))}")
     print(a.book, f"看了 {seen} 列，出备选 {n} 列，另 {held} 列只待看" + (f"，保留已有 {len(base)} 行" if base else ""), "→", a.out)
 
 
@@ -431,6 +459,7 @@ def main() -> None:
         p.add_argument("--pages", default="", help="页号表达式，如 5-7,16；缺省整册")
         p.add_argument("--base", default="", help="已有的备选表；它的行原样保留，新备选并进同一列那一行")
     g.add_argument("--out", required=True)
+    g.add_argument("--supported", action="store_true", help="新行只留整理本支持的（by_ref）")
     o.add_argument("--out", default="", help="可选：输出端格扩框备选表（alt_cuts JSONL）；缺省只打印清单")
     o.add_argument("--no-pre-strip", action="store_true", help="不回看 2c 抹框前的 column_banded 列图")
     a = ap.parse_args()
