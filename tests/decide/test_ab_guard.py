@@ -61,8 +61,15 @@ def test_env_record_comparable(tmp_path, monkeypatch):
     ok, miss = ag.comparable(e)
     assert ok and not miss
     monkeypatch.setenv("GUJI_ALLOW_MISSING_DEPS", "1")
+    # 变量设了但本臂产物齐全（装齐了依赖，或只是测试 conftest 设的）：不拦可比（ab_guard.deps_allow_effective，c69eae01c）
+    assert ag.comparable(ag.env_record(root, "b1", ("my_switch",))) == (True, [])
+    # 放行真起了作用（本臂有失败页）：不可比
+    mf = root / "b1" / "char_decide" / "_manifest.jsonl"
+    keep = mf.read_text("utf-8")
+    mf.write_text(keep + json.dumps({"key": "p0002", "status": "failed", "error": "ModuleNotFoundError: torch"}) + "\n", "utf-8")
     ok_bad, miss_bad = ag.comparable(ag.env_record(root, "b1", ("my_switch",)))
     assert not ok_bad and any(m.startswith("forbidden_allow_envs:") for m in miss_bad)
+    mf.write_text(keep, "utf-8")
     monkeypatch.delenv("GUJI_ALLOW_MISSING_DEPS", raising=False)
     (root / "b1" / "_deps.json").unlink()
     ok, miss = ag.comparable(ag.env_record(root, "b1"))
