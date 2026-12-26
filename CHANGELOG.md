@@ -5,6 +5,21 @@
 
 ## [未发版]
 
+## [0.12.47] - 2026-12-26
+
+> 底库 `b51` 不变（`check_base_corpus.py` 核对 71 个文件一致）。**指纹变更（对 `v0.12.46`）：`border_detect_gate`、`column_geometry`、`column_gate`、`row_segment`、`cell_shrink`、`cut_gate`、`glyph_match`、`glyph_near`、`cell_traits`、`glyph_analyzer`、`context_rank`、`glyph_final`、`char_decide`、`cell_state`、`group_decision`、`decide_gate` 起过期**（共 16 步；已出 v0.1 的册只标过期、不自动重跑）。
+
+- PATCH（CV2 12-26，切分架构 v2 + 性质驱动配置 + 开关清减至 178；**指纹变更：见上**）：
+  - `#2955`（`0272dee`）：`row_segment` 列尾纯白边裁剪延后至终选定案后执行（4 书 `cut-2d` 复验 `789/810, lost=2 → 799/810, lost=0`，净 `+10 / 0`）。
+  - `#2956`（`cb23f1d`）：修 `cell_state` 漏列 `seed_admit_params_tables`；补齐 `#2951` `tail_junk_suspect` 入闸与 `end_cell_verdict` 边沿竖条守卫。
+  - `#2957`（`061c8943`）：合入殆知阁参校本结构约束（`col_sig`、`daizhige`、`dzg_struct_audit`、L1 `(n_c, n_a, n_b)` 裁决；`use_dzg_runs_spec` 缺省 `False`）。
+  - `#2958` / `#2959` / `#2963` / `#2966` / `#2967`：开关清理批 3–6B，CV2 管辖 7 步参数总数由 **`278` 压至 `178`（`-100`, `-36.0%`）**：`row_segment` `90`、`cell_shrink` `33`、`cut_gate` `27`、`column_geometry` `13`、`column_band` `8`、`column_warp` `6`、`column_end` `1`（旧 YAML 写登记值静默兼容）。
+  - `#2960`（`f8b53a8e`）：`glyph_match` 同页备选与主切 `IoU ≥ 0.92` 且像素完全相等的格直接复用主切匹配结果。
+  - `#2961`（`1bd48621`）+ `#2963`（`7376593c`）：`stroke_moves_gen` 读取胜出 `alt_view` 切法并写出 `base_alt_id`，`RowSegmentStep._stroke_alts` 支持在胜出 `a1`/`a2` 上叠加笔画微调。
+  - `#2962`（`f797464b`）：新增 `core/seg_profile.py`（4 类书型）与 `seg/candidate_pool.py`（`CandidatePool` `a1..aK, K=3`，打破单槽覆盖并支持可选 `dzg_runs` 候选源）。
+  - `#2964`（`209086b6`）：`seed_admit_altcut.best_alt_per_col()` 统一 `{main, a1..aK}` 裁决排序（殆知阁 L1 → `_ref_hits` → 旧规则）并新增 `summarize_alt_winners()`。
+  - `#2965`（`1c415673`）：新增声明式性质驱动配置层 `core/seg_properties.py`（`edition`/`rhythm`/`frame_layers`/`ink_source`/`has_raised_head`/`headed_frame` 6 大正交性质 + `PAGE_KIND_BEHAVIORS` 单一真源 + 职名页锚点自动推导；可选顶层 `seg_properties:`，无配置册逐字节不变）。
+
 - PATCH（CV2 12-26，开关清理批 6B；**指纹变更：无**，`params_hash` 24 组配置逐位 0 差）：按 1,340/1,365 册盘点、交单表与页级开关表，再退役 15 项零覆写／零页表／零交单／无外部调用的死与常量开关（`cut_gate` 35→27：`judge_net`、`judge_min`、`foreign_hold_min_own_h`、`foreign_blob`、`quality_hold_heads`、`quality_keep`、`hold_col_flags`、`quality_hold_alt`；`cell_shrink` 36→33：`strategy`、`padding_ratio`、`end_frame_refit`；`column_geometry` 17→13：`hint_ignore_dash`、`col_kind_relax_narrow`、`col_kind_strip`、`period_frame_check`）；全部登记进 `core/retired_params.py`（`retired_params.problems() == []`），保留有交单／页表／条件进 dump／外部调用的其余字段（`column_band` 8、`column_warp` 6 不动）。
 
 - PATCH（CV2 12-26，开关清理批 6A；**指纹变更：row_segment 起过期**，本版 `dev` 上已有 `#2961–#2964` 从 `row_segment` 起过期；`default`／`dianben`／`maijing` 等未开 `cover_tpl_dp`／`big_head`／`boundary_net` 的配置 `params_hash` 逐位不变）：按 1,340 册普查、交单 `params` 与页开关表审计，将 `RowSegmentParams` 由 114 项压至 90 项（-24），全部登记进 `core/retired_params.py`（`step_version="1.59"`、`since="0.12.46"`，旧 YAML 写登记值静默兼容）：收成模块常量的 15 项（10 个 `cover_tpl_*` 阈值及 `cover_tpl_always` 收成 `_COVER_TPL_DEFAULTS`／固定关；`big_head_max_rows`／`big_head_min_w` 收成 `BIG_HEAD_MAX_ROWS`／`BIG_HEAD_MIN_W`；`boundary_net_pmin`／`boundary_net_swap_padd` 沿用 `impl/keben/boundary_net.py` 的 `P_NEW_MIN`／`SWAP_P_ADD`，`in_dump="never"`）；恒值 `in_dump="always"` 退役 4 项（`dash_blank`、`dash_h_frac`、`dash_w_frac`、`only_admitted`，`params_hash` 补回原值逐位不变）；零覆写／零交单／零页开关表开关 5 项（`manual_follow_window`、`blank_column_bars`、`slots_scale`、`short_cell_retry`、`jiazhu_rows`，`in_dump="never"`）。`scripts/` 直引的 6 项（`ink_threshold`、`min_ink_ratio`、`raise_tol`、`detect_jiazhu`、`seam_band`、`detect_bottom_bar`）与 `tests/impl/` 断言的 2 项（`jiazhu_seam_prior`、`jiazhu_tail_widen`）留待下批处理。
