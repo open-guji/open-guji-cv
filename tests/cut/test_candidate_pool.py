@@ -304,3 +304,80 @@ def test_stroke_alts_appends_a3_without_dropping_a1_a2():
     assert got.alt_columns[1] == a2
     assert rs.ALT_STROKE_FLAG in got.alt_columns[2].flags
     assert got.alt_columns[2].origin == rs.ALT_ORIGIN_MODEL
+
+
+def test_stroke_alts_applies_base_alt_id_and_skips_missing_or_mismatch():
+    main = _col(5, shift=0.0)
+    a1 = _col(5, shift=10.0, origin=rs.ALT_ORIGIN_MODEL, flags=[rs.ALT_CELLS_FLAG, rs.ALT_CELLS_SWAP_FLAG], alt_id="a1")
+    a2 = _col(5, shift=20.0, flags=["alt_cut：…"], alt_id="a2")
+    pc = PageCells(page=1, period=90.0, ref_w=80.0, columns=[main], alt_columns=[a1, a2])
+
+    img = np.full((300, 80), 255, dtype=np.uint8)
+
+    class _FakeCtx:
+        def image(self, _kind, _key):
+            return img
+
+    class _FakeWins:
+        page_size = (800, 1000)
+
+        def column(self, _col):
+            return None
+
+    class _FakeOv:
+        def column(self, _page, _col):
+            return SimpleNamespace(blocks_layout=False)
+
+    p = rs.RowSegmentParams()
+
+    # 1. base_alt_id="a2": cell[0].y1 on a2 is 110.0 (90 + 20), NOT 90.0 on main!
+    tbl_a2 = {
+        (1, 5): {
+            "base_alt_id": "a2",
+            "lines_h": 300,
+            "lines": [{"slot": 1, "sub": None, "was": 110.0, "y": 116.0}],
+        }
+    }
+    got = rs.RowSegmentStep._stroke_alts(_FakeCtx(), p, 1, pc, tbl_a2, _FakeWins(), _FakeOv())
+    assert [a.alt_id for a in got.alt_columns] == ["a1", "a2", "a3"]
+    assert got.alt_columns[0] == a1
+    assert got.alt_columns[1] == a2
+    assert got.alt_columns[2].cells[0].y0 == 20.0  # inherited from a2, not main (0.0)
+    assert got.alt_columns[2].cells[0].y1 == 116.0
+    assert got.alt_columns[2].cells[1].y0 == 116.0
+    assert rs.ALT_STROKE_FLAG in got.alt_columns[2].flags
+
+    # 2. Missing base_alt_id ("a9"): safely skipped, must NOT fall back to main
+    tbl_missing = {
+        (1, 5): {
+            "base_alt_id": "a9",
+            "lines_h": 300,
+            "lines": [{"slot": 1, "sub": None, "was": 90.0, "y": 98.0}],
+        }
+    }
+    got_missing = rs.RowSegmentStep._stroke_alts(_FakeCtx(), p, 1, pc, tbl_missing, _FakeWins(), _FakeOv())
+    assert got_missing is pc
+
+    # 3. Line position mismatch against explicit base_alt_id ("a1" has y1=100.0, not 90.0): safely skipped
+    tbl_mismatch = {
+        (1, 5): {
+            "base_alt_id": "a1",
+            "lines_h": 300,
+            "lines": [{"slot": 1, "sub": None, "was": 90.0, "y": 98.0}],
+        }
+    }
+    got_mismatch = rs.RowSegmentStep._stroke_alts(_FakeCtx(), p, 1, pc, tbl_mismatch, _FakeWins(), _FakeOv())
+    assert got_mismatch is pc
+
+    # 4. base_alt_id=None (explicit): keeps main-column behavior 100% identical
+    tbl_none = {
+        (1, 5): {
+            "base_alt_id": None,
+            "lines_h": 300,
+            "lines": [{"slot": 1, "sub": None, "was": 90.0, "y": 98.0}],
+        }
+    }
+    got_none = rs.RowSegmentStep._stroke_alts(_FakeCtx(), p, 1, pc, tbl_none, _FakeWins(), _FakeOv())
+    assert [a.alt_id for a in got_none.alt_columns] == ["a1", "a2", "a3"]
+    assert got_none.alt_columns[2].cells[0].y0 == 0.0
+    assert got_none.alt_columns[2].cells[0].y1 == 98.0

@@ -67,10 +67,10 @@ def test_short_run_and_normal_pairs_untouched():
     assert _left_solo_runs(r, img, THR) == [] and len(r.cells) == n
 
 
-def test_param_default_off_not_dumped():
-    p = RowSegmentParams()
-    assert p.jiazhu_left_solo is False and "jiazhu_left_solo" not in p.model_dump()
-    assert RowSegmentParams(jiazhu_left_solo=True).model_dump().get("jiazhu_left_solo") is True
+def test_param_retired_fixed_off():
+    from open_guji_cv.core.retired_params import RETIRED
+    assert "jiazhu_left_solo" not in RowSegmentParams.model_fields
+    assert RETIRED["row_segment.jiazhu_left_solo"].value is False
 
 
 def test_left_line_only_shape():
