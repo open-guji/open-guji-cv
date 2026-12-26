@@ -71,7 +71,8 @@ def test_missing_group_copy_is_an_error(ws):
 @pytest.mark.parametrize("doc", [
     {"book_id": "x"}, {"corpus": 3}, {"references": []}, {"codepoints": ["别"]}, {"src_w": 1600},
     {"outer_gap": {"top": 1}}, {"params": {"char_decide": {"follow_ref": "a=b"}}},
-    {"params": {"align_ref": {"page_pins": "p.jsonl"}}},
+    {"params": {"row_segment": {"roster_title_anchor": "前漢書"}}},
+    {"params": {"row_segment": {"layout_prior": "corpus/daizhige/layout_slots.jsonl"}}},
     {"params": {"group_decision": {"handling": {"x": {"methods": ["a"]}}}}},
 ])
 def test_group_forbidden_keys(ws, doc):
@@ -80,6 +81,37 @@ def test_group_forbidden_keys(ws, doc):
     p = _w(ws / "books" / "v1.yaml", VOL)
     with pytest.raises(bc.BookConfigError):
         bc.effective_book_dict(p)
+
+
+def test_group_convention_ref_keys_allowed_and_overridable(ws):
+    _group("wenyuange", 28, {
+        "params": {
+            "align_ref": {"page_pins": "page_pins.jsonl"},
+            "row_segment": {
+                "roster_ref_corpus": "daizhige",
+                "roster_ref_pins": "page_pins.jsonl",
+                "use_dzg_runs_spec": True,
+            },
+        },
+    })
+    _w(ws / "config" / "book_defaults.yaml", {
+        "groups": {"config": "wenyuange@28"},
+        "params": {"row_segment": {"roster_title_anchor": "宋史"}},
+    })
+    p = _w(ws / "books" / "001.yaml", {**VOL, "id": "001"})
+    eff = bc.effective_book_dict(p)
+    assert eff["params"]["align_ref"]["page_pins"] == "page_pins.jsonl"
+    rs = eff["params"]["row_segment"]
+    assert rs["roster_ref_corpus"] == "daizhige"
+    assert rs["roster_ref_pins"] == "page_pins.jsonl"
+    assert rs["use_dzg_runs_spec"] is True
+    assert rs["roster_title_anchor"] == "宋史"
+    # Book layer can still override group default
+    _w(ws / "config" / "book_defaults.yaml", {
+        "groups": {"config": "wenyuange@28"},
+        "params": {"align_ref": {"page_pins": "custom_pins.jsonl"}},
+    })
+    assert bc.effective_book_dict(p)["params"]["align_ref"]["page_pins"] == "custom_pins.jsonl"
 
 
 def test_group_decision_handling_without_methods_ok(ws):

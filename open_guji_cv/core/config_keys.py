@@ -69,12 +69,13 @@ KEY_RULES: dict[str, KeyRule] = {
 _FOLLOW = "字对随书，组里不许"
 PARAM_RULES: dict[str, KeyRule] = {
     **{f"char_decide.{k}": _r("书 册 运行", "书", _FOLLOW) for k in ("follow_ref", "follow_ref_seen", "pua_rules")},
-    "align_ref.page_pins": _r("书 册 运行", "书", "页钉文件随书"),
+    "align_ref.page_pins": _r("组 书 册 运行", "组 书", "约定页钉文件名（如 page_pins.jsonl）；各书各自放一份，同组可写组层"),
     "align_ref.coord_title_formula": _r("书 册 运行", "书", "书名行公式随书"),
     "row_segment.layout_prior": _r("书 册 运行", "书 册", "版式先验文件随书"),
-    "row_segment.roster_ref_corpus": _r("书 册 运行", "书", "随书"),
-    "row_segment.roster_ref_pins": _r("书 册 运行", "书", "随书"),
+    "row_segment.roster_ref_corpus": _r("组 书 册 运行", "组 书", "约定语料目录名（如 daizhige）；各书各自放一份，同组可写组层"),
+    "row_segment.roster_ref_pins": _r("组 书 册 运行", "组 书", "约定页钉文件名（如 page_pins.jsonl）；各书各自放一份，同组可写组层"),
     "row_segment.roster_title_anchor": _r("书 册 运行", "书", "卷题书名随书"),
+    "row_segment.use_dzg_runs_spec": _r("组 书 册 运行", "组 书", "殆知阁逐段 runs_spec 约束开关；同版式参校本推荐进组"),
     # 对位：同版式通用，推荐进组（史記 42 册逐册抄过）
     **{f"align_ref.{k}": _r("组 书 册 运行", "组 书", "对位开关；推荐进组")
        for k in ("alt_select", "coord_circle_ext", "coord_dp", "coord_dp_flat",
