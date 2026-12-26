@@ -147,7 +147,7 @@ def test_coord_gap_does_not_blank_cells_that_hold_a_character(tmp_path, monkeypa
     assert not got[3].admit and got[3].char is None and got[3].evidence["occluded"] == {"density": got[3].evidence["occluded"]["density"], "via": "none"}
     got, _ = _run_seed(tmp_path / "b", monkeypatch, coord=coord, lib=("diff", 0.6))
     assert got[3].admit and got[3].channel == "seal" and got[3].char is None, "库认不出、没钉的照旧判非字"
-    import open_guji_cv.steps.seed_admit_cell_state as cs
+    import open_guji_cv.steps.cell_detectors.marks as cs
     real = cs._opt
 
     def pinned(ctx, key, page):

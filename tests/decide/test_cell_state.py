@@ -219,3 +219,191 @@ def test_finale_uses_product_and_errors_when_missing(tmp_path, monkeypatch):
 
 def test_cell_state_read_param_removed():
     assert "cell_state_read" not in SeedAdmitParams.model_fields
+
+
+def test_cell_state_decoupled_and_code_deps_slim():
+    from pathlib import Path
+    src = Path(inspect.getsourcefile(cs)).read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            assert "seed_admit_cell_state" not in node.module
+        elif isinstance(node, ast.Import):
+            assert all("seed_admit_cell_state" not in a.name for a in node.names)
+    deps = STEPS["cell_state"].spec.code_deps
+    assert len(deps) <= 12, f"code_deps too large ({len(deps)}): {deps}"
+    assert "open_guji_cv.steps.seed_admit_cell_state" not in deps
+    assert "open_guji_cv.steps.seed_admit" not in deps
+    opt_c = set(STEPS["cell_state"].spec.optional_consumes)
+    assert {"seals", "cells", "row_segment_gate_manifest"} <= opt_c
+
+
+def test_cell_detectors_zero_admit_dependency():
+    from pathlib import Path
+    import open_guji_cv.steps.cell_detectors as cd
+    pkg_dir = Path(inspect.getsourcefile(cd)).parent
+    for py in sorted(pkg_dir.glob("*.py")):
+        text = py.read_text(encoding="utf-8")
+        tree = ast.parse(text)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                assert "seed_admit" not in node.module and "admit_score" not in node.module, (py.name, node.module)
+            elif isinstance(node, ast.Import):
+                for a in node.names:
+                    assert "seed_admit" not in a.name and "admit_score" not in a.name, (py.name, a.name)
+            elif isinstance(node, ast.Attribute) and node.attr == "admit":
+                raise AssertionError(f"{py.name} reads .admit")
+
+
+def test_tall_box_and_scratch_flag_exported_on_manager_api_and_reexport():
+    import open_guji_cv.manager_api as mapi
+    from open_guji_cv.steps.cell_detectors import geom
+    assert mapi.tall_box_defects is scs.tall_box_defects is geom.tall_box_defects
+    assert mapi.SCRATCH_FLAG == scs.SCRATCH_FLAG == geom.SCRATCH_FLAG
+    assert {"tall_box_defects", "SCRATCH_FLAG"} <= set(mapi.__all__)
+
+
+def test_alt_columns_default_true_and_header_formula_alt_id(monkeypatch):
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.cell_detectors import col_flags
+    assert cs.CellStateParams().alt_columns is True
+    assert "alt_columns" not in cs.CellStateParams().model_dump(context={"hash": True})
+    assert cs.CellStateParams(alt_columns=False).model_dump(context={"hash": True})["alt_columns"] is False
+
+    cells = NS(
+        columns=[NS(col=1, flags=["header_ref:本紀第一"])],
+        alt_columns=[
+            NS(col=2, alt_id="a1", flags=["header_ref:本紀第二"]),
+            NS(col=2, alt_id="a2", flags=["header_ref:本紀第三"]),
+            NS(col=3, alt_id="a1", flags=["layout_frame_junk", "header_ref:本紀第四"]),
+        ],
+    )
+    monkeypatch.setattr(col_flags, "_opt", lambda ctx, kind, page: cells)
+    p = NS(lane_header_formula_re=r"本紀第[一二三四]")
+    assert col_flags.header_formula_lines(None, 1, p) == {1: "本紀第一", 2: "本紀第二"}
+    ctx_a2 = NS(alt_id=lambda page: "a2")
+    assert col_flags.header_formula_lines(ctx_a2, 1, p) == {1: "本紀第一", 2: "本紀第三"}
+
+
+def test_classify_geom_flags_and_page_detection(tmp_path, monkeypatch):
+    from open_guji_cv.products.kinds.row_segment_gate import CellForeign, RowSegmentGateColumn, RowSegmentGateManifest
+    # classify() 对确定切坏的纯几何旗标标 seg_bad；flat_bar／vbar 仅写入 evidence.geom_flags
+    st, ev = cs.classify(occ=None, seal_blank=False, seg=[], ink=set(), half=False, ref_blank=False, geom_flags=["flat_bar"])
+    assert st == "char" and ev["geom_flags"] == ["flat_bar"]
+    st, ev = cs.classify(occ=None, seal_blank=False, seg=[], ink=set(), half=False, ref_blank=False, geom_flags=["scratch_suspect"])
+    assert st == "seg_bad" and ev["geom_flags"] == ["scratch_suspect"]
+    st, ev = cs.classify(occ=None, seal_blank=False, seg=[], ink=set(), half=False, ref_blank=False, geom_flags=["tall_box"])
+    assert st == "seg_bad" and ev["geom_flags"] == ["tall_box"]
+    st, ev = cs.classify(occ=None, seal_blank=False, seg=[], ink=set(), half=False, ref_blank=False, geom_flags=["foreign_hold"])
+    assert st == "seg_bad" and ev["geom_flags"] == ["foreign_hold"]
+    # 孤立墨点仍保持 non_char（兼容旧契约）
+    st, ev = cs.classify(occ=None, seal_blank=False, seg=[], ink={"ink_speck"}, half=False, ref_blank=True, geom_flags=["small_box"])
+    assert st == "non_char" and ev["geom_flags"] == ["small_box"]
+
+    # 端到端 detect_page 写入 geom_flags（不依赖 seg_box_check）
+    ctx = _ctx(tmp_path, monkeypatch, SeedAdmitParams(occluded_gate=False, seal_blank_page=False, lane_seal=False), cs.CellStateParams())
+    boxes = [
+        _box(1, flags=["scratch_suspect"]),
+        _box(2),
+        _box(3),
+        _box(4, h=160),   # 无参照、相对中位 90 => tall_box
+        _box(5),
+        _box(6),
+    ]
+    chars = {i: c for i, c in enumerate("山水木火金土", 1)}
+    write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(
+        PAGE, BOOK, recs=[dict(slot=s, verdict="same", cov=1.0, wmax=0.0, char=c, candidates=[(c, 1.0)]) for s, c in chars.items()], col=COL))
+    write_product(ctx, "align_ref", PAGE, align_ref=page_align_ref(
+        PAGE, BOOK, recs=[dict(slot=s, align_char=chars[s]) for s in (1, 2, 3, 5, 6)], col=COL))
+    write_product(ctx, "cell_shrink", PAGE, char_index=PageChars(page=PAGE, columns=[
+        ColumnChars(col=COL, ok=True, n_instances=len(boxes), chars=boxes)]))
+    write_product(ctx, "cut_gate", PAGE, row_segment_gate_manifest=RowSegmentGateManifest(
+        page=PAGE, admitted=True, columns=[RowSegmentGateColumn(
+            col=COL, admitted=True, cells_foreign=[CellForeign(slot=2, char_id=f"{BOOK}:{PAGE}:{COL}:2", nb=0.9, out=0.5, hl_rows=5, hold=True)])]))
+    out = STEPS["cell_state"].run_page(ctx, PAGE)["cell_state"]
+    by = out.by_id()
+    assert "scratch_suspect" in out.geom_flags[f"{BOOK}:{PAGE}:{COL}:1"]
+    assert by[f"{BOOK}:{PAGE}:{COL}:1"].state == "seg_bad"
+    assert "foreign_hold" in out.geom_flags[f"{BOOK}:{PAGE}:{COL}:2"]
+    assert by[f"{BOOK}:{PAGE}:{COL}:2"].state == "seg_bad"
+    assert "tall_box" in out.geom_flags[f"{BOOK}:{PAGE}:{COL}:4"]
+    assert by[f"{BOOK}:{PAGE}:{COL}:4"].state == "seg_bad"
+    assert by[f"{BOOK}:{PAGE}:{COL}:3"].state == "char"
+    assert out.ink_kept == [f"{BOOK}:{PAGE}:{COL}:{i}" for i in range(1, 7)]
+    back = PageCellState.model_validate_json(out.model_dump_json())
+    assert back.ink_kept == out.ink_kept and back.geom_flags == out.geom_flags
+
+
+def test_alt_page_supports_alt_id_a2():
+    from types import SimpleNamespace as NS
+    from open_guji_cv.products.kinds.cell_state import CellStateRec
+
+    match = NS(alt_columns=[NS(col=2, alt_id="a1"), NS(col=2, alt_id="a2")])
+    cells = NS(alt_columns=[NS(col=2, alt_id="a1"), NS(col=2, alt_id="a2")])
+    ctx = NS(book=NS(id="b"), product=lambda k, p: match, log=lambda m: None)
+    seen = []
+
+    def fake_opt(c, k, p):
+        return cells if k == "cells" else None
+
+    def fake_detect(av, p, params):
+        aid = av.alt_id(p) or "a1"
+        seen.append(aid)
+        return PageCellState(page=p, ran=["jiazhu_uneven"], cells=[
+            CellStateRec(id=f"b:1:2:1", col=2, slot=1, state="seal" if aid == "a2" else "char")])
+
+    orig_opt = cs._opt
+    cs._opt = fake_opt
+    try:
+        got = cs.alt_page(ctx, 1, fake_detect, None)
+    finally:
+        cs._opt = orig_opt
+    assert seen == ["a1", "a2"]
+    assert got.cells[0].state == "char"
+    assert got.alt_more["a2"].cells[0].state == "seal"
+    full = PageCellState(page=1, cells=[CellStateRec(id="b:1:2:1", col=2, slot=1, state="non_char")],
+                         alt=got.model_copy(update={"alt_more": {}}), alt_more=got.alt_more, alt_ran=True)
+    assert full.with_alt({2}, alt_id={2: "a1"}).cells[0].state == "char"
+    assert full.with_alt({2}, alt_id={2: "a2"}).cells[0].state == "seal"
+
+
+def test_seed_admit_post_reuses_cstate_ink_kept(monkeypatch):
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps import seed_admit_post as sap
+
+    called = {"ink_kept": 0, "kept_arg": None}
+
+    def boom_ink_kept(ctx, page):
+        called["ink_kept"] += 1
+        return {"fallback:1:1:1"}
+
+    def fake_flip(out, seal, coord, kept=frozenset()):
+        called["kept_arg"] = set(kept)
+        return 0
+
+    monkeypatch.setattr(sap, "_ink_kept", boom_ink_kept)
+    monkeypatch.setattr(sap, "_seal_blank_flip", fake_flip)
+    monkeypatch.setattr(sap, "_coord_refs", lambda ctx, page, cache: {})
+    monkeypatch.setattr(sap, "_edge_pair_pass", lambda *a, **kw: 0)
+    monkeypatch.setattr(sap, "_review_lanes_pass", lambda *a, **kw: 0)
+    monkeypatch.setattr(sap, "_lone_yi_juan_pass", lambda *a, **kw: 0)
+    monkeypatch.setattr(sap, "char_track_table", lambda bid: None)
+    monkeypatch.setattr(sap, "_opt", lambda ctx, kind, page: None)
+    p = SeedAdmitParams(
+        rare_ref=False, shadow_veto=False, seal_blank_page=True, lane_seal=True,
+        lane_witness3=False, lane_coord=False, blank_ink_nonchar=False, lane_header_formula=False,
+        ref_lib_coord=False, rare_ref_sparse=False, solo_5b_cov=None, lone_yi_juan=False, ref_lib_5b_veto=None,
+    )
+    ctx = NS(book=NS(id="tbook", codepoints=None))
+    cstate = PageCellState(page=1, ink_kept=["tbook:1:1:1"])
+    sap.lanes_phase(ctx, 1, p, amap={}, coord_cache={}, cstate=cstate, dmap={}, mmap={}, mmap_raw={},
+                    n_auto=0, n_review=0, out=[], rtop={}, vmap=None)
+    assert called["ink_kept"] == 0 and called["kept_arg"] == {"tbook:1:1:1"}
+
+    # 旧产物缺少 ink_kept 字段时回退现算
+    old_cstate = NS(seal_blank_map=lambda: {})
+    sap.lanes_phase(ctx, 1, p, amap={}, coord_cache={}, cstate=old_cstate, dmap={}, mmap={}, mmap_raw={},
+                    n_auto=0, n_review=0, out=[], rtop={}, vmap=None)
+    assert called["ink_kept"] == 1 and called["kept_arg"] == {"fallback:1:1:1"}
+
+

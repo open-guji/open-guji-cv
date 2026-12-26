@@ -92,7 +92,7 @@ def test_seed_admit_sends_uneven_segment_to_review(monkeypatch):
     from types import SimpleNamespace as NS
 
     from open_guji_cv.steps import seed_admit as sa
-    from open_guji_cv.steps import seed_admit_cell_state as cs
+    from open_guji_cv.steps.cell_detectors import col_flags as cs
     cells = NS(columns=[NS(col=4, flags=["jiazhu_uneven:3-7：右 4 左 5（整理本分法），送审"])], alt_columns=[])
     monkeypatch.setattr(cs, "_opt", lambda ctx, kind, page: cells)
     spans = lambda: cs.jiazhu_uneven_spans(None, 5)          # noqa: E731  2026-11-28 起列旗由 4c cell_state 给

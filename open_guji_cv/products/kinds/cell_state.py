@@ -28,7 +28,7 @@ class CellStateRec(BaseModel):
     state: str = "char"
     """`CELL_STATES` 之一。优先级 seal > occluded > seg_bad > non_char > char。"""
     evidence: dict = Field(default_factory=dict)
-    """证据，只记看到的：`occluded`{density,default,src}、`seal_blank`{seal_score,overlap}、`seg_box`[判据]、`ink`[ink_seal|ink_speck]、`speck_half`、`ref_blank`。"""
+    """证据，只记看到的：`occluded`{density,default,src}、`seal_blank`{seal_score,overlap}、`seg_box`[判据]、`geom_flags`[纯几何旗]、`ink`[ink_seal|ink_speck]、`speck_half`、`ref_blank`。"""
 
 
 class PageCellState(BaseModel):
@@ -40,15 +40,19 @@ class PageCellState(BaseModel):
     """本页真算了的探测器：occluded／seal_blank／seg_box／ink／jiazhu_uneven／header_formula。不在表里＝参数没开，收尾自己现算（或本来就不跑）。"""
     # 以下是收尾各 pass 直接读的探测原值（无损），键类型按 JSON 落盘后读回为准
     occluded: dict[str, list] = Field(default_factory=dict)
-    """{字位 id: [密度, 默认字|None, 默认字来源]}——`seed_admit_cell_state._occluded` 的结果。"""
+    """{字位 id: [密度, 默认字|None, 默认字来源]}——`cell_detectors.marks._occluded` 的结果。"""
     seal_blank: list[dict] = Field(default_factory=list)
     """`occlusion.page_seal_blank` 的候选格：{col, slot, sub, seal_score, overlap}。"""
     #: {格 id: [字框几何判据]}，字框几何异常的格。
     seg_box: dict[str, list[str]] = Field(default_factory=dict)
+    geom_flags: dict[str, list[str]] = Field(default_factory=dict)
+    """{格 id: [纯几何旗标]}：无条件探测的 flat_bar／vbar／scratch_suspect／tall_box／small_box／foreign_hold（不看 r.admit）。空时不落盘。"""
     ink_flags: dict[str, list[str]] = Field(default_factory=dict)
     """{格 id: 格旗}；只存带 ink_seal／ink_speck 的格（其余格旗收尾不读）。"""
     #: 墨点半格的格 id。
     speck_half: list[str] = Field(default_factory=list)
+    ink_kept: list[str] = Field(default_factory=list)
+    """不许按 `coord_blank` 判非字的格 id（`_ink_kept` 的结果）。收尾 `_seal_blank_flip` 优先复用；空时不落盘。"""
     jiazhu_uneven: dict[str, list[list[int]]] = Field(default_factory=dict)
     """{列号: [[首格, 末格]…]}。"""
     header_lines: dict[str, str] = Field(default_factory=dict)
@@ -56,6 +60,8 @@ class PageCellState(BaseModel):
     alt: "PageCellState | None" = None
     """备选切法（row_segment `alt_cut`）的列的格况（步参数 `alt_columns` 开着才有；2026-11-29，CV4）：按备选字块图、字框算，**只含备选列**的条目，
     格 id 与主切法同号同 id。不和主切法的条目混放；读备选先 `with_alt`。没开的书不落盘，产物逐字节不变。"""
+    alt_more: dict[str, "PageCellState"] = Field(default_factory=dict)
+    """a2 及以后的备选切法格况（`alt_id -> PageCellState`）。仅存在 a2+ 时落盘，单份备选（只有 a1）时不落盘。"""
     alt_ran: bool = False
     """步开了 `alt_columns` 且这页真跑了备选那遍（备选可能因没有探测命中而为空）。`alt_view.view` 靠它认「备选列有自己的产物」，
     没有记录也要把主切法同号 id 的条目丢掉。没跑为 False、不落盘。"""
@@ -64,7 +70,7 @@ class PageCellState(BaseModel):
     def _drop_alt_off(self, handler):
         d = handler(self)
         if isinstance(d, dict):
-            for k in ("alt", "alt_ran"):
+            for k in ("alt", "alt_more", "alt_ran", "ink_kept", "geom_flags"):
                 if not d.get(k):
                     d.pop(k, None)
         return d
@@ -84,11 +90,13 @@ class PageCellState(BaseModel):
             "occluded": {k: v for k, v in self.occluded.items() if ok(cid(k))},
             "seal_blank": [d for d in self.seal_blank if ok(d["col"])],
             "seg_box": {k: v for k, v in self.seg_box.items() if ok(cid(k))},
+            "geom_flags": {k: v for k, v in self.geom_flags.items() if ok(cid(k))},
             "ink_flags": {k: v for k, v in self.ink_flags.items() if ok(cid(k))},
             "speck_half": [k for k in self.speck_half if ok(cid(k))],
+            "ink_kept": [k for k in self.ink_kept if ok(cid(k))],
             "jiazhu_uneven": {k: v for k, v in self.jiazhu_uneven.items() if ok(int(k))},
             "header_lines": {k: v for k, v in self.header_lines.items() if ok(int(k))},
-            "alt": None, "alt_ran": False})
+            "alt": None, "alt_more": {}, "alt_ran": False})
 
     def with_alt(self, cols, alt_id=None) -> "PageCellState":
         """`cols` 里的列换成备选那份；没有备选条目的列也丢掉主切法的（不留主切法记录）。`cols` 空原样返回。"""
@@ -96,21 +104,49 @@ class PageCellState(BaseModel):
         if not cols:
             return self
         base = self.pick_cols(cols, keep=False)
-        # 备选那份只有 a1（一列多份备选 `alt_k` 时 a2 起这一步还没出）：用 a2 起的列只丢主切法的、不借 a1 的记录
-        from ..alt_id import want_alt_id
-        a1 = {c for c in cols if want_alt_id(alt_id, c) == "a1"}
-        a = self.alt.pick_cols(a1, keep=True) if self.alt is not None and a1 else None
-        if a is None:
+        from ..alt_id import DEFAULT_ALT_ID, want_alt_id
+        by_aid: dict[str, set[int]] = {}
+        for c in cols:
+            by_aid.setdefault(want_alt_id(alt_id, c), set()).add(c)
+        parts: list[PageCellState] = []
+        for aid, acols in sorted(by_aid.items()):
+            src = self.alt if aid == DEFAULT_ALT_ID else self.alt_more.get(aid)
+            if src is not None:
+                parts.append(src.pick_cols(acols, keep=True))
+        if not parts:
             return base
+        cells = list(base.cells)
+        occluded = dict(base.occluded)
+        seal_blank = list(base.seal_blank)
+        seg_box = dict(base.seg_box)
+        geom_flags = dict(base.geom_flags)
+        ink_flags = dict(base.ink_flags)
+        speck_half = set(base.speck_half)
+        ink_kept = set(base.ink_kept)
+        jiazhu_uneven = dict(base.jiazhu_uneven)
+        header_lines = dict(base.header_lines)
+        for a in parts:
+            cells.extend(a.cells)
+            occluded.update(a.occluded)
+            seal_blank.extend(a.seal_blank)
+            seg_box.update(a.seg_box)
+            geom_flags.update(a.geom_flags)
+            ink_flags.update(a.ink_flags)
+            speck_half.update(a.speck_half)
+            ink_kept.update(a.ink_kept)
+            jiazhu_uneven.update(a.jiazhu_uneven)
+            header_lines.update(a.header_lines)
         return base.model_copy(update={
-            "cells": sorted(base.cells + a.cells, key=lambda r: (r.col, r.slot, r.sub or "")),
-            "occluded": {**base.occluded, **a.occluded},
-            "seal_blank": base.seal_blank + a.seal_blank,
-            "seg_box": {**base.seg_box, **a.seg_box},
-            "ink_flags": {**base.ink_flags, **a.ink_flags},
-            "speck_half": sorted(set(base.speck_half) | set(a.speck_half)),
-            "jiazhu_uneven": {**base.jiazhu_uneven, **a.jiazhu_uneven},
-            "header_lines": {**base.header_lines, **a.header_lines}})
+            "cells": sorted(cells, key=lambda r: (r.col, r.slot, r.sub or "")),
+            "occluded": occluded,
+            "seal_blank": seal_blank,
+            "seg_box": seg_box,
+            "geom_flags": geom_flags,
+            "ink_flags": ink_flags,
+            "speck_half": sorted(speck_half),
+            "ink_kept": sorted(ink_kept),
+            "jiazhu_uneven": jiazhu_uneven,
+            "header_lines": header_lines})
 
     def by_id(self) -> dict[str, CellStateRec]:
         return {r.id: r for r in self.cells}

@@ -380,7 +380,11 @@ class SeedAdmitStep(Step):
                    "open_guji_cv.steps.seed_admit_shapes",
                    # 2026-11-28 CV4 P1a：本模块与 lanes 再拆出下面八块（纯搬家），SPLITS 合回原来的 seed_admit／seed_admit_lanes 两项
                    "open_guji_cv.steps.seed_admit_vis3",         # 影子读口 vis3（缺省关；2026-11-28 P1）
-                   "open_guji_cv.steps.seed_admit_cell_state",   # 4c 格况（探测器；2026-11-28 P3b 起另有 steps/cell_state 出产物，收尾读它）
+                   "open_guji_cv.steps.seed_admit_cell_state",   # 4c 格况（收尾各闸；纯探测器已迁入 cell_detectors/ 并在此 re-export）
+                   "open_guji_cv.steps.cell_detectors.geom",
+                   "open_guji_cv.steps.cell_detectors.marks",
+                   "open_guji_cv.steps.cell_detectors.symbols",
+                   "open_guji_cv.steps.cell_detectors.col_flags",
                    "open_guji_cv.steps.seed_admit_groups",       # 4d 字组流程（2026-11-28 P3c 起另有 steps/group_decision 出原料，收尾读它）
                    "open_guji_cv.steps.seed_admit_pick",         # 定字：选刻形／铁证／独证／钩子取数
                    "open_guji_cv.steps.seed_admit_veto",         # 否决

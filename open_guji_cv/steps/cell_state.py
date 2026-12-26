@@ -24,7 +24,9 @@ from ..core.spec import StepSpec
 from ..core.step import STEPS, RunContext, Step, register_step
 from ..products.kinds.cell_state import CellStateRec, PageCellState
 from .decide import _opt, coord_refs, text_refs
-from .seed_admit_cell_state import (_occluded, header_formula_lines, ink_mark_facts, jiazhu_uneven_spans, seg_box_bad)
+from .cell_detectors.col_flags import header_formula_lines, jiazhu_uneven_spans
+from .cell_detectors.geom import page_geom_flags, seg_box_bad
+from .cell_detectors.marks import _ink_kept, _occluded, ink_mark_facts
 from .seed_admit_page_params import accuracy_page_params, no_ref_page_params
 from .seed_admit_pick import _consensus_fallback
 
@@ -38,31 +40,35 @@ SEED_FIELDS = (
     "no_ref_params", "no_ref_pages", "ref_accuracy",
 )
 
+#: 确定为切坏的纯物理／几何旗标（`flat_bar`／`vbar` 依赖放行字类别，仅写入 `evidence["geom_flags"]`，不单独升为 seg_bad）。
+_SEG_BAD_GEOM_FLAGS = frozenset({"scratch_suspect", "tall_box", "small_box", "foreign_hold"})
+
 
 class CellStateParams(BaseModel):
     enabled: bool = True
     """开不开 4c（书级）。缺省开（2026-11-28）；收尾必需读它，关了收尾拒跑。"""
     seed: dict = Field(default_factory=dict)
     """探测器读的 seed_admit 参数摘要，**自动填**（`SEED_FIELDS`），进参数指纹。"""
-    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：备选切法通道（row_segment.alt_cut → align_ref alt_select: admit）的下游，属「新通道放行」类，放行门槛不放宽；alt_cut 在文渊阁组层开，本项随 alt_cut 在同层开，别的书没有备选列、开了无用。**
-    alt_columns: bool = False
-    """备选切法列（row_segment `alt_cut`）也出格况（2026-11-29，CV4；此前备选列准入读的是主切法同号格的探测值，框不同的格会读错）。
-    缺省关；**只在开时进参数指纹**，没开的书逐位不变。"""
+    alt_columns: bool = True
+    """备选切法列（row_segment `alt_cut`）也出格况（2026-11-29，CV4；2026-12-26 改为缺省开，对齐 context_decide／group_decision）。
+    缺省开时不进参数指纹，显式写 `false` 才进指纹。"""
 
     @model_serializer(mode="wrap")
     def _drop_alt_off(self, handler):
         d = handler(self)
-        if isinstance(d, dict) and not d.get("alt_columns"):
+        if isinstance(d, dict) and d.get("alt_columns"):
             d.pop("alt_columns", None)
         return d
 
 
-def classify(*, occ, seal_blank: bool, seg: list[str], ink: set[str], half: bool, ref_blank: bool) -> tuple[str, dict]:
+def classify(*, occ, seal_blank: bool, seg: list[str], ink: set[str], half: bool, ref_blank: bool,
+             geom_flags: list[str] | set[str] = ()) -> tuple[str, dict]:
     """一格的格况与证据。优先级 seal > occluded > seg_bad > non_char > char。
 
     - 印：格旗 ink_seal、盖章空栏候选、遮挡默认字来源 coord_blank（整理本说此处没字）→ seal；其余遮挡 → occluded；
-    - 字框几何判据命中（含 sliver）→ seg_bad；
-    - 墨点 ink_speck：贴着同列别字（`speck_half`）或对位有字 → seg_bad；对位无字且不贴字 → non_char。"""
+    - 字框几何判据命中（含 sliver）或确定切坏的纯几何旗标（`scratch_suspect`／`tall_box`／`foreign_hold`／非孤立墨点的 `small_box`）→ seg_bad；
+    - 墨点 ink_speck：贴着同列别字（`speck_half`）或对位有字 → seg_bad；对位无字且不贴字 → non_char。
+    - `flat_bar`／`vbar` 只记录在 `evidence["geom_flags"]`，不单独判定为 seg_bad（依赖放行字类别）。"""
     ev: dict = {}
     if occ is not None:
         ev["occluded"] = {"density": round(float(occ[0]), 4), "default": occ[1], "src": occ[2]}
@@ -70,6 +76,9 @@ def classify(*, occ, seal_blank: bool, seg: list[str], ink: set[str], half: bool
         ev["seal_blank"] = True
     if seg:
         ev["seg_box"] = list(seg)
+    gf = sorted(set(geom_flags))
+    if gf:
+        ev["geom_flags"] = gf
     if ink:
         ev["ink"] = sorted(ink)
     if half:
@@ -81,6 +90,12 @@ def classify(*, occ, seal_blank: bool, seg: list[str], ink: set[str], half: bool
     if occ is not None:
         return "occluded", ev
     if seg:
+        return "seg_bad", ev
+    gf_bad = set(gf) & _SEG_BAD_GEOM_FLAGS
+    if gf_bad:
+        # 孤立墨点（ink_speck + 对位无字 + 不贴字）在未开 seg_box_check 时保持 non_char 契约
+        if gf_bad == {"small_box"} and "ink_speck" in ink and ref_blank and not half:
+            return "non_char", ev
         return "seg_bad", ev
     if "ink_speck" in ink:
         return ("non_char" if (ref_blank and not half) else "seg_bad"), ev
@@ -103,9 +118,10 @@ def detect_page(ctx: RunContext, page: int, p) -> PageCellState:
     if p.consensus_fallback or p.agree_as_unsure:
         match = _consensus_fallback(match, amap, consensus=p.consensus_fallback, agree=p.agree_as_unsure)
     ran: list[str] = []
+    kept = _ink_kept(ctx, page, match)
     occ: dict = {}
     if p.occluded_gate:
-        occ = _occluded(ctx, page, match, p, amap)
+        occ = _occluded(ctx, page, match, p, amap, kept=kept)
         ran.append("occluded")
     sb: dict = {}
     if p.seal_blank_page and p.lane_seal:
@@ -115,6 +131,7 @@ def detect_page(ctx: RunContext, page: int, p) -> PageCellState:
     if p.seg_box_check:
         seg = seg_box_bad(ctx, page, p.seg_box_check)
         ran.append("seg_box")
+    gflags = page_geom_flags(ctx, page, match=match, ref=ref)
     facts = None
     if p.ink_marks:
         facts = ink_mark_facts(ctx, page)
@@ -136,7 +153,8 @@ def detect_page(ctx: RunContext, page: int, p) -> PageCellState:
             fl = {f for f in flags.get(r.id, set()) if f in ("ink_seal", "ink_speck")}
             ref_blank = not (amap.get(r.id) or (None,))[0]
             st, ev = classify(occ=occ.get(r.id), seal_blank=key in sb, seg=seg.get(r.id, []), ink=fl,
-                              half=r.id in half, ref_blank=ref_blank and (coord.get(r.id) in ("", None)))
+                              half=r.id in half, ref_blank=ref_blank and (coord.get(r.id) in ("", None)),
+                              geom_flags=gflags.get(r.id, ()))
             cells.append(CellStateRec(id=r.id, col=cc.col, slot=r.slot, sub=r.sub, state=st, evidence=ev))
     return PageCellState(
         page=page, cells=cells, ran=ran,
@@ -144,45 +162,86 @@ def detect_page(ctx: RunContext, page: int, p) -> PageCellState:
         seal_blank=[{"col": k[0], "slot": k[1], "sub": k[2], "seal_score": v["seal_score"], "overlap": v["overlap"]}
                     for k, v in sb.items()],
         seg_box=seg,
+        geom_flags=gflags,
         ink_flags={k: sorted(v) for k, v in flags.items() if v & {"ink_seal", "ink_speck"}},
         speck_half=sorted(half),
+        ink_kept=sorted(kept),
         jiazhu_uneven={str(c): [[a, b] for a, b in v] for c, v in spans.items()},
         header_lines={str(c): v for c, v in lines.items()},
     )
 
 
 def alt_page(ctx: RunContext, page: int, detect, p):
-    """备选切法列（`alt_columns` 开着）另跑一遍探测：`AltView` 钉住这页「有备选格网的列」，探测器读到的 glyph_match／char_index／cells
-    就是备选那份（字块键换成备选键），结果只留备选列。没有备选列（页上没 alt_cut）→ None。"""
+    """备选切法列（`alt_columns` 开着）另跑一遍探测：`AltView` 按 `(col, alt_id)` 钉住这页「有备选格网的列」，
+    探测器读到的 glyph_match／char_index／cells 就是对应备选那份（字块键换成备选键），结果只留备选列。
+    - 仅存在 `a1` 时保持原有返回结构；
+    - 存在 `a2+` 时逐份运行：对支持 `alt_more` 的产物（`PageCellState`）挂进 `alt_more[aid]`，不支持的记录日志并只保留 `a1`（不静默错读主切法）。
+    没有备选列（页上没 alt_cut）→ None。"""
+    from ..products.alt_id import DEFAULT_ALT_ID, alt_id_of
     from ..products.alt_view import AltView, alt_override
     match = ctx.product("glyph_match", page)
     cells = _opt(ctx, "cells", page)
     if cells is None or not match.alt_columns or not cells.alt_columns:
         return None
-    cols = sorted({c.col for c in match.alt_columns} & {c.col for c in cells.alt_columns})
-    if not cols:
+    m_keys = {(c.col, alt_id_of(c)) for c in match.alt_columns}
+    c_keys = {(c.col, alt_id_of(c)) for c in cells.alt_columns}
+    pairs = m_keys & c_keys
+    if not pairs:
         return None
-    with alt_override(ctx.book.id, page, cols):
-        got = detect(AltView(ctx), page, p)
-    return got.pick_cols(cols, keep=True)
+    by_aid: dict[str, list[int]] = {}
+    for col, aid in sorted(pairs):
+        by_aid.setdefault(aid, []).append(col)
+    ordered = sorted(by_aid, key=lambda k: (k != DEFAULT_ALT_ID, int(k[1:]) if k[1:].isdigit() else 9999, k))
+    got = None
+    if DEFAULT_ALT_ID in by_aid:
+        cols = sorted(by_aid[DEFAULT_ALT_ID])
+        with alt_override(ctx.book.id, page, cols):
+            got = detect(AltView(ctx), page, p).pick_cols(cols, keep=True)
+    extra = [aid for aid in ordered if aid != DEFAULT_ALT_ID]
+    if not extra:
+        return got
+    more: dict = {}
+    for aid in extra:
+        cols = sorted(by_aid[aid])
+        with alt_override(ctx.book.id, page, cols, aid):
+            sub = detect(AltView(ctx), page, p).pick_cols(cols, keep=True)
+        more[aid] = sub
+    if got is None:
+        sample = next(iter(more.values()))
+        if hasattr(sample, "alt_more"):
+            return sample.model_copy(update={"ran": [], "alt_more": more}).pick_cols([], keep=True).model_copy(update={"alt_more": more})
+        if hasattr(ctx, "log"):
+            ctx.log(f"{type(sample).__name__} p{page}: 仅存在备选切法 {extra}（当前产物未存 alt_more）")
+        return None
+    if hasattr(got, "alt_more"):
+        return got.model_copy(update={"alt_more": more})
+    if hasattr(ctx, "log"):
+        ctx.log(f"{type(got).__name__} p{page}: 检测到额外备选切法 {extra}（当前产物未存 alt_more，仅保留 a1）")
+    return got
 
 
 @register_step
 class CellStateStep(Step):
     spec = StepSpec(
-        id="cell_state", title="4c 格况（印章／遮挡／切坏／墨点）", version="0.2", unit="cell",
+        id="cell_state", title="4c 格况（印章／遮挡／切坏／墨点）", version="0.3", unit="cell",
         consumes=("glyph_match", "align_ref", "char_index"),
-        optional_consumes=("seals",),
+        optional_consumes=("seals", "cells", "row_segment_gate_manifest"),
         produces=("cell_state",),
         params=CellStateParams,
-        code_deps=(  # 探测器住在 seed_admit_cell_state，它与 seed_admit 同属 code_equiv.SPLITS 的一组，守卫要求整组都列（test_seg_move）
-                   "open_guji_cv.steps.seed_admit", "open_guji_cv.steps.seed_admit_prep", "open_guji_cv.clustering.col_order", "open_guji_cv.steps.seed_admit_cell",
-                   "open_guji_cv.steps.seed_admit_post", "open_guji_cv.steps.seed_admit_cell_state", "open_guji_cv.steps.seed_admit_groups",
-                   "open_guji_cv.steps.seed_admit_pick", "open_guji_cv.steps.seed_admit_veto", "open_guji_cv.steps.seed_admit_altcut",
-                   "open_guji_cv.steps.seed_admit_reasons", "open_guji_cv.steps.seed_admit_page_params", "open_guji_cv.steps.decide",
-                   "open_guji_cv.steps.occlusion", "open_guji_cv.steps.seal_detect", "open_guji_cv.steps.seed_admit_common",
-                   "open_guji_cv.steps.seed_admit_params", "open_guji_cv.steps.seed_admit_params_tables", "open_guji_cv.steps.seed_admit_vis3", "open_guji_cv.steps.align_ref_coord", "open_guji_cv.utils.gap",
-                   "open_guji_cv.products.kinds.cell_state"),
+        code_deps=(
+            "open_guji_cv.steps.cell_detectors.geom",
+            "open_guji_cv.steps.cell_detectors.marks",
+            "open_guji_cv.steps.cell_detectors.col_flags",
+            "open_guji_cv.steps.decide",
+            "open_guji_cv.steps.occlusion",
+            "open_guji_cv.steps.seal_detect",
+            "open_guji_cv.steps.seed_admit_page_params",
+            "open_guji_cv.steps.seed_admit_params",
+            "open_guji_cv.steps.seed_admit_pick",
+            "open_guji_cv.steps.align_ref_coord",
+            "open_guji_cv.utils.gap",
+            "open_guji_cv.products.kinds.cell_state",
+        ),
         enabled_by="enabled",
     )
 
@@ -199,6 +258,13 @@ class CellStateStep(Step):
         p = page_params(ctx, page)
         out = detect_page(ctx, page, p)
         if ctx.params_for(self).alt_columns:
-            out.alt = alt_page(ctx, page, detect_page, p)
-            out.alt_ran = out.alt is not None
+            got_alt = alt_page(ctx, page, detect_page, p)
+            if got_alt is not None:
+                if getattr(got_alt, "alt_more", None):
+                    out.alt_more = dict(got_alt.alt_more)
+                    has_a1 = bool(got_alt.ran)
+                    out.alt = got_alt.model_copy(update={"alt_more": {}}) if has_a1 else None
+                else:
+                    out.alt = got_alt
+                out.alt_ran = True
         return {"cell_state": out}

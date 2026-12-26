@@ -130,7 +130,7 @@ def test_shifted_alt_cols_per_alt_id():
 
 
 def test_jiazhu_uneven_spans_per_alt_id(monkeypatch):
-    from open_guji_cv.steps import seed_admit_cell_state as cs
+    from open_guji_cv.steps.cell_detectors import col_flags as cs
     cells = NS(columns=[NS(col=4, flags=["jiazhu_uneven:1-2"])],
                alt_columns=[NS(col=4, alt_id="a1", flags=["jiazhu_uneven:3-4"]),
                             NS(col=4, alt_id="a2", flags=["jiazhu_uneven:5-6"])])

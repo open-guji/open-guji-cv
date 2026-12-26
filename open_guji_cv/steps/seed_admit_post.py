@@ -237,8 +237,13 @@ def lanes_phase(ctx, page, p, *, amap, coord_cache, cstate, dmap, mmap, mmap_raw
         n_auto -= d_veto
         n_review += d_veto
     if p.seal_blank_page and p.lane_seal:
+        if cstate is not None and hasattr(cstate, "ink_kept"):
+            _fset = getattr(cstate, "model_fields_set", None)
+            _kept = set(cstate.ink_kept) if (_fset is None or "ink_kept" in _fset or cstate.ink_kept) else _ink_kept(ctx, page)
+        else:
+            _kept = _ink_kept(ctx, page)
         d_seal = _seal_blank_flip(out, cstate.seal_blank_map(),
-                                  _coord_refs(ctx, page, coord_cache), _ink_kept(ctx, page))
+                                  _coord_refs(ctx, page, coord_cache), _kept)
         n_auto -= d_seal
         n_review += d_seal
     if p.lane_witness3 or p.lane_coord or p.lane_seal:
