@@ -144,6 +144,32 @@ def decide_stats(vol_dir: str | Path, ai_cells: set | None = None) -> dict[tuple
         for act_key in ("plus", "minus", "char_fix", "review_fix"):
             out[("decide_evidence", f"trail_act.{act_key}")] = Stat(trail_acts[act_key], "count", trail_total_steps)
         out[("decide_evidence", "trail_multiflip_cells")] = Stat(trail_multiflip, "cells", n)
+        # 漏记改动计数（PageAdmit.trail_untracked）：仅新产物落盘了整型值时出计数，旧包缺字段出 None + MISSING
+        untracked_vals = [
+            page["trail_untracked"] for page in pages
+            if isinstance(page.get("trail_untracked"), int) and not isinstance(page.get("trail_untracked"), bool)
+        ]
+        if untracked_vals:
+            out[("decide_evidence", "trail_untracked_cells")] = Stat(
+                sum(untracked_vals), "cells", n, detail={"pages": len(untracked_vals)}
+            )
+        else:
+            out[("decide_evidence", "trail_untracked_cells")] = Stat(None, "cells", n, text="missing trail_untracked")
+        # 策略引擎 decision_trace 聚合（缺键时省略不伪造 0）
+        signal_hits: Counter[str] = Counter()
+        policy_hits: Counter[str] = Counter()
+        for r in cells:
+            dt = (r.get("evidence") or {}).get("decision_trace")
+            if not isinstance(dt, dict):
+                continue
+            for sname in set(dt.get("ind") or ()):
+                signal_hits[str(sname)] += 1
+            for hname in set(dt.get("hits") or ()):
+                policy_hits[str(hname)] += 1
+        for sname, cnt in sorted(signal_hits.items()):
+            out[("decide_evidence", f"signal_hit.{sname}")] = Stat(cnt, "cells", n)
+        for hname, cnt in sorted(policy_hits.items()):
+            out[("decide_evidence", f"policy_hit.{hname}")] = Stat(cnt, "cells", n)
         # 放行证据账（evidence.ledger，char_decide_reasons.build_ledger）：仅对 admit=True 且带 ledger 的格统计精确类 c
         ledgers = [
             led for r in adm

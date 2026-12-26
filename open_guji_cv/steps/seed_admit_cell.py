@@ -285,7 +285,7 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
           and _solo_coord_dissented(r, vm_here, _coord_refs(ctx, page, coord_cache))):
         ok, channel = False, None
         doubts.append("solo_coord_dissent")
-    elif (ok and p.solo_self_exemplar and channel in _SOLO_CHANNELS
+    elif (ok and channel in _SOLO_CHANNELS
           and _same_column_exemplar(r.id, getattr(r, "matched_id", None))):
         ok, channel = False, None
         doubts.append("solo_self_exemplar")
@@ -425,7 +425,7 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
         if align_char and _top != align_char \
                 and vm_here.semantic(_top) == vm_here.semantic(align_char):
             if p.replace_form == "lib":
-                if not (p.replace_form_edge_exclude and _C._edge_pair_excluded(_top, align_char)):
+                if not _C._edge_pair_excluded(_top, align_char):
                     char = _top
             else:
                 ok, channel, prov, char = False, None, "", None
@@ -556,14 +556,14 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
     # 而参校类通道放的字与它不同：坐标对位说这格是另一个字，现役 ngram 对位与库 top 互证不独立
     # （汉书 28:104:3:15 跼→躅：同页邻格的 躅 刻例把 跼 顶成 躅，ngram 取最左 equal；29:96:8:15 筐 篋 互换）。
     # 落人审，doubt `ref_hint_dissent`。夹注半格的提示常错位，不查；全唐文／殿本没开 coord_ref_hint 时 ref_hint 为空，不影响。
-    if p.ref_hint_dissent and ok and channel in ("match_ref", "ref_lib", "ref_ctx") and not r.sub and _aref is not None:
+    if ok and channel in ("match_ref", "ref_lib", "ref_ctx") and not r.sub and _aref is not None:
         _rh = (_aref.ref_hint or {}).get(r.id)
         if _rh and _rh not in GAP_CHARS and align_char and vmap.semantic(_rh) != vmap.semantic(align_char):
             ok, channel = False, None
             doubts.append("ref_hint_dissent")
     # 文意（context）通道放的字与 ref_hint（含 gap_hint 按位置给的参校字）语义不同：不放行（001：夹注格 又／反、立／泣、竹／財 等 10 格放错，提示是对的）。
     # 含夹注半格；提示只在没有整理本字的格上有，所以不会和上面有整理本字的互证重复。
-    if p.context_hint_dissent and ok and channel == "context" and _aref is not None and char:
+    if ok and channel == "context" and _aref is not None and char:
         _rh = (_aref.ref_hint or {}).get(r.id)
         if _rh and _rh not in GAP_CHARS and vmap.semantic(_rh) != vmap.semantic(char):
             ok, channel = False, None

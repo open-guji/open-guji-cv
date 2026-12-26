@@ -568,19 +568,18 @@ def _vis_ruling_pass(p, out: list, amap: dict, store=None, cells_sha: str | None
             continue
         if (v.get("ref") or "") != (ref_ or ""):
             continue                                 # 整理本对位字变了：不是当初看的那一格
-        if getattr(p, "ruling_release_gate", True):
-            # AI 放行闸（2026-12-03，用户定「放行要有第二个独立证据」；groups/release_gate）：B（等于机器首选或整理本字）、A（纯文意组）放；
-            # G（形近组内、与二者都不同）须有看图路／检索出处；C（组外）、两路不一致、非 high 不放，留人审并记 `release_gate_hold`
-            from ..groups import release_gate as _rg
-            _m = (mmap or {}).get(r.id)
-            _cands = list(getattr(_m, "candidates", None) or [])
-            _machine = (_cands[0][0] if _cands else None) or r.char or ""
-            _why = _rg.release_gate(v["char"], _machine, ref_ or "", v, same=same, carve=_rg.carve_pairs(getattr(p, "ruling_carve_pairs", "")),
-                                    diff_hold=getattr(p, "ref_diff_blind_hold", True),
-                                    ref_tier=getattr(p, "ref_quality_tier", "very_high"))
-            if _why:
-                r.evidence = {**(r.evidence or {}), "release_gate_hold": {"char": v["char"], "why": _why, "ver": vt}}
-                continue
+        # AI 放行闸（2026-12-03，用户定「放行要有第二个独立证据」；groups/release_gate）：B（等于机器首选或整理本字）、A（纯文意组）放；
+        # G（形近组内、与二者都不同）须有看图路／检索出处；C（组外）、两路不一致、非 high 不放，留人审并记 `release_gate_hold`
+        from ..groups import release_gate as _rg
+        _m = (mmap or {}).get(r.id)
+        _cands = list(getattr(_m, "candidates", None) or [])
+        _machine = (_cands[0][0] if _cands else None) or r.char or ""
+        _why = _rg.release_gate(v["char"], _machine, ref_ or "", v, same=same, carve=_rg.carve_pairs(getattr(p, "ruling_carve_pairs", "")),
+                                diff_hold=getattr(p, "ref_diff_blind_hold", True),
+                                ref_tier=getattr(p, "ref_quality_tier", "very_high"))
+        if _why:
+            r.evidence = {**(r.evidence or {}), "release_gate_hold": {"char": v["char"], "why": _why, "ver": vt}}
+            continue
         if half_ok and is_half and (v.get("cell") != r.id or v["char"] != ref_):
             continue                                 # 半格：裁定的格号须＝当前格号（重切后不落到别的图），且字＝整理本字（不走白名单越过）
         if ovr is not None and vt == "ctx-m1" and ref_ and v["char"] != ref_ and not _override_ok(ovr, v["char"], ref_):
@@ -879,7 +878,7 @@ def _fold_pass(p, out: list, amap: dict, mmap: dict | None = None, store=None, c
                 g_ev = (r.evidence or {}).get("group") or {}
                 t = next((t for t in g_ev.get("solvers") or [] if t.get("solver") == "ctx"), None) if g_ev.get("id") == gid else None
                 if (t and t.get("char") in mem and str(t.get("why", "")).startswith("agree")
-                        and str(t.get("via") or "ctx").split(":")[-1] in p.fold_ctx_vias and (t.get("strong") or not p.fold_ctx_strong)):
+                        and str(t.get("via") or "ctx").split(":")[-1] in p.fold_ctx_vias and t.get("strong")):
                     ch, via, extra = t["char"], "ctx", {"ctx": t.get("via") or "ctx", **({"strong": True} if t.get("strong") else {})}
                     if getattr(p, "ctx_release_gate", True):
                         # 文意通道过放行闸（2026-12-04）：只有文意一路证据，B／A 档放，strong 的 G 要看图路（这里没有）、非 strong 只限 A／B 档；
@@ -1058,7 +1057,7 @@ def _flow_config(p, ctx=None, page: int = 0, gate=None):
                      dissent_keep_form=True, same_writing_keep=frozenset(p.group_flow_same_writing_keep), review_fix_agree=frozenset(p.group_flow_review_fix_agree),
                      dissent_keep=frozenset(p.group_flow_dissent_keep), dissent_margin=p.group_flow_dissent_margin, dissent_l1=frozenset(p.group_flow_dissent_l1), ctx_agree=frozenset(p.group_flow_ctx_agree),
                      review_img_need=frozenset(p.group_flow_review_img_need), review_img_channels=tuple(p.group_flow_review_img_channels), review_img_abstain=p.group_flow_review_img_abstain,
-                     ref_pair=frozenset(p.group_flow_ref_pair), ref_pair_margin=p.group_flow_ref_pair_margin, ref_pair_coord=p.group_flow_ref_pair_coord, pair_same_skip=p.group_flow_pair_same_skip,
+                     ref_pair=frozenset(p.group_flow_ref_pair), ref_pair_margin=p.group_flow_ref_pair_margin, ref_pair_coord=True, pair_same_skip=True,
                      lift_ref_veto=frozenset(p.group_flow_lift_ref_veto),
                      abstain_ref_ok=p._rt_abstain_ref_ok(),
                      shape_ref_ok=p._rt_shape_ref_ok(),
@@ -1067,7 +1066,7 @@ def _flow_config(p, ctx=None, page: int = 0, gate=None):
                      ctx_release_gate=getattr(p, "ctx_release_gate", True), ctx_carve=_rg_carve(p), ctx_diff_hold=getattr(p, "ref_diff_blind_hold", True), ctx_ref_tier=getattr(p, "ref_quality_tier", "very_high"),
                      vis_model=(p.group_flow_llm_model if p.group_flow_vis and p.group_flow_llm_model else None),
                      vis_cache=_vis_cache(),
-                     vis3_agree=p.group_flow_vis3_agree, vis3_support=p.group_flow_vis3_agree_support, vis3_conf=p.group_flow_vis3_agree_conf,
+                     vis3_agree=p.group_flow_vis3_agree, vis3_support=True, vis3_conf=p.group_flow_vis3_agree_conf,
                      lift_ref_guard=True, provisional=p.group_flow_provisional,
                      coord_outside_skip=True,
                      provisional_to=dict(p.group_flow_provisional_to),

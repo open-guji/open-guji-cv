@@ -677,7 +677,7 @@ def test_sa23_registered_queries_match_flow_groups_and_exclude_pairs(monkeypatch
         fold_groups=(pair_only_pair,), fold_ref_char=True, fold_ruling_first=False,
         fold_occluded=False, fold_occluded_lib_max_cov=None, fold_coord_ref=False,
         fold_lib_top_in_group=False, fold_aspect=None, fold_aspect_ctx_veto=None,
-        fold_ctx_vias=(), fold_ctx_strong=False,
+        fold_ctx_vias=(),
     )
     assert SAG._fold_pass(p, [SimpleNamespace(chars=[rec])], {rec.id: (pc[0],)}) == 0
     assert rec.admit is False

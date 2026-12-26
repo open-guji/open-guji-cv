@@ -213,10 +213,11 @@ def test_fold_ctx_vias(tmp_path):
     n = sa._fold_pass(p, [ColumnAdmit(col=1, chars=rs)], {}, None, store=st)
     assert n == 1 and rs[0].char == "曰" and rs[0].evidence["fold"] == {"group": "ry", "ref": None, "via": "ctx", "ctx": "ctx:ctx_l3", "strong": True}
     assert all(not r.admit for r in rs[1:5])
-    assert p.model_dump()["fold_ctx_vias"] == ["ctx_l3"] and "fold_ctx_strong" not in p.model_dump()     # 缺省开（12-21）：缺省不进 dump
-    rs = [rec("2", "ctx:ctx_l3")]                                    # 不要求 strong
-    assert sa._fold_pass(SeedAdmitParams(db_path="x", fold_lib_top_in_group=False, fold_groups=("ry",), fold_ref_char=False, fold_ctx_vias=["ctx_l3"], fold_ctx_strong=False),
-                         [ColumnAdmit(col=1, chars=rs)], {}, None, store=st) == 1
+    assert p.model_dump()["fold_ctx_vias"] == ["ctx_l3"] and "fold_ctx_strong" not in p.model_dump()     # 已退役恒开
+    assert "fold_ctx_strong" not in SeedAdmitParams.model_fields
+    import pytest
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(db_path="x", fold_ctx_strong=False)
 
 
 def test_fold_aspect_veto_group_ctx(tmp_path):

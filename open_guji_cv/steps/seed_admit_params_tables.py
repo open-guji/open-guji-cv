@@ -40,6 +40,8 @@ _RETIRED: dict = {
     "lane_coord_codepoint_skip": "", "seal_lib_agree": False, "seal_lib_cov": 0.9, "lane_witnesses": "",
     "reference_trust_skip": [], "lane_coord_few_stroke": [],
     "follow_ref_variants_gap": None, "follow_ref_variants_cov": 0.93,
+    # 2026-12-26 CV4 W3-CV-S2A (Batch B1, in_dump=never)
+    "ref_error_table_autofix": False,
 }
 #: 搬进书仓的通道参数（2026-11-24 CV4，Sheldon 定「搬进全唐文书仓」）：只有全唐文 001–003 用的四条无参照补放通道
 #: solo_adapt／num_run／solo_cal／lead_5b 搬进全唐文书仓 `code/admit_lanes.py`（k13），取值改写进 `book_lanes`。
@@ -76,10 +78,21 @@ _ALWAYS_ON: tuple[str, ...] = (
     "lane_seal_codepoint_variant", "lane_seal_shift_guard", "occluded_variant_first", "lane_variant_keep_rare",
     "lane_keep_ref_review", "edge_pair", "codepoint_semantic",
     "symbol_coord_dup",       # 2026-12-23 CV4：汉书「○」圈错配（B10）的坐标兜底，改成所有书固定行为（CV0 同意）
+    # 2026-12-26 CV4 W3-CV-S2A (Batch B1, in_dump=never)
+    "group_flow_pair_shape_veto", "ruling_release_gate", "witness3_knn_veto",
+    "context_hint_dissent", "group_flow_hou_shape_late", "group_flow_pair_same_skip",
+    "group_flow_ref_pair_coord", "group_flow_vis3_agree_support",
+    "replace_form_edge_exclude", "solo_self_exemplar", "edge_pair_follow_ref",
+    "ref_hint_dissent", "alt_slot_guard", "fold_ctx_strong",
 )
 _ALWAYS_ON_IN_DUMP: dict = {k: True for k in _ALWAYS_ON if k not in (
     "vis_rulings", "pua_code_family_demote", "group_flow_form_open", "codepoint_semantic",
     "group_flow_dissent_keep_form", "edge_pair", "occluded_variant_first", "symbol_coord_dup",
+    "group_flow_pair_shape_veto", "ruling_release_gate", "witness3_knn_veto",
+    "context_hint_dissent", "group_flow_hou_shape_late", "group_flow_pair_same_skip",
+    "group_flow_ref_pair_coord", "group_flow_vis3_agree_support",
+    "replace_form_edge_exclude", "solo_self_exemplar", "edge_pair_follow_ref",
+    "ref_hint_dissent", "alt_slot_guard", "fold_ctx_strong",
 )}
 _RETIRED.update({k: True for k in _ALWAYS_ON})
 
@@ -174,8 +187,6 @@ _DUMP_DROP_HASH: tuple = (
     (lambda p: not p.consensus_fallback, ("consensus_fallback",)),
     (lambda p: not p.note_lexicon_lib_form, ("note_lexicon_lib_form",)),
     (lambda p: not p.ref_lib_coord_dissent, ("ref_lib_coord_dissent",)),
-    (lambda p: p.ref_hint_dissent, ("ref_hint_dissent",)),   # 缺省开（2026-12-15 CV3）：没写或写 true 的册指纹不变
-    (lambda p: p.context_hint_dissent, ("context_hint_dissent",)),   # 缺省开（2026-12-22 CV4）：没写或写 true 的册指纹不变
     (lambda p: p.near_agree_veto, ("near_agree_veto",)),
     (lambda p: p.near_agree_groups == ("ts",), ("near_agree_groups",)),
     (lambda p: p.near_agree_solvers == ("bars",), ("near_agree_solvers",)),   # 缺省开（2026-12-22 CV4）：没写或写 true 的册指纹不变
@@ -188,7 +199,6 @@ _DUMP_DROP_HASH: tuple = (
     (lambda p: not p.human_by_u, ("human_by_u",)),            # 缺省开（2026-12-02 CV0 定）：写 false 的册指纹仍按旧口径（关着不进 dump）
     (lambda p: not p.human_u_prefer, ("human_u_prefer",)),
     (lambda p: p.iron_cp_tie, ("iron_cp_tie",)),              # 缺省开（2026-12-02 CV4）：没写或写 true 的册指纹不变
-    (lambda p: p.solo_self_exemplar, ("solo_self_exemplar",)),  # 缺省开（2026-12-21 CV4）：没写或写 true 的册指纹不变
 )
 
 _DUMP_DROP: tuple = (
@@ -215,7 +225,6 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.vis_ruling_stable_ctx, ("vis_ruling_stable_ctx",)),
     (lambda p: not p.vis_ruling_skip_human, ("vis_ruling_skip_human",)),
     (lambda p: not p.vis_ruling_mark_human, ("vis_ruling_mark_human",)),
-    (lambda p: p.ruling_release_gate, ("ruling_release_gate",)),
     (lambda p: p.ctx_release_gate, ("ctx_release_gate",)),
     (lambda p: p.ref_diff_blind_hold, ("ref_diff_blind_hold",)),
     (lambda p: p.ref_quality_tier == "very_high", ("ref_quality_tier",)),
@@ -234,7 +243,6 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.alt_require_matched, ("alt_require_matched",)),
     (lambda p: not p.alt_note_region, ("alt_note_region",)),
     (lambda p: not p.alt_backed_gain, ("alt_backed_gain",)),
-    (lambda p: p.alt_slot_guard, ("alt_slot_guard",)),     # 缺省开（12-22）：缺省不进 dump／指纹，写 false 才进
     (lambda p: p.cut_quality_detail, ("cut_quality_detail",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
     (lambda p: not p.hold_keep_ref_agree, ("hold_keep_ref_agree",)),
     (lambda p: not p.evict_keep_ref_agree, ("evict_keep_ref_agree",)),
@@ -243,7 +251,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.blank_ink_nonchar,
      ("blank_ink_nonchar", "blank_ink_max_cov", "blank_ink_col_min_agree", "blank_ink_col_min_frac")),
     (lambda p: not p.fold_groups,
-     ("fold_groups", "fold_ruling_first", "fold_lib_top_in_group", "fold_coord_ref", "fold_ref_char", "fold_aspect", "fold_occluded", "fold_occluded_lib_max_cov", "fold_aspect_ctx_veto", "fold_ctx_vias", "fold_ctx_strong")),
+     ("fold_groups", "fold_ruling_first", "fold_lib_top_in_group", "fold_coord_ref", "fold_ref_char", "fold_aspect", "fold_occluded", "fold_occluded_lib_max_cov", "fold_aspect_ctx_veto", "fold_ctx_vias")),
     (lambda p: p.fold_ruling_first, ("fold_ruling_first",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
     (lambda p: p.fold_lib_top_in_group, ("fold_lib_top_in_group",)),    # 缺省 true（2026-12-06 起）：写 false 才进 dump／指纹
     (lambda p: not p.fold_coord_ref, ("fold_coord_ref",)),
@@ -253,7 +261,6 @@ _DUMP_DROP: tuple = (
     (lambda p: p.fold_aspect is None, ("fold_aspect",)),
     (lambda p: p.fold_aspect_ctx_veto is None, ("fold_aspect_ctx_veto",)),
     (lambda p: not p.fold_ctx_vias, ("fold_ctx_vias",)),
-    (lambda p: p.fold_ctx_strong, ("fold_ctx_strong",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
     (lambda p: p.ruling_override_groups is None, ("ruling_override_groups",)),
     (lambda p: p.ruling_ref_lead_min_unseen is None, ("ruling_ref_lead_min_unseen",)),
     (lambda p: p.ruling_ref_lead_min_oov is None, ("ruling_ref_lead_min_oov",)),
@@ -270,7 +277,6 @@ _DUMP_DROP: tuple = (
     (lambda p: not (p.symbol_shape and p.symbol_shape_gap), ("symbol_shape_gap",)),
     (lambda p: not p.shadow_veto, ("shadow_conf", "shadow_veto_variant_abstain")),
     (lambda p: p.lane_group_img_veto is None, ("lane_group_img_veto",)),
-    (lambda p: p.witness3_knn_veto, ("witness3_knn_veto",)),
     (lambda p: p.witness3_near_pair_hold, ("witness3_near_pair_hold",)),    # 缺省开（12-22）：缺省不进 dump／指纹，写 false 才进
     (lambda p: p.witness3_near_pair_cov == 0.97, ("witness3_near_pair_cov",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
     (lambda p: p.witness3_top_oppose_hold, ("witness3_top_oppose_hold",)),    # 缺省开（12-25）：缺省不进 dump／指纹，写 false 才进
@@ -294,7 +300,6 @@ _DUMP_DROP: tuple = (
     (lambda p: p.ref_lib_5b_veto is None, ("ref_lib_5b_veto", "ref_lib_5b_veto_lead")),
     (lambda p: p.solo_5b_same_cov is None, ("solo_5b_same_cov",)),
     (lambda p: p.solo_5b_scope == "any", ("solo_5b_scope",)),
-    (lambda p: p.replace_form_edge_exclude, ("replace_form_edge_exclude",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
     (lambda p: not p.ref_simplified_lib, ("ref_simplified_lib",)),
     (lambda p: not p.ref_simplified_veto_chars, ("ref_simplified_veto_chars",)),    # 缺省空：不进 dump／指纹
     (lambda p: p.ref_simplified_veto, ("ref_simplified_veto",)),
@@ -313,7 +318,6 @@ _DUMP_DROP: tuple = (
     (lambda p: p.iron_ordinal_hold, ("iron_ordinal_hold",)),                  # 缺省 true（开）
     (lambda p: p.group_flow_variant_weak_margin == 0.10, ("group_flow_variant_weak_margin",)),   # 缺省 0.10（开）
     (lambda p: not p.ref_error_table, ("ref_error_table",)),
-    (lambda p: not p.ref_error_table_autofix, ("ref_error_table_autofix",)),
     (lambda p: p.lane_coord_blind_guard,
      ("lane_coord_blind_guard", "lane_coord_blind_min_n", "lane_coord_blind_lib_cov", "lane_coord_blind_gap")),
     (lambda p: not p.rare_ref, ("rare_ref_coord", "rare_ref_coord_min_cov")),
@@ -330,10 +334,9 @@ _DUMP_DROP: tuple = (
     (lambda p: list(p.group_flow_near_from_3b) == list(NEAR_FROM_3B_DEFAULT), ("group_flow_near_from_3b",)),
     (lambda p: list(p.group_flow_solver_from_3b) == list(SOLVER_FROM_3B_DEFAULT), ("group_flow_solver_from_3b",)),
     (lambda p: not p.vis3_shadow, ("vis3_shadow",)),
-    (lambda p: not p.group_flow_vis3_agree, ("group_flow_vis3_agree", "group_flow_vis3_agree_support", "group_flow_vis3_agree_conf")),
+    (lambda p: not p.group_flow_vis3_agree, ("group_flow_vis3_agree", "group_flow_vis3_agree_conf")),
     (lambda p: p.handling_read, ("handling_read",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
     (lambda p: not p.wenyi_read, ("wenyi_read", "wenyi_groups", "wenyi_models", "wenyi_prompt_shas", "wenyi_cache_pin")),
-    (lambda p: p.group_flow_hou_shape_late, ("group_flow_hou_shape_late",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
     (lambda p: p.reference_trust == 'none', ("reference_trust",)),
     (lambda p: not p.ref_topk_follow, ("ref_topk_follow",)),
     (lambda p: not p.ref_lib_coord, ("ref_lib_coord", "ref_lib_coord_cov", "ref_lib_coord_gap")),
@@ -345,8 +348,6 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.group_flow_dissent_keep, ("group_flow_dissent_keep", "group_flow_dissent_margin")),
     (lambda p: not (p.group_flow_dissent_keep and p.group_flow_dissent_l1), ("group_flow_dissent_l1",)),
     (lambda p: not p.group_flow_ref_pair, ("group_flow_ref_pair", "group_flow_ref_pair_margin")),
-    (lambda p: p.group_flow_ref_pair_coord, ("group_flow_ref_pair_coord",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
-    (lambda p: p.group_flow_pair_same_skip, ("group_flow_pair_same_skip",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
     (lambda p: not p.group_flow_review_img_need, ("group_flow_review_img_need", "group_flow_review_img_channels", "group_flow_review_img_abstain")),
     (lambda p: not p.group_flow_tolerate_extra, ("group_flow_tolerate_extra",)),
     (lambda p: not p.group_flow_provisional_skip, ("group_flow_provisional_skip",)),
@@ -355,7 +356,6 @@ _DUMP_DROP: tuple = (
      ("group_flow_pv_ref_gap", "group_flow_pv_ref_cov")),
     (lambda p: not p.group_flow_pair_shape, ("group_flow_pair_shape",)),
     (lambda p: not p.group_flow_pair_shapes, ("group_flow_pair_shapes",)),
-    (lambda p: p.group_flow_pair_shape_veto, ("group_flow_pair_shape_veto",)),    # 缺省开（12-21）：缺省不进 dump／指纹，写 false 才进
     (lambda p: not p.group_flow_pair_shape_nm_5b, ("group_flow_pair_shape_nm_5b",)),
     (lambda p: not p.group_flow_near_knn, ("group_flow_near_knn",)),
     (lambda p: not p.pair_form, ("pair_form", "pair_form_fingerprint")),
@@ -400,7 +400,6 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.pure_meaning_pairs, ("pure_meaning_pairs",)),
     (lambda p: not p._context_guard_on(), ("context_guard_cov",)),
     (lambda p: p.edge_pair_to == "freq", ("edge_pair_to",)),
-    (lambda p: p.edge_pair_follow_ref, ("edge_pair_follow_ref",)),    # 缺省 true（2026-12-12 起）：写 false 才进 dump／指纹
     (lambda p: p.edge_pair_cov == 0.92, ("edge_pair_cov",)),
     (lambda p: p.edge_pair_gap == 0.005, ("edge_pair_gap",)),
     (lambda p: p.edge_pair_group_seam_nf_gap == 0.03 or not p.edge_pair_group_seam, ("edge_pair_group_seam_nf_gap",)),

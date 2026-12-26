@@ -127,19 +127,6 @@ class CutGateParams(BaseModel):
     #: 那是双线里的细内线（墨 0.24），探针认不出，旧切点切在细线里侧反而对。`band` 仍是旧算法的值（`column_band.side_cut`
     #: 只多抹切点以外），本项照旧比 `band` 与探针。
     cut_inward_max_px: float = 10.0
-    #: `cut_too_inward` 的空谷豁免（2026-11-30，CV2；QTW 复核 #2295 时全唐文 039 还剩 7:4、165:6 两列假拒，看图都没切到字）：
-    #: 切点里侧紧挨着整列高度上全空的谷（≥4px，切线没有压着墨），且切点与探针之间那一条要么没有墨、要么只有细长的竖线
-    #: （界行残段：逐行墨宽都细、上下延伸超过列高两成）→ 这一侧不算靠里。字被切进去时切线必压着墨，过不了第一条；
-    #: 整块切掉的偏旁不细也不长，过不了第二条。false＝旧行为。
-    cut_inward_gap_exempt: bool = True
-    #: 空谷豁免按连通块判（2026-12-01，CV2；ZM 殿本 03／04／05／16／17 五册试跑，`cut_too_inward` 拒 18 列、看图 17 列没切到字，
-    #: CV0 复核：切点与探针之间都是白纸，旧判据被缝里的小墨点、短的界行残段、版框上的鼓包挡住）：切点与探针之间那一条、连同切点
-    #: 里侧 4px，里面每个连通块都得是「不是字」的三种之一才豁免——细竖线（任意长度的界行残段、裂纹）、小墨点、连着版框只鼓进来
-    #: 一点的包（见 `inward_gap_exempt`）。有一块伸进里侧去的字身、或者不细不小的独立块（可能是切掉的偏旁）就不豁免。
-    #: 不再要求切点里侧整列全空（污点页上零星噪点就过不了那条）。false＝#2328 的旧判据（整列空谷＋细长竖线）。
-    #: 标定：那 18 列放过 13 列，仍拒的 5 列全在卷首污点页（其中 17:1:6 是真切到「無」的横画）；同批页好列把切点人为往里挪
-    #: 12–45px 的 1152 次里，豁免而实际切到字身的 0 次。
-    cut_inward_gap_blob: bool = True
     #: **写本书级旗档阈值**（2026-11-29，CV2，四期 P4；缺省全关，关时不进参数 dump、产物逐字节不变）。
     #: 写本笔画粘连多，`cut_touching`（R2s）／`cut_improvable`（R2）几乎每列都有：史記 cut-gate 310 列旗档误报 84.7%，
     #: 精确率 0.20（基率 0.18），旗等于没旗。三个书级开关：
@@ -241,21 +228,11 @@ class CutGateParams(BaseModel):
     #: `cell_shrink.end_rule_trim` 同一个量法，参数同值；1px 也算带，Sheldon 12-02 定）。只记旗不拦；`end_rule_trim` 开着时这里报的是
     #: 剥不掉的残留（穿线笔画护栏拦下、线认不出的弱线）。印章压着的格、骑线格不量。0＝关。缺省值时不进参数 dump。
     end_frame_rows: int = 1
-    #: **列端带框拦截档**（2026-12-10，CV0 批「全唐文书层试」；缺省 0＝关，关时不进参数 dump、产物逐字节不变）：列首／尾字框带版框线行数
-    #: ≥ 此值（取与 `end_frame_rows` 的较大者）的格在 `cells_foreign` 里记 `hold: true`＋`end_hold: true`，走与 `foreign_hold_nb` 同一条 hold 路：
-    #: 定字收尾把这格（含已机器放行的）降回待审，doubt seg_defect、细分 `frame_residue`（manager 早已认，「框线残笔当成笔画」）；人裁格不动。
-    #: 邻字墨档已拦的格不重复记 end_hold（细分仍写 bleed）。要先跑 `end_rule_trim` 剥过再量，所以拦下的是剥不掉的残留。
-    end_frame_hold_rows: int = 0
     #: **框外一圈墨多**（2026-12-17，CV2；GUJI-787）：不看宽高比，页图上逐格量框外一圈（宽 `aspect_ring_pct`% 页宽，同 `cell_aspect_ring`
     #: 的 `ring_ink`）墨点占环的比例 ≥ 此值 → 格 hits `cell_ring_high`、`cells_foreign` 记 `ring`，列旗同名（flag，不拦）；开着时每列另记 `cells_ring`（[[格号, 子列, 环墨], …]，每个量过的格一条）。
     #: 0（缺省）＝关、不进参数 dump、产物逐字节不变；建议 0.3（Agent 在 GUJI-787 量：列图上环墨只有 0.01–0.13，页图上 0.3–0.4，
     #: 环墨 ≥0.3 的列 4/12 有切错，其余档近 0）。人钉格、大印下的格（`seal_region`）不量。
     ring_flag_min: float = 0.0
-    #: **并格拦截档**（2026-12-11，CV2，Sheldon 令不等 manager）：缺省关，关时不进参数 dump、产物逐字节不变。开了，报 `cell_wide_pair` 的格在
-    #: `cells_foreign` 里记 `hold: true`＋`wide_hold: true`（邻字墨档、列端带框档已拦的不重复记），走与 `foreign_hold_nb` 同一条 hold 路：定字收尾降回待审、
-    #: doubt seg_defect、细分 `merged`。要过与 row_segment 同一个形状判据（`jiazhu_split.wide_pair_like`）才拦。QTW 书层 A/B（k13 无 k14，26 册 83 钉列所在页）：拦 102 格，72 格落在真并格 slot，其余 30 格看图约 8 成是并格；非钉 42 页（069/090/105）拦 6 格全是「八」「心」「下」「川」等宽单字——误拦。故只给没有 k14 的书、且接受误拦时用；有 k14（jiazhu_pair_wide_aspect）的书并格已在 row_segment 拆开，不需要它。
-    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：拦截档，QTW 书层 A/B 拦 102 格里有假拦；与 `jiazhu_pair_wide_aspect`（并格判据，书层）成套用，判据只在夹注并格易发的书（全唐文、汉书）上量过，别的书未量，留书层。**
-    wide_pair_hold: bool = False
     #: **高置信拦截档**（2026-11-30，CV0；Sheldon 定「高置信时拦下」）：邻字墨 nb ≥ `foreign_hold_nb` 的格在
     #: `cells_foreign` 里记 `hold: true`，定字收尾（`char_decide`，`seed_admit_cell_state._foreign_hold_pass`）把这格（含已机器放行的）降回待审，doubt seg_defect（`pending_reason`＝seg_defect）、
     #: 细分 bleed。0＝关（只记旗）。标定：人审 186 张里 nb≥0.3 史記 6/6、全唐文 4/4、脉经 2/5、朱楓林集 0/1，
@@ -361,10 +338,6 @@ class CutGateParams(BaseModel):
             if not self.judge_net:
                 d.pop("judge_net", None)
                 d.pop("judge_min", None)
-            if self.cut_inward_gap_exempt:
-                d.pop("cut_inward_gap_exempt", None)     # 同上
-            if self.cut_inward_gap_blob:
-                d.pop("cut_inward_gap_blob", None)       # 同上
             for k_ in ("seam_band_erase",):
                 if getattr(self, k_):
                     d.pop(k_, None)                      # 缺省开（2026-12-21）：开着不进 dump，写 false 才进
@@ -386,8 +359,6 @@ class CutGateParams(BaseModel):
                 d.pop("overlap_ratio", None)
             if self.edge_ink_min == 0.0 or not self.foreign_ink:
                 d.pop("edge_ink_min", None)
-            if not self.wide_pair_hold:
-                d.pop("wide_pair_hold", None)
             if self.ring_flag_min <= 0 or not self.foreign_ink:
                 d.pop("ring_flag_min", None)
             if self.side_clip_min <= 0 or not self.foreign_ink:
@@ -395,8 +366,6 @@ class CutGateParams(BaseModel):
                 d.pop("side_clip_cells", None)
             if self.end_frame_rows == 1 or not self.foreign_ink:
                 d.pop("end_frame_rows", None)
-            if self.end_frame_hold_rows <= 0 or not self.foreign_ink:
-                d.pop("end_frame_hold_rows", None)
             if not self.cell_quality:
                 for k in ("cell_quality", "quality_hold_heads", "quality_calib", "quality_col_flag", "quality_flag_min", "quality_hold_cell",
                           "quality_hold_col_n", "quality_hold_col_min", "quality_keep"):
@@ -567,10 +536,10 @@ class CutGateStep(Step):
                         pts = inner_rule_points(raw, pts, c.border_top_in_column, c.border_bottom_in_column,
                                                 p.ink_threshold, CUT_PROBE_MARGIN)
                     d_l, d_r = c.band[0] - pts[0], pts[1] - c.band[1]
-                    if p.cut_inward_gap_exempt and max(d_l, d_r) > p.cut_inward_max_px:
+                    if max(d_l, d_r) > p.cut_inward_max_px:
                         ex_l, ex_r = inward_gap_exempt(raw, c.band, pts, c.border_top_in_column,
                                                        c.border_bottom_in_column, p.ink_threshold, CUT_PROBE_MARGIN,
-                                                       blob=p.cut_inward_gap_blob)
+                                                       blob=True)
                         d_l, d_r = (0 if ex_l else d_l), (0 if ex_r else d_r)
                     if max(d_l, d_r) > p.cut_inward_max_px:
                         side = "左" if d_l >= d_r else "右"
@@ -922,10 +891,8 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
                 nb_hold = bool(p.foreign_hold_nb and fr["nb"] >= p.foreign_hold_nb and fr["own_h"] >= p.foreign_hold_min_own_h
                                and (erase[i] is None or f["nb"] >= FOREIGN_NB_MIN)
                                and not (p.seal_no_hold and "seal_region" in (getattr(c, "flags", None) or [])))
-                end_hold = bool(p.end_frame_hold_rows > 0 and "cell_end_frame" in names and not nb_hold
-                                and end_rows >= max(p.end_frame_hold_rows, p.end_frame_rows))
-                wide_hold = bool(p.wide_pair_hold and "cell_wide_pair" in names and not nb_hold and not end_hold
-                                 and _wide_pair_shape(gray, boxes[i], thr, WIDE_PAIR_ASPECT))
+                end_hold = False
+                wide_hold = False
                 per_cell.setdefault(col.col, []).append(CellForeign(
                     nb_blob=None if nbb is None else round(nbb, 4),
                     slot=c.slot, sub=c.sub, char_id=getattr(c, "id", None),

@@ -6,6 +6,12 @@
 ## [未发版]
 
 - PATCH（横画归属线 12-26，用户令「集成到管线」；**指纹变更：只有要挪格界的页从 row_segment 起过期，其余页不变**）：笔画归属缺省开、管线自动跑。`guji-cv pipeline` 跑到定字收尾后自动出表 `corpus/stroke_moves/<册>.jsonl`，只把表变了的页从 `row_segment` 重跑；不用再手工跑 `scripts/read_alt_cells.py`、不用写四项册配置。没有整理本的页不看。关：`row_segment.stroke_moves: false`。新命令 `guji-cv stroke-moves <册>`。同时加两条判据：至少一格的概率要涨 0.25（`REF_GAIN`）；列头列尾的「一二三」让出一横不算整理本支持（版框线会被算成一横）。三国志、漢書、史記共 113 册看图 595 列，见 `doc/2-切字/笔画归属.md`。
+- PATCH（CV2 12-26，开关清理批 2；**指纹变更：无**，`check_fp_change` 登记 `code_equiv` 后 0 步变）：切字 4 步再退役 22 项死/恒开开关（CV2 7 步总计 261→239），键名全数登记进 `core/retired_params.py`（旧 YAML 写登记值静默兼容、`params_hash` 全库 0 差）：
+  - `row_segment`（130→116，-14）：固定关 `alt_k`、`alt_origins`、`alt_trigger`、`alt_judge`、`layout_off_tol`、`layout_off_always`、`jiazhu_edge_trim`、`roster_grid_slots`；固定开 `roster_frag_fix`、`roster_dense_refit`、`layout_raise_box`、`frame_edge_rules`、`end_band_clamp`、`page_map_expect`（`seg/profile.py` 未动）。
+  - `column_warp`（7→6，-1）：固定关 `rebinarize`。
+  - `column_band`（11→8，-3）：固定开 `rule_keep_blobs`；固定关 `stroke_guard_rows`、`stroke_guard_narrow_reach`。
+  - `cut_gate`（53→49，-4）：固定开 `cut_inward_gap_exempt`、`cut_inward_gap_blob`；固定关 `end_frame_hold_rows`、`wide_pair_hold`。
+  `code_equiv` 实测 `row_segment`（三國志 11 册 5 页 `9,20,69,70,101`）与 `column_warp`／`column_band`／`cut_gate`（史記 42 册 5 页 `2,14,27,100,137`）均逐字节相同，`retired_check` 核 50 册 × 1500 步次 0 差。
 
 - PATCH（CV2 12-26，开关清理批 1；**指纹变更：无**，`check_fp_change` 登记 `code_equiv` 后 0 步变）：`RowSegmentParams` 退役 17 个死开关（147→130），键名全数登记进 `core/retired_params.py`（旧 YAML 写了登记值静默兼容、`params_hash` 全库 0 差）：CV0 已定禁用的 `lattice` 组 7 项（`lattice`、`lattice_win`、`lattice_per_win`、`lattice_max_mult`、`lattice_keep`、`lattice_judge`、`lattice_n_alt`，固定关；`seg/lattice.py` 与 `cut-lattice*` bench 照常保留）以及 12-21 改缺省开且全库零册写 `false`、零页开关表引用的 10 项（`boundary_net_mixed`、`dp_fail_ink_cut`、`thin_strip_fix`、`end_ink_absorb`、`jiazhu_wide_guard`、`slots_frame_period`、`header_ref_flag`、`roster_title_dp_guard`、`forced_jz_net_veto`、`straight_seam_ink`，固定开）。`code_equiv` 实测三國志第 11 册 5 页（`9,20,69,70,101`）逐字节相同，`retired_check` 核 50 册 × 1500 步次 0 差。
 

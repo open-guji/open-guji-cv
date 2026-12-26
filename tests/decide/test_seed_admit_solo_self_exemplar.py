@@ -17,14 +17,13 @@ def test_other_page_or_column_or_missing_not_hit():
 
 
 def test_default_on_and_not_in_hash():
-    """2026-12-21 起缺省开：没写或写 true 的册指纹不变（进 _DUMP_DROP_HASH）；写 false 的册仍关。"""
-    from open_guji_cv.steps.seed_admit_params import _DUMP_DROP_HASH
-    assert SeedAdmitParams().solo_self_exemplar is True
-    drop = {k for cond, keys in _DUMP_DROP_HASH if cond(SeedAdmitParams()) for k in keys}
-    assert "solo_self_exemplar" in drop
-    drop = {k for cond, keys in _DUMP_DROP_HASH if cond(SeedAdmitParams(solo_self_exemplar=False)) for k in keys}
-    assert "solo_self_exemplar" not in drop
-    assert SeedAdmitParams(solo_self_exemplar=False).model_dump()["solo_self_exemplar"] is False
+    """2026-12-26 退役为恒开（_ALWAYS_ON，不进 dump／指纹）：写 true 照读，写 false 报错。"""
+    import pytest
+    assert "solo_self_exemplar" not in SeedAdmitParams.model_fields
+    assert SeedAdmitParams(solo_self_exemplar=True).model_dump() == SeedAdmitParams().model_dump()
+    assert "solo_self_exemplar" not in SeedAdmitParams().model_dump(mode="json", context={"hash": True})
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(solo_self_exemplar=False)
 
 
 def test_cell_id_without_vol_prefix():
@@ -59,8 +58,6 @@ def test_e2e_dianben_style_blocks_same_column_exemplar(tmp_path, monkeypatch):
     """殿本 vol01:88:6:9b 管→總：格号 `01:88:6:9b`、刻例 `v2:vol01:88:6:6b`（册段写法不同，修前不触发）。"""
     r = _run_solo(tmp_path, monkeypatch, "01", "v2:vol01:88:6:6b")
     assert not r.admit and "solo_self_exemplar" in r.doubts, (r.channel, r.doubts)
-    r = _run_solo(tmp_path, monkeypatch, "01", "v2:vol01:88:6:6b", {"solo_self_exemplar": False})
-    assert r.admit and r.channel == "match_solo" and r.char == "總"
     # 别页的刻例照放
     r = _run_solo(tmp_path, monkeypatch, "01", "v2:vol01:12:6:6b")
     assert r.admit and r.channel == "match_solo"

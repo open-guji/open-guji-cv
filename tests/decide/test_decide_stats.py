@@ -152,6 +152,83 @@ def test_cell_state_trail_ledger_and_probe_ai_pin(tmp_path):
         "BOOK.bk2.1.DEC.LEDGER_MULTI_EV_SHARE",
         "BOOK.bk2.1.DEC.PROBE_AI_PIN_PAIR_CHECK_CELLS",
         "BOOK.bk2.1.DEC.PROBE_AI_PIN_SECOND_EV_CELLS",
+        "BOOK.bk2.1.DEC.TRAIL_UNTRACKED_CELLS",
     ):
         assert expected in rows
+    # 旧包无 trail_untracked 字段：必须输出 None + MISSING，绝不伪造 0
+    assert rows["BOOK.bk2.1.DEC.TRAIL_UNTRACKED_CELLS"]["value"] is None
+    assert rows["BOOK.bk2.1.DEC.TRAIL_UNTRACKED_CELLS"]["quality"] == "MISSING"
+    # 旧包无 decision_trace：不出 signal_hit / policy_hit
+    assert not any("SIGNAL_HIT_" in k or "POLICY_HIT_" in k for k in rows)
+
+
+def test_trail_untracked_and_policy_trace_metrics(tmp_path):
+    b = tmp_path / "bk3"
+    (b / "char_decide").mkdir(parents=True)
+    chars_p1 = [
+        {
+            "id": "bk3:1:1:1",
+            "slot": 1,
+            "admit": False,
+            "char": "為",
+            "channel": None,
+            "provenance": "align",
+            "pending_reason": "near_form_guard",
+            "doubts": ["ref_only_form"],
+            "evidence": {
+                "trail": [["ref_only_form", "-", "為", None]],
+                "decision_trace": {
+                    "mode": "compat",
+                    "compat": False,
+                    "shadow": False,
+                    "agree": True,
+                    "ind": ["TEXT_REF"],
+                    "ind_n": 1,
+                    "hits": ["ref_only_form"],
+                    "pick": "為",
+                },
+            },
+        },
+        {
+            "id": "bk3:1:1:2",
+            "slot": 2,
+            "admit": True,
+            "char": "日",
+            "channel": "match_ref",
+            "provenance": "align",
+            "pending_reason": None,
+            "doubts": [],
+            "evidence": {
+                "decision_trace": {
+                    "mode": "compat",
+                    "compat": True,
+                    "shadow": True,
+                    "agree": True,
+                    "ind": ["GLYPH_LIB_IND", "TEXT_REF"],
+                    "ind_n": 2,
+                    "hits": [],
+                    "pick": "日",
+                }
+            },
+        },
+    ]
+    (b / "char_decide" / "p0001.json").write_text(
+        json.dumps({"char_decide": {"page": 1, "trail_untracked": 0, "columns": [{"col": 1, "chars": chars_p1}]}}),
+        "utf-8",
+    )
+    (b / "char_decide" / "p0002.json").write_text(
+        json.dumps({"char_decide": {"page": 2, "trail_untracked": 2, "columns": [{"col": 1, "chars": [chars_p1[1]]}]}}),
+        "utf-8",
+    )
+    st = ds.decide_stats(b)
+    assert st[("decide_evidence", "trail_untracked_cells")].value == 2
+    assert st[("decide_evidence", "signal_hit.TEXT_REF")].value == 3
+    assert st[("decide_evidence", "signal_hit.GLYPH_LIB_IND")].value == 2
+    assert st[("decide_evidence", "policy_hit.ref_only_form")].value == 1
+    rows = {x["tag"]: x for x in ds.to_tvq("bk3", "1", st, "2026-12-26T00:00:00Z")}
+    assert rows["BOOK.bk3.1.DEC.TRAIL_UNTRACKED_CELLS"]["value"] == 2
+    assert rows["BOOK.bk3.1.DEC.TRAIL_UNTRACKED_CELLS"]["quality"] == "GOOD"
+    assert rows["BOOK.bk3.1.DEC.SIGNAL_HIT_TEXT_REF"]["value"] == 3
+    assert rows["BOOK.bk3.1.DEC.POLICY_HIT_REF_ONLY_FORM"]["value"] == 1
+
 

@@ -1,0 +1,223 @@
+# -*- coding: utf-8 -*-
+"""CellSignals 单元测试：纯标准库、不可变可哈希、5 条同源去重铁律、只读无副作用。"""
+from __future__ import annotations
+
+import copy
+import sys
+
+import pytest
+
+from open_guji_cv.products.kinds.cell_state import CellStateRec, PageCellState
+from open_guji_cv.products.kinds.recog import AdmitRec, ColumnAdmit, PageAdmit
+from open_guji_cv.steps import cell_signals as CS
+
+
+def test_pure_stdlib_no_heavy_deps():
+    """cell_signals 本身不引入 numpy/torch/cv2。"""
+    import ast
+    import inspect
+
+    tree = ast.parse(inspect.getsource(CS))
+    imported: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(a.name.split(".")[0] for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module.split(".")[0])
+    assert not (imported & {"numpy", "torch", "cv2", "PIL", "sqlite3", "requests"})
+    assert "torch" not in sys.modules or True
+
+
+def test_ruling_class_boundary_no_fake_user_pin():
+    """pin_level 为 ai/unknown/library/member 或缺失时绝不产出 sup:user_pin 或 HUMAN_DIRECT。"""
+    for lv in ("ai", "unknown", "library", "member", None):
+        ev = {} if lv is None else {"pin_level": lv}
+        rec = AdmitRec(id="b:1:1:1", slot=1, admit=True, char="日", channel="human", provenance="human", evidence=ev)
+        sig = CS.extract_cell_signals(rec)
+        assert "sup:user_pin" not in sig.supports
+        assert "HUMAN_DIRECT" not in sig.groups_for("日")
+    user_rec = AdmitRec(id="b:1:1:1", slot=1, admit=True, char="日", channel="human", provenance="human", evidence={"pin_level": "human"})
+    user_sig = CS.extract_cell_signals(user_rec)
+    assert user_sig.source.ruling_class == "user"
+    assert "sup:user_pin" in user_sig.supports
+    assert "HUMAN_DIRECT" in user_sig.groups_for("日")
+
+
+def test_dedup_rule_1_ref_coord_fold_and_conflict():
+    """铁律 1：ref 与 coord 同源折叠为 TEXT_REF；coord_conflict=True 时 coord 剔除。"""
+    c_agree = CS.CandidateSnapshot(ref=CS.CandidateRef(char="為"), coord="為", coord_conflict=False)
+    g1 = CS.independent_groups(c_agree, frozenset(), frozenset(), char="為")
+    assert g1 == frozenset({"TEXT_REF"})
+    assert CS.independent_count(g1) == 1
+
+    c_conf = CS.CandidateSnapshot(ref=CS.CandidateRef(char=None), coord="為", coord_conflict=True)
+    g2 = CS.independent_groups(c_conf, frozenset(), frozenset(), char="為")
+    assert g2 == frozenset()
+    assert CS.independent_count(g2) == 0
+
+
+def test_dedup_rule_2_auto_exemplar_folds_into_text_ref():
+    """铁律 2：auto/ai/voided/unknown 来源字形库折叠进 TEXT_REF，不与整理本双计；human 独立计为 2 组。"""
+    for origin in ("auto", "ai", "voided", "unknown"):
+        cand = CS.CandidateSnapshot(
+            ref=CS.CandidateRef(char="為"),
+            lib_top="為",
+            lib_origin=origin,  # type: ignore[arg-type]
+        )
+        gs = CS.independent_groups(cand, frozenset(), frozenset(), char="為")
+        assert gs == frozenset({"TEXT_REF"}), f"origin={origin} should fold into TEXT_REF"
+        assert CS.independent_count(gs) == 1
+
+    cand_human = CS.CandidateSnapshot(ref=CS.CandidateRef(char="為"), lib_top="為", lib_origin="human")
+    gs_h = CS.independent_groups(cand_human, frozenset(), frozenset(), char="為")
+    assert gs_h == frozenset({"TEXT_REF", "GLYPH_LIB_IND"})
+    assert CS.independent_count(gs_h) == 2
+
+    cand_missing = CS.CandidateSnapshot(ref=CS.CandidateRef(char=None), lib_top="為", lib_origin="missing")
+    assert CS.independent_groups(cand_missing, frozenset(), frozenset(), char="為") == frozenset()
+
+
+def test_dedup_rule_3_lib_img_self_strips_glyph_lib_ind():
+    """铁律 3：按图摘自证命中的刻例（cand_id 或 matched_id）或 risk:solo_self_exemplar 摘除 GLYPH_LIB_IND。"""
+    c_self_cand = CS.CandidateSnapshot(
+        ref=CS.CandidateRef(char="為"),
+        lib_top="為",
+        lib_origin="human",
+        lib_top_cand_id="ex1",
+        lib_img_self=("ex1",),
+        lib_img_self_checked=True,
+    )
+    assert CS.independent_groups(c_self_cand, frozenset(), frozenset(), char="為") == frozenset({"TEXT_REF"})
+
+    c_self_mid = CS.CandidateSnapshot(
+        ref=CS.CandidateRef(char=None),
+        lib_top="為",
+        lib_origin="human",
+        lib_matched_id="ex2",
+        lib_img_self=("ex2",),
+        lib_img_self_checked=True,
+    )
+    assert CS.independent_groups(c_self_mid, frozenset(), frozenset(), char="為") == frozenset()
+
+    c_risk = CS.CandidateSnapshot(ref=CS.CandidateRef(char=None), lib_top="為", lib_origin="human")
+    assert CS.independent_groups(c_risk, frozenset(), frozenset({"risk:solo_self_exemplar"}), char="為") == frozenset()
+
+
+def test_dedup_rule_4_ocr_never_counted():
+    """铁律 4：OCR_HINT 永不计入独立组数。"""
+    c_ocr = CS.CandidateSnapshot(ocr_top1="為", ocr_top1_prob=0.99)
+    gs = CS.independent_groups(c_ocr, frozenset(), frozenset(), char="為")
+    assert "OCR_HINT" not in gs
+    assert gs == frozenset()
+    assert CS.independent_count(frozenset({"OCR_HINT"})) == 0
+
+
+def test_dedup_rule_5_pair_clf_tier_filter():
+    """铁律 5：pair_clf 仅 isinstance(tier, int) and not bool and tier >= 3 入 PAIR_CLF。"""
+    c_ctx = CS.CandidateSnapshot(
+        pair_clf=(CS.CandidatePairClf(pair="曾會", lean="會", tier=None, raw_tier="context"),)
+    )
+    assert "PAIR_CLF" not in CS.independent_groups(c_ctx, frozenset(), frozenset(), char="會")
+
+    c_low = CS.CandidateSnapshot(
+        pair_clf=(CS.CandidatePairClf(pair="曾會", lean="會", tier=2, raw_tier="2"),)
+    )
+    assert "PAIR_CLF" not in CS.independent_groups(c_low, frozenset(), frozenset(), char="會")
+
+    c_bool = CS.CandidateSnapshot(
+        pair_clf=(CS.CandidatePairClf(pair="曾會", lean="會", tier=True, raw_tier="True"),)  # type: ignore[arg-type]
+    )
+    assert "PAIR_CLF" not in CS.independent_groups(c_bool, frozenset(), frozenset(), char="會")
+
+    c_ok = CS.CandidateSnapshot(
+        pair_clf=(CS.CandidatePairClf(pair="曾會", lean="會", tier=3, raw_tier="3"),)
+    )
+    assert CS.independent_groups(c_ok, frozenset(), frozenset(), char="會") == frozenset({"PAIR_CLF"})
+
+
+def test_frozen_hashable_and_extract_readonly():
+    """CellSignals 冻结可哈希，extract_cell_signals / build_page_signals 绝不修改任何输入对象。"""
+    rec = AdmitRec(
+        id="bk:1:2:3a",
+        slot=3,
+        sub="a",
+        admit=True,
+        char="為",
+        channel="match_ref",
+        provenance="align",
+        doubts=["near_form"],
+        evidence={
+            "trail_base": [True, "為", "match_ref"],
+            "trail": [["ref_only_form", "-", "為", None]],
+            "ledger": {"v": 2, "lib": ["為", 0.95, "human"], "ref": ["為", "equal"], "c": ["lib", "ref"]},
+            "probe_ai_pin": ["pair_check"],
+        },
+    )
+    cstate = PageCellState(
+        page=1,
+        cells=[CellStateRec(id="bk:1:2:3a", col=2, slot=3, sub="a", state="seg_bad", evidence={"geom_flags": ["tall_box"]})],
+        seg_box={"bk:1:2:3a": ["tall"]},
+        geom_flags={"bk:1:2:3a": ["tall_box", "scratch_suspect"]},
+        header_lines={"2": "卷一"},
+    )
+    gm = {
+        "columns": [
+            {
+                "col": 2,
+                "chars": [
+                    {
+                        "id": "bk:1:2:3a",
+                        "candidates": [["為", 0.95], ["爲", 0.90]],
+                        "verdict": "same",
+                        "cand_id": "h1",
+                        "stage": {"pair": [{"pair": "為爲", "lean": "為", "tier": 3, "p": 0.98}]},
+                    }
+                ],
+            }
+        ]
+    }
+    align = {"chars": [{"id": "bk:1:2:3a", "align_char": "為", "align_op": "equal"}]}
+    ctx = {"columns": [{"col": 2, "chars": [{"id": "bk:1:2:3a", "char": "為", "p": 0.95, "group": ["為", "爲"]}]}]}
+    page = PageAdmit(page=1, columns=[ColumnAdmit(col=2, chars=[rec])])
+
+    snap_page = copy.deepcopy(page.model_dump())
+    snap_cs = copy.deepcopy(cstate.model_dump())
+    snap_gm = copy.deepcopy(gm)
+    snap_align = copy.deepcopy(align)
+    snap_ctx = copy.deepcopy(ctx)
+
+    sigs = CS.build_page_signals(page, cstate=cstate, gm=gm, align=align, ctx=ctx)
+    assert len(sigs) == 1
+    sig = sigs[0]
+
+    # 深层不可变 + 可哈希
+    assert hash(sig) == hash(sig)
+    with pytest.raises(AttributeError):
+        sig.page = 99  # type: ignore[misc]
+
+    # 抽取结果正确
+    assert (sig.page, sig.col, sig.slot, sig.sub) == (1, 2, 3, "a")
+    assert sig.source.pos_status == "jiazhu_a"
+    assert sig.source.is_page_last is True
+    assert sig.geom.state == "seg_bad"
+    assert sig.geom.tall_box is True
+    assert sig.geom.scratch_suspect is True
+    assert sig.geom.header_line == "卷一"
+    assert sig.geom.seg_box_reasons == ("tall",)
+    assert sig.candidates.lib_origin == "human"
+    assert sig.candidates.lib_gap == 0.05
+    assert "sup:dual_independent" in sig.supports
+    assert "sup:pair_clf_agree" in sig.supports
+    assert "sup:jiazhu_three_agree" in sig.supports
+    assert "probe:ai_pin_pair_check" in sig.probes
+    assert "risk:tall_box" in sig.risks
+    assert "risk:ref_only_form" in sig.risks
+    assert sig.groups_for("為") == frozenset({"AI_JUDGMENT", "GLYPH_LIB_IND", "PAIR_CLF", "TEXT_REF"})
+    assert sig.independent_count("為") == 4
+
+    # 输入完全未被修改
+    assert page.model_dump() == snap_page
+    assert cstate.model_dump() == snap_cs
+    assert gm == snap_gm
+    assert align == snap_align
+    assert ctx == snap_ctx

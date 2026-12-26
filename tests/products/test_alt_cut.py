@@ -1006,7 +1006,7 @@ def test_seed_admit_no_cand_pins_alt_cols_not_disk(tmp_path, monkeypatch):
             return PageAlignRef(page=page)           # 本步上游：没有候选列、没挑列
 
         def params_for(self, step):
-            return NS(alt_pick_k=0, alt_slot_guard=False)
+            return NS(alt_pick_k=0)
 
     def fake_run_page(self, ctx, page):
         seen["cols"] = alt_cols_of("b", 3, st)

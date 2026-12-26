@@ -484,6 +484,7 @@ class PageAdmit(BaseModel):
     n_code_fix: int = 0        # pua_code_table：按私用码表改了字的格数；0 不落盘
     n_code_mismatch: int = 0   # pua_code_table：这一遍之后放行字仍≠码表字的格数（人裁与码表冲突等）；0 不落盘
     n_seed: int = 0            # 冷启动种子（provenance=seed，不算人裁）仍放行的格数，单列统计；0 不落盘（CV4 12-14）
+    trail_untracked: int | None = None   # final_gate 检出未经 traced 的改动格数；None 不落盘，0 落盘以区分新旧产物
 
     @model_serializer(mode="wrap")
     def _drop_empty_alt(self, handler):
@@ -499,6 +500,8 @@ class PageAdmit(BaseModel):
         for k in ("n_code_fix", "n_code_mismatch", "n_seed"):
             if isinstance(d, dict) and not d.get(k):
                 d.pop(k, None)
+        if isinstance(d, dict) and d.get("trail_untracked") is None:
+            d.pop("trail_untracked", None)
         return d
 
     def column(self, col: int) -> ColumnAdmit | None:
