@@ -72,7 +72,7 @@ def test_ref_char_not_shifted_goes_back_to_review(monkeypatch):
 
 def test_keep_list_human_nonring_and_nonadmitted_untouched(monkeypatch):
     (n_new, n_back), r = _run(
-        {1: {"char": "曰"}, 2: {"char": "口"}, 3: {"char": "宋", "provenance": "human", "channel": "human"},
+        {1: {"char": "曰"}, 2: {"char": "口"}, 3: {"char": "宋", "provenance": "human", "channel": "human", "evidence": {"pin_level": "human"}},
          4: {"char": "二"}, 5: {"admit": False, "char": None}, 6: {"char": "宋", "doubts": ["occluded"]}},
         {s: "宋" for s in range(1, 7)},
         {1: _gray(_ring()), 2: _gray(_ring()), 3: _gray(_ring()), 4: _gray(_cross()), 5: _gray(_ring()), 6: _gray(_ring())},

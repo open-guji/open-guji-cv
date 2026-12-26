@@ -13,6 +13,7 @@ from ..products.kinds.recog import PageMatch
 from ..utils.gap import is_gap
 from .decide import _opt
 from .seed_admit_common import _LANE_HARD, _pinned_char
+from ..core.ruling_class import is_user_pin
 from ..core.table_cols import is_table_col
 from .seed_admit_common import _demote
 from .seed_admit_params import SeedAdmitParams
@@ -557,7 +558,7 @@ def _ring_guard_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: list
     for col in out:
         by_pos = {(r.slot, r.sub or ""): r for r in (col.chars or [])}
         for rec in col.chars or []:
-            if not rec.admit or rec.provenance == "human" or rec.channel == "human":
+            if not rec.admit or is_user_pin(rec):
                 continue
             if not rec.char or rec.char in RING_GUARD_KEEP:
                 continue
@@ -583,6 +584,8 @@ def _ring_guard_pass(ctx: RunContext, page: int, p: "SeedAdmitParams", out: list
                 nm = mmap.get(nxt.id) if nxt is not None else None
                 nxt_chars = {c for c in (getattr(nxt, "char", None), getattr(nm, "char", None)) if c}
                 via = "ref_shift" if ref in nxt_chars else None
+            if via and (rec.provenance == "human" or rec.channel == "human"):
+                via = None                     # 非 user 级的 human 标记格（AI 钉／老库未知级别）只退待审，不盲改放 ○
             _demote(rec, "ring_guard")
             ev = dict(rec.evidence or {})
             ring = {"via": via or "hold", "prev": prev, "ref": ref,
@@ -776,7 +779,7 @@ def _seg_box_pass(ctx: RunContext, page: int, out: list, kinds,
     for col in out:
         for rec in col.chars or []:
             why = bad.get(rec.id)
-            if not why or rec.provenance == "human" or rec.channel == "human":
+            if not why or is_user_pin(rec):
                 continue
             ev = {**(rec.evidence or {}), "seg_box": list(why)}
             kind = next((SEG_BOX_KIND[w] for w in why if w in SEG_BOX_KIND), None)
@@ -885,9 +888,9 @@ def _flat_bar_pass(ctx: RunContext, page: int, out: list, chars: str = FLAT_BAR_
     字框形状像框线残段（`flat_bar_defects`）的格退回待审：doubt `seg_defect`＋`flat_bar`（待审原因归 seg_defect，细分 frame_residue），
     `evidence.flat_bar` 记判据。没放行的格不碰。读不到 char_index 就当没有、不挡收尾。"""
     cand = {rec.id for col in out for rec in (col.chars or [])
-            if rec.admit and rec.char and rec.char in chars and rec.provenance != "human" and rec.channel != "human"}
+            if rec.admit and rec.char and rec.char in chars and not is_user_pin(rec)}
     vcand = {rec.id for col in out for rec in (col.chars or [])
-             if rec.admit and rec.char and rec.char in VBAR_CHARS and rec.provenance != "human" and rec.channel != "human"}
+             if rec.admit and rec.char and rec.char in VBAR_CHARS and not is_user_pin(rec)}
     if not cand and not vcand:
         return 0
     try:
@@ -1544,7 +1547,7 @@ def _foreign_hold_pass(ctx: RunContext, page: int, out: list, holds: dict[str, d
     for col in out:
         for rec in col.chars or []:
             f = holds.get(rec.id)
-            if f is None or rec.provenance == "human" or rec.channel == "human":
+            if f is None or is_user_pin(rec):
                 continue
             if rec.id in keep and rec.admit:   # `hold_keep_ref_agree`：机器＝参校且库首位高分，不降（记 evidence，不加 doubt）；keep 是前面算的，中途已被别的闸降掉的格照旧走下面（留 seg_defect 记号）
                 rec.evidence = {**(rec.evidence or {}), "foreign_ink": f, "hold_kept": "foreign_hold"}

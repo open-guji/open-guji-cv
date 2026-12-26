@@ -11,8 +11,8 @@ def _cell(cid, w, h, sub=None):
     return {"id": cid, "cell_type": "char", "sub": sub, "height": float(h), "width": float(w), "bbox_page": [0, 0, w, h]}
 
 
-def _rec(cid, ch, admit=True, prov="match", channel="match_ref"):
-    return NS(id=cid, char=ch, admit=admit, provenance=prov, channel=channel, doubts=[], evidence=None)
+def _rec(cid, ch, admit=True, prov="match", channel="match_ref", evidence=None):
+    return NS(id=cid, char=ch, admit=admit, provenance=prov, channel=channel, doubts=[], evidence=dict(evidence or {}))
 
 
 # 全库回放里必拦的真例（宽×高，来自各册 cell_shrink）
@@ -37,7 +37,7 @@ def test_normal_shapes_pass():
 def test_pass_demotes_only_non_human_shi_bu():
     cells = [_cell("v:1:1:1", 14, 120), _cell("v:1:1:2", 14, 120), _cell("v:1:1:3", 14, 120), _cell("v:1:1:4", 15, 124), _cell("v:1:1:5", 60, 120)]
     ctx = NS(product=lambda kind, page: {"columns": [{"col": 1, "chars": cells}]}, log=lambda m: None)
-    shi, human, bu, shang, ok = (_rec("v:1:1:1", "十"), _rec("v:1:1:2", "十", prov="human", channel="human"),
+    shi, human, bu, shang, ok = (_rec("v:1:1:1", "十"), _rec("v:1:1:2", "十", prov="human", channel="human", evidence={"pin_level": "human"}),
                                   _rec("v:1:1:3", "卜"), _rec("v:1:1:4", "上"), _rec("v:1:1:5", "十"))
     n = _flat_bar_pass(ctx, 1, [NS(chars=[shi, human, bu, shang, ok])])
     assert n == 2 and not shi.admit and not bu.admit

@@ -68,7 +68,7 @@ def test_foreign_hold_pass_demotes_admitted_not_human():
     from types import SimpleNamespace as NS
     from open_guji_cv.steps.seed_admit_cell_state import _foreign_hold_pass
     a = NS(id="b:1:1:1", char="甲", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])
-    h = NS(id="b:1:1:2", char="乙", admit=True, channel="human", provenance="human", evidence={}, doubts=[])
+    h = NS(id="b:1:1:2", char="乙", admit=True, channel="human", provenance="human", evidence={"pin_level": "human"}, doubts=[])
     c = NS(id="b:1:1:3", char="丙", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])
     out = [NS(chars=[a, h, c])]
     holds = {a.id: {"nb": 0.35, "out": 0.0, "hl_rows": 0}, h.id: {"nb": 0.5, "out": 0.0, "hl_rows": 0}}
@@ -541,7 +541,7 @@ def test_foreign_hold_pass_end_hold_kind_frame_residue():
     from types import SimpleNamespace as NS
     from open_guji_cv.steps.seed_admit_cell_state import _foreign_hold_pass, _hold_rec
     a = NS(id="b:1:1:22", char="一", admit=True, channel="lib", provenance="match", evidence={}, doubts=[])
-    h = NS(id="b:1:1:21", char="乙", admit=True, channel="human", provenance="human", evidence={}, doubts=[])
+    h = NS(id="b:1:1:21", char="乙", admit=True, channel="human", provenance="human", evidence={"pin_level": "human"}, doubts=[])
     f = NS(nb=0.0, out=0.0, hl_rows=0, end_hold=True, end_rows=3)
     holds = {a.id: _hold_rec(f), h.id: _hold_rec(f)}
     assert holds[a.id]["end_hold"] and holds[a.id]["end_rows"] == 3
