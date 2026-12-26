@@ -5,7 +5,7 @@
 | 位置 | 步骤 id | 产出 |
 |---|---|---|
 | 4a 参照对位 | `align_ref` | 整理本（参校文本）与字格逐字对位，给每格整理本说的字（要语料；不读字块图，2026-11-22 起从 3 识字移来） |
-| 4b 上下文 | `context_decide`、`context_rank` | 按前后文给候选排序：`context_decide` 门槛化给首选（要语料），`context_rank` 填空重排（缺省关） |
+| 4b 上下文 | `context_decide`、[`context_layered`](上下文意见.md)、`context_rank` | 按前后文给候选排序：`context_decide` 门槛化给首选（要语料），`context_rank` 填空重排（缺省关） |
 | 4c 格况 | `cell_state`（缺省开，收尾必需上游；2026-11-28） | 这一格有没有要定的字：有字／空白／遮挡／印章／切坏／非字 |
 | 4d 字组 | `group_decision`（缺省开，收尾必需上游；只出原料、不定字） | 已登记字组里的格：入口归属、3b 看图判法快照、字框宽高比，供收尾合证据 |
 | 收尾 | `char_decide`（旧名 `seed_admit`，新旧名并认，见 [pending_reason.md](pending_reason.md)） | 每格最后判断：自动放行（带通道）或落人审（带待审原因）；进库走裁定事件 |

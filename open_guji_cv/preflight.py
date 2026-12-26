@@ -120,6 +120,10 @@ def check_hard(eng, steps: list[str]) -> list[str]:
         msg = ctx_lm_problem()
         if msg:
             out.append(msg)
+    if "context_layered" in steps and _params(eng, "context_layered", "enabled"):
+        from .clustering import ctx_ngram
+        if not ctx_ngram.index_path().is_file():
+            out.append(f"4b 语料计数索引没取回（{ctx_ngram.REL_PATH}）：先 `guji model fetch`")
     if ADMIT_STEP_ACTIVE in steps:
         msg = _l2_encoder_problem(_l2_models(eng))
         if msg:
