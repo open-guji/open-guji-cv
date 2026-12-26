@@ -30,8 +30,15 @@ from pathlib import Path
 
 
 def revgate_allow_u_enabled() -> bool:
-    """`RevGate` 读口是否启用「无 `source_rev` + 唯一 `u` 同格」档（缺省关，环境变量 `GUJI_REVGATE_ALLOW_U=1` 开）。"""
-    return os.environ.get("GUJI_REVGATE_ALLOW_U", "").strip().lower() in ("1", "true", "yes", "on")
+    """`RevGate` 读口是否启用「无 `source_rev` + 唯一 `u` 同格」档（缺省开；设 `GUJI_REVGATE_ALLOW_U=0` 可关）。
+
+    SA17（2026-12-25）实测：康熙 04 +638、康熙 03 +493、殿本全书 99 册 +2,004，错 `source_rev` 0 误放。
+    写口 `EventLog.append` 仍显式固定 `allow_u=False`。
+    """
+    raw = os.environ.get("GUJI_REVGATE_ALLOW_U")
+    if raw is None or not raw.strip():
+        return True
+    return raw.strip().lower() not in ("0", "false", "no", "off")
 
 
 def _ledger_sig(feedback_dir: Path | None, book: str) -> tuple[int, int] | None:
