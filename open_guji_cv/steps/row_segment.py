@@ -250,13 +250,33 @@ def _colgold_path(rel: str):
     return (root / p) if root is not None else p
 
 
-def _layout_kw(lay: dict, occ: set, n_body: int, n_raised: int):
+def _layout_kw(lay: dict, occ: set, n_body: int, n_raised: int,
+               *, use_runs_spec: bool = False, seg_params=None):
     """逐列格位表的一行 → (segment_column 参数, forced_jiazhu, forced_main)。两半都有字的夹注格强制拆、正文格强制整，
-    只有一半有字的夹注格（half）只发墨多的一半。"""
+    只有一半有字的夹注格（half）只发墨多的一半。`use_runs_spec=True` 且 `lay` 含无损细节键时另附
+    `half_a_notes`、`half_b_notes`、`note_run_counts`（按 `seg_params` 检查套书 `segment_column` 签名）。"""
     notes = set(lay.get("notes", ())) & occ
     half = set(lay.get("half", ())) & occ
-    return ({"slot_mask": slot_mask_from_occupied(occ, n_body, n_raised), "half_notes": half or None},
-            notes or None, (occ - notes - set(lay.get("half", ()))) or None)
+    kw: dict = {"slot_mask": slot_mask_from_occupied(occ, n_body, n_raised), "half_notes": half or None}
+    if use_runs_spec:
+        if "half_a" in lay and (seg_params is None or "half_a_notes" in seg_params):
+            ha = set(lay.get("half_a") or ()) & occ
+            if ha:
+                kw["half_a_notes"] = ha
+        if "half_b" in lay and (seg_params is None or "half_b_notes" in seg_params):
+            hb = set(lay.get("half_b") or ()) & occ
+            if hb:
+                kw["half_b_notes"] = hb
+        if "runs_spec" in lay and (seg_params is None or "note_run_counts" in seg_params):
+            nr = [
+                {"start": r["start"], "end": r["end"], "n_a": r["n_a"], "n_b": r["n_b"],
+                 "dense": bool(r.get("dense", False))}
+                for r in (lay.get("runs_spec") or ())
+                if r.get("t") == "note" and r.get("start") in occ and r.get("end") in occ
+            ]
+            if nr:
+                kw["note_run_counts"] = nr
+    return (kw, notes or None, (occ - notes - set(lay.get("half", ()))) or None)
 
 
 #: 格线穿字判据：格线上下 ±2 行、列宽中间 80% 的墨占比都 ≥ 这个值，算这条线横穿了字
@@ -1592,6 +1612,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (),
     "manual_follow_window": (), "cut_glyph_line": (), "adopt_rel": (), "adopt_rel_min": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "jiazhu_seam_prior": (), "jiazhu_tail_widen": (), "jiazhu_left_solo": (), "page_map_overrides": (),
     "blank_column_bars": (),   # 2026-12-24 改回缺省关（CV0 定）：缺省关不进 dump，同原缺省开的哈希
+    "use_dzg_runs_spec": (),
 }
 #: 缺省开的开关：开着不进 dump。
 _DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect", "frame_edge_rules", "end_band_clamp",
@@ -1785,6 +1806,10 @@ class RowSegmentParams(BaseModel):
     no_table_raise_guard: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     layout_prior: str = DEFAULT_LAYOUT
     layout_fingerprint: str = ""         # 表内容 sha，开关开着时自动填（表一改 → Step3 判过期）
+    #: **启用殆知阁无损格位细节（`half_a`/`half_b`/`runs_spec`）**（Stage 2，缺省关）：
+    #: 保留小注半格左右侧别（`half_a_notes`/`half_b_notes`），密排小注按精确 `(n_a, n_b)` 切分（`note_run_counts`）。
+    #: False（缺省）＝不进参数 dump、缓存与产物逐字节不变。
+    use_dzg_runs_spec: bool = False
     #: **格位表的格数大于版式行数时按表放宽**（2026-11-02，史記文淵閣本）：`n_body_slots` 取自 `chars_per_line`（21），
     #: 但雙行小注的列常排 22–24 行（小字行距比大字小），逐列格位表（daizhige）按实际行数记 22–24 个格位；
     #: 切分被卡在 21 格，最末几格被并成一个超高格，字整列少读（史記 01–10 册正文待审里约 140 格因此没有整理本字）。
@@ -2572,7 +2597,8 @@ class RowSegmentStep(Step):
             layout = {}                      # 册配置说整册没有逐列参照：没东西可配页
         elif p.page_map != "off":
             from .row_segment_pagemap import layout_for
-            layout = layout_for(ctx, p.page_map, _pm_pins(p), _pm_ref(p))
+            layout = (layout_for(ctx, p.page_map, _pm_pins(p), _pm_ref(p), include_detail=True)
+                      if p.use_dzg_runs_spec else layout_for(ctx, p.page_map, _pm_pins(p), _pm_ref(p)))
         else:
             layout = load_layout(p.layout_prior, ctx.book.id) if p.layout_prior else {}
         if p.layout_off_pages and layout:
@@ -2686,7 +2712,9 @@ class RowSegmentStep(Step):
                         if lay_cuts != [float(y) for y in lay["cuts"]]:
                             lay_cuts_dy = round(max(abs(a - float(b)) for a, b in zip(lay_cuts, lay["cuts"])), 1)
                 top_slack = gc.border_top if want else gc.top_slack
-                lay_kw, forced_jz, forced_main = _layout_kw(lay, occ, n_body_col, n_raised_col)
+                def _lkw(lay_, occ_, nb_, nr_):
+                    return _layout_kw(lay_, occ_, nb_, nr_, use_runs_spec=p.use_dzg_runs_spec, seg_params=_sig)
+                lay_kw, forced_jz, forced_main = _lkw(lay, occ, n_body_col, n_raised_col)
             base = dict(col=gc.col, n_body_slots=n_body_col, n_raised=n_raised_col,
                         period=gate.period, ref_w=gate.ref_w, content_x=gc.content_x,
                         border_top=gc.border_top, border_bottom=gc.border_bottom,
@@ -2933,7 +2961,7 @@ class RowSegmentStep(Step):
                 cands = [(r, n_raised_col, top_slack, occ, "")]
                 if lay_alt is not None:
                     n_r2, t_s2, occ2 = lay_alt
-                    r2 = _seg(n_body_col, (n_r2, t_s2) + _layout_kw(lay, occ2, n_body_col, n_r2))
+                    r2 = _seg(n_body_col, (n_r2, t_s2) + _lkw(lay, occ2, n_body_col, n_r2))
                     if r2 is not None:
                         cands.append((r2, n_r2, t_s2, occ2, f"layout_raise_gate：抬头按闸 {n_r2} 格（表 {int(lay.get('raised', 0))} 格）"))
                 # 闸认出了抬头框、表记得更低：表的字整体挪到闸的级数再切一张（见 `layout_raise_box`）
@@ -2943,7 +2971,7 @@ class RowSegmentStep(Step):
                         and min(lay.get("slots") or [0]) == 1 and _raise_box_real(wins, gc.col, gate.period)):
                     lay_rr = _reraise(lay, gate_raised)
                     occ_rr = set(lay_rr["slots"])
-                    r_rr = _seg(n_body_col, (gate_raised, gc.top_slack) + _layout_kw(lay_rr, occ_rr, n_body_col, gate_raised))
+                    r_rr = _seg(n_body_col, (gate_raised, gc.top_slack) + _lkw(lay_rr, occ_rr, n_body_col, gate_raised))
                     if r_rr is not None:
                         cands.append((r_rr, gate_raised, gc.top_slack, occ_rr,
                                       f"layout_reraise_box：表按闸抬头框重编到 {gate_raised} 格（表 {int(lay.get('raised', 0))} 格）"))
@@ -2956,14 +2984,14 @@ class RowSegmentStep(Step):
                         if occ_s is None:
                             continue
                         lay_s = _shift_lay(_lay_of(c_[4]), d_)
-                        rs_ = _seg(n_body_col, (c_[1], c_[2]) + _layout_kw(lay_s, occ_s, n_body_col, c_[1]))
+                        rs_ = _seg(n_body_col, (c_[1], c_[2]) + _lkw(lay_s, occ_s, n_body_col, c_[1]))
                         if rs_ is not None:
                             cands.append((rs_, c_[1], c_[2], occ_s, f"layout_shift{d_:+d}" + (f"（{c_[4]}）" if c_[4] else "")))
                 if gc.col in grids:
                     for c_ in list(cands):
                         # 挪一格的候选要配挪过的表（夹注、半格按表的格号认，1.45 前等距格网配的是没挪的表）
                         lay_g = _shift_lay(_lay_of(c_[4]), int(c_[4][12:14])) if c_[4].startswith("layout_shift") else _lay_of(c_[4])
-                        rg = _seg(n_body_col, (c_[1], c_[2]) + _layout_kw(lay_g, c_[3], n_body_col, c_[1]), grid=True)
+                        rg = _seg(n_body_col, (c_[1], c_[2]) + _lkw(lay_g, c_[3], n_body_col, c_[1]), grid=True)
                         if rg is not None:
                             cands.append((rg, c_[1], c_[2], c_[3], "uniform_grid" + (f"（{c_[4]}）" if c_[4] else "")))
 
@@ -2976,7 +3004,7 @@ class RowSegmentStep(Step):
                                                gc.border_bottom, gate.period, p.ink_threshold)
                         if tb is None:
                             continue
-                        rt = _seg(n_body_col, (c_[1], c_[2]) + _layout_kw(lay_t, c_[3], n_body_col, c_[1]), bounds=tb)
+                        rt = _seg(n_body_col, (c_[1], c_[2]) + _lkw(lay_t, c_[3], n_body_col, c_[1]), bounds=tb)
                         if rt is not None:
                             cands.append((rt, c_[1], c_[2], c_[3], "layout_title_fit" + (f"（{c_[4]}）" if c_[4] else "")))
 
@@ -3066,7 +3094,7 @@ class RowSegmentStep(Step):
                     if p.grid_end_regrow and cands[best][4].startswith("uniform_grid") and gc.col in grids and not human_col:
                         best, grown = _regrow_grid_end(
                             cands, best, scores, junk, img, gc, grids[gc.col], n_body_col, gate, p, lay, _lay_of, _seg, _score, _junk,
-                            in_seal if cands[best][3] else in_seal_j, _seal_impl)
+                            in_seal if cands[best][3] else in_seal_j, _seal_impl, lkw=_lkw)
                         if grown:
                             n_body_col = grown
                             base = dict(base, n_body_slots=grown)
@@ -3078,7 +3106,7 @@ class RowSegmentStep(Step):
                             break
                         rb, n_rb, t_sb, occ_b, why_b = cands[best]
                         lines = sorted(rb.boundaries + cuts[:1])
-                        alt = (n_rb, t_sb) + _layout_kw(_lay_of(why_b), occ_b, n_body_col, n_rb)
+                        alt = (n_rb, t_sb) + _lkw(_lay_of(why_b), occ_b, n_body_col, n_rb)
                         trial = []
                         for i in range(len(lines)):            # 去掉第 i 条；去端线 = 丢掉列端那一格
                             ri = _seg(n_body_col, alt, bounds=lines[:i] + lines[i + 1:])
@@ -4433,7 +4461,7 @@ def _pm_ref(p: "RowSegmentParams") -> dict | None:
     return None
 
 
-def _regrow_grid_end(cands, best, scores, junk, img, gc, grid, n_body_col, gate, p, lay, lay_of, seg, score, junkf, in_seal, seal_impl):
+def _regrow_grid_end(cands, best, scores, junk, img, gc, grid, n_body_col, gate, p, lay, lay_of, seg, score, junkf, in_seal, seal_impl, lkw=None):
     """选中等距格网时看列端：格网之外还有整字的墨就在那端接一格重切（见 `RowSegmentParams.grid_end_regrow`）。
     返回 (best, 新正文格数或 0)；成功时把新候选追加进 cands／junk／scores。"""
     rb, n_rb, t_sb, occ_b, why_b = cands[best]
@@ -4455,7 +4483,7 @@ def _regrow_grid_end(cands, best, scores, junk, img, gc, grid, n_body_col, gate,
         if occ2 is None:
             return best, 0
         n2, lines, occ2, lay2 = n_body_col + 1, [gb[0] - grid.pitch] + gb, occ2 | {1}, _shift_lay(lay_b, 1)
-    r2 = seg(n2, (n_rb, t_sb) + _layout_kw(lay2, occ2, n2, n_rb), bounds=lines)
+    r2 = seg(n2, (n_rb, t_sb) + (lkw if lkw is not None else _layout_kw)(lay2, occ2, n2, n_rb), bounds=lines)
     if r2 is None:
         return best, 0
     c2 = (r2, n_rb, t_sb, occ2, "grid_end_regrow（" + why_b + "）" if why_b else "grid_end_regrow")
@@ -4477,7 +4505,27 @@ def _shift_occ(occ: set, d: int, n_body: int) -> set | None:
 
 
 def _shift_lay(lay: dict, d: int) -> dict:
-    return dict(lay, **{k: [s + d for s in lay.get(k, ())] for k in ("slots", "notes", "half")})
+    out = dict(lay, **{k: [s + d for s in lay.get(k, ())] for k in ("slots", "notes", "half")})
+    for k in ("half_a", "half_b"):
+        if k in lay:
+            out[k] = [s + d for s in lay[k] if s > 0 and s + d > 0]
+    if "runs_spec" in lay:
+        shifted = []
+        for r in lay["runs_spec"]:
+            if r.get("t") == "note":
+                a_sl = [s + d for s in r.get("a_slots", ()) if s > 0 and s + d > 0]
+                b_sl = [s + d for s in r.get("b_slots", ()) if s > 0 and s + d > 0]
+                all_sl = a_sl + b_sl
+                if all_sl:
+                    shifted.append(dict(r, start=min(all_sl), end=max(all_sl), a_slots=a_sl, b_slots=b_sl))
+                elif r.get("start", 0) > 0 and r.get("end", 0) > 0 and r["start"] + d > 0:
+                    shifted.append(dict(r, start=r["start"] + d, end=r["end"] + d))
+            else:
+                s0, s1 = r.get("start", 0), r.get("end", 0)
+                if s0 > 0 and s1 > 0 and s0 + d > 0:
+                    shifted.append(dict(r, start=s0 + d, end=s1 + d))
+        out["runs_spec"] = shifted
+    return out
 
 
 def _raise_box_real(wins, col: int, period: float) -> bool:
@@ -4509,7 +4557,25 @@ def _reraise(lay: dict, n_raised: int) -> dict:
         pos = _slot_to_pos(s, r)
         return pos - n_raised - 1 if pos <= n_raised else pos - n_raised
 
-    return dict(lay, raised=n_raised, **{k: [mv(s) for s in lay.get(k, ())] for k in ("slots", "notes", "half")})
+    out = dict(lay, raised=n_raised, **{k: [mv(s) for s in lay.get(k, ())] for k in ("slots", "notes", "half")})
+    for k in ("half_a", "half_b"):
+        if k in lay:
+            out[k] = [mv(s) for s in lay[k]]
+    if "runs_spec" in lay:
+        reraised = []
+        for item in lay["runs_spec"]:
+            if item.get("t") == "note":
+                a_sl = [mv(s) for s in item.get("a_slots", ())]
+                b_sl = [mv(s) for s in item.get("b_slots", ())]
+                all_sl = a_sl + b_sl
+                if all_sl:
+                    reraised.append(dict(item, start=min(all_sl), end=max(all_sl), a_slots=a_sl, b_slots=b_sl))
+                else:
+                    reraised.append(dict(item, start=mv(item["start"]), end=mv(item["end"])))
+            else:
+                reraised.append(dict(item, start=mv(item["start"]), end=mv(item["end"])))
+        out["runs_spec"] = reraised
+    return out
 
 
 def _slot_to_pos(slot: int, n_raised: int) -> int:

@@ -1907,6 +1907,9 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_heads=None,
                     half_a_left=None,
                     jiazhu_pair_ok=None,
+                    half_a_notes: "set[int] | None" = None,
+                    half_b_notes: "set[int] | None" = None,
+                    note_run_counts: "list[dict] | None" = None,
                     **dp_kwargs) -> RowBoundaryResult | None:
     """**Step 3 的正门**：Step 2 的单列矩形图 → 带类型的字格列表。
 
@@ -2333,13 +2336,18 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
         if jiazhu_seam_prior > 0 and runs:   # 缝的列先验（书级开关，缺省关）：缝离本列中位缝太远、中位缝旁有更干净的缝 → 挪过去
             runs = jiazhu_split.seam_prior_snap(runs, tail_a, jzp, ruler, jiazhu_seam_prior, ink_threshold)
         # 表说只有一半有字的夹注格：并进段（缝取段的中位数），发格时只发墨多的一半
-        if half_notes and runs:
-            cx_mid = float(np.median(list(runs.values())))
+        _ref_half = (half_a_notes or set()) | (half_b_notes or set())
+        if (half_notes or _ref_half) and (runs or _ref_half):
+            cx_mid = float(np.median(list(runs.values()))) if runs else None
             for pos in sorted(nonblank):
-                if _pos_to_slot(pos, n_raised) in half_notes and pos not in main_pos:
+                slot_p = _pos_to_slot(pos, n_raised)
+                in_hn = bool(half_notes) and slot_p in half_notes
+                in_ref_h = slot_p in _ref_half
+                if ((in_hn and runs) or in_ref_h) and pos not in main_pos:
+                    ref_b = bool(half_b_notes) and slot_p in half_b_notes
                     # `jiazhu_pair_wide_aspect` 开着时：墨左缘在 0.35 格宽以左的格不是「只有右半有字」（表错一格，蘿被当成半格）
                     if (jiazhu_pair_wide_aspect > 0 and pos in jzp and jiazhu_split._ink_left(jzp[pos], ink_threshold) < HALF_NOTE_MIN_LEFT
-                            and not (jiazhu_left_solo and jiazhu_split.left_line_only(jzp[pos], ink_threshold))):
+                            and not ((jiazhu_left_solo or ref_b) and jiazhu_split.left_line_only(jzp[pos], ink_threshold))):
                         # 判成整宽字了，别的判据（半格尾收编、分类器）残留的偏心缝要一并撤掉，否则整宽字被按偏心缝劈成窄条
                         # （后汉书 10:3:6 slot 20：墨从 2% 起、缝在 19%，劈出 43px 与 163px 两格）
                         if not jiazhu_wide_guard:
@@ -2350,7 +2358,8 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                             if pos in runs and pos not in tail_a and not (HALF_NOTE_SEAM_LO <= runs[pos] / jzp[pos].shape[1] <= HALF_NOTE_SEAM_HI):
                                 runs.pop(pos, None)
                             continue
-                    runs.setdefault(pos, cx_mid)
+                    cx_use = cx_mid if cx_mid is not None else float(patches[pos].shape[1]) / 2.0
+                    runs.setdefault(pos, cx_use)
                     one_half.add(pos)
         suspect = jiazhu_split.suspect_full_width_cells(runs, jzp, ink_threshold)
         # 單行小注（小字只占右半、左半空着）：zongmu 两册没有这种版式，原判据
@@ -2369,9 +2378,10 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 solo[pos] = jiazhu_split.right_half_left_edge(jzp[pos], ink_threshold)
         # 表说只有一半有字、判据又认成單行小注的格（列里没有雙行段时，如小写靠右的「臣」）：表说它是夹注的一半，
         # 按半格发（缝取小注左缘，只发墨多的那半），不发 jiazhu_solo
-        if half_notes:
+        if half_notes or _ref_half:
             for pos in sorted(solo):
-                if _pos_to_slot(pos, n_raised) in half_notes:
+                slot_p = _pos_to_slot(pos, n_raised)
+                if (half_notes and slot_p in half_notes) or slot_p in _ref_half:
                     runs[pos] = solo.pop(pos)
                     one_half.add(pos)
         # 分类器认定只有右半有字的格（段尾下一格、段里、孤格）收成右半单字。放在單行小注、表定半格之后：
@@ -2421,6 +2431,29 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
     side_y: dict[tuple[int, str], tuple[float, float]] = {}
     half_side: dict[int, str] = {}       # free_split：段尾单半格发哪一半
     split_groups: dict[int, tuple[list[int], int, dict[str, list[float]]]] = {}   # row_split：段首 pos → (段, 缝, {sub: 格线})
+
+    def _ref_half_side(pos_: int) -> str | None:
+        if not half_a_notes and not half_b_notes:
+            return None
+        sl_ = _pos_to_slot(pos_, n_raised)
+        in_a = bool(half_a_notes) and sl_ in half_a_notes
+        in_b = bool(half_b_notes) and sl_ in half_b_notes
+        if in_a and not in_b:
+            return "a"
+        if in_b and not in_a:
+            return "b"
+        return None
+
+    def _match_note_run(g_: list[int]) -> dict | None:
+        if not note_run_counts:
+            return None
+        s0_, s1_ = _pos_to_slot(g_[0], n_raised), _pos_to_slot(g_[-1], n_raised)
+        for rc_ in note_run_counts:
+            if rc_.get("start") == s0_ and rc_.get("end") == s1_:
+                if int(rc_.get("n_a", 0)) > len(g_) or int(rc_.get("n_b", 0)) > len(g_):
+                    return rc_
+        return None
+
     if jiazhu_rows and runs:
         from ...seg.seam import cut_cost_profile, find_vertical_seam, fit_row_cuts
         ink_col = col_gray[:, x_lo:x_hi] < ink_threshold
@@ -2432,6 +2465,19 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             else:
                 groups.append([p_])
         for g in groups:
+            rc = _match_note_run(g)
+            if rc is not None:
+                cxi = int(round(float(np.median([runs[p_] for p_ in g]))))
+                if cxi >= 4 and x_hi - x_lo - cxi >= 4:
+                    top_f, bot_f = float(bounds[g[0] - 1]), float(bounds[g[-1]])
+                    k_a, k_b = int(rc.get("n_a", 0)), int(rc.get("n_b", 0))
+                    got = jiazhu_split.fit_note_counts(
+                        {"a": ink_col[:, cxi:x_hi - x_lo], "b": ink_col[:, :cxi]},
+                        top_f, bot_f, k_a, k_b)
+                    by_sub = {sub: [float(y) for y in cuts] for sub, cuts in (got or {}).items() if len(cuts) >= 2}
+                    if by_sub:
+                        split_groups[g[0]] = (g, cxi, by_sub)
+                        continue
             if (row_split is not None or dense_rows is not None) and not (tail_a & set(g)) and not (one_half & set(g)):
                 cxi = int(round(float(np.median([runs[p_] for p_ in g]))))
                 if cxi >= 4 and x_hi - x_lo - cxi >= 4:
@@ -2465,7 +2511,13 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             if free_split is not None and g[-1] in one_half and not (one_half & set(g[:-1])) \
                     and not (tail_a & set(g)) and cxi >= 4 and x_hi - x_lo - cxi >= 4:
                 tail = patches[g[-1]]
-                long_sub = "a" if int((tail[:, cxi:] < ink_threshold).sum()) >= int((tail[:, :cxi] < ink_threshold).sum()) else "b"
+                pref_t = _ref_half_side(g[-1])
+                if pref_t == "b" and int((tail[:, :cxi] < ink_threshold).sum()) >= jiazhu_split.HALF_MIN_INK:
+                    long_sub = "b"
+                elif pref_t == "a" and int((tail[:, cxi:] < ink_threshold).sum()) >= jiazhu_split.HALF_MIN_INK:
+                    long_sub = "a"
+                else:
+                    long_sub = "a" if int((tail[:, cxi:] < ink_threshold).sum()) >= int((tail[:, :cxi] < ink_threshold).sum()) else "b"
                 cuts_by = free_split(ink_col, len(g), long_sub, cxi, top, bot, anchor)
                 if cuts_by is not None:
                     half_side[g[-1]] = long_sub
@@ -2529,8 +2581,8 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             for i_ in range(m):
                 slot_i = _pos_to_slot(pos + shift + i_, n_raised)
                 for sub, kind, xs, xe in (("a", "jiazhu_a", cxi, x_hi - x_lo), ("b", "jiazhu_b", 0, cxi)):
-                    cuts = by_sub[sub]
-                    if i_ >= len(cuts) - 1:
+                    cuts = by_sub.get(sub)
+                    if not cuts or i_ >= len(cuts) - 1:
                         continue
                     hy0, hy1 = cuts[i_], cuts[i_ + 1]
                     half = col_gray[int(round(hy0)):int(round(hy1)), x_lo + xs:x_lo + xe]
@@ -2572,12 +2624,27 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             if pos in half_side:
                 sides = tuple(t for t in sides if t[0] == "jiazhu_" + half_side[pos])
             elif pos in one_half:
-                x0a = half_a_left(patches[pos], cxi, ink_threshold) if half_a_left is not None else None
-                if x0a is not None:
-                    # 缝也挪到放宽后的左缘：下游（cell_shrink 的 jiazhu_cx）按缝裁右半
-                    sides, cx = (("jiazhu_a", x0a, x_hi - x_lo),), float(x_lo + x0a)
+                pref = _ref_half_side(pos)
+                if pref == "b":
+                    if int((patches[pos][:, 0:cxi] < ink_threshold).sum()) >= jiazhu_split.HALF_MIN_INK:
+                        sides = (("jiazhu_b", 0, cxi),)
+                    else:
+                        sides = (max(sides, key=lambda t: int((patches[pos][:, t[1]:t[2]] < ink_threshold).sum())),)
+                elif pref == "a":
+                    x0a = half_a_left(patches[pos], cxi, ink_threshold) if half_a_left is not None else None
+                    if x0a is not None:
+                        sides, cx = (("jiazhu_a", x0a, x_hi - x_lo),), float(x_lo + x0a)
+                    elif int((patches[pos][:, cxi:x_hi - x_lo] < ink_threshold).sum()) >= jiazhu_split.HALF_MIN_INK:
+                        sides = (("jiazhu_a", cxi, x_hi - x_lo),)
+                    else:
+                        sides = (max(sides, key=lambda t: int((patches[pos][:, t[1]:t[2]] < ink_threshold).sum())),)
                 else:
-                    sides = (max(sides, key=lambda t: int((patches[pos][:, t[1]:t[2]] < ink_threshold).sum())),)
+                    x0a = half_a_left(patches[pos], cxi, ink_threshold) if half_a_left is not None else None
+                    if x0a is not None:
+                        # 缝也挪到放宽后的左缘：下游（cell_shrink 的 jiazhu_cx）按缝裁右半
+                        sides, cx = (("jiazhu_a", x0a, x_hi - x_lo),), float(x_lo + x0a)
+                    else:
+                        sides = (max(sides, key=lambda t: int((patches[pos][:, t[1]:t[2]] < ink_threshold).sum())),)
             elif jiazhu_tail_widen > 0 and pos in tail_a:
                 # 单字尾的 a 格框按邻格的缝切，字越过缝伸出的那截留在框外（丢笔）：左缘放宽到连着的墨边，缝也跟着挪（同 one_half）
                 x0a = jiazhu_split.tail_left_edge(patches[pos], cxi, ink_threshold, strip_rules=jiazhu_pair_wide_aspect > 0,
