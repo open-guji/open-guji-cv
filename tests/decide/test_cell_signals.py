@@ -221,3 +221,40 @@ def test_frozen_hashable_and_extract_readonly():
     assert gm == snap_gm
     assert align == snap_align
     assert ctx == snap_ctx
+
+
+def test_real_data_bugs_1_2_3_fixed():
+    """W6-OPEN-REVIEW-COMPRESS 实测 2,433 格开放待审暴露的 3 个关键 bug 回归测试。"""
+    # Bug #1: layered_p is None 时不得授予 AI_JUDGMENT
+    c_ctx_none = CS.CandidateSnapshot(ctx=CS.CandidateCtx(layered_char="安", layered_p=None, margin=0.01))
+    assert "AI_JUDGMENT" not in CS.independent_groups(c_ctx_none, frozenset(), frozenset(), char="安")
+    c_ctx_low = CS.CandidateSnapshot(ctx=CS.CandidateCtx(layered_char="安", layered_p=0.89))
+    assert "AI_JUDGMENT" not in CS.independent_groups(c_ctx_low, frozenset(), frozenset(), char="安")
+    c_ctx_ok = CS.CandidateSnapshot(ctx=CS.CandidateCtx(layered_char="安", layered_p=0.90))
+    assert "AI_JUDGMENT" in CS.independent_groups(c_ctx_ok, frozenset(), frozenset(), char="安")
+
+    # Bug #2: ref/coord 不匹配时，auto/ai/voided/unknown 库匹配不得冒充 TEXT_REF
+    for origin in ("auto", "ai", "voided", "unknown"):
+        c_no_ref = CS.CandidateSnapshot(
+            ref=CS.CandidateRef(char="去"),
+            coord=None,
+            lib_top="安",
+            lib_origin=origin,  # type: ignore[arg-type]
+        )
+        assert CS.independent_groups(c_no_ref, frozenset(), frozenset(), char="安") == frozenset(), origin
+
+    # Bug #3: ev.human_unbound / human_skip / evict_review / ai_veto 即使缺 doubts/trail 也必发 LOCKED_HOLD risk
+    for k in ("human_unbound", "human_skip", "evict_review", "ai_veto"):
+        rec = AdmitRec(
+            id="b:26:12:19",
+            slot=19,
+            admit=False,
+            char="曷",
+            channel=None,
+            provenance="align",
+            doubts=[],
+            evidence={k: {"char": "渴", "status": "unanchored"}},
+        )
+        sig = CS.extract_cell_signals(rec)
+        assert f"risk:{k}" in sig.risks, f"ev[{k!r}] did not emit risk:{k}"
+

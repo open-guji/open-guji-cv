@@ -430,7 +430,7 @@ def independent_groups(
         groups.add("AI_JUDGMENT")
     elif _match(cand.ctx.char) and cand.ctx.source == "context":
         groups.add("AI_JUDGMENT")
-    elif _match(cand.ctx.layered_char) and (cand.ctx.layered_p is None or cand.ctx.layered_p >= _CTX_LAYERED_STRONG_P):
+    elif _match(cand.ctx.layered_char) and cand.ctx.layered_p is not None and cand.ctx.layered_p >= _CTX_LAYERED_STRONG_P:
         groups.add("AI_JUDGMENT")
     elif any(pc.raw_tier == "context" and _match(pc.lean) for pc in cand.pair_clf):
         groups.add("AI_JUDGMENT")
@@ -443,12 +443,10 @@ def independent_groups(
     if _match(cand.ref.note_lexicon):
         groups.add("TEXT_REF")
 
-    # 4. 字形库（摘自证；auto/ai/voided/unknown 折叠进 TEXT_REF；missing 不计入任何组）
+    # 4. 字形库（摘自证；auto/ai/voided/unknown 不独立、且不得冒充 TEXT_REF；missing 不计入任何组）
     if _match(cand.lib_top) and not _is_lib_self_exemplar(cand, risks):
         if cand.lib_origin == "human":
             groups.add("GLYPH_LIB_IND")
-        elif cand.lib_origin in _NON_IND_LIB_ORIGINS:
-            groups.add("TEXT_REF")
 
     # 5. 3b 字对分类器（仅 int tier >= 3 且非 bool 入 PAIR_CLF）
     if any(_is_real_int(pc.tier) and pc.tier >= 3 and _match(pc.lean) for pc in cand.pair_clf):
@@ -841,7 +839,18 @@ def _extract_tags(
         risks.add("risk:glyph_timeout")
     if _is_lib_self_exemplar(cand, frozenset(risks)):
         risks.add("risk:solo_self_exemplar")
-    for k in ("ref_only_form", "lib_tie_pair", "pair_clf_opposite", "pair_clf_oppose", "no_exemplar", "ctx_oppose"):
+    for k in (
+        "human_unbound",
+        "human_skip",
+        "evict_review",
+        "ai_veto",
+        "ref_only_form",
+        "lib_tie_pair",
+        "pair_clf_opposite",
+        "pair_clf_oppose",
+        "no_exemplar",
+        "ctx_oppose",
+    ):
         if k in ev and ev[k]:
             risks.add(f"risk:{k}")
     if target_char and any(
