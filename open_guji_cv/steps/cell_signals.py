@@ -924,7 +924,7 @@ def _extract_tags(
             supports.add("sup:ref_coord_agree")
         if any(_is_real_int(pc.tier) and pc.tier >= 3 and pc.lean == target_char for pc in cand.pair_clf):
             supports.add("sup:pair_clf_agree")
-        if (cand.ctx.char == target_char and cand.ctx.margin is not None) or (
+        if (cand.ctx.char == target_char and cand.ctx.source == "context" and cand.ctx.margin is not None) or (
             cand.ctx.layered_char == target_char and cand.ctx.layered_p is not None and cand.ctx.layered_p >= _CTX_LAYERED_STRONG_P
         ):
             supports.add("sup:ctx_agree")

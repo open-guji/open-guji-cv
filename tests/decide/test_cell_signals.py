@@ -446,6 +446,23 @@ def test_seg_box_bar_exempt_w10():
     assert "risk:seg_box" in CS.extract_cell_signals(rec_yi, cstate_page=cs_speck, align_rec={"align_char": "一"}).risks
 
 
+def test_ctx_agree_ignores_db_same_echo_w11():
+    """W11 SKZM 复跑发现：context_decide 的 source='db_same' 回声不得产出 sup:ctx_agree 或伪造 AI_JUDGMENT。"""
+    rec = AdmitRec(id="18:62:8:12", slot=12, admit=False, char="木", channel=None, provenance="align")
+    gm = {"candidates": [["木", 0.996], ["本", 0.993]], "cand_id": "h1"}
+    ctx_echo = {"char": "木", "source": "db_same", "margin": 0.5, "used_context": False}
+    sig_echo = CS.extract_cell_signals(rec, gm_rec=gm, ctx_rec=ctx_echo, origins={"h1": "human"})
+    assert "sup:ctx_agree" not in sig_echo.supports
+    assert "AI_JUDGMENT" not in sig_echo.groups_for("木")
+    assert sig_echo.independent_count("木") == 1
+
+    ctx_real = {"char": "木", "source": "context", "margin": 0.5, "used_context": True}
+    sig_real = CS.extract_cell_signals(rec, gm_rec=gm, ctx_rec=ctx_real, origins={"h1": "human"})
+    assert "sup:ctx_agree" in sig_real.supports
+    assert "AI_JUDGMENT" in sig_real.groups_for("木")
+
+
+
 def test_foreign_hold_quality_low_exempt_w11():
     """W11 脉经 6 / 三国志 05 实测：仅纯 quality_low 且正常高度、非 tall_box、且 (ref==char 或 (ai_pin 且 lib_top==char)) 豁免 risk:foreign_hold；其余一律照拦。"""
     cid = "6:16:3:20"
