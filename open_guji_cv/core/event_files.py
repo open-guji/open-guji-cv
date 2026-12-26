@@ -24,8 +24,25 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import os
 from collections.abc import Iterator
 from pathlib import Path
+
+
+def revgate_allow_u_enabled() -> bool:
+    """`RevGate` 读口是否启用「无 `source_rev` + 唯一 `u` 同格」档（缺省关，环境变量 `GUJI_REVGATE_ALLOW_U=1` 开）。"""
+    return os.environ.get("GUJI_REVGATE_ALLOW_U", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _ledger_sig(feedback_dir: Path | None, book: str) -> tuple[int, int] | None:
+    """身份账 `<feedback_dir>/uid/<book>.jsonl` 的 `(st_size, st_mtime_ns)`；不存在或不可读 → None。"""
+    if feedback_dir is None:
+        return None
+    try:
+        st = (Path(feedback_dir) / "uid" / f"{book}.jsonl").stat()
+        return (st.st_size, st.st_mtime_ns)
+    except OSError:
+        return None
 
 
 #: 不按页寻址、不受页表 rev 判据管的事件种类。
@@ -132,10 +149,14 @@ class RevGate:
             self._rev[book], self._compat[book], self._excl[book] = _book_revs(book, self.books_dir)
         return self._rev[book]
 
-    def sig(self, book: str) -> tuple[int | None, tuple[int, ...], frozenset[int]]:
-        """这册的判据：`(source_rev, 兼容 rev, 不认兼容的页)`。过闸结果缓存（`EventLog._gate_cached`）按它判是否要重判。"""
+    def sig(self, book: str) -> tuple:
+        """这册的判据：`(source_rev, 兼容 rev, 不认兼容的页)`（`allow_u=True` 时另附 `(True, ledger_sig)`）。
+        过闸结果缓存（`EventLog._gate_cached`）按它判是否要重判。"""
         rev = self.rev(book)
-        return rev, self._compat.get(book, ()), self._excl.get(book, frozenset())
+        base = (rev, self._compat.get(book, ()), self._excl.get(book, frozenset()))
+        if self.allow_u:
+            return (*base, True, _ledger_sig(self.feedback_dir, book))
+        return base
 
     def _admits_by_u(self, book: str, target: dict) -> bool:
         """仅当 `allow_u=True`、`anchor.source_rev is None`、`anchor.u` 为正整数、且现行身份账里该 `u` 唯一指向同格号时放行。"""
@@ -219,7 +240,17 @@ def iter_event_records(events_dir: Path, *, gate: RevGate | bool = True,
                        pattern: str = "*.jsonl") -> Iterator[tuple[Path, dict]]:
     """同 `iter_event_dicts`，另给出事件所在的文件。"""
     d = Path(events_dir)
-    g = gate if isinstance(gate, RevGate) else (RevGate(sibling_books_dir(d)) if gate else None)
+    if isinstance(gate, RevGate):
+        g = gate
+    elif gate:
+        use_u = revgate_allow_u_enabled()
+        g = RevGate(
+            sibling_books_dir(d),
+            feedback_dir=(d.parent if use_u and d.name == "events" else None),
+            allow_u=use_u,
+        )
+    else:
+        g = None
     if not d.is_dir() and not (d.name == "events" and (d.parent / "decisions").is_dir()):
         return
     # 单字决定（confirm）2026-12-12 起在 `<feedback>/decisions/`（中心库 text_decision 表，见 `core.decision_rows`）：

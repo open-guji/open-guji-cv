@@ -70,12 +70,12 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from ..core.ruling_pos import IOU_SAME, POS_CONTAIN, POS_IOU_MIN, pos_check  # noqa: F401
 from ..core.voids import _PIN_STATE_MEMO, _VOID_MEMO, removed_pin_events, voided_event_ids
 from ..gold.drift import FP_TOL
 from .anchor import parse_cell_key, patch_key, patch_path, quad_bbox
 from .events import counts_as_pin, u_shadowed_ids
 
-IOU_SAME = 0.85       # 框几乎没动：原图上同一块像素，必是同一个字，不再看图块（图块会因 Step4 去噪/收紧而变）
 IOU_OK = 0.6          # 重合到这个程度、且图块也像，才算「还是那一格」
 IOU_GONE = 0.15       # 低于这个算「那一格没了」
 SIM_OK = 0.90         # 图块相似度（elastic cov）；vol02 漂移检查：未动的 1,122 条 ≥0.9，漂移的 30 条 <0.9
@@ -101,6 +101,19 @@ def strict_enabled() -> bool:
     """
     import os
     return os.environ.get("GUJI_BINDINGS_STRICT", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def pos_gate_enabled() -> bool:
+    """读口位置核对分级处置开关（缺省关，环境变量 `GUJI_RULING_POS_GATE=1` 开；PATCH E）。
+
+    关时只计算并写 `pos_status` / `pos_iou`（统计留痕用），不改现有 `status` / `bound` 判定。
+    开时按级别分级处置：
+    - `ai` 级：`pos_status in ("mismatch", "drift", "split_merge")` → `status="review"`, `why=f"pos_{pos_status}"`；
+    - `human` 级：`pos_status == "mismatch"` → `status="review"`, `why="pos_mismatch"`；
+      `drift` / `split_merge` → 保留 `warn=f"pos_{pos_status}"`（不改不删原裁定）。
+    """
+    import os
+    return os.environ.get("GUJI_RULING_POS_GATE", "").strip().lower() in ("1", "true", "yes", "on")
 _MEMO: dict = {}
 _PAGE_MEMO: dict = {}    # (书, 产物库根, 页) → (cells_sha, 本页事件签名, rows)；提交一条裁决只让它那一页失效（GUJI-525）
 _VERSION = 9          # 判定规则/行格式改了就加 1，缓存自动作废（9：无框旧人裁的库图须早于当时那版切分被换掉；4：加 return_to/reason/status 三字段；5：补锚档、_prev 起点；6：图像指纹优先、行加 fp_diff；7：缓存键加字块那一步的 sha、字块图验戳；8：缓存缺字块图现切、行加 why=no_patch）
@@ -587,6 +600,7 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
     cur_idx = _cell_index(current[3]) if current else {}
     cur_start = current[1] if current else 0.0
     strict = strict_enabled()
+    pos_gate = pos_gate_enabled()
     ctx_of = load_backfill_ctx(book) if strict else {}
     u_inv = _u_inverse(umap)
     from .events import event_level, is_user_ruling
@@ -629,10 +643,14 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
                    "anchor": "u"}
             bc, biou = _best_cell(anchor["bbox"], cur_idx)
             row["box_iou"] = round(biou, 3)
+            p_st, _p_key, p_iou = pos_check(anchor["bbox"], cur_idx)
             if bc is not None:
                 row["box_bound"] = f"{book}:{page}:{bc[0]}:{bc[1]}{bc[2]}"
                 if bc != uc_all:
                     row["warn"] = "rebound_u_mismatch"
+                    p_st = "mismatch"
+            row["pos_status"] = p_st
+            row["pos_iou"] = p_iou
             rows.append(row)
             continue
         if anchor is None and (uc_all is not None or uc_pin is not None):
@@ -642,7 +660,8 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
                 rows.append({"event": ev.id, "key": ev.target.key, "ts": ev.ts, "bound": bkey,
                              "shape": (ev.payload or {}).get("shape") or None,
                              "status": "valid" if uc == (col, slot, sub) else "rebound", "iou": 0.0, "sim": None,
-                             "anchor": "u", **({"u_who": "web" if _web else "pin"} if uc_all is None else {})})
+                             "anchor": "u", "pos_status": "none", "pos_iou": 0.0,
+                             **({"u_who": "web" if _web else "pin"} if uc_all is None else {})})
                 continue
         if anchor is None:
             anchor = _legacy_anchor(ev, book, page, col, slot, sub, versions, glyph_db, hist=_hist())
@@ -656,6 +675,9 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
             # 补锚档的墨框：当时那块墨落在现在哪一格（anchor_backfill.bind_ink）
             cell, ins, _ = bind_ink(anchor["ink_bbox"], cur_idx)
             row["iou"] = round(ins, 3)
+            p_st, _p_key, p_iou = pos_check(anchor["ink_bbox"], cur_idx)
+            row["pos_status"] = p_st
+            row["pos_iou"] = p_iou
             if cell is not None:
                 row["bound"] = f"{book}:{page}:{cell[0]}:{cell[1]}{cell[2]}"
                 row["status"] = "valid" if row["bound"] == ev.target.key else "rebound"
@@ -681,6 +703,8 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
                 row["fp_diff"] = round(d0, 1)
                 row["bound"] = ev.target.key
                 row["status"] = "valid" if d0 <= FP_TOL else "review"
+                row["pos_status"] = "same" if d0 <= FP_TOL else "mismatch"
+                row["pos_iou"] = 0.0
                 rows.append(row)
                 continue
             sim = (_similar(anchor, book, _patch(col, slot, sub))
@@ -690,9 +714,13 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
                 # 没有框、但有当时的图：同编号现格的图还像 → 仍有效；不像 → 回待审
                 row["status"] = "valid" if sim >= SIM_OK else "review"
                 row["bound"] = ev.target.key
+                row["pos_status"] = "same" if sim >= SIM_OK else "mismatch"
+                row["pos_iou"] = 0.0
             else:
                 row["status"] = "unanchored"
                 row["bound"] = ev.target.key if (same and _ts(ev.ts) >= cur_start) else None
+                row["pos_status"] = "none"
+                row["pos_iou"] = 0.0
                 if row["bound"] is None and same and no_img:
                     row["why"] = "ai_no_image"   # 不记 no_patch：不是缺产物，别触发 human_chars 的缺图上限
                 elif (row["bound"] is None and same and anchor is not None
@@ -702,6 +730,9 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
             continue
         best, best_iou, inside = None, 0.0, 0
         ab = anchor["bbox"]
+        p_st, _p_key, p_iou = pos_check(ab, cur_idx)
+        row["pos_status"] = p_st
+        row["pos_iou"] = p_iou
         for (c, s, sb), (bb, kind) in cur_idx.items():
             v = _iou(ab, bb)
             if v > best_iou:
@@ -780,6 +811,26 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
     if strict:
         _col_shift_gate(rows)
 
+    if pos_gate:
+        ev_by_id = {e.id: e for e in events}
+        for r in rows:
+            ps = r.get("pos_status")
+            if ps not in ("mismatch", "drift", "split_merge"):
+                continue
+            if r.get("status") not in USE_STATUSES:
+                continue
+            e_ = ev_by_id.get(r["event"])
+            lv_ = event_level(e_) if e_ is not None else None
+            if lv_ == "ai":
+                r["status"] = "review"
+                r["why"] = f"pos_{ps}"
+            elif lv_ == "human" or (e_ is not None and is_user_ruling(e_)):
+                if ps == "mismatch":
+                    r["status"] = "review"
+                    r["why"] = "pos_mismatch"
+                else:
+                    r.setdefault("warn", f"pos_{ps}")
+
     # ── 打回：折进已有行（2026-09-27，总览/13 并入总览/15）───────────────────
     from .returns import affected_slots, classify_return, resolve_status
     by_key: dict[str, list] = {}          # 格键 → 这一格全部「打回相关」事件（触发 + 结案）
@@ -836,6 +887,8 @@ def _sig(events, return_events: list | None = None, backfill: dict | None = None
     base = f"{len(events)}:{events[-1].id if events else ''}"
     if strict_enabled():
         base += "|strict"
+    if pos_gate_enabled():
+        base += "|posgate"
     if backfill:
         from .anchor_backfill import page_signature
         base = f"{base}|bf:{page_signature(backfill, [e.id for e in events])}"

@@ -571,7 +571,7 @@ class EventLog:
             raise BadRequest(f"字形字段不合法（不是单字，也不是合法多码位），拒绝写入：{detail}")
         self._warn_provenance(events)
         self._strict_provenance(events)
-        gate = self._rev_gate()  # 换图源（GUJI-748 §六）：切过的册，锚里页表 rev 不符的事件不许写
+        gate = self._rev_gate(allow_u=False)  # 换图源（GUJI-748 §六）：切过的册，锚里页表 rev 不符的事件不许写；写口永久禁 u 档
         stale = [e for e in events if not gate.admits(e.kind, _target_dict(e.target))]
         if stale:
             ex = "、".join(f"{e.id}（{e.target.key}）" for e in stale[:3])
@@ -738,11 +738,16 @@ class EventLog:
         out.sort(key=lambda e: e.order)
         return out
 
-    def _rev_gate(self, books_dir=_UNSET):
+    def _rev_gate(self, books_dir=_UNSET, *, allow_u: bool | None = None):
         """册 yaml 优先取和这份日志同一数据目录的 `books/`，没有再用工作区的。
         `books_dir` 调用方已找过（`sibling_books_dir`）就传进来，逐批读时不必每批再找一遍。"""
-        from ..core.event_files import RevGate, sibling_books_dir
-        return RevGate(sibling_books_dir(self.root / "events") if books_dir is _UNSET else books_dir)
+        from ..core.event_files import RevGate, revgate_allow_u_enabled, sibling_books_dir
+        use_u = revgate_allow_u_enabled() if allow_u is None else bool(allow_u)
+        return RevGate(
+            sibling_books_dir(self.root / "events") if books_dir is _UNSET else books_dir,
+            feedback_dir=(self.root if use_u else None),
+            allow_u=use_u,
+        )
 
     def _gate(self, batch: str, evs: list[Event]) -> list[Event]:
         """换图源的页表 rev 判据（`core.event_files.RevGate`）。丢掉的条数按批记在 `self.dropped`，
@@ -800,16 +805,24 @@ class EventLog:
 
         一条事件采不采信只看它自己（种类、锚）和它那一册 yaml 的 `source_rev`（`RevGate.admits`）。所以记下
         上一次问过的每一册当时的 rev（连兼容 rev）：这回同一个 yaml 目录、问过的每一册 rev 都没变，结果必然逐条相同，直接用；
-        有一册变了（换图源刚切了 yaml）就整批重判。rev 本身按 yaml 的 (mtime, 大小) 缓存，问一遍只 stat。"""
+        有一册变了（换图源刚切了 yaml）就整批重判。rev 本身按 yaml 的 (mtime, 大小) 缓存，问一遍只 stat。
+        `allow_u=True` 时缓存键另含 `allow_u` 与各册身份账签名（见 `RevGate.sig`）；关时签名形状不变。"""
         gate = self._rev_gate(books_dir)
         memo = hit[2]
-        if (memo is not None and memo[0] == gate.books_dir
-                and all(gate.sig(b) == r for b, r in memo[1].items())):
+        if gate.allow_u:
+            hit_ok = (memo is not None and len(memo) == 5 and memo[0] == gate.books_dir
+                      and memo[4] is True and all(gate.sig(b) == r for b, r in memo[1].items()))
+        else:
+            hit_ok = (memo is not None and len(memo) == 4 and memo[0] == gate.books_dir
+                      and all(gate.sig(b) == r for b, r in memo[1].items()))
+        if hit_ok:
             out, dropped = memo[2], memo[3]
         else:
             out = [e for e in hit[1] if gate.admits(e.kind, _target_dict(e.target))]
             dropped = dict(gate.dropped)
-            hit[2] = (gate.books_dir, {b: gate.sig(b) for b in gate._rev}, out, dropped)
+            sig_map = {b: gate.sig(b) for b in gate._rev}
+            hit[2] = ((gate.books_dir, sig_map, out, dropped, True)
+                      if gate.allow_u else (gate.books_dir, sig_map, out, dropped))
         if dropped:
             self.dropped[batch] = dict(dropped)
         else:

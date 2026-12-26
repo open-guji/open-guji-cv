@@ -142,8 +142,10 @@ def decide_stats(vol_dir: str | Path, ai_cells: set | None = None) -> dict[tuple
         if rp_path.exists():
             try:
                 rp = json.loads(rp_path.read_text(encoding="utf-8"))
-                out[("decide_evidence", "ruling_pos_mismatch_cells")] = Stat(rp.get("mismatch_cells"), "cells", rp.get("total"))
-                out[("decide_evidence", "ruling_pos_none_cells")] = Stat(rp.get("none_cells"), "cells", rp.get("total"))
+                rp_detail = rp.get("detail") if isinstance(rp.get("detail"), dict) else None
+                rp_total = rp.get("total") if rp.get("total") is not None else (rp_detail or {}).get("total_checked")
+                out[("decide_evidence", "ruling_pos_mismatch_cells")] = Stat(rp.get("mismatch_cells"), "cells", rp_total, detail=rp_detail)
+                out[("decide_evidence", "ruling_pos_none_cells")] = Stat(rp.get("none_cells"), "cells", rp_total)
             except (OSError, ValueError):
                 pass
     return out

@@ -739,6 +739,69 @@ def write_revgate_dropped(step_dir, book: str) -> Path:
         f.write_text(body, encoding="utf-8")
     return f
 
+
+#: 裁定位置核对统计（PATCH E）：`human_chars` 末尾按 `event_id` 去重汇总写入；`char_decide` 写出 `<step_dir>/_ruling_pos.json`（只读留痕，不进指纹）。
+RULING_POS_STATS: dict[str, dict] = {}
+
+
+def _summarize_pos_stats(book: str, bound: dict[str, dict]) -> dict:
+    """按 `event_id` 去重汇总绑定行里的 `pos_status`（供 `write_ruling_pos_stats` 与 `decide_stats` 消费）。"""
+    n_mismatch = 0
+    n_split = 0
+    n_drift = 0
+    n_none = 0
+    n_mismatch_cells = 0
+    n_total = 0
+    seen: set[str] = set()
+    for eid, row in bound.items():
+        if eid in seen or not isinstance(row, dict):
+            continue
+        ps = row.get("pos_status")
+        if not ps:
+            continue
+        seen.add(eid)
+        n_total += 1
+        if ps == "none":
+            n_none += 1
+        elif ps == "mismatch":
+            n_mismatch += 1
+            n_mismatch_cells += 1
+        elif ps == "split_merge":
+            n_split += 1
+            n_mismatch_cells += 1
+        elif ps == "drift":
+            n_drift += 1
+            if row.get("why") == "pos_drift":
+                n_mismatch_cells += 1
+    return {
+        "book": book,
+        "mismatch_cells": n_mismatch_cells,
+        "none_cells": n_none,
+        "detail": {
+            "mismatch": n_mismatch,
+            "split_merge": n_split,
+            "drift": n_drift,
+            "total_checked": n_total,
+        },
+    }
+
+
+def write_ruling_pos_stats(step_dir, book: str) -> Path:
+    """把 `RULING_POS_STATS[book]` 写到 `<step_dir>/_ruling_pos.json`。只是留痕，不进指纹。"""
+    import json as _json
+    f = Path(step_dir) / "_ruling_pos.json"
+    data = RULING_POS_STATS.get(book) or {
+        "book": book,
+        "mismatch_cells": 0,
+        "none_cells": 0,
+        "detail": {"mismatch": 0, "split_merge": 0, "drift": 0, "total_checked": 0},
+    }
+    f.parent.mkdir(parents=True, exist_ok=True)
+    body = _json.dumps(data, ensure_ascii=False, indent=1)
+    if not f.exists() or f.read_text(encoding="utf-8") != body:
+        f.write_text(body, encoding="utf-8")
+    return f
+
 class PinTexts(dict):
     """`human_chars` 的返回值：`{格号: 字}` 本身不变，另带 `levels`（`{格号: "human"|"ai"|"seed"}`，该格现役钉的级别）。
     级别只在级别优先开着（`GUJI_PIN_LEVELS` 不为 0）时有；`dict(x)` 复制会丢掉 `levels`，读用 `getattr(x, "levels", {})`。
@@ -1105,6 +1168,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 f"先 `guji source pull {book}`（或 `guji cache warm --book {book}`）再跑；确认要丢再设 GUJI_ALLOW_LOST_HUMAN=1。")
         _logger.warning("human_chars(%s)：%d 条人裁因现格字块图拿不到没法认格，按上限内默认放行，这轮不采信（事件不删）：%s",
                         book, len(miss), ", ".join(miss))
+    if bind:
+        RULING_POS_STATS[book] = _summarize_pos_stats(book, bound)
     res = PinTexts(out)
     res.levels = {k: v for k, v in lv_of.items() if k in out}
     return res
