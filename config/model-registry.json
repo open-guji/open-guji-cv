@@ -658,6 +658,14 @@
    "owner": "global"
   },
   {
+   "kind": "ctx_ngram",
+   "path": "models/ctx_ngram_v1/index.npz",
+   "size": 47112652,
+   "sha256": "44efe781e0788ee4f595fc1323a99dfbc6c7809f8487e0cf458a94cb5c3161eb",
+   "level": "global",
+   "owner": "global"
+  },
+  {
    "kind": "ctx_siku",
    "path": "models/ctx_siku_v1/config.json",
    "size": 902,
