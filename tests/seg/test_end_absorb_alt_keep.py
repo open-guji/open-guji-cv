@@ -65,7 +65,7 @@ def test_apply_end_absorb_overrun_does_not_clone_cells(tmp_path, monkeypatch):
     """`_apply_end_absorb` 只命中 `overrun` 时只追加列旗，不拷贝替换 `cc.cells`；命中 `absorb` 才更新 `cells`。"""
     ctx, base_pc, _ = _setup_page(tmp_path, monkeypatch)
     wins = ctx.product("column_windows", 1)
-    p = rs.RowSegmentParams(cut_judge="rule", end_ink_absorb=True)
+    p = rs.RowSegmentParams(cut_judge="rule")
     cols = [c.col for c in base_pc.columns if c.ok and len(c.cells) >= 4]
     c_over, c_abs = cols[0], cols[1]
     orig_by = {c.col: c for c in base_pc.columns}
@@ -108,7 +108,7 @@ def test_run_page_end_overrun_and_absorb_keep_alt_columns(tmp_path, monkeypatch)
         return []
 
     monkeypatch.setattr(ea, "plan_column", fake_plan)
-    got = _run_seg(ctx, alt_path, end_ink_absorb=True)
+    got = _run_seg(ctx, alt_path)
     col_by = {c.col: c for c in got.columns}
     alt_by = {c.col: c for c in got.alt_columns}
 
@@ -151,7 +151,7 @@ def test_run_page_header_ref_thin_strip_and_straddle_keep_alt_columns(tmp_path, 
     # 3. _apply_straddle 标 c_sr 与 c_sl 第 1 格骑线
     monkeypatch.setattr(rs, "straddle_pairs", lambda raw, pc_, cfg: [(c_sr, 1, c_sl, 1)])
 
-    got = _run_seg(ctx, alt_path, thin_strip_fix=True, straddle_merge={"min_width": 0.5})
+    got = _run_seg(ctx, alt_path, straddle_merge={"min_width": 0.5})
     col_by = {c.col: c for c in got.columns}
     alt_cols = {c.col for c in got.alt_columns}
 
@@ -188,7 +188,7 @@ def test_run_page_replacing_methods_drop_alt_for_replaced_col_only(tmp_path, mon
         return [(0, "head", "absorb", 15)]
 
     monkeypatch.setattr(ea, "plan_column", fake_plan)
-    got = _run_seg(ctx, alt_path, end_ink_absorb=True)
+    got = _run_seg(ctx, alt_path)
     alt_cols = {c.col for c in got.alt_columns}
 
     assert c_rep not in alt_cols
@@ -214,7 +214,7 @@ def test_run_page_manual_cells_drops_alt_while_end_absorb_col_keeps_alt(tmp_path
     monkeypatch.setattr(rs, "_page_manual_geom", lambda book_id, page: {})
     monkeypatch.setattr(ea, "plan_column", lambda img, cells, period: [(0, "head", "absorb", 15)])
 
-    got = _run_seg(ctx, alt_path, end_ink_absorb=True, manual_nogeom="allow")
+    got = _run_seg(ctx, alt_path, manual_nogeom="allow")
     col_by = {c.col: c for c in got.columns}
     alt_cols = {c.col for c in got.alt_columns}
 

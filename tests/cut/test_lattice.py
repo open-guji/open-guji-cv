@@ -27,11 +27,12 @@ def _col(blocks, h=1000, w=100):
 
 
 def test_off_by_default_no_new_keys():
+    from open_guji_cv.core import retired_params as rp
     from open_guji_cv.products.kinds.cells import ColumnCells
     d = RS.RowSegmentParams(cut_judge="rule").model_dump()
     assert not {k for k in d if k.startswith("lattice")}
-    d = RS.RowSegmentParams(cut_judge="rule", lattice=True).model_dump()
-    assert d["lattice"] is True and d["lattice_rev"] == L.LATTICE_REV
+    assert not {k for k in RS.RowSegmentParams.model_fields if k.startswith("lattice")}
+    assert rp.check_layer({"row_segment": {"lattice": False, "lattice_win": 0.6}}, "test") == {"row_segment": {}}
     js = ColumnCells(col=1, ok=True, n_body_slots=3).model_dump_json()
     assert "lattice" not in js
     rows = [{"lid": "m1000", "track": "main", "y": 100.0, "origin": "cur+gap", "feat": {"ink": 0.0, "cross": 0}, "near_k": 0},
@@ -94,7 +95,7 @@ def test_guard_main_chain_does_not_read_lattice():
     """守卫（CV0 12-01）：`ColumnCells.lattice` 是影子键，挑路证明有效之前主链谁都不读（cell_shrink 也算）。
     允许出现 `.lattice`／`["lattice"]` 的只有出它的 row_segment、seg/lattice、产物定义和 eval。名单只在三方对过以后加。"""
     allow = ("open_guji_cv/steps/row_segment.py", "open_guji_cv/seg/lattice.py", "open_guji_cv/products/kinds/cells.py",
-             "open_guji_cv/eval/")
+             "open_guji_cv/core/retired_params.py", "open_guji_cv/eval/")
     pat = re.compile(r"\.lattice\b(?!_)|[\"']lattice[\"']\s*\]|\.get\(\s*[\"']lattice[\"']|\blattice_n_hint\b|\blattice_rows\b")
     root = Path(RS.__file__).resolve().parents[2]
     bad = []

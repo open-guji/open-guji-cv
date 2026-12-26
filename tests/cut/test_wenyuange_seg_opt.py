@@ -175,14 +175,12 @@ def test_global_default_on_switches():
     assert rs.tall_cell_veto == 1.55
     assert rs.short_cell_veto == 0.55
     assert rs.short_cell_retry is True
-    assert rs.end_ink_absorb is True
-    assert rs.thin_strip_fix is True
-    assert rs.forced_jz_net_veto is True
-    assert rs.jiazhu_wide_guard is True
+    from open_guji_cv.core.retired_params import RETIRED
+    for k_ in ("end_ink_absorb", "thin_strip_fix", "forced_jz_net_veto", "jiazhu_wide_guard", "boundary_net_mixed"):
+        assert k_ not in RowSegmentParams.model_fields and RETIRED[f"row_segment.{k_}"].value is True
     assert rs.jiazhu_seam_snap == 0.10
     # boundary_net 12-22 退回缺省关（朱楓林集刻本缺省开只有负收益）；门槛／换格门槛缺省＝6d788f3 之前的旧规则，写本组层写新值
     assert rs.boundary_net == ""
-    assert rs.boundary_net_mixed is True
     assert rs.boundary_net_swap == 0
     assert rs.boundary_net_pmin == 0.0 and rs.boundary_net_swap_padd == 0.3
     d = rs.model_dump()

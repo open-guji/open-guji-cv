@@ -361,3 +361,26 @@ _HE = "开关清理 12-24（CV2）：全库没有一册写过 360 以外的值�
 RETIRED.update({
     "column_warp.head_extend": Retired(360.0, "never", "2.0", "0.12.22", _HE),
 })
+
+_RS_LAT = "开关清理 12-26（CV2 批 1）：CV0 已定禁用的 row_segment.lattice 组 7 项，全库 1340 册皆取缺省、零配置／页开关／交单启用，固定关"
+_RS_ON = "开关清理 12-26（CV2 批 1）：12-21 改缺省开的 row_segment 开关，全库 1340 册生效值全为 true、零册写 false、零页开关表引用，固定开"
+RETIRED.update({
+    "row_segment.lattice": Retired(False, "never", "1.59", "0.12.45", _RS_LAT),
+    "row_segment.lattice_win": Retired(0.6, "never", "1.59", "0.12.45", _RS_LAT),
+    "row_segment.lattice_per_win": Retired(4, "never", "1.59", "0.12.45", _RS_LAT),
+    "row_segment.lattice_max_mult": Retired(4.0, "never", "1.59", "0.12.45", _RS_LAT),
+    "row_segment.lattice_keep": Retired(0.0, "never", "1.59", "0.12.45", _RS_LAT),
+    "row_segment.lattice_judge": Retired("", "never", "1.59", "0.12.45", _RS_LAT),
+    "row_segment.lattice_n_alt": Retired(False, "never", "1.59", "0.12.45", _RS_LAT),
+    "row_segment.boundary_net_mixed": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+    "row_segment.dp_fail_ink_cut": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+    "row_segment.thin_strip_fix": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+    "row_segment.end_ink_absorb": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+    "row_segment.jiazhu_wide_guard": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+    "row_segment.slots_frame_period": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+    "row_segment.header_ref_flag": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+    "row_segment.roster_title_dp_guard": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+    "row_segment.forced_jz_net_veto": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+    "row_segment.straight_seam_ink": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+})
+
