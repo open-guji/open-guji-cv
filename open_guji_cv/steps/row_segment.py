@@ -1586,7 +1586,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "roster_title_anchor": (), "cover_tpl_dp": ("cover_tpl_cols", "cover_tpl_clean_pitch", "cover_tpl_max_cost", "cover_tpl_max_cell_cost", "cover_tpl_head_cap", "cover_tpl_max_out", "cover_tpl_max_bar", "cover_tpl_shift_margin", "cover_tpl_gain", "cover_tpl_always", "cover_tpl_head"), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
     "layout_title_fit": (), "jiazhu_dense_rows": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
     "jiazhu_half_a": (), "nested_note_split": (), "layout_off_pages": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
-    "col_slots": ("col_slots_fingerprint", "col_slots_version"), "alt_cells_first": (), "slots_scale": (), "head_frag_fold": (),
+    "col_slots": ("col_slots_fingerprint", "col_slots_version"), "slots_scale": (), "head_frag_fold": (),
     "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "layout_off_always": (),
     "boundary_net": ("boundary_net_p", "boundary_net_pmin", "boundary_net_swap_padd"), "boundary_net_swap": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (),
@@ -1598,7 +1598,9 @@ _DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect", "fram
                # 2026-12-21 改缺省开：开着不进 dump／指纹（指纹随之变，不登 code_equiv）；写 false 才进 dump，重建参数不落回缺省开
                "no_table_raise_guard", "thin_strip_fix", "end_ink_absorb", "short_cell_retry", "boundary_net_mixed",
                "jiazhu_wide_guard", "slots_frame_period", "header_ref_flag", "roster_title_dp", "roster_title_dp_guard",
-               "forced_jz_net_veto", "straight_seam_ink", "dp_fail_ink_cut")
+               "forced_jz_net_veto", "straight_seam_ink", "dp_fail_ink_cut",
+               # 2026-12-26 改缺省开（CV0 定，配 seed_admit_altcut.model_ref_only_pass 沿用主切法 match_ref 放行）：开着不进 dump／指纹
+               "alt_cells_first")
 #: 等于缺省值就去键。
 _DROP_IF_DEFAULT: dict[str, object] = {
     "jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_seam_snap": 0.10, "jiazhu_cut_cost": 0.0, "row_pitch": "uniform",
@@ -2132,9 +2134,10 @@ class RowSegmentParams(BaseModel):
     #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：同 lattice：CV0 定不许开。**
     lattice_n_alt: bool = False
     #: 表里带 `cells`（整列写定，格式同 manual-cells 的 `expected.cells`）的行出的备选，**顶掉** `alt_nojz` 那份（一列只有一份备选）。
-    #: False（缺省，不进参数 dump）＝本列已有 alt_nojz 备选就不出。
-    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：同 alt_cut：备选格先于主切法的顺序试验，无金标，不开。**
-    alt_cells_first: bool = False
+    #: True（**2026-12-26 起缺省**，开着不进参数 dump）＝表行出的备选顶掉本列已有的 alt_nojz 备选；False＝本列已有 alt_nojz 备选就不出。
+    #: 只在 `alt_cuts` 表行带 `cells` 的列才读到这个开关，没有这种表的册逐字节不变。改缺省的依据与配套（框没变且主切法 match_ref 放行同字的沿用放行）
+    #: 见 `seed_admit_altcut.model_ref_only_pass`、doc/开关登记表.md。
+    alt_cells_first: bool = True
     #: **自动配页**（2026-10-25，`steps/row_segment_pagemap.py`）：不读离线表，Step3 开跑前按全册列窗口与原图
     #: 和 daizhige 逐列本对齐、边跑边生成本册格位表（存 Step3 产物目录复用）。书级设置，三档：
     #: `off`（缺省，用上面 `layout_prior` 的离线表）／`loose`（配不准的页不带先验照切）／

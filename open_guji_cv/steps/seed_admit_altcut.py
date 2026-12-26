@@ -479,14 +479,32 @@ def model_marks_pass(ctx, page: int, res: PageAdmit, cols, main: PageAdmit, char
     return n_demoted, n_back
 
 
+def _inherit_unsafe(m, r) -> bool:
+    """`model_ref_only_pass` 沿用主切法放行前的拦：①库命中的刻例就是本格自己（自证，没有独立证据）；
+    ②库候选第二位与本格字是同义异体对（`pair_kind`＝V：逺／遠、隂／陰、稅／税、㑹／會），整理本取了异体形、
+    这类格两路看图常读成另一形，留待审。"""
+    if m is None:
+        return False
+    from ..pair_kind import V, pair_kind
+    from .char_decide_reasons import _is_self
+    mid = getattr(m, "matched_id", None)
+    if mid and _is_self(r.id, mid):
+        return True
+    cands = getattr(m, "candidates", None) or []
+    return len(cands) > 1 and cands[1][0] != r.char and pair_kind(r.char, cands[1][0]) == V
+
+
 def model_ref_only_pass(ctx, page: int, res: PageAdmit, cols, gm_alt, main: PageAdmit, chars_main, chars_alt, glyph_db=None,
                         stroke_cols=()) -> int:
-    """选定模型切法的列（`cols`）里，放行没有独立证据的格退回待审。→ 降级格数。
+    """选定模型切法的列（`cols`）里，放行没有独立证据的格退回待审。→ 净降级格数（下面「沿用」的格记负）。
     选列看的就是和整理本相合多少，换过来的格再凭整理本放行，是拿同一份证据用两次。算有独立证据的两种：
     ①**框没变**（主切法有框重合 ≥ `ALT_INHERIT_IOU` 的格，且那格在主切法里也放行了同一个字）：不换列它照样放行，换列没给它添证据；
     ②框变了，但字形库命中的刻例（`gm_alt` 的 `matched_id`）就是这个字、来源是人裁、不是本格自己（来源口径 `glyph_signals.origin_of`；
     auto／ai／voided／unknown、没有命中刻例的都不算）。人裁不动。
     只挪了一道横的列（`stroke_cols`）格号没动、是同一格：①不看框，主切法同一格已放行同一个字就算（不会多放行一格）。
+    反向（2026-12-26，`alt_cells_first` 缺省开的配套）：备选那遍丢了整理本对位证据、整格落待审的，**框没变**（重合 ≥ `ALT_INHERIT_IOU`）且主切法
+    以 `match_ref` 放行同一个字，沿用主切法的放行（`evidence.inherit_main`＝{id, channel}）；主切法走 match_solo／coord_fallback、库命中的刻例是本格自己
+    （自证）、库候选第二位与本格字是同义异体对（`pair_kind`＝V，见 `_inherit_unsafe`）的不沿用；人裁、已排除、切坏的不动。
     退回的格同 `alt_noref_pass`：doubt `seg_defect`、`evidence.seg_kind`＝`model_ref_only`；待审原因落已有的码：
     字、整理本、库首位三者一致且分够高的落 lib_unrecognized（细分 doubt_blocked），其余落 seg_defect。"""
     from ..products.alt_inherit import ALT_INHERIT_IOU
@@ -495,13 +513,26 @@ def model_ref_only_pass(ctx, page: int, res: PageAdmit, cols, gm_alt, main: Page
     lib = {m.id: m for c in (getattr(gm_alt, "columns", None) or []) if c.col in cols for m in (getattr(c, "chars", None) or [])}
     org = _origins_for(glyph_db, {m.matched_id for m in lib.values() if getattr(m, "matched_id", None)})
     hits = []
+    n_promoted = 0
     for col in res.columns:
         if col.col not in cols:
             continue
         bm, ba = _boxes(chars_main, col.col), _boxes(chars_alt, col.col)
         cm = main.column(col.col)
         same = [(bm[k], r.char) for r in (cm.chars if cm else []) if r.admit and r.char and (k := (r.slot, r.sub or "")) in bm]
+        mrec = [(bm[k], r) for r in (cm.chars if cm else []) if r.admit and r.char and (k := (r.slot, r.sub or "")) in bm]
         for r in col.chars or []:
+            if not r.admit and r.char and not _is_human(r) and "excluded" not in (r.evidence or {}) and not (r.evidence or {}).get("seg_kind"):
+                # 框没变（重合 ≥ ALT_INHERIT_IOU）、主切法放行了同一个字：换列没改这一格，备选那遍丢了整理本对位证据才没放，沿用主切法的放行
+                box = ba.get((r.slot, r.sub or ""))
+                mr = next((m for b, m in mrec if box is not None and m.char == r.char and m.channel == "match_ref"
+                           and _iou(box, b) >= ALT_INHERIT_IOU), None)
+                if mr is not None and not _inherit_unsafe(lib.get(r.id), r):
+                    r.admit, r.channel, r.provenance = True, mr.channel, mr.provenance
+                    r.doubts = list(mr.doubts or [])
+                    r.evidence = {**(r.evidence or {}), "inherit_main": {"id": mr.id, "channel": mr.channel}}
+                    n_promoted += 1
+                continue
             if not r.admit or _is_human(r) or "excluded" in (r.evidence or {}):
                 continue
             if col.col in stroke_cols and (was := next((x for x in (cm.chars if cm else []) if x.id == r.id), None)) and was.admit and was.char == r.char:
@@ -521,7 +552,9 @@ def model_ref_only_pass(ctx, page: int, res: PageAdmit, cols, gm_alt, main: Page
             r.admit, r.channel, r.provenance = False, None, ""
     if hits:
         ctx.log(f"seed_admit p{page}: 模型切法列框变了又没有独立证据的 {len(hits)} 格退回待审：{'；'.join(hits)}")
-    return len(hits)
+    if n_promoted:
+        ctx.log(f"seed_admit p{page}: 模型切法列框没变、主切法放行同一个字的 {n_promoted} 格沿用放行")
+    return len(hits) - n_promoted
 
 
 def _note_spans(chars, col: int) -> list[tuple[float, float]]:

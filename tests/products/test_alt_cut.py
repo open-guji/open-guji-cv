@@ -732,11 +732,106 @@ def test_yolo_alt_cuts_clean_and_cuts():
     assert lead[:4] == [0.0, round(top / 3, 1), round(2 * top / 3, 1), round(top, 1)]
 
 
+def _inherit_fixture(sub_a="", sub_b=""):
+    """备选那遍丢了整理本对位证据、全落待审的格：框没变且主切法 match_ref 放行同字的沿用放行（一份正文列、一份夹注 a/b）。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.products.kinds.recog import AdmitRec, ColumnAdmit, PageAdmit
+
+    def rec(i, sub=None, ch="match_ref", char="甲", admit=True, prov="align"):
+        return AdmitRec(id=f"b:1:3:{i}{sub or ''}", slot=i, sub=sub, admit=admit, channel=ch if admit else None,
+                        provenance=prov if admit else "", char=char)
+
+    def chars(boxes):
+        return NS(columns=[NS(col=3, chars=[NS(slot=i, sub=sub, bbox_page=b) for (i, sub), b in boxes.items()])])
+    box = lambda y, x=0: (x, y, x + 90, y + 90)          # noqa: E731
+    # 主切法：1 match_ref／2 match_solo／3 match_ref 乙／4 match_ref／5 match_ref／6 夹注 a match_ref／6 夹注 b match_ref
+    main = PageAdmit(page=1, columns=[ColumnAdmit(col=3, chars=[
+        rec(1), rec(2, ch="match_solo"), rec(3, char="乙"), rec(4), rec(5), rec(6, "a"), rec(6, "b", char="乙")])])
+    mb = {(1, None): box(0), (2, None): box(100), (3, None): box(200), (4, None): box(300), (5, None): box(400),
+          (6, "a"): box(500, 100), (6, "b"): box(500, 0)}
+    # 备选：1 同框同字→沿用；2 主切法走的是 match_solo→不沿用；3 主切法放行的是别的字；4 框挪了半格（IoU<0.85）；
+    # 5 库命中的刻例就是本格自己（自证）；6a 夹注同框同字→沿用；6b 夹注框没变、字却不同
+    res = PageAdmit(page=1, n_auto=0, n_review=7, columns=[ColumnAdmit(col=3, chars=[
+        rec(1, admit=False), rec(2, admit=False), rec(3, admit=False), rec(4, admit=False), rec(5, admit=False),
+        rec(6, "a", admit=False), rec(6, "b", admit=False, char="丙")])])
+    ab = dict(mb)
+    ab[(4, None)] = box(345)
+    gm = NS(columns=[NS(col=3, chars=[NS(id="b:1:3:5", char="甲", matched_id="b:1:3:5", candidates=[("甲", 0.9), ("丁", 0.1)])])])
+    return res, (gm, main, chars(mb), chars(ab), None)
+
+
+def test_model_ref_only_inherits_main_admit_when_box_and_char_unchanged():
+    """alt_cells_first 缺省开的配套（CV4 复核条件）：只沿用主切法 match_ref 放行、同字、框重合 ≥ ALT_INHERIT_IOU 的格；
+    match_solo／coord_fallback、字不同、框挪了、本格自证的刻例都不沿用；夹注 a/b 格同样按（slot, sub）找框。记 evidence.inherit_main。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.steps.seed_admit_altcut import model_ref_only_pass
+    res, args = _inherit_fixture()
+    ctx = NS(log=lambda m: None)
+    assert model_ref_only_pass(ctx, 1, res, {3}, *args) == -2            # 净降级＝−沿用格数
+    got = {(r.slot, r.sub): r for r in res.columns[0].chars}
+    assert [k for k, r in got.items() if r.admit] == [(1, None), (6, "a")]
+    assert got[(1, None)].evidence["inherit_main"] == {"id": "b:1:3:1", "channel": "match_ref"}
+    assert got[(6, "a")].evidence["inherit_main"] == {"id": "b:1:3:6a", "channel": "match_ref"}
+    assert got[(1, None)].channel == "match_ref" and got[(1, None)].provenance == "align"
+    for k in ((2, None), (3, None), (4, None), (5, None), (6, "b")):
+        assert not got[k].admit and "inherit_main" not in got[k].evidence
+
+
+def test_model_ref_only_inherit_skips_synonym_variant_pair_and_human_and_excluded():
+    """库候选第二位与本格字是同义异体对（逺／遠）不沿用；人裁、已标排除、切坏（seg_kind）的格不动。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.products.kinds.recog import AdmitRec, ColumnAdmit, PageAdmit
+    from open_guji_cv.steps.seed_admit_altcut import model_ref_only_pass
+    res, (gm, main, mc, ac, db) = _inherit_fixture()
+    for r, ch in zip(main.columns[0].chars, "逺逺逺逺逺乙乙"):
+        r.char = ch
+    for r, ch in zip(res.columns[0].chars, "逺逺逺逺逺丙丙"):
+        r.char = ch
+    gm = NS(columns=[NS(col=3, chars=[NS(id="b:1:3:1", char="逺", matched_id="b:9:9:9", candidates=[("逺", 0.9), ("遠", 0.8)]),
+                                      NS(id="b:1:3:3", char="逺", matched_id="b:9:9:9", candidates=[("逺", 0.9), ("甲", 0.8)])])])
+    got = res.columns[0].chars
+    got[2].channel, got[2].provenance = "human", "human"                    # 人裁（待审态的人裁也不动）
+    got[3].evidence = {"excluded": "human:seg_defect"}
+    got[4].evidence = {"seg_kind": "model_ref_only"}
+    ctx = NS(log=lambda m: None)
+    model_ref_only_pass(ctx, 1, res, {3}, gm, main, mc, ac, db)
+    adm = {r.slot: r.admit for r in res.columns[0].chars if r.sub is None}
+    assert adm == {1: False, 2: False, 3: False, 4: False, 5: False}         # 1 异体对；2 主切法 match_solo；3 人裁；4 排除；5 切坏
+    assert (rr := res.columns[0].chars[0]).evidence.get("inherit_main") is None
+    # 候选第二位不是异体：第 3 格（id b:1:3:3）本该沿用，但它是人裁，这里改回非人裁验证
+    got[2].channel, got[2].provenance = None, ""
+    model_ref_only_pass(ctx, 1, res, {3}, gm, main, mc, ac, db)
+    assert res.columns[0].chars[2].admit and res.columns[0].chars[2].evidence["inherit_main"]["id"] == "b:1:3:3"
+
+
+def test_alt_cells_first_trail_replays_inherit():
+    """沿用放行记进 trail（'+'），按规则表重放后结果不变（untracked 0）。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.steps import admit_score as S
+    from open_guji_cv.steps import seed_admit as SA
+    from open_guji_cv.steps.admit_rules import rules_for
+    res, args = _inherit_fixture()
+    ctx = NS(log=lambda m: None)
+    S.mark_base([res.columns[0]])
+    SA.model_ref_only_pass(ctx, 1, res, {3}, *args)
+    got = {(r.slot, r.sub): r for r in res.columns[0].chars}
+    assert got[(1, None)].evidence[S.TRAIL][-1][:2] == ["model_ref_only", "+"]
+    rules = rules_for()
+    n = S.final_gate(res.columns[0].chars, rules, identity=S.all_hold(rules))
+    assert n["untracked"] == 0
+
+
 # ── 整列写定的备选格 alt_cells（2026-11-20 脉经 01，GUJI-774）──────────────────────────────
-def test_alt_cells_first_off_by_default_not_in_dump():
+def test_alt_cells_first_on_by_default_not_in_dump():
+    """2026-12-26 改缺省开（CV0／CV4 定，与 model_ref_only_pass 沿用主切法放行同发）：缺省开、开着不进 dump（params_hash 不变），写 false 才进。"""
     from open_guji_cv.steps.row_segment import RowSegmentParams
+    assert RowSegmentParams(cut_judge="rule").alt_cells_first is True
     assert "alt_cells_first" not in RowSegmentParams(cut_judge="rule").model_dump()
-    assert RowSegmentParams(cut_judge="rule", alt_cells_first=True).model_dump()["alt_cells_first"] is True
+    assert RowSegmentParams(cut_judge="rule", alt_cells_first=False).model_dump()["alt_cells_first"] is False
 
 
 def test_alt_text_ok_count_slack():

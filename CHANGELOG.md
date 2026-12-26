@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（CV2 2026-12-26，CV0 定、CV4 复核；**指纹变更：row_segment 起过期**（`alt_cells_first` 缺省开，row_segment 模块哈希变；cell_shrink／cut_gate…char_decide 随之过期，不登 code_equiv，因带模型备选表的册产物会变）；出过 v0.1 的册只显示过期、不重跑，书文不动）：`row_segment.alt_cells_first` 改缺省开（开着不进 dump，`params_hash` 不变；写 false 才进）——`alt_cuts` 表行带 `cells`（模型切线备选表）的备选可顶掉本列已有的算法备选；只在表行带 cells 的列才读到，**没有这种表的册逐字节不变**（殿本 vol10 8 页 `code_equiv check` 逐字节相同；汉书 02、史記 05、全唐文 024、殿本 10 各 8 页两臂模型候选列无一列胜出、逐字节相同）。配套 `seed_admit_altcut.model_ref_only_pass`：备选那遍丢了整理本对位证据、全落待审的格，**框没变**（与主切法某格框重合 ≥ `ALT_INHERIT_IOU`=0.85）且主切法以 `match_ref` 放行同一个字的沿用放行（`evidence.inherit_main` 记来源 id 与通道，trail 记 `+`），靠本格自己刻例放行（自证）、库候选第二位与本格字是同义异体对（`pair_kind`＝V）、主切法走 match_solo／coord_fallback、人裁、已标排除／切坏的不沿用；函数返回值改为净降级格数（沿用的记负）。24 页（三国志 05/11、后汉书 23/25）同版同数据：补丁对无补丁多放行 51 格、同 id 字零差异。新增单测：正文列与夹注 a/b、异体对／人裁／排除不沿用、trail 重放。脉经 book_defaults 里原写的 `alt_cells_first: true` 缺省开后写法可删（`params_hash` 随之变）。
+
 ## [0.12.44] - 2026-12-25
 
 > 从 v0.12.43 切，只带分层语料模型一项；dev 上其余未发版改动不带。底库 b51 不变。指纹变更（对 v0.12.43）：char_decide、cell_state、group_decision 起过期（随统一重跑；新增一步 context_layered）。出过 v0.1 的册不因此重跑。
