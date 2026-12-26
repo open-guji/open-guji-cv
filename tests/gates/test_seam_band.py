@@ -27,4 +27,4 @@ def test_seam_band_default_on_not_in_dump():
     assert "seam_band_erase" not in d and "seam_band_frac" not in d       # 缺省开（2026-12-21）：开着不进 dump
     assert CutGateParams().seam_band_erase is True
     assert CutGateParams(seam_band_erase=False).model_dump()["seam_band_erase"] is False
-    assert CutGateParams(seam_band_frac=0.8).model_dump()["seam_band_frac"] == 0.8
+    assert "seam_band_frac" not in CutGateParams.model_fields

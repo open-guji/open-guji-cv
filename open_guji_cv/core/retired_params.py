@@ -415,3 +415,22 @@ RETIRED.update({
     "cut_gate.end_frame_hold_rows": Retired(0, "never", "1.0", "0.12.45", _CG_B2_OFF),
     "cut_gate.wide_pair_hold": Retired(False, "never", "1.0", "0.12.45", _CG_B2_OFF),
 })
+
+_CG_B5_OFF = "开关清理 12-26（CV2 批 5）：全库 1365 册零覆写／零页开关表／零外部调用的 cut_gate 死开关，固定关"
+_CG_B5_CONST = "开关清理 12-26（CV2 批 5）：全库 1365 册零覆写／零页开关表／零外部调用的 cut_gate 阈值，收成 gates/cut_gate.py 常量"
+RETIRED.update({
+    "cut_gate.jiazhu_frac_min": Retired(0.25, "always", "1.0", "0.12.46", _CG_B5_CONST),
+    "cut_gate.double_width_ratio": Retired(0.0, "always", "1.0", "0.12.46", _CG_B5_OFF),
+    "cut_gate.narrow_reject": Retired(False, "always", "1.0", "0.12.46", _CG_B5_OFF),
+    "cut_gate.touching_min": Retired(1, "never", "1.0", "0.12.46", _CG_B5_CONST),
+    "cut_gate.improvable_min": Retired(1, "never", "1.0", "0.12.46", _CG_B5_CONST),
+    "cut_gate.short_cell_ratio": Retired(0.0, "never", "1.0", "0.12.46", _CG_B5_OFF),
+    "cut_gate.jiazhu_seam_off": Retired(0.0, "never", "1.0", "0.12.46", _CG_B5_OFF),
+    "cut_gate.seam_band_frac": Retired(0.7, "never", "1.0", "0.12.46", _CG_B5_CONST),
+    "cut_gate.nonchar_thick_max": Retired(0.005, "never", "1.0", "0.12.46", _CG_B5_CONST),
+    "cut_gate.nonchar_stroke_pct": Retired(0.12, "never", "1.0", "0.12.46", _CG_B5_CONST),
+    "cut_gate.edge_ink_min": Retired(0.0, "never", "1.0", "0.12.46", _CG_B5_OFF),
+    "cut_gate.overlap_ratio": Retired(0.1, "never", "1.0", "0.12.46", _CG_B5_CONST),
+    "cut_gate.end_frame_rows": Retired(1, "never", "1.0", "0.12.46", _CG_B5_CONST),
+    "cut_gate.ring_flag_min": Retired(0.0, "never", "1.0", "0.12.46", _CG_B5_OFF),
+})
