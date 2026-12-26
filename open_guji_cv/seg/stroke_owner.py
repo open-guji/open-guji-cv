@@ -15,8 +15,11 @@
 「旦｜二」与「一百｜三」这类两边都成字的，像字分也可能分不清，所以本模块**只出备选，不改主切法**；挑哪份由第四步按整理本裁
 （`steps/seed_admit_altcut._model_col_wins`），没有整理本的列入待审。出表工具 `scripts/read_alt_cells.py`。
 
-**收框丢掉的横画**（`lost_strokes`）也用同一条证据：不在任何字框里的横条，拼回邻格后更像字，或变成另一个同样像样的字
-（二→三），才算字的一笔；版框残段拼回去只会更不像字。只点出来给人看，不改框。
+**收框／列端剥线丢掉的横画与点横**（`lost_strokes`）也用同一条证据：不在任何字框里的横条或一点一横（亠），
+满足横向对齐（`x_overlap_ratio >= LOST_X_OVERLAP`）且不在页级跨列共识版框带（`page_frame_bands`）内，
+拼回邻格后更像字，或变成另一个同样像样的字（二→三、八→六），才算字的一笔；版框残段拼回去只会更不像字。
+可选传入 2c 抹框前的 `column_banded` 图（`pre_strip_img`），把 2c 误剥且不在页级版框带内的外端横／点横一并检出。
+不改主切法，由 `scripts/read_alt_cells.py lost` 输出备选扩框行交第四步裁决。
 
 常量都按格距的倍数写，不写死像素。纯函数、没有开关。
 """
@@ -53,6 +56,28 @@ LOST_NEAR = 0.6      # 丢了的横画离它的字不过这么多格距（「二
 LOST_GAIN = 0.5      # 拼回去像字分涨这么多 → 是字的一笔
 LOST_OTHER_P = 0.5   # 或者变成另一个字，首位概率 ≥ 这个、
 LOST_OTHER_DROP = 0.1   # 且像字分没跌过这么多（「二」「三」、「日」「旦」两边都像）
+LOST_MIN_AREA = 0.002   # 孤立连通块最小墨量（× 格距²，最小 12px）：留得住 亠 的孤立点
+LOST_BAR_W = 0.25       # 外端孤横宽下限（× 格距）
+LOST_BAR_H = (0.03, 0.30)  # 外端孤横高范围（× 格距）
+LOST_BAR_ASPECT = 1.8   # 外端孤横宽高比下限
+LOST_DOT_MAX = 0.35     # 断开孤立点宽高上限（× 格距）
+LOST_DOT_GAP = 0.20     # 断开孤立点与横之间的最大白缝（× 格距）
+LOST_DOT_PAD = 0.10     # 断开孤立点允许略出横左右端的容差（× 格距）
+LOST_X_OVERLAP = 0.70   # 拼回邻格前的 x 重叠下限（与 clustering/bar_rules.x_overlap_ratio 同口径）
+LOST_W_LO = 0.35        # 候选横宽下限（× 目标字身宽）
+LOST_W_HI = 2.0         # 候选横宽上限（× 目标字身宽）
+LOST_PRE_STRIP_DIFF = 0.30  # 2c 抹框前图回看：候选块内至少这么多比例的墨在 column_image 里消失了才算 2c 误剥
+
+FRAME_MIN_COLS = 3      # 页级跨列内框带共识最少列数（少于此数不形成共识，防止单/双列真顶横误当版框）
+FRAME_MIN_FRAC = 0.50   # 页级共识最低列占比（至少 max(FRAME_MIN_COLS, ceil(FRAME_MIN_FRAC * n)) 列）
+FRAME_ROW_COV = 0.78    # 单列一行墨占文字带宽达到此值视为候选框线行（实测 colend 版框行中位覆盖 0.96，字横通常 ≤0.75）
+FRAME_SPAN_MIN = 0.85   # 候选框线横段横向外接跨度至少占文字带宽此比例（实测 colend 版框中位跨度 0.997）
+FRAME_MAX_BAR_H = 0.25  # 单条版框线厚度上限（× 格距，无 period 时 28px）
+FRAME_PROBE = 0.80      # 列端探测深度（× 格距，无 period 时 90px；不超过列高 1/4）
+FRAME_Y_TOL = 6.0       # 跨列共识 y 对齐容差（px）
+FRAME_BAND_PAD = 3.0    # 共识版框带上下外扩容差（px）
+FRAME_EDGE_SNAP = 0.25  # 距列端不超过此（× 格距）的共识框带，外沿贴齐列端 0 / H（盖住双框外侧残渣）
+FRAME_DOUBLE_GAP = 0.35 # 同端两条共识框带间距不超过此（× 格距）时合并为完整双框带
 
 #: 认字：候选字布尔图列表 → 每个的（首位字，概率）
 Read = Callable[[list[np.ndarray]], Sequence[tuple[str, float]]]
@@ -306,54 +331,381 @@ def seam_line(owner: np.ndarray, i: int, x0: int, x1: int, y: float) -> tuple[li
     return [int(v) for v in at], int(least.sum())
 
 
-def orphan_strokes(ink: np.ndarray, boxes: Sequence[tuple[float, float, float, float]], period: float,
-                   content_x: tuple[float, float] | None = None) -> list[tuple[int, int, int, int]]:
-    """没有主的横画：列图里像一道横（宽 ≥0.3、高 0.03–0.3 格距、宽过高 1.8 倍）的连通块，墨有一半以上不在任何字框里。
+def _as_ink(img: np.ndarray, ink_threshold: int = 128) -> np.ndarray:
+    """灰度图或布尔图 → 二值墨掩码（True＝有墨）。"""
+    if img.dtype == bool:
+        return img
+    g = img if img.ndim == 2 else img[..., 0]
+    return g < ink_threshold
 
-    `boxes` 是本列各字的紧框（列图坐标 x0,y0,x1,y1，`char_index.bbox_col`）。左右都碰到文字带边的是框线、界栏，不算。
-    里头多数是版框残段，是不是字的一笔由 `lost_strokes` 判。返回连通块的 (x0, y0, x1, y1)。"""
-    lab, _ = ndimage.label(ink, np.ones((3, 3), int))
-    lo, hi = content_x or (0, ink.shape[1])
-    covered = np.zeros(ink.shape, bool)
-    for x0, y0, x1, y1 in boxes:
-        covered[max(0, int(np.floor(y0))):int(np.ceil(y1)), max(0, int(np.floor(x0))):int(np.ceil(x1))] = True
-    out = []
-    for k, sl in enumerate(ndimage.find_objects(lab), 1):
-        ys, xs = sl
-        h, w = ys.stop - ys.start, xs.stop - xs.start
-        if not (0.3 * period <= w and 0.03 * period <= h <= 0.3 * period and w >= 1.8 * h):
+
+def x_overlap_ratio(x0: float, x1: float, main_x0: float, main_x1: float) -> float:
+    """横条 [x0, x1) 与字身 [main_x0, main_x1) 的横向重叠（0–1），分母取两者宽度的较小者。
+
+    与 `clustering/bar_rules.x_overlap_ratio` 同口径（本模块属 L1 `seg`，不反向依赖 L2 `clustering`）。"""
+    w = float(x1) - float(x0)
+    mw = float(main_x1) - float(main_x0)
+    if w <= 0.0 or mw <= 0.0:
+        return 0.0
+    return max(0.0, min(float(x1), float(main_x1)) - max(float(x0), float(main_x0))) / min(w, mw)
+
+
+def _end_bar_segments(sub_ink: np.ndarray, row_cov: float, max_h: int) -> list[tuple[int, int, float]]:
+    """单列一端探测区（[0..depth) × 文字带宽）内的候选满宽薄横段：[(r0, r1, cy), ...]。"""
+    depth, cw = sub_ink.shape
+    if depth <= 0 or cw < 4:
+        return []
+    on = sub_ink.mean(axis=1) >= row_cov
+    edge = np.flatnonzero(np.diff(np.concatenate([[0], on.astype(int), [0]])))
+    out: list[tuple[int, int, float]] = []
+    for r0, r1 in zip(edge[::2], edge[1::2]):
+        r0_i, r1_i = int(r0), int(r1)
+        h = r1_i - r0_i
+        if h <= 0 or h > max_h:
             continue
-        if xs.stop <= lo or xs.start >= hi or (xs.start <= lo + 1 and xs.stop >= hi - 1):
+        cols_on = np.flatnonzero(sub_ink[r0_i:r1_i].any(axis=0))
+        if not len(cols_on):
             continue
-        m = lab[sl] == k
-        if 2 * int((m & covered[sl]).sum()) < int(m.sum()):
-            out.append((xs.start, ys.start, xs.stop, ys.stop))
+        span = int(cols_on[-1] - cols_on[0] + 1)
+        if span < FRAME_SPAN_MIN * cw:
+            continue
+        out.append((r0_i, r1_i, 0.5 * (r0_i + r1_i)))
     return out
 
 
-def lost_strokes(ink: np.ndarray, boxes: Sequence[tuple[float, float, float, float]], period: float, read: Read,
-                 content_x: tuple[float, float] | None = None) -> list[dict]:
-    """没有主的横画里，哪些是某个字丢掉的一笔。上下邻格各拼一遍，返回 [{"box", "cell", "old", "new"}]（`cell` 是 `boxes` 下标）。"""
-    pairs, glyphs = [], []
-    for o in orphan_strokes(ink, boxes, period, content_x):
-        for i, b in enumerate(boxes):
-            if min(b[2], o[2]) <= max(b[0], o[0]) or max(b[1] - o[3], o[1] - b[3]) > LOST_NEAR * period:
+def _consensus_end_bands(
+    segs: list[tuple[float, int, int, int]],
+    need: int,
+    y_tol: float,
+    pad: float,
+    edge_snap: float,
+    double_gap: float,
+) -> list[tuple[float, float]]:
+    """同端跨列候选横段 [(cy, r0, r1, col_idx), ...] → 达到跨列共识票数 `need` 的版框带 [(d0, d1), ...]。"""
+    if not segs:
+        return []
+    segs = sorted(segs, key=lambda t: t[0])
+    clusters: list[list[tuple[float, int, int, int]]] = []
+    for seg in segs:
+        if clusters:
+            med = float(np.median([s[0] for s in clusters[-1]]))
+            if abs(seg[0] - med) <= y_tol:
+                clusters[-1].append(seg)
                 continue
-            was = np.zeros(ink.shape, bool)
-            at = np.s_[max(0, int(np.floor(b[1]))):int(np.ceil(b[3])), max(0, int(np.floor(b[0]))):int(np.ceil(b[2]))]
-            was[at] = ink[at]
+        clusters.append([seg])
+
+    bands: list[tuple[float, float]] = []
+    for cl in clusters:
+        if len({s[3] for s in cl}) < need:
+            continue
+        lo = max(0.0, float(min(s[1] for s in cl)) - pad)
+        hi = float(max(s[2] for s in cl)) + pad
+        bands.append((lo, hi))
+    if not bands:
+        return []
+    bands.sort()
+    merged: list[tuple[float, float]] = [bands[0]]
+    for lo, hi in bands[1:]:
+        if lo - merged[-1][1] <= double_gap:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], hi))
+        else:
+            merged.append((lo, hi))
+    if merged[0][0] <= edge_snap:
+        merged[0] = (0.0, merged[0][1])
+    return merged
+
+
+def page_frame_offsets(
+    col_imgs: Sequence[np.ndarray],
+    period: float | None = None,
+    content_xs: Sequence[tuple[float, float] | None] | None = None,
+    *,
+    ink_threshold: int = 128,
+    min_cols: int = FRAME_MIN_COLS,
+    min_frac: float = FRAME_MIN_FRAC,
+    row_cov: float = FRAME_ROW_COV,
+    y_tol: float = FRAME_Y_TOL,
+    pad: float = FRAME_BAND_PAD,
+) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
+    """同页多列（≥ `min_cols` 列）跨列共识版框带，返回 `(top_bands, bottom_offsets)`。
+
+    - `top_bands`：距顶端偏移 [(y0, y1), ...]；
+    - `bottom_offsets`：距底端偏移 [(d0, d1), ...]（d=0 为列底，向上增大）；配合 `resolve_frame_bands` 映射到任意列高。
+    少于 `min_cols` 列不形成共识，返回 `([], [])`（避免单/双列真顶底横被误当版框）。"""
+    n = len(col_imgs)
+    if n < min_cols:
+        return [], []
+    need = max(min_cols, int(math.ceil(min_frac * n)))
+    max_h = max(12, int(round(FRAME_MAX_BAR_H * period))) if period else 28
+    edge_snap = FRAME_EDGE_SNAP * period if period else 25.0
+    double_gap = FRAME_DOUBLE_GAP * period if period else 35.0
+    top_segs: list[tuple[float, int, int, int]] = []
+    bot_segs: list[tuple[float, int, int, int]] = []
+
+    for idx, im in enumerate(col_imgs):
+        ink = _as_ink(im, ink_threshold)
+        if ink.ndim != 2:
+            continue
+        H, W = ink.shape
+        if H < 8 or W < 4:
+            continue
+        cx = content_xs[idx] if content_xs is not None and idx < len(content_xs) else None
+        lo = max(0, int(math.floor(cx[0]))) if cx is not None else 0
+        hi = min(W, int(math.ceil(cx[1]))) if cx is not None else W
+        if hi - lo < 4:
+            continue
+        depth = min(H // 4, int(round(FRAME_PROBE * period)) if period else 90)
+        for r0, r1, cy in _end_bar_segments(ink[:depth, lo:hi], row_cov, max_h):
+            top_segs.append((cy, r0, r1, idx))
+        for d0, d1, dcy in _end_bar_segments(ink[H - depth:H, lo:hi][::-1], row_cov, max_h):
+            bot_segs.append((dcy, d0, d1, idx))
+
+    top_bands = _consensus_end_bands(top_segs, need, y_tol, pad, edge_snap, double_gap)
+    bot_offsets = _consensus_end_bands(bot_segs, need, y_tol, pad, edge_snap, double_gap)
+    return top_bands, bot_offsets
+
+
+def resolve_frame_bands(
+    top_bands: Sequence[tuple[float, float]],
+    bottom_offsets: Sequence[tuple[float, float]],
+    col_h: int,
+) -> list[tuple[float, float]]:
+    """将 `page_frame_offsets` 的顶/底偏移带映射到具体列高 `col_h` 的列图 y 坐标带 `[(y0, y1), ...]`。"""
+    bands: list[tuple[float, float]] = [
+        (max(0.0, float(a)), min(float(col_h), float(b))) for a, b in top_bands if b > a
+    ]
+    for d0, d1 in bottom_offsets:
+        if d1 > d0:
+            bands.append((max(0.0, float(col_h) - float(d1)), min(float(col_h), float(col_h) - float(d0))))
+    if not bands:
+        return []
+    bands.sort()
+    merged: list[tuple[float, float]] = [bands[0]]
+    for a, b in bands[1:]:
+        if a <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
+        else:
+            merged.append((a, b))
+    return merged
+
+
+def page_frame_bands(
+    col_imgs: Sequence[np.ndarray],
+    period: float | None = None,
+    content_xs: Sequence[tuple[float, float] | None] | None = None,
+    *,
+    ink_threshold: int = 128,
+    min_cols: int = FRAME_MIN_COLS,
+    min_frac: float = FRAME_MIN_FRAC,
+    row_cov: float = FRAME_ROW_COV,
+    y_tol: float = FRAME_Y_TOL,
+    pad: float = FRAME_BAND_PAD,
+    target_h: int | None = None,
+) -> list[tuple[float, float]]:
+    """页级跨列内框带共识（路线 A）：从同页多列（≥ `min_cols` 列）估计顶/底共识版框带 `[(y0, y1), ...]`。
+
+    只在跨列一致的位置形成版框带：屏蔽单列误把双边框内线当笔画，同时避免单列孤立真顶底横被误当版框。
+    `target_h` 缺省取各列中位高度。"""
+    if len(col_imgs) < min_cols:
+        return []
+    top_bands, bot_offsets = page_frame_offsets(
+        col_imgs, period, content_xs,
+        ink_threshold=ink_threshold, min_cols=min_cols, min_frac=min_frac,
+        row_cov=row_cov, y_tol=y_tol, pad=pad,
+    )
+    if not top_bands and not bot_offsets:
+        return []
+    h_ref = int(target_h) if target_h is not None else int(round(float(np.median([im.shape[0] for im in col_imgs]))))
+    return resolve_frame_bands(top_bands, bot_offsets, h_ref)
+
+
+def _in_frame_bands(cy: float, frame_bands: Sequence[tuple[float, float]] | None) -> bool:
+    return bool(frame_bands and any(fa <= cy <= fb for fa, fb in frame_bands))
+
+
+def orphan_stroke_candidates(
+    ink: np.ndarray,
+    boxes: Sequence[tuple[float, float, float, float]],
+    period: float,
+    content_x: tuple[float, float] | None = None,
+    *,
+    frame_bands: Sequence[tuple[float, float]] | None = None,
+    allow_dot_bar: bool = True,
+) -> list[tuple[int, int, int, int, str]]:
+    """没有主的横画／点横候选（v4-tight）：返回 `[(x0, y0, x1, y1, shape), ...]`，`shape` 为 `"bar"` 或 `"dot_bar"`。
+
+    - 支持连体的 `dot_bar`（`bar_shape` 识别）与断开的「孤立点＋横」（如 六/言/元/高/音/章 被收框截断的点横）；
+    - 跳过左右贯穿文字带的实心框线，以及中心落在页级共识版框带 `frame_bands` 内的横条。"""
+    ink_m = _as_ink(ink)
+    lab, _ = ndimage.label(ink_m, np.ones((3, 3), int))
+    lo, hi = content_x or (0.0, float(ink_m.shape[1]))
+    covered = np.zeros(ink_m.shape, bool)
+    for x0, y0, x1, y1 in boxes:
+        covered[max(0, int(math.floor(y0))):int(math.ceil(y1)),
+                max(0, int(math.floor(x0))):int(math.ceil(x1))] = True
+
+    min_area = max(12, int(LOST_MIN_AREA * period * period))
+    unowned: list[tuple[int, int, int, int, int]] = []
+    for k, sl in enumerate(ndimage.find_objects(lab), 1):
+        if sl is None:
+            continue
+        ys, xs = sl
+        m = lab[sl] == k
+        area = int(m.sum())
+        if area < min_area:
+            continue
+        if 2 * int((m & covered[sl]).sum()) >= area:
+            continue
+        unowned.append((xs.start, ys.start, xs.stop, ys.stop, k))
+
+    out: list[tuple[int, int, int, int, str]] = []
+    used: set[int] = set()
+    for idx, (x0, y0, x1, y1, k) in enumerate(unowned):
+        if idx in used:
+            continue
+        w, h = x1 - x0, y1 - y0
+        if x1 <= lo or x0 >= hi or (x0 <= lo + 1 and x1 >= hi - 1):
+            continue
+        if _in_frame_bands(0.5 * (y0 + y1), frame_bands):
+            continue
+
+        sub = lab[y0:y1, x0:x1] == k
+        shape = bar_shape(sub, period)
+        if shape == "dot_bar" and not allow_dot_bar:
+            continue
+        if shape is None and (LOST_BAR_W * period <= w
+                              and LOST_BAR_H[0] * period <= h <= LOST_BAR_H[1] * period
+                              and w >= LOST_BAR_ASPECT * h):
+            shape = "bar"
+        if shape is None:
+            continue
+
+        bx0, by0, bx1, by1 = x0, y0, x1, y1
+        if allow_dot_bar and shape == "bar":
+            for j, (dx0, dy0, dx1, dy1, _dk) in enumerate(unowned):
+                if j == idx or j in used:
+                    continue
+                if _in_frame_bands(0.5 * (dy0 + dy1), frame_bands):
+                    continue
+                if ((dx1 - dx0) <= LOST_DOT_MAX * period
+                        and (dy1 - dy0) <= LOST_DOT_MAX * period
+                        and 0 <= y0 - dy1 <= LOST_DOT_GAP * period
+                        and dx0 >= x0 - LOST_DOT_PAD * period
+                        and dx1 <= x1 + LOST_DOT_PAD * period):
+                    bx0, by0 = min(bx0, dx0), min(by0, dy0)
+                    bx1, by1 = max(bx1, dx1), max(by1, dy1)
+                    shape = "dot_bar"
+                    used.add(j)
+                    break
+        out.append((bx0, by0, bx1, by1, shape))
+    return out
+
+
+def orphan_strokes(
+    ink: np.ndarray,
+    boxes: Sequence[tuple[float, float, float, float]],
+    period: float,
+    content_x: tuple[float, float] | None = None,
+    *,
+    frame_bands: Sequence[tuple[float, float]] | None = None,
+    allow_dot_bar: bool = True,
+) -> list[tuple[int, int, int, int]]:
+    """没有主的横画／点横：列图里像一道横或一点一横（亠）且墨有一半以上不在任何字框里的块。
+
+    `boxes` 是本列各字的紧框（列图坐标 x0,y0,x1,y1，`char_index.bbox_col`）。左右都碰到文字带边的是框线、界栏，不算；
+    落在页级共识版框带 `frame_bands` 内的横条跳过。返回候选块的 (x0, y0, x1, y1)。"""
+    return [(x0, y0, x1, y1) for x0, y0, x1, y1, _ in orphan_stroke_candidates(
+        ink, boxes, period, content_x, frame_bands=frame_bands, allow_dot_bar=allow_dot_bar)]
+
+
+def _box_overlap_frac(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
+    ix = max(0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0, min(a[3], b[3]) - max(a[1], b[1]))
+    area = max(1, (a[2] - a[0]) * (a[3] - a[1]))
+    return (ix * iy) / area
+
+
+def lost_strokes(
+    ink: np.ndarray,
+    boxes: Sequence[tuple[float, float, float, float]],
+    period: float,
+    read: Read,
+    content_x: tuple[float, float] | None = None,
+    *,
+    frame_bands: Sequence[tuple[float, float]] | None = None,
+    allow_dot_bar: bool = True,
+    min_x_overlap: float = LOST_X_OVERLAP,
+    pre_strip_img: np.ndarray | None = None,
+    ink_threshold: int = 128,
+) -> list[dict]:
+    """没有主的横画／点横里，哪些是某个字丢掉的一笔（v4-tight）。
+
+    - `frame_bands`：页级跨列共识版框带 `[(y0, y1), ...]`，带内横条按版框线跳过；
+    - `allow_dot_bar`：允许识别一点一横 `亠`（连体或断开的点+横）；
+    - `min_x_overlap`：拼回邻格前要求横向重叠（`x_overlap_ratio`）≥ 此值且宽比在 `[LOST_W_LO, LOST_W_HI]`；
+    - `pre_strip_img`：可选传入 2c 抹框前的 `column_banded` 图像（同尺寸灰度或布尔图），回看被 2c 误剥且不在
+      `frame_bands` 内的外端横／点横。
+
+    返回 `[{"box", "cell", "shape", "source", "old", "new", "gain"}]`（`cell` 是 `boxes` 下标）。"""
+    ink_m = _as_ink(ink, ink_threshold)
+    base_cands = orphan_stroke_candidates(
+        ink_m, boxes, period, content_x, frame_bands=frame_bands, allow_dot_bar=allow_dot_bar,
+    )
+    cands: list[tuple[tuple[int, int, int, int], str, np.ndarray, str]] = [
+        ((x0, y0, x1, y1), shape, ink_m, "column_image") for x0, y0, x1, y1, shape in base_cands
+    ]
+
+    if pre_strip_img is not None:
+        pre_m = _as_ink(pre_strip_img, ink_threshold)
+        if pre_m.shape == ink_m.shape:
+            existing = [o for o, _, _, _ in cands]
+            for x0, y0, x1, y1, shape in orphan_stroke_candidates(
+                pre_m, boxes, period, content_x, frame_bands=frame_bands, allow_dot_bar=allow_dot_bar,
+            ):
+                o = (x0, y0, x1, y1)
+                sub_pre = pre_m[y0:y1, x0:x1]
+                pre_area = int(sub_pre.sum())
+                if pre_area == 0:
+                    continue
+                lost_area = int((sub_pre & ~ink_m[y0:y1, x0:x1]).sum())
+                if lost_area < LOST_PRE_STRIP_DIFF * pre_area:
+                    continue
+                if any(_box_overlap_frac(o, eo) >= 0.5 for eo in existing):
+                    continue
+                cands.append((o, shape, pre_m, "pre_strip"))
+
+    pairs: list[tuple[tuple[int, int, int, int], int, str, str]] = []
+    glyphs: list[np.ndarray] = []
+    for o, shape, src_ink, source in cands:
+        ow = o[2] - o[0]
+        for i, b in enumerate(boxes):
+            bw = max(1.0, float(b[2]) - float(b[0]))
+            if max(b[1] - o[3], o[1] - b[3]) > LOST_NEAR * period:
+                continue
+            if x_overlap_ratio(o[0], o[2], b[0], b[2]) < min_x_overlap:
+                continue
+            if not (LOST_W_LO * bw <= ow <= LOST_W_HI * bw):
+                continue
+            was = np.zeros(ink_m.shape, bool)
+            at = np.s_[max(0, int(math.floor(b[1]))):int(math.ceil(b[3])),
+                       max(0, int(math.floor(b[0]))):int(math.ceil(b[2]))]
+            was[at] = ink_m[at]
             if not was.any():
                 continue
             now = was.copy()
-            now[o[1]:o[3], o[0]:o[2]] |= ink[o[1]:o[3], o[0]:o[2]]
-            pairs.append((o, i))
+            now[o[1]:o[3], o[0]:o[2]] |= src_ink[o[1]:o[3], o[0]:o[2]]
+            pairs.append((o, i, shape, source))
             glyphs += [_tight(was), _tight(now)]
     if not pairs:
         return []
     got = read(glyphs)
     out = []
-    for (o, i), old, new in zip(pairs, got[::2], got[1::2]):
+    for (o, i, shape, source), old, new in zip(pairs, got[::2], got[1::2]):
         gain = _score(new[1]) - _score(old[1])
         if gain > LOST_GAIN or (new[0] != old[0] and new[1] >= LOST_OTHER_P and gain > -LOST_OTHER_DROP):
-            out.append({"box": o, "cell": i, "old": old, "new": new})
+            out.append({
+                "box": o, "cell": i, "shape": shape, "source": source,
+                "old": old, "new": new, "gain": round(gain, 2),
+            })
     return out
+
