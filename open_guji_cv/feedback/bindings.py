@@ -812,6 +812,7 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
         _col_shift_gate(rows)
 
     if pos_gate:
+        from ..core.ruling_class import ruling_class_of_event
         ev_by_id = {e.id: e for e in events}
         for r in rows:
             ps = r.get("pos_status")
@@ -821,7 +822,8 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
                 continue
             e_ = ev_by_id.get(r["event"])
             lv_ = event_level(e_) if e_ is not None else None
-            if lv_ == "ai":
+            rc_ = ruling_class_of_event(e_) if e_ is not None else None
+            if lv_ == "ai" or rc_ == "ai":
                 r["status"] = "review"
                 r["why"] = f"pos_{ps}"
             elif lv_ == "human" or (e_ is not None and is_user_ruling(e_)):
