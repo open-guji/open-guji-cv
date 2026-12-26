@@ -38,7 +38,10 @@ def test_context_admit_dissenting_hint_is_blocked_even_for_half_cell(tmp_path, m
 
 
 def test_off_no_hint_or_same_hint_admits(tmp_path, monkeypatch):
-    for kw in (dict(hint="反", params={"context_hint_dissent": False}), dict(hint=None), dict(hint="又")):
+    import pytest
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(context_hint_dissent=False)
+    for kw in (dict(hint=None), dict(hint="又")):
         r = _run(tmp_path, monkeypatch, **kw)
         assert r.admit and r.channel == "context" and r.char == "又", (kw, r.doubts)
 

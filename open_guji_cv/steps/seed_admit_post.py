@@ -166,7 +166,7 @@ def group_flow_phase(ctx, page, p, *, amap, coord_cache, dmap, gate, mmap, n_aut
         for _pair in sorted(p.group_flow_pair_shapes):      # 多对两字刻形（墨量图），逐对补放；开 veto 时再降刻形强烈反对的已放行格
             d_ps = gated_shape_pass(gate, "pair_shape", out, lambda _pair=_pair: _pair_shape_pass(
                 p, out, amap, ctx, page, patch_missing, _coord_refs(ctx, page, coord_cache),
-                model_path=p.group_flow_pair_shapes[_pair], veto=p.group_flow_pair_shape_veto, nm_5b=_nm5))
+                model_path=p.group_flow_pair_shapes[_pair], veto=True, nm_5b=_nm5))
             n_auto += d_ps
             n_review -= d_ps
         if p.group_flow_book_knn:
@@ -255,7 +255,7 @@ def lanes_phase(ctx, page, p, *, amap, coord_cache, cstate, dmap, mmap, mmap_raw
                                     rank_hook=_lane_variant_hook(ctx, "variant_rank"),
                                     coord_conflict=frozenset(getattr(_opt(ctx, "align_ref", page), "coord_conflict_ids", None) or []),
                                     knn_veto=(_witness3_knn_veto_fn(p, ctx, page)
-                                              if p.witness3_knn_veto and p.group_flow_near_knn else None),
+                                              if p.group_flow_near_knn else None),
                                     lib_n=(_keben_counts(p.db_path) or None)
                                     if ((p.lane_seal and p.lane_seal_lib_veto_min_n > 0) or p.lane_coord_blind_guard) else None)
         n_auto += d_lane
@@ -385,7 +385,7 @@ def checks_phase(ctx, page, p, *, _aref, amap, coord_cache, gate, human_lost, hu
         d_sw = _seed_wenyi_pass(out)
         n_auto -= d_sw
         n_review += d_sw
-    if d_vr and p.group_flow_hou_shape_late and p.group_flow and p.group_flow_hou_shape:
+    if d_vr and p.group_flow and p.group_flow_hou_shape:
         # 5c 补放的 候／𠋫 格补跑刻形判（只判还没判过的格；只改字、不改放行）
         gated_shape_pass(gate, "hou_shape", out, lambda: _hou_shape_pass(p, out, ctx, page, patch_missing, only_unjudged=True))
     if p.symbol_review:
