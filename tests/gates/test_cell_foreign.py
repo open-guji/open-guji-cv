@@ -256,15 +256,12 @@ def test_foreign_flags_nonchar_ink():
     rec = on.cells_foreign[0]
     assert rec.slot == 2 and rec.hits == ["cell_nonchar_ink"] and rec.thick == 0.0 and not rec.hold
     assert rec.model_dump(mode="json")["thick"] == 0.0
-    off = run(nonchar_thick_max=0)
-    assert not off.flags and not off.cells_foreign
     from open_guji_cv.products.kinds.row_segment_gate import CellForeign
     assert "thick" not in CellForeign(slot=1, nb=0.2, out=0.0, hl_rows=0).model_dump(mode="json")
+    # nonchar_thick_max/nonchar_stroke_pct/overlap_ratio 已退役（CV2 批 5），固定为模块常量
     d = cut_gate.CutGateParams().model_dump()
+    assert not {"nonchar_thick_max", "nonchar_stroke_pct", "overlap_ratio"} & set(cut_gate.CutGateParams.model_fields)
     assert not {"nonchar_thick_max", "nonchar_stroke_pct", "overlap_ratio"} & set(d)
-    d = cut_gate.CutGateParams(nonchar_thick_max=0.01, nonchar_stroke_pct=0.2, overlap_ratio=0.2).model_dump()
-    assert (d["nonchar_thick_max"], d["nonchar_stroke_pct"], d["overlap_ratio"]) == (0.01, 0.2, 0.2)
-    assert not {"nonchar_thick_max", "nonchar_stroke_pct"} & set(cut_gate.CutGateParams(nonchar_thick_max=0.01, foreign_ink=False).model_dump())
 
 
 def test_col_flag_holds_whole_column_except_manual():
@@ -522,13 +519,13 @@ def test_foreign_flags_end_frame():
     assert [f.slot for f in on.cells_foreign if "cell_end_frame" in f.hits] == [3]
     assert on.cells_foreign[-1].end_rows >= 1
     assert not [f for f in run(500).flags if f.startswith("cell_end_frame")]     # 框收在线上方：不带框
-    assert not [f for f in run(600, end_frame_rows=0).flags if f.startswith("cell_end_frame")]
+    # end_frame_rows 已退役（CV2 批 5），固定为常量 END_FRAME_ROWS = 1
+    assert "end_frame_rows" not in cut_gate.CutGateParams.model_fields
     assert "end_frame_rows" not in cut_gate.CutGateParams().model_dump()
     # end_frame_hold_rows 已退役（CV2 批 2），固定关
     assert not any(f.hold for f in run(600).cells_foreign)
     assert "end_frame_hold_rows" not in cut_gate.CutGateParams.model_fields
     assert "end_frame_hold_rows" not in cut_gate.CutGateParams().model_dump()
-    assert cut_gate.CutGateParams(end_frame_rows=0).model_dump()["end_frame_rows"] == 0
 
 
 def test_foreign_hold_pass_end_hold_kind_frame_residue():
