@@ -77,6 +77,48 @@ def hold_out(db: Path, vol: str, names: tuple[str, ...] = ()) -> int:
     return n
 
 
+def drop_borrowed(db: Path, mode: str) -> int:
+    """借库三情形对照（12-25，MJ 问脉经停不停借）：`none`＝删光借来的刻例（完全停借）；`missing`＝只删「本书自己已有该字刻例」的字的借例
+    （本书没有该字才借）。返回删掉的条数。借来的＝label_status 以 borrowed 开头。"""
+    c = sqlite3.connect(db)
+    if mode == "none":
+        where = "label_status like 'borrowed%'"
+    else:
+        where = ("label_status like 'borrowed%' and label in (select label from instances "
+                 "where label is not null and (label_status is null or label_status not like 'borrowed%'))")
+    n = c.execute(f"select count(*) from instances where {where}").fetchone()[0]
+    c.execute("create temp table _rm as select instance_id from instances where " + where)
+    for t in _LIB_TABLES:
+        cols = [r[1] for r in c.execute(f"pragma table_info({t})")]
+        if "instance_id" in cols:
+            c.execute(f"delete from {t} where instance_id in (select instance_id from _rm)")
+    c.commit()
+    c.execute("vacuum")
+    c.close()
+    return n
+
+
+def _borrow_check(ws: Path, info: dict) -> None:
+    """配了借库（workspace.yaml glyph_lib.borrow）而字形库里一条 `borrowed*` 的刻例都没有＝借库没装进来，分数不可信，直接报错
+    （12-25 脉经 3a 同一 cv 首位 96.8／65.3：65.3 那几次借库没装进来，留出后只剩本书 4110 条）。"""
+    import yaml
+    y = ws / "workspace.yaml"
+    cfg = (yaml.safe_load(y.read_text(encoding="utf-8")) or {}) if y.is_file() else {}
+    if not ((cfg.get("glyph_lib") or {}).get("borrow")):
+        return
+    n = 0
+    for db in sorted((ws / "output").glob("glyph*.db")):
+        c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        try:
+            n += c.execute("select count(*) from instances where label_status like 'borrowed%'").fetchone()[0]
+        finally:
+            c.close()
+    info["borrowed_instances"] = n
+    if n == 0:
+        raise RuntimeError("workspace.yaml 配了 glyph_lib.borrow，但字形库里没有一条借来的刻例：借库没装进来（借库副本缺／被磁盘清理淘汰／旧名对不上），分数不可信；"
+                           "补齐借库副本后重跑")
+
+
 def run(ctx: BenchCtx) -> Path:
     cut, lib = ctx.args.get("cut", "pack"), ctx.args.get("lib", "heldout")
     if cut not in ("pack", "rerun") or lib not in ("heldout", "current"):
@@ -101,7 +143,13 @@ def run(ctx: BenchCtx) -> Path:
         if lib == "heldout":
             d["removed"] = {v: hold_out(db, v, old_names.get(v, ())) for v in todo}
             d["rule"] = "delete instance_id like '[v2:|v1:]<册或旧名>:%'"
+        if ctx.args.get("borrow", "all") in ("none", "missing"):
+            d["borrow_dropped"] = drop_borrowed(db, ctx.args["borrow"])
         d["sha256"] = hashlib.sha256(db.read_bytes()).hexdigest()
+    if ctx.args.get("borrow", "all") not in ("all", "none", "missing"):
+        raise ValueError("--arg borrow=all|none|missing")
+    if ctx.args.get("borrow", "all") == "all":
+        _borrow_check(pred / "ws", info)
     if ctx.res.get("data_home") and (Path(ctx.res["data_home"]) / "main" / ".borrowed").exists():
         copytree_readonly(Path(ctx.res["data_home"]) / "main" / ".borrowed", pred / "datahome" / "main" / ".borrowed")
     env = RV._env(pred)

@@ -37,12 +37,13 @@ C1 = [("陪", 0.9930), ("培", 0.9100)]
 
 
 def test_default_on_blocks_and_explicit_off_admits(tmp_path, monkeypatch):
-    # 2026-11-27 CV4 起缺省开（殿本 撫→廵、鶴→號）；显式写 False 的册仍是旧行为
-    assert SeedAdmitParams().solo_coord_dissent is True
+    import pytest
+    # 2026-12-26 Batch B1-2 退役为恒开：写 false 报错
+    assert "solo_coord_dissent" not in SeedAdmitParams.model_fields
     r = _run(tmp_path, monkeypatch, cands=C1, coord="倍", params=SKIP)
     assert not r.admit and "solo_coord_dissent" in r.doubts
-    r = _run(tmp_path, monkeypatch, cands=C1, coord="倍", params={**SKIP, "solo_coord_dissent": False})
-    assert r.admit and r.channel == "match_solo" and r.char == "陪"
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(solo_coord_dissent=False)
 
 
 def test_dissent_blocks(tmp_path, monkeypatch):
@@ -67,13 +68,9 @@ def test_exemptions(tmp_path, monkeypatch):
 
 
 def test_params_hash_same_as_old_default_when_off():
-    # 缺省改开（11-27）：写 False 的册指纹仍按旧缺省去键（与改缺省前逐位相同）；没写的（新缺省 True）键进指纹
-    from open_guji_cv.steps.seed_admit_params import _DUMP_DROP_HASH
-    drop = {k for cond, keys in _DUMP_DROP_HASH if cond(SeedAdmitParams(solo_coord_dissent=False)) for k in keys}
-    assert "solo_coord_dissent" in drop
-    drop = {k for cond, keys in _DUMP_DROP_HASH if cond(SeedAdmitParams()) for k in keys}
-    assert "solo_coord_dissent" not in drop
-    assert SeedAdmitParams(solo_coord_dissent=False).model_dump()["solo_coord_dissent"] is False
+    # 2026-12-26 Batch B1-2 退役为恒开（_ALWAYS_ON＋_ALWAYS_ON_IN_DUMP）：dump 里照旧为 True
+    assert SeedAdmitParams().model_dump()["solo_coord_dissent"] is True
+    assert SeedAdmitParams().model_dump(context={"hash": True})["solo_coord_dissent"] is True
 
 
 class _IdMap:

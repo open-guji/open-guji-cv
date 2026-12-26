@@ -49,6 +49,9 @@ def main() -> int:
         "where i.label is not null and i.label!='' and i.patch_png is not null").fetchall()
     from open_guji_cv.eval.gold_filter import not_gold_ids
     skip = not_gold_ids(db)               # 整簇点选入库（evidence.not_gold）：不能当逐格金标（GM2 2026-12-23）
+    from open_guji_cv.feedback.follow_list import db_follow_instance_ids, resolve_follow_cells
+    _fc, _fnote = resolve_follow_cells()      # 跟随格不当金标；读不到名单会醒目提示并记「未按名单剔跟随格」
+    skip = skip | db_follow_instance_ids(db, _fc)
     rows = [r for r in rows if r[0] not in skip]
     by_char: dict[str, list] = defaultdict(list)
     for r in rows:
@@ -77,6 +80,7 @@ def main() -> int:
                           "ids": ids_of(label), "structure": structure(label),
                           "w": w, "h": h, "png": str(p)})
             split_n[sp] += 1
+    (OUT / "follow_note.txt").write_text(_fnote + "（库里证据带 u 的刻例才认得出，各书补 u 后才全）\n", encoding="utf-8")
     with open(OUT / "items.jsonl", "w", encoding="utf-8") as f:
         for it in items:
             f.write(json.dumps(it, ensure_ascii=False) + "\n")

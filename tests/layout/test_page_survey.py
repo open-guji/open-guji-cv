@@ -270,3 +270,28 @@ def test_cmd_survey_smoke(tmp_path, monkeypatch, capsys):
     cmd_survey(args)
     out = capsys.readouterr().out
     assert "p1" in out and "共 5 页" in out
+
+
+def test_border_detect_gate_flags_mildly_tall_page(tmp_path, monkeypatch):
+    """页图比册中位高 6%–30%：不算 odd，但标 page_size_tall（只标不拦）；正常高度页不标。"""
+    from helpers import make_book, make_borders, make_ctx
+    from open_guji_cv.core.spec import page_key
+    from open_guji_cv.gates.border_detect_gate import BorderDetectGateStep
+    from open_guji_cv.steps.page_survey import PageSurveyStep
+
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    for pg in range(1, 8):
+        _write_page(raw, pg, 1000, 1400)
+    _write_page(raw, 2, 1000, 1540)     # 1.10×
+
+    book = make_book("qgate_tall", raw_dir=raw, pages=list(range(1, 8)), expected_cols=9)
+    ctx = make_ctx(tmp_path, book, monkeypatch=monkeypatch)
+    for pg, h in ((2, 1540), (3, 1400)):
+        ctx.store.write(book.id, "page_survey", page_key(pg), PageSurveyStep().run_page(ctx, pg))
+        ctx.store.write(book.id, "border_detect", page_key(pg), {"borders": make_borders(h, 1000, 9)})
+    tall = BorderDetectGateStep().run_page(ctx, 2)["border_detect_gate_manifest"]
+    norm = BorderDetectGateStep().run_page(ctx, 3)["border_detect_gate_manifest"]
+    assert any("page_size_tall" in f for f in tall.flags)
+    assert not any("page_size_odd" in f for f in tall.flags)
+    assert not any("page_size_tall" in f for f in norm.flags)

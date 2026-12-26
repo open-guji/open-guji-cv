@@ -40,7 +40,7 @@ def _put(root, cells, slot, samples, state="settled", char="曰", **kw):
 
 def _run(root, cells, amap, umap=None, stable_cells=None, **kw):
     recs = _recs(cells)
-    p = SeedAdmitParams(db_path="x", wenyi_read=True, wenyi_models=[MODEL], wenyi_prompt_shas=[PSHA], wenyi_cache_pin="t", **kw)
+    p = SeedAdmitParams(db_path="x", wenyi_models=[MODEL], wenyi_prompt_shas=[PSHA], wenyi_cache_pin="t", **kw)
     am = {f"{VOL}:1:1:{s}": (c, None) for s, c in amap.items()}
     um = {f"{VOL}:1:1:{s}": s * 10 for s in (umap if umap is not None else cells)}
     n = _wenyi_cache_pass(p, [ColumnAdmit(col=1, chars=recs)], am, um, wy.WenyiStore(root), stable=_stable(stable_cells or cells, amap))
@@ -99,9 +99,12 @@ def test_override_whitelist(tmp_path):
 
 
 def test_default_off_params_dump_unchanged():
+    import pytest
+    assert "wenyi_read" not in SeedAdmitParams.model_fields
     assert not any(k.startswith("wenyi_") for k in SeedAdmitParams(db_path="x").model_dump())
-    on = SeedAdmitParams(db_path="x", wenyi_read=True, wenyi_models=["m"], wenyi_prompt_shas=["s"]).model_dump()
-    assert on["wenyi_read"] is True and "wenyi_cache_pin" in on
+    assert SeedAdmitParams(db_path="x", wenyi_read=False).model_dump() == SeedAdmitParams(db_path="x").model_dump()
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(db_path="x", wenyi_read=True)
 
 
 def test_ctx_uses_stable_chars_not_inpass(tmp_path):
@@ -118,7 +121,7 @@ def test_two_models_order_and_conflict(tmp_path):
     """同格两套模型并存：按配置顺序取第一条命中的；后面有 settled 而字不同的 → 打架不放。"""
     def run(root, models):
         recs = _recs(CELLS)
-        p = SeedAdmitParams(db_path="x", wenyi_read=True, wenyi_models=models, wenyi_prompt_shas=[PSHA], wenyi_cache_pin="t")
+        p = SeedAdmitParams(db_path="x", wenyi_models=models, wenyi_prompt_shas=[PSHA], wenyi_cache_pin="t")
         am = {f"{VOL}:1:1:{s}": (c, None) for s, c in AMAP.items()}
         um = {f"{VOL}:1:1:{s}": s * 10 for s in CELLS}
         n = _wenyi_cache_pass(p, [ColumnAdmit(col=1, chars=recs)], am, um, wy.WenyiStore(root), stable=_stable(CELLS, AMAP))

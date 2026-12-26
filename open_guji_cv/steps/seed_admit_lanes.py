@@ -1150,7 +1150,7 @@ def _edge_pair_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
                 continue
             to = top if p.edge_pair_to == "lib" else ref if p.edge_pair_to == "ref" else pair_to(ref, top, lib_top=top)
             follow = False
-            if p.edge_pair_to == "freq" and p.edge_pair_follow_ref and p.follow_ref_variants and to != ref:
+            if p.edge_pair_to == "freq" and p.follow_ref_variants and to != ref:
                 # 照录参校本异体的书：放整理本字（与 follow_ref 同源判据同一结果），不按字频换形（脉经 糓→穀，CV4 12-12）。
                 # 同 _follow_ref_pass 的不照录条件：简体、新字体仍按字频
                 if not ((p.follow_ref_skip_simplified and (top, ref) in simp_pairs())
@@ -1379,7 +1379,7 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
                     elif not _is_han(co) and lib != co:
                         # 坐标对位字不是汉字（ခ 之类对位错位／符号）、库首位是别的字：不取参校字，留审（史記 r12 03:114:2:20）
                         rec.evidence = {**ev, "lane_skip": {"lane": "coord_fallback", "why": "ref_non_han", "lib": lib, "coord": co}}
-                    elif (p.lane_coord_blind_guard and lib != co and lib_n is not None
+                    elif (lib != co and lib_n is not None
                           and lib_n.get(co, 0) >= p.lane_coord_blind_min_n
                           and _blind_ref_behind(mmap.get(rec.id), co, p.lane_coord_blind_lib_cov, p.lane_coord_blind_gap)):
                         rec.evidence = {**ev, "lane_skip": {"lane": "coord_fallback", "why": "ref_blind", "lib": lib, "coord": co}}
@@ -1416,7 +1416,7 @@ def _review_lanes_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, 
                 rec.evidence = {**ev, "lane_skip": {"lane": name, "why": "group_img", **gv}}
                 rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["lane_group_img"]))
                 continue
-            if p.lane_variant_guard and char and not (p.lane_shape_first and lev.get("lib_form")):
+            if char and not (p.lane_shape_first and lev.get("lib_form")):
                 # 放的是库形（刻本原字，`lane_shape_first`）：不是把异体改成通用字，不必拦
                 m = mmap.get(rec.id)
                 forms = [rec.char] + [c for c, _ in ((m.candidates or [])[:max(p.lane_variant_topk, 0)] if m else [])]
@@ -1456,8 +1456,8 @@ def _p_ref_pass(p, out: list, amap: dict, mmap: dict | None = None) -> int:
     """P 类取整理本字（`SeedAdmitParams.p_ref_admit`）。→ 放行数净增。
 
     （原 `p_ref_coord`：退到坐标对位的整理本字，P02 11-06 加、无书开，2026-11-23 CV4 删。）"""
-    from ..groups.registry import FLOW_GROUPS
-    in_group = {c for g in FLOW_GROUPS.values() for c in g.members}
+    from ..groups import near_registry as NR
+    in_group = {c for g in NR.load().groups.values() if g.registered for c in g.chars}
 
     def ref_of(r):
         return (amap.get(r.id) or (None,))[0] or None
@@ -1648,10 +1648,6 @@ def _ref_error_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coo
             if m is not None and m.verdict == "same" and top == rec.char:
                 continue
             ev = {"wrong": rec.char, "true": true, "lib_top": top}
-            if top == true and p.ref_error_table_autofix:
-                rec.evidence = {**(rec.evidence or {}), "ref_error_table": {**ev, "via": "lib"}}
-                rec.char = true
-                continue
             _demote(rec, "ref_error_table")
             rec.admit, rec.channel, rec.provenance = False, None, ""
             rec.doubts = [*(rec.doubts or []), "ref_error_table"]

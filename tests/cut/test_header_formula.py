@@ -9,9 +9,10 @@ from open_guji_cv.steps.seed_admit import SeedAdmitParams
 
 
 def test_defaults_off_and_not_in_dump():
-    assert RowSegmentParams().header_ref_flag is True                 # 2026-12-21 起缺省开（没有 roster_ref_corpus／pins 时不起作用）；开着不进 dump
+    from open_guji_cv.core.retired_params import RETIRED
+    assert "header_ref_flag" not in RowSegmentParams.model_fields
+    assert RETIRED["row_segment.header_ref_flag"].value is True
     assert "header_ref_flag" not in RowSegmentParams().model_dump()
-    assert RowSegmentParams(header_ref_flag=False).model_dump()["header_ref_flag"] is False
     assert SeedAdmitParams().lane_header_formula is False
     d = SeedAdmitParams().model_dump()
     assert "lane_header_formula" not in d and "lane_header_formula_re" not in d

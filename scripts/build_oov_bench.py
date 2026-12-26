@@ -40,6 +40,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 OUT = Path("cache/oov_bench")
+FOLLOW_NOTE: list = []     # 跟随格名单使用情况（写进 follow_note.txt）
 
 
 def _classes() -> set[str]:
@@ -99,10 +100,13 @@ def from_user_verdicts(ws: Path, book: str, S: set[str], excl: set[str]) -> list
     if not ev.exists():
         return []
     gold: dict[str, str] = {}
+    from open_guji_cv.feedback.follow_list import resolve_follow_cells
+    _fc, _fnote = resolve_follow_cells(ws.name)      # 跟随格不当金标；读不到名单会醒目提示
+    FOLLOW_NOTE[:] = [_fnote]
     from open_guji_cv.eval.human_truth import is_human_truth   # 按 level 认人裁（CV0 12-22：AI 写成 actor=user 的不算）
     from open_guji_cv.core.event_files import iter_event_records   # 连 decisions/ 里的单字决定（12-12 起）
     for _f, d in iter_event_records(ev, gate=False):
-            if d.get("kind") != "confirm" or not is_human_truth(d):
+            if d.get("kind") != "confirm" or not is_human_truth(d, _fc):
                 continue
             k = (d.get("target") or {}).get("key")
             r = (d.get("payload") or {}).get("reading") or (d.get("payload") or {}).get("shape")
@@ -161,6 +165,7 @@ def main() -> int:
     (OUT / "items.jsonl").write_text(
         "\n".join(json.dumps(o, ensure_ascii=False) for o in out) + "\n",
         encoding="utf-8")
+    (OUT / "follow_note.txt").write_text((FOLLOW_NOTE[0] if FOLLOW_NOTE else "未按名单剔跟随格（没有走用户裁决那一路）") + "\n", encoding="utf-8")
     kinds = {}
     for o in out:
         kinds[o["src"]] = kinds.get(o["src"], 0) + 1

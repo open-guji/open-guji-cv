@@ -46,13 +46,13 @@ def context_pairs() -> dict[str, set[str]]:
 
 @lru_cache(maxsize=1)
 def _near_group_mates() -> dict[str, set[str]]:
-    """形近字组登记表（FLOW_GROUPS 里 kind=near_form）的组友 {字: 同组其他字}；异体组 variant 不算。"""
-    from .registry import FLOW_GROUPS
+    """形近字组登记表（near_groups/v2.json 注册组里 registry.kind=near_form）的组友 {字: 同组其他字}；异体组 variant 与 p:* 单立对不算。"""
+    from . import near_registry as NR
     m: dict[str, set[str]] = {}
-    for g in FLOW_GROUPS.values():
-        if getattr(g, "kind", "near_form") != "near_form":
+    for g in NR.load().groups.values():
+        if not g.registered or (g.raw.get("registry") or {}).get("kind", "near_form") != "near_form":
             continue
-        mem = set(g.members)
+        mem = set(g.chars)
         for c in mem:
             m.setdefault(c, set()).update(mem - {c})
     return m

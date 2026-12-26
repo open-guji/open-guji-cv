@@ -20,12 +20,13 @@ BOOK, PAGE, COL = "tbook", 1, 1
 
 
 def _ctx(tmp_path, monkeypatch, **params):
+    from open_guji_cv.steps.seed_admit_params import _CONSTANTS
     products, cache = tmp_path / "products", tmp_path / "cache"
     monkeypatch.setenv("GUJI_PRODUCTS_DIR", str(products))
     monkeypatch.setenv("GUJI_CACHE_DIR", str(cache))
-    # 乱码护栏（overview#427，缺省开）会拦这里自造的低 cov 无证人格，本文件只测 G1 四条
-    params.setdefault("context_garble_guard", False)
-    params.setdefault("context_page_end_review", False)  # 单列自造格即页末格
+    # 乱码护栏已恒开：用 _CONSTANTS 清零阈值，本文件只测 G1 四条
+    monkeypatch.setitem(_CONSTANTS, "context_garble_cov", 0.0)
+    monkeypatch.setitem(_CONSTANTS, "context_garble_rare_cov", 0.0)
     kwargs = {"char_decide": SeedAdmitParams(**params)}
     return RunContext(make_book(BOOK), ProductStore(products), ImageCache(cache),
                       params=kwargs, log=lambda s: None)
@@ -33,10 +34,11 @@ def _ctx(tmp_path, monkeypatch, **params):
 
 def _run(ctx, *, verdict="unsure", cov=0.86, flags=None, ref=None, ctx_char="今"):
     """一格：库不定（没有任何字形通道能放行）、context 定了 `ctx_char`。`ref` 给坐标对位字
-    （空串 = 空格位；None = 没有坐标记录）。"""
+    （空串 = 空格位；None = 没有坐标记录）。加 slot=99 作页末格，免得被测格触发 context_page_end。"""
     write_product(ctx, "glyph_match", PAGE,
                   glyph_match=page_match(PAGE, BOOK, col=COL, recs=[
-                      dict(slot=1, verdict=verdict, cov=cov, wmax=0.0, candidates=[])]))
+                      dict(slot=1, verdict=verdict, cov=cov, wmax=0.0, candidates=[]),
+                      dict(slot=99, verdict="unsure", cov=0.95, wmax=0.0, candidates=[])]))
     write_product(ctx, "context_decide", PAGE,
                   context_decision=page_decision(PAGE, BOOK, col=COL, recs=[
                       dict(slot=1, char=ctx_char, margin=0.9, source="context")]))

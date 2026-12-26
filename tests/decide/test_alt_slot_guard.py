@@ -68,10 +68,13 @@ def test_mid_column_shift_not_flagged():
 
 
 def test_param_default_on_not_in_dump():
-    """缺省开（2026-12-22）：缺省不进参数 dump（没写的书指纹不因这个键变），写 false 才进。"""
-    assert SeedAdmitParams().alt_slot_guard is True
+    """2026-12-26 退役为恒开（_ALWAYS_ON，不进 dump／指纹）：写 true 照读，写 false 报错。"""
+    import pytest
+    assert "alt_slot_guard" not in SeedAdmitParams.model_fields
     assert "alt_slot_guard" not in SeedAdmitParams().model_dump()
-    assert SeedAdmitParams(alt_slot_guard=False).model_dump()["alt_slot_guard"] is False
+    assert SeedAdmitParams(alt_slot_guard=True).model_dump() == SeedAdmitParams().model_dump()
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(alt_slot_guard=False)
 
 
 def test_model_origin_column_not_flagged():

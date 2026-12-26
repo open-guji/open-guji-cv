@@ -56,7 +56,6 @@ from __future__ import annotations
 
 from open_guji_cv.cv_root import cv_root
 import json
-import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -64,9 +63,6 @@ _CFG = cv_root() / "config"
 
 FONT_TABLE = _CFG / "confusable_font_degraded.json"
 FONT_TAU = 0.988
-# 对比实验用：GUJI_CONFUSABLE=off 只留手工表（= 接字体/人裁表之前的行为），
-# GUJI_CONFUSABLE=hand+human 不要字体表，或直接给个数当 τ。
-_ENV = os.environ.get("GUJI_CONFUSABLE", "").strip().lower()
 HUMAN_TABLE = _CFG / "confusable_human.json"
 
 #: 库匹配否决对的真源（2026-12-04 起）：注册字组表 `config/near_groups/registry.json` 各组的 `veto_pairs`
@@ -142,17 +138,10 @@ def partners(tau: float | None = FONT_TAU, path: str | None = None) -> dict[str,
     """字 → 它的形近对手集合。`tau=None` 表示不要字体表。
 
     手工、人裁两张从登记表取；字体表在 τ 等于登记表的 `font_tau`、又没另给表时也从登记表取，
-    换了 τ（参数或 `GUJI_CONFUSABLE=<数>`）或给了 `path` 才读原字体表。"""
-    human = True
-    if _ENV == "off":
-        tau, human = None, False
-    elif _ENV in ("hand+human", "nofont"):
-        tau = None
-    elif _ENV:
-        tau = float(_ENV)
+    换了 τ（参数）或给了 `path` 才读原字体表。"""
     from ..groups import near_registry
     acc: dict[str, set[str]] = {}
-    pairs = set(registry_pairs("hand")) | (set(registry_pairs("human")) if human else set())
+    pairs = set(registry_pairs("hand")) | (set(registry_pairs("human")))
     if tau is not None:
         if path is None and tau == near_registry.load().meta.get("font_tau"):
             pairs |= set(registry_pairs("font"))

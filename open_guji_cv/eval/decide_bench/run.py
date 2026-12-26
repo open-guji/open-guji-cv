@@ -22,8 +22,8 @@ def _group_pages(shard, wsid, vol, n):
     """金标里字属于形近字组的格最多的 N 页（确定性：格数降序、页号升序）；组里没格的页不选。
     另加回归例所在页（`_pinned_pages`，不占 N 个名额）。"""
     import collections
-    from open_guji_cv.groups.registry import FLOW_GROUPS
-    mem = {c for g in FLOW_GROUPS.values() for c in g.members}
+    from open_guji_cv.groups import near_registry as NR
+    mem = {c for g in NR.load().groups.values() if g.registered for c in g.chars}
     cnt = collections.Counter()
     for line in open(Path(shard) / "items.jsonl", encoding="utf-8"):
         r = json.loads(line)

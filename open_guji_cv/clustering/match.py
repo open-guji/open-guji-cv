@@ -142,6 +142,9 @@ class MatchResult:
     #                               # 字 → 给出该字候选分的那条刻例实例 id（不进 to_dict；glyph_match 按最终候选次序写进 MatchRec.cand_ids）
     same_hits: tuple = ()           # same 档：全部判 same 的库条目 (id, cov, wmax)，cov 降序。只给
     #                               # Step5-a 挑「本书优先」用（借来的刻例降一档，共享方案 S6），不进 to_dict
+    img_self: list | None = None    # 按图摘自证（12-25 CV3）：None＝没查（匹配器没挂 machine_rows／GUJI_IMG_SELF=0／没传 exclude_id）；[]＝查过没命中；
+    #                               # [[刻例号, "machine"|"other"], …]＝本格被摘掉的同图刻例（machine＝机器／AI 来路，other＝人裁或不明），写全（≤IMG_SELF_TOPN）
+    img_self_top: tuple | None = None  # (字, 分)：摘之前相似度最高的被摘刻例，且分高于摘后库里最高分才有（＝摘掉的刻例本来是首位）。不进 to_dict
     near_shape_shadow: tuple | None = None  # (候选, 证据)：AI 判／来源已撤的刻例也算原型时近形决胜的胜局。
     #                               # **只给 Step5-a 查拦截用，不能当放行依据**，不进 to_dict
 
@@ -375,8 +378,7 @@ class GlyphMatcher:
         # （vol01:43:1:4 干←千、vol02:145:6:17 長←畏）**全是这个形态**，
         # 而 干/千、長/畏 两对在形近表里都在（0.999 / 0.9915），表没漏，
         # 是这个 `& self._char_set` 把护栏关掉了。
-        # 默认改成不要求；GUJI_GUARD_IN_DB=1 可切回老行为做对照。
-        self.guard_needs_partner_in_db = os.environ.get("GUJI_GUARD_IN_DB") == "1"
+        # 现在恒不要求（2026-12-24 起删掉了 GUJI_GUARD_IN_DB=1 切回老行为的对照开关）。
         # 按形区分四对的局部部件决胜（模块头「按形区分四对」）。缺省关——
         # 任务书要求「别动全局阈值」，这条只在显式开启时改候选排序，且只
         # 影响候选首位落在这 8 个字上的那些查询，别的字一格都不碰。
@@ -557,8 +559,10 @@ class GlyphMatcher:
         excluded_human＝来路不是机器／AI、被摘掉的；kept 只在 `GUJI_IMG_SELF=machine` 下出现）。"""
         mode = os.environ.get("GUJI_IMG_SELF")
         mr = getattr(self, "machine_rows", None)
+        self._img_info = None
         if mr is None or mode == "0" or not len(self._ids):
-            return set()           # machine_rows 没装＝没挂在 glyph_match 流程里（建库／评测），与改前逐位相同
+            return set()           # 没查：img_self 记 None（machine_rows 没装＝没挂在 glyph_match 流程里，与改前逐位相同）
+        self._img_info = []
         n = min(IMG_SELF_TOPN, len(sims))
         top = np.argpartition(-sims, n - 1)[:n] if n < len(sims) else np.arange(len(sims))
         out: set[int] = set()
@@ -580,9 +584,12 @@ class GlyphMatcher:
             else:
                 out.add(j)
                 tag = "excluded" if is_machine else "excluded_human"
+                self._img_info.append([str(self._ids[j]), "machine" if is_machine else "other", int(j)])
             log = getattr(self, "img_self_kept", None)
             if log is not None and len(log) < 200000:
                 log.append((exclude_id, self._ids[j], tag))
+        if mode == "machine":
+            self._img_info = None      # 对照模式不摘其他来路的同图刻例：img_self 记「没查」，不能写 []（会被误当摘干净）
         return out
 
     def _local_shape_score(self, norm: np.ndarray, char: str,
@@ -699,13 +706,21 @@ class GlyphMatcher:
         ``deadline``：`time.monotonic()` 的绝对时刻，None = 不设限。逐个库刻例验证之间检查，
         到点抛 `MatchTimeout`（由 Step5-a 的每格预算接住，记 timeout 转人审）。
         ``sims``：调用方已算好的「整库特征 · 本格特征」（Step5-a 整页合批，`batch_knn`）；None 照旧逐格算。"""
+        self._img_info = self._img_top = None      # 每格先清，免得上一格的结果串过来
         if getattr(self, "near_shape", None) is None or not self._ids:
-            return self._match(norm, feat, exclude_id, deadline, sims)
+            return self._attach_img_self(self._match(norm, feat, exclude_id, deadline, sims))
         if feat is None:
             feat = self._feature.extract(norm[None, ...])[0]
         r = self._match(norm, feat, exclude_id, deadline, sims)
         excl = (self._same_cell_rows(exclude_id) | getattr(self, "_img_excl", set())) if exclude_id is not None else set()
-        return self._apply_near_shape(r, norm, feat, excl)
+        return self._attach_img_self(self._apply_near_shape(r, norm, feat, excl), snap=(self._img_info, self._img_top))
+
+    def _attach_img_self(self, r: "MatchResult", snap=None) -> "MatchResult":
+        """把这一格按图摘自证的结果挂到判决上（`MatchResult.img_self`／`img_self_top`，语义见字段注释）。"""
+        info, top = snap if snap is not None else (getattr(self, "_img_info", None), getattr(self, "_img_top", None))
+        r.img_self = None if info is None else [[i, o] for i, o, _ in info]
+        r.img_self_top = top
+        return r
 
     def _match(self, norm: np.ndarray,
                feat: np.ndarray | None = None,
@@ -739,13 +754,27 @@ class GlyphMatcher:
                 sims = sims.copy()
                 sims[list(excl)] = -np.inf
             img = self._img_self_rows(norm, sims, exclude_id, same_rows=excl)
+            # 同格号的库行里有没带 u 的：它可能是本格自己的刻例（换图源后图已不同），也可能是旧格号撞来的别格——认不准，
+            # 这一格的自证不能算「查清了」，img_self 记未查（12-25 CV0；各书补 u 之后这类行会没有）。
+            if self._img_info is not None and excl:
+                _meta = getattr(self, "row_meta", None) or {}
+                if any((_meta.get(self._ids[j]) or (None,))[0] is None for j in excl):
+                    self._img_info = None
             self._img_excl = img
+            self._img_top = None
             if img:
+                jb = max(img, key=lambda j: float(sims[j]))
                 sims = sims.copy() if not excl else sims
+                before = float(sims[jb])
                 sims[list(img)] = -np.inf
                 excl = excl | img
+                after = float(np.max(sims)) if len(sims) else -np.inf
+                if before > after:
+                    self._img_top = (self._chars[jb], round(before, 4))
         else:
             self._img_excl = set()
+            self._img_info = None
+            self._img_top = None
         if getattr(self, "per_char", 0) > 0:
             top = self._diverse_top(sims, excl)
             if not top:
@@ -803,8 +832,6 @@ class GlyphMatcher:
                     sorted(cands.items(), key=lambda t: -t[1]),
                     guard="conflict", n_verified=n_verified, cand_ids={c: i for c, (_, i) in vbest.items()}), norm, exclude_id)
             partners = _PARTNER.get(char, frozenset())
-            if self.guard_needs_partner_in_db:
-                partners = partners & self._char_set
             if partners:                                       # 护栏 1
                 # sorted：frozenset 的迭代顺序随进程哈希种子变，同分（0.0）候选的先后
                 # 原来每次跑都不一样，产物逐字节不可复现（2026-09-14 对比时发现）。

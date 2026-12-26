@@ -19,6 +19,8 @@ ON = {**SKIP, "solo_ctx_veto": 0.5}
 
 
 def _run(tmp_path, monkeypatch, *, ranked, cands=CANDS, params=None):
+    from helpers import split_seed_admit_consts
+    from open_guji_cv.steps.seed_admit_params import _CONSTANTS
     ctx = make_ctx(tmp_path, make_book(BOOK), monkeypatch=monkeypatch)
     write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(
         PAGE, BOOK, col=COL, recs=[
@@ -27,7 +29,10 @@ def _run(tmp_path, monkeypatch, *, ranked, cands=CANDS, params=None):
     write_product(ctx, "context_decide", PAGE, context_decision=page_decision(
         PAGE, BOOK, col=COL, recs=[dict(slot=SLOT, char=None, margin=0.41, source="prior",
                                         ranked=ranked)]))
-    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, **(params or {})})   # 影子闸要真字形库与 sklearn，这里没摆
+    merged, consts = split_seed_admit_consts({"shadow_veto": False, **(params or {})})
+    for k, v in consts.items():
+        monkeypatch.setitem(_CONSTANTS, k, v)
+    ctx.params["char_decide"] = SeedAdmitParams(**merged)   # 影子闸要真字形库与 sklearn，这里没摆
     (col,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns
     (r,) = col.chars
     return r
@@ -75,10 +80,12 @@ def test_no_ranked_untouched(tmp_path, monkeypatch):
 
 
 def test_params_dump_and_hash_keep_old_fingerprints():
-    """显式关（旧缺省 0）：普通 dump 保留键（重建参数不会回到新缺省），参数指纹仍按旧口径去键——写 0 的册指纹与改缺省前逐位相同。"""
-    off = SeedAdmitParams(solo_ctx_veto=0.0)
-    assert off.model_dump()["solo_ctx_veto"] == 0.0
-    assert "solo_ctx_veto" not in off.model_dump(context={"hash": True})
+    """显式关（旧缺省 0）：普通 dump 保留键，参数指纹仍按旧口径去键——与改缺省前逐位相同。"""
+    from helpers import seed_admit_consts
+    with seed_admit_consts(solo_ctx_veto=0.0):
+        off = SeedAdmitParams()
+        assert off.model_dump()["solo_ctx_veto"] == 0.0
+        assert "solo_ctx_veto" not in off.model_dump(context={"hash": True})
     assert SeedAdmitParams().model_dump(context={"hash": True})["solo_ctx_veto"] == 0.5
     assert SeedAdmitParams(solo_ctx_veto=0.5).model_dump(context={"hash": True})["solo_ctx_veto"] == 0.5
 

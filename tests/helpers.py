@@ -400,6 +400,7 @@ def _seed_admit_modules():
     import pkgutil
     import open_guji_cv.steps as pkg
     names = [m.name for m in pkgutil.iter_modules(pkg.__path__) if m.name.startswith("seed_admit") or m.name == "decide"]
+    names += ["cell_detectors.geom", "cell_detectors.marks", "cell_detectors.symbols", "cell_detectors.col_flags"]
     return [importlib.import_module(f"open_guji_cv.steps.{n}") for n in names]
 
 

@@ -1044,7 +1044,10 @@ def _derived_many(raws: list[bytes], feature_backend: str, jobs: int) -> list[tu
 
 #: 借库范围：all 全借；human 只借人裁；human+auto 人裁加「机器放行、逐张看图确认」的自动刻例
 #: （`admissions.provenance='auto'` 且 `evidence.confirmed='claude_vision'`，全唐文 11-05 的补样本批次），没确认过的机器入库不借。
-BORROW_SCOPES = ("all", "human", "human+auto")
+#: ``human+ai``（2026-12-25，CV3）：人裁，再加「来源 human 但 level 记成 ai、且准入证据 ``confirmed='claude_vision'``（逐张看图确认过）」的刻例。
+#: 借来的刻例在借方本来就不进 admissions、label_status 记 borrowed_human、same 降一档（`glyph_rules.demote_borrowed`），不当人裁证据；
+#: 这一档只是让它们能当识别参照（12-23 GM2 把 ZM 的 AI 确认批 level 改成 ai 后，scope=human 不再借它们，g15 起殿本少 966 条）。按逐条属性判，不按批名。
+BORROW_SCOPES = ("all", "human", "human+auto", "human+ai")
 
 
 class BorrowedStore(type(Path())):
@@ -1053,7 +1056,8 @@ class BorrowedStore(type(Path())):
     就是一个 ``Path``（旧调用方照常当路径用），多两个属性：
 
     - ``scope``：``"all"``（缺省，借被借库的全部刻例，旧行为）、``"human"``（只借被借库
-      ``admissions.provenance='human'`` 的实例，机器入库的不借）或 ``"human+auto"``（再加看图确认过的自动刻例，见 ``BORROW_SCOPES``）；
+      ``admissions.provenance='human'`` 的实例，机器入库的不借）、``"human+auto"``（再加看图确认过的自动刻例，见 ``BORROW_SCOPES``）或
+      ``"human+ai"``（再加 level=ai 且看图确认过的人裁来源刻例）；
     - ``tag``：被借库的钉号摘要（如被借库快照的 ``digest``），空串＝没钉。只用来进 ``borrow_fingerprint``。
 
     借法记在 ``borrowed.store`` 那一列的「库名」里（见 ``borrowed_label``）：非缺省借法在库名后带 ``#human``／``~<摘要>``，
@@ -1158,13 +1162,24 @@ def rebuild_from_store(store_dir: str | Path, db_path: str | Path,
     def load(st: Path, borrowed: bool, scope: str = "all", tag: str = "") -> tuple[int, int, int]:
         verb = "INSERT OR IGNORE" if borrowed else "INSERT OR REPLACE"
         lend_ids: set[str] | None = None
-        if borrowed and scope in ("human", "human+auto"):
+        if borrowed and scope in ("human", "human+auto", "human+ai"):
             if not (st / "admissions.jsonl").exists():
                 raise ValueError(f"借库 {st} 要求 scope={scope}，但没有 admissions.jsonl，分不出人裁")
             lend_ids = set()
             revoked = revoked_events()      # 只认得本工作区记的撤销；来源书自己的撤销记档没带过来（待 manager）
+            # 跟随格（CV0 2026-12-25）：人裁当时没在页上展示、用户跟着同簇点的格，不当借库样本（裁定本身不降级）。
+            # 名单真源在 manager（ws＋册＋u），u→刻例号由 manager 出库时解好，写进被借库目录的 follow_excluded_ids.txt（每行一个实例号）；
+            # 证据里自带 follow 标的也跳过。中心库不加标记，所以不带这个文件就是没排除——出库对账要核它在不在。
+            from ..utils.follow import evidence_follow
+            fx = st / "follow_excluded_ids.txt"
+            follow_skip = {l.strip() for l in fx.read_text(encoding="utf-8").splitlines() if l.strip()} if fx.exists() else set()
             for r in read(st / "admissions.jsonl"):
+                if r["instance_id"] in follow_skip or evidence_follow(r.get("evidence")):
+                    continue
                 if r.get("provenance") == "human" and not is_ai_evidence(r.get("evidence")) \
+                        and not is_revoked_evidence(r.get("evidence"), revoked):
+                    lend_ids.add(r["instance_id"])
+                elif scope == "human+ai" and r.get("provenance") == "human" and _vision_confirmed(r.get("evidence")) \
                         and not is_revoked_evidence(r.get("evidence"), revoked):
                     lend_ids.add(r["instance_id"])
                 elif scope == "human+auto" and r.get("provenance") == "auto" and _vision_confirmed(r.get("evidence")):

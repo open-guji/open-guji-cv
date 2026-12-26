@@ -10,18 +10,17 @@ def test_defaults_not_in_params_dump():
 
 
 def test_on_values_in_params_dump():
-    d = RowSegmentParams(frame_edge_near=0.25, layout_off_always=True, layout_off_tol=1).model_dump()
+    d = RowSegmentParams(frame_edge_near=0.25).model_dump()
     assert d["frame_edge_near"] == 0.25
-    assert d["layout_off_always"] is True
-    assert d["layout_off_tol"] == 1
+    assert not {"layout_off_always", "layout_off_tol"} & set(RowSegmentParams.model_fields)
 
 
 def test_jiazhu_edge_trim_dump_and_signature():
-    """`jiazhu_edge_trim`（CV2 11-28，053 75:3）：缺省不进 dump；缺省实现 segment_column 认这个参数。"""
+    """`jiazhu_edge_trim` 已退役（CV2 批 2）；缺省实现 segment_column 仍认这个参数。"""
     import inspect
     from open_guji_cv.impl.keben import row_boundaries as RB
+    assert "jiazhu_edge_trim" not in RowSegmentParams.model_fields
     assert "jiazhu_edge_trim" not in RowSegmentParams().model_dump()
-    assert RowSegmentParams(jiazhu_edge_trim=0.15).model_dump()["jiazhu_edge_trim"] == 0.15
     assert "jiazhu_edge_trim" in inspect.signature(RB.segment_column).parameters
 
 

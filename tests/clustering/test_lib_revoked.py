@@ -31,8 +31,6 @@ def test_revoked_events_reads_workspace(tmp_path, monkeypatch):
     (d / "x.jsonl").write_text(json.dumps({"id": "e1", "kind": "u_void", "stream": "events"}) + "\n", encoding="utf-8")
     monkeypatch.setattr("open_guji_cv.core.workspace.feedback_root", lambda *a, **k: tmp_path)
     assert glyph_fp.revoked_events() == {"e1"}
-    monkeypatch.setenv("GUJI_VOIDS", "0")
-    assert glyph_fp.revoked_events() == frozenset()
 
 
 def test_stale_void_keeps_human(tmp_path, monkeypatch):

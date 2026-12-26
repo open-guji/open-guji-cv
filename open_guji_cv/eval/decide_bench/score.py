@@ -173,8 +173,14 @@ def main() -> None:
         from open_guji_cv.eval.decide_bench.ruling_cover import Cover
         COVER = Cover({k: json.load(open(v, encoding="utf-8")) for k, v in (c.split("=", 1) for c in a.cover)})
     rows, M = [], collections.defaultdict(collections.Counter)
+    from open_guji_cv.gold.exclude import find_root, is_excluded, load as _ex_load
+    _ex = _ex_load(find_root(a.items))                  # gold-exclude 登记在册的格一律不评（12-25）
+    _n_ex = 0
     for l in open(a.items):
         it = json.loads(l)
+        if is_excluded(it, _ex):
+            _n_ex += 1
+            continue
         an = it["anchor"]
         vk = vnum(f"{an.get('ws')}/{an['book']}")
         vk = vk if vk in vols else vnum(an["book"])
@@ -217,6 +223,8 @@ def main() -> None:
     # ───────── 自匹配标记（CV4 2026-12-22）：金标格在交付包 glyph_match 里匹配到的是自己（旧册名键等排不掉自身）→ 放对率虚高 ─────────
     # 只读包里的 matched_id，按物理坐标比（册名数字按数值，02＝2；`eval/physical_cell.parse_cell_id`），不依赖册 aliases。
     # 只标不剔：主表照旧；下面另报「去自匹配」后的数。同图不同键（要 sha）这里不管，记在 SELF_NOTE。
+    if _n_ex:
+        print(f"gold-exclude：登记在册、本次不评的 {_n_ex} 格")
     from open_guji_cv.eval.physical_cell import is_self_match as _is_self
     _GM = {}
 

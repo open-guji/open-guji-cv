@@ -124,11 +124,12 @@ def _halves_sha(files=None) -> str:
     return _SRC_SHA[key]
 
 
-def shifted_pin_rows(recs: dict, rid: str, side: int, k: int, book: str, page: int, ncol: int = PINS_NCOL) -> list[dict]:
+def shifted_pin_rows(recs: dict, rid: str, side: int, k: int, book: str, page: int, ncol: int = PINS_NCOL,
+                     include_detail: bool = False) -> list[dict]:
     """钉位 `row_offset=k`（2026-12-17，汉书23 p5/p6/p7）≠0 时这一页的格位表行：本页第 j+1 列对
     daizhige 源「半叶头后第 j+k 列」，源记录按文件次序首尾相接（`recs` 是 id→记录、保持文件次序），
     可跨到邻半叶／邻记录；那一位没有列（封面、挪出范围）就不出行。职名列（`zm`）不写，同 `build_from_pins`。
-    每行 `dzg` 记这一列**自己**所在的半叶。"""
+    每行 `dzg` 记这一列**自己**所在的半叶。`include_detail=True` 时改用 `column_layout_detail` 附无损侧别与字数。"""
     ids = list(recs)
     if rid not in ids:
         return []
@@ -144,18 +145,23 @@ def shifted_pin_rows(recs: dict, rid: str, side: int, k: int, book: str, page: i
         hit = at.get(base + j + k)
         if hit is None or hit[1].get("zm"):
             continue
-        from ..utils.daizhige import column_layout
-        lay = column_layout(hit[1])
+        from ..utils.daizhige import column_layout, column_layout_detail
+        lay = column_layout_detail(hit[1]) if include_detail else column_layout(hit[1])
         if lay:
             rows.append({"vol": book, "page": page, "col": j + 1,
                          "dzg": f"{hit[0]}h{hit[1]['no'] // ncol}", **lay})
     return rows
 
 
-def build_from_pins(book: str, pins_path: str) -> list[dict]:
+def build_from_pins(book: str, pins_path: str, include_detail: bool = False) -> list[dict]:
     """`pins` 档：按钉位直接出本册格位表行（格式同 `layout_slots.jsonl`，与 `scripts/shiji_dzg_layout.py` 逐行相同）。
-    钉位行可带整数 `row_offset`（缺省 0）：见 `shifted_pin_rows`。"""
-    from ..utils.daizhige import column_layout, load_records, source_files
+    钉位行可带整数 `row_offset`（缺省 0）：见 `shifted_pin_rows`。`include_detail=True` 时附 `half_a`/`half_b`/`runs_spec`。"""
+    from ..utils.daizhige import (
+        column_layout,
+        column_layout_detail,
+        load_records,
+        source_files,
+    )
     recs = {}
     for f in source_files(_dz_dir()):
         for r in load_records(f):
@@ -166,7 +172,7 @@ def build_from_pins(book: str, pins_path: str) -> list[dict]:
         side = int(side[1:])
         k = pin.get("row_offset", 0)
         if isinstance(k, int) and not isinstance(k, bool) and k:
-            rows.extend(shifted_pin_rows(recs, rid, side, k, book, pin["page"]))
+            rows.extend(shifted_pin_rows(recs, rid, side, k, book, pin["page"], include_detail=include_detail))
             continue
         rec = recs.get(rid)
         if rec is None or not isinstance(rec.get("cols"), list):
@@ -174,11 +180,16 @@ def build_from_pins(book: str, pins_path: str) -> list[dict]:
         for c in rec["cols"]:
             if c["no"] // PINS_NCOL != side or c.get("zm"):
                 continue
-            lay = column_layout(c)
+            lay = column_layout_detail(c) if include_detail else column_layout(c)
             if lay:
                 rows.append({"vol": book, "page": pin["page"], "col": c["no"] % PINS_NCOL + 1,
                              "dzg": f"{rid}h{side}", **lay})
     return rows
+
+
+def build_from_pins_detail(book: str, pins_path: str) -> list[dict]:
+    """`pins` 档（带无损 `half_a`/`half_b`/`runs_spec` 细节）。"""
+    return build_from_pins(book, pins_path, include_detail=True)
 
 
 def _book_lines(name: str, book: str) -> list[dict]:
@@ -424,21 +435,59 @@ def build(ctx, sid: str, pages: list[int], key: str, skip=()) -> dict:
 
 
 _LAYOUT_MEMO: dict[tuple, dict] = {}
+_LAYOUT_DETAIL_MEMO: dict[tuple, dict] = {}
+_DETAIL_FIELDS = ("half_a", "half_b", "n_char", "n_a", "n_b", "runs_spec")
 
 
-def layout_for(ctx, strategy: str, pins_path: str = "", ref: dict | None = None) -> dict[tuple[int, int], dict]:
+def layout_for(ctx, strategy: str, pins_path: str = "", ref: dict | None = None,
+               include_detail: bool = False) -> dict[tuple[int, int], dict]:
     """本册格位表 {(页, 列): 行}，同 `row_segment.load_layout`。逐页调用：缓存文件在就直接读
-    （输入新不新由 `prepare` 起跑前查过一次），不在才现算。"""
+    （输入新不新由 `prepare` 起跑前查过一次），不在才现算。`include_detail=True` 时另附无损
+    `half_a`/`half_b`/`n_char`/`n_a`/`n_b`/`runs_spec`（独立缓存，不改 `_page_map.json` 与默认返回）。"""
     path = _cache_path(ctx)
     if not path.exists():
         ensure(ctx, strategy, pins_path, ref)
     st = path.stat()
-    mk = (str(path), st.st_mtime_ns, st.st_size)
-    if mk not in _LAYOUT_MEMO:
+    if not include_detail:
+        mk = (str(path), st.st_mtime_ns, st.st_size)
+        if mk not in _LAYOUT_MEMO:
+            d = json.loads(path.read_text(encoding="utf-8"))
+            _LAYOUT_MEMO.clear()
+            _LAYOUT_MEMO[mk] = {(int(r["page"]), int(r["col"])): r for r in d["layout"]}
+        return _LAYOUT_MEMO[mk]
+    if ref and ref.get("kind") == "column_text":
+        return layout_for(ctx, strategy, pins_path, ref)
+    dmk = (str(path), st.st_mtime_ns, st.st_size, ctx.book.id, strategy, pins_path)
+    if dmk not in _LAYOUT_DETAIL_MEMO:
+        from ..utils.daizhige import LAYOUT_FIELDS, NCOL, column_layout_detail
         d = json.loads(path.read_text(encoding="utf-8"))
-        _LAYOUT_MEMO.clear()
-        _LAYOUT_MEMO[mk] = {(int(r["page"]), int(r["col"])): r for r in d["layout"]}
-    return _LAYOUT_MEMO[mk]
+        base = {(int(r["page"]), int(r["col"])): dict(r) for r in d["layout"]}
+        if d.get("how") == "pins" and pins_path:
+            for dr in build_from_pins(ctx.book.id, pins_path, include_detail=True):
+                k = (int(dr["page"]), int(dr["col"]))
+                cur = base.get(k)
+                if cur is not None and cur.get("dzg") == dr.get("dzg") and all(
+                        cur.get(f) == dr.get(f) for f in LAYOUT_FIELDS):
+                    cur.update({f: dr[f] for f in _DETAIL_FIELDS if f in dr})
+        elif d.get("rows"):
+            hs = _halves()[0]
+            by_key = {h.key: h for h in hs}
+            for k, cur in base.items():
+                dzg = cur.get("dzg")
+                if not dzg or dzg == "override":
+                    continue
+                h = by_key.get(dzg)
+                if h is None:
+                    continue
+                col_rec = next((c for c in h.cols if c["no"] % NCOL + 1 == k[1]), None)
+                if col_rec is None:
+                    continue
+                dr = column_layout_detail(col_rec)
+                if dr is not None and all(cur.get(f) == dr.get(f) for f in LAYOUT_FIELDS):
+                    cur.update({f: dr[f] for f in _DETAIL_FIELDS if f in dr})
+        _LAYOUT_DETAIL_MEMO.clear()
+        _LAYOUT_DETAIL_MEMO[dmk] = base
+    return _LAYOUT_DETAIL_MEMO[dmk]
 
 
 # ---- 逐列无格位（column_text） ------------------------------------------------------------------

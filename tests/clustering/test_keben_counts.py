@@ -74,3 +74,39 @@ def test_borrow_db(tmp_path):
                                ("q3", "史", "auto", "auto", "match_solo_5b", True), ("q4", "記", "human", "human", None, True)])
     assert trusted_keben_counts(own) == {"史": 1, "記": 0}
     assert trusted_keben_counts(own, oth) == {"史": 3, "記": 0}      # 記 本书无可信刻例，不借
+
+
+def test_classify_excludes_ai_and_revoked(tmp_path):
+    assert classify("human", "human", {"level": "ai"}) == "other"
+    assert classify("human", "human", '{"level":"model"}') == "other"
+    assert classify("human", "human", '{"level":"machine"}') == "other"
+    assert classify("human", "human", {"level": "voided"}) == "other"
+    assert classify("human", "human", {"event": "ev-v"}, revoked=frozenset({"ev-v"})) == "other"
+    assert classify("human", "human_revoked_20261223", {"level": "human"}) == "other"
+    assert classify("human_revoked_20261223", "human", {"level": "human"}) == "other"
+    assert classify("human", "human", {"level": "human", "event": "ev-ok"}, revoked=frozenset({"ev-v"})) == "human"
+    assert classify("align", "align", {"level": "ai"}) == "other"
+
+    p = tmp_path / "glyph.db"
+    c = sqlite3.connect(p)
+    c.executescript(glyph_db._SCHEMA)
+    c.execute("INSERT INTO glyphs(edition_tag,char,updated_at) VALUES('b','子','t')")
+    gid = c.execute("SELECT last_insert_rowid()").fetchone()[0]
+    rows = [
+        ("h_ok", "human", "human", json.dumps({"level": "human", "event": "e-ok"})),
+        ("h_ai", "human", "human", json.dumps({"level": "ai", "event": "e-ai"})),
+        ("h_void", "human", "human", json.dumps({"level": "human", "event": "e-void"})),
+        ("h_rev", "human", "human_revoked_20261223", json.dumps({"level": "human"})),
+    ]
+    for iid, st, prov, ev in rows:
+        c.execute("INSERT INTO exemplars VALUES(?,?,'proto','t')", (gid, iid))
+        c.execute("INSERT INTO instances(instance_id,source_id,page,col,idx,patch_png,label,label_status,updated_at)"
+                  " VALUES(?,'s','p',1,1,x'00','子',?,'t')", (iid, st))
+        c.execute("INSERT INTO admissions VALUES(?,'子',?,?,'t')", (iid, prov, ev))
+    c.commit()
+    c.close()
+
+    bd = keben_breakdown(p, revoked=frozenset({"e-void"}))
+    assert bd["子"]["human"] == 1
+    assert bd["子"]["other"] == 3
+    assert bd["子"]["trusted"] == 1

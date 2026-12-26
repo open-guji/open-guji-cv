@@ -54,8 +54,8 @@ def _freq() -> dict:
 
 @lru_cache(maxsize=1)
 def _group_chars() -> frozenset:
-    from .registry import FLOW_GROUPS
-    return frozenset(c for g in FLOW_GROUPS.values() for c in g.members)
+    from . import near_registry as NR
+    return frozenset(c for g in NR.load().groups.values() if g.registered for c in g.chars)
 
 
 @lru_cache(maxsize=1)
@@ -80,11 +80,14 @@ def is_auto_pair(a: str, b: str) -> bool:
 @lru_cache(maxsize=1)
 def _group_kinds() -> dict:
     """字 → 它所在字组的 kind 集合（variant／near_form…）。"""
-    from .registry import FLOW_GROUPS
+    from . import near_registry as NR
     out: dict[str, set] = {}
-    for g in FLOW_GROUPS.values():
-        for c in g.members:
-            out.setdefault(c, set()).add(getattr(g, "kind", None) or "")
+    for g in NR.load().groups.values():
+        if not g.registered:
+            continue
+        kind = (g.raw.get("registry") or {}).get("kind") or ""
+        for c in g.chars:
+            out.setdefault(c, set()).add(kind)
     return {k: frozenset(v) for k, v in out.items()}
 
 

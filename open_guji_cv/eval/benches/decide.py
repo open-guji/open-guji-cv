@@ -123,6 +123,7 @@ def _guji() -> str:
 
 
 def _call(cmd: list, ctx: BenchCtx, log: str, env: dict | None = None) -> None:
+    env = {**({"GUJI_DATASET_ROOT": str(ctx.res["dataset"])} if ctx.res.get("dataset") else {}), **(env or {})}   # 金标排除登记（gold-exclude）：分片被拷走时也找得到
     r = subprocess.run(cmd, env=_env(env), capture_output=True, text=True, check=False)
     (ctx.work / log).write_text(r.stdout + "\n" + r.stderr, encoding="utf-8")
     if r.returncode:
@@ -711,7 +712,7 @@ register(BenchSpec(
     score_rev=6,  # 6：评测前金标字与产物字都按本书码位表（书仓 config/codepoints.yaml）规范化，行里记 canon_flip；全唐文 變/𬽠、迥/𮞉 不再记放错字（CV4 12-14，不可与旧值直比）；5：char_decide 缺／空不再退读快照 seed_admit（目录在页空报错、缺页格记缺格进缺样本率、fallback 单标；CV0 12-02，不可与旧值直比）；2：#2449 主分只算人裁快照未覆盖格；3：#2461 改 skip_human 判据（CV0 12-01）；4：异体只认生产图，edges.tsv 宽松异体记放错字并单列 wrong_admit_loose_variant（12-02）
     id="decide", params=DECIDE_STEPS, title="第四步定字收尾（放错字必须 0、放行率、人审首选对率）",
     steps=("align_ref", "context_decide", "cell_state", "group_decision", "char_decide"), owner="CV4",
-    gold=dict(GOLD), gold_extra=("decide-bench/large", "decide-bench/qtw-new", "decide-bench/maijing"), needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"),
+    gold=dict(GOLD), gold_extra=("decide-bench/large", "decide-bench/qtw-new", "decide-bench/maijing", "gold-exclude"), needs=("gold", "config", "code", "raw", "glyph_lib", "models", "corpus"),
     primary="wrong_admit", run=run, score=score, cost="heavy",
     # missing_rate：收尾没跑出来的格（缺原图、上游失败）也是 0 放错字，不拦就成了假通过
     guards=(Guard("wrong_admit", "max", 0), Guard("missing_rate", "max", 0.01), Guard("l2_unavailable", "max", 0), Guard("flip_worse", "max", 0)),

@@ -9,8 +9,8 @@
 块表：
 - `C1`（checks 阶段，原 `checks_phase` 里 stroke_veto…ref_diff_hold 一段）：笔画反向护栏、字形对改放、参校错表、简体字闸、
   异体对近平分、简笔俗字平分、机器≠参校通道拦。
-- `C2`（holds 阶段，原 `holds_phase` 里 iron_near_pair…near_agree 一段）：铁证近形对近平手、差一横字对无参照、字组异体弱证据、夹注不齐、
-  字框几何、扁条、3b 近字组结论冲突。**次序固定**：iron_near_pair → near_pair_noref → group_flow_variant_weak → jiazhu_uneven → seg_box → flat_bar → near_agree；
+- `C2`（holds 阶段，原 `holds_phase` 里 iron_near_pair…near_agree 一段，现共 11 道闸）：铁证近形对近平手、差一横字对无参照、字组异体弱证据、夹注不齐、
+  字框几何、扁条、细长竖条旗、一框吞两字、过小框、无整理本字的一二三、3b 近字组结论冲突。**次序固定**：iron_near_pair → near_pair_noref → group_flow_variant_weak → jiazhu_uneven → seg_box → flat_bar → scratch_suspect → tall_box → small_box → noref_bar → near_agree；
   jiazhu_uneven、seg_box 对未放行格也写 doubts／evidence，不能改成「已降过就跳过」。
 """
 from __future__ import annotations
@@ -36,7 +36,7 @@ _score.install(globals())     # 证据计分一期：块里各遍的变化记进
 
 #: 块名 → 说明；`seed_admit_post` 按块名调用
 GATE_BLOCKS = {
-    "C2": "holds 阶段：iron_near_pair → near_pair_noref → group_flow_variant_weak → jiazhu_uneven → seg_box → flat_bar → near_agree",
+    "C2": "holds 阶段（11 道）：iron_near_pair → near_pair_noref → group_flow_variant_weak → jiazhu_uneven → seg_box → flat_bar → scratch_suspect → tall_box → small_box → noref_bar → near_agree",
     "C1": "checks 阶段：stroke_veto → pair_form → ref_error → ref_simplified → variant_tie → simp_tie → ref_diff_hold",
 }
 

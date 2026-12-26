@@ -40,7 +40,10 @@ def test_hint_dissent_blocks(tmp_path, monkeypatch):
 
 
 def test_off_or_no_hint_or_same_hint_admits(tmp_path, monkeypatch):
-    for kw in (dict(hint="跼", params={"ref_hint_dissent": False}), dict(hint=None), dict(hint="躅")):
+    import pytest
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(ref_hint_dissent=False)
+    for kw in (dict(hint=None), dict(hint="躅")):
         r = _run(tmp_path, monkeypatch, **kw)
         assert r.admit and r.char == "躅", kw
 

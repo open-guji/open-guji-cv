@@ -23,11 +23,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..core.decide_names import final_dir, final_page_dict
+from ..core.ruling_class import ruling_class_of_rec
 from . import read_admit
 from .decide_bench import ab_guard
 
-#: section → TVQ 的 STATION（统一总表由 CV0《接入契约》出；这里只列 CV4 现用）
-STATION = {"decide_final": "CV4F", "decide_evidence": "CV4F", "decide_env": "CV4E"}
+#: section → TVQ 的 STATION（按 CV0《接入契约》v0.2 §3：CV4 统一用 DEC，不再用旧名 CV4F/CV4E）
+STATION = {"decide_final": "DEC", "decide_evidence": "DEC", "decide_env": "DEC", "cell_state": "DEC"}
+
+_CELL_STATES = ("char", "blank", "occluded", "seal", "seg_bad", "non_char")
+_TRAIL_ACT_MAP = {"+": "plus", "-": "minus", "c": "char_fix", "r": "review_fix"}
 
 
 @dataclass(frozen=True)
@@ -43,15 +47,36 @@ def _rate(a: int, b: int) -> float | None:
     return round(a / b, 6) if b else None
 
 
-def _cells(vol: Path):
+def _pages(vol: Path):
     d = final_dir(vol.parent, vol.name)
     if d is None:
         return
     for f in sorted(d.glob("p*.json")):
         try:
-            page = final_page_dict(json.loads(f.read_text(encoding="utf-8")), strict=False)
+            yield final_page_dict(json.loads(f.read_text(encoding="utf-8")), strict=False)
         except (OSError, ValueError, KeyError):
             continue
+
+
+def _cell_state_pages(vol: Path) -> list[dict]:
+    d = vol / "cell_state"
+    if not d.is_dir():
+        return []
+    out: list[dict] = []
+    for f in sorted(d.glob("p*.json")):
+        try:
+            raw = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(raw, dict):
+            cs = raw.get("cell_state", raw)
+            if isinstance(cs, dict):
+                out.append(cs)
+    return out
+
+
+def _cells(vol: Path):
+    for page in _pages(vol):
         for col in page.get("columns") or []:
             for r in col.get("chars") or []:
                 yield r
@@ -60,7 +85,8 @@ def _cells(vol: Path):
 def decide_stats(vol_dir: str | Path, ai_cells: set | None = None) -> dict[tuple[str, str], Stat]:
     vol = Path(vol_dir)
     out: dict[tuple[str, str], Stat] = {}
-    cells = list(_cells(vol))
+    pages = list(_pages(vol))
+    cells = [r for page in pages for col in (page.get("columns") or []) for r in (col.get("chars") or [])]
     if cells:
         n = len(cells)
         adm = [r for r in cells if r.get("admit") and r.get("char")]
@@ -68,6 +94,8 @@ def decide_stats(vol_dir: str | Path, ai_cells: set | None = None) -> dict[tuple
         out[("decide_final", "cells")] = Stat(n, "count", n)
         out[("decide_final", "admit_rate")] = Stat(_rate(len(adm), n), "rate", n)
         out[("decide_final", "review_rate")] = Stat(_rate(len(rev), n), "rate", n)
+        seg_def = sum(1 for r in rev if r.get("pending_reason") == "seg_defect")
+        out[("decide_final", "seg_defect_pending_rate")] = Stat(_rate(seg_def, n), "rate", n, detail={"cells": seg_def})
         ch = Counter((r.get("channel") or "?") for r in adm)
         for k, v in sorted(ch.items()):
             out[("decide_final", f"channel_share.{k}")] = Stat(_rate(v, len(adm)), "rate", len(adm), detail={"cells": v})
@@ -76,6 +104,92 @@ def decide_stats(vol_dir: str | Path, ai_cells: set | None = None) -> dict[tuple
             out[("decide_final", f"reason_share.{k}")] = Stat(_rate(v, len(rev)), "rate", len(rev), detail={"cells": v})
         hum = sum(1 for r in cells if r.get("channel") == "human" or r.get("provenance") == "human")
         out[("decide_final", "human_share")] = Stat(_rate(hum, n), "rate", n)
+        # 一等来源分层（复用 core.ruling_class，把 user / member / ai / seed / machine 拆开）
+        rc_cnt = Counter(ruling_class_of_rec(r) for r in adm)
+        for cls, v in sorted(rc_cnt.items()):
+            out[("decide_final", f"ruling_class.{cls}")] = Stat(_rate(v, len(adm)), "rate", len(adm), detail={"cells": v})
+        unk_hum = sum(1 for r in adm if (r.get("channel") == "human" or r.get("provenance") == "human")
+                      and not (r.get("evidence") or {}).get("pin_level"))
+        out[("decide_final", "ruling_unknown_level_cells")] = Stat(unk_hum, "cells", len(adm))
+        ai_adm = sum(1 for r in adm if ruling_class_of_rec(r) == "ai")
+        out[("decide_final", "ai_pin_admit_cells")] = Stat(ai_adm, "cells", len(adm))
+        pc_adm = sum(1 for r in adm if r.get("channel") == "pair_clf" or (r.get("evidence") or {}).get("pair_clf_admit"))
+        out[("decide_final", "pair_clf_admit_cells")] = Stat(pc_adm, "cells", len(adm))
+        alt_cols = sum(len(page.get("alt_cols") or ()) for page in pages)
+        out[("decide_final", "alt_col_count")] = Stat(alt_cols, "cols", len(pages))
+        # 非 match_ref 且非用户亲裁的放行格占比（已知错放集中区，常驻监控）
+        risky_adm = sum(1 for r in adm if r.get("channel") != "match_ref" and ruling_class_of_rec(r) != "user")
+        out[("decide_evidence", "non_match_ref_admit_rate")] = Stat(_rate(risky_adm, len(adm)), "rate", len(adm), detail={"cells": risky_adm})
+        # 从 evidence.trail 统计各道放行闸的命中（`-` 降级步）格数及动作步数/多翻格数
+        gate_hits: Counter[str] = Counter()
+        trail_acts: Counter[str] = Counter()
+        trail_multiflip = 0
+        for r in cells:
+            trail = (r.get("evidence") or {}).get("trail") or ()
+            if len(trail) >= 2:
+                trail_multiflip += 1
+            seen_g: set[str] = set()
+            for step in trail:
+                if isinstance(step, (list, tuple)) and len(step) >= 2:
+                    act_key = _TRAIL_ACT_MAP.get(str(step[1]))
+                    if act_key:
+                        trail_acts[act_key] += 1
+                    if step[1] == "-":
+                        seen_g.add(str(step[0]))
+            for gname in seen_g:
+                gate_hits[gname] += 1
+        for gname, cnt in sorted(gate_hits.items()):
+            out[("decide_evidence", f"gate_hit.{gname}")] = Stat(cnt, "cells", n)
+        trail_total_steps = sum(trail_acts.values())
+        for act_key in ("plus", "minus", "char_fix", "review_fix"):
+            out[("decide_evidence", f"trail_act.{act_key}")] = Stat(trail_acts[act_key], "count", trail_total_steps)
+        out[("decide_evidence", "trail_multiflip_cells")] = Stat(trail_multiflip, "cells", n)
+        # 漏记改动计数（PageAdmit.trail_untracked）：仅新产物落盘了整型值时出计数，旧包缺字段出 None + MISSING
+        untracked_vals = [
+            page["trail_untracked"] for page in pages
+            if isinstance(page.get("trail_untracked"), int) and not isinstance(page.get("trail_untracked"), bool)
+        ]
+        if untracked_vals:
+            out[("decide_evidence", "trail_untracked_cells")] = Stat(
+                sum(untracked_vals), "cells", n, detail={"pages": len(untracked_vals)}
+            )
+        else:
+            out[("decide_evidence", "trail_untracked_cells")] = Stat(None, "cells", n, text="missing trail_untracked")
+        # 策略引擎 decision_trace 聚合（缺键时省略不伪造 0）
+        signal_hits: Counter[str] = Counter()
+        policy_hits: Counter[str] = Counter()
+        for r in cells:
+            dt = (r.get("evidence") or {}).get("decision_trace")
+            if not isinstance(dt, dict):
+                continue
+            for sname in set(dt.get("ind") or ()):
+                signal_hits[str(sname)] += 1
+            for hname in set(dt.get("hits") or ()):
+                policy_hits[str(hname)] += 1
+        for sname, cnt in sorted(signal_hits.items()):
+            out[("decide_evidence", f"signal_hit.{sname}")] = Stat(cnt, "cells", n)
+        for hname, cnt in sorted(policy_hits.items()):
+            out[("decide_evidence", f"policy_hit.{hname}")] = Stat(cnt, "cells", n)
+        # 放行证据账（evidence.ledger，char_decide_reasons.build_ledger）：仅对 admit=True 且带 ledger 的格统计精确类 c
+        ledgers = [
+            led for r in adm
+            if isinstance((led := (r.get("evidence") or {}).get("ledger")), dict)
+        ]
+        if ledgers:
+            n_led = len(ledgers)
+            single_ev = sum(1 for led in ledgers if len(led.get("c") or ()) == 1)
+            multi_ev = sum(1 for led in ledgers if len(led.get("c") or ()) >= 2)
+            out[("decide_evidence", "ledger_single_ev_share")] = Stat(_rate(single_ev, n_led), "rate", n_led, detail={"cells": single_ev})
+            out[("decide_evidence", "ledger_multi_ev_share")] = Stat(_rate(multi_ev, n_led), "rate", n_led, detail={"cells": multi_ev})
+        elif adm:
+            out[("decide_evidence", "ledger_single_ev_share")] = Stat(None, "rate", 0, text="missing ledger")
+            out[("decide_evidence", "ledger_multi_ev_share")] = Stat(None, "rate", 0, text="missing ledger")
+        # ai_pin probe（若产物里有 probe_ai_pin 才出计数）
+        if any("probe_ai_pin" in (r.get("evidence") or {}) for r in cells):
+            p_pair = sum(1 for r in cells if "pair_check" in ((r.get("evidence") or {}).get("probe_ai_pin") or ()))
+            p_sec = sum(1 for r in cells if "second_evidence_missing" in ((r.get("evidence") or {}).get("probe_ai_pin") or ()))
+            out[("decide_evidence", "probe_ai_pin_pair_check_cells")] = Stat(p_pair, "cells", n)
+            out[("decide_evidence", "probe_ai_pin_second_ev_cells")] = Stat(p_sec, "cells", n)
         machine = [r for r in adm if r.get("channel") != "human" and r.get("provenance") != "human"]
         wen = sum(1 for r in machine if (r.get("evidence") or {}).get("wenyi"))
         out[("decide_evidence", "admit_with_wenyi_rate")] = Stat(_rate(wen, len(machine)), "rate", len(machine))
@@ -92,6 +206,52 @@ def decide_stats(vol_dir: str | Path, ai_cells: set | None = None) -> dict[tuple
                             "tie_inferred": r.tie_inferred, "out_of_top5": r.out_of_top5})
                 for kk in ("variant", "near", "tie_inferred"):
                     out[("decide_evidence", f"admit_{kk}.{chn}")] = Stat(_rate(getattr(r, kk), r.admitted), "rate", r.admitted)
+    # 4c 格况产物（可选 `<vol>/cell_state/p*.json`）：缺文件时写 None + MISSING，绝不用 0/-1 冒充
+    cs_pages = _cell_state_pages(vol)
+    if cs_pages:
+        cov = _rate(len(cs_pages), len(pages)) if pages else None
+        out[("cell_state", "cell_state_coverage")] = Stat(
+            cov, "rate", len(pages) if pages else None,
+            text="" if pages else "no char_decide pages",
+        )
+        alt_ran_pages = sum(1 for cp in cs_pages if cp.get("alt_ran"))
+        out[("cell_state", "cell_state_alt_ran_pages")] = Stat(alt_ran_pages, "pages", len(cs_pages))
+        cs_states: Counter[str] = Counter()
+        cs_total = 0
+        det_occ = det_sb = det_seg = det_ink_seal = det_ink_speck = det_jz = det_hl = 0
+        for cp in cs_pages:
+            for cr in cp.get("cells") or ():
+                if isinstance(cr, dict):
+                    cs_states[str(cr.get("state") or "char")] += 1
+                    cs_total += 1
+            det_occ += len(cp.get("occluded") or {})
+            det_sb += len(cp.get("seal_blank") or ())
+            det_seg += len(cp.get("seg_box") or {})
+            for fls in (cp.get("ink_flags") or {}).values():
+                if isinstance(fls, (list, tuple, set)):
+                    if "ink_seal" in fls:
+                        det_ink_seal += 1
+                    if "ink_speck" in fls:
+                        det_ink_speck += 1
+            det_jz += len(cp.get("jiazhu_uneven") or {})
+            det_hl += len(cp.get("header_lines") or {})
+        for sname in _CELL_STATES:
+            cnt = cs_states[sname]
+            out[("cell_state", f"cell_state_share.{sname}")] = Stat(
+                _rate(cnt, cs_total), "rate", cs_total, detail={"cells": cnt}
+            )
+        for dname, val, unit, denom in (
+            ("occluded", det_occ, "cells", cs_total),
+            ("seal_blank", det_sb, "cells", cs_total),
+            ("seg_box", det_seg, "cells", cs_total),
+            ("ink_seal", det_ink_seal, "cells", cs_total),
+            ("ink_speck", det_ink_speck, "cells", cs_total),
+            ("jiazhu_uneven", det_jz, "cols", len(cs_pages)),
+            ("header_lines", det_hl, "cols", len(cs_pages)),
+        ):
+            out[("cell_state", f"cell_state_detector.{dname}")] = Stat(val, unit, denom)
+    elif pages:
+        out[("cell_state", "cell_state_coverage")] = Stat(None, "rate", len(pages), text="missing cell_state")
     env = ab_guard.env_record(vol.parent, vol.name)
     ok, miss = ab_guard.comparable(env)
     if env.get("steps") or env.get("glyph_db"):
@@ -100,6 +260,19 @@ def decide_stats(vol_dir: str | Path, ai_cells: set | None = None) -> dict[tuple
         out[("decide_env", "glyph_db_instances")] = Stat(g.get("n_instances"), "count", g.get("n_instances"), text=g.get("file") or "")
         out[("decide_env", "glyph_db_fingerprint")] = Stat(1 if g.get("db_fingerprint") else 0, "flag", None, text=g.get("db_fingerprint") or "")
         out[("decide_env", "cv_commit")] = Stat(1 if env.get("cv_commit") else 0, "flag", None, text=env.get("cv_commit") or "")
+    # 裁定位置核对指标（PATCH E，SA4 设计）：读取收尾步目录 `_ruling_pos.json`；缺文件不伪造 0（留给需要时显式出 MISSING 或不写）。
+    fdir = final_dir(vol.parent, vol.name)
+    if fdir is not None:
+        rp_path = fdir / "_ruling_pos.json"
+        if rp_path.exists():
+            try:
+                rp = json.loads(rp_path.read_text(encoding="utf-8"))
+                rp_detail = rp.get("detail") if isinstance(rp.get("detail"), dict) else None
+                rp_total = rp.get("total") if rp.get("total") is not None else (rp_detail or {}).get("total_checked")
+                out[("decide_evidence", "ruling_pos_mismatch_cells")] = Stat(rp.get("mismatch_cells"), "cells", rp_total, detail=rp_detail)
+                out[("decide_evidence", "ruling_pos_none_cells")] = Stat(rp.get("none_cells"), "cells", rp_total)
+            except (OSError, ValueError):
+                pass
     return out
 
 
@@ -110,23 +283,24 @@ def to_rows(stats: dict[tuple[str, str], Stat]) -> list[dict]:
             for (s, k), v in sorted(stats.items())]
 
 
-def to_tvq(book: str, vol: str, stats: dict[tuple[str, str], Stat], ts: str, src: str = "cv4_decide_stats@v1",
-           window: str = "latest") -> list[dict]:
-    """转成 GM3《接入格式 v1》的 jsonl 行：`{ts, tag, value, n, window, unit, quality, src, detail}`。
-    tag＝`BOOK.<ws>.<册>.<STATION>.<SIGNAL>`，SIGNAL＝键转大写、`.`→`_`；比率 n<20 → UNCERTAIN；值 None → value −1＋BAD（写原因）。"""
+def to_tvq(book: str, vol: str, stats: dict[tuple[str, str], Stat], ts: str, src: str = "cv4_decide_stats@v2",
+           window: str = "latest", station_map: dict[str, str] | None = None) -> list[dict]:
+    """转成 CV0《接入契约》v0.2 的 TVQ jsonl 行：`{ts, tag, value, n, window, unit, quality, src, detail}`。
+    tag＝`BOOK.<ws>.<册>.DEC.<SIGNAL>`；比率 n<20 → UNCERTAIN；值 None → `value: None` + `MISSING`（禁止用 −1/0 冒充）。"""
+    st_map = station_map or STATION
     rows = []
     for (sec, key), v in sorted(stats.items()):
         sig = key.upper().replace(".", "_").replace("-", "_")
-        tag = f"BOOK.{book}.{vol}.{STATION.get(sec, 'CV4F')}.{sig}"
-        bad = v.value is None
-        n = v.n if v.n is not None else 0
-        q = "BAD" if bad else ("UNCERTAIN" if v.unit == "rate" and n < 20 else "GOOD")
+        tag = f"BOOK.{book}.{vol}.{st_map.get(sec, 'DEC')}.{sig}"
+        missing = v.value is None
+        n = v.n
+        q = "MISSING" if missing else ("UNCERTAIN" if v.unit == "rate" and (n or 0) < 20 else "GOOD")
         detail = {"section": sec, "key": key, **(v.detail or {})}
         if v.text:
             detail["text"] = v.text
-        if bad:
+        if missing:
             detail["note"] = "读不到／分母为 0"
-        rows.append({"ts": ts, "tag": tag, "value": -1 if bad else v.value, "n": n, "window": window,
+        rows.append({"ts": ts, "tag": tag, "value": None if missing else v.value, "n": n, "window": window,
                      "unit": {"rate": "ratio", "count": "count", "flag": "count"}.get(v.unit, v.unit), "quality": q, "src": src,
                      "detail": detail})
     return rows

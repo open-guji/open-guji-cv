@@ -282,6 +282,31 @@ def test_scope_human_plus_auto_takes_vision_confirmed_auto(two, tmp_path):
     assert borrowed_store(out, "human+auto").scope == "human+auto"
 
 
+def test_scope_human_plus_ai_takes_vision_confirmed_ai_level(two, tmp_path):
+    """human+ai（12-25 CV3）：人裁，加 level=ai 且看图确认过的人裁来源刻例；level=ai 没确认的、撤销的不借；human 缺省档不借 level=ai。"""
+    from open_guji_cv.clustering.glyph_db import borrowed_store
+    _, qtw = two
+    db = GlyphDB(tmp_path / "lend3.db")
+    db.set_book_edition("book-l3")
+    db.admit_instance("v2:v009:1:1:1", "以", _png(0), provenance="human", evidence={"level": "human"})
+    db.admit_instance("v2:v009:1:1:2", "取", _png(1), provenance="human",
+                      evidence={"level": "ai", "confirmed": "claude_vision"})
+    db.admit_instance("v2:v009:1:1:3", "令", _png(2), provenance="human", evidence={"level": "ai"})
+    db.admit_instance("v2:v009:1:1:4", "今", _png(3), provenance="auto", evidence={"confirmed": "claude_vision"})
+    out = tmp_path / "lend3"
+    export_store(db, out)
+    db.close()
+    for scope, want in (("human", {"v2:v009:1:1:1"}),
+                        ("human+ai", {"v2:v009:1:1:1", "v2:v009:1:1:2"})):
+        rebuild_from_store(qtw, tmp_path / f"a_{scope}.db", extra_stores=[borrowed_store(out, scope)])
+        d = GlyphDB(tmp_path / f"a_{scope}.db")
+        assert {r[0] for r in d.conn.execute("SELECT instance_id FROM borrowed")} == want
+        assert {r[0] for r in d.conn.execute("SELECT instance_id FROM admissions")} & want == set()   # 借来的准入台账不装
+        d.close()
+    from open_guji_cv.steps.glyph_match import borrow_fingerprint
+    assert borrow_fingerprint(tmp_path / "a_human+ai.db") == "lend3#human+ai"
+
+
 def test_own_admit_shadows_borrowed_same_id(tmp_path):
     """借库撞号（2026-11-28 汉书借史記）：两书同号的格，本书进库要用本书的图，借来那份从合并库里摘掉。"""
     lend = _store(tmp_path, "shiji", "book-a", [("v2:01:5:1:1", "王"), ("v2:01:5:1:2", "人")])
@@ -347,3 +372,22 @@ def test_group_lib_skips_own_prefixed_by_workspace_dir(tmp_path):
     # 显式给 self_ids 时只认给的
     out = rebuild_from_store(st, tmp_path / "m2.db", extra_stores=[g], self_ids=["nobody"])
     assert out["borrowed_instances"] == 2
+
+
+def test_borrow_skips_follow_cells(two, tmp_path):
+    """跟随格（12-25）：被借库目录里 follow_excluded_ids.txt 列的实例号、证据带 follow 标的，不借；裁定本身不动。"""
+    from open_guji_cv.clustering.glyph_db import borrowed_store
+    _, qtw = two
+    db = GlyphDB(tmp_path / "lend4.db")
+    db.set_book_edition("book-l4")
+    for i, c in enumerate("以取令今"):
+        db.admit_instance(f"v2:v009:1:1:{i + 1}", c, _png(i), provenance="human",
+                          evidence={"follow": True} if c == "今" else {"level": "human"})
+    out = tmp_path / "lend4"
+    export_store(db, out)
+    db.close()
+    (out / "follow_excluded_ids.txt").write_text("v2:v009:1:1:2\n", encoding="utf-8")
+    rebuild_from_store(qtw, tmp_path / "f.db", extra_stores=[borrowed_store(out, "human")])
+    d = GlyphDB(tmp_path / "f.db")
+    assert {r[0] for r in d.conn.execute("SELECT instance_id FROM borrowed")} == {"v2:v009:1:1:1", "v2:v009:1:1:3"}
+    d.close()

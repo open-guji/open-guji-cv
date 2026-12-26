@@ -114,3 +114,20 @@ def test_promoted_rows_are_foreign():
     m.add("v2:01:3:2:1", "十", _img(0))
     m.row_meta = {"v2:01:3:2:1": (u, now)}
     assert m._same_cell_rows("01:3:2:1") == set()
+
+
+def test_same_u_different_vol_is_not_same_cell():
+    """u 每册各自发号（12-25 CV0 查）：同 u 不同册、含借库借来的别书刻例，一律不是同一格，3a 不能把它当本格自证摘掉。"""
+    assert not same_physical_cell("bkA:3:4:5", 100, "v2:bkB:3:4:5", 100)
+    assert not same_physical_cell("bkA:3:4:5", 100, "v2:bkB:9:9:9", 100)
+    m = GlyphMatcher()
+    import numpy as np
+    img = (np.random.default_rng(3).random((64, 64)) > 0.7).astype(np.uint8)
+    m.add("v2:bkB:9:9:9", "龍", img)
+    m.row_meta = {"v2:bkB:9:9:9": (100, None)}
+    from open_guji_cv.clustering import match as M
+    M.set_page_cell_u({"bkA:3:4:5": 100})
+    try:
+        assert m._same_cell_rows("bkA:3:4:5") == set()
+    finally:
+        M.set_page_cell_u(None)

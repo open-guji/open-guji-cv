@@ -43,34 +43,16 @@ class ColumnBandParams(BaseModel):
     （`column_text_band` stroke_guard）。起因：脉经无界行／点线界行页，「何」的亻、「間」「胃」「脉」「腸」「呼」的左竖
     被当内框抹了（第 2 册 cv0.10.2 seg check 清界行抹笔 8 列真丢笔；整册 864 列开后变 26 列，救回同类丢笔 20 余处）。"""
 
-    stroke_guard_rows: float = 0.0
-    """`stroke_guard` 开着时再加一条「像界行」判据：窄条在本横条里有墨的行占比 ≥ 它（0＝不用）。贯通整条横条的是线——
-    斜细界行在横条里糊成十几 px 宽、峰只有 0.3，只靠峰与宽会被当字笔留下（殿本 01:117:2）；字笔只占一个字高（扌的竖干占 0.18）。"""
-    stroke_guard_narrow_reach: float = 0.0
     stroke_guard_inner_ink: float = 0.0
     """`stroke_guard` 开着时：窄条内侧 25% 列宽里的墨密度 ≥ 它、且本条上下文投影峰 < 0.65（不是贯通的线）就当字的竖笔不抹（0＝不用＝旧行为）。
     起因：全上古文（SGW）清界行抹笔 95 列看图 19 列真丢整条竖笔（引的丨、阝、四/和/國的边竖），它们与字身隔白缝、孤立窄、离边 5~10%，
     `stroke_guard_narrow_reach` 等按位置/宽度的判据分不开（试了 reach 0.15–0.3、rows、narrow 全无翻转）。"""
-    """`stroke_guard` 开着时，「窄条＝界行」只在条的内侧端离边 ≤ 此值（列宽比例）时凭窄成立（0＝不限＝旧行为）。
-    实线界行的书（殿本）：界行贴边，离边远的窄条是字的竖笔（殿本 18:107:4:11b「本」的竖尾：条离边约 0.22 列宽、
-    本横条里只占 25 行、峰 0.10，宽 9px 过了窄条判据，从该横条起整段抹白，竖笔尾被收掉；CV2 2026-12-04）。
-    比 `stroke_guard_narrow: 0` 保守：近边的点线界行照旧凭窄抹，不多留界行渣。"""
     first_valley: bool = False
     """贴边档取界行衰减后的第一个谷、不取窗口最低点（`tight_rule_band` 里同名那条单拿出来）：界行与字之间没有零墨缝、
     右边字的竖笔比缝还宽时，窗口最低点落在字笔内侧，连笔一起抹（殿本 91:69:8、99:49:4）。缺省关＝旧行为。"""
     stroke_guard_narrow: int = INNER_BAR_NARROW
     """`stroke_guard` 开着时「窄条＝界行」的宽度上限 px（缺省 11，点线界行的脉经）。实线界行的书（殿本）写 0：
     只凭上下文峰判，不再因为窄就当界行——扌的竖干 9px 宽、也过窄条判据，被连界行一起抹白（殿本 85:108:9）。"""
-
-    rule_keep_blobs: bool = True
-    """抹界行别抹掉字笔（CV2 2026-12-22，同日验后缺省开）：`strip_column_rules` 按 240 行横条各判一次带，贴边档遇到字笔一路伸到列图边
-    （没有界行、字压着窗口缘）时，把边上那截连字笔一起抹白（全上古文 001:65:6:1a「大」的右捺、96:5:19a「隋」），后面 `cell_shrink`
-    就把框收在被抹处，a 半右缘／b 半左缘少一截。开了：抹完在整列图上找连通墨块，**跨着抹白边界**、高度 ≤ 列高 12%、宽 ≤ 60% 列宽、
-    留下的部分 ≥ 一半、被抹面积够大的，把被抹的那一角还回去；整块都在被抹区、离留下的墨约 2% 列宽内、宽 ≥ 5% 列宽的（字笔中间断开的一截）也还。
-    界行连着字成一整条高墨块（>12% 列高）、横贯的版框带、邻列伸来的半个字（大半在被抹区）都不还。
-    001 抽 34 页 37577 格变 42 格（右缘外扩 17、左缘外扩 20，其余 ±6px 内）；后汉书 06／08 变 1／2 格；脉经4 变 5／15788、全唐文054 变 1／29749、汉书20 变 2／31262、
-    康熙殿本04 变 40／43157（大字「節」被劈两格合回一格）、三国志10 变 4／35694、史記02 变 28／50714（含一枚 5px 高的碎条格消失）；用 cut-lr-frame 的像素量法逐格查变化格，界行带入 0。
-    没写键的书缺省开且不进指纹（同 `inner_bar_span`）；写 false 退回旧行为。"""
 
     side_cut_keep_blobs: bool = False
     """切点别切进字里（CV2 2026-12-03，CV0 派；`seg.side_cut.keep_blob_cut`；2026-12-21 随 6d788f3 缺省开，12-22 CV2 改回缺省关：康熙03 23:8「古文圭」头两格线错位、59:3「韻」顶被切，关掉复原）。雙行小注右行的字贴着界行、字笔一路连到界行时，
@@ -96,7 +78,7 @@ class ColumnBandParams(BaseModel):
         d = handler(self)
         hashing = bool((info.context or {}).get("hash"))
         if isinstance(d, dict):
-            for k in ("inner_bar_span", "stroke_guard", "rule_keep_blobs"):
+            for k in ("inner_bar_span", "stroke_guard"):
                 v = getattr(self, k)
                 if v and k not in self.model_fields_set:
                     d.pop(k, None)
@@ -107,10 +89,6 @@ class ColumnBandParams(BaseModel):
                     d.pop(k, None)
             if not self.stroke_guard or self.stroke_guard_narrow == INNER_BAR_NARROW:
                 d.pop("stroke_guard_narrow", None)
-            if not self.stroke_guard or not self.stroke_guard_rows:
-                d.pop("stroke_guard_rows", None)
-            if not self.stroke_guard or not self.stroke_guard_narrow_reach:
-                d.pop("stroke_guard_narrow_reach", None)
             if not self.stroke_guard or not self.stroke_guard_inner_ink:
                 d.pop("stroke_guard_inner_ink", None)
         return d
@@ -120,8 +98,8 @@ def band_and_strip(p: ColumnBandParams, w, raw: np.ndarray
                    ) -> tuple[tuple[int, int], tuple[int, int] | None, np.ndarray]:
     """一列的文字带 `band`（半开，旧算法）、左右切点 `cut`（半开，`side_cut` 关或算不出为 None）与抹白后的列图。"""
     den, band, no_rules = band_strip(raw, INK_THRESHOLD, **bar_kwargs(p))
-    if p.rule_keep_blobs:
-        no_rules = restore_cut_blobs(den, no_rules, INK_THRESHOLD)
+    # rule_keep_blobs 已收成固定开
+    no_rules = restore_cut_blobs(den, no_rules, INK_THRESHOLD)
     cut = None
     if p.side_cut:
         cut = side_cut_points(den, w.border_top_in_column, w.border_bottom_in_column, INK_THRESHOLD,
@@ -139,8 +117,6 @@ def bar_kwargs(p: ColumnBandParams) -> dict:
             **({"first_valley": True} if p.first_valley else {}),
             **({"inner_bar_span": True} if p.inner_bar_span else {}),
             **({"stroke_guard": p.stroke_guard, "guard_narrow": p.stroke_guard_narrow,
-                                                  **({"guard_rows": p.stroke_guard_rows} if p.stroke_guard_rows else {}),
-                                                  **({"guard_narrow_reach": p.stroke_guard_narrow_reach} if p.stroke_guard_narrow_reach else {}),
                                                   **({"guard_inner_ink": p.stroke_guard_inner_ink} if p.stroke_guard_inner_ink else {})} if p.stroke_guard else {})}
 
 

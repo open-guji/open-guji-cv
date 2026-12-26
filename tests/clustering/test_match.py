@@ -81,17 +81,6 @@ def test_never_match_fires_even_when_partner_absent():
     assert r.verdict == "unsure" and r.guard == "never_match"
 
 
-def test_never_match_partner_in_db_mode_keeps_old_behavior():
-    """GUJI_GUARD_IN_DB=1 的老行为仍可切回来（做对照实验用）。"""
-    a, _b = NEVER_MATCH_FAMILIES[0]
-    m = GlyphMatcher()
-    m.guard_needs_partner_in_db = True
-    m.add("db:a", a, _glyph(1))
-    m.add("db:x", "山", _glyph(2))
-    r = m.match(_glyph(1))
-    assert r.verdict == "same" and r.char == a and r.guard is None
-
-
 def test_conflicting_same_hits_demote_to_unsure():
     """同一查询对两个不同字都判 same（库内不自洽）→ 降档 unsure。"""
     m = GlyphMatcher()

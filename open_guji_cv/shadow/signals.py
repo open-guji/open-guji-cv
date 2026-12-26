@@ -35,7 +35,7 @@ FEATURES_V1: tuple[str, ...] = (
 #:               名次才有意义（`align_ref.rare_topk_map` 同口径），v1 的 `rare_score` 只能糊弄；
 #:   rare_top1   候选是 5-b 首位；
 #:   ref_rare1   候选 == 整理本字 且 == 5-b 首位（规则 A 的核心条件）；
-#:   lib_ref_var 库首位不是整理本字、却与它有直接异体关系（`variants.are_variants`；格级，同格各候选同值）——
+#:   lib_ref_var 库首位不是整理本字、却与它有直接异体关系（`variants.variant_edge`，排除仅含 `NEVER_SOURCES` 的风险边；格级，同格各候选同值）——
 #:               这类格库「首位」多半只是整理本字的异体写法，库的排序不能当反证。
 FEATURES_V2_EXTRA: tuple[str, ...] = ("rare_rank", "rare_top1", "ref_rare1", "lib_ref_var")
 FEATURES: tuple[str, ...] = FEATURES_V1 + FEATURES_V2_EXTRA
@@ -115,8 +115,9 @@ def build_rows(ev: CellEvidence, ctx: SignalContext, version: str = SIGNAL_VERSI
     top_lib = lib_sorted[0][0] if lib_sorted else None
     lib_ref_var = 0
     if ref and top_lib and top_lib != ref:
-        from ..variants import are_variants
-        lib_ref_var = int(are_variants(top_lib, ref))
+        from ..variants import variant_edge
+        ve = variant_edge(top_lib, ref)
+        lib_ref_var = int(ve.has_edge and not ve.never_only)
     rows = []
     for c in cands:
         others = [v for x, v in lib.items() if x != c]

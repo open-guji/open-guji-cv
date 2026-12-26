@@ -86,7 +86,7 @@ class CellEnv:
 
 def _pin_level_ev(human_texts, cell_id, ht) -> dict:
     """人裁通道格的钉级别（`evidence.pin_level`，CV4 12-22）：`human`＝人裁，`ai`＝AI 钉（level=ai，如「AI文意多数放行」批）；
-    字来自字形库 provenance='human' 记录、事件里没有这格的（`ht` 空）记 `library`——这一类**级别未知**：库里 human 由 `glyphdb_admit` 写，人裁与 level=ai 的钉都进（`counts_as_pin`），机器自动补刻例（`provenance=auto`、lib_backfill）不进；事件在、但级别优先关着（`GUJI_PIN_LEVELS=0`）读不到级别的不写。
+    字来自字形库 provenance='human' 记录、事件里没有这格的（`ht` 空）记 `library`——这一类**级别未知**：库里 human 由 `glyphdb_admit` 写，人裁与 level=ai 的钉都进（`counts_as_pin`），机器自动补刻例（`provenance=auto`、lib_backfill）不进；没走 `human_chars` 读不到级别的不写。
     `channel`／`provenance` 仍记 human 不动（下游老读法照旧）；要分人裁与 AI 钉读这一项。"""
     if not ht:
         return {"pin_level": "library"}
@@ -281,11 +281,11 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
           and _solo_ctx_vetoed(dmap.get(r.id), r.candidates, vm_here, p.solo_ctx_veto)):
         ok, channel = False, None
         doubts.append("solo_ctx_veto")
-    elif (ok and p.solo_coord_dissent and channel in _SOLO_CHANNELS
+    elif (ok and channel in _SOLO_CHANNELS
           and _solo_coord_dissented(r, vm_here, _coord_refs(ctx, page, coord_cache))):
         ok, channel = False, None
         doubts.append("solo_coord_dissent")
-    elif (ok and p.solo_self_exemplar and channel in _SOLO_CHANNELS
+    elif (ok and channel in _SOLO_CHANNELS
           and _same_column_exemplar(r.id, getattr(r, "matched_id", None))):
         ok, channel = False, None
         doubts.append("solo_self_exemplar")
@@ -305,7 +305,7 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
     if ok and channel == "match_ref" and r.id in coord_conflict:
         ok, channel = False, None
         doubts.append("coord_conflict")
-    if ok and channel == "match_ref" and p.match_ref_diff_guard and r.verdict == "diff":
+    if ok and channel == "match_ref" and r.verdict == "diff":
         ok, channel = False, None
         doubts.append("match_ref_diff")
     if (ok and channel == "match_ref" and p.match_ref_nm_gap > 0 and r.guard == "never_match"
@@ -360,7 +360,7 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
         candidates=list(r.candidates))
     # note_lexicon 只定「读法」（哪个字），形（刻本刻的是异体里的哪一个）看库：库首位与短语字同义、字面不同时，
     # 取库首位的形（异体看刻形，Sheldon 11-24 复核殿本 𨽾→𨽻 6 格：库首位 𨽾 cov 0.97，短语写的是 𨽻）
-    if (ok and channel == "note_lexicon" and p.note_lexicon_lib_form and r.candidates and char
+    if (ok and channel == "note_lexicon" and r.candidates and char
             and r.candidates[0][0] != char and r.candidates[0][0] not in NEAR_FORM_CHARS
             and vm_here.semantic(r.candidates[0][0]) == vm_here.semantic(char)):
         char = r.candidates[0][0]
@@ -425,7 +425,7 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
         if align_char and _top != align_char \
                 and vm_here.semantic(_top) == vm_here.semantic(align_char):
             if p.replace_form == "lib":
-                if not (p.replace_form_edge_exclude and _C._edge_pair_excluded(_top, align_char)):
+                if not _C._edge_pair_excluded(_top, align_char):
                     char = _top
             else:
                 ok, channel, prov, char = False, None, "", None
@@ -470,7 +470,7 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
         elif p.context_max_aspect > 0 and _ir is not None and not r.sub and _ir.width > 0 \
                 and _ir.height / _ir.width > p.context_max_aspect:
             doubts.append("context_tall_cell")
-        elif p.context_garble_guard and (_gg := _garble_guard(
+        elif (_gg := _garble_guard(
                 p, r, d.char, (align_char, _coord_refs(ctx, page, coord_cache).get(r.id),
                                *(c for c, _ in (o.topk if o else []))),
                 vm_here)):
@@ -556,14 +556,14 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
     # 而参校类通道放的字与它不同：坐标对位说这格是另一个字，现役 ngram 对位与库 top 互证不独立
     # （汉书 28:104:3:15 跼→躅：同页邻格的 躅 刻例把 跼 顶成 躅，ngram 取最左 equal；29:96:8:15 筐 篋 互换）。
     # 落人审，doubt `ref_hint_dissent`。夹注半格的提示常错位，不查；全唐文／殿本没开 coord_ref_hint 时 ref_hint 为空，不影响。
-    if p.ref_hint_dissent and ok and channel in ("match_ref", "ref_lib", "ref_ctx") and not r.sub and _aref is not None:
+    if ok and channel in ("match_ref", "ref_lib", "ref_ctx") and not r.sub and _aref is not None:
         _rh = (_aref.ref_hint or {}).get(r.id)
         if _rh and _rh not in GAP_CHARS and align_char and vmap.semantic(_rh) != vmap.semantic(align_char):
             ok, channel = False, None
             doubts.append("ref_hint_dissent")
     # 文意（context）通道放的字与 ref_hint（含 gap_hint 按位置给的参校字）语义不同：不放行（001：夹注格 又／反、立／泣、竹／財 等 10 格放错，提示是对的）。
     # 含夹注半格；提示只在没有整理本字的格上有，所以不会和上面有整理本字的互证重复。
-    if p.context_hint_dissent and ok and channel == "context" and _aref is not None and char:
+    if ok and channel == "context" and _aref is not None and char:
         _rh = (_aref.ref_hint or {}).get(r.id)
         if _rh and _rh not in GAP_CHARS and vmap.semantic(_rh) != vmap.semantic(char):
             ok, channel = False, None
@@ -621,7 +621,7 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
                                iron_ctx, iron_scale, iron_ns,
                                ex_miss,
                                p.db_path,
-                               cp_ties if p.iron_cp_tie else None,
+                               cp_ties,
                                ctx.book.canonical_char)
         if cp_ties:
             doubts.append("iron_cp_tie")
@@ -682,6 +682,9 @@ def admit_cell(env: CellEnv, cc, r, recs, note_char, n_auto, n_review, n_exclude
         doubts=[] if ok else (_doubts(r, d) + doubts),
         evidence={"verdict": r.verdict, "cov": r.cov, "wmax": r.wmax,
                   "guard": r.guard,
+                  # 按图摘自证（CV3 12-25，CV4 定判据）：缺键＝3a 没查（旧包／没装来路表），[]＝查过没命中，非空＝摘掉的同图刻例；与 guard 同层
+                  **({"img_self": r.img_self} if getattr(r, "img_self", None) is not None else {}),
+                  **({"img_self_top": r.img_self_top} if getattr(r, "img_self_top", None) else {}),
                   "ocr": (o.topk[:3] if o else []),
                   "ctx_margin": (d.margin if d else None),
                   **({"form": form_ev} if form_ev else {}),

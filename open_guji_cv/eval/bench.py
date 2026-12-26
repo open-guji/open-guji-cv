@@ -582,6 +582,18 @@ def effective_params(spec: BenchSpec, ctx: BenchCtx) -> dict:
     return out
 
 
+#: 语料漂移放过开关的环境变量名。bench 代码里只有本文件可以出现这个名字（`tests/eval/test_bench_framework.py::test_bench_sources_no_drift_warn_default`
+#: 扫的就是别处不许缺省设它）；别的 bench 模块（如 `decide_bench/ab_guard`）要判「环境里有没有设 warn」就调下面这个函数，别自己写名字。
+CORPUS_DRIFT_ENV = "GUJI_CORPUS_DRIFT"
+
+
+def corpus_drift_warn_hit(environ=None) -> str | None:
+    """环境里设了「语料漂移照跑」（值为 warn）→ 返回 `名=值`（给报错用），否则 None。只读，不设。"""
+    env = os.environ if environ is None else environ
+    v = env.get(CORPUS_DRIFT_ENV)
+    return f"{CORPUS_DRIFT_ENV}={v}" if str(v or "").strip().lower() == "warn" else None
+
+
 def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> BenchResult:
     """跑一次：run → score → 对照 → 护栏。缺资源由调用方先判（manager），这里只兜异常不兜假通过。"""
     t0 = time.time()
@@ -611,7 +623,7 @@ def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> Benc
     r.env["score_rev"] = spec.score_rev
     r.env["params_effective"] = effective_params(spec, ctx)
     r.primary_dir = spec.primary_dir
-    if os.environ.get("GUJI_CORPUS_DRIFT", "").lower() == "warn":
+    if corpus_drift_warn_hit():
         r.env["corpus_drift_warn"] = True                # 可信门第 6 条判 failed
     if "config" in spec.needs:
         drift = frozen_config_drift(ctx)

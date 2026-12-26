@@ -27,7 +27,6 @@ from ..impl.keben.row_grid import fit_page_grids
 from ..seg.end_ink import END_FRAME_MARGIN, end_ink_rows
 from ..impl.keben import boundary_net as _bnet
 from ..seg import big_head as _big_head    # 不进 code_deps：只在 `big_head` 开着时调，改它由 big_head_rev 让开了的书判过期
-from ..seg import lattice as _lattice    # 不进 code_deps：只在 `lattice` 开着时调，改它由 lattice_rev 让开了的书判过期
 from ..impl.keben.row_boundaries import slot_mask_from_occupied, _thin_bar, ROW_SPLIT_FLAG, YI_LISTEND_MAX_W, YI_LISTEND_MID
 
 #: 行切分正门（`segment_column` 等）所在的缺省模块。套书可复制一份到 books/<套书>/ 并在 `core/seg_set.OVERRIDES`
@@ -251,13 +250,33 @@ def _colgold_path(rel: str):
     return (root / p) if root is not None else p
 
 
-def _layout_kw(lay: dict, occ: set, n_body: int, n_raised: int):
+def _layout_kw(lay: dict, occ: set, n_body: int, n_raised: int,
+               *, use_runs_spec: bool = False, seg_params=None):
     """逐列格位表的一行 → (segment_column 参数, forced_jiazhu, forced_main)。两半都有字的夹注格强制拆、正文格强制整，
-    只有一半有字的夹注格（half）只发墨多的一半。"""
+    只有一半有字的夹注格（half）只发墨多的一半。`use_runs_spec=True` 且 `lay` 含无损细节键时另附
+    `half_a_notes`、`half_b_notes`、`note_run_counts`（按 `seg_params` 检查套书 `segment_column` 签名）。"""
     notes = set(lay.get("notes", ())) & occ
     half = set(lay.get("half", ())) & occ
-    return ({"slot_mask": slot_mask_from_occupied(occ, n_body, n_raised), "half_notes": half or None},
-            notes or None, (occ - notes - set(lay.get("half", ()))) or None)
+    kw: dict = {"slot_mask": slot_mask_from_occupied(occ, n_body, n_raised), "half_notes": half or None}
+    if use_runs_spec:
+        if "half_a" in lay and (seg_params is None or "half_a_notes" in seg_params):
+            ha = set(lay.get("half_a") or ()) & occ
+            if ha:
+                kw["half_a_notes"] = ha
+        if "half_b" in lay and (seg_params is None or "half_b_notes" in seg_params):
+            hb = set(lay.get("half_b") or ()) & occ
+            if hb:
+                kw["half_b_notes"] = hb
+        if "runs_spec" in lay and (seg_params is None or "note_run_counts" in seg_params):
+            nr = [
+                {"start": r["start"], "end": r["end"], "n_a": r["n_a"], "n_b": r["n_b"],
+                 "dense": bool(r.get("dense", False))}
+                for r in (lay.get("runs_spec") or ())
+                if r.get("t") == "note" and r.get("start") in occ and r.get("end") in occ
+            ]
+            if nr:
+                kw["note_run_counts"] = nr
+    return (kw, notes or None, (occ - notes - set(lay.get("half", ()))) or None)
 
 
 #: 格线穿字判据：格线上下 ±2 行、列宽中间 80% 的墨占比都 ≥ 这个值，算这条线横穿了字
@@ -998,6 +1017,7 @@ ALT_CELLS_SWAP_FLAG = "alt_cells_swap：本列的算法备选被备选格表的�
 #: 这列被判官挪过线时）、格数少一／多一、放宽等距先验让线落墨谷。
 #: 备选格来自整列切分模型（备选表行 `src: model:<版本>`）；不属 `alt_origins` 可选项，只由表行带出
 ALT_ORIGIN_MODEL = "model"
+ALT_ORIGIN_DZG_RUNS = "dzg_runs"
 ALT_ORIGINS = ("table", "noprior", "nojz", "col_slots", "judge", "nojudge", "n-1", "n+1", "lattice")
 #: `alt_trigger: suspect` 的触发：正文字格有高过本列中位字高这么多倍的 → 出 n+1；有矮过这么多倍的 → 出 n-1
 ALT_TALL, ALT_SHORT = 1.3, 0.72
@@ -1505,8 +1525,8 @@ def _merge_big_heads(r, img, p, period: float):
     x_lo, x_hi = int(min(c.x0 for c in live)) + 6, int(max(c.x1 for c in live)) - 6
     y_lo, y_hi = int(live[0].y0) + 25, int(live[-1].y1) - 25
     ink = gray < p.ink_threshold
-    heads = _big_head.detect_heads(ink, x_lo, x_hi, y_lo, y_hi, period, min_w_frac=p.big_head_min_w,
-                                   max_cc_rows=p.big_head_max_rows)
+    heads = _big_head.detect_heads(ink, x_lo, x_hi, y_lo, y_hi, period, min_w_frac=BIG_HEAD_MIN_W,
+                                   max_cc_rows=BIG_HEAD_MAX_ROWS)
     # 并的候选：整宽 char 格；同一格位的夹注 a/b 半格各占一行 live，不可并（False）
     # v6（KX 12-09，殿本 v03 p21 第 1 列「丏」）：大字最下一笔（长竖钩）伸进下一格、被认成單行小注 jiazhu_solo（只占半宽）时，
     # 这一格也算可并——它与大字区间重叠，是大字的尾巴，不是小注
@@ -1586,30 +1606,45 @@ def _merge_big_heads(r, img, p, period: float):
 #: 值为假就去键，值是连带一起去掉的键（指纹、版本号一类只在开关开着时才有的）。
 _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "roster_em": (),
-    "roster_title_anchor": (), "cover_tpl_dp": ("cover_tpl_cols", "cover_tpl_clean_pitch", "cover_tpl_max_cost", "cover_tpl_max_cell_cost", "cover_tpl_head_cap", "cover_tpl_max_out", "cover_tpl_max_bar", "cover_tpl_shift_margin", "cover_tpl_gain", "cover_tpl_always", "cover_tpl_head"), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
-    "layout_title_fit": (), "jiazhu_dense_rows": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
-    "jiazhu_half_a": (), "nested_note_split": (), "layout_off_pages": (), "big_head": ("big_head_max_rows", "big_head_min_w"), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
-    "col_slots": ("col_slots_fingerprint", "col_slots_version"), "slots_scale": (), "head_frag_fold": (),
-    "alt_k": ("alt_origins", "alt_trigger", "alt_judge"), "layout_off_tol": (), "layout_off_always": (),
-    "boundary_net": ("boundary_net_p", "boundary_net_pmin", "boundary_net_swap_padd"), "boundary_net_swap": (), "snap_cut": (),
+    "roster_title_anchor": (), "cover_tpl_dp": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
+    "layout_title_fit": (), "jiazhu_dense_rows": (), "roster_cols": (), "jiazhu_single_head": (),
+    "jiazhu_half_a": (), "nested_note_split": (), "layout_off_pages": (), "big_head": (), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
+    "col_slots": ("col_slots_fingerprint", "col_slots_version"), "head_frag_fold": (),
+    "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (),
-    "manual_follow_window": (), "cut_glyph_line": (), "adopt_rel": (), "adopt_rel_min": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "jiazhu_seam_prior": (), "jiazhu_tail_widen": (), "jiazhu_left_solo": (), "page_map_overrides": (),
-    "blank_column_bars": (),   # 2026-12-24 改回缺省关（CV0 定）：缺省关不进 dump，同原缺省开的哈希
+    "cut_glyph_line": (), "adopt_rel": (), "cut_blob_settle": (), "jiazhu_seam_prior": (), "jiazhu_tail_widen": (), "page_map_overrides": (),
+    "use_dzg_runs_spec": (),
 }
 #: 缺省开的开关：开着不进 dump。
-_DROP_IF_ON = ("layout_raise_box", "layout_tail_empty", "page_map_expect", "frame_edge_rules", "end_band_clamp",
+_DROP_IF_ON = ("layout_tail_empty",
                # 2026-12-21 改缺省开：开着不进 dump／指纹（指纹随之变，不登 code_equiv）；写 false 才进 dump，重建参数不落回缺省开
-               "no_table_raise_guard", "thin_strip_fix", "end_ink_absorb", "short_cell_retry", "boundary_net_mixed",
-               "jiazhu_wide_guard", "slots_frame_period", "header_ref_flag", "roster_title_dp", "roster_title_dp_guard",
-               "forced_jz_net_veto", "straight_seam_ink", "dp_fail_ink_cut",
+               "no_table_raise_guard", "roster_title_dp",
                # 2026-12-26 改缺省开（CV0 定，配 seed_admit_altcut.model_ref_only_pass 沿用主切法 match_ref 放行）：开着不进 dump／指纹
                "alt_cells_first")
 #: 等于缺省值就去键。
 _DROP_IF_DEFAULT: dict[str, object] = {
-    "jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_seam_snap": 0.10, "jiazhu_cut_cost": 0.0, "row_pitch": "uniform",
-    "frame_edge_near": 0.2, "cut_judge_scale": 1.0, "jiazhu_cc_min": 500, "jiazhu_span_t": 0.75,
+    "jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_cut_cost": 0.0, "row_pitch": "uniform",
+    "frame_edge_near": 0.2, "cut_judge_scale": 1.0, "jiazhu_span_t": 0.75,
     "body_slots_tol": 0.55, "grid_end_regrow": 60, "manual_nogeom": "refuse", "manual_repage": "refuse",
     "period_frame_check": 0.12, "tall_cell_veto": 1.55, "short_cell_veto": 0.55,
+}
+#: 退役后的夹注缝吸附容差常量（原 RowSegmentParams.jiazhu_seam_snap，开关清理批 4）。
+JIAZHU_SEAM_SNAP = 0.10
+#: 退役后的大字头并格内部阈值常量（原 RowSegmentParams.big_head_max_rows / big_head_min_w，开关清理批 6A）。
+BIG_HEAD_MAX_ROWS = 2.2
+BIG_HEAD_MIN_W = 0.55
+#: 退役后的卷首页题列字形模板 DP 内部阈值常量（原 RowSegmentParams.cover_tpl_*，开关清理批 6A）。
+_COVER_TPL_DEFAULTS: dict[str, object] = {
+    "cols": 5,                  # 只做卷首叶前几列（大字题名／撰注者列）
+    "head": "欽定四庫全書",     # 卷首叶页型：参校本该页某列整列以此开头（参校本半叶头）
+    "clean_pitch": 1.45,        # 列内墨跨度/字数 > 此 × em ＝ 干净稀疏列，不用
+    "max_cost": 0.85,           # 平均窗代价上限，超了退回原切法
+    "max_cell_cost": 0.95,      # 单字窗代价上限
+    "head_cap": 1.4,            # 首尾格高上限 / em
+    "max_out": 0.25,            # 首窗之上／末窗之下「字的笔画块」墨量占比上限（只对 ≥8 字列用）
+    "max_bar": 8.0,             # 细长竖条连通块高度上限 / em（版框／界行残条，0＝不查）
+    "shift_margin": 0.03,       # 邻列参校字串平均代价比本列低这么多＝参校本错了一列，不用
+    "gain": 0.05,               # DP 平均窗代价比格网切的低这么多才换
 }
 
 
@@ -1620,7 +1655,6 @@ class RowSegmentParams(BaseModel):
     min_ink_ratio: float = 0.01          # 格内墨占比（裁紧前的格框上算）低于此判空白格
     raise_tol: float = 2.0               # 格顶高出 border_top 超过这么多像素记 Cell.raised（抬头格）
     detect_jiazhu: bool = True           # 认雙行小注段并拆 a/b（关了整列按正文切）
-    only_admitted: bool = True           # 只切过闸的列
     seam_band: int = 20                  # 折线切分走廊半宽；0 = 关（seg/seam.py）
     cut_judge: str = "unet_f64"          # 候选池裁判：unet_f64（双精度、跨 CPU 逐位一致；2026-11-18 起缺省，A22 开关收敛 11-13 定）| unet（单精度，seg/cut_select.py，2026-09-14 起现役）| rule（只用旧规则）
     #                                      | unet_f64：同一判官双精度前向＋双精度缩放，跨 CPU 逐位一致（S9，慢约 4 倍，改产物）
@@ -1640,21 +1674,7 @@ class RowSegmentParams(BaseModel):
     #: 整页都是职名用 `roster_pages`。册配置里写 `page_kinds: {roster_cols: {11: [2]}}`（`core/page_kinds.py` 翻成本参数）。
     #: 只有一两列量不出全页「臣」行，字形库细切（`roster_glyph_refine`）改把整列当官衔区。缺省空，空时不进参数 dump。
     roster_cols: dict[int, list[int | str]] = {}
-    #: **职名列按格网位置编号**（Sheldon 2026-11-19，ZM 转；殿本 vol01 职名页 87–130）：职名分支切出的字不再按字连续编号，
-    #: 改按格网位置编——列首、字间空着的格都占号（`impl/keben/roster_segment.grid_slots`）：大字按版框内 `chars_per_line`
-    #: 等分的格；雙行小字一格一字的按格网，比格密的（vol01 p88）按本段字距，左行比右行低一字就从下一号起。号严格递增、
-    #: 尽量不超过格数；字比格多收不回的列打 `roster_slot_overflow`。只套书职名实现有 `grid_slots` 的书生效（史記写本没有）。
-    #: False（缺省）＝照旧按字连续编号，产物逐字节不变、不进参数 dump。
-    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只对套书职名实现有 `grid_slots` 的书生效（殿本 keben roster；史記写本 wenben 没有），按殿本职名页的格网号编；放殿本（keben 套书）书层，别的套书开了无效。**
-    roster_grid_slots: bool = False
-    #: **列端虚线残段记空白**（overview#376 后续，2026-10-07）：缺省关，关时产物逐字节不变。开了以后，
-    #: 首格/末格/抬头格里墨的外接框竖向 ≤ `dash_h_frac`×period 且横向 ≤ `dash_w_frac`×列宽的，kind 记 `blank`
-    #: 而不是没字的 `char`。阈值未经真图标定（云端没有原图），先按 S2 实测「虚线跨度 ≤29 行 ≈ 0.25 period」取。
-    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：殿本 cut-2d A/B 有反例：01:179:6 把真列尾字当虚线残段记空（col_exact 0.9938→0.9907）；阈值未经真图标定，不能开。**
-    dash_blank: bool = False
-    dash_h_frac: float = 0.3             # dash_blank：墨外接框竖向 ≤ 此值×period 才算虚线残段
-    dash_w_frac: float = 0.25            # dash_blank：墨外接框横向 ≤ 此值×列宽才算虚线残段
-    #: 职名页密排段**按本书字形库重切**（overview#450，2026-10-07，`impl/keben/roster_glyph`）：
+    #: **职名页密排段按本书字形库重切**（overview#450，2026-10-07，`impl/keben/roster_glyph`）：
     #: 压扁粘连字几何上数不准字数，拿库里刻例比相似度定切法。默认关；开了才读库、才填指纹。
     #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：要读本书字形库（glyph.db），开了才读库、才填指纹；字形库因书而异，未建库的书开了无意义，按书层开（殿本职名页）。**
     roster_glyph_refine: bool = False
@@ -1698,18 +1718,6 @@ class RowSegmentParams(BaseModel):
     #: 书（史記 books/shiji_wyg）用得上；False（缺省）＝不抹，产物逐字节不变，也不进参数 dump。
     #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只有 wenben 套书职名实现（史記文渊阁写本）有 `top_dash` 参数；keben 套书的 segment_roster_page 没有，开了直接 TypeError（殿本职名页实测）。放文渊阁组层（已开）。**
     roster_top_dash: bool = False
-    #: **题署列碎块并字修复**（汉书文淵閣本 01 册，CV2 2026-12-03）：整理本这一列字数已知，几何块数碰巧等于字数、
-    #: 实则碎块并字（65:2「列傳第二十二」：「二」上横单成一块、下一块拿了「二」下横＋「十」）时，
-    #: 按整理本这一位的字估块高下限，低于下限的块并进邻块再劈最高块补回块数（`roster_segment._fix_fragments`）。
-    #: 只对走职名分支且给了整理本的列生效、只套书实现了 `frag_fix` 的书（写本组 `impl/wenben`），没配 `roster_pages` 的书不走这条路。
-    #: 缺省开（12-03 CV2，CV0／总管定）：没写键的书、写 true 的书指纹与关着时相同（算指纹时去键）；写 false 关掉的书普通 dump 留着，重建参数时不落回缺省开。
-    roster_frag_fix: bool = True
-    #: **题名列粘连带按整理本字数重切**（后汉书文淵閣本，CV2 2026-12-12，WYG 旗列 AI 全看）：整理本这一列是单段普通字（「後漢書卷三」），
-    #: 几何块数碰巧等于字数，但块里有「密排粘连带匀切」猜出来的（dense_guess）：後、漢、書上半聿粘成一带被匀切成两块、書下半「日」自成一块——
-    #: 五块对五字，其实是 後漢｜聿｜日｜卷｜三 错位（「書」被劈成上下两框，至少 15 册）。开着时这类列按整理本字数全列一次 DP 重切
-    #: （`roster_segment.refit_column` dense_refit，段长近匀、切点落白缝）。只套书实现了 `dense_refit` 的书（写本组 `impl/wenben`）、
-    #: 只对给了整理本的列生效。缺省开：没写键的书、写 true 的书指纹与关着时相同（算指纹时去键）；写 false 关掉的书普通 dump 留着。
-    roster_dense_refit: bool = True
     #: **题名列按字形期望高 DP 重切**（后汉书文淵閣本册09 卷首「後漢書卷三十六」，CV2 2026-12-15，WYG 第2批点检：「書」被劈成「聿｜日」，
     #: 块数对字数但切线落在字内）：整理本这一列是单段普通字、块数＝字数（又不是 dense_guess）时，按整理本字数全列 DP 重切
     #: （切线处行墨低＋块高偏离字形期望的平方罚，「一二三十」期望矮），新切法代价比现切法低 15% 才采用。只对走职名分支且给了整理本的列生效。
@@ -1720,39 +1728,20 @@ class RowSegmentParams(BaseModel):
     #: 书层 `roster_title_anchor` 写书名正则（后汉书「後漢書」，汉书「前漢書」）。
     #: 缺省关，关时不进参数 dump、产物逐字节不变。
     roster_title_dp: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
-    #: `roster_title_dp` 的护栏（2026-12-17 CV2）：DP 新切线处行墨比现切法同序号切线高 0.05 以上就不换（史記 42:82:1「欽定四庫全書」
-    #: 「四」本来就矮，等高先验把线拉进字身）。缺省关、不进参数 dump，已开 roster_title_dp 的册行为不变；要护栏的页按页开（page_switches）。
-    roster_title_dp_guard: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     #: 职名分支的字身 em 固定值（px，0＝按本页孤立大字量）。版首混合页（汉书每册 p2：右 5 列题名、左边正文）只点名几列走职名分支时，
     #: 全页量 em 会量错（列 1、2、5 切出 0 格），题名字号＝格高，写 period 近似值。只在 `roster_cols` 点名的列用。缺省 0 不进参数 dump。
     roster_em: float = 0.0
-    #: **题列把整理本整行记进列旗**（史記文淵閣本 2026-11-02，目錄页题列）：整理本这一列是题列套语（`史記卷N`、`X第N[篇名]`）的列（不论走格网切还是职名分支），
-    #: 列级 flags 追加 `header_ref:<整理本这一行>`，供 `seed_admit.lane_header_formula` 按整行套语放行。
-    #: False（缺省）＝不加，产物逐字节不变，也不进参数 dump。
-    header_ref_flag: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     #: **卷题锚点的书名一段**（写本组共用实现 `impl/wenben`，CV2 2026-11-29）：正则片段，卷端标题列按参校本整列为
     #: 「<书名>卷N」认（`roster_segment.header_cols`），`header_ref_flag` 的题列套语也按它认「<书名>卷N」。
     #: 如汉书写 `前漢書`。空（缺省）＝史記的写法（锚点 `史[記訖紀][卷巻]N`、套语 `史記卷N`），产物逐字节不变、不进参数 dump。
     #: 书独有的数据，组配置里不许写（`core/book_config.FORBIDDEN_GROUP_PARAMS`）。
     roster_title_anchor: str = ""
-    #: **卷首页题列字形模板 DP**（WYG P0-D，2026-12，`impl/wenben/tpl_dp`、`_cover_tpl`）：卷首叶（参校本有「欽定四庫全書」题列）前 `cover_tpl_cols` 列
+    #: **卷首页题列字形模板 DP**（WYG P0-D，2026-12，`impl/wenben/tpl_dp`、`_cover_tpl`）：卷首叶（参校本有「欽定四庫全書」题列）前若干列
     #: 若压着印泥（与印章产物的框相交）、参校本字串已知，格网切会把印泥当字、字切碎并格；开了就按参校字在字形库里的模板
-    #: 在列 y 轴上做 DP（窗数＝字数）改切这些列。守卫：字距疏的干净列不动、首尾格夹到 1.4em、对位代价闸不过退回原切法。
+    #: 在列 y 轴上做 DP（窗数＝字数）改切这些列。守卫阈值收成模块常量 `_COVER_TPL_DEFAULTS`。
     #: 要整理本（`roster_ref_corpus`／`roster_ref_pins`）与字形库（`roster_glyph_db`，空＝工作区库；指纹自动填）。缺省关、不进参数 dump。
     #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：卷首题列 DP：要参校本（整理本）与字形库做模板，没有参校本的书开了无输入；放文渊阁组层（已开），别的书没有参校本。**
     cover_tpl_dp: bool = False
-    cover_tpl_cols: int = 5                # 只做卷首叶前几列（大字题名／撰注者列）
-    cover_tpl_head: str = "欽定四庫全書"      # 卷首叶页型：参校本该页某列整列以此开头（参校本半叶头）
-    cover_tpl_clean_pitch: float = 1.45    # 列内墨跨度/字数 > 此 × em ＝ 干净稀疏列，不用
-    cover_tpl_max_cost: float = 0.85       # 平均窗代价上限，超了退回原切法
-    cover_tpl_max_cell_cost: float = 0.95  # 单字窗代价上限
-    cover_tpl_head_cap: float = 1.4        # 首尾格高上限 / em
-    cover_tpl_max_out: float = 0.25        # 首窗之上／末窗之下「字的笔画块」墨量占比上限（印泥碎点不算），超了＝窗漏掉列首／列尾真字；只对 ≥8 字的列用（大字短题名列印泥大斑块会把它拉到 0.2–0.6）
-    cover_tpl_max_bar: float = 8.0         # 列里有高于 此×em 的细长竖条连通块（好列也有 3 字身高的窄印泥条，汉书 40:2:1 3.12，三国志 08:9:1 的版框黑条 16）（宽 <0.5em，版框／界行残条，`tpl_dp.thin_bar`）＝窗会落在竖条上、不是字，不用；0＝不查
-    cover_tpl_shift_margin: float = 0.03   # 邻列参校字串的平均代价比本列低这么多＝参校本错了一列，不用
-    cover_tpl_gain: float = 0.05           # DP 的平均窗代价比格网切的低这么多才换（格网切格数≠字数视为更差）；谁更解释本列的墨谁赢
-    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：试验开关（DP 过守卫就换、不比格网代价），无金标，不开。**
-    cover_tpl_always: bool = False         # True＝DP 过了其余守卫就换，不比格网切的代价（试验）
     @model_validator(mode="before")
     @classmethod
     def _retired_switches(cls, data):
@@ -1790,6 +1779,10 @@ class RowSegmentParams(BaseModel):
     no_table_raise_guard: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     layout_prior: str = DEFAULT_LAYOUT
     layout_fingerprint: str = ""         # 表内容 sha，开关开着时自动填（表一改 → Step3 判过期）
+    #: **启用殆知阁无损格位细节（`half_a`/`half_b`/`runs_spec`）**（Stage 2，缺省关）：
+    #: 保留小注半格左右侧别（`half_a_notes`/`half_b_notes`），密排小注按精确 `(n_a, n_b)` 切分（`note_run_counts`）。
+    #: False（缺省）＝不进参数 dump、缓存与产物逐字节不变。
+    use_dzg_runs_spec: bool = False
     #: **格位表的格数大于版式行数时按表放宽**（2026-11-02，史記文淵閣本）：`n_body_slots` 取自 `chars_per_line`（21），
     #: 但雙行小注的列常排 22–24 行（小字行距比大字小），逐列格位表（daizhige）按实际行数记 22–24 个格位；
     #: 切分被卡在 21 格，最末几格被并成一个超高格，字整列少读（史記 01–10 册正文待审里约 140 格因此没有整理本字）。
@@ -1803,14 +1796,6 @@ class RowSegmentParams(BaseModel):
     #: 只在表确是逐页按整理本全列生成（缺列＝整理本这列没字）的书开。书级开关；False＝关（缺省，不进参数哈希）。
     #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：同 layout_slots_grow：要逐列格位表；放文渊阁组层（已开）。**
     layout_gap_cols_empty: bool = False
-    #: **闸认出抬头框而表记得更低时，加一张「表按闸级数重编格号」的候选格网**（2026-11-05，殿本 A22）：daizhige 逐列本有的抬头列
-    #: 首字记在 0 号起格（不抬头），border_detect 却在版框上沿认出了这一列的抬头框（`head_raise_inner_y`）。原有的「闸抬头」候选
-    #: 只改抬头级数、表的格号不动，抬头字落在表说空的 -1 号格、列末表说有字的格是空的，违表 2 格，输给不抬头的表格网——首字整个
-    #: 落在列窗上沿外丢掉（vol45 p18 c4「聖」、vol56 p146 c5「特」），或格网整体上移一格（vol28 p14 c4、vol40 p48 c7）。
-    #: 开着时再出一张候选：表的字按先后不动、整体挪到闸的级数（同人裁抬头 `_reraise`），照样打分；四项打分不比原表差就选它
-    #: （抬头框是图上量的，表的起格是抄的）。只认真抬头框（`_raise_box_real`）、表首字顶格的列。
-    #: 1.46 起缺省开（用户 11-05：抬头很常见，各书都要认到）；True＝开（缺省，不进参数哈希），书级可关。
-    layout_raise_box: bool = True
     #: **表外的末几列不当整列空**（2026-11-03，全唐文）：缺省把本页最后一列表行之后的列当卷末整列空。全唐文的表
     #: （guji-manager make_qtw_layout.py）由现切分＋参照字数生成，空列已明写 `slots: []`；字数配不上的列只是不出行，
     #: 落在页末就被当整列空，满列 22 字全按「违表」打分、DP 被掩码推着走，格高忽高忽矮（15p123 c8 一格 314、
@@ -1824,27 +1809,12 @@ class RowSegmentParams(BaseModel):
     #: 书级开关；False＝关（缺省，不进参数哈希）。
     #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：针对殿本小注书名大字（表的格连成一段），只在坏格数严格更少时胜出，别的书未量；放殿本（keben）书层，不缺省开。**
     layout_title_fit: bool = False
-    #: **雙行小注两行各切**（2026-11-03，史記文淵閣本写本）：连着的夹注段里 a、b 两行各在自己的墨投影上挑格线
-    #: （`seg/seam.fit_row_cuts`），段两端仍是共用格线。写本两行各写各的、会错开半格，共用格线时一行被拦腰切
-    #: （02:12:6「州上洛縣」、08:11:8「邑侯」）。格号不变，a、b 的 y0/y1 可以不同；只在挑定格网后的最终那遍切用，
-    #: 不影响挑格网。**2026-12-06 改缺省开**（CV0 开关审计，CV2 A/B）：殿本 01 册 cut-2d（323 列）、全唐文 12 册 cut-2d（445 列）开／关 好转 0 变坏 0；
-    #: 关着（书层写 false）只在算指纹时去键，普通 dump 留关值；没写键的书指纹与改前相同，书层显式写 true 的书指纹仍带键。
-    jiazhu_rows: bool = True
     #: **雙行小注密排分行**（2026-12-03 CV2，脉经；要 `jiazhu_rows`）：少数密排小注小字只有大字格距的 0.5–0.9，一段每行字数
     #: 多于段占的大字格数（脉经册 1 p13 c5／c8／c11、p15 c5）。开了就对每个雙行小注段两行一起判（`jiazhu_split.dense_rows`）：
     #: 按大字格数切得规整（切线不压墨、格高都在均高 ±12% 内）＝与大字同距，照旧；不同距才在密排字距对应的字数里挑代价
     #: 最小的，另一行跟着按密排切（字数 ±1）。切过的列照旧挂列旗 `jiazhu_row_split+N`、段后格号顺延。开着时不再调书级
     #: `jiazhu_step.row_split`（脉经书仓原钩子没有「照旧」这个候选，人核过的 8 列错 7 列）。书级开关；False＝关（缺省，不进参数哈希）。
     jiazhu_dense_rows: bool = False  # 缺省关（12-21 曾缺省开，12-22 退回：史記 42:93:4「神農」、朱楓林集 01:9:6 正常小注被多切一行）；密排小注的书在书层写 true
-    #: **笔画分离字被切成细条**（2026-12-09 CV2，汉书 01 p53:5「二」、p58:3「三」）：几道横画之间的空隙比字间空隙还宽，格线落在笔画间隙，
-    #: 一格只有前一两笔（高不到半个字高）。开了就在整页切完后（人钉之前）逐列看相邻两个正文字格：有一格矮于列内字格高中位数的 0.43 倍，
-    #: 且换到范围内别的「整行无墨」空隙后两格高都 ≥0.4 倍中位数、与中位数的偏差和降到原来的 0.85 倍以内，就把格线挪过去。
-    #: 只挪格线、不增减格（职名列的格号照旧）；两格 x 取并集，打列旗 `thin_strip_fix`。人钉格不动。书级开关；False＝关（缺省，不进参数哈希）。
-    thin_strip_fix: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
-    #: 列首／列尾格被截字吸收（2026-12-21，WYG 汉书02线 P0-B；2026-12-21 起缺省开）：首格上边外／尾格下边外紧邻的连续墨 e ≥ 0.4×格高、
-    #: 延框后格高 ≤ 1.25 个字距 → 框边外延 e+3；延框会超 1.25 个字距（框外是整字，漏格）→ 只打列旗 `end_overrun:head|tail`。
-    #: 判据与数字见 `seg.end_absorb`（汉书 30 列、后汉书 68 列、三国志 52 列手钉上量的）。人钉列不经此处。书级／组级开关。
-    end_ink_absorb: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     #: 整列人钉没记列图几何底（`column_basis.geom`）时重切怎么办：refuse（缺省）＝拒切本页并列出（书／页／列）清单；allow＝照原坐标套（旧行为，列图变了钉框会在页面上漂）。
     #: 起因：史記 19／23／25／29 册 p2 的 7 条老钉重切后漂 6–35px（2026-12-06）。补 geom 用 `scripts/pins_geom_backfill.py`（不自动补）。
     manual_nogeom: str = "refuse"
@@ -1853,11 +1823,6 @@ class RowSegmentParams(BaseModel):
     #: （汉书 23 p6、13 p33 漏拦）。refuse（缺省）＝拒切本页并列出 书:页:列，须按新页图迁钉（geom 平移到新图、列号改过去）；
     #: allow＝照旧换算（只在确认钉子仍准、或临时重放对照时用）。缺省等于旧代码时不进参数哈希。
     manual_repage: str = "refuse"
-    #: 钉子换算到新列窗后，贴着旧列窗边的格跟着新窗边走（CV2 2026-12-21，脉经 2:18:2:8b，MJ 报）。钉子画在旧列窗里，最外侧的格（夹注左行 b 的左沿、
-    #: 右行 a 的右沿、整宽格两沿）x 贴着旧窗边；后来 `column_warp.edge_expand` 把窗放宽，钉子经原图换算后仍停在旧窗边，越过界行的偏旁（「以」左半）
-    #: 不在任何钉格里、被钉格拦腰截掉。开了：贴窗边（容差 5% 钉子总宽）的格外沿放到新窗内容边（只外放、不收）。缺省关＝旧行为，不进参数哈希；
-    #: 只影响打了 `manual_cells_remapped` 的列。
-    manual_follow_window: bool = False
     #: 原 `jiazhu_free_split`（雙行小注两行字数可不等）、`jiazhu_step_split`（雙行小注逐步切）两个书级开关 2026-11-10
     #: 搬进书级代码：缺省实现 `impl/keben/jiazhu_step`（什么都不做），史記书仓 `code/jiazhu_step.py` 覆盖。见 `_RETIRED`。
     #: **一行就完的雙行小注**（2026-11-04，全唐文）：「闕一字」这类小注头一行「字｜闕」并排、第二行只有右半「一」，
@@ -1876,11 +1841,6 @@ class RowSegmentParams(BaseModel):
     #: 下一格的字块带着上字的笔画碎片（用户 2026-11-03 人审表）。大印下的列仍取等距格网（`_under_stain`，与本开关无关）。
     #: 书级；`uniform`＝缺省，不进参数哈希。
     row_pitch: Literal["uniform", "free"] = "uniform"
-    #: **无先验格网（`layout_off`）的违表容差**（2026-11-26，CV2；全唐文 060:3:3）：格位表与图对不上时（表 22 格、列里 14 字加空白），
-    #: 无先验格网的违表格数天然多，原先要「违表＋劈字」严格不多于按表的格网才选得上——刀刃：版面换三段竖线后 period 206→205，
-    #: 按表格网少违一格（7 对 8），无先验格网落选，下半格线错位多出空格。开着时：无先验格网违表＋劈字不多于中选格网 `layout_off_tol`
-    #: 格以内、且劈字、格高不匀、穿字（逐项按序比）严格更好，就改取它。书级；0＝关（缺省，不进参数哈希）。
-    layout_off_tol: int = 0
     #: **高格硬否决**（2026-12-17，CV2，批 B 格高均匀；汉书 13:33:2）：>0（格距倍数，建议 1.5）时，表格先验选出的格网里有正文大字格
     #: （非夹注、非抬头）高过它×格距、而无先验格网没有这样的高格 → 改取无先验格网（表漏字，末格吞几个字）。0＝关、不进参数 dump、产物逐字节不变。
     tall_cell_veto: float = 1.55
@@ -1889,31 +1849,11 @@ class RowSegmentParams(BaseModel):
     #: **页周期×格数对账**（2026-12-17，CV2，批 B 格高①；汉书13 p89 页周期锁在 70、各列版框高 2542/21＝121；2026-12-21 起缺省开 0.12，0＝关）：
     #: 本页各列「版框高÷n_body_slots」的中位数与页周期差超过它、且各列这个值彼此一致（极差 <10%）→ 页周期改用中位数。
     period_frame_check: float = 0.12
-    #: **无先验格网总出场**（2026-11-27，CV2；全唐文开 `border_detect.vline_track` 后）：缺省只有现有候选格网个个都劈字
-    #: （`_split_chars` ≥1）时才试无先验格网（`layout_off`）。劈字只数高 0.3–1.5 格的连通体，多块拼成的字（碑、百、於）被按表
-    #: 多切一格数不出来，竖线跟踪让 period 动 1–3px 后按表格网劈字数掉到 0，无先验格网连出场都没有（039 31:9、055 49:1、
-    #: 067 64:6）。开时总试，出场后仍按原条件（字数比表少、格高不更不匀）入候选，选不选照旧按打分（配 `layout_off_tol`）。
-    #: 书级；False＝关（缺省，不进参数哈希）。
-    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：全唐文竖线跟踪后 period 动 1–3px 才需要，针对全唐文版式，别的书未量；放全唐文书层。**
-    layout_off_always: bool = False
     #: **列端框线格的贴框距离**（2026-11-27，CV2；全唐文开 `border_detect.vline_track` 后）：列端格「只有版框线」
     #: （`seg/profile.frame_only_edge_cells`）要求格里的墨全落在离上／下版框线这么多格高以内。全唐文上框粗条下隔 25–40px
     #: 一道细线，列图上细线离 border_top 正在 0.2 格高（约 40px）的刀刃上：竖线跟踪让 period 动 1–3px，046 47:4、55:7、
     #: 57:2、80:1 等首格细线就从「记空」翻成「字」（frame_line 字进 char_index）。书级；0.2＝缺省（不进参数哈希）。
     frame_edge_near: float = 0.2
-    #: **列端版框带按形状认**（GUJI-792，2026-12-15，CV2）：列端格里每个有墨的行都是贯穿内容窗口的线行（粗条／细线／虚线），
-    #: 不管离版框线多远都记空（`seg/profile.frame_only_edge_cells(rules=True)`）。三国志文渊阁本下版框是虚线内框＋两道粗条＋外细线，
-    #: 没配格位表的页（`layout_off_pages` 去表页）border_bottom 落在最外，整块框带被切成第 22 格当字（册 13 末格 seg_defect 61 列）。
-    #: 与 `frame_edge_near` 判据取并集，只会多记空。缺省开（不进参数 dump）；False＝关（回旧判据）。
-    frame_edge_rules: bool = True
-    #: **列端有字格的格线夹出版框粗条**（GUJI-792，2026-12-16，CV2；全上古文 T8「末界落黑边带」14 列）：末（首）格里有字、但格下（上）沿
-    #: 越进了版框粗条里（border_bottom 落在最外），行切线画在黑边带中。把那条线夹到粗条内缘（`seg/profile.end_band_edge`）：只改行线，
-    #: 字框本来就被 cell_shrink 削在条外。缺省开（不进参数 dump）；False＝关。
-    end_band_clamp: bool = True
-    #: **短格重试**（批 B T4，2026-12-17，CV2；全上古文 10 页约 38 列；2026-12-21 起缺省开）：版框装不下 n 个字高（框高 < n−0.2 个字高）、列又是按 n 格硬切的
-    #: （册配置 `body_slots_tol` 写得很负、或表给了 n 格）时，DP 会为凑格数把一个字劈成两个矮格（<RAISE_GUARD_FRAG 个字高）。
-    #: 这种列改按 n−1 格再切一次，只在「矮格更少、劈字不增、没有并出整格以上的高格」时采用。只管正文大字列（无雙行小注、无人裁、无表）。
-    short_cell_retry: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     #: **字间界线判官**（2026-11-26，CV2；`impl/keben/boundary_net`）：`models/<名>/model.pt` 的小 CNN 看切线上下各一格，判是不是两字之间；
     #: 挑定格网后、终切前，只重排「上下都是正文字」的内部线（格数不变，现线判官分 < `boundary_net_p` 才许挪到隔着墨的另一条缝）。
     #: 治写本高字字内白缝当字缝（史記 42:66:4「而｜佗」等）。书级（模型按书训，名字带版本号）；空＝关（缺省，不进参数哈希）。
@@ -1921,18 +1861,10 @@ class RowSegmentParams(BaseModel):
     #: cut-2d 不开 0.9664、缺省开 0.9597（变坏 1、好转 0），脉经册 1（原本没开）变坏 3 格；写本组层写 `boundary_net: boundary_net_shiji_v1` 开。
     boundary_net: str = ""
     boundary_net_p: float = 0.05         # boundary_net：现线判官分低于此才许挪到另一条缝
-    #: 挪线目标线的判官分下限（2026-12-22 CV2；6d788f3 引入 0.5）：>0 时目标点本身须像真字缝（≥它）才许挪。缺省 0＝6d788f3 之前的旧规则（不设下限；脉经册 2–6 靠 0.23–0.43
-    #: 的低分挪线救回 39 处，下限 0.5 会丢掉）。文渊阁写本组层写 0.5（＝6d788f3 现行）。
-    boundary_net_pmin: float = 0.0
-    #: 换格补线的判官分下限（缺省 0.3＝6d788f3 之前；6d788f3 改 0.5，写本组层写 0.5）。
-    boundary_net_swap_padd: float = 0.3
     #: **判官换格**（2026-11-30，CV2；写本「一段多切一格、旁边少切一格」，史記 cut-2d 43:4 等）：开了 `boundary_net` 时，
     #: 挪线之后至多做这么多次换格——去掉一条判官分 < `boundary_net_p` 的线（并起来的格不高于 1.45 格距）、在一个高格（≥1.2 格距）里
     #: 判官分 ≥`boundary_net_swap_padd` 的行墨谷补一条，格数不变，两线之间的格号整体挪一位（`boundary_net._swap`）。0＝关（缺省）。
     boundary_net_swap: int = 0
-    #: **判官管带小注的列**（2026-11-30，CV2；2026-12-21 起缺省开）：开了 `boundary_net` 时，有雙行小注等非正文格的列
-    #: 也重排，只动连着 ≥3 个正文字那几段的内部线（段首尾线、小注格不动）。关＝只做整列全是正文字的列（原样）。
-    boundary_net_mixed: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     #: **按墨块切割量补挪格线**（2026-11-13，史記 r54 少见字页劈字，`row_boundaries.snap_by_cut`）：等距格网的格线只在 ±0.2 格内
     #: 按行墨落缝（`snap_to_gaps`），写本字距不匀、真字缝离名义格线 0.2–0.45 格又常没有干净白行，格线停在字中间（DP 格网同样）。
     #: 给个格高倍数（史記 0.4）就在格线定下后把仍劈着字（切割量 ≥0.025 格高²）的格线在 ±这么多格内挪到切割量最小处（≤原位 1/4 才挪），
@@ -1949,11 +1881,10 @@ class RowSegmentParams(BaseModel):
     cut_free_seam: float = 0.0
     #: **史記 r78 三个切点开关**（2026-11-17，`row_boundaries` 文档）：`cut_gap_keep_glyph` cut_gap_guard 换过去的线不许劈开原线没劈的字
     #: （戈钩内侧白走廊，代/或/實）；`cut_white_row`（格高倍数，史記 0.35）仍劈字时挪到 ± 这么多格内最近的整行白，护字内白缝；
-    #: `straight_seam_ink` 直线候选的 seam_ink 记真墨（原来写死 0，只是记录）。都只在最终那遍切用。书级参数；关（缺省）不进参数哈希。
+    #: `straight_seam_ink`（已收成固定开）直线候选的 seam_ink 记真墨。都只在最终那遍切用。书级参数；关（缺省）不进参数哈希。
     #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：已随 `cut_repair`（缺省开）展开为 True，实际等效缺省开，本字段不再单独改。**
     cut_gap_keep_glyph: bool = False
     cut_white_row: float = 0.0           # 仍劈字时挪到 ± 这么多格高内最近的整行白（史記 0.35）；0＝关
-    straight_seam_ink: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump      # 直线候选的 seam_ink 记真墨（原来写死 0）
     #: **按连通块归属画线**（2026-11-17，史記 r79 ①类，`row_boundaries._glyph_line`）：`cut_white_row` 之后选中那条仍劈开单字大小的连通块，
     #: 被劈的块按离哪边别的墨近整块归那边，逐列取上格墨之下、下格墨之上离原线最近的 y（± 这么多格高内，不限坡度）。
     #: 上下字交错（上字捺尾伸进下格、下字点画顶进上格）。拿不准归哪边、某列上下墨重叠就不动。书级参数；0＝关（缺省，不进参数哈希）。
@@ -1967,31 +1898,16 @@ class RowSegmentParams(BaseModel):
     #: 字大（脉经 ≈156px）、笔画粗时，正确的 U-Net 引导缝常穿墨 20–55px、分歧几十到两百，绝对门槛全挡在外，格线切进下字头（善、黄、痛）。
     #: 只在最终那遍切用。书级参数；0＝关（缺省，不进参数哈希）。
     adopt_rel: float = 0.0
-    #: `adopt_rel` 起作用的现选分歧下限，字格面积（period²）的倍数；0＝用常量 `ADOPT_REL_MIN`（1500px，脉经标定）。2026-12-09 史記 42:43
-    #: 现选分歧 1217px 被挡在 1500 外（U-Net 缝分歧 59、正确）。书级参数；0＝缺省（不进参数哈希），要配 `adopt_rel` 才有用。
-    adopt_rel_min: float = 0.0
-    #: **雙行小注噪点段否决门槛**（2026-11-18 A22 U3，`jiazhu_split.link_runs` 的 `cc_min`）：段中位「两侧较小最大连通体」低于这么多 px
-    #: 整段当纸面碎点否决。缺省 500 是殿本小字标定；脉经小字笔画细（单字最大连通体 200–600px）取 200。书级参数；500＝缺省（不进参数哈希）。
-    jiazhu_cc_min: int = 500
     #: **雙行小注单格判据的跨度下限**（2026-11-19 MJ，`jiazhu_split.gap_center` 的 `span_t`）：墨跨度/列距不到这么多的格不当双行小注。
     #: 缺省 0.75 是殿本标定（正文字跨度中位 0.59）；脉经字宽，正文字跨度中位 0.79、73% 过 0.75，左右结构的字（肺、脉、謂、師）
     #: 中缝一宽就被劈成 a/b，取 0.82。只影响切分（`segment_column`），交接闸的 `column_frac` 不变。书级参数；0.75＝缺省（不进参数哈希）。
     jiazhu_span_t: float = 0.75
-    #: **雙行小注单格判据去边重量**（2026-11-28，CV2；全唐文开 `border_detect.vline_track` 后）：单格判据落空时上下各去掉这么多
-    #: ×格高再量一次。格线相位偏几像素、上一字的字脚伸进本格顶上，整宽的字脚把中缝填死，这一格量不出缝（053 75:3「學」脚压住
-    #: 「字闕」，整段小注少一格）。书级；0＝关（缺省，不进参数哈希）。
-    jiazhu_edge_trim: float = 0.0
     #: **缝的列先验**（2026-12-22 CV2，三史夹注 JZN 清单 GUJI-793）：同一列夹注的缝应落在差不多的位置。某格的缝离本列中位缝超过这么多×列距、
     #: 而中位缝附近有更干净的缝时，把缝挪过去（缝落在左右结构字的部首缝里，「隆於」「敕應」，字被劈成一宽一窄）。0＝关（缺省，不进参数哈希）。建议 0.1。
     jiazhu_seam_prior: float = 0.0
     #: **单字尾 a 格左缘放宽**（2026-12-22 CV2，三史夹注 JZN 清单「字框外丢墨」类）：夹注段尾只剩右行一个字（`adopt_run_tails` 收成只发 a 半的格）时，
     #: a 格按邻格量到的缝切，字越过缝往左伸的那截留在框外（「恭」「南」「餘」半个字丢笔）。开了以后 a 格左缘放宽到连着的墨边（最多退这么多×列距），缝跟着挪。0＝关（缺省，不进参数哈希）。建议 0.3。
     jiazhu_tail_widen: float = 0.0
-    #: **左行单行小注**（2026-12-22 CV2，三史夹注「半格宽」清单；方案征求 CV0/CV3/CV4 同意，GM2/GM4 读侧 manager ≥0.8.70）：夹注只写左行、右半空的列
-    #: （「王列侯始封貴人公主薨」一整句写在左行）。右半没有字、只有印污／邻字笔画时，a 半会多发一个很宽的假 a 格（宽≈1.6×半格宽，读成怪字或空格）。
-    #: 开了以后：本列连续 ≥4 个格号只有 b 半有字（最大连通体 ≥250px）、a 半没有字（无墨、或最大连通体 <120px、或墨占格比 <0.08）时，这一段不发假 a 格，
-    #: 并在 `cells.columns[i].flags` 写 `jiazhu_left_solo:<首格>-<末格>`（格号＝slot，闭区间；一段一条）。b 格的 slot/sub 不变。人钉的列不动。缺省 false（不进参数哈希）。
-    jiazhu_left_solo: bool = False
     #: **雙行小注段摘左右结构大字**（2026-11-30 CV2，脉经第 2 册，`jiazhu_split.whole_char_cells`）：段里两半各自从格顶通到格底、
     #: 中段没有横向白带的格是左右结构的正文大字（鹹、指、刺、脉），不是并排两小字，从段里摘掉按整格切。2026-11-30 起缺省开（CV2 切字开关盘点）；
     #: 书层写 false 关（关时不进参数哈希）；套书 `segment_column` 没这个参数时缺省开当关，书层显式写 true 才报错。
@@ -2000,9 +1916,6 @@ class RowSegmentParams(BaseModel):
     #: 格内墨框宽高比不小于它的，`jiazhu_pair_check` 不当左右结构整字（整字近方，宽高比 ≤1.33；并排两小字 ≥1.5）。
     #: 书级；0＝关（缺省，不进参数哈希），建议 1.5。
     jiazhu_pair_wide_aspect: float = 0.0
-    #: `jiazhu_pair_wide_aspect` 的护栏（2026-12-17 CV2）：整宽字判定后撤偏心缝、缝一侧只有杂墨的单字仍按半格（后汉书 10:3:5/6 碎格）。
-    #: 缺省关、不进参数 dump，已开 wide 的册行为不变；要护栏的页按页开（page_switches）。
-    jiazhu_wide_guard: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     #: **格类型分类器当雙行小注段判据的第二意见**（2026-11-30 CV2，Q3；`impl/keben/jiazhu_net`）：`models/<名>/model.pt` 的小 CNN 看一格
     #: （上下各带半格），判「大字／並排两小字／只有右半有字」。判据没认出、分类器认定並排两小字的格并进段（孤格小注、缝被字脚填死的行）；
     #: 判据认下、分类器认定大字的格从段里摘掉（左右结构大字肺、脉、神），段端收编也不收；段尾下一格认定只有右半的收成段尾单字。
@@ -2012,10 +1925,6 @@ class RowSegmentParams(BaseModel):
     #: （缺省 0＝关；建议 0.5，低于放行线 0.9）、且整宽格里墨的竖向投影中段有 ≥3% 格宽的整列空缝、缝两侧各有 ≥8% 的墨时，也把它并进
     #: 雙行小注段（单格判据量不出缝：一侧只有一横之类的稀疏小字）。要同时开着 `jiazhu_net`。书级；0＝关（缺省，不进参数哈希，关时逐字节不变）。
     nested_pair_gate: float = 0.0
-    #: **夹注缝吸附**（2026-12-09 KX，康熙字典殿本 v03 速审「单字被劈半」；2026-12-21 起缺省开 0.10，0＝关）：夹注段里量不出缝、由分类器或段端收编补进来的格，缝取的是
-    #: 该格墨跨度中点（`forced_split_center`）；右行已空、只剩左行一个字的格墨全在左半，中点落进字里，字被劈成两半。开了（值＝容差，
-    #: × 页级列距，建议 0.1）就把这类格的缝吸到上下 ±3 格量到的缝中位数（要有 ≥2 格可比），离得超过容差才改；段端紧挨着、两小字中间夹着书名框竖边量不出缝的格（13:5:1「丁｜子」）也并进段（`jiazhu_split.rule_split_cells`）。
-    jiazhu_seam_snap: float = 0.10
     #: **夹注连通块切割代价权重**（2026-12-21 随 6d788f3 带进、无开关；2026-12-22 CV2 补键并缺省关）：>0（建议 0.25）时，雙行夹注沿 2D 竖缝分左右后，
     #: 每侧选横切线再叠「切线劈开的连通墨块量」代价，防切线落进字身内白缝。**缺省 0＝关**：后汉书09:50:2:20b「滅」（切线 2178→2251 落进字中白缝、框顶被削）、
     #: 康熙03 59:3:17a「韻」（1464→1482）两处真退步；后汉书09（1488 列）、三国志03（1734 列）只此一处边内收≥6px、无可见好处。竖缝本身（find_vertical_seam）保留。0＝关、不进参数 dump。
@@ -2028,10 +1937,6 @@ class RowSegmentParams(BaseModel):
     #: 全唐文 cut-2d 页级复测有反例：053:104:7 本来 13 格全对，开后被拆成 14 格（真大字被当嵌套小注），col_exact 0.9787→0.9681；
     #: 别的书（汉书、史記）未量。要 jiazhu_net 开着。**
     nested_note_split: bool = False
-    #: **表说夹注、分类器判大字的格不强制拆**（2026-12-14 CV2，汉书 23 p5–7：格位表整体错一列〔页缘半列没认出〕，c3 的 10–21 格是 12 个正文大字，
-    #: 被表按夹注拆成 a/b 半格）。开了，格位表（layout_prior）给的夹注格里「单格判据量不出缝、`jiazhu_net` 判大字 ≥0.9」的不走强制拆，
-    #: 按几何判（与没有表时同）。人指认的夹注（forced_jiazhu 无表时）不受影响。要 `jiazhu_net` 开着。书级开关；False＝关（缺省，不进参数哈希，关时逐字节不变）。
-    forced_jz_net_veto: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
     #: **字头大字并格**（2026-12-07 CV/GM1，康熙字典殿本；`seg/big_head`）：字典类刻本字头大字（及圈注的「增」、笔画数圈字）占 2 个小字行×整列宽，
     #: 不落在小字格网上，按小字格网切被劈成上下两半。开了就先在整列找大字（笔画连通块横跨中缝、去书名括线、去居中小字，原型 KX `head_detect_cc`），
     #: 再把它压住的 2–3 个整宽 char 格并成一格：kind=char、格号取最上一格、读序顺延、格旗 `big_head`，列旗 `big_head+N`（N＝并出的大字数）；
@@ -2039,26 +1944,12 @@ class RowSegmentParams(BaseModel):
     #: 书级开关；False＝关（缺省，不进参数哈希，关时产物逐字节不变）。
     #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只康熙字典（大字头并格）用；别的书没有大字头，开了会把正常大字并格；放康熙字典书层。**
     big_head: bool = False
-    big_head_max_rows: float = 2.2
-    #: 并起来的墨外接框宽 ≥ 此×窗宽才算大字（占满整列宽）。
-    big_head_min_w: float = 0.55
     #: **空栏列出空格网**（2026-11-30 CV2，CV0 定做通用修法；脉经第 1 册 p8 空栏页）：弹性 DP 无解、而列图内容窗里没有字墨
     #: （最大连通墨 < `BLANK_COL_MAX_CC`×ref_w²、墨总量 < `BLANK_COL_MAX_INK`×ref_w²）的列，不报「弹性 DP 无解」，按版框上下
     #: 等分 n 格、全记空，列旗 `blank_column`。空栏页（只有界行、无字）页级字距是瞎估的（p8 估 70，真值≈158），DP 必然无解。
     #: 只改原本报错的列，其余列逐字节不变。2026-11-30 起缺省开（CV0 定；四书 cut-2d A/B 指标全同）。没写的书与写 false 的书
     #: 不进参数哈希（不过期）；书层显式写 true 才进哈希——有空栏列要重切的册写 true 让它过期。
     blank_column_grid: bool = True
-    #: **空栏列里的界行／虚线框边不算字墨**（2026-12-22 CV2，汉书 27:119:6：整列无字、只有「彊社稷」虚线框的左边线，列旗 layout_frame_junk 只管列端 2 格，
-    #: 列中间的格被表认成字，cell_shrink 把竖线切成字块、出待审卡）：`_blank_column` 判空时先去掉「细长竖条」连通墨（宽 ≤ `BLANK_BAR_MAX_W`×ref_w 且高 ≥ `BLANK_BAR_MIN_H`×ref_w，
-    #: 或高 ≥ `BLANK_BAR_TALL`×ref_w 且宽 ≤ `BLANK_BAR_TALL_W`×ref_w 且填充 < `BLANK_BAR_FILL`）；只在「带竖条才不判空、去竖条后判空」的列上，DP 有解时也改出空格网（列旗 blank_column，去掉 layout_frame_junk 旗）。
-    #: **2026-12-24 起缺省关（CV0 定）**：新唐书12 164:5「數」、133:3「燄」、脉经5 58:11「不」、汉书 38:59:2「谷」、全唐文 009「戶」共 5 处孤字／近空白列被判整列空而丢字；
-    #: 关掉多出的假框（后汉书02、三国志13、新唐书12、脉经5 共 16 个，列线／版框残墨）在旧包里都被 cell_shrink／定字拦下，没进书文。缺省关不进 dump／指纹（同原缺省开的哈希）；写 true 开。
-    blank_column_bars: bool = False
-    #: **弹性 DP 无解的短列按墨迹分格**（2026-12-22 CV2，后汉书 09:36:4「廣衍」、09:37:7「故屬鴈門」、26:103:6「劉虞傳」、29:5:6「張升傳」整列 0 格、线上缺字）：
-    #: DP 无解、列也不是空栏时，若有墨的行只占列高 ≤ `INK_CUT_MAX_SPAN`、墨段 ≤ `INK_CUT_MAX_RUNS` 段（短列：列传子目、人名、卷题），
-    #: 按墨段出格：段间空白 < `INK_CUT_JOIN`×字距的并成一段，每段按段高÷字距取整等分成 n 格（至少 1 格），格号按距版框上沿的字距数定；
-    #: 列旗 `dp_fail_ink_cut` 点明「DP 无解、按墨迹分格，需核」。墨占满全列（印泥斑、大片污）的不做，仍报无解。缺省开：开着不进 dump／指纹，写 false 关。
-    dp_fail_ink_cut: bool = True
     #: **切点修整串一键开**（2026-11-18 A22 统一优化 U2）：史記 r76–r80 定下、脉经照抄的五个切点开关一组开，
     #: 没单写的项取 `CUT_REPAIR` 里的值（单写了的照单写的）。2026-11-30 起缺省开（CV2 切字开关盘点）；书层写 false 关，开关本身不进参数哈希（展开的各项进）。
     cut_repair: bool = True
@@ -2104,42 +1995,6 @@ class RowSegmentParams(BaseModel):
     col_slots: str = ""
     col_slots_fingerprint: str = ""      # col_slots 表内容 sha，开着时自动填
     col_slots_version: str = ""          # col_slots 表头的版本号，开着时自动从表头读（手写的值会被表头盖掉）
-    #: **多备选**（2026-12-01，CV2 Q5；cv `doc/参考/跨板块接口.md` 第二节）：`alt_columns` 一列至多出这么多份备选，每份带
-    #: `alt_id`（a1…）、`origin`（来源，`ALT_ORIGINS`）、`cut_score`（判官逐线分最小值、均值、劈字数三项并存）；有备选的列主切法那份
-    #: 也带 `cut_score`。来源：原有的 `alt_cut`（noprior）、`alt_nojz`（nojz）、备选表（table）照旧各自的开关；另按 `alt_origins`
-    #: 加：逐列字数表与册格数不同的那一种格数（col_slots）、判官挪线换格（judge，要 `alt_judge`）、格数少一／多一（n-1／n+1）、
-    #: 放宽等距先验让线落墨谷（lattice）。和主切法或前一份「有字格」全同的不出；每份出之前过格号一致性自检（列首尾幻影格、
-    #: 小注行劈字），不过的不出、主切法那列记旗 `alt_rejected`。超过 k 份按 `ALT_ORIGINS` 的先后留前 k 份。
-    #: 第二步只出、不挑（挑在第四步）。0＝关（缺省，不进参数 dump，产物逐字节不变）。
-    #: **下游还没按 `alt_id` 分键之前（CV3、CV4 待接），cell_shrink 只给每列第一份（a1）出字块**，所以开它不影响现有挑列，只是产物里多几份。
-    alt_k: int = 0
-    #: `alt_k` 新加的来源里出哪几种（`ALT_ORIGINS` 后四个加 col_slots 的子集）。
-    alt_origins: list[str] = Field(default_factory=lambda: ["col_slots"])
-    #: `alt_k`：n-1／n+1／lattice 给哪些列出。`suspect`（缺省）＝本列正文字格有明显高格（≥ALT_TALL×中位）出 n+1 与 lattice、
-    #: 有明显矮格（≤ALT_SHORT×中位）出 n-1 与 lattice；`all`＝每列都出（量覆盖上限用，产物大）。
-    alt_trigger: str = "suspect"
-    #: `alt_k`：算 `cut_score` 判官分、出 judge 来源备选用的字间界线判官模型名（同 `boundary_net`）。空＝不算判官分、不出 judge 备选。
-    alt_judge: str = ""
-    #: **逐线候选**（影子键，2026-12-01 CV2 Q5 续；schema 见 `doc/2-切字/切分多备选.md`，约定见 `doc/参考/跨板块接口.md` 第二节）：
-    #: 每列在 `ColumnCells.lattice` 里出候选切线（现役线＋每条现役线 ±`lattice_win` 格距内的白缝、粘连谷、格距推线，高格里的谷），
-    #: 每条带 `lid`、`track`、`origin`、`near_k`、`feat`（行墨、直线穿墨、折线穿墨、判官分）；列另带 `lattice_n_hint`（期望格数）。
-    #: 落盘是按轨的平行数组，读用 `ColumnCells.lattice_rows()`。
-    #: 第二步只出候选与自己的分，不挑（挑在第四步，段分在第三步）；主链任何 Step 都不读它（`tests/cut/test_lattice.py` 守着）。
-    #: False＝关（缺省，不进参数 dump，产物逐字节不变）。**挑路证明有效之前任何书、组的配置都不开，只在 bench 与实验分支开**（CV0 12-01）。
-    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：CV0 定：路径选择证明可用前，任何书层／组层配置都不许开（见 doc 里 lattice 约定）。**
-    lattice: bool = False
-    #: `lattice`：窗口半宽（格距的倍数）、每条现役线窗内至多几条非现役候选、一轨候选总数上限（现役线数的倍数）。
-    lattice_win: float = 0.6
-    lattice_per_win: int = 4
-    lattice_max_mult: float = 4.0
-    #: `lattice`：非现役候选的留舍分上限（`seg.lattice.column_lattice` 的 `keep`）：候选自身穿墨比例减所归现役线的可疑度 ≤ 它才留。
-    #: 0（缺省）＝现役线干净、格高匀的地方只留白缝；调小更省（−0.05 约少两成候选），调大更全（0.03 接近上限）。覆盖与倍数见 doc。
-    lattice_keep: float = 0.0
-    #: `lattice`：算 `feat.judge` 用的字间界线判官模型名（同 `boundary_net`）。空＝用 `boundary_net`／`alt_judge` 配的那个，都没有就不出判官分。
-    lattice_judge: str = ""
-    #: `lattice`：连着的正文字段另出「少一格／多一格」均分的格位（`slot-1`／`slot+1`）。缺省关（候选多一倍，见 doc 的覆盖表）。
-    #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：同 lattice：CV0 定不许开。**
-    lattice_n_alt: bool = False
     #: 表里带 `cells`（整列写定，格式同 manual-cells 的 `expected.cells`）的行出的备选，**顶掉** `alt_nojz` 那份（一列只有一份备选）。
     #: True（**2026-12-26 起缺省**，开着不进参数 dump）＝表行出的备选顶掉本列已有的 alt_nojz 备选；False＝本列已有 alt_nojz 备选就不出。
     #: 只在 `alt_cuts` 表行带 `cells` 的列才读到这个开关，没有这种表的册逐字节不变。改缺省的依据与配套（框没变且主切法 match_ref 放行同字的沿用放行）
@@ -2157,16 +2012,6 @@ class RowSegmentParams(BaseModel):
     #: 「闕N字」小注密集页格距估到 207–212、实际约 202）版框高只合 21.1–21.45 格，被当成装不下、整列少切一格；
     #: 每页格数固定的书写 1.0（版框高不到 n−1 格才减）。书级参数，缺省值不进参数 dump。
     body_slots_tol: float = 0.55
-    #: **非等距列按版框高÷格数当周期**（2026-12-14，CV2，全上古文题署小字列）：人裁／表给了格数且 `uniform: false`
-    #: 的列，DP 的格高先验原本用页周期（正文约 188px）；题署列把 34 个小字（字距约 140px）挤进同一版框，按 188 当一格会
-    #: 逼 DP 出近零宽格加两字并格（13 列里 11 列格高畸形：中位 150、最小 3–6px、最大 280px）。开着时这类列的周期改为
-    #: （版框下沿−上沿）÷（正文格数＋抬头格数）。只作用于 `uniform: false` 的列，其余列不变。书级，缺省关、不进参数 dump。
-    slots_frame_period: bool = True  # 2026-12-21 起缺省开（CV2 扫描）；写 false 关，开着不进 dump
-    #: **非等距列逐格目标高度（按字形分配格高）**（2026-12-15，CV2，全上古文题署／职名长列）：键＝列格数 n（字符串），值＝n 个倍数
-    #: （第 i 格目标格高＝周期×倍数[i]，周期＝版框高÷格数，平均≈1）。题署列「一、二、士」等扁字格比别字矮（盲标 17 列平均：
-    #: 第 6 格「二」0.73、第 3 格 0.84），等距先验放不准这几格；DP 间距项 lam·(g/P−1)² 换成 lam·(g/P−倍数)²。只作用于
-    #: `uniform: false` 且格数在表里的列，长度对不上则忽略。书级，缺省空表，不进参数 dump。
-    slots_scale: dict = {}
     #: **首格只有一小截字头时把首条内线抬到字头之上**（2026-12-14，CV2，全上古文 005:86:7「首部错相」）：列首空首格（首字低一格）、
     #: 首字头里有白缝（亠｜罒）时，DP 首条内线落进白缝，把首字顶上约 0.15 个 period 切进上面的空格，首格有墨被当成字
     #: （24 字列出 25 个字格）。开着时：首格的墨全在它下沿 `head_frag_fold`×period 之内、下沿以下紧接着有墨，就把这条线抬到
@@ -2181,11 +2026,6 @@ class RowSegmentParams(BaseModel):
     page_map_ref: Literal["column_slots", "column_text"] = "column_slots"
     page_map_ref_file: str = ""          # column_text 参照的逐列文本文件（corpus 下）
     page_map_overrides: str = ""         # 自动配页人核改格表（corpus 下 jsonl，`drop: true` 删列）
-    #: `column_text` 定格位时用参照各字位的墨量预期（2026-12-01，CV2 Q9）：①印框盖住一半以上的格不算有墨
-    #: （卷末藏书印压着的空格不去配参照的字）；②几段连续格有墨格数打平时，先比「墨该少的字位（只有右半的小注、
-    #: 一二三）落在墨少的格、其余字位落在有墨格」的个数，再比墨量和。作者名下的小字卷次（参照写「崔融<一>」）、
-    #: 列首低一格的短列不再被挑到偏上一格或印章上。缺省关（不进参数 dump，指纹不变）。
-    page_map_expect: bool = True
     #: 等距格网列端漏字补一格（2026-12-01，CV2 Q9；缺省 0＝关，不进参数 dump，指纹不变）：版框高 21.0~21.45 个格距的列被
     #: `effective_body_slots` 判成少一格，真刻 22 字时等距格网只给 21 格，末（首）字落在格网外、整字没切、不报待审
     #: （全唐文 031–060 共 29 列，037 p166 c4）。选中的是等距格网、且最末格下沿以下（或最首格上沿以上，去掉离框线 25 行以内）
@@ -2287,18 +2127,10 @@ class RowSegmentParams(BaseModel):
         for k, v in _DROP_IF_DEFAULT.items():
             if getattr(self, k) == v:
                 d.pop(k, None)
-        if not self.lattice:
-            for k_ in ("lattice", "lattice_win", "lattice_per_win", "lattice_max_mult", "lattice_keep", "lattice_judge",
-                       "lattice_n_alt"):
-                d.pop(k_, None)
-        else:
-            d["lattice_rev"] = _lattice.LATTICE_REV      # 候选出法一改，只让开了的书判过期
-        if self.thin_strip_fix:
-            from ..impl.keben.thin_strip import THIN_STRIP_REV   # 不进 code_deps：开着时才把修订号记进 dump
-            d["thin_strip_rev"] = THIN_STRIP_REV
-        if self.end_ink_absorb:
-            from ..seg.end_absorb import END_ABSORB_REV   # 不进 code_deps：开着时才把修订号记进 dump
-            d["end_ink_absorb_rev"] = END_ABSORB_REV
+        from ..impl.keben.thin_strip import THIN_STRIP_REV   # 不进 code_deps：修订号记进 dump（thin_strip_fix 已收成固定开）
+        d["thin_strip_rev"] = THIN_STRIP_REV
+        from ..seg.end_absorb import END_ABSORB_REV   # 不进 code_deps：修订号记进 dump（end_ink_absorb 已收成固定开）
+        d["end_ink_absorb_rev"] = END_ABSORB_REV
         if self.cover_tpl_dp:
             # 不进 code_deps（keben 步的 code_deps 不许含 impl.wenben，test_wenben_impl）：开着时才把修订号记进 dump，DP 出法一改只让开了的书判过期
             import importlib
@@ -2313,11 +2145,6 @@ class RowSegmentParams(BaseModel):
             d["alt_cut_rev"] = ALT_CUT_REV
         if not self.jiazhu_pair_check and hashing:
             d.pop("jiazhu_pair_check", None)
-        if "jiazhu_rows" not in self.model_fields_set or not self.jiazhu_rows:
-            # 缺省开（12-06 CV0 开关审计）：没写键的书指纹同缺省关时；书层写 false 的只在算指纹时去键（普通 dump 留关值，重建参数不落回缺省开）；
-            # 书层显式写 true 的书（史記、汉书、文淵閣、脉经）仍带键，指纹不变。
-            if self.jiazhu_rows or hashing:
-                d.pop("jiazhu_rows", None)
         if "blank_column_grid" not in self.model_fields_set or not self.blank_column_grid:
             # 缺省开（11-30 CV0）只在弹性 DP 无解的空栏列起作用：没写这个键的书、书层写 false 的书，指纹都与缺省关时相同，
             # 不判过期；书层显式写 true 的书（真有空栏列要重切的，如朱楓林集 1 册 p113）进指纹、照常过期。
@@ -2326,10 +2153,6 @@ class RowSegmentParams(BaseModel):
                 d.pop("blank_column_grid", None)
         if self.stroke_moves or hashing:
             d.pop("stroke_moves", None)       # 指纹走按页键（core/stroke_moves.token）；写 false 的普通 dump 留着，重建时不落回缺省开
-        if self.roster_frag_fix or hashing:
-            d.pop("roster_frag_fix", None)
-        if self.roster_dense_refit or hashing:
-            d.pop("roster_dense_refit", None)
         if self.jiazhu_net == "jiazhu_net_v3" or hashing:
             # 缺省开（12-02 CV2，CV0 定）：没写键／写缺省值的书指纹与缺省关时相同、不判过期（出过 v0.1 的册只标过期不重跑）；
             # 写空串关掉的书普通 dump 留着 ""，重建参数时才不会落回缺省开，算指纹时去键
@@ -2398,7 +2221,8 @@ class RowSegmentStep(Step):
                    "open_guji_cv.utils.page_align", "open_guji_cv.utils.daizhige",
                    "open_guji_cv.impl.keben.jiazhu_step", "open_guji_cv.impl.keben.seal_ink",
                    "open_guji_cv.impl.keben.row_hooks", "open_guji_cv.feedback.seg_overrides",
-                   "open_guji_cv.impl.keben.boundary_net", "open_guji_cv.impl.keben.jiazhu_net", "open_guji_cv.seg.guanxian_cut"),
+                   "open_guji_cv.impl.keben.boundary_net", "open_guji_cv.impl.keben.jiazhu_net", "open_guji_cv.seg.guanxian_cut",
+                   "open_guji_cv.seg.candidate_pool"),
         soft_params=("roster_glyph_fingerprint", "manual_cells_fingerprint"),
         path_params=("mem_gb", "roster_glyph_db", "layout_prior", "roster_ref_corpus", "roster_ref_pins", "page_map_pins",
                      "page_map_ref_file", "page_map_overrides"),
@@ -2482,8 +2306,7 @@ class RowSegmentStep(Step):
         if _lax:
             p = p.model_copy(update={k_: type(getattr(p, k_))() for k_ in _lax})
         # 2026-12-21 缺省开的几项：套书 segment_column 没有对应参数、书层又没显式写时当关，不报错（同 cut_repair 的做法；显式写 true 的仍报错）
-        _lax2 = {k_ for k_, kw_ in (("jiazhu_dense_rows", "dense_rows"), ("straight_seam_ink", "straight_seam_ink"),
-                                    ("forced_jz_net_veto", "forced_jz_net_veto"))
+        _lax2 = {k_ for k_, kw_ in (("jiazhu_dense_rows", "dense_rows"),)
                  if getattr(p, k_) and k_ not in p.model_fields_set and kw_ not in _sig}
         if _lax2:
             p = p.model_copy(update={k_: False for k_ in _lax2})
@@ -2497,12 +2320,8 @@ class RowSegmentStep(Step):
             raise ValueError(f"row_segment.cut_gap_guard：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.cut_free_seam and "cut_free_seam" not in inspect.signature(segment_column).parameters:
             raise ValueError(f"row_segment.cut_free_seam：本册套书的 {RB.__name__}.segment_column 没有这个参数")
-        if p.jiazhu_cc_min != 500 and "jiazhu_cc_min" not in inspect.signature(segment_column).parameters:
-            raise ValueError(f"row_segment.jiazhu_cc_min：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.jiazhu_span_t != 0.75 and "jiazhu_span_t" not in inspect.signature(segment_column).parameters:
             raise ValueError(f"row_segment.jiazhu_span_t：本册套书的 {RB.__name__}.segment_column 没有这个参数")
-        if p.jiazhu_edge_trim and "jiazhu_edge_trim" not in inspect.signature(segment_column).parameters:
-            raise ValueError(f"row_segment.jiazhu_edge_trim：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.jiazhu_tail_widen and "jiazhu_tail_widen" not in inspect.signature(segment_column).parameters:
             raise ValueError(f"row_segment.jiazhu_tail_widen：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.jiazhu_seam_prior and "jiazhu_seam_prior" not in inspect.signature(segment_column).parameters:
@@ -2512,11 +2331,7 @@ class RowSegmentStep(Step):
             raise ValueError(f"row_segment.jiazhu_pair_check：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.jiazhu_net and "jiazhu_net" not in p.model_fields_set and importlib.util.find_spec("torch") is None:
             p = p.model_copy(update={"jiazhu_net": ""})      # 缺省开、本机没装 torch（只有写了键才要求 torch）：当关
-        if p.jiazhu_seam_snap and "jiazhu_seam_snap" not in inspect.signature(segment_column).parameters:
-            if "jiazhu_seam_snap" not in p.model_fields_set:
-                p = p.model_copy(update={"jiazhu_seam_snap": 0.0})
-            else:
-                raise ValueError(f"row_segment.jiazhu_seam_snap：本册套书的 {RB.__name__}.segment_column 没有这个参数")
+        _jiazhu_seam_snap = JIAZHU_SEAM_SNAP if "jiazhu_seam_snap" in _sig else 0.0
         if p.jiazhu_cut_cost and "jiazhu_cut_w" not in inspect.signature(segment_column).parameters:
             raise ValueError(f"row_segment.jiazhu_cut_cost：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         if p.nested_pair_gate and "nested_pair_gate" not in inspect.signature(segment_column).parameters:
@@ -2526,22 +2341,14 @@ class RowSegmentStep(Step):
                 p = p.model_copy(update={"jiazhu_net": ""})      # 缺省开、本册套书不支持：当关
             else:
                 raise ValueError(f"row_segment.jiazhu_net：本册套书的 {RB.__name__}.segment_column 没有这个参数")
-        if not p.jiazhu_net and p.forced_jz_net_veto and "forced_jz_net_veto" not in p.model_fields_set:
-            p = p.model_copy(update={"forced_jz_net_veto": False})      # 缺省开的 forced_jz_net_veto 要 jiazhu_net：书层没显式写、本册没有 jiazhu_net 时当关
         if p.nested_note_split:
             if not p.jiazhu_net:
                 raise ValueError("row_segment.nested_note_split：要 jiazhu_net 开着（用分类器的「大字」概率排除整字误报）")
             if "nested_note" not in inspect.signature(segment_column).parameters:
                 raise ValueError(f"row_segment.nested_note_split：本册套书的 {RB.__name__}.segment_column 没有这个参数")
-        if p.forced_jz_net_veto:
-            if not p.jiazhu_net or "forced_jz_net_veto" not in inspect.signature(segment_column).parameters:
-                if "forced_jz_net_veto" not in p.model_fields_set:
-                    p = p.model_copy(update={"forced_jz_net_veto": False})
-                elif not p.jiazhu_net:
-                    raise ValueError("row_segment.forced_jz_net_veto：要 jiazhu_net 开着（用分类器的「大字」概率）")
-                else:
-                    raise ValueError(f"row_segment.forced_jz_net_veto：本册套书的 {RB.__name__}.segment_column 没有这个参数")
-        for k_ in ("cut_gap_keep_glyph", "cut_white_row", "straight_seam_ink", "cut_glyph_line", "adopt_rel", "adopt_rel_min", "cut_blob_settle"):
+        _straight_seam_ink = "straight_seam_ink" in _sig
+        _forced_jz_net_veto = bool(p.jiazhu_net) and "forced_jz_net_veto" in _sig
+        for k_ in ("cut_gap_keep_glyph", "cut_white_row", "cut_glyph_line", "adopt_rel", "cut_blob_settle"):
             if getattr(p, k_) and k_ not in inspect.signature(segment_column).parameters:
                 raise ValueError(f"row_segment.{k_}：本册套书的 {RB.__name__}.segment_column 没有这个参数")
         gate: GateManifest = ctx.product("column_geometry", page)
@@ -2551,7 +2358,7 @@ class RowSegmentStep(Step):
             # 页周期×格数对账（批 B 格高①）：稀疏页周期被锁在 70（汉书13 p89 实 121）时，各列版框高÷格数的中位数与页周期
             # 向下偏离超过 `period_frame_check` 就改用它（只改向下崩塌；短框页不缩周期）
             _fp = sorted((float(c_.border_bottom) - max(0.0, float(c_.border_top or 0.0))) / n_body
-                         for c_ in gate.columns if c_.border_bottom and (not p.only_admitted or c_.admitted))
+                         for c_ in gate.columns if c_.border_bottom and c_.admitted)
             if len(_fp) >= 3:
                 _med = _fp[len(_fp) // 2]
                 if _med > 0 and (_med - gate.period) / _med > p.period_frame_check and abs(_fp[0] - _fp[-1]) / _med < 0.1:
@@ -2564,11 +2371,10 @@ class RowSegmentStep(Step):
         if p.roster_pages and page in set(_expand_pages(p.roster_pages)):
             pc = self._run_roster(ctx, p, page, gate, wins)
             pc = _apply_thin_strip(pc, ctx, p, page, wins)
-            # 开了 `roster_grid_slots`：人裁整列格的号也是格网号（可跳号），格数按格网算
-            grid_n = (p.n_body_slots or ctx.book.chars_per_line or 0) if p.roster_grid_slots else 0
+            grid_n = 0
             return {"cells": _apply_manual_cells(pc, manual, gate, wins, grid_n=grid_n, geoms=_page_manual_geom(ctx.book.id, page),
                                                  img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=p.ink_threshold,
-                                                 nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=p.manual_follow_window,
+                                                 nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=False,
                                  repage=p.manual_repage)}
         book_resolved = ov.cuts          # 人裁回流的切点：slot_above → kind，给 segment_column 收敛候选
         book_slots = ov.slots            # 逐列字数＋字距匀不匀（`review/slot_count_cards.py`；p33c19 22 字 vs 常量 21）
@@ -2584,7 +2390,8 @@ class RowSegmentStep(Step):
             layout = {}                      # 册配置说整册没有逐列参照：没东西可配页
         elif p.page_map != "off":
             from .row_segment_pagemap import layout_for
-            layout = layout_for(ctx, p.page_map, _pm_pins(p), _pm_ref(p))
+            layout = (layout_for(ctx, p.page_map, _pm_pins(p), _pm_ref(p), include_detail=True)
+                      if p.use_dzg_runs_spec else layout_for(ctx, p.page_map, _pm_pins(p), _pm_ref(p)))
         else:
             layout = load_layout(p.layout_prior, ctx.book.id) if p.layout_prior else {}
         if p.layout_off_pages and layout:
@@ -2609,11 +2416,11 @@ class RowSegmentStep(Step):
         free_split = getattr(_step_impl, "free_split", None)
         row_split = getattr(_step_impl, "row_split", None)
         _dense_rows = None
-        if p.jiazhu_dense_rows and p.jiazhu_rows:
+        if p.jiazhu_dense_rows:
             from ..impl.keben.jiazhu_split import dense_rows as _dense_rows
         # 雙行小注逐步切（史記）：本页各列整理本的夹注段分法；缺省实现返回 None（不切）
         step_notes = None
-        if p.jiazhu_rows and p.roster_ref_corpus and p.roster_ref_pins:
+        if p.roster_ref_corpus and p.roster_ref_pins:
             from ..core.workspace import corpus_path
             step_notes = _step_impl.page_note_runs(corpus_path(p.roster_ref_corpus), corpus_path(p.roster_ref_pins),
                                                    ctx.book.id, page)
@@ -2624,7 +2431,7 @@ class RowSegmentStep(Step):
         if gate.period is not None and any(pg_ == page for (pg_, _c) in layout):
             grid_cols = []
             for gc in gate.columns:
-                if p.only_admitted and not gc.admitted:
+                if not gc.admitted:
                     continue
                 gimg = ctx.image("column_image", column_key(page, gc.col))
                 grid_cols.append(dict(col=gc.col, img=gimg, content_x=gc.content_x or (0, gimg.shape[1]),
@@ -2698,12 +2505,14 @@ class RowSegmentStep(Step):
                         if lay_cuts != [float(y) for y in lay["cuts"]]:
                             lay_cuts_dy = round(max(abs(a - float(b)) for a, b in zip(lay_cuts, lay["cuts"])), 1)
                 top_slack = gc.border_top if want else gc.top_slack
-                lay_kw, forced_jz, forced_main = _layout_kw(lay, occ, n_body_col, n_raised_col)
+                def _lkw(lay_, occ_, nb_, nr_):
+                    return _layout_kw(lay_, occ_, nb_, nr_, use_runs_spec=p.use_dzg_runs_spec, seg_params=_sig)
+                lay_kw, forced_jz, forced_main = _lkw(lay, occ, n_body_col, n_raised_col)
             base = dict(col=gc.col, n_body_slots=n_body_col, n_raised=n_raised_col,
                         period=gate.period, ref_w=gate.ref_w, content_x=gc.content_x,
                         border_top=gc.border_top, border_bottom=gc.border_bottom,
                         top_slack=top_slack)
-            if p.only_admitted and not gc.admitted:
+            if not gc.admitted:
                 out.append(ColumnCells(ok=False, error="未过交接闸: " + "; ".join(gc.reject), **base))
                 continue
             if gate.period is None:
@@ -2733,13 +2542,10 @@ class RowSegmentStep(Step):
                 n_r, t_s, l_kw, f_jz, f_main = (alt if alt is not None else
                                                 (n_raised_col, top_slack, lay_kw, forced_jz, forced_main))
                 _per = gate.period
-                _sc_tab = (p.slots_scale.get(str(n_body + n_r)) if p.slots_scale and (
-                    (slot_override is not None and not slot_override.uniform)
-                    or (auto_slots is not None and auto_slots.get("uniform") is False)) else None)
-                if (p.slots_frame_period and gc.border_bottom
+                if (gc.border_bottom
                         and ((slot_override is not None and not slot_override.uniform)
                              or (auto_slots is not None and auto_slots.get("uniform") is False))):
-                    # 题署小字列（34 字挤进 25 格的版框）：周期取版框高÷格数，不用页周期（见参数说明）
+                    # 题署小字列（34 字挤进 25 格的版框）：周期取版框高÷格数，不用页周期（原 slots_frame_period 已收成固定开）
                     _per = (float(gc.border_bottom) - max(0.0, float(gc.border_top or 0.0))) / (n_body + n_r)
                 res = segment_column(
                     img, period=_per, n_body_slots=n_body, n_raised=n_r,
@@ -2755,36 +2561,33 @@ class RowSegmentStep(Step):
                     forced_main=f_main,
                     detect_bottom_bar=p.detect_bottom_bar,
                     grid_bounds=bounds if bounds is not None else grids[gc.col].bounds(n_body, n_r) if grid else None, **l_kw,
-                    **({"dash_blank": (p.dash_h_frac, p.dash_w_frac)} if p.dash_blank else {}),
-                    **({"jiazhu_rows": True} if p.jiazhu_rows and final else {}),
-                    **({"free_split": free_split} if p.jiazhu_rows and free_split is not None and final else {}),
-                    **({"row_split": row_split} if p.jiazhu_rows and row_split is not None and final else {}),
+                    **({"jiazhu_rows": True} if final else {}),
+                    **({"free_split": free_split} if free_split is not None and final else {}),
+                    **({"row_split": row_split} if row_split is not None and final else {}),
                     **({"dense_rows": _dense_rows} if _dense_rows is not None and final else {}),
                     **({"jiazhu_single_head": True} if p.jiazhu_single_head and _legacy_qtw else {}),
                     **({"jiazhu_half_a": True} if p.jiazhu_half_a and _legacy_qtw else {}),
                     **hook_kw,
                     **({"snap_cut": p.snap_cut} if p.snap_cut and final else {}),
                     **({"head_frag_fold": p.head_frag_fold} if p.head_frag_fold and final else {}),
-                    **({"slot_scale": _sc_tab} if _sc_tab else {}),
                     **({"cut_gap_guard": p.cut_gap_guard} if p.cut_gap_guard and final else {}),
                     **({"cut_free_seam": p.cut_free_seam} if p.cut_free_seam and final else {}),
-                    **{k_: getattr(p, k_) for k_ in ("cut_gap_keep_glyph", "cut_white_row", "straight_seam_ink", "cut_glyph_line", "adopt_rel", "adopt_rel_min", "cut_blob_settle")
+                    **{k_: getattr(p, k_) for k_ in ("cut_gap_keep_glyph", "cut_white_row", "cut_glyph_line", "adopt_rel", "cut_blob_settle")
                        if getattr(p, k_) and final},
-                    **({"jiazhu_cc_min": p.jiazhu_cc_min} if p.jiazhu_cc_min != 500 else {}),
+                    **({"straight_seam_ink": True} if _straight_seam_ink and final else {}),
                     **({"jiazhu_span_t": p.jiazhu_span_t} if p.jiazhu_span_t != 0.75 else {}),
-                    **({"jiazhu_edge_trim": p.jiazhu_edge_trim} if p.jiazhu_edge_trim else {}),
                     **({"jiazhu_seam_prior": p.jiazhu_seam_prior} if p.jiazhu_seam_prior else {}),
                     **({"jiazhu_tail_widen": p.jiazhu_tail_widen} if p.jiazhu_tail_widen else {}),
                     **({"jiazhu_pair_check": True} if jiazhu_pair_check else {}),
                     **({"jiazhu_pair_wide_aspect": p.jiazhu_pair_wide_aspect} if p.jiazhu_pair_wide_aspect and jiazhu_pair_check else {}),
-                    **({"jiazhu_wide_guard": True} if p.jiazhu_wide_guard and p.jiazhu_pair_wide_aspect and jiazhu_pair_check else {}),
-                    **({"jiazhu_left_solo": True} if p.jiazhu_left_solo and p.jiazhu_pair_wide_aspect and jiazhu_pair_check else {}),
+                    **({"jiazhu_wide_guard": True} if p.jiazhu_pair_wide_aspect and jiazhu_pair_check else {}),
                     **({"jiazhu_net": p.jiazhu_net} if p.jiazhu_net else {}),
                     **({"nested_pair_gate": p.nested_pair_gate} if p.nested_pair_gate and p.jiazhu_net else {}),
                     **({"nested_note": True} if p.nested_note_split and p.jiazhu_net else {}),
-                    **({"forced_jz_net_veto": True} if p.forced_jz_net_veto and p.jiazhu_net else {}),
-                    **({"jiazhu_seam_snap": p.jiazhu_seam_snap} if p.jiazhu_seam_snap else {}),
+                    **({"forced_jz_net_veto": True} if _forced_jz_net_veto else {}),
+                    **({"jiazhu_seam_snap": _jiazhu_seam_snap} if _jiazhu_seam_snap else {}),
                     **({"jiazhu_cut_w": p.jiazhu_cut_cost} if "jiazhu_cut_w" in inspect.signature(segment_column).parameters else {}),
+                    **({"trim_tail": bool(final)} if "trim_tail" in inspect.signature(segment_column).parameters else {}),
                     **({"lam": lam} if lam is not None else
                        {"lam": NONUNIFORM_LAM} if (slot_override is not None and not slot_override.uniform)
                        or (auto_slots is not None and auto_slots.get("uniform") is False) else {}))
@@ -2807,9 +2610,7 @@ class RowSegmentStep(Step):
                 if p.boundary_net and lay_cuts is None and not human_col:
                     # 字间界线判官：只重排正文字｜正文字的内部线，格数不变（见参数说明）
                     rb_ = _bnet.refine_bounds(p.boundary_net, img, res.content_x or gc.content_x, res.cells, gate.period,
-                                              p.boundary_net_p, swap=p.boundary_net_swap,
-                                              mixed=p.boundary_net_mixed, pmin=p.boundary_net_pmin,
-                                              swap_padd=p.boundary_net_swap_padd)
+                                              p.boundary_net_p, swap=p.boundary_net_swap, mixed=True)
                     if rb_ is not None:
                         moves, log_ = rb_
                         body_ = sorted((c for c in res.cells if c.kind != "blank"), key=lambda c: c.y0)
@@ -2945,17 +2746,17 @@ class RowSegmentStep(Step):
                 cands = [(r, n_raised_col, top_slack, occ, "")]
                 if lay_alt is not None:
                     n_r2, t_s2, occ2 = lay_alt
-                    r2 = _seg(n_body_col, (n_r2, t_s2) + _layout_kw(lay, occ2, n_body_col, n_r2))
+                    r2 = _seg(n_body_col, (n_r2, t_s2) + _lkw(lay, occ2, n_body_col, n_r2))
                     if r2 is not None:
                         cands.append((r2, n_r2, t_s2, occ2, f"layout_raise_gate：抬头按闸 {n_r2} 格（表 {int(lay.get('raised', 0))} 格）"))
                 # 闸认出了抬头框、表记得更低：表的字整体挪到闸的级数再切一张（见 `layout_raise_box`）
                 # 只认表的首字顶格（1 号格）的列：抬头列的首字一定在抬头格上，表首字前还空着格的是低起列，重编只会把空格挪进抬头位
                 # （vol82 p217 c5–c7：上版框认错、本页框判反了，表首字在 3 号格）
-                if (p.layout_raise_box and hr_verdict is None and gate_raised > int(lay.get("raised", 0))
+                if (hr_verdict is None and gate_raised > int(lay.get("raised", 0))
                         and min(lay.get("slots") or [0]) == 1 and _raise_box_real(wins, gc.col, gate.period)):
                     lay_rr = _reraise(lay, gate_raised)
                     occ_rr = set(lay_rr["slots"])
-                    r_rr = _seg(n_body_col, (gate_raised, gc.top_slack) + _layout_kw(lay_rr, occ_rr, n_body_col, gate_raised))
+                    r_rr = _seg(n_body_col, (gate_raised, gc.top_slack) + _lkw(lay_rr, occ_rr, n_body_col, gate_raised))
                     if r_rr is not None:
                         cands.append((r_rr, gate_raised, gc.top_slack, occ_rr,
                                       f"layout_reraise_box：表按闸抬头框重编到 {gate_raised} 格（表 {int(lay.get('raised', 0))} 格）"))
@@ -2968,14 +2769,14 @@ class RowSegmentStep(Step):
                         if occ_s is None:
                             continue
                         lay_s = _shift_lay(_lay_of(c_[4]), d_)
-                        rs_ = _seg(n_body_col, (c_[1], c_[2]) + _layout_kw(lay_s, occ_s, n_body_col, c_[1]))
+                        rs_ = _seg(n_body_col, (c_[1], c_[2]) + _lkw(lay_s, occ_s, n_body_col, c_[1]))
                         if rs_ is not None:
                             cands.append((rs_, c_[1], c_[2], occ_s, f"layout_shift{d_:+d}" + (f"（{c_[4]}）" if c_[4] else "")))
                 if gc.col in grids:
                     for c_ in list(cands):
                         # 挪一格的候选要配挪过的表（夹注、半格按表的格号认，1.45 前等距格网配的是没挪的表）
                         lay_g = _shift_lay(_lay_of(c_[4]), int(c_[4][12:14])) if c_[4].startswith("layout_shift") else _lay_of(c_[4])
-                        rg = _seg(n_body_col, (c_[1], c_[2]) + _layout_kw(lay_g, c_[3], n_body_col, c_[1]), grid=True)
+                        rg = _seg(n_body_col, (c_[1], c_[2]) + _lkw(lay_g, c_[3], n_body_col, c_[1]), grid=True)
                         if rg is not None:
                             cands.append((rg, c_[1], c_[2], c_[3], "uniform_grid" + (f"（{c_[4]}）" if c_[4] else "")))
 
@@ -2988,7 +2789,7 @@ class RowSegmentStep(Step):
                                                gc.border_bottom, gate.period, p.ink_threshold)
                         if tb is None:
                             continue
-                        rt = _seg(n_body_col, (c_[1], c_[2]) + _layout_kw(lay_t, c_[3], n_body_col, c_[1]), bounds=tb)
+                        rt = _seg(n_body_col, (c_[1], c_[2]) + _lkw(lay_t, c_[3], n_body_col, c_[1]), bounds=tb)
                         if rt is not None:
                             cands.append((rt, c_[1], c_[2], c_[3], "layout_title_fit" + (f"（{c_[4]}）" if c_[4] else "")))
 
@@ -3031,7 +2832,7 @@ class RowSegmentStep(Step):
                 if best is None:
                     # 缺省只在现有候选个个都劈字时才请无先验格网出场；`layout_off_always`（书级）开时不看这一条——劈字只数像一个字的大连通体，
                     # 多块拼成的字（碑、百、於）被按表多切一格也数不出来（全唐文开竖线跟踪后 039 31:9、055 49:1、067 64:6）
-                    if p.layout_off_always or min(s_[1] for s_ in scores) > 0:
+                    if min(s_[1] for s_ in scores) > 0:
                         r3 = _seg(n_body_col, (gate_raised, gc.top_slack, {}, None, None))
                         # 无先验格网格高不能比现有候选更不匀：少的那个字若是空白被压矮、两字并进一格挤出来的，不是表多了字
                         if (r3 is not None and _n_chars(r3.cells) < len(occ)
@@ -3068,17 +2869,11 @@ class RowSegmentStep(Step):
                         shifted = shifted_u
                     if shifted and scores[min(shifted, key=key_)][0] < scores[best][0]:
                         best = min(shifted, key=key_)
-                    # 无先验格网的违表容差（`layout_off_tol`，见参数说明）：违表多出几格以内、其余三项严格更好就取它
-                    if p.layout_off_tol and cands[best][4] != "layout_off":
-                        lo_ = [i for i, c in enumerate(cands) if c[4] == "layout_off"]
-                        if lo_ and scores[lo_[0]][0] <= scores[best][0] + p.layout_off_tol \
-                                and scores[lo_[0]][1:] < scores[best][1:]:
-                            best = lo_[0]
                     # 等距格网列端漏字（`grid_end_regrow`）：见参数说明。多一格的格网沿原格距在漏字那端接一格，其余格线不动
                     if p.grid_end_regrow and cands[best][4].startswith("uniform_grid") and gc.col in grids and not human_col:
                         best, grown = _regrow_grid_end(
                             cands, best, scores, junk, img, gc, grids[gc.col], n_body_col, gate, p, lay, _lay_of, _seg, _score, _junk,
-                            in_seal if cands[best][3] else in_seal_j, _seal_impl)
+                            in_seal if cands[best][3] else in_seal_j, _seal_impl, lkw=_lkw)
                         if grown:
                             n_body_col = grown
                             base = dict(base, n_body_slots=grown)
@@ -3090,7 +2885,7 @@ class RowSegmentStep(Step):
                             break
                         rb, n_rb, t_sb, occ_b, why_b = cands[best]
                         lines = sorted(rb.boundaries + cuts[:1])
-                        alt = (n_rb, t_sb) + _layout_kw(_lay_of(why_b), occ_b, n_body_col, n_rb)
+                        alt = (n_rb, t_sb) + _lkw(_lay_of(why_b), occ_b, n_body_col, n_rb)
                         trial = []
                         for i in range(len(lines)):            # 去掉第 i 条；去端线 = 丢掉列端那一格
                             ri = _seg(n_body_col, alt, bounds=lines[:i] + lines[i + 1:])
@@ -3153,20 +2948,12 @@ class RowSegmentStep(Step):
                         lay = _lay_of(why)
                 if junk[best]:
                     prior_flags.append(f"layout_frame_junk：列端 {junk[best]} 格的墨不像字（框线／碎墨／越界墨／印框），记空")
-            if (r is not None and p.blank_column_grid and p.blank_column_bars
-                    and not _blank_column(img, gc, gate.ref_w, p.ink_threshold)
-                    and _blank_column(img, gc, gate.ref_w, p.ink_threshold, skip_bars=True)):
-                r = None          # 只有界行／虚线框边的空栏列：DP 有解也按空栏出空格网（汉书 27:119:6）
-                prior_flags = [f for f in prior_flags if not str(f).startswith("layout_frame_junk")]
-            elif r is not None and p.blank_column_grid and p.blank_column_bars and _dp_cells_on_blank_column(r, img, gc, gate.ref_w, p.ink_threshold):
-                r = None          # 内容窗里本来没有字墨（空栏列）、DP 却因页周期对了而有解，把版框下沿残墨出成一格（后汉书 02:70:5/6、04:48:5/6）
-                prior_flags = [f for f in prior_flags if not str(f).startswith("layout_frame_junk")]
-            if r is None and p.blank_column_grid and _blank_column(img, gc, gate.ref_w, p.ink_threshold, skip_bars=bool(p.blank_column_bars)):
+            if r is None and p.blank_column_grid and _blank_column(img, gc, gate.ref_w, p.ink_threshold, skip_bars=False):
                 r = _blank_grid(RB, gc, n_body_col, img.shape[1])
                 prior_flags = list(prior_flags) + [BLANK_COLUMN_FLAG]
                 base = dict(base, n_raised=0)
                 n_raised_col = 0
-            if r is None and p.dp_fail_ink_cut:
+            if r is None:
                 r = _ink_run_grid(RB, img, gc, gate.period, p.ink_threshold)
                 if r is not None:
                     prior_flags = list(prior_flags) + [
@@ -3180,8 +2967,8 @@ class RowSegmentStep(Step):
             if bnet_flags:
                 prior_flags = list(prior_flags) + bnet_flags
                 bnet_flags.clear()
-            # 短格重试：终切（判官／字间判官挪线）之后仍有矮格，且版框装不下 n 格的无表正文列，改按 n−1 格再切一遍（见参数 short_cell_retry）
-            if (p.short_cell_retry and lay is None and lay_cuts is None and slot_override is None and auto_slots is None
+            # 短格重试：终切（判官／字间判官挪线）之后仍有矮格，且版框装不下 n 格的无表正文列，改按 n−1 格再切一遍（原 short_cell_retry 已固定开）
+            if (lay is None and lay_cuts is None and slot_override is None and auto_slots is None
                     and not human_col and hr_verdict is None and not col_resolved and n_body_col > 2 and n_raised_col == p.n_raised
                     and forced_jz is None and forced_main is None and book_solo.get((page, gc.col)) is None
                     and not any(pg_ == page and c_ == gc.col for (pg_, c_, _s) in book_pins)
@@ -3223,7 +3010,7 @@ class RowSegmentStep(Step):
                 r_pre = r
                 r, fl_ = _step_impl.apply(r, img, gc.content_x or (0.0, float(img.shape[1])), gate.period,
                                           step_notes[gc.col], p.ink_threshold, reading_order=reading_order)
-                if p.forced_jz_net_veto:
+                if _forced_jz_net_veto:
                     r, fl_ = _step_guard(r_pre, r, fl_, gate.period)
                 prior_flags = list(prior_flags) + fl_
 
@@ -3244,7 +3031,7 @@ class RowSegmentStep(Step):
                                                  gc.content_x, base.get("border_top"),
                                                  r.bottom_bar_y if r.bottom_bar_y is not None else base.get("border_bottom"),
                                                  gate.period, p.ink_threshold, near_frac=p.frame_edge_near,
-                                                 rules=p.frame_edge_rules)
+                                                 rules=True)
                     if _edge_fo_hook is not None:      # 书级补认（row_hooks.edge_frame_only），与缺省判据取并集
                         hit = sorted(set(hit) | set(_edge_fo_hook(
                             img if img.ndim == 2 else img.mean(axis=2), [(c.y0, c.y1) for c in byy],
@@ -3257,7 +3044,7 @@ class RowSegmentStep(Step):
                             c.kind = "blank"
                         if same:
                             edge_fo.append(byy[i].slot)
-                if p.end_band_clamp and not human_col and r.cells:
+                if not human_col and r.cells:
                     byy_ = sorted(r.cells, key=lambda c: c.y0)
                     g_ = img if img.ndim == 2 else img.mean(axis=2)
                     for end_, i_ in (("top", 0), ("bottom", len(byy_) - 1)):
@@ -3280,9 +3067,6 @@ class RowSegmentStep(Step):
                             if abs(bd_[k_] - old_) < 1.0:
                                 bd_[k_] = e_
                                 r.boundaries = bd_
-                left_solo: list[tuple[int, int]] = []
-                if p.jiazhu_left_solo and not human_col:
-                    left_solo = _left_solo_runs(r, img, p.ink_threshold)      # 只有左行有字的段：摘假 a 格，记列旗
                 big_heads: list[int] = []            # 并格后的字头大字格号（`big_head`）
                 if p.big_head and not human_col:
                     r, big_heads = _merge_big_heads(r, img, p, gate.period)
@@ -3310,7 +3094,6 @@ class RowSegmentStep(Step):
                     flags.append(f"edge_frame_only：列端第 {'、'.join(map(str, edge_fo))} 格只有版框线，记空")
                 if big_heads:
                     flags.append(f"big_head+{len(big_heads)}：字头大字占 2 个小字格，第 {'、'.join(map(str, big_heads))} 格是并起来的大字")
-                flags.extend(f"jiazhu_left_solo:{lo}-{hi}" for lo, hi in left_solo)
                 extra = int(getattr(r, "row_split_extra", 0) or 0)
                 if extra:
                     # 书级 `jiazhu_step.row_split`：n_body_slots 写逻辑格数（下游「排满」等按格号比），闸3 用 `row_split_extra` 还原物理格数
@@ -3338,6 +3121,21 @@ class RowSegmentStep(Step):
                                            ) for cp in r.cut_candidates],
                                        **base))
             out.append(_emit(r, base, prior_flags, lay, occ, n_raised_col))
+            from ..seg.candidate_pool import (DEFAULT_MAX_ALTS, DEFAULT_ORIGIN_PRIORITY,
+                                              CandidatePool)
+            pool = CandidatePool(out[-1].cells, same_ink=_alt_same_ink_cells,
+                                 max_k=DEFAULT_MAX_ALTS, swap_flag=ALT_CELLS_SWAP_FLAG)
+            if (p.use_dzg_runs_spec and lay is not None and not human_col and r is not None and lay_cuts is None
+                    and any(k in lay for k in ("runs_spec", "half_a", "half_b"))
+                    and any(str(f).startswith("layout_off") for f in prior_flags)):
+                dzg_kw, dzg_fjz, dzg_fmain = _layout_kw(lay, occ, n_body_col, n_raised_col,
+                                                        use_runs_spec=True, seg_params=_sig)
+                if any(k in dzg_kw for k in ("half_a_notes", "half_b_notes", "note_run_counts")):
+                    rd = _seg(n_body_col, (n_raised_col, top_slack, dzg_kw, dzg_fjz, dzg_fmain), final=True)
+                    if rd is not None:
+                        cd = _emit(rd, base, [*prior_flags, "dzg_runs：逐段小注字数（runs_spec）备选，下游按列挑"],
+                                   lay, occ, n_raised_col)
+                        pool.add(cd, origin=ALT_ORIGIN_DZG_RUNS, set_origin=True)
             if p.alt_cut and in_table and lay is not None:
                 ra = _seg(n_body_col, (gate_raised, gc.top_slack, {}, None, None))
                 if ra is not None:
@@ -3349,14 +3147,13 @@ class RowSegmentStep(Step):
                         ra_pre = ra
                         ra, fl_ = _step_impl.apply(ra, img, gc.content_x or (0.0, float(img.shape[1])), gate.period,
                                                    step_notes[gc.col], p.ink_threshold, reading_order=reading_order)
-                        if p.forced_jz_net_veto:
+                        if _forced_jz_net_veto:
                             ra, fl_ = _step_guard(ra_pre, ra, fl_, gate.period)
                         alt_fl += fl_
                     ca = _emit(ra, dict(base, n_raised=gate_raised, top_slack=gc.top_slack),
                                alt_fl, None, occ, gate_raised)
-                    if not _alt_same_ink_cells(out[-1].cells, ca.cells):
-                        alt_out.append(ca)
-            if (p.alt_nojz and not human_col and r is not None and all(a_.col != gc.col for a_ in alt_out)
+                    pool.add(ca, origin="noprior")
+            if (p.alt_nojz and not human_col and r is not None
                     and any(c_.kind in ("jiazhu_a", "jiazhu_b") for c_ in out[-1].cells)):
                 nojz[0] = True
                 try:
@@ -3365,8 +3162,7 @@ class RowSegmentStep(Step):
                     nojz[0] = False
                 if rn is not None:
                     cn = _emit(rn, base, [*prior_flags, ALT_NOJZ_FLAG], lay, occ, n_raised_col)
-                    if not _alt_same_ink_cells(out[-1].cells, cn.cells):
-                        alt_out.append(cn)
+                    pool.add(cn, origin="nojz")
             row_ac = alt_cuts_tab.get((page, gc.col)) if alt_cuts_tab else None
             ac_dy = 0.0
             if row_ac is not None and not human_col and r is not None and lay_cuts is None:
@@ -3377,19 +3173,20 @@ class RowSegmentStep(Step):
                     row_ac, ac_dy = fol["row"], fol["dy"]
             if (row_ac is not None and row_ac.get("cells") and not human_col and r is not None and lay_cuts is None
                     and abs(int(row_ac.get("col_h") or -99) - img.shape[0]) <= LAYOUT_CUTS_H_TOL
-                    and (p.alt_cells_first or all(a_.col != gc.col for a_ in alt_out))):
+                    and (p.alt_cells_first or len(pool) == 0)):
                 # 整列写定的备选格（`scripts/yolo_alt_cells.py`：YOLO 框字＋小注分类器，夹注分 a/b 逐字切）
                 one = PageCells(page=page, period=gate.period, ref_w=gate.ref_w, columns=[out[-1]])
                 cc_ = _apply_manual_cells(one, {gc.col: row_ac["cells"]}, gate, wins).columns[0]
-                if cc_ is not out[-1] and not _alt_same_ink_cells(out[-1].cells, cc_.cells):
+                if cc_ is not out[-1]:
+                    is_model = str(row_ac.get("src") or "").startswith("model")
                     cc_ = cc_.model_copy(update={"flags": [*cc_.flags, ALT_CELLS_FLAG,
-                                                           *([ALT_CELLS_SWAP_FLAG] if any(a_.col == gc.col for a_ in alt_out) else []),
                                                            *([f"alt_follow：备选表按版框平移 {ac_dy:+g}px"] if ac_dy else [])],
                                                  # 表行写了 `src: model:…`（整列切分模型出的格）→ 记来源，定字按「和整理本相合」挑列；别的表照旧不写
-                                                 **({"origin": ALT_ORIGIN_MODEL} if str(row_ac.get("src") or "").startswith("model") else {})})
-                    alt_out = [a_ for a_ in alt_out if a_.col != gc.col] + [cc_]
-            elif (row_ac is not None and not row_ac.get("cells") and not human_col and r is not None and lay_cuts is None
-                    and all(a_.col != gc.col for a_ in alt_out)):
+                                                 **({"origin": ALT_ORIGIN_MODEL} if is_model else {})})
+                    orig_ = ALT_ORIGIN_MODEL if is_model else "table"
+                    prio_ = DEFAULT_ORIGIN_PRIORITY["model"] if is_model else DEFAULT_ORIGIN_PRIORITY["table"]
+                    pool.add(cc_, origin=orig_, priority=prio_, is_cells_first=bool(p.alt_cells_first))
+            elif (row_ac is not None and not row_ac.get("cells") and not human_col and r is not None and lay_cuts is None):
                 ac = _layout_cuts(row_ac, img.shape[0], n_raised_col)
                 if ac is not None:
                     n_ac = len(ac) - 1 - n_raised_col
@@ -3398,18 +3195,21 @@ class RowSegmentStep(Step):
                         cy = _emit(ry, dict(base, n_body_slots=n_ac), [*prior_flags, ALT_CUTS_FLAG,
                                                                 *([f"alt_follow：备选表按版框平移 {ac_dy:+g}px"] if ac_dy else [])],
                                    lay, occ, n_raised_col)
-                        if not _alt_same_ink_cells(out[-1].cells, cy.cells):
-                            alt_out.append(cy)
-            if p.alt_k > 0 and r is not None and not human_col and lay_cuts is None and out[-1].ok:
-                self._alt_k(p, gate, gc, img, out, alt_out, _seg, _emit, base, prior_flags, occ,
-                            n_body_col, n_body_plain, n_raised_col, top_slack, forced_jz if lay is None else None,
-                            forced_main if lay is None else None, r_explore if not judged or r_explore is None else (*r_explore, "judged"),
-                            col_slots_tab.get((page, gc.col)) if col_slots_tab else None, NONUNIFORM_LAM)
+                        pool.add(cy, origin="table", priority=DEFAULT_ORIGIN_PRIORITY["table_cuts"])
+            alt_out.extend(pool.finalize())
         pc = PageCells(page=page, period=gate.period, ref_w=gate.ref_w, columns=out)
-        pc = self._header_columns(ctx, p, page, gate, wins, pc)
-        pc = self._cover_tpl(ctx, p, page, gate, wins, pc)
+        replaced: set[int] = set()
+
+        def _replace(new_pc: PageCells) -> PageCells:
+            if new_pc is not pc:
+                prev = {c.col: c.cells for c in pc.columns}
+                replaced.update(c.col for c in new_pc.columns if c.cells is not prev.get(c.col))
+            return new_pc
+
+        pc = _replace(self._header_columns(ctx, p, page, gate, wins, pc))
+        pc = _replace(self._cover_tpl(ctx, p, page, gate, wins, pc))
         pc = self._header_ref_flags(ctx, p, page, pc)
-        pc = self._roster_cols(ctx, p, page, gate, wins, pc)
+        pc = _replace(self._roster_cols(ctx, p, page, gate, wins, pc))
         pc = _apply_thin_strip(pc, ctx, p, page, wins)
         if p.straddle_merge is not None:
             pairs = straddle_pairs(ctx.raw_page(page), pc, p.straddle_merge)
@@ -3417,22 +3217,19 @@ class RowSegmentStep(Step):
                 pairs = [t for t in pairs if t[0] not in manual and t[2] not in manual]
             pc = _apply_straddle(pc, pairs)
         pc = _apply_end_absorb(pc, ctx, p, page, wins, set(manual))
-        pc = _apply_manual_cells(pc, manual, gate, wins, geoms=_page_manual_geom(ctx.book.id, page) if manual else None,
-                                 img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=p.ink_threshold,
-                                 nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=p.manual_follow_window,
-                                 repage=p.manual_repage)
+        pc = _replace(_apply_manual_cells(pc, manual, gate, wins, geoms=_page_manual_geom(ctx.book.id, page) if manual else None,
+                                          img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=p.ink_threshold,
+                                          nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=False,
+                                          repage=p.manual_repage))
         if alt_out:
-            # 卷端标题列、人工指定的列已换掉主切法，备选不再有意义：只留主切法仍是本步切出来那份的列
-            mains = {id(c.cells) for c in out}
-            keep = {c.col for c in pc.columns if id(c.cells) in mains}
+            # 卷端标题／封面／职名／人钉列已换掉主切法，备选不再有意义；薄条挪线／骑线并格／端墨吸收与列旗只修补主切法，须保留备选
+            keep = {c.col for c in pc.columns} - replaced
             alt_out = [c for c in alt_out if c.col in keep]
             if alt_out:
                 pc = pc.model_copy(update={"alt_columns": alt_out})
         moves = {(page, c): r for c, r in _stroke_moves.page_rows(ctx.book.id, page).items()} if p.stroke_moves else {}
         if alt_cuts_tab or moves:
             pc = self._stroke_alts(ctx, p, page, pc, {**alt_cuts_tab, **moves}, wins, ov)
-        if p.lattice:
-            pc = self._lattice(ctx, p, page, pc)
         return {"cells": pc}
 
     @staticmethod
@@ -3448,130 +3245,22 @@ class RowSegmentStep(Step):
             img = ctx.image("column_image", column_key(page, c.col))
             if row.get("lines_h") != img.shape[0]:
                 continue
-            got = _apply_stroke_lines(c, row["lines"], img, wins.column(c.col), wins.page_size[0], p.ink_threshold)
+            base_alt_id = row.get("base_alt_id")
+            if base_alt_id is not None:
+                base = pc.alt_of(c.col, base_alt_id)
+                if base is None or not base.ok or "roster" in base.flags:
+                    continue
+            else:
+                base = c
+            got = _apply_stroke_lines(base, row["lines"], img, wins.column(c.col), wins.page_size[0], p.ink_threshold)
             if got is not None:
                 read = row.get("read") or []
                 if row.get("by_ref") and read:
                     got.flags.append(ALT_STROKE_REF + ",".join(f"{r['slot']}{r.get('sub') or ''}={r['ref']}" for r in read))
-                n = sum(a.col == c.col for a in alts)
-                alts.append(got.model_copy(update={"alt_id": f"a{n + 1}"}) if n else got)
+                from ..seg.candidate_pool import next_stroke_alt_id
+                next_id = next_stroke_alt_id(alts, c.col)
+                alts.append(got.model_copy(update={"alt_id": next_id}) if next_id else got)
         return pc.model_copy(update={"alt_columns": alts}) if len(alts) > len(pc.alt_columns) else pc
-
-    @staticmethod
-    def _lattice(ctx, p, page: int, pc: PageCells) -> PageCells:
-        """逐线候选（`lattice`，影子键）：主切法每列出候选切线，挂 `ColumnCells.lattice`；不动格、不动备选列。"""
-        name = p.lattice_judge or p.boundary_net or p.alt_judge or None
-        judge = (lambda g, ys, per: _bnet.score(name, g, ys, per)) if name else None
-        cols = []
-        for c in pc.columns:
-            if not c.ok or not c.cells:
-                cols.append(c)
-                continue
-            img = ctx.image("column_image", column_key(page, c.col))
-            lat = _lattice.column_lattice(img, c.content_x, c.cells, c.period or pc.period, ink_threshold=p.ink_threshold,
-                                          win=p.lattice_win, per_win=p.lattice_per_win, max_mult=p.lattice_max_mult,
-                                          keep=p.lattice_keep,
-                                          judge=judge, n_alt=p.lattice_n_alt)
-            cols.append(c.model_copy(update={"lattice": _lattice.pack(lat), "lattice_n_hint": c.n_body_slots}) if lat else c)
-        return pc.model_copy(update={"columns": cols})
-
-    @staticmethod
-    def _alt_k(p, gate, gc, img, out, alt_out, _seg, _emit, base, prior_flags, occ, n_body_col, n_body_plain,
-               n_raised_col, top_slack, forced_jz, forced_main, r_explore, row_cs, lam_free) -> None:
-        """多备选（`alt_k`）：本列在原有备选之外按 `alt_origins` 再出几份，过自检、去重、留前 k 份，写 alt_id／origin／cut_score。
-        就地改 `out[-1]`（主切法那份，加 cut_score 与自检旗）和 `alt_out`（本列的备选）。"""
-        main = out[-1]
-        col = gc.col
-        want = set(p.alt_origins)
-        cands: list[tuple[str, ColumnCells]] = [(a_.origin or _alt_origin_of(a_.flags), a_) for a_ in alt_out if a_.col == col]
-        free = (n_raised_col, top_slack, {}, forced_jz, forced_main)     # 不带格位表掩码（格数一变表的格号就不对应）
-
-        def _try(origin: str, n: int, why: str, **kw):
-            try:
-                ra = _seg(n, kw.pop("alt", free), final=True, **kw)
-            except ValueError:
-                return
-            if ra is None:
-                return
-            try:
-                ca = _emit(ra, dict(base, n_body_slots=n), [f"alt_k:{origin}：{why}"], None, occ, n_raised_col)
-            except ValueError:
-                return
-            cands.append((origin, ca))
-
-        body = sorted((c for c in main.cells if c.kind == "char"), key=lambda c: c.y0)
-        hs = sorted(c.y1 - c.y0 for c in body)
-        med = hs[len(hs) // 2] if hs else 0.0
-        tall = bool(hs) and hs[-1] >= ALT_TALL * med
-        short = bool(hs) and hs[0] <= ALT_SHORT * med
-        every = p.alt_trigger == "all"
-        n_cs = row_cs.get("n") if row_cs else None
-        if "col_slots" in want and isinstance(n_cs, int) and n_cs > 0 and n_cs != n_body_plain:
-            other = n_body_plain if n_body_col == n_cs else n_cs        # 主切法没用的那一种格数
-            _try("col_slots", other, f"逐列字数表 {n_cs} 格、册 {n_body_plain} 格，主切法 {n_body_col} 格，这份 {other} 格")
-        if "nojudge" in want and r_explore is not None and len(r_explore) == 5:
-            n0, alt0, grid0, b0, _ = r_explore
-            _try("nojudge", n0, "字间判官挪线之前的那份", alt=alt0, grid=grid0, bounds=b0)
-        if "judge" in want and p.alt_judge and not p.boundary_net and r_explore is not None:
-            n0, alt0, _grid0, _b0 = r_explore[:4]
-            rb_ = _bnet.refine_bounds(p.alt_judge, img, main.content_x or gc.content_x, main.cells, gate.period,
-                                      p.boundary_net_p, swap=max(2, p.boundary_net_swap), mixed=True)
-            if rb_ is not None and main.boundaries:
-                moves, _log = rb_
-                bd = sorted((c for c in main.cells if c.kind != "blank"), key=lambda c: c.y0)
-                ob_ = list(main.boundaries)
-                nb = list(ob_)
-                for j_, y_ in moves:
-                    k_ = min(range(len(ob_)), key=lambda k: abs(ob_[k] - bd[j_].y1))
-                    nb[k_] = y_
-                if all(b2 > b1 for b1, b2 in zip(nb, nb[1:])):
-                    _try("judge", n0, f"判官 {p.alt_judge} 挪线换格 {len(moves)} 条", alt=alt0, bounds=nb)
-        if "n-1" in want and (every or short) and n_body_col > 1:
-            _try("n-1", n_body_col - 1, f"正文 {n_body_col - 1} 格")
-        if "n+1" in want and (every or tall):
-            _try("n+1", n_body_col + 1, f"正文 {n_body_col + 1} 格")
-        if "lattice" in want and (every or tall or short):
-            _try("lattice", n_body_col, "放宽等距先验，格线落墨谷", lam=lam_free)
-        if not cands:
-            return
-        rank = {o: i for i, o in enumerate(ALT_ORIGINS)}
-        cands.sort(key=lambda t: rank.get(t[0], len(rank)))           # 稳定排序：同来源保持出的先后
-        keep: list[tuple[str, ColumnCells]] = []
-        rejected: list[str] = []
-        for origin, ca in cands:
-            if _alt_same_ink_cells(main.cells, ca.cells) or any(_alt_same_ink_cells(k_.cells, ca.cells) for _o, k_ in keep):
-                continue
-            why = (_alt_phantom_edge(img, main.cells, ca.cells, gate.period, gc.content_x, p.ink_threshold)
-                   or _alt_half_split(img, main.cells, ca.cells, gate.period, p.ink_threshold))
-            if why:
-                rejected.append(f"{origin}：{why}")
-                continue
-            if len(keep) < p.alt_k:
-                keep.append((origin, ca))
-
-        def _cs(cc: ColumnCells) -> dict:
-            d: dict = {"judge_min": None, "judge_mean": None,
-                       "split": int(_split_chars(img, cc.cells, gate.period, p.ink_threshold))}
-            if p.alt_judge:
-                bd = sorted((c for c in cc.cells if c.kind != "blank"), key=lambda c: c.y0)
-                ys = [a.y1 for a, b in zip(bd, bd[1:]) if a.kind == "char" and b.kind == "char"]
-                if ys:
-                    g = img if img.ndim == 2 else img.mean(axis=2)
-                    cx = cc.content_x or gc.content_x
-                    x_lo, x_hi = (int(round(cx[0])), int(round(cx[1]))) if cx else (0, g.shape[1])
-                    ps = _bnet.score(p.alt_judge, g[:, max(0, x_lo):max(x_lo + 1, x_hi)], ys, gate.period)
-                    d["judge_min"], d["judge_mean"] = round(float(ps.min()), 3), round(float(ps.mean()), 3)
-            return d
-        alt_out[:] = [a_ for a_ in alt_out if a_.col != col] + [
-            ca.model_copy(update={"alt_id": f"a{i}", "origin": origin, "cut_score": _cs(ca)})
-            for i, (origin, ca) in enumerate(keep, 1)]
-        upd: dict = {}
-        if keep:
-            upd["cut_score"] = _cs(main)
-        if rejected:
-            upd["flags"] = [*main.flags, f"{ALT_REJECT_FLAG}：备选没过格号一致性自检，不出（" + "；".join(rejected) + "）"]
-        if upd:
-            out[-1] = main.model_copy(update=upd)
 
     def _cover_tpl(self, ctx: RunContext, p: RowSegmentParams, page: int, gate: GateManifest, wins: PageWindows,
                    pc: PageCells) -> PageCells:
@@ -3597,16 +3286,17 @@ class RowSegmentStep(Step):
             corpus_path(p.roster_ref_corpus), corpus_path(p.roster_ref_pins), ctx.book.id, page)
         if not refs:
             return pc
-        if not any(_re.sub(r"\s", "", v or "").startswith(p.cover_tpl_head) for v in refs.values()):
+        if not any(_re.sub(r"\s", "", v or "").startswith(_COVER_TPL_DEFAULTS["head"]) for v in refs.values()):
             return pc                                              # 页型：不是卷首叶
         dbg = bool(_os.environ.get("COVER_TPL_DEBUG"))
         cols_by = {cc.col: cc for cc in pc.columns}
         gcs = {g.col: g for g in gate.columns}
+        tpl_cols = int(_COVER_TPL_DEFAULTS["cols"])
         # 全页字身 em：正文列（题列之外）字格高的中位数，回退 period
-        hs = [x.y1 - x.y0 for cc in pc.columns if cc.col > p.cover_tpl_cols and cc.ok for x in cc.cells if x.kind == "char"]
+        hs = [x.y1 - x.y0 for cc in pc.columns if cc.col > tpl_cols and cc.ok for x in cc.cells if x.kind == "char"]
         em = float(np.median(hs)) if hs else float(gate.period)
         todo: list[tuple[int, str]] = []
-        for c in range(1, p.cover_tpl_cols + 1):
+        for c in range(1, tpl_cols + 1):
             cc, gc = cols_by.get(c), gcs.get(c)
             line = mod._norm(refs.get(c))
             if cc is None or gc is None or not gc.admitted or "<" in (refs.get(c) or "") or len(line) < tpl_dp.MIN_N:
@@ -3632,7 +3322,7 @@ class RowSegmentStep(Step):
                 continue
             cuts, avg, cell_cost = got
             pitch = tpl_dp.windows_pitch(ink, cuts) / em
-            # 守卫（对位不错移）：邻列的参校字串在本列墨上对得更好（平均代价低 `cover_tpl_shift_margin` 以上）＝本页这列参校本错了一列
+            # 守卫（对位不错移）：邻列的参校字串在本列墨上对得更好（平均代价低 shift_margin 以上）＝本页这列参校本错了一列
             # （整页错一列页，如三国志 18:29，经验/整页错一列页清单），按这列字串切会错位，不用
             nb_better = ""
             for nb in (c - 1, c + 1):
@@ -3641,18 +3331,19 @@ class RowSegmentStep(Step):
                     continue
                 bank.update(tpl_dp.load_bank(p.roster_glyph_db, p.roster_glyph_fingerprint, set(nl_)))
                 got_nb = tpl_dp.dp_column(ink, nl_, em, bank)
-                if got_nb is not None and got_nb[1] < avg - p.cover_tpl_shift_margin:
+                if got_nb is not None and got_nb[1] < avg - _COVER_TPL_DEFAULTS["shift_margin"]:
                     nb_better = f"邻列{nb}更像({got_nb[1]:.2f})"
             empties = tpl_dp.empty_windows(ink, cuts, em)          # 守卫：参校字比真字多（任一窗里没有字的笔画块）整列不用
             out_s = tpl_dp.outside_frac(ink, cuts, em)             # 守卫：窗外还有字的笔画块（窗没盖住真字）不用
             bar = tpl_dp.thin_bar(ink, em)                         # 守卫：列里有版框黑条（又细又高的连通块），窗会压在条上，不用
-            ok = (not nb_better and not empties and not (p.cover_tpl_max_bar and bar > p.cover_tpl_max_bar) and (len(line) < 8 or out_s <= p.cover_tpl_max_out) and tpl_dp.accept(avg, cell_cost, p.cover_tpl_max_cost, p.cover_tpl_max_cell_cost)   # 守卫③
-                  and pitch <= p.cover_tpl_clean_pitch)                                            # 守卫②
+            max_bar = float(_COVER_TPL_DEFAULTS["max_bar"])
+            ok = (not nb_better and not empties and not (max_bar and bar > max_bar) and (len(line) < 8 or out_s <= _COVER_TPL_DEFAULTS["max_out"]) and tpl_dp.accept(avg, cell_cost, _COVER_TPL_DEFAULTS["max_cost"], _COVER_TPL_DEFAULTS["max_cell_cost"])   # 守卫③
+                  and pitch <= _COVER_TPL_DEFAULTS["clean_pitch"])                                            # 守卫②
             g_cost = None
-            if ok and not p.cover_tpl_always:
+            if ok:
                 # 守卫①：格网切（含职名分支）的格在同一把尺子上不比 DP 差就不动（格网切错数＝更差）
                 g_cost = tpl_dp.windows_cost(ink, line, [(x.y0, x.y1) for x in cols_by[c].cells if x.kind != "blank"], em, bank)
-                if g_cost is not None and g_cost - avg < p.cover_tpl_gain:
+                if g_cost is not None and g_cost - avg < _COVER_TPL_DEFAULTS["gain"]:
                     ok = False
             if dbg:
                 print(f"[cover_tpl] {ctx.book.id}:{page}:{c} dp={avg:.3f} grid={'-' if g_cost is None else f'{g_cost:.3f}'} "
@@ -3668,7 +3359,7 @@ class RowSegmentStep(Step):
                       f"grid_out={sum(1 for x in cols_by[c].cells if x.kind != 'blank' and (x.y0 > cuts[-1][1] + 0.3 * em or x.y1 < cuts[0][0] - 0.3 * em))}", file=_sys.stderr)
             if not ok:
                 continue
-            ys = tpl_dp.windows_to_cells(ink, cuts, em, img.shape[0], head_cap=p.cover_tpl_head_cap)     # 守卫⑤
+            ys = tpl_dp.windows_to_cells(ink, cuts, em, img.shape[0], head_cap=_COVER_TPL_DEFAULTS["head_cap"])     # 守卫⑤
             x0, x1 = float(gc.content_x[0]), float(gc.content_x[1])
             spec[c] = [{"kind": "char", "slot": i + 1, "sub": None, "x0": x0, "x1": x1, "y0": float(a), "y1": float(b)}
                        for i, (a, b) in enumerate(ys)]
@@ -3815,9 +3506,9 @@ class RowSegmentStep(Step):
 
     @staticmethod
     def _header_ref_flags(ctx: RunContext, p: RowSegmentParams, page: int, pc: PageCells) -> PageCells:
-        """`header_ref_flag`：整理本这一列是题列套语（`史記卷N`、`X第N[篇名]`）的列，列旗追加 `header_ref:<整理本行>`
+        """`header_ref_flag`（已收成固定开）：整理本这一列是题列套语（`史記卷N`、`X第N[篇名]`）的列，列旗追加 `header_ref:<整理本行>`
         （不论这一列走格网切还是职名分支）。只套书实现了 `page_ref_lines` 的书（史記）有效，别的书原样返回。"""
-        if not (p.header_ref_flag and p.roster_ref_corpus and p.roster_ref_pins):
+        if not (p.roster_ref_corpus and p.roster_ref_pins):
             return pc
         import importlib
         from ..core.seg_set import resolve
@@ -3877,7 +3568,7 @@ class RowSegmentStep(Step):
         segment_roster_page = _impl("roster_segment").segment_roster_page
         grid_slots = getattr(_impl("roster_segment"), "grid_slots", None)
         page_w = wins.page_size[0]
-        admitted = [gc for gc in gate.columns if (gc.admitted or not p.only_admitted)
+        admitted = [gc for gc in gate.columns if gc.admitted
                     and (only is None or gc.col in only)]
         imgs = [(ctx.image("column_image", column_key(page, gc.col)), gc.content_x) for gc in admitted]
         despeckle = despeckle or set()
@@ -3920,19 +3611,16 @@ class RowSegmentStep(Step):
                 kw["drops"] = None if keep_seal else drops
         if p.roster_top_dash:
             kw["top_dash"] = True
-        if p.roster_frag_fix:
-            import inspect
-            if "frag_fix" in inspect.signature(segment_roster_page).parameters:
-                kw["frag_fix"] = True
-        if p.roster_dense_refit:
-            import inspect
-            if "dense_refit" in inspect.signature(segment_roster_page).parameters:
-                kw["dense_refit"] = True
+        import inspect
+        if "frag_fix" in inspect.signature(segment_roster_page).parameters:
+            kw["frag_fix"] = True
+        if "dense_refit" in inspect.signature(segment_roster_page).parameters:
+            kw["dense_refit"] = True
         if p.roster_title_dp:
             import inspect
             if "title_dp" in inspect.signature(segment_roster_page).parameters:
                 kw["title_dp"] = True
-            if p.roster_title_dp_guard and "title_dp_guard" in inspect.signature(segment_roster_page).parameters:
+            if "title_dp_guard" in inspect.signature(segment_roster_page).parameters:
                 kw["title_dp_guard"] = True
         if chen_fallback and scorer is not None:
             import inspect
@@ -4010,7 +3698,7 @@ class RowSegmentStep(Step):
                 i = k
             # 按格网位置编号（`grid_slots`，空格占号；套书的职名实现没有这个函数就照旧按字连续编号，如史記写本）
             overflow = False
-            if p.roster_grid_slots and grid_slots is not None and items:
+            if False:
                 n_grid = p.n_body_slots or ctx.book.chars_per_line or (
                     max(1, int(round((gc.border_bottom - gc.border_top) / gate.period))) if gate.period else 0)
                 if n_grid:
@@ -4248,9 +3936,7 @@ def _box_ink_ratio(img, x0: float, y0: float, x1: float, y1: float, ink_threshol
 
 
 def _apply_thin_strip(pc: PageCells, ctx, p: "RowSegmentParams", page: int, wins: PageWindows) -> PageCells:
-    """`thin_strip_fix`：逐列把落在笔画间隙的格线挪到字间隙（`impl/keben/thin_strip`）。关着原样返回。"""
-    if not p.thin_strip_fix:
-        return pc
+    """`thin_strip_fix`（已收成固定开）：逐列把落在笔画间隙的格线挪到字间隙（`impl/keben/thin_strip`）。"""
     from ..impl.keben import thin_strip
     page_w = wins.page_size[0]
     cols, changed = [], False
@@ -4286,10 +3972,8 @@ def _apply_thin_strip(pc: PageCells, ctx, p: "RowSegmentParams", page: int, wins
 
 
 def _apply_end_absorb(pc: PageCells, ctx, p: "RowSegmentParams", page: int, wins: PageWindows, manual_cols: set) -> PageCells:
-    """`end_ink_absorb`：首格上边外／尾格下边外紧邻的连续墨并进格（吸收），或框外是整字时打列旗（`seg.end_absorb`）。关着原样返回。
+    """`end_ink_absorb`（已收成固定开）：首格上边外／尾格下边外紧邻的连续墨并进格（吸收），或框外是整字时打列旗（`seg.end_absorb`）。
     只挪首格 y0／尾格 y1，不增减格；骑线格、人钉列、职名列（roster）、抬头格不动。"""
-    if not p.end_ink_absorb:
-        return pc
     from ..seg import end_absorb as _ea
     page_w = wins.page_size[0]
     cols, changed = [], False
@@ -4310,13 +3994,15 @@ def _apply_end_absorb(pc: PageCells, ctx, p: "RowSegmentParams", page: int, wins
             continue
         wrec = wins.column(cc.col)
         mapper = ColumnMapper.of(page_w, wrec) if wrec is not None else None
-        cells, flags = list(cc.cells), list(cc.flags)
+        cells, flags = None, list(cc.flags)
         H = img.shape[0]
         for i, end, act, e in plan:
-            c = cells[i]
+            c = cc.cells[i] if cells is None else cells[i]
             if act == "overrun":
                 flags.append(f"end_overrun:{end}:{c.slot}{c.sub or ''}:{e}")
                 continue
+            if cells is None:
+                cells = list(cc.cells)
             y0, y1 = c.y0, c.y1
             if end == "head":
                 y0 = max(0.0, y0 - e - _ea.PAD)
@@ -4328,7 +4014,8 @@ def _apply_end_absorb(pc: PageCells, ctx, p: "RowSegmentParams", page: int, wins
                            [(round(x, 2), round(y, 2)) for x, y in mapper.quad_tr(c.x0, y0, c.x1, y1)]),
                 flags=[*c.flags, "end_absorb"]))
             flags.append(f"end_absorb:{end}:{c.slot}{c.sub or ''}:{e}")
-        cols.append(cc.model_copy(update=dict(cells=cells, flags=flags)))
+        upd = {"flags": flags} if cells is None else {"cells": cells, "flags": flags}
+        cols.append(cc.model_copy(update=upd))
         changed = True
     return pc.model_copy(update=dict(columns=cols)) if changed else pc
 
@@ -4443,11 +4130,11 @@ def _pm_ref(p: "RowSegmentParams") -> dict | None:
     """自动配页的参照类型（`row_segment_pagemap` 按它分派）；缺省 `column_slots` 给 None，走原路径。"""
     if p.page_map_ref == "column_text":
         return {"kind": "column_text", "file": p.page_map_ref_file, "overrides": p.page_map_overrides,
-                **({"expect": True} if p.page_map_expect else {})}
+                "expect": True}
     return None
 
 
-def _regrow_grid_end(cands, best, scores, junk, img, gc, grid, n_body_col, gate, p, lay, lay_of, seg, score, junkf, in_seal, seal_impl):
+def _regrow_grid_end(cands, best, scores, junk, img, gc, grid, n_body_col, gate, p, lay, lay_of, seg, score, junkf, in_seal, seal_impl, lkw=None):
     """选中等距格网时看列端：格网之外还有整字的墨就在那端接一格重切（见 `RowSegmentParams.grid_end_regrow`）。
     返回 (best, 新正文格数或 0)；成功时把新候选追加进 cands／junk／scores。"""
     rb, n_rb, t_sb, occ_b, why_b = cands[best]
@@ -4469,7 +4156,7 @@ def _regrow_grid_end(cands, best, scores, junk, img, gc, grid, n_body_col, gate,
         if occ2 is None:
             return best, 0
         n2, lines, occ2, lay2 = n_body_col + 1, [gb[0] - grid.pitch] + gb, occ2 | {1}, _shift_lay(lay_b, 1)
-    r2 = seg(n2, (n_rb, t_sb) + _layout_kw(lay2, occ2, n2, n_rb), bounds=lines)
+    r2 = seg(n2, (n_rb, t_sb) + (lkw if lkw is not None else _layout_kw)(lay2, occ2, n2, n_rb), bounds=lines)
     if r2 is None:
         return best, 0
     c2 = (r2, n_rb, t_sb, occ2, "grid_end_regrow（" + why_b + "）" if why_b else "grid_end_regrow")
@@ -4491,7 +4178,27 @@ def _shift_occ(occ: set, d: int, n_body: int) -> set | None:
 
 
 def _shift_lay(lay: dict, d: int) -> dict:
-    return dict(lay, **{k: [s + d for s in lay.get(k, ())] for k in ("slots", "notes", "half")})
+    out = dict(lay, **{k: [s + d for s in lay.get(k, ())] for k in ("slots", "notes", "half")})
+    for k in ("half_a", "half_b"):
+        if k in lay:
+            out[k] = [s + d for s in lay[k] if s > 0 and s + d > 0]
+    if "runs_spec" in lay:
+        shifted = []
+        for r in lay["runs_spec"]:
+            if r.get("t") == "note":
+                a_sl = [s + d for s in r.get("a_slots", ()) if s > 0 and s + d > 0]
+                b_sl = [s + d for s in r.get("b_slots", ()) if s > 0 and s + d > 0]
+                all_sl = a_sl + b_sl
+                if all_sl:
+                    shifted.append(dict(r, start=min(all_sl), end=max(all_sl), a_slots=a_sl, b_slots=b_sl))
+                elif r.get("start", 0) > 0 and r.get("end", 0) > 0 and r["start"] + d > 0:
+                    shifted.append(dict(r, start=r["start"] + d, end=r["end"] + d))
+            else:
+                s0, s1 = r.get("start", 0), r.get("end", 0)
+                if s0 > 0 and s1 > 0 and s0 + d > 0:
+                    shifted.append(dict(r, start=s0 + d, end=s1 + d))
+        out["runs_spec"] = shifted
+    return out
 
 
 def _raise_box_real(wins, col: int, period: float) -> bool:
@@ -4523,7 +4230,25 @@ def _reraise(lay: dict, n_raised: int) -> dict:
         pos = _slot_to_pos(s, r)
         return pos - n_raised - 1 if pos <= n_raised else pos - n_raised
 
-    return dict(lay, raised=n_raised, **{k: [mv(s) for s in lay.get(k, ())] for k in ("slots", "notes", "half")})
+    out = dict(lay, raised=n_raised, **{k: [mv(s) for s in lay.get(k, ())] for k in ("slots", "notes", "half")})
+    for k in ("half_a", "half_b"):
+        if k in lay:
+            out[k] = [mv(s) for s in lay[k]]
+    if "runs_spec" in lay:
+        reraised = []
+        for item in lay["runs_spec"]:
+            if item.get("t") == "note":
+                a_sl = [mv(s) for s in item.get("a_slots", ())]
+                b_sl = [mv(s) for s in item.get("b_slots", ())]
+                all_sl = a_sl + b_sl
+                if all_sl:
+                    reraised.append(dict(item, start=min(all_sl), end=max(all_sl), a_slots=a_sl, b_slots=b_sl))
+                else:
+                    reraised.append(dict(item, start=mv(item["start"]), end=mv(item["end"])))
+            else:
+                reraised.append(dict(item, start=mv(item["start"]), end=mv(item["end"])))
+        out["runs_spec"] = reraised
+    return out
 
 
 def _slot_to_pos(slot: int, n_raised: int) -> int:

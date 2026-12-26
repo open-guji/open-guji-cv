@@ -63,7 +63,8 @@ def test_model_table_column_from_raw_to_admit(name, monkeypatch, tmp_path):
     main = {c.col: [x for x in c.chars if x.patch_key] for c in ci.columns if c.ok}
     alt = {c.col: [x for x in c.chars if x.patch_key] for c in ci.alt_columns}
     same_len = [col for col in sorted(alt) if len(alt[col]) == len(main[col]) >= 12]
-    target = same_len[0] if same_len else sorted(alt)[0]
+    # 不该胜出的那种版式固定看第一列（备选吞了主切法已放行的格）；dev 上第 7 列也有备选、那份确实更好，会胜出，不是这条要测的
+    target = same_len[0] if same_len and wins else sorted(alt)[0]
 
     order = [c for col in sorted(main) for c in main[col]]
     text = _corpus(len(order) + 40)

@@ -23,41 +23,30 @@ def _man():
 
 def test_defaults_not_in_dump():
     d = CutGateParams().model_dump()
+    assert not {"touching_min", "improvable_min", "short_cell_ratio"} & set(CutGateParams.model_fields)
     assert not {"touching_min", "improvable_min", "short_cell_ratio"} & set(d)
-    assert CutGateParams(touching_min=3).model_dump()["touching_min"] == 3
 
 
 def test_thresholds_only_touch_flags():
     cells = PageCells(page=1, ref_w=50.0, period=100.0, columns=[_col(1, [100, 100, 60]), _col(2, [100, 100, 90]), _col(3, [30, 100])])
     man = _man()
-    book_flag_thresholds(man, cells, CutGateParams(touching_min=3, improvable_min=2, short_cell_ratio=0.65))
+    book_flag_thresholds(man, cells, CutGateParams())
     c1, c2, c3 = man.columns
-    assert c1.flags == [c1.flags[0]] and c1.flags[0].startswith("cell_short：最矮字格 slot 3")   # 两条旧旗都低于阈值被摘
-    assert c2.flags == ["cut_touching：5 条格线真粘连（R2s），图像极限，flag 不算错"]             # 5 ≥ 3 留着；不矮不加
+    assert [f.split("：")[0] for f in c1.flags] == ["cut_improvable", "cut_touching"]             # touching_min/improvable_min/short_cell_ratio 已退役（CV2 批 5）
+    assert c2.flags == ["cut_touching：5 条格线真粘连（R2s），图像极限，flag 不算错"]
     assert c3.flags == [] and not c3.admitted                                                     # 被拦的列不加旗、拦不动
 
 
 def test_roster_and_sub_cells_skipped():
     col = _col(1, [100, 40, 100], flags=["roster"])
     man = RowSegmentGateManifest(page=1, admitted=True, columns=[RowSegmentGateColumn(col=1, admitted=True)])
-    book_flag_thresholds(man, PageCells(page=1, ref_w=50.0, period=100.0, columns=[col]), CutGateParams(short_cell_ratio=0.65))
+    book_flag_thresholds(man, PageCells(page=1, ref_w=50.0, period=100.0, columns=[col]), CutGateParams())
     assert man.columns[0].flags == []
 
 
-def test_judge_flag(monkeypatch):
-    import numpy as np
-    from open_guji_cv.impl.keben import boundary_net as bnet
-    seen = {}
-
-    def fake_score(name, gcol, ys, period):
-        seen["ys"] = list(ys)
-        return np.array([0.9, 0.005][:len(ys)])
-    monkeypatch.setattr(bnet, "score", fake_score)
-    cells = PageCells(page=1, ref_w=50.0, period=100.0, columns=[_col(1, [100, 100, 100])])
-    man = RowSegmentGateManifest(page=1, admitted=True, columns=[RowSegmentGateColumn(col=1, admitted=True)])
-    book_flag_thresholds(man, cells, CutGateParams(judge_net="x", judge_min=0.02), lambda col: np.full((300, 50), 255, np.uint8))
-    assert seen["ys"] == [100, 200]
-    assert man.columns[0].flags[0].startswith("cut_judge_low：slot 3")
+def test_judge_flag():
+    """judge_net／judge_min 已退役（CV2 批 6B）：字段已删，dump 不含。"""
+    assert not {"judge_net", "judge_min"} & set(CutGateParams.model_fields)
     assert "judge_net" not in CutGateParams().model_dump() and "judge_min" not in CutGateParams().model_dump()
 
 
@@ -136,24 +125,24 @@ def test_cell_overlap_flag():
     man = RowSegmentGateManifest(page=1, admitted=True, columns=[RowSegmentGateColumn(col=1, admitted=True)])
     book_flag_thresholds(man, PageCells(page=1, ref_w=50.0, period=100.0, columns=[col]), CutGateParams(end_ink_rows=0))
     assert len(man.columns[0].flags) == 1 and man.columns[0].flags[0].startswith("cell_overlap：slot 1（0.23）、3b（0.30）")
-    man = RowSegmentGateManifest(page=1, admitted=True, columns=[RowSegmentGateColumn(col=1, admitted=True)])
-    book_flag_thresholds(man, PageCells(page=1, ref_w=50.0, period=100.0, columns=[col]), CutGateParams(end_ink_rows=0, overlap_ratio=0))
-    assert man.columns[0].flags == []
+    # overlap_ratio 已退役（CV2 批 5），固定为常量 OVERLAP_RATIO = 0.1
+    assert "overlap_ratio" not in CutGateParams.model_fields
 
 
 def test_height_dev_and_seam_off():
-    """cell_height_dev／jiazhu_seam_off（2026-12-15 CV2，Sheldon 经 WYG）：缺省不进 dump；开了只加旗。"""
+    """cell_height_dev（2026-12-15 CV2，Sheldon 经 WYG）：缺省不进 dump；开了只加旗。jiazhu_seam_off 已退役（CV2 批 5）。"""
     d = CutGateParams().model_dump()
     assert not {"jiazhu_seam_off", "height_dev_lo", "height_dev_hi", "height_dev_min_n"} & set(d)
+    assert "jiazhu_seam_off" not in CutGateParams.model_fields
     c1, c2, c3 = _col(1, [100, 100, 60, 100, 100]), _col(2, [100, 100, 100, 100, 100]), _col(3, [100, 100, 100])
     for c in (c1, c2, c3):
         c.content_x = (0.0, 50.0)
-    c3.cells[0].sub, c3.cells[0].gap_center = "a", 40.0      # 中缝偏离 15/50=0.30
+    c3.cells[0].sub, c3.cells[0].gap_center = "a", 40.0
     c3.cells[1].sub, c3.cells[1].gap_center = "a", 38.0
     c3.cells[2].sub, c3.cells[2].gap_center = "a", 26.0
     man = RowSegmentGateManifest(page=1, admitted=True, columns=[RowSegmentGateColumn(col=i, admitted=True) for i in (1, 2, 3)])
     book_flag_thresholds(man, PageCells(page=1, ref_w=50.0, period=100.0, columns=[c1, c2, c3]),
-                         CutGateParams(height_dev_lo=0.75, height_dev_hi=1.33, jiazhu_seam_off=0.08))
+                         CutGateParams(height_dev_lo=0.75, height_dev_hi=1.33))
     assert man.columns[0].flags[0].startswith("cell_height_dev：slot 3")
     assert man.columns[1].flags == []
-    assert man.columns[2].flags[0].startswith("jiazhu_seam_off") and all(not f.startswith("cell_height_dev") for f in man.columns[2].flags)
+    assert all(not f.startswith("cell_height_dev") for f in man.columns[2].flags)

@@ -75,14 +75,14 @@ def test_lanes_are_per_sub():
     assert flat_bar_defects(_cols(a + b), {a[2]["id"]}) == {a[2]["id"]: ["thin"]}          # b 侧全是细条，中位数跟着变，不误拦
 
 
-def _rec(i, ch, admit=True, prov="lib", channel="match"):
-    return NS(id=i, char=ch, admit=admit, provenance=prov, channel=channel, evidence={}, doubts=[])
+def _rec(i, ch, admit=True, prov="lib", channel="match", evidence=None):
+    return NS(id=i, char=ch, admit=admit, provenance=prov, channel=channel, evidence=dict(evidence or {}), doubts=[])
 
 
 def test_pass_demotes_only_bar_chars_non_human():
     cells = _lane(); cells[3] = _cell(4, 360.0, 8.0, w=70.0); cells[4] = _cell(5, 480.0, 8.0, w=70.0); cells[5] = _cell(6, 600.0, 8.0, w=70.0)
     ctx = NS(product=lambda kind, page: {"columns": _cols(cells)}, log=lambda m: None)
-    bar, human, other = _rec("v:1:1:4", "一"), _rec("v:1:1:5", "一", prov="human", channel="human"), _rec("v:1:1:6", "丶")
+    bar, human, other = _rec("v:1:1:4", "一"), _rec("v:1:1:5", "一", prov="human", channel="human", evidence={"pin_level": "human"}), _rec("v:1:1:6", "丶")
     n = _flat_bar_pass(ctx, 1, [NS(chars=[bar, human, other])])
     assert n == 1 and not bar.admit and bar.channel is None and bar.provenance == ""
     assert bar.doubts == ["seg_defect", "flat_bar"] and bar.evidence["flat_bar"] == ["thin"]

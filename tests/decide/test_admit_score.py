@@ -424,3 +424,78 @@ def test_tie_pair_pass_gap_line_uses_unrounded_diff():
                                  {"id": "b:1:1:2", "candidates": [["㑹", 0.9], ["會", 0.87996]]}]}]}
     assert R.tie_pair_pass(res, align, gm, [{"a": "㑹", "b": "會"}]) == 1
     assert [r.admit for r in recs] == [False, True] and recs[0].evidence["lib_tie_pair"]["gap"] == 0.02
+
+
+def test_model_marks_traced_and_in_table():
+    """model_marks_pass 须包 _score.traced("model_marks", ...) 并登记进 RISKS，降级记 trail、untracked 为 0。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    from open_guji_cv.steps import seed_admit as SA
+
+    assert SA.model_marks_pass._admit_traced == "model_marks"
+    assert "model_marks" in RISKS
+
+    r_new = AdmitRec(id="b:1:3:1", slot=1, admit=True, char="甲", channel="match_ref", provenance="align")
+    res = PageAdmit(page=1, n_auto=1, n_review=0, columns=[ColumnAdmit(col=3, chars=[r_new])])
+    r_old = AdmitRec(id="b:1:3:1", slot=1, admit=False, char=None, channel=None,
+                     doubts=["excluded"], evidence={"excluded": "human:bad_cut"})
+    main = PageAdmit(page=1, columns=[ColumnAdmit(col=3, chars=[r_old])])
+    chars = lambda y: NS(columns=[NS(col=3, chars=[NS(slot=1, sub=None, bbox_page=(0, y, 90, y + 90))])])
+    ctx = NS(log=lambda m: None)
+    S.mark_base([res.columns[0]])
+    n_dem, n_back = SA.model_marks_pass(ctx, 1, res, {3}, main, chars(0), chars(0))
+    assert (n_dem, n_back) == (1, 0)
+    assert r_new.evidence[S.TRAIL] == [["model_marks", "-", "甲", None]]
+    rules = rules_for()
+    cnt = S.final_gate(res.columns[0].chars, rules, identity=S.all_hold(rules))
+    assert cnt["untracked"] == 0 and not r_new.admit
+
+
+def test_keep_unmoved_preserves_base_tracking():
+    """keep_unmoved 深拷贝替换 col.chars[i] 时须同步转挂 admit_score._BASE，确保后续漏记改动仍能被 final_gate 检出。"""
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    from open_guji_cv.steps.seed_admit_altcut import keep_unmoved
+
+    m = AdmitRec(id="b:1:3:1", slot=1, admit=True, char="甲", channel="match_ref")
+    main = PageAdmit(page=1, n_auto=1, n_review=0, columns=[ColumnAdmit(col=3, chars=[m])])
+    a = AdmitRec(id="b:1:3:1", slot=1, admit=False, char=None, channel=None)
+    res = PageAdmit(page=1, n_auto=0, n_review=1, columns=[ColumnAdmit(col=3, chars=[a])])
+
+    S.mark_base(main)
+    assert keep_unmoved(res, main, {3: {"2"}}) == 1
+    cloned = res.columns[0].chars[0]
+    assert cloned is not m
+    assert id(cloned) in S._BASE and S._BASE[id(cloned)][0] is cloned
+    # 模拟后续未经 traced 的放行改动，final_gate 必须报 untracked == 1
+    cloned.admit = False
+    rules = rules_for()
+    cnt = S.final_gate([cloned], rules, identity=S.all_hold(rules))
+    assert cnt["untracked"] == 1 and not S._BASE
+
+
+def test_probe_ai_pin_only_records(monkeypatch):
+    """probe_ai_pin 只写 evidence['probe_ai_pin']，绝不改 admit/char/channel/doubts。"""
+    from open_guji_cv.products.kinds.recog import PageAdmit
+    from open_guji_cv.steps import admit_risks as R
+
+    monkeypatch.setattr(R, "_pairs", lambda: (frozenset(), frozenset()))
+    ai_both = AdmitRec(id="b:1:1:1", slot=1, admit=True, char="子", channel="human",
+                       provenance="human", doubts=["d0"], evidence={"pin_level": "ai"})
+    ai_ok = AdmitRec(id="b:1:1:2", slot=2, admit=True, char="予", channel="human",
+                     provenance="human", doubts=[], evidence={"pin_level": "ai"})
+    user_pin = AdmitRec(id="b:1:1:3", slot=3, admit=True, char="子", channel="human",
+                        provenance="human", doubts=[], evidence={"pin_level": "human"})
+    res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[ai_both, ai_ok, user_pin])])
+    align = {"chars": [{"id": "b:1:1:1", "align_char": "予"}, {"id": "b:1:1:2", "align_char": "予"},
+                       {"id": "b:1:1:3", "align_char": "予"}]}
+    gm = {"columns": [{"chars": [
+        {"id": "b:1:1:1", "near_shape": {"pair": ["大", "太"]}, "candidates": [["予", 0.9]]},
+        {"id": "b:1:1:2", "near_shape": {"pair": ["予", "子"]}, "candidates": [["予", 0.9]]},
+        {"id": "b:1:1:3", "near_shape": {"pair": ["大", "太"]}, "candidates": [["予", 0.9]]},
+    ]}]}
+    assert R.probe_ai_pin(res, align, gm) == 1
+    assert ai_both.evidence["probe_ai_pin"] == ["pair_check", "second_evidence_missing"]
+    assert (ai_both.admit, ai_both.char, ai_both.channel, ai_both.doubts) == (True, "子", "human", ["d0"])
+    assert "probe_ai_pin" not in ai_ok.evidence
+    assert "probe_ai_pin" not in user_pin.evidence
+

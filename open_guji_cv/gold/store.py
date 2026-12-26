@@ -39,16 +39,25 @@ class GoldStore:
         return self.shard_dir(shard) / "metadata.json"
 
     # ── 读 ───────────────────────────────────────────────────────────
-    def list(self, shard: str, legacy: bool = True) -> list[GoldItem]:
-        """已迁的读 items.jsonl；没迁的用适配器读旧载体（`legacy=False` 关掉）。"""
+    def list(self, shard: str, legacy: bool = True, exclude: bool = True) -> list[GoldItem]:
+        """已迁的读 items.jsonl；没迁的用适配器读旧载体（`legacy=False` 关掉）。`exclude=False` 不认 gold-exclude 登记（写回路径必须用，否则登记在册的行会被改写丢掉）。"""
         p = self.items_path(shard)
         if p.exists():
             out = []
+            ex = {"u": {}, "key": {}}
+            if exclude and os.environ.get("GUJI_GOLD_EXCLUDE", "1") != "0":     # gold-exclude 登记在册的格不给任何读取方（12-25）
+                from .exclude import find_root, load as _load_ex
+                ex = _load_ex(find_root(p))
             with open(p, encoding="utf-8") as f:
                 for line in f:
                     line = line.strip()
-                    if line:
-                        out.append(GoldItem.model_validate_json(line))
+                    if not line:
+                        continue
+                    if (ex["u"] or ex["key"]):
+                        from .exclude import is_excluded
+                        if is_excluded(json.loads(line), ex):       # 锚里的 ws／vol／u 不在 GoldItem 模型里，按原始行判
+                            continue
+                    out.append(GoldItem.model_validate_json(line))
             return out
         if legacy:
             from .adapters import load_shard
@@ -157,7 +166,7 @@ class GoldStore:
         from ..core.feedback_lock import feedback_write_lock
         fresh_ids = set(fresh)
         with feedback_write_lock(self.root):
-            existing = {i.id: i for i in self.list(shard)}
+            existing = {i.id: i for i in self.list(shard, exclude=False)}
             added = updated = 0
             for it in items:
                 old = existing.get(it.id)
@@ -188,7 +197,7 @@ class GoldStore:
     def retire(self, shard: str, item_ids: Iterable[str], why: str = "") -> int:
         from ..core.feedback_lock import feedback_write_lock
         with feedback_write_lock(self.root):
-            items = self.list(shard)
+            items = self.list(shard, exclude=False)
             ids = set(item_ids)
             n = 0
             for it in items:
@@ -202,7 +211,7 @@ class GoldStore:
     def mark_stale(self, shard: str, item_ids: Iterable[str], why: str = "") -> int:
         from ..core.feedback_lock import feedback_write_lock
         with feedback_write_lock(self.root):
-            items = self.list(shard)
+            items = self.list(shard, exclude=False)
             ids = set(item_ids)
             n = 0
             for it in items:
@@ -215,7 +224,7 @@ class GoldStore:
 
     # ── 统计 ─────────────────────────────────────────────────────────
     def summary(self, shard: str) -> dict:
-        items = self.list(shard)
+        items = self.list(shard, exclude=False)
         by_status: dict[str, int] = {}
         by_origin: dict[str, int] = {}
         by_stratum: dict[str, int] = {}

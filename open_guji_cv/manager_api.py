@@ -460,6 +460,9 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     # 格位表与页钉位对账（manager `guji job precheck`，CV2 12-22）：daizhige 语料读口、row_offset 钉位现算行
     "daizhige_mod": ("utils.daizhige", None),
     "row_segment_pagemap_mod": ("steps.row_segment_pagemap", None),
+    # 4c 纯几何探测公开导出（W2-CV-S1，替代 guji-manager/_cv.py 直读 seed_admit_cell_state）
+    "tall_box_defects": ("steps.cell_detectors.geom", "tall_box_defects"),
+    "SCRATCH_FLAG": ("steps.cell_detectors.geom", "SCRATCH_FLAG"),
 }
 
 __all__ = sorted(_EXPORTS)

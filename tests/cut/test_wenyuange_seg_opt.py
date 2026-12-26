@@ -46,11 +46,10 @@ def test_estimate_shared_period_skips_short_columns():
 
 
 def test_column_geometry_period_frame_check_default_and_before_hint(tmp_path, monkeypatch):
-    """column_geometry.period_frame_check 缺省 0.12 且缺省不进 dump；崩塌周期在算 hint 之前就被版框格距纠正。"""
-    p = ColumnGeometryParams()
-    assert p.period_frame_check == 0.12
-    assert "period_frame_check" not in p.model_dump()
-    assert ColumnGeometryParams(period_frame_check=0.0).model_dump()["period_frame_check"] == 0.0
+    """column_geometry.period_frame_check 已退役收成常量 0.12（CV2 批 6B）；崩塌周期在算 hint 之前就被版框格距纠正。"""
+    from open_guji_cv.steps.column_geometry import PERIOD_FRAME_CHECK
+    assert PERIOD_FRAME_CHECK == 0.12 and "period_frame_check" not in ColumnGeometryParams.model_fields
+    assert "period_frame_check" not in ColumnGeometryParams().model_dump()
 
     import open_guji_cv.steps  # noqa: F401
     from open_guji_cv.steps import column_geometry as cg_mod
@@ -90,6 +89,31 @@ def test_char_bottom_dead_white_clamp_preserves_ink():
     assert last.kind == "char"
     assert last.y1 >= 495.0, "不能切掉末字底笔"
     assert (last.y1 - last.y0) <= 1.25 * period, f"列尾纯白边未被裁剪：h={last.y1 - last.y0}"
+
+
+def test_char_bottom_dead_white_clamp_deferred_during_trial():
+    """试切阶段（trim_tail=False）保留 >1.30×period 列尾纯白，不提前抹掉 row_segment._uneven() 罚分。"""
+    period = 100.0
+    n_slots = 5
+    h, w = 620, 80
+    img = np.full((h, w), 255, dtype=np.uint8)
+    for k in range(n_slots):
+        y0 = 20 + k * 100
+        img[y0:y0 + 75, 15:65] = 0
+    r_trial = RB.segment_column(
+        img, border_top=10.0, border_bottom=590.0, period=period,
+        n_body_slots=n_slots, content_x=(10.0, 70.0), detect_jiazhu=False,
+        seam_band=0, cut_judge=None, trim_tail=False,
+    )
+    r_final = RB.segment_column(
+        img, border_top=10.0, border_bottom=590.0, period=period,
+        n_body_slots=n_slots, content_x=(10.0, 70.0), detect_jiazhu=False,
+        seam_band=0, cut_judge=None, trim_tail=True,
+    )
+    assert r_trial is not None and r_final is not None
+    assert (r_trial.cells[-1].y1 - r_trial.cells[-1].y0) > 1.30 * period
+    assert (r_final.cells[-1].y1 - r_final.cells[-1].y0) <= 1.25 * period
+    assert r_final.cells[-1].y1 >= 495.0
 
 
 def test_boundary_net_rejects_low_confidence_destination(monkeypatch):
@@ -166,7 +190,8 @@ def test_global_default_on_switches():
     # 12-22 CV2：side_cut_keep_blobs 与夹注 cut_cost 缺省改回关（康熙03 23:8、59:3、后汉书09 50:2:20b 切坏，三臂 A/B 无净收益）
     assert ColumnBandParams().side_cut_keep_blobs is False
     assert "side_cut_keep_blobs" not in ColumnBandParams().model_dump()
-    assert ColumnGeometryParams().period_frame_check == 0.12
+    from open_guji_cv.steps.column_geometry import PERIOD_FRAME_CHECK
+    assert PERIOD_FRAME_CHECK == 0.12 and "period_frame_check" not in ColumnGeometryParams.model_fields
     rs = RowSegmentParams()
     assert rs.jiazhu_cut_cost == 0.0 and "jiazhu_cut_cost" not in rs.model_dump()
     assert RowSegmentParams(jiazhu_cut_cost=0.25).model_dump()["jiazhu_cut_cost"] == 0.25
@@ -174,22 +199,22 @@ def test_global_default_on_switches():
     assert rs.period_frame_check == 0.12
     assert rs.tall_cell_veto == 1.55
     assert rs.short_cell_veto == 0.55
-    assert rs.short_cell_retry is True
-    assert rs.end_ink_absorb is True
-    assert rs.thin_strip_fix is True
-    assert rs.forced_jz_net_veto is True
-    assert rs.jiazhu_wide_guard is True
-    assert rs.jiazhu_seam_snap == 0.10
-    # boundary_net 12-22 退回缺省关（朱楓林集刻本缺省开只有负收益）；门槛／换格门槛缺省＝6d788f3 之前的旧规则，写本组层写新值
+    from open_guji_cv.core.retired_params import RETIRED
+    for k_ in ("end_ink_absorb", "thin_strip_fix", "forced_jz_net_veto", "jiazhu_wide_guard", "boundary_net_mixed", "short_cell_retry"):
+        assert k_ not in RowSegmentParams.model_fields and RETIRED[f"row_segment.{k_}"].value is True
+    from open_guji_cv.steps.row_segment import JIAZHU_SEAM_SNAP
+    assert "jiazhu_seam_snap" not in RowSegmentParams.model_fields
+    assert JIAZHU_SEAM_SNAP == 0.10 and RETIRED["row_segment.jiazhu_seam_snap"].value == 0.1
+    # boundary_net 12-22 退回缺省关（朱楓林集刻本缺省开只有负收益）；pmin／swap_padd 批 6A 退役收成 boundary_net 模块缺省常量
     assert rs.boundary_net == ""
-    assert rs.boundary_net_mixed is True
     assert rs.boundary_net_swap == 0
-    assert rs.boundary_net_pmin == 0.0 and rs.boundary_net_swap_padd == 0.3
+    assert "boundary_net_pmin" not in RowSegmentParams.model_fields and RETIRED["row_segment.boundary_net_pmin"].value == 0.0
+    assert "boundary_net_swap_padd" not in RowSegmentParams.model_fields and RETIRED["row_segment.boundary_net_swap_padd"].value == 0.3
     d = rs.model_dump()
-    assert "boundary_net" not in d and "boundary_net_pmin" not in d and "boundary_net_swap_padd" not in d
-    on = RowSegmentParams(boundary_net="boundary_net_shiji_v1", boundary_net_pmin=0.5, boundary_net_swap=1, boundary_net_swap_padd=0.5)
+    assert "boundary_net" not in d
+    on = RowSegmentParams(boundary_net="boundary_net_shiji_v1", boundary_net_swap=1)
     d2 = on.model_dump()
-    assert d2["boundary_net"] == "boundary_net_shiji_v1" and d2["boundary_net_pmin"] == 0.5 and d2["boundary_net_swap_padd"] == 0.5
+    assert d2["boundary_net"] == "boundary_net_shiji_v1" and d2["boundary_net_swap"] == 1
     cs = CellShrinkParams()
     assert cs.jiazhu_tail_whole is True
     assert cs.jiazhu_empty_half is True

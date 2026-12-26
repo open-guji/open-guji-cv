@@ -46,11 +46,18 @@ from ..core.decide_names import final_dir, final_page_dict
 OK_CHANNELS = ("human", "match_ref", "ref_lib", "book_knn", "near_knn", "match_replace", "match_solo")
 
 
+def _members(g: str) -> frozenset:
+    from . import near_registry as NR
+    ng = NR.load().groups.get(g)
+    if ng is None or not ng.registered:
+        raise KeyError(g)
+    return frozenset(ng.chars)
+
+
 def gather(prod: Path, imgs: Path, g: str, per_vol: int = 10, cap: int = 100, channels=OK_CHANNELS, extras: str = ""):
     """本书已放行格 → `[{form, gray, book, id, ch}]`（字块用原图按 cell_shrink 的 bbox_page 裁，灰度）。"""
     from ..core.anchor import crop_patch
-    from .registry import FLOW_GROUPS as GROUPS
-    classes = set(GROUPS[g].members) | set(extras)
+    classes = set(_members(g)) | set(extras)
     random.seed(0)
     by: dict = collections.defaultdict(list)
     for vd in sorted(glob.glob(str(prod / "*"))):
@@ -116,8 +123,7 @@ def audit_cells(prod: Path, imgs: Path, g: str, n: int = 700):
     """**独立审计格**：不进训练的通道（文意、坐标兜底、证人、稀见字、殿本模板放行）里放行字是组员的格，随机 ≤ n。
     训练格全是「别的通道已放行」的容易格，按册留出会高估；审计格没参与定标签，判成别字就是真问题（或整理本标错，看图）。"""
     from ..core.anchor import crop_patch
-    from .registry import FLOW_GROUPS as GROUPS
-    mem = GROUPS[g].members
+    mem = _members(g)
     rows = []
     for vd in sorted(glob.glob(str(prod / "*"))):
         for f in glob.glob(f"{final_dir(prod, Path(vd).name) or vd + '/seed_admit'}/p*.json"):

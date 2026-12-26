@@ -526,15 +526,10 @@ def test_grid_slots_one_per_cell_double_line_follows_grid_and_interleaved_order(
     assert grid_slots(inter, 0, 2100, 21)[0] == [2, 3, 3, 4, 4, 5, 5, 6]
 
 
-def test_roster_grid_slots_param_numbers_by_grid(tmp_path, monkeypatch):
-    _, off = _chain(tmp_path / "off", monkeypatch, roster=True, through="row_segment")
-    _, on = _chain(tmp_path / "on", monkeypatch, roster=True, through="row_segment", grid=True)
-    for a, b in zip(off["cells"].columns, on["cells"].columns):
-        assert [(c.y0, c.y1) for c in a.cells] == [(c.y0, c.y1) for c in b.cells]   # 切法不变，只改号
-        assert [c.pos for c in b.cells] == sorted({c.pos for c in b.cells}) and b.n_body_slots == 21
-        assert all(c.slot == c.pos for c in b.cells)
-    assert any([c.pos for c in a.cells] != [c.pos for c in b.cells]
-               for a, b in zip(off["cells"].columns, on["cells"].columns))
+def test_roster_grid_slots_param_retired():
+    from open_guji_cv.steps.row_segment import RowSegmentParams
+    assert "roster_grid_slots" not in RowSegmentParams.model_fields
+    assert "roster_grid_slots" not in RowSegmentParams().model_dump()
 
 
 def test_grid_slots_double_line_common_gap_inside_run_is_closed():

@@ -163,8 +163,8 @@ def test_edge_pair_follow_ref_keeps_ref_form():
     # 没开照录（或显式关本开关）仍按字频
     _, r = _run({1: {}}, {1: ([("穀", 0.975), ("谷", 0.90)],)}, {1: "糓"})
     assert r[1].char == "穀"
-    _, r = _run({1: {}}, {1: ([("穀", 0.975), ("谷", 0.90)],)}, {1: "糓"}, follow_ref_variants=True, edge_pair_follow_ref=False)
-    assert r[1].char == "穀"
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(db_path="x", edge_pair_follow_ref=False)
 
 
 def test_edge_pair_follow_ref_skips_new_forms():
@@ -174,8 +174,11 @@ def test_edge_pair_follow_ref_skips_new_forms():
 
 
 def test_edge_pair_follow_ref_default_not_dumped():
+    assert "edge_pair_follow_ref" not in SeedAdmitParams.model_fields
     assert "edge_pair_follow_ref" not in SeedAdmitParams(db_path="x").model_dump()
-    assert SeedAdmitParams(db_path="x", edge_pair_follow_ref=False).model_dump()["edge_pair_follow_ref"] is False
+    assert SeedAdmitParams(db_path="x", edge_pair_follow_ref=True).model_dump() == SeedAdmitParams(db_path="x").model_dump()
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(db_path="x", edge_pair_follow_ref=False)
 
 
 _WEAK = ["库 unsure(cov=0.972)", "上下文 margin 不足(0.55)", "replace_align"]

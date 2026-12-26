@@ -24,8 +24,32 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import os
 from collections.abc import Iterator
 from pathlib import Path
+
+
+def revgate_allow_u_enabled() -> bool:
+    """`RevGate` 读口是否启用「无 `source_rev` + 唯一 `u` 同格」档（缺省开；设 `GUJI_REVGATE_ALLOW_U=0` 可关）。
+
+    SA17（2026-12-25）实测：康熙 04 +638、康熙 03 +493、殿本全书 99 册 +2,004，错 `source_rev` 0 误放。
+    写口 `EventLog.append` 仍显式固定 `allow_u=False`。
+    """
+    raw = os.environ.get("GUJI_REVGATE_ALLOW_U")
+    if raw is None or not raw.strip():
+        return True
+    return raw.strip().lower() not in ("0", "false", "no", "off")
+
+
+def _ledger_sig(feedback_dir: Path | None, book: str) -> tuple[int, int] | None:
+    """身份账 `<feedback_dir>/uid/<book>.jsonl` 的 `(st_size, st_mtime_ns)`；不存在或不可读 → None。"""
+    if feedback_dir is None:
+        return None
+    try:
+        st = (Path(feedback_dir) / "uid" / f"{book}.jsonl").stat()
+        return (st.st_size, st.st_mtime_ns)
+    except OSError:
+        return None
 
 
 #: 不按页寻址、不受页表 rev 判据管的事件种类。
@@ -117,22 +141,57 @@ def _book_page(target: dict) -> tuple[str | None, int | None]:
 class RevGate:
     """一次读取用一个：按册记住 yaml 的 `source_rev`，并数下不采信的条数（按册）。"""
 
-    def __init__(self, books_dir: Path | None = None):
+    def __init__(self, books_dir: Path | None = None, *, feedback_dir: Path | None = None, allow_u: bool = False):
         self.books_dir = books_dir
+        self.feedback_dir = Path(feedback_dir) if feedback_dir is not None else None
+        self.allow_u = bool(allow_u)
         self._rev: dict[str, int | None] = {}
         self._compat: dict[str, tuple[int, ...]] = {}
         self._excl: dict[str, frozenset[int]] = {}
         self.dropped: dict[str, int] = {}
+        self.admitted_by_u: dict[str, int] = {}
 
     def rev(self, book: str) -> int | None:
         if book not in self._rev:
             self._rev[book], self._compat[book], self._excl[book] = _book_revs(book, self.books_dir)
         return self._rev[book]
 
-    def sig(self, book: str) -> tuple[int | None, tuple[int, ...], frozenset[int]]:
-        """这册的判据：`(source_rev, 兼容 rev, 不认兼容的页)`。过闸结果缓存（`EventLog._gate_cached`）按它判是否要重判。"""
+    def sig(self, book: str) -> tuple:
+        """这册的判据：`(source_rev, 兼容 rev, 不认兼容的页)`（`allow_u=True` 时另附 `(True, ledger_sig)`）。
+        过闸结果缓存（`EventLog._gate_cached`）按它判是否要重判。"""
         rev = self.rev(book)
-        return rev, self._compat.get(book, ()), self._excl.get(book, frozenset())
+        base = (rev, self._compat.get(book, ()), self._excl.get(book, frozenset()))
+        if self.allow_u:
+            return (*base, True, _ledger_sig(self.feedback_dir, book))
+        return base
+
+    def _admits_by_u(self, book: str, target: dict) -> bool:
+        """仅当 `allow_u=True`、`anchor.source_rev is None`、`anchor.u` 为正整数、且现行身份账里该 `u` 唯一指向同格号时放行。"""
+        if not (self.allow_u and self.feedback_dir is not None):
+            return False
+        anchor = (target or {}).get("anchor") or {}
+        if anchor.get("source_rev") is not None:
+            return False
+        u = anchor.get("u")
+        if isinstance(u, bool) or not isinstance(u, int) or u <= 0:
+            return False
+        key = str((target or {}).get("key") or "")
+        if not key:
+            return False
+        try:
+            from .decision_rows import _ledger_current
+            cur = _ledger_current(str(self.feedback_dir), book)
+        except Exception:  # noqa: BLE001
+            return False
+        if not cur:
+            return False
+        cells = cur.get(u)
+        if not cells or len(cells) != 1:
+            return False
+        cell = str(next(iter(cells)))
+        bare_cell = cell[3:] if cell.startswith("v2:") else cell
+        bare_key = key[3:] if key.startswith("v2:") else key
+        return bare_cell == bare_key
 
     def admits(self, kind: str | None, target: dict) -> bool:
         if kind in GATE_EXEMPT_KINDS:
@@ -149,6 +208,9 @@ class RevGate:
                                                             and int(page) not in self._excl.get(book, ())))
         except (TypeError, ValueError):
             ok = False
+        if not ok and got is None and self._admits_by_u(book, target or {}):
+            self.admitted_by_u[book] = self.admitted_by_u.get(book, 0) + 1
+            return True
         if not ok:
             self.dropped[book] = self.dropped.get(book, 0) + 1
         return ok
@@ -185,7 +247,17 @@ def iter_event_records(events_dir: Path, *, gate: RevGate | bool = True,
                        pattern: str = "*.jsonl") -> Iterator[tuple[Path, dict]]:
     """同 `iter_event_dicts`，另给出事件所在的文件。"""
     d = Path(events_dir)
-    g = gate if isinstance(gate, RevGate) else (RevGate(sibling_books_dir(d)) if gate else None)
+    if isinstance(gate, RevGate):
+        g = gate
+    elif gate:
+        use_u = revgate_allow_u_enabled()
+        g = RevGate(
+            sibling_books_dir(d),
+            feedback_dir=(d.parent if use_u and d.name == "events" else None),
+            allow_u=use_u,
+        )
+    else:
+        g = None
     if not d.is_dir() and not (d.name == "events" and (d.parent / "decisions").is_dir()):
         return
     # 单字决定（confirm）2026-12-12 起在 `<feedback>/decisions/`（中心库 text_decision 表，见 `core.decision_rows`）：

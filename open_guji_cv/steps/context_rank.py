@@ -36,7 +36,6 @@ from ..errors import MissingDependency
 from ..core.step import RunContext, Step, register_step
 from ..hanzi.slices import BASELINE_FAMILY, family_digest
 from ..products.kinds.decide import ColumnCtx, CtxRec, PageCtx
-from ..utils.jiazhu_order import sort_by_reading
 
 
 class ContextRankParams(BaseModel):
@@ -120,36 +119,8 @@ def _ref_chars(ref) -> dict[str, str]:
     return out
 
 
-def best_char(match_rec, dec_rec) -> str:
-    """邻格的字：context_decide 定字 → 它的第一候选 → 3a 定字／第一候选 → □。"""
-    if dec_rec is not None:
-        if dec_rec.char:
-            return dec_rec.char
-        if dec_rec.ranked:
-            return dec_rec.ranked[0][0]
-    if match_rec.char:
-        return match_rec.char
-    if match_rec.candidates:
-        return match_rec.candidates[0][0]
-    return ctx_fill.MISSING
-
-
-def page_seq(match, dec_by: dict) -> list[tuple[int, object, str]]:
-    """本页读序：[(列号, 3a 记录, 邻格字)]。列序 col 升序，列内 `sort_by_reading`。"""
-    seq: list = []
-    for cm in sorted((c for c in match.columns if c.ok), key=lambda c: c.col):
-        for r in sort_by_reading(cm.chars):
-            seq.append((cm.col, r, best_char(r, dec_by.get(r.id))))
-    return seq
-
-
-def neighbor_texts(match, dec=None) -> dict[str, tuple[str, str]]:
-    """本页每格的 {格 id: (左文, 右文)}，本格不在里面；窗口截取交给填空模型（`ctx_fill.WINDOW`）。
-    manager 给已发册的待审卡现算候选时用（`guji audit cands`），与本步同一份读序和邻格取字规则。"""
-    dec_by = {r.id: r for c in dec.columns for r in c.chars} if dec is not None else {}
-    seq = page_seq(match, dec_by)
-    text = [t for _, _, t in seq]
-    return {r.id: ("".join(text[:i]), "".join(text[i + 1:])) for i, (_c, r, _t) in enumerate(seq)}
+# 已抽迁至 clustering.ctx_fill（保留 re-export 兼容 manager_api.context_rank_mod / guji audit cands）
+from ..clustering.ctx_fill import best_char, neighbor_texts, page_seq  # noqa: E402,F401
 
 
 def rank_cell(pool: list[tuple[str, float]], sem: dict[str, float] | None, w: float, topk: int) -> list[list]:

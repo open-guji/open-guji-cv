@@ -15,13 +15,18 @@ CID = f"{BOOK}:{PAGE}:{COL}:{SLOT}"
 
 
 def _run(tmp_path, monkeypatch, *, cands, guard, params=None):
+    from helpers import split_seed_admit_consts
+    from open_guji_cv.steps.seed_admit_params import _CONSTANTS
     ctx = make_ctx(tmp_path, make_book(BOOK, iron_gate=False, seg_impl="wenben"), monkeypatch=monkeypatch)
     write_product(ctx, "glyph_match", PAGE, glyph_match=page_match(
         PAGE, BOOK, col=COL, recs=[dict(slot=SLOT, verdict="unsure", cov=cands[0][1], wmax=1.5, candidates=cands, guard=guard)]))
     write_product(ctx, "align_ref", PAGE, align_ref=PageAlignRef(
         page=PAGE, anchored=True,
         chars=[AlignRec(id=CID, col=COL, slot=SLOT, align_char=cands[0][0], align_op="equal")], coord=[]))
-    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), "admit_rules": {"ref_only_form": "pass"}, **(params or {})})   # 只量通道本身；二期「整理本不能单独证明字形」另见 test_admit_score
+    merged, consts = split_seed_admit_consts({"shadow_veto": False, "group_flow": ("jys",), "admit_rules": {"ref_only_form": "pass"}, **(params or {})})
+    for k, v in consts.items():
+        monkeypatch.setitem(_CONSTANTS, k, v)
+    ctx.params["char_decide"] = SeedAdmitParams(**merged)   # 只量通道本身；二期「整理本不能单独证明字形」另见 test_admit_score
     (col,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns
     (r,) = col.chars
     return r
@@ -63,8 +68,11 @@ def _run_ctx(tmp_path, monkeypatch, *, cands, align, ctx_char, params=None, guar
     write_product(ctx, "context_decide", PAGE, context_decision=page_decision(
         PAGE, BOOK, col=COL, recs=[dict(slot=SLOT, char=ctx_char, margin=0.77, source="context",
                                         ranked=[[ctx_char, 0.89]], used_context=True)]))
-    ctx.params["char_decide"] = SeedAdmitParams(**{"shadow_veto": False, "group_flow": ("jys",), "ref_ctx_lib_dissent": False, "admit_rules": {"ref_only_form": "pass"}, **(params or {})})   # 缺省已开（12-21），本文件其余用例要旧行为
-    (col,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns
+    from helpers import seed_admit_consts, split_seed_admit_consts
+    merged, consts = split_seed_admit_consts({"shadow_veto": False, "group_flow": ("jys",), "ref_ctx_lib_dissent": False, "admit_rules": {"ref_only_form": "pass"}, **(params or {})})
+    with seed_admit_consts(**consts):
+        ctx.params["char_decide"] = SeedAdmitParams(**merged)   # 缺省已开（12-21），本文件其余用例要旧行为
+        (col,) = STEPS["char_decide"].run_page(ctx, PAGE)["char_decide"].columns
     (r,) = col.chars
     return r
 

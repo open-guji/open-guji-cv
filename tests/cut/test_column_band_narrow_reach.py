@@ -15,19 +15,19 @@ def _col() -> np.ndarray:
 
 
 def _stroke_left(**kw) -> int:
-    p = ColumnBandParams(stroke_guard=0.35, stroke_guard_rows=0.5, inner_bar_span=False, **kw)   # inner_bar_span 12-06 起缺省开，这里只测 reach
-    _, _, out = cb.band_strip(_col(), 128, **bar_kwargs(p))   # ink_threshold 12-23 起是代码常量 column_band.INK_THRESHOLD
+    _, _, out = cb.band_strip(_col(), 128, stroke_guard=0.35, guard_rows=0.5, **kw)
     return int((out[1210:1235, 40:49] < 128).sum())
 
 
 def test_default_keeps_old_behaviour_param_not_in_dump():
     p = ColumnBandParams(stroke_guard=0.35)
+    assert "stroke_guard_narrow_reach" not in ColumnBandParams.model_fields
+    assert "stroke_guard_rows" not in ColumnBandParams.model_fields
     assert "stroke_guard_narrow_reach" not in p.model_dump()
-    assert "stroke_guard_narrow_reach" in ColumnBandParams(stroke_guard=0.35, stroke_guard_narrow_reach=0.23).model_dump()
 
 
 def test_reach_keeps_far_narrow_stroke():
     base = _stroke_left()
-    kept = _stroke_left(stroke_guard_narrow_reach=0.23)
+    kept = _stroke_left(guard_narrow_reach=0.23)
     assert kept == 25 * 9
     assert base < kept                    # 缺省仍旧：窄条被当界行抹（本合成图上若不抹，说明合成图没复现，改图而不是改断言）

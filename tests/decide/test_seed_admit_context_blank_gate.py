@@ -19,18 +19,20 @@ def _ctx(tmp_path, monkeypatch, *, params: SeedAdmitParams | None = None):
     products, cache = tmp_path / "products", tmp_path / "cache"
     monkeypatch.setenv("GUJI_PRODUCTS_DIR", str(products))
     monkeypatch.setenv("GUJI_CACHE_DIR", str(cache))
-    # 乱码护栏（overview#427，缺省开）会拦这里自造的低 cov 无证人格，本文件只测墨量闸
+    # 乱码护栏已恒开：用 _CONSTANTS 清零阈值，本文件只测墨量闸
+    monkeypatch.setitem(_CONSTANTS, "context_garble_cov", 0.0)
+    monkeypatch.setitem(_CONSTANTS, "context_garble_rare_cov", 0.0)
     params = params or SeedAdmitParams()
-    params.context_garble_guard = False
-    params.context_page_end_review = False  # 单列自造格即页末格
     kwargs = {"char_decide": params}
     return RunContext(make_book(BOOK), ProductStore(products), ImageCache(cache),
                       params=kwargs, log=lambda s: None)
 
 
 def _run(ctx, *, match_recs, decision_recs, char_recs=None):
+    # 加 slot=99 作页末格，免得被测格触发 context_page_end
+    recs = list(match_recs) + [dict(slot=99, verdict="unsure", cov=0.95, wmax=0.0, candidates=[])]
     write_product(ctx, "glyph_match", PAGE,
-                  glyph_match=page_match(PAGE, BOOK, recs=match_recs, col=COL))
+                  glyph_match=page_match(PAGE, BOOK, recs=recs, col=COL))
     write_product(ctx, "context_decide", PAGE,
                   context_decision=page_decision(PAGE, BOOK, recs=decision_recs, col=COL))
     if char_recs is not None:

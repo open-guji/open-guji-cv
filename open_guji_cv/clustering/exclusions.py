@@ -26,6 +26,13 @@
   而且能同时报「排除前 / 排除后」两个数）；
 - 进库准入与 `glyph.db` 撤库（`scripts/apply_crop_exclusions.py`）。
 
+## 页图摘要（2026-12-26）
+
+行可带 ``page_sha256``（排除时看的那张页原图的 sha256，hex）。名单按格号绑，换页图后同一格号会落到
+新图的别处（三国志 06:164:1 的版心列地址套到新正文上）。带摘要的行按 `page_gate` 判：
+相符照旧生效；不符——规则行本页不生效，人裁行（``origin=human``）也不再按它隐掉格子，
+但那一格退待审、名单行原样保留；本页原图摘要取不到——照旧排除，格上记「摘要未知」。没带摘要的行不变。
+
 ## 每条记什么
 
 `instance_id` / `reason` / `evidence`（触发的旗标）/ `origin`（human 还是
@@ -38,6 +45,7 @@ from __future__ import annotations
 import json
 from functools import lru_cache
 from pathlib import Path
+from typing import Callable
 
 def default_path() -> Path:
     """`GUJI_EXCLUSIONS` > `GUJI_WORKSPACE`/config/crop_exclusions.jsonl > 仓内。
@@ -58,6 +66,60 @@ def load_exclusions(path: str | Path | None = None) -> dict[str, dict]:
             r = json.loads(line)
             out[r["instance_id"]] = r
     return out
+
+
+def _page_of(iid: str) -> int | None:
+    parts = str(iid).split(":")
+    try:
+        return int(parts[1]) if len(parts) >= 3 else None
+    except ValueError:
+        return None
+
+
+def _is_human_row(rec: dict) -> bool:
+    """人裁写的行（口径同 guji-manager `exclusion_page.is_human_row`）。"""
+    return str(rec.get("origin") or "") == "human"
+
+
+def changed_rows(records: dict[str, dict], sha_of: Callable[[str, int], str | None]) -> tuple[list[str], list[str]]:
+    """带 ``page_sha256`` 的行对现行页图核一遍 → (页图换过的 id, 查不到现行摘要的 id)。
+    `sha_of(册, 页)` 给现行原图的 sha256。撤库用：换过图的只列清单不撤；查不到的照旧生效（同 manager）。"""
+    changed, unknown = [], []
+    for iid, rec in records.items():
+        if not rec.get("page_sha256"):
+            continue
+        parts = str(iid).removeprefix("v2:").split(":")
+        try:
+            vol, page = parts[0], int(parts[1])
+        except (IndexError, ValueError):
+            unknown.append(iid)
+            continue
+        cur = sha_of(vol, page)
+        if not cur:
+            unknown.append(iid)
+        elif str(rec["page_sha256"]).strip().lower() != str(cur).lower():
+            changed.append(iid)
+    return changed, unknown
+
+
+def page_gate(records: dict[str, dict], page: int,
+              page_sha: Callable[[], str | None]) -> tuple[dict[str, dict], dict[str, dict], frozenset[str]]:
+    """本页带 ``page_sha256`` 的行对现行原图核一遍 → (规则行里失效的, 人裁行里失效的, 摘要取不到的 id)。
+
+    本页没有带摘要的行时不调 `page_sha`。前两项是 {id: {reason, row_sha, page_sha}}。"""
+    stamped = {k: v for k, v in records.items() if v.get("page_sha256") and _page_of(k) == page}
+    if not stamped:
+        return {}, {}, frozenset()
+    cur = page_sha()
+    if not cur:
+        return {}, {}, frozenset(stamped)
+    rule, human = {}, {}
+    for k, v in stamped.items():
+        if str(v["page_sha256"]).strip().lower() == cur.lower():
+            continue
+        info = {"reason": v.get("reason"), "row_sha": str(v["page_sha256"])[:12], "page_sha": cur[:12]}
+        (human if _is_human_row(v) else rule)[k] = info
+    return rule, human, frozenset()
 
 
 def excluded_ids(path: str | Path | None = None,

@@ -361,3 +361,154 @@ _HE = "开关清理 12-24（CV2）：全库没有一册写过 360 以外的值�
 RETIRED.update({
     "column_warp.head_extend": Retired(360.0, "never", "2.0", "0.12.22", _HE),
 })
+
+_RS_LAT = "开关清理 12-26（CV2 批 1）：CV0 已定禁用的 row_segment.lattice 组 7 项，全库 1340 册皆取缺省、零配置／页开关／交单启用，固定关"
+_RS_ON = "开关清理 12-26（CV2 批 1）：12-21 改缺省开的 row_segment 开关，全库 1340 册生效值全为 true、零册写 false、零页开关表引用，固定开"
+RETIRED.update({
+    "row_segment.lattice": Retired(False, "never", "1.59", "0.12.45", _RS_LAT),
+    "row_segment.lattice_win": Retired(0.6, "never", "1.59", "0.12.45", _RS_LAT),
+    "row_segment.lattice_per_win": Retired(4, "never", "1.59", "0.12.45", _RS_LAT),
+    "row_segment.lattice_max_mult": Retired(4.0, "never", "1.59", "0.12.45", _RS_LAT),
+    "row_segment.lattice_keep": Retired(0.0, "never", "1.59", "0.12.45", _RS_LAT),
+    "row_segment.lattice_judge": Retired("", "never", "1.59", "0.12.45", _RS_LAT),
+    "row_segment.lattice_n_alt": Retired(False, "never", "1.59", "0.12.45", _RS_LAT),
+    "row_segment.boundary_net_mixed": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+    "row_segment.dp_fail_ink_cut": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+    "row_segment.thin_strip_fix": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+    "row_segment.end_ink_absorb": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+    "row_segment.jiazhu_wide_guard": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+    "row_segment.slots_frame_period": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+    "row_segment.header_ref_flag": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+    "row_segment.roster_title_dp_guard": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+    "row_segment.forced_jz_net_veto": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+    "row_segment.straight_seam_ink": Retired(True, "never", "1.59", "0.12.45", _RS_ON),
+})
+
+_RS_B2_OFF = "开关清理 12-26（CV2 批 2）：全仓配置／页开关表／bench 零启用的 row_segment 死开关（alt_k 4 项、layout_off_tol／always、jiazhu_edge_trim、roster_grid_slots），固定关"
+_RS_B2_ON = "开关清理 12-26（CV2 批 2）：缺省开的 row_segment 开关（roster_frag_fix、roster_dense_refit、layout_raise_box、frame_edge_rules、end_band_clamp、page_map_expect），全库零册写 false、零页开关表引用，固定开"
+_CW_B2 = "开关清理 12-26（CV2 批 2）：全库零启用的 column_warp.rebinarize，固定关"
+_CB_B2_OFF = "开关清理 12-26（CV2 批 2）：全库零启用的 column_band 死开关（stroke_guard_rows、stroke_guard_narrow_reach），固定关"
+_CB_B2_ON = "开关清理 12-26（CV2 批 2）：缺省开的 column_band.rule_keep_blobs，全库零册写 false，固定开"
+_CG_B2_OFF = "开关清理 12-26（CV2 批 2）：全库零启用的 cut_gate 死开关（end_frame_hold_rows、wide_pair_hold），固定关"
+_CG_B2_ON = "开关清理 12-26（CV2 批 2）：缺省开的 cut_gate 开关（cut_inward_gap_exempt、cut_inward_gap_blob），全库零册写 false，固定开"
+RETIRED.update({
+    "row_segment.alt_k": Retired(0, "never", "1.59", "0.12.45", _RS_B2_OFF),
+    "row_segment.alt_origins": Retired(["col_slots"], "never", "1.59", "0.12.45", _RS_B2_OFF),
+    "row_segment.alt_trigger": Retired("suspect", "never", "1.59", "0.12.45", _RS_B2_OFF),
+    "row_segment.alt_judge": Retired("", "never", "1.59", "0.12.45", _RS_B2_OFF),
+    "row_segment.layout_off_tol": Retired(0, "never", "1.59", "0.12.45", _RS_B2_OFF),
+    "row_segment.layout_off_always": Retired(False, "never", "1.59", "0.12.45", _RS_B2_OFF),
+    "row_segment.jiazhu_edge_trim": Retired(0.0, "never", "1.59", "0.12.45", _RS_B2_OFF),
+    "row_segment.roster_grid_slots": Retired(False, "never", "1.59", "0.12.45", _RS_B2_OFF),
+    "row_segment.roster_frag_fix": Retired(True, "never", "1.59", "0.12.45", _RS_B2_ON),
+    "row_segment.roster_dense_refit": Retired(True, "never", "1.59", "0.12.45", _RS_B2_ON),
+    "row_segment.layout_raise_box": Retired(True, "never", "1.59", "0.12.45", _RS_B2_ON),
+    "row_segment.frame_edge_rules": Retired(True, "never", "1.59", "0.12.45", _RS_B2_ON),
+    "row_segment.end_band_clamp": Retired(True, "never", "1.59", "0.12.45", _RS_B2_ON),
+    "row_segment.page_map_expect": Retired(True, "never", "1.59", "0.12.45", _RS_B2_ON),
+    "column_warp.rebinarize": Retired(False, "never", "2.0", "0.12.45", _CW_B2),
+    "column_band.rule_keep_blobs": Retired(True, "never", "1.1", "0.12.45", _CB_B2_ON),
+    "column_band.stroke_guard_rows": Retired(0.0, "never", "1.1", "0.12.45", _CB_B2_OFF),
+    "column_band.stroke_guard_narrow_reach": Retired(0.0, "never", "1.1", "0.12.45", _CB_B2_OFF),
+    "cut_gate.cut_inward_gap_exempt": Retired(True, "never", "1.0", "0.12.45", _CG_B2_ON),
+    "cut_gate.cut_inward_gap_blob": Retired(True, "never", "1.0", "0.12.45", _CG_B2_ON),
+    "cut_gate.end_frame_hold_rows": Retired(0, "never", "1.0", "0.12.45", _CG_B2_OFF),
+    "cut_gate.wide_pair_hold": Retired(False, "never", "1.0", "0.12.45", _CG_B2_OFF),
+})
+
+_CG_B5_OFF = "开关清理 12-26（CV2 批 5）：全库 1365 册零覆写／零页开关表／零外部调用的 cut_gate 死开关，固定关"
+_CG_B5_CONST = "开关清理 12-26（CV2 批 5）：全库 1365 册零覆写／零页开关表／零外部调用的 cut_gate 阈值，收成 gates/cut_gate.py 常量"
+RETIRED.update({
+    "cut_gate.jiazhu_frac_min": Retired(0.25, "always", "1.0", "0.12.46", _CG_B5_CONST),
+    "cut_gate.double_width_ratio": Retired(0.0, "always", "1.0", "0.12.46", _CG_B5_OFF),
+    "cut_gate.narrow_reject": Retired(False, "always", "1.0", "0.12.46", _CG_B5_OFF),
+    "cut_gate.touching_min": Retired(1, "never", "1.0", "0.12.46", _CG_B5_CONST),
+    "cut_gate.improvable_min": Retired(1, "never", "1.0", "0.12.46", _CG_B5_CONST),
+    "cut_gate.short_cell_ratio": Retired(0.0, "never", "1.0", "0.12.46", _CG_B5_OFF),
+    "cut_gate.jiazhu_seam_off": Retired(0.0, "never", "1.0", "0.12.46", _CG_B5_OFF),
+    "cut_gate.seam_band_frac": Retired(0.7, "never", "1.0", "0.12.46", _CG_B5_CONST),
+    "cut_gate.nonchar_thick_max": Retired(0.005, "never", "1.0", "0.12.46", _CG_B5_CONST),
+    "cut_gate.nonchar_stroke_pct": Retired(0.12, "never", "1.0", "0.12.46", _CG_B5_CONST),
+    "cut_gate.edge_ink_min": Retired(0.0, "never", "1.0", "0.12.46", _CG_B5_OFF),
+    "cut_gate.overlap_ratio": Retired(0.1, "never", "1.0", "0.12.46", _CG_B5_CONST),
+    "cut_gate.end_frame_rows": Retired(1, "never", "1.0", "0.12.46", _CG_B5_CONST),
+    "cut_gate.ring_flag_min": Retired(0.0, "never", "1.0", "0.12.46", _CG_B5_OFF),
+})
+
+_CS_B3_ON = "开关清理 12-26（CV2 批 3）：全库 1365 册生效值全为 true、零册写 false、零套书缺省覆写的 cell_shrink 开关（blank_frame_keep、frame_band_dense、frame_line_tail_all、manual_ink_fit_foreign），固定开"
+_CS_B3_OFF = "开关清理 12-26（CV2 批 3）：全库 1365 册生效值全为 false、零启用的 cell_shrink 死开关（rebinarize、manual_fit_clamp），固定关"
+RETIRED.update({
+    "cell_shrink.blank_frame_keep": Retired(True, "always", "1.26", "0.12.46", _CS_B3_ON),
+    "cell_shrink.frame_band_dense": Retired(True, "always", "1.26", "0.12.46", _CS_B3_ON),
+    "cell_shrink.frame_line_tail_all": Retired(True, "always", "1.26", "0.12.46", _CS_B3_ON),
+    "cell_shrink.manual_ink_fit_foreign": Retired(True, "always", "1.26", "0.12.46", _CS_B3_ON),
+    "cell_shrink.rebinarize": Retired(False, "never", "1.26", "0.12.46", _CS_B3_OFF),
+    "cell_shrink.manual_fit_clamp": Retired(False, "never", "1.26", "0.12.46", _CS_B3_OFF),
+})
+
+_RS_B4_DEAD = "开关清理 12-26（CV2 批 4）：全库 1340 册生效值均等于缺省、零页开关表、零交单覆写、缺省不进指纹的 row_segment 开关"
+RETIRED.update({
+    "row_segment.adopt_rel_min": Retired(0.0, "never", "1.59", "0.12.46", _RS_B4_DEAD),
+    "row_segment.jiazhu_cc_min": Retired(500, "never", "1.59", "0.12.46", _RS_B4_DEAD),
+    "row_segment.jiazhu_seam_snap": Retired(0.1, "never", "1.59", "0.12.46", _RS_B4_DEAD),
+    "row_segment.jiazhu_left_solo": Retired(False, "never", "1.59", "0.12.46", _RS_B4_DEAD),
+})
+
+_RS_B6A_CONST = "开关清理 12-26（CV2 批 6A）：全库 1340 册零覆写、零交单、零页开关表的 row_segment 内部阈值，收成模块常量"
+_RS_B6A_ALWAYS = "开关清理 12-26（CV2 批 6A）：全库 1340 册零覆写、零交单、零页开关表的 row_segment 恒值字段（always＝指纹里补回原值，params_hash 逐位不变）"
+_RS_B6A_DEAD = "开关清理 12-26（CV2 批 6A）：全库 1340 册生效值均等于缺省、零交单、零页开关表的 row_segment 开关"
+RETIRED.update({
+    # 10 cover_tpl_* 阈值 + cover_tpl_always（收成 _COVER_TPL_DEFAULTS / 固定 False）
+    "row_segment.cover_tpl_cols": Retired(5, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_head": Retired("欽定四庫全書", "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_clean_pitch": Retired(1.45, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_max_cost": Retired(0.85, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_max_cell_cost": Retired(0.95, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_head_cap": Retired(1.4, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_max_out": Retired(0.25, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_max_bar": Retired(8.0, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_shift_margin": Retired(0.03, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_gain": Retired(0.05, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.cover_tpl_always": Retired(False, "never", "1.59", "0.12.46", _RS_B6A_DEAD),
+    # 2 big_head_* 阈值（收成 BIG_HEAD_MAX_ROWS / BIG_HEAD_MIN_W）
+    "row_segment.big_head_max_rows": Retired(2.2, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.big_head_min_w": Retired(0.55, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    # 2 boundary_net_* 阈值（沿用 impl/keben/boundary_net.py 里的 P_NEW_MIN / SWAP_P_ADD）
+    "row_segment.boundary_net_pmin": Retired(0.0, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    "row_segment.boundary_net_swap_padd": Retired(0.3, "never", "1.59", "0.12.46", _RS_B6A_CONST),
+    # 4 in_dump=always 恒值字段
+    "row_segment.dash_blank": Retired(False, "always", "1.59", "0.12.46", _RS_B6A_ALWAYS),
+    "row_segment.dash_h_frac": Retired(0.3, "always", "1.59", "0.12.46", _RS_B6A_ALWAYS),
+    "row_segment.dash_w_frac": Retired(0.25, "always", "1.59", "0.12.46", _RS_B6A_ALWAYS),
+    "row_segment.only_admitted": Retired(True, "always", "1.59", "0.12.46", _RS_B6A_ALWAYS),
+    # 5 零覆写死开关 / 恒开开关
+    "row_segment.manual_follow_window": Retired(False, "never", "1.59", "0.12.46", _RS_B6A_DEAD),
+    "row_segment.blank_column_bars": Retired(False, "never", "1.59", "0.12.46", _RS_B6A_DEAD),
+    "row_segment.slots_scale": Retired({}, "never", "1.59", "0.12.46", _RS_B6A_DEAD),
+    "row_segment.short_cell_retry": Retired(True, "never", "1.59", "0.12.46", _RS_B6A_DEAD),
+    "row_segment.jiazhu_rows": Retired(True, "never", "1.59", "0.12.46", _RS_B6A_DEAD),
+})
+
+_CG_B6B = "开关清理 12-26（CV2 批 6B）：全库 1365 册零覆写、零页开关表、零交单覆写、无外部调用且无条件不进指纹的 cut_gate 开关"
+_CS_B6B = "开关清理 12-26（CV2 批 6B）：全库 1365 册零覆写、零页开关表、零交单覆写、无外部调用的 cell_shrink 开关"
+_GEO_B6B = "开关清理 12-26（CV2 批 6B）：全库 1340 册零覆写、零页开关表、零交单覆写、无外部调用的 column_geometry 开关"
+RETIRED.update({
+    # cut_gate (35 -> 27)
+    "cut_gate.judge_net": Retired("", "never", "1.0", "0.12.46", _CG_B6B),
+    "cut_gate.judge_min": Retired(0.02, "never", "1.0", "0.12.46", _CG_B6B),
+    "cut_gate.foreign_hold_min_own_h": Retired(0.45, "never", "1.0", "0.12.46", _CG_B6B),
+    "cut_gate.foreign_blob": Retired(False, "never", "1.0", "0.12.46", _CG_B6B),
+    "cut_gate.quality_hold_heads": Retired("foreign,merge,trunc", "never", "1.0", "0.12.46", _CG_B6B),
+    "cut_gate.quality_keep": Retired(0.05, "never", "1.0", "0.12.46", _CG_B6B),
+    "cut_gate.hold_col_flags": Retired("", "never", "1.0", "0.12.46", _CG_B6B),
+    "cut_gate.quality_hold_alt": Retired(True, "never", "1.0", "0.12.46", _CG_B6B),
+    # cell_shrink (36 -> 33)
+    "cell_shrink.strategy": Retired("component_owner", "always", "1.26", "0.12.46", _CS_B6B),
+    "cell_shrink.padding_ratio": Retired(0.08, "always", "1.26", "0.12.46", _CS_B6B),
+    "cell_shrink.end_frame_refit": Retired(False, "never", "1.26", "0.12.46", _CS_B6B),
+    # column_geometry (17 -> 13)
+    "column_geometry.hint_ignore_dash": Retired(False, "always", "1.0", "0.12.46", _GEO_B6B),
+    "column_geometry.col_kind_relax_narrow": Retired(False, "never", "1.0", "0.12.46", _GEO_B6B),
+    "column_geometry.col_kind_strip": Retired(False, "never", "1.0", "0.12.46", _GEO_B6B),
+    "column_geometry.period_frame_check": Retired(0.12, "never", "1.0", "0.12.46", _GEO_B6B),
+})

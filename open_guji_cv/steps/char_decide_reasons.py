@@ -372,6 +372,8 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
         or (c.frag and not c.ref and not is_symbol_cell(c)),
     # X06 evict_recheck（12-11 从 seg_defect 拆出，owner CV3，cv 不写，留 None 由 manager 补；这里要判出来才不会被后面的原因抢走）
     "evict_recheck": lambda c, x: EVICT_REVIEW in c.codes,
+    # X08 excl_page_changed（owner CV0，manager 补；同上，判出来才不会被后面的原因抢走）：排除名单里人裁过的格、页原图换过
+    "excl_page_changed": lambda c, x: "excl_page_changed" in c.codes,
     "symbol_cell": lambda c, x: is_symbol_cell(c),
     "occluded_with_ref": lambda c, x: _occluded(c) and c.has_ref and not _occluded_hard_ref(c),
     "occluded_no_ref": lambda c, x: _occluded(c) and not _occluded_hard_ref(c),
@@ -792,8 +794,13 @@ def _edge_tier():
 @lru_cache(maxsize=1)
 def _are_variants():
     try:
-        from ..variants import are_variants
-        return are_variants
+        from ..variants import variant_edge
+
+        def _is_non_never_variant(a: str, b: str) -> bool:
+            ve = variant_edge(a, b)
+            return ve.has_edge and not ve.never_only
+
+        return _is_non_never_variant
     except Exception:  # noqa: BLE001
         return None
 
@@ -901,12 +908,13 @@ def build_ledger(rec: dict, cands: list | None, ref: str | None, ref_op: str | N
     pair: dict = {}
     if not ch:
         missing.append("no_char")
+    lib_ind = lib_origin in (None, "human")
     if cands:
         top, cov = cands[0][0], cands[0][1]
         led["lib"] = [top, cov] if lib_origin is None else [top, cov, lib_origin]
-        if ch and top == ch:
+        if ch and lib_ind and top == ch:
             classes.append("lib")
-        if ch and _same_sem(ch, top):
+        if ch and lib_ind and _same_sem(ch, top):
             sem.append("lib")
         if ch and top != ch and pair_fn is not None:
             pair["lib"] = pair_fn(ch, top)
@@ -947,10 +955,7 @@ def _is_self(cell_id: str, matched_id: str, cell_u=None, meta=None) -> bool:
 
 
 def _revoked_events() -> frozenset:
-    """已作废的来源事件 id（u_void＋钉已删），口径与开关同 `seed_admit_prep`（GUJI_VOIDS=0 关）；没有工作区／读不到＝空。"""
-    import os
-    if os.environ.get("GUJI_VOIDS", "").strip().lower() in ("0", "false", "no", "off"):
-        return frozenset()
+    """已作废的来源事件 id（u_void＋钉已删），口径同 `seed_admit_prep`；没有工作区／读不到＝空。"""
     try:
         from ..core.workspace import feedback_root
         from ..feedback.bindings import removed_pin_events, voided_event_ids
@@ -1005,7 +1010,13 @@ def stamp_from_dumps(page_admit, align: dict | None, gm: dict | None, glyph_db: 
     cand = {c["id"]: c.get("candidates") or [] for col in gm.get("columns", []) for c in col.get("chars", [])}
     unreadable = bool(align.get("ref_unreadable")) and align.get("ref_kind") != "none"
     pf = _pair_fn()
-    mid = {c["id"]: c.get("matched_id") for col in gm.get("columns", []) for c in col.get("chars", []) if c.get("matched_id")}
+    from .admit_risks import _top_cand_id
+    mid = {
+        c["id"]: k
+        for col in gm.get("columns", [])
+        for c in col.get("chars", [])
+        if (k := _top_cand_id(c) or c.get("matched_id"))
+    }
     org = _origins_for(glyph_db, set(mid.values())) if mid else {}
     meta = {}
     if mid and (cell_u or event_u is not None):

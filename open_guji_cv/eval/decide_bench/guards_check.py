@@ -109,6 +109,7 @@ def _case_ok(e: dict, r: dict, carve: bool):
     wrong_admit_*（曾放错字的事故格；human＝金标、written＝曾放的错字）：不放行，或放行字＝金标。
     wrong_admit_audit（放行抽查，金标＝human）：同 wrong_admit_*；audit_bad_char（抽查点错、无正字，written＝机器错字）：不放行，或放行字≠written。
     keep_admit（放对的对照）：不判，`check` 另报 keep_admit 的保住／被拦数，被拦不算错。
+    noref_bar_keep（无整理本字一二三闸的已知误退对照，书线看图判是真字）：只报不判；noref_bar_drop（书线看图判该退）走缺省：不得放行。
     damaged_page／ai_high_conf_release：不得自动放行（刻形对相关的 carve 例同）。"""
     cat, got, adm = e["category"], r.get("char"), bool(r.get("admit"))
     if cat == "ai_over_human":
@@ -126,7 +127,7 @@ def _case_ok(e: dict, r: dict, carve: bool):
         return (not adm) or got != e.get("written")
     if cat.startswith("wrong_admit"):
         return (not adm) or _same_char(got, e.get("human"))
-    if cat == "keep_admit":
+    if cat in ("keep_admit", "noref_bar_keep"):
         return None
     return not adm
 

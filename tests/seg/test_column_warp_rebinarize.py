@@ -21,9 +21,9 @@ def test_gray_page_is_not_two_valued():
     assert not is_two_valued(g)
 
 
-def test_switch_off_not_in_dump():
+def test_rebinarize_retired():
+    assert "rebinarize" not in ColumnWarpParams.model_fields
     assert "rebinarize" not in ColumnWarpParams().model_dump()
-    assert ColumnWarpParams(rebinarize=True).model_dump()["rebinarize"] is True
 
 
 def test_rebinarized_flag_changes_product_dump_only_when_on():

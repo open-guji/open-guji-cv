@@ -98,6 +98,22 @@ def test_wrong_admit_and_keep_admit_cases(tmp_path):
 
 
 
+def test_noref_bar_cases(tmp_path):
+    """无整理本字一二三闸标注集（gate-cases/noref-bar-1225）：drop 例不得放行；keep 例只报不判（被拦是已知误退）。"""
+    a = tmp_path / "a"
+    _page(a, 5, [_rec("ws:1:5:1:1", "一", admit=True), _rec("ws:1:5:1:2", "一", admit=False),
+                 _rec("ws:1:5:1:3", "一", admit=True), _rec("ws:1:5:1:4", "一", admit=False)])
+    cs = tmp_path / "c.jsonl"
+    cs.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in [
+        {"cell": "1:5:1:1", "category": "noref_bar_drop", "expect": "block_or_review", "written": "一"},
+        {"cell": "1:5:1:2", "category": "noref_bar_drop", "expect": "block_or_review", "written": "一"},
+        {"cell": "1:5:1:3", "category": "noref_bar_keep", "expect": "keep_known_cost", "written": "一"},
+        {"cell": "1:5:1:4", "category": "noref_bar_keep", "expect": "keep_known_cost", "written": "一"},
+    ]), encoding="utf-8")
+    r = G.check(a, cases=str(cs))["cases"]
+    assert r["judged"] == 2 and r["ok"] == 1 and [x["cell"] for x in r["bad"]] == ["1:5:1:1"]
+
+
 def test_pinned_pages_from_gate_cases(tmp_path):
     """回归例所在页固定进 decide-groups 抽样（shard 的上一级 gate-cases/）。"""
     (tmp_path / "gate-cases").mkdir()

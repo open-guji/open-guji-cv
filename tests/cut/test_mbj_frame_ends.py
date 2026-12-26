@@ -112,11 +112,8 @@ def test_b_margin_strips_glued_frame():
 
 
 def test_params_default_on_hash_drops_off():
-    """12-03 起 frame_band_dense／frame_line_tail_all／b_margin 缺省开：关着只在算指纹时去键，普通 dump 留关值（重建参数不落回缺省开）。"""
-    d = CellShrinkParams().model_dump()
-    assert d["frame_band_dense"] is True and d["frame_line_tail_all"] is True
-    h = CellShrinkParams(frame_band_dense=False, frame_line_tail_all=False).model_dump(context={"hash": True})
-    assert "frame_band_dense" not in h and "frame_line_tail_all" not in h
-    assert CellShrinkParams(frame_band_dense=False).model_dump()["frame_band_dense"] is False
+    """开关清理 12-26 批 3：frame_band_dense／frame_line_tail_all 已收成固定开，column_end 的 b_margin 等已收成代码常量（`core/retired_params.py`），参数模型里不再有。"""
+    assert "frame_band_dense" not in CellShrinkParams.model_fields
+    assert "frame_line_tail_all" not in CellShrinkParams.model_fields
     # 开关清理 12-23：column_end 的 ink_threshold／b_margin／e_fringe_max／inset_char_veto 已收成代码常量（`core/retired_params.py`），参数模型里不再有
     assert ColumnEndParams().model_dump() == {}

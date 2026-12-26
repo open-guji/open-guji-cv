@@ -26,10 +26,9 @@ def _has_flags():
     return "flags" in inspect.signature(RosterColumn).parameters
 
 
-def test_default_on_and_not_in_dump():
-    assert RowSegmentParams().roster_frag_fix is True            # 缺省开
+def test_roster_frag_fix_retired():
+    assert "roster_frag_fix" not in RowSegmentParams.model_fields
     assert "roster_frag_fix" not in RowSegmentParams().model_dump()
-    assert RowSegmentParams(roster_frag_fix=False).model_dump()["roster_frag_fix"] is False
 
 
 def test_off_keeps_fragment_blocks():

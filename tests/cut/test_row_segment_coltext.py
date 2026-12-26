@@ -152,19 +152,17 @@ def test_mask_seals_zeroes_slots_under_seal_box():
     assert np.array_equal(out[1], g[1]) and np.array_equal(CT.mask_seals(g, cols, [], 1000), g)
 
 
-def test_page_map_expect_on_by_default_and_not_in_dump():
-    assert RowSegmentParams().page_map_expect is True            # 12-02 起缺省开；开着不进 dump，写 false 才进
+def test_page_map_expect_retired_and_fixed_on():
+    assert "page_map_expect" not in RowSegmentParams.model_fields
     assert "page_map_expect" not in RowSegmentParams().model_dump()
-    assert RowSegmentParams(page_map_expect=False).model_dump()["page_map_expect"] is False
 
 
 def test_q9_params_written_enter_dump_and_change_params_hash():
-    """书层写了值就进 dump、params_hash 变（缺省不进，上一条）。"""
+    """书层写了值就进 dump、params_hash 变（缺省不进）。"""
     from open_guji_cv.core.engine import params_hash
     base = params_hash(RowSegmentParams())
     assert RowSegmentParams(body_slots_tol=1.0).model_dump()["body_slots_tol"] == 1.0
     assert "body_slots_tol" not in RowSegmentParams().model_dump()
-    assert params_hash(RowSegmentParams(page_map_expect=False)) != base
     assert params_hash(RowSegmentParams(body_slots_tol=1.0)) != base
 
 
@@ -179,12 +177,12 @@ def test_choose_end_gap_refuses_row_that_does_not_fit_picture():
 
 
 def test_slots_frame_period_off_by_default_and_enters_hash_when_on():
-    """slots_frame_period（非等距列周期取版框高÷格数，全上古文题署列）：缺省关不进 dump、指纹不变；开了进 dump 改指纹。"""
-    from open_guji_cv.core.engine import params_hash
-    assert "slots_frame_period" not in RowSegmentParams().model_dump()           # 2026-12-21 起缺省开：开着不进 dump
-    assert RowSegmentParams(slots_frame_period=False).model_dump()["slots_frame_period"] is False
-    assert RowSegmentParams().slots_frame_period is True
-    assert params_hash(RowSegmentParams(slots_frame_period=False)) != params_hash(RowSegmentParams())
+    """slots_frame_period（非等距列周期取版框高÷格数，全上古文题署列）：已退役收成固定开，不进 dump，老配置写 true 静默兼容。"""
+    from open_guji_cv.core import retired_params as rp
+    assert "slots_frame_period" not in RowSegmentParams.model_fields
+    assert "slots_frame_period" not in RowSegmentParams().model_dump()
+    assert rp.RETIRED["row_segment.slots_frame_period"].value is True
+    assert rp.check_layer({"row_segment": {"slots_frame_period": True}}, "test") == {"row_segment": {}}
 
 
 def test_head_frag_fold_off_by_default_and_enters_hash_when_on():
@@ -195,8 +193,9 @@ def test_head_frag_fold_off_by_default_and_enters_hash_when_on():
     assert params_hash(RowSegmentParams(head_frag_fold=0.3)) != params_hash(RowSegmentParams())
 
 
-def test_slots_scale_off_by_default_and_enters_hash_when_on():
-    """slots_scale（非等距列逐格目标高度）：缺省空表不进 dump、指纹不变；写了进 dump 改指纹。"""
-    from open_guji_cv.core.engine import params_hash
-    assert "slots_scale" not in RowSegmentParams().model_dump()
-    assert params_hash(RowSegmentParams(slots_scale={"34": [1.0] * 34})) != params_hash(RowSegmentParams())
+def test_slots_scale_retired():
+    """开关清理批 6A：slots_scale（全库 1340 册零覆写）已退役并登记在 retired_params。"""
+    from open_guji_cv.core import retired_params as rp
+    assert "slots_scale" not in RowSegmentParams.model_fields
+    assert rp.RETIRED["row_segment.slots_scale"].value == {}
+    assert rp.check_layer({"row_segment": {"slots_scale": {}}}, "test") == {"row_segment": {}}

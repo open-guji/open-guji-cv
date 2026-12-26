@@ -65,7 +65,7 @@ def _ev_lv(i, slot, ch, ts, level, **extra):
 
 
 def test_levels_human_over_later_ai(tmp_path, monkeypatch):
-    """缺省开：后写的 AI 不压人裁（带 override_human 也不压）；GUJI_PIN_LEVELS=0 退回后到覆盖。"""
+    """常开：后写的 AI 不压人裁（带 override_human 也不压）。"""
     log = EventLog(tmp_path)
     evs = [_ev_lv(1, 1, "道", "2026-10-01T00:00:00Z", "human"),
            _ev_lv(2, 1, "導", "2026-10-02T00:00:00Z", "ai"),
@@ -77,10 +77,7 @@ def test_levels_human_over_later_ai(tmp_path, monkeypatch):
            _ev_lv(8, 4, "丑", "2026-10-02T00:00:00Z", "ai")]
     monkeypatch.setattr(events, "iter_events_readonly", lambda _log: evs)
     k = lambda n: f"{BOOK}:1:1:{n}"
-    monkeypatch.delenv("GUJI_PIN_LEVELS", raising=False)
     assert lookup.human_chars(BOOK, log=log, stale={}, bind=False) == {k(1): "道", k(2): "炎", k(3): "甲", k(4): "丑"}
-    monkeypatch.setenv("GUJI_PIN_LEVELS", "0")
-    assert lookup.human_chars(BOOK, log=log, stale={}, bind=False) == {k(1): "導", k(2): "炎", k(3): "乙", k(4): "丑"}
 
 
 def test_levels_no_ai_batch_beats_human(tmp_path, monkeypatch):
@@ -102,7 +99,6 @@ def test_levels_no_ai_batch_beats_human(tmp_path, monkeypatch):
     evs += [mk(101, n, "人", t1, "human", "char-review-sj-r1"), mk(102, n, "入", t2, "ai", "SJ-ref2b-1130-02-ai", override_human=True),
             mk(103, n + 1, "装", t1, "human", "H-cold"), mk(104, n + 1, "裝", t2, "human", "H-approved")]
     monkeypatch.setattr(events, "iter_events_readonly", lambda _log: evs)
-    monkeypatch.delenv("GUJI_PIN_LEVELS", raising=False)
     k = lambda i: f"{BOOK}:1:1:{i}"
     want = {k(i): h for i, (h, _a, _b) in enumerate(pairs, 1)}
     want.update({k(n): "人", k(n + 1): "裝"})
@@ -123,10 +119,7 @@ def test_human_chars_skips_u_void_events(tmp_path, monkeypatch):
     (d / f"{BOOK}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     bindings._VOID_MEMO.clear()
     k = lambda n: f"{BOOK}:1:1:{n}"
-    monkeypatch.delenv("GUJI_VOIDS", raising=False)
     assert lookup.human_chars(BOOK, log=log, stale={}, bind=False) == {k(2): "乙", k(3): "丙", k(4): "丁"}
-    monkeypatch.setenv("GUJI_VOIDS", "0")
-    assert lookup.human_chars(BOOK, log=log, stale={}, bind=False) == {k(1): "甲", k(2): "乙", k(3): "丙", k(4): "丁"}
 
 
 def test_override_prefix_list_cancelled():

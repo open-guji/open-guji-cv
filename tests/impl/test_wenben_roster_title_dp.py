@@ -107,13 +107,14 @@ def test_worse_cut_guard():
 
 
 def test_guard_switches_default_off_and_not_in_dump():
-    """护栏挂缺省关的新子键：已开 roster_title_dp／jiazhu_pair_wide_aspect 的册行为与参数哈希都不变（CV0 12-17）。"""
+    """护栏子键已退役固定开：不进参数 dump、老配置写 true 静默兼容。"""
+    from open_guji_cv.core import retired_params as rp
     p = RowSegmentParams()
-    assert p.roster_title_dp_guard is True and p.jiazhu_wide_guard is True      # 2026-12-21 起缺省开（护栏随主开关一起开）
     d = p.model_dump()
-    assert "roster_title_dp_guard" not in d and "jiazhu_wide_guard" not in d
-    off = RowSegmentParams(roster_title_dp_guard=False, jiazhu_wide_guard=False)
-    assert off.model_dump()["roster_title_dp_guard"] is False and off.model_dump()["jiazhu_wide_guard"] is False
+    for k_ in ("roster_title_dp_guard", "jiazhu_wide_guard"):
+        assert k_ not in RowSegmentParams.model_fields and k_ not in d
+        assert rp.RETIRED[f"row_segment.{k_}"].value is True
+    assert rp.check_layer({"row_segment": {"roster_title_dp_guard": True, "jiazhu_wide_guard": True}}, "test") == {"row_segment": {}}
 
 
 def test_title_dp_guard_only_when_on():

@@ -1,16 +1,13 @@
-"""row_segment.short_cell_retry（批 B T4，2026-12-17；CV0 12-17 定改缺省关，按页由页级开关表打开）：缺省关，关时不进参数 dump／hash（指纹同 v0.11.23）；开着进 dump。"""
+"""row_segment.short_cell_retry：开关清理批 6A 已退役（固定开，登记在 core/retired_params.py）。"""
+import pytest
+
+from open_guji_cv.core import retired_params as rp
 from open_guji_cv.steps.row_segment import RowSegmentParams
 
 
-def test_default_off_not_in_dump():
-    p = RowSegmentParams()
-    assert p.short_cell_retry is True        # 2026-12-21 起缺省开（用户令；此前 12-17 CV0 定缺省关按页开）：开着不进 dump／hash
-    assert "short_cell_retry" not in p.model_dump()
-    assert "short_cell_retry" not in p.model_dump(context={"hash": True})
-
-
-def test_on_in_dump_and_hash():
-    p = RowSegmentParams(short_cell_retry=False)
-    assert p.short_cell_retry is False
-    assert p.model_dump().get("short_cell_retry") is False
-    assert p.model_dump(context={"hash": True}).get("short_cell_retry") is False
+def test_short_cell_retry_retired():
+    assert "short_cell_retry" not in RowSegmentParams.model_fields
+    assert rp.RETIRED["row_segment.short_cell_retry"].value is True
+    assert rp.check_layer({"row_segment": {"short_cell_retry": True}}, "test") == {"row_segment": {}}
+    with pytest.raises(rp.RetiredParamError):
+        rp.check_layer({"row_segment": {"short_cell_retry": False}}, "test")

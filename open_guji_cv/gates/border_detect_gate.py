@@ -47,6 +47,7 @@ from ..impl.keben.column_pair_merge import (PAIR_MERGED_FLAG, PAIR_MERGED_INCONS
 #: 原 `grid_overrides_skip`（页型判 skip 但探出完整栏格就按正文走）、`no_frame_skip`（无字无栏格页按封面跳过）、
 #: `bend_w80_max_gate`（＝`BEND_W80_MAX`）固定为开／该值。全库无人改过，退役键见 `core/retired_params.py`。
 GRID_LINE_COVER = 0.5
+PAGE_TALL_RATIO = 1.06   # 页图高 ≥ 册中位的 1.06 倍（且未到 page_survey 的 odd 1.3×）只标 page_size_tall
 LONG_RULE_FRAC_STRICT, LONG_RULE_MIN_STRICT = 0.2, 6     # 短页判 label 的救回（CV1 12-23）：原图上长竖线（竖向连续墨 ≥ 版框高×0.2）≥6 条，
 LONG_RULE_FRAC_LOOSE, LONG_RULE_MIN_LOOSE = 0.1, 10      # 或 ≥0.1 倍的 ≥10 条（界行淡而断的书）。书签／书衣／职名页是一条竖长带，数不到这么多条
 
@@ -378,6 +379,12 @@ class BorderDetectGateStep(Step):
                 reject.append(f"{why}；待拆/待核——书 yaml 白名单或先拆页再重跑")
             else:
                 flags.append(why)
+        elif survey is not None and PAGE_TALL_RATIO <= survey.ratio_h and not survey.whitelisted:
+            # 页图偏高（比册中位高 6% 以上、未到 odd 的 1.3×）：裁图偏高时上下框会认到页顶空白、页脚线或下一叶，字高估大、
+            # 整页少 1–2 格（后汉书 18:145/18:146、20:63/20:64，三国志 03:166、10:167）。只标不拦；后汉书、三国志、汉书、史記
+            # 21532 页里只有 24 页（0.11%）命中，汉书、史記 0 页。版框高度比册中位高的判据误报太多（表格页、卷首页框本来就高），不用
+            flags.append(f"page_size_tall：本页高 {survey.height}，册中位 {survey.median_height:.0f}（{survey.ratio_h:.2f}×），"
+                         "页图偏高时上下版框可能认到页顶空白／页脚线／下一叶，供人核对（只标不拦）")
         if policy == "custom":
             flags.append(f"page_type_custom：页型判定为「{page_type}」，列数预期与正文不同，未核验")
         if policy is None:
@@ -457,5 +464,7 @@ attach_gate("border_detect", GateSpec(
                   desc="Step0 页面预检（page_survey）判尺寸异常——缺省 flag 不拦，"
                        "书级 params.border_detect_gate.page_survey_block=true 才升 block；"
                        "命中白名单永远只 flag。页1 另标，不管尺寸判据", name="page_size_odd"),
+        GateLevel(id="L4b", unit="page",
+                  desc="页图高比册中位高 6% 以上、未到 odd——flag「page_size_tall」，不拦；页图裁偏高时上下框可能认错", name="page_size_tall"),
     ),
 ))

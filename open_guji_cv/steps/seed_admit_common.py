@@ -94,9 +94,9 @@ def _fold_hold(rec, ch) -> bool:
     fp = (rec.evidence or {}).get("fold_pending")
     if not fp or not ch:
         return False
-    from ..groups.registry import FLOW_GROUPS
-    g = FLOW_GROUPS.get(fp.get("group"))
-    return bool(g and ch in g.members)
+    from ..groups import near_registry as NR
+    g = NR.load().groups.get(fp.get("group"))
+    return bool(g and g.registered and ch in g.chars)
 
 
 def _is_hanzi(ch: str) -> bool:
@@ -331,7 +331,7 @@ class _PairFacts:
       T3 通假·形近·简繁、None 无边；`n_bridge` 异体字典来源数）；
     - `never`：人工审定永不并组（`config/variants/never_group.json`）；
     - `edge_excluded`：本书假边表（`config/variants/edge_pair_exclude.tsv`）；
-    - `groups`：两字同在的字组 `((组 id, kind), …)`，kind＝"variant"｜"near_form"（`groups.registry.FLOW_GROUPS`）。"""
+    - `groups`：两字同在的字组 `((组 id, kind), …)`，kind＝"variant"｜"near_form"（`near_groups/v2.json` 注册组）。"""
     same_semantic: bool
     tier: str | None
     sources: tuple
@@ -346,10 +346,11 @@ class _PairFacts:
 @lru_cache(maxsize=65536)
 def _pair_facts(a: str, b: str, same_semantic: bool) -> _PairFacts:
     from ..variants import variant_edge
-    from ..groups.registry import FLOW_GROUPS
+    from ..groups import near_registry as NR
     e = variant_edge(a, b)
-    groups = tuple(sorted((gid, getattr(g, "kind", "") or "") for gid, g in FLOW_GROUPS.items()
-                          if a in g.members and b in g.members))
+    groups = tuple(sorted((gid, (g.raw.get("registry") or {}).get("kind") or "")
+                          for gid, g in NR.load().groups.items()
+                          if g.registered and a in g.chars and b in g.chars))
     return _PairFacts(same_semantic=same_semantic, tier=e.tier, sources=tuple(e.sources), n_bridge=e.n_bridge,
                       never_only=e.never_only, is_variant=e.is_variant, never=frozenset((a, b)) in _never_pairs(),
                       edge_excluded=_edge_pair_excluded(a, b), groups=groups)

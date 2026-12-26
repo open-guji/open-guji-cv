@@ -144,11 +144,16 @@ def test_old_path_gap_param_narrows_and_unlimited(tmp_path, monkeypatch):
 
 def _fake(channel, cands, ch="嵗", verdict="unsure"):
     from types import SimpleNamespace as NS
+    from helpers import seed_admit_consts, split_seed_admit_consts
     from open_guji_cv.steps.seed_admit_lanes import _variant_tie_pass
     rec = NS(id="x:1:1:1", admit=True, channel=channel, char=ch, provenance=channel, doubts=[], evidence={}, pending_reason=None)
     out = [NS(chars=[rec])]
     m = NS(verdict=verdict, candidates=cands)
-    return rec, lambda **kw: _variant_tie_pass(SeedAdmitParams(**kw), out, {rec.id: m}, {rec.id: (ch,)}, {})
+    def _run(**kw):
+        params, consts = split_seed_admit_consts(kw)
+        with seed_admit_consts(**consts):
+            return _variant_tie_pass(SeedAdmitParams(**params), out, {rec.id: m}, {rec.id: (ch,)}, {})
+    return rec, _run
 
 
 def test_witness3_and_others_unlimited_by_default_narrow_by_param():

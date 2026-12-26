@@ -48,4 +48,4 @@ def test_pin_level_evidence():
     assert _pin_level_ev(ht, "v:1:1:1", "二") == {"pin_level": "ai"}
     assert _pin_level_ev(ht, "v:1:1:2", "三") == {"pin_level": "human"}
     assert _pin_level_ev(ht, "v:1:1:9", None) == {"pin_level": "library"}        # 字只来自字形库的人裁入库记录
-    assert _pin_level_ev({}, "v:1:1:1", "二") == {}                               # 读不到级别（GUJI_PIN_LEVELS=0 或没走 human_chars）：不写
+    assert _pin_level_ev({}, "v:1:1:1", "二") == {}                               # 读不到级别（没走 human_chars）：不写

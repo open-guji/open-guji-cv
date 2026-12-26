@@ -58,6 +58,10 @@ def test_blocked_gap_halfcell_nonmember_or_partner_only():
 
 
 def test_seed_admit_param_off_not_dumped():
+    import pytest
     from open_guji_cv.steps.seed_admit import SeedAdmitParams
-    assert "group_flow_ref_pair_coord" not in SeedAdmitParams().model_dump()     # 缺省开（12-21）：缺省不进 dump
-    assert SeedAdmitParams(group_flow_ref_pair_coord=False).model_dump()["group_flow_ref_pair_coord"] is False
+    assert "group_flow_ref_pair_coord" not in SeedAdmitParams.model_fields
+    assert "group_flow_ref_pair_coord" not in SeedAdmitParams().model_dump()
+    assert SeedAdmitParams(group_flow_ref_pair_coord=True).model_dump() == SeedAdmitParams().model_dump()
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(group_flow_ref_pair_coord=False)

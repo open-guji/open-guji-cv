@@ -48,6 +48,10 @@ def test_same_skip_ref_same_or_admit_same_even_if_tops_differ():
 
 
 def test_param_off_not_in_dump():
+    import pytest
     assert FlowConfig(groups=()).pair_same_skip is False
-    assert "group_flow_pair_same_skip" not in SeedAdmitParams().model_dump()     # 缺省开（12-21）：缺省不进 dump
-    assert SeedAdmitParams(group_flow_pair_same_skip=False).model_dump()["group_flow_pair_same_skip"] is False
+    assert "group_flow_pair_same_skip" not in SeedAdmitParams.model_fields
+    assert "group_flow_pair_same_skip" not in SeedAdmitParams().model_dump()
+    assert SeedAdmitParams(group_flow_pair_same_skip=True).model_dump() == SeedAdmitParams().model_dump()
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(group_flow_pair_same_skip=False)

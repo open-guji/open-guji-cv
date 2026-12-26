@@ -82,9 +82,15 @@ _BOX_ON_1 = [0, 0, 100, 100]
 
 
 def test_prefer_u_over_box(monkeypatch):
+    # GUJI_RULING_POS_GATE 缺省开时，u 与框落格不一致会被升为 review/pos_mismatch（见 test_patch_e_wiring.py）；
+    # 此处显式关掉位置闸，验证 u_prefer 本身「框偏时仍选 u 并写 warn」的退路语义。
+    monkeypatch.setenv("GUJI_RULING_POS_GATE", "0")
     r = _run2(monkeypatch, [_ev_box("1:38:4:2", 971, _BOX_ON_1)], {"1:38:4:2": 971, "1:38:4:1": 969}, True)[0]
     assert (r["status"], r["bound"], r["anchor"]) == ("valid", "1:38:4:2", "u")
     assert r["box_bound"] == "1:38:4:1" and r["warn"] == "rebound_u_mismatch"
+    monkeypatch.delenv("GUJI_RULING_POS_GATE", raising=False)
+    r_on = _run2(monkeypatch, [_ev_box("1:38:4:2", 971, _BOX_ON_1)], {"1:38:4:2": 971, "1:38:4:1": 969}, True)[0]
+    assert (r_on["status"], r_on["why"], r_on["pos_status"]) == ("review", "pos_mismatch", "mismatch")
 
 
 def test_off_binds_by_box_and_only_warns(monkeypatch):

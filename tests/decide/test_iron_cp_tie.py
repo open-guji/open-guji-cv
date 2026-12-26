@@ -19,7 +19,9 @@ def test_book_canonical_merge_exempt():
 
 
 def test_param_default_on_and_hash_neutral():
-    p = SeedAdmitParams()
-    assert p.iron_cp_tie is True
-    assert "iron_cp_tie" not in p.model_dump(context={"hash": True})
-    assert SeedAdmitParams(iron_cp_tie=False).model_dump(context={"hash": True})["iron_cp_tie"] is False
+    import pytest
+    assert "iron_cp_tie" not in SeedAdmitParams.model_fields
+    assert "iron_cp_tie" not in SeedAdmitParams().model_dump(context={"hash": True})
+    assert SeedAdmitParams(iron_cp_tie=True).model_dump() == SeedAdmitParams().model_dump()
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(iron_cp_tie=False)

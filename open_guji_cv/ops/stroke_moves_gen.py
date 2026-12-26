@@ -51,12 +51,86 @@ def same_words(char: str) -> set[str]:
     return {char} | {v for v, src in variants_of(char) if REF_VARIANT_SOURCES & set(src)}
 
 
-def ref_chars(ctx, page: int) -> dict[tuple[int, int, str], str]:
-    """第四步逐字对位给每格配的整理本字（`align_ref`，字认对没认对都要）：{(列, 格号, a/b): 字}。没跑过对位的页是空的。"""
+def _is_stroke_move(col) -> bool:
+    return any(str(f).startswith("stroke_move") for f in (getattr(col, "flags", None) or []))
+
+
+def _winning_alt_map(ctx, page: int) -> dict[int, str]:
+    """本页定字收尾（`char_decide`／`seed_admit`）或 `align_ref` 挑中的备选列：{列: alt_id}。
+    没有产物或没有换列 → {}。复用 `products.alt_id.alt_cols_map`。"""
+    from open_guji_cv.products.alt_id import alt_cols_map
+    from open_guji_cv.products.alt_view import alt_cols_of
+    store = getattr(ctx, "store", None)
+    book = getattr(getattr(ctx, "book", None), "id", None)
+    if store is None or not book:
+        return {}
+    return alt_cols_map(alt_cols_of(book, page, store))
+
+
+def winning_columns(ctx, page: int, cells) -> list[tuple[object, str | None]]:
+    """本页每列的胜出切法：[(ColumnCells, base_alt_id)]。
+
+    `char_decide`／`seed_admit`（或 `align_ref`）的 `alt_cols` 选中了某份备选时，
+    用 `cells.alt_of(col, alt_id)` 替代主列并记 `base_alt_id=alt_id`；没有换列或 `alt_of` 返回 None 时
+    退回主列且 `base_alt_id=None`。若挑中的备选本身是 `stroke_move`（本表自己出的），
+    退回原表记录的非 `stroke_move` `base_alt_id`（若有）或主列，避免重跑自噬。"""
+    alt_map = _winning_alt_map(ctx, page)
+    if not alt_map:
+        return [(c, None) for c in cells.columns]
+    prev_rows: dict[int, dict] | None = None
+    out: list[tuple[object, str | None]] = []
+    for c in cells.columns:
+        aid = alt_map.get(c.col)
+        if not aid:
+            out.append((c, None))
+            continue
+        alt = cells.alt_of(c.col, aid)
+        if alt is not None and _is_stroke_move(alt):
+            if prev_rows is None:
+                from open_guji_cv.core import stroke_moves
+                book = getattr(getattr(ctx, "book", None), "id", None)
+                prev_rows = stroke_moves.page_rows(book, page) if book else {}
+            prev_base = (prev_rows.get(c.col) or {}).get("base_alt_id")
+            if prev_base:
+                cand = cells.alt_of(c.col, prev_base)
+                if cand is not None and not _is_stroke_move(cand):
+                    out.append((cand, prev_base))
+                    continue
+            out.append((c, None))
+            continue
+        if alt is not None:
+            out.append((alt, aid))
+        else:
+            out.append((c, None))
+    return out
+
+
+def ref_chars(ctx, page: int, alt_map: dict[int, str] | None = None) -> dict[tuple[int, int, str], str]:
+    """第四步逐字对位给每格配的整理本字（`align_ref`，字认对没认对都要）：{(列, 格号, a/b): 字}。没跑过对位的页是空的。
+
+    胜出切法为备选列（`alt_map` 或本页 `char_decide`／`seed_admit` 的 `alt_cols`）时，该列优先读 `align_ref`
+    对应备选视图（`alt_draft`／`alt_more`）的 `chars`；缺该列或无 `chars` 时退回主 `align_ref.chars`。"""
     from open_guji_cv.core.spec import page_key
+    from open_guji_cv.products.alt_view import draft_for
     if not ctx.store.path(ctx.book.id, "align_ref", page_key(page)).exists():
         return {}
-    return {(r.col, r.slot, r.sub or ""): r.align_char for r in ctx.product("align_ref", page).chars or [] if r.align_char}
+    ar = ctx.product("align_ref", page)
+    out = {(r.col, r.slot, r.sub or ""): r.align_char for r in ar.chars or [] if r.align_char}
+    if alt_map is None:
+        alt_map = _winning_alt_map(ctx, page)
+    for col, aid in sorted((alt_map or {}).items()):
+        cand, draft = draft_for(ar, aid)
+        if draft is None or col not in cand:
+            continue
+        alt_recs = {
+            (r.col, r.slot, r.sub or ""): r.align_char
+            for r in (getattr(draft, "chars", None) or [])
+            if r.col == col and r.align_char
+        }
+        if alt_recs:
+            out = {k: v for k, v in out.items() if k[0] != col}
+            out.update(alt_recs)
+    return out
 
 
 def tracks(cells: list) -> list[list]:
@@ -180,27 +254,40 @@ def _image(ctx, page: int, col: int) -> np.ndarray:
 
 def look_page(ctx, page: int, read, like) -> list[dict]:
     """一页里整理本支持的改法（表行）。人定的列、职名列不看。"""
-    refs = ref_chars(ctx, page)
     pc = ctx.product("cells", page)
+    cols = winning_columns(ctx, page, pc)
+    used_alt = {col.col: aid for col, aid in cols if aid}
+    refs = ref_chars(ctx, page, used_alt)
+    if not refs:
+        return []
     out = []
-    for col in pc.columns:
+    for col, base_alt_id in cols:
         mine = {k[1:]: v for k, v in refs.items() if k[0] == col.col}
         if not col.ok or not col.content_x or not mine or "roster" in (col.flags or []):
             continue
         img = _image(ctx, page, col.col)
         got = column_row(img, col, col.period or pc.period, read, mine, like)
         if got and got.get("by_ref"):
-            out.append({"vol": ctx.book.id, "page": page, "col": col.col, "lines_h": int(img.shape[0]), "src": SRC, **got})
+            row = {"vol": ctx.book.id, "page": page, "col": col.col, "lines_h": int(img.shape[0]), "src": SRC}
+            if base_alt_id is not None:
+                row["base_alt_id"] = base_alt_id
+            out.append({**row, **got})
     return out
 
 
 def input_key(ctx, page: int) -> str | None:
-    """本页输入摘要：主切法的列、整理本对位字、算法修订号。没有对位字（没整理本、没跑到第四步）→ None，不用看。
-    备选列不算：本表自己就会让它变。"""
-    refs = ref_chars(ctx, page)
+    """本页输入摘要：胜出切法的列（主切法，或定字挑中的非笔画归属备选列）、整理本对位字、算法修订号。
+    没有对位字（没整理本、没跑到第四步）→ None，不用看。笔画归属自己出的备选列不算：本表自己就会让它变。"""
+    from open_guji_cv.core.spec import page_key
+    if not ctx.store.path(ctx.book.id, "align_ref", page_key(page)).exists():
+        return None
+    pc = ctx.product("cells", page)
+    win = winning_columns(ctx, page, pc)
+    used_alt = {col.col: aid for col, aid in win if aid}
+    refs = ref_chars(ctx, page, used_alt)
     if not refs:
         return None
-    cols = [c.model_dump(mode="json") for c in ctx.product("cells", page).columns]
+    cols = [c.model_dump(mode="json") for c, _ in win]
     raw = json.dumps([REV, cols, sorted([*k, v] for k, v in refs.items())], sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 

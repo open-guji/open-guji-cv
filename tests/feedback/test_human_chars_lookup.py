@@ -217,15 +217,14 @@ def test_stale_marks_follow_volume_rename(tmp_path, monkeypatch):
 
 
 def test_stale_follow_rename_enters_params_hash_only_when_on():
-    """书层写 `stale_follow_rename: true` 时参数进 dump、seed_admit 的 params_hash 变（开的册从 seed_admit 起判过期）；
-    缺省关不进 dump、指纹与加参数前相同（CV0 2026-12-01 的合并条件）。"""
-    from open_guji_cv.core.engine import params_hash
+    """2026-12-26 Batch B1-2 退役（_RETIRED=False）：写 false 照读、不进 dump，写 true 报错。"""
+    import pytest
     from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
-    off, off2, on = SeedAdmitParams(), SeedAdmitParams(stale_follow_rename=False), SeedAdmitParams(stale_follow_rename=True)
-    assert "stale_follow_rename" not in off.model_dump()
-    assert on.model_dump()["stale_follow_rename"] is True
-    assert on.model_dump(mode="json", context={"hash": True})["stale_follow_rename"] is True
-    assert params_hash(off) == params_hash(off2) != params_hash(on)
+    assert "stale_follow_rename" not in SeedAdmitParams.model_fields
+    assert "stale_follow_rename" not in SeedAdmitParams().model_dump()
+    assert SeedAdmitParams(stale_follow_rename=False).model_dump() == SeedAdmitParams().model_dump()
+    with pytest.raises(ValueError, match="退役"):
+        SeedAdmitParams(stale_follow_rename=True)
 
 
 def test_unrec_voids_earlier_char_like_figure(tmp_path):
