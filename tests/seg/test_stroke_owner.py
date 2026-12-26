@@ -99,6 +99,8 @@ def test_known_text_decides_when_both_sides_read_well():
     assert SO.by_ref(one, {1: "高"}) and not SO.by_ref(one, {1: "二"}) and not SO.by_ref(replace(got, fits={1: (.6, .8)}), {1: "高"})
     # 挪了两条格界，另一条两侧都没有字可比：不算
     assert SO.ref_supports([0, 1], [0], {1: (.01, .8)}) and not SO.ref_supports([0, 1, 4, 5], [0, 4], {1: (.01, .8)})
+    # 两格都只涨一点：不算（三国志 06:126:8「遷轉」）
+    assert not SO.ref_supports([0, 1], [0], {0: (.546, .706), 1: (.469, .678)}) and SO.ref_supports([0, 1], [0], {0: (.546, .706), 1: (.4, .678)})
     assert np.array_equal(SO.reassign(down, 2, P, read, [{"二"}, {"日"}], like).owner, up)
     # 该有的字怎么分都认不出来：那一格退回看首位概率，不算「按整理本比过」
     got = SO.reassign(up, 2, P, read, [{"一"}, {"龜"}], like)
