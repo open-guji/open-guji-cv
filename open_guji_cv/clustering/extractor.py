@@ -2477,6 +2477,10 @@ def end_cell_verdict(
             valid.append((x, y, w, h, area))
     if not valid:
         return "blank"
+    # 贴左右边沿的细竖条残渣（如断框竖线、18×42 窄条）即便离上下框带 ≥0.8×cell_h 或高度 ≥0.35×cell_h，也不应裸放为无旗 char
+    if all((x <= 4 or x + w >= W - 4) and w <= 0.25 * W and h >= 1.5 * w
+           for x, _y, w, h, _a in valid):
+        return "suspect_keep"
     if any(v[3] >= TAIL_JUNK_W2W_H * cell_h for v in valid):
         return "char"
     if dist_to_frame is not None and dist_to_frame >= TAIL_FAR_FRAME_RATIO * cell_h:

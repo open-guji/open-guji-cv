@@ -232,7 +232,8 @@ def test_cell_state_decoupled_and_code_deps_slim():
         elif isinstance(node, ast.Import):
             assert all("seed_admit_cell_state" not in a.name for a in node.names)
     deps = STEPS["cell_state"].spec.code_deps
-    assert len(deps) <= 12, f"code_deps too large ({len(deps)}): {deps}"
+    # seed_admit_params 拆分出 seed_admit_params_tables 后须成对登记，上限由 12 调至 13
+    assert len(deps) <= 13, f"code_deps too large ({len(deps)}): {deps}"
     assert "open_guji_cv.steps.seed_admit_cell_state" not in deps
     assert "open_guji_cv.steps.seed_admit" not in deps
     opt_c = set(STEPS["cell_state"].spec.optional_consumes)
