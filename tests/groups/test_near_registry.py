@@ -606,3 +606,101 @@ def test_registered_queries_match_flow_groups_and_exclude_pairs(tmp_path):
                              {"evidence": {"why": "abstain:no_ink"}}, {"char": pc[0], "candidates": [(pc[1], 0.9)]})
     assert res_pair["why"] == "abstain:no_ink"
 
+
+def test_sa23_registered_queries_match_flow_groups_and_exclude_pairs(monkeypatch):
+    """SA23 迁移等价契约：10 处迁移点按 g.registered 过滤，结果与 FLOW_GROUPS 192 组完全一致且排除 p:* 单立对。"""
+    from types import SimpleNamespace
+    from open_guji_cv.groups import edge_pairs, near_knn, near_registry as NR, release_gate
+    from open_guji_cv.groups.registry import FLOW_GROUPS
+    from open_guji_cv.steps import seed_admit_common as SAC, seed_admit_groups as SAG, seed_admit_veto as SAV
+
+    reg = NR.load()
+    pairs = [gid for gid, g in reg.groups.items() if not g.registered]
+    assert pairs and all(gid.startswith(NR.PAIR_PREFIX) for gid in pairs)
+    reg_chars = frozenset(c for g in FLOW_GROUPS.values() for c in g.members)
+    sample_pair = pairs[0]
+    pair_only_pair = next(gid for gid in pairs if set(reg.groups[gid].chars).isdisjoint(reg_chars))
+    pc = list(reg.groups[pair_only_pair].chars)
+
+    # edge_pairs._group_chars / _group_kinds (#4, #5)
+    edge_pairs._group_chars.cache_clear()
+    edge_pairs._group_kinds.cache_clear()
+    assert edge_pairs._group_chars() == reg_chars
+    exp_kinds: dict[str, set[str]] = {}
+    for g in FLOW_GROUPS.values():
+        for c in g.members:
+            exp_kinds.setdefault(c, set()).add(getattr(g, "kind", None) or "")
+    assert edge_pairs._group_kinds() == {k: frozenset(v) for k, v in exp_kinds.items()}
+
+    # release_gate._near_group_mates (#6)
+    release_gate._near_group_mates.cache_clear()
+    exp_mates: dict[str, set[str]] = {}
+    for g in FLOW_GROUPS.values():
+        if getattr(g, "kind", "near_form") != "near_form":
+            continue
+        mem = set(g.members)
+        for c in mem:
+            exp_mates.setdefault(c, set()).update(mem - {c})
+    assert release_gate._near_group_mates() == exp_mates
+
+    # seed_admit_common._fold_hold / _pair_facts (#14, #15)
+    reg_gid = next(iter(FLOW_GROUPS))
+    reg_c = next(iter(FLOW_GROUPS[reg_gid].members))
+    assert SAC._fold_hold(SimpleNamespace(evidence={"fold_pending": {"group": reg_gid}}), reg_c) is True
+    assert SAC._fold_hold(SimpleNamespace(evidence={"fold_pending": {"group": sample_pair}}), reg.groups[sample_pair].chars[0]) is False
+    assert SAC._fold_hold(SimpleNamespace(evidence={"fold_pending": {"group": pair_only_pair}}), pc[0]) is False
+
+    SAC._pair_facts.cache_clear()
+    reg_pair_gid = next(gid for gid, g in FLOW_GROUPS.items() if len(g.members) >= 2)
+    ra, rb = sorted(FLOW_GROUPS[reg_pair_gid].members)[:2]
+    exp_pg = tuple(sorted((gid, getattr(g, "kind", "") or "") for gid, g in FLOW_GROUPS.items()
+                          if ra in g.members and rb in g.members))
+    assert SAC._pair_facts(ra, rb, False).groups == exp_pg
+    assert SAC._pair_facts(pc[0], pc[1], False).groups == ()
+
+    # seed_admit_groups._group_members / _group_variant / _override_ok (#16, #17, #18)
+    for gid, g in FLOW_GROUPS.items():
+        assert SAG._group_members(gid) == g.members
+        assert SAG._group_variant(gid) == (g.kind == "variant")
+    assert SAG._group_members(sample_pair) == frozenset()
+    assert SAG._group_members(None) == frozenset()
+    assert SAG._group_variant(sample_pair) is False
+    assert SAG._override_ok([reg_pair_gid], ra, rb) is True
+    assert SAG._override_ok([pair_only_pair], pc[0], pc[1]) is False
+
+    # seed_admit_groups._fold_pass (#19)：p:* 单立对不得当作注册折叠组放行
+    rec = SimpleNamespace(
+        id="v:1:1:1", char=pc[0], admit=False, provenance="match", channel=None,
+        doubts=[], evidence={"group": {"id": pair_only_pair}},
+    )
+    p = SimpleNamespace(
+        fold_groups=(pair_only_pair,), fold_ref_char=True, fold_ruling_first=False,
+        fold_occluded=False, fold_occluded_lib_max_cov=None, fold_coord_ref=False,
+        fold_lib_top_in_group=False, fold_aspect=None, fold_aspect_ctx_veto=None,
+        fold_ctx_vias=(), fold_ctx_strong=False,
+    )
+    assert SAG._fold_pass(p, [SimpleNamespace(chars=[rec])], {rec.id: (pc[0],)}) == 0
+    assert rec.admit is False
+
+    # seed_admit_veto._witness3_knn_veto_fn (#21)：skip_groups 里的 p:* 单立对不得触发跳过
+    seen = {}
+    fake_model = {
+        "skip_groups": [pair_only_pair, reg_pair_gid],
+        "skip_chars": set(),
+        "votes_min": 3, "full_votes_min": 3, "guard": 1.0,
+    }
+    monkeypatch.setattr(near_knn, "load", lambda _p: fake_model)
+    monkeypatch.setattr(SAV._C, "_page_patch", lambda *_a: "img")
+
+    def fake_judge(_img, _m, cs):
+        seen["cs"] = cs
+        return {"pick": cs[0], "votes": 3, "ratio": 1.0, "full": cs[0], "full_votes": 3, "nn": 0.1}
+
+    monkeypatch.setattr(near_knn, "judge", fake_judge)
+    veto = SAV._witness3_knn_veto_fn(SimpleNamespace(group_flow_near_knn="dummy"), None, 1)
+    assert veto(1, SimpleNamespace(slot=1, sub=None), ra, rb) is None  # 注册组跳过
+    assert "cs" not in seen
+    res = veto(1, SimpleNamespace(slot=1, sub=None), pc[0], pc[1])  # p:* 不跳过
+    assert res is not None and res["pick"] == pc[0] and seen["cs"] == [pc[0], pc[1]]
+
+
