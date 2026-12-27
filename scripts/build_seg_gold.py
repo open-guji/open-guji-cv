@@ -766,7 +766,7 @@ def _derive_review_flags(
 ) -> list[str]:
     flags = set(external_flags)
     all_cells = (old_cells or []) + (new_cells or [])
-    if any("tail_junk" in c["flags"] for c in all_cells):
+    if any("tail_junk" in c["flags"] or "tail_junk_suspect" in c["flags"] for c in all_cells):
         flags.add("tail_junk_suspect")
     if any("edge_frame_only" in c["flags"] for c in all_cells):
         flags.add("edge_frame_only")

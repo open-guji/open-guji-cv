@@ -626,3 +626,9 @@ def test_shift_space_page_vs_col_and_origin_shift_only(
     assert json_out["overall"]["origin_shift_only"] == 1
     assert json_out["overall"]["origin_shift_only_pct"] == 33.33
 
+
+def test_derive_review_flags_includes_tail_junk_suspect_alone():
+    """Round 6-B：仅带 tail_junk_suspect（不含 tail_junk）的列（如史記 38:15:c1）也须透传进 review_flags。"""
+    cells = [{"flags": ["suspect_empty", "off_center", "boundary_ink", "tail_junk_suspect"]}]
+    assert "tail_junk_suspect" in bsg._derive_review_flags([], cells, set())
+
