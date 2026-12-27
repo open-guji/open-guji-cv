@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（CV2 12-26，开关清理批 7；**指纹变更：无**，`params_hash` 全 8 组配置逐位 0 差）：退役批 6A 延后的其余 8 项零覆写 `RowSegmentParams` 字段（`90 → 82`，CV2 7 步总计 `178 → 170`，较 `278` 累计 `-108 / -38.8%`），全部收成模块常量并登记进 `core/retired_params.py`（`step_version="1.59"`、`since="0.12.47"`）：6 项恒值 `in_dump="always"`（`ink_threshold=128`、`min_ink_ratio=0.01`、`raise_tol=2.0`、`detect_jiazhu=True`、`seam_band=20`、`detect_bottom_bar=True`，指纹补回原值逐位不变）与 2 项缺省关 `in_dump="never"`（`jiazhu_seam_prior=0.0`、`jiazhu_tail_widen=0.0`）。同步更新 `scripts/` 3 个脚本直引常量、最小更新 `tests/impl/test_jiazhu_seam_prior.py` 与 `tests/products/test_alt_cut.py` 断言，并重生成 `doc/2-切字/步骤与产物.md`。
+
 ## [0.12.47] - 2026-12-26
 
 > 底库 `b51` 不变（`check_base_corpus.py` 核对 71 个文件一致）。**指纹变更（对 `v0.12.46`）：`border_detect_gate`、`column_geometry`、`column_gate`、`row_segment`、`cell_shrink`、`cut_gate`、`glyph_match`、`glyph_near`、`cell_traits`、`glyph_analyzer`、`context_rank`、`glyph_final`、`char_decide`、`cell_state`、`group_decision`、`decide_gate` 起过期**（共 16 步；已出 v0.1 的册只标过期、不自动重跑）。

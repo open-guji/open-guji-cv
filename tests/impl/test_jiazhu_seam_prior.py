@@ -1,8 +1,15 @@
 """`jiazhu_split.seam_prior_snap`（`row_segment.jiazhu_seam_prior`，CV2 2026-12-22）：缝离本列中位缝太远、原缝压墨、中位缝旁更干净时挪过去。"""
 import numpy as np
 
+import pytest
+
+from open_guji_cv.core import retired_params as rp
 from open_guji_cv.impl.keben import jiazhu_split as js
-from open_guji_cv.steps.row_segment import RowSegmentParams
+from open_guji_cv.steps.row_segment import (
+    JIAZHU_SEAM_PRIOR,
+    JIAZHU_TAIL_WIDEN,
+    RowSegmentParams,
+)
 
 
 def _patch(w=190, h=120, ink_cols=(), thick=8):
@@ -47,10 +54,13 @@ def test_short_column_and_tail_a_untouched():
     assert js.seam_prior_snap(runs, {3}, patches, ref_w=190.0, tol=0.1) == runs         # 段尾单字不动
 
 
-def test_param_default_off_not_dumped():
-    p = RowSegmentParams()
-    assert p.jiazhu_seam_prior == 0.0 and "jiazhu_seam_prior" not in p.model_dump()
-    assert RowSegmentParams(jiazhu_seam_prior=0.1).model_dump().get("jiazhu_seam_prior") == 0.1
+def test_param_retired_default_off():
+    assert "jiazhu_seam_prior" not in RowSegmentParams.model_fields
+    assert JIAZHU_SEAM_PRIOR == 0.0
+    assert rp.RETIRED["row_segment.jiazhu_seam_prior"].value == 0.0
+    assert rp.check_layer({"row_segment": {"jiazhu_seam_prior": 0.0}}, "test") == {"row_segment": {}}
+    with pytest.raises(rp.RetiredParamError):
+        rp.check_layer({"row_segment": {"jiazhu_seam_prior": 0.1}}, "test")
 
 
 # ── jiazhu_tail_widen（单字尾 a 格左缘放宽）──────────────────────────────
@@ -74,7 +84,10 @@ def test_tail_left_edge_respects_max_back_and_none_when_inside():
     assert js.tail_left_edge(p, 90.0, max_back=60.0) is None
 
 
-def test_tail_widen_param_default_off_not_dumped():
-    p = RowSegmentParams()
-    assert p.jiazhu_tail_widen == 0.0 and "jiazhu_tail_widen" not in p.model_dump()
-    assert RowSegmentParams(jiazhu_tail_widen=0.3).model_dump().get("jiazhu_tail_widen") == 0.3
+def test_tail_widen_param_retired_default_off():
+    assert "jiazhu_tail_widen" not in RowSegmentParams.model_fields
+    assert JIAZHU_TAIL_WIDEN == 0.0
+    assert rp.RETIRED["row_segment.jiazhu_tail_widen"].value == 0.0
+    assert rp.check_layer({"row_segment": {"jiazhu_tail_widen": 0.0}}, "test") == {"row_segment": {}}
+    with pytest.raises(rp.RetiredParamError):
+        rp.check_layer({"row_segment": {"jiazhu_tail_widen": 0.3}}, "test")
