@@ -14,6 +14,8 @@
 
 ## [未发版]
 
+- PATCH（12-27，表格页测试集与 bench；**指纹变更：无**）：新增 bench `table-grid`、`table-cut`（`eval/benches/table.py`、`eval/table_metrics.py`，金标在 open-guji-dataset `table/`）；设计 `doc/design/表格处理-CV1到4步.md`。算法未动。
+
 - PATCH（CV3 12-27，开关清理批 6＋性质化＋遥测守护；**指纹变更：无**，`glyph_match`/`cell_traits`/`glyph_ocr`/`rare_candidates` 4 步 `params_hash` 逐位零变化〔`in_dump="always"` 补回原值〕；`corpus_pin` 去掉残留非步骤名 `glyph_agree`）：
   - 结合 D1＋`guji-jobs` 全量 22,168 条任务 `job.spec` 零覆写审计，退役 9 项字段并收成模块常量：`glyph_match.{same_cov,same_wmax,cell_budget_s}`（`never`）、`glyph_match.max_candidates=5`、`cell_traits.cellq_keep=0.3`、`glyph_ocr.topk=50`、`rare_candidates.{k=10,struct_rerank=False,struct_probe=""}`（`always`），重生成 `doc/3-识字/步骤与产物.md`。
   - 新增 CV3 性质驱动配置层 `core/read_properties.py`（`carrier`/`taboo_strokes`/`is_dictionary`，纯数据零 `code_hash` 影响）及单测 `tests/core/test_read_properties.py`。
