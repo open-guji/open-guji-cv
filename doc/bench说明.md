@@ -75,6 +75,19 @@
 - **负责**：CV1；**耗时档**：light
 - **怎么跑**：`guji bench run seal-box --book <书id>`（加 `--publish` 写中心库；`guji bench show seal-box --book <书id> --history` 看历次）
 
+## table-grid
+
+**登记名**：1b 表格页横竖线与单元格
+
+- **量什么**：表格页的横线竖线找得全不全、有没有多，单元格的框和行列号对不对。金标是史記 08 冊 109–112 頁，看图录的，没有逐字校对。
+- 金标页当作已点名的表格页跑，不看册配置里 `table_grid` 开没开。半文半表页只比表框以内。
+- `img_mismatch` 不为 0，说明用的页图不是金标那张。
+- **主指标**：lines_ok_rate＝横竖线不漏不多的页占比，偏差 12 px 以内算对。（越高越好）
+- **护栏**（变坏就判 regressed）：`flip_worse`
+- **涉及的 Step**：`border_detect_gate`
+- **负责**：CV1、CV2（12-27 起草，待认领）；**耗时档**：light
+- **怎么跑**：`guji bench run table-grid --book 988g3f0wsu`（加 `--publish` 写中心库；`guji bench show table-grid --book 988g3f0wsu --history` 看历次）
+
 ## unsupported-layout
 
 **登记名**：1a/2 版式未支持闸（正文误判必须 0）
@@ -180,6 +193,19 @@
 - **涉及的 Step**：`column_warp`、`column_band`、`column_end`、`row_segment`、`cell_shrink`、`cut_gate`
 - **负责**：CV2；**耗时档**：heavy
 - **怎么跑**：`guji bench run cut-vol --book <书id>`（加 `--publish` 写中心库；`guji bench show cut-vol --book <书id> --history` 看历次）
+
+## table-cut
+
+**登记名**：2d 表格单元格内切字（短行、空行、字框）
+
+- **量什么**：一个单元格里切成几条短行、每行几个字、字框准不准。格内空行也算一行，现有算法不出空行，这一项必为 0。
+- 跑两遍：喂标准格框（主指标，只量切字）；喂实际线检的格框（指标名带 `e2e_`，两步连着量）。
+- `cell_lines_ok_noblank` 不计空行，`empty_dirty` 是空格里切出了字的格数。
+- **主指标**：cell_lines_ok＝各短行字数从右到左全对的格占比，只数有字的格。（越高越好）
+- **护栏**（变坏就判 regressed）：`flip_worse`
+- **涉及的 Step**：`table_chars`
+- **负责**：CV1、CV2（12-27 起草，待认领）；**耗时档**：light
+- **怎么跑**：`guji bench run table-cut --book 988g3f0wsu`（加 `--publish` 写中心库；`guji bench show table-cut --book 988g3f0wsu --history` 看历次）
 
 # 3 识字
 
