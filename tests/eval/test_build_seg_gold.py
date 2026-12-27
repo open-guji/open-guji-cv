@@ -632,3 +632,105 @@ def test_derive_review_flags_includes_tail_junk_suspect_alone():
     cells = [{"flags": ["suspect_empty", "off_center", "boundary_ink", "tail_junk_suspect"]}]
     assert "tail_junk_suspect" in bsg._derive_review_flags([], cells, set())
 
+
+def test_empty_only_shift_reporting_preserves_tier(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    """Round 7-B：diff_summary 补充 max_edge_page_real 与 empty_only_shift，不放宽 tier/strata 安全规则。"""
+    old_dir = tmp_path / "old"
+    new_dir = tmp_path / "new"
+
+    old_cols = [
+        # col 1: top empty sliver shifts 40px, real char shifts 1px -> empty_only_shift=True, still needs_review
+        {
+            "col": 1,
+            "chars": [
+                _make_char([0, 0, 100, 20], [50, 50, 150, 70], kind="empty", cell_type="empty"),
+                _make_char([0, 30, 100, 130], [50, 80, 150, 180], kind="char", cell_type="char"),
+            ],
+        },
+        # col 2: empty shifts 40px AND real char shifts 15px -> empty_only_shift=False
+        {
+            "col": 2,
+            "chars": [
+                _make_char([0, 0, 100, 20], [50, 50, 150, 70], kind="empty", cell_type="empty"),
+                _make_char([0, 30, 100, 130], [50, 80, 150, 180], kind="char", cell_type="char"),
+            ],
+        },
+        # col 3: all-empty column shifts 25px -> max_edge_page_real=None, empty_only_shift=True
+        {
+            "col": 3,
+            "chars": [
+                _make_char([0, 0, 100, 20], [50, 50, 150, 70], kind="empty", cell_type="empty"),
+            ],
+        },
+        # col 4: struct_diff -> max_edge_page_real=None, empty_only_shift=False
+        {
+            "col": 4,
+            "chars": [
+                _make_char([0, 30, 100, 130], [50, 80, 150, 180], kind="char", cell_type="char"),
+            ],
+        },
+    ]
+    new_cols = [
+        {
+            "col": 1,
+            "chars": [
+                _make_char([0, 0, 100, 60], [50, 50, 150, 110], kind="empty", cell_type="empty"),
+                _make_char([0, 30, 100, 131], [50, 80, 150, 181], kind="char", cell_type="char"),
+            ],
+        },
+        {
+            "col": 2,
+            "chars": [
+                _make_char([0, 0, 100, 60], [50, 50, 150, 110], kind="empty", cell_type="empty"),
+                _make_char([0, 30, 100, 145], [50, 80, 150, 195], kind="char", cell_type="char"),
+            ],
+        },
+        {
+            "col": 3,
+            "chars": [
+                _make_char([0, 0, 100, 45], [50, 50, 150, 95], kind="empty", cell_type="empty"),
+            ],
+        },
+        {
+            "col": 4,
+            "chars": [
+                _make_char([0, 30, 100, 130], [50, 80, 150, 180], kind="char", cell_type="char"),
+                _make_char([0, 140, 100, 240], [50, 190, 150, 290], kind="char", cell_type="char"),
+            ],
+        },
+    ]
+
+    _write_char_index(old_dir, "01", 1, old_cols, cv_version="1.0.0")
+    _write_char_index(new_dir, "01", 1, new_cols, cv_version="1.1.0")
+    out_jsonl = tmp_path / "empty_shift.jsonl"
+    assert bsg.main(
+        ["compare", "--book-id", "bookE", "--old-dir", str(old_dir), "--new-dir", str(new_dir), "--out", str(out_jsonl)]
+    ) == 0
+    rows = {r["col"]: r for r in _read_jsonl(out_jsonl)}
+
+    assert rows[1]["diff_summary"]["max_edge_page"] == 40.0
+    assert rows[1]["diff_summary"]["max_edge_page_real"] == 1.0
+    assert rows[1]["diff_summary"]["empty_only_shift"] is True
+    assert rows[1]["tier"] == "needs_review"
+    assert "large_shift" in rows[1]["strata"]
+
+    assert rows[2]["diff_summary"]["max_edge_page"] == 40.0
+    assert rows[2]["diff_summary"]["max_edge_page_real"] == 15.0
+    assert rows[2]["diff_summary"]["empty_only_shift"] is False
+
+    assert rows[3]["diff_summary"]["max_edge_page"] == 25.0
+    assert rows[3]["diff_summary"]["max_edge_page_real"] is None
+    assert rows[3]["diff_summary"]["empty_only_shift"] is True
+    assert rows[3]["tier"] == "needs_review"
+
+    assert rows[4]["diff_summary"]["max_edge_page_real"] is None
+    assert rows[4]["diff_summary"]["empty_only_shift"] is False
+
+    capsys.readouterr()
+    assert bsg.main(["stats", str(out_jsonl)]) == 0
+    assert "empty_only_shift=2 (50.00%)" in capsys.readouterr().out
+
+    assert bsg.main(["stats", str(out_jsonl), "--json"]) == 0
+    j = json.loads(capsys.readouterr().out)
+    assert j["overall"]["empty_only_shift"] == 2
+    assert j["overall"]["empty_only_shift_pct"] == 50.0
