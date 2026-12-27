@@ -947,6 +947,8 @@ def _extract_tags(
             probes.add("probe:ai_pin_pair_check")
         elif item == "second_evidence_missing":
             probes.add("probe:ai_pin_second_evidence_missing")
+    if ev.get("probe_edge_clip"):
+        probes.add("probe:edge_clip_suspect")
     rop = ev.get("ref_only_probe")
     if isinstance(rop, dict):
         why = str(rop.get("why") or "")

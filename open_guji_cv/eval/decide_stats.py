@@ -190,6 +190,26 @@ def decide_stats(vol_dir: str | Path, ai_cells: set | None = None) -> dict[tuple
             p_sec = sum(1 for r in cells if "second_evidence_missing" in ((r.get("evidence") or {}).get("probe_ai_pin") or ()))
             out[("decide_evidence", "probe_ai_pin_pair_check_cells")] = Stat(p_pair, "cells", n)
             out[("decide_evidence", "probe_ai_pin_second_ev_cells")] = Stat(p_sec, "cells", n)
+        # edge_clip_suspect probe（W12，只记不拦）：缺 probe_edge_clip / decision_trace 时出 None + MISSING
+        has_edge_clip_field = any(
+            "probe_edge_clip" in (ev := (r.get("evidence") or {}))
+            or isinstance(ev.get("decision_trace"), dict)
+            for r in cells
+        )
+        if has_edge_clip_field:
+            p_clip = sum(
+                1 for r in cells
+                if bool((ev := (r.get("evidence") or {})).get("probe_edge_clip"))
+                or (
+                    isinstance((dt := ev.get("decision_trace")), dict)
+                    and "edge_clip_suspect" in (dt.get("hits") or ())
+                )
+            )
+            out[("decide_evidence", "probe_edge_clip_suspect_cells")] = Stat(p_clip, "cells", n)
+        else:
+            out[("decide_evidence", "probe_edge_clip_suspect_cells")] = Stat(
+                None, "cells", n, text="missing probe_edge_clip/decision_trace"
+            )
         machine = [r for r in adm if r.get("channel") != "human" and r.get("provenance") != "human"]
         wen = sum(1 for r in machine if (r.get("evidence") or {}).get("wenyi"))
         out[("decide_evidence", "admit_with_wenyi_rate")] = Stat(_rate(wen, len(machine)), "rate", len(machine))

@@ -231,6 +231,7 @@ POLICY_RULES: tuple[PolicyRule, ...] = (
     # ── 500+: PROBE_ONLY（只记不拦）────────────────────────────────────
     _r("ai_pin_pair_check", PolicyAction.PROBE_ONLY, RuleLayer.ENTRY_LOCK, 510, signal_tag="probe:ai_pin_pair_check", note="PLANNED：阶段 2-3 只记不拦"),
     _r("ai_pin_second_evidence", PolicyAction.PROBE_ONLY, RuleLayer.ENTRY_LOCK, 511, signal_tag="probe:ai_pin_second_evidence_missing", note="PLANNED：阶段 2-3 只记不拦"),
+    _r("edge_clip_suspect", PolicyAction.PROBE_ONLY, RuleLayer.GEOM, 512, legacy_gate="", signal_tag="probe:edge_clip_suspect", note="W12：尾行/首行裁边断画且存在分歧，只记不拦"),
 )
 
 
