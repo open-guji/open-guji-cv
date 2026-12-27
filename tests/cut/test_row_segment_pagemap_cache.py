@@ -125,3 +125,25 @@ def test_pins_empty_refuses_and_cache_reused(tmp_path, monkeypatch):
     d = PM._ensure_pins(_ctx(tmp_path), "pins.jsonl")
     assert d["how"] == "pins" and d["summary"] == {"pages_with_layout": 1, "columns": 2}
     assert PM._ensure_pins(_ctx(tmp_path), "pins.jsonl") == d and calls == [1]
+
+
+# ── 语料缺失／为空时的清晰报错（R5-4）──────────────────────────────────
+
+def test_halves_missing_corpus_raises_clear_error(tmp_path, monkeypatch):
+    missing = tmp_path / "daizhige"
+    monkeypatch.setattr(PM, "_dz_dir", lambda: missing)
+    with pytest.raises(FileNotFoundError, match=r"daizhige corpus not found.*\[0-9\]\[0-9\]\[0-9\]\[0-9\]\.jsonl") as exc:
+        PM._halves()
+    assert str(missing) in str(exc.value)
+
+
+def test_halves_empty_corpus_raises_clear_error(tmp_path, monkeypatch):
+    dz = tmp_path / "daizhige"
+    dz.mkdir()
+    (dz / "0001.jsonl").write_text("", encoding="utf-8")
+    monkeypatch.setattr(PM, "_dz_dir", lambda: dz)
+    PM._HALVES.clear()
+    with pytest.raises(ValueError, match="produced no half-leaves") as exc:
+        PM._halves()
+    assert str(dz) in str(exc.value) and "0001.jsonl" in str(exc.value)
+
