@@ -8,6 +8,11 @@
 #   owner    负责线
 #   todo     要做的事（没有就不写）
 entries:
+  - path: admit_scorer_v2_char.json
+    scope: 通用
+    readers: [steps/admit_policy.py, steps/admit_scorer.py, eval/open_review_triage.py]
+    owner: CV4
+    note: W15 十书 LOGO 单调校准打分卡（v2-char，只读 shadow 与待审高危排序，threshold_p_error=0.005）
   - path: carve_pairs/
     scope: 来自书:全唐文
     readers: [groups/release_gate.py（carve_pairs；seed_admit 书级 ruling_carve_pairs）]

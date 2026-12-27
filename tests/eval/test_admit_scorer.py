@@ -630,3 +630,55 @@ def test_shadow_scorecard_end_to_end_with_apply_policy_page(tmp_path: Path, monk
     sc_locked = rec_locked.evidence["decision_trace"]["scorer"]
     assert sc_locked["rail"] == "hold:vis_ruling"
 
+
+def test_bundled_v2_char_scorecard_valid_and_monotonic():
+    """Bundled config/admit_scorer_v2_char.json loads cleanly with strict monotonicity and W15 spec."""
+    from open_guji_cv.steps.admit_policy import bundled_shadow_scorecard_path
+
+    bundled_path = REPO_ROOT / "config" / "admit_scorer_v2_char.json"
+    assert bundled_shadow_scorecard_path().resolve() == bundled_path.resolve()
+    assert bundled_path.is_file()
+
+    card = CalibratedScorecard.load_json(bundled_path)
+    assert card.schema_version == FEATURE_SCHEMA_VERSION
+    assert card.threshold_p_error == 0.005
+    assert len(card.weights) == len(FEATURE_SPECS)
+    assert 2 <= len(card.calib_x) <= 64
+    assert len(card.calib_x) == len(card.calib_y)
+    assert all(a <= b for a, b in zip(card.calib_x, card.calib_x[1:]))
+    assert all(0.0 <= a <= b <= 1.0 for a, b in zip(card.calib_y, card.calib_y[1:]))
+
+    meta = dict(card.metadata)
+    assert meta.get("threshold_basis") == "w15_10book_logo_shadow_0.005"
+    assert len(card.fingerprint()) == 64
+
+    signs = feature_signs()
+    for name, w in card.weights:
+        if signs[name] == 1:
+            assert w >= 0.0, f"{name} sign=+1 violated: {w}"
+        elif signs[name] == -1:
+            assert w <= 0.0, f"{name} sign=-1 violated: {w}"
+
+    # Behavioral sanity & monotonicity on the bundled scorecard
+    clean_sig = _make_base_signal()
+    risky_sig = _make_base_signal(
+        candidates=CandidateSnapshot(
+            lib_top="天",
+            lib_top_cov=0.55,
+            lib_top2="夫",
+            lib_top2_cov=0.546,
+            lib_gap=0.004,
+            lib_verdict="unsure",
+            lib_origin="missing",
+            ref=CandidateRef(char="夫"),
+        ),
+        risks=frozenset({"risk:near_form", "risk:iron_vs_coord"}),
+    )
+    tr_clean = score_cell(clean_sig, card, char="天")
+    tr_risky = score_cell(risky_sig, card, char="天")
+    assert tr_clean.p_error < tr_risky.p_error
+    assert tr_clean.admit is True
+    assert tr_risky.admit is False
+    assert len(tr_risky.top_negative) >= 1
+
+

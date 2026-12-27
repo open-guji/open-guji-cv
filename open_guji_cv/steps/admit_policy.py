@@ -19,6 +19,7 @@ from collections import Counter
 from dataclasses import dataclass
 from enum import Enum
 from functools import lru_cache
+from pathlib import Path
 from typing import Any, Callable, Literal, Optional
 
 from . import admit_rules as _ar
@@ -640,6 +641,12 @@ def _should_write_trace(sig: CellSignals, compat_admit: bool, shadow_admit: bool
 
 
 SCORER_PATH_ENV = "GUJI_ADMIT_SCORER_PATH"
+BUNDLED_SCORER_ALIASES: frozenset[str] = frozenset({"bundled", "default", "v2", "v2_char"})
+
+
+def bundled_shadow_scorecard_path() -> Path:
+    """返回仓内随包发布的只读 v2-char 单调校准打分卡路径（`<repo_root>/config/admit_scorer_v2_char.json`）。"""
+    return Path(__file__).resolve().parents[2] / "config" / "admit_scorer_v2_char.json"
 
 
 @lru_cache(maxsize=8)
@@ -647,12 +654,25 @@ def _load_scorecard_cached(path_str: str) -> CalibratedScorecard:
     return CalibratedScorecard.load_json(path_str)
 
 
+def load_shadow_scorecard(spec: str | Path) -> CalibratedScorecard:
+    """按别名（`bundled|default|v2|v2_char`）或文件路径加载并按解析后路径缓存只读 `CalibratedScorecard`。"""
+    raw = str(spec).strip()
+    if raw.lower() in BUNDLED_SCORER_ALIASES:
+        target = bundled_shadow_scorecard_path().resolve()
+    else:
+        target = Path(raw).resolve()
+    return _load_scorecard_cached(str(target))
+
+
 def load_default_shadow_scorecard() -> Optional[CalibratedScorecard]:
-    """按需读取 `GUJI_ADMIT_SCORER_PATH` 并按路径缓存只读 `CalibratedScorecard`（未设/空串返回 None，零开销）。"""
+    """按需读取 `GUJI_ADMIT_SCORER_PATH` 并按路径缓存只读 `CalibratedScorecard`（未设/空串返回 None，零开销）。
+
+    支持特殊别名 `bundled` / `default` / `v2` / `v2_char` 解析至 `bundled_shadow_scorecard_path()`。
+    """
     raw = (os.environ.get(SCORER_PATH_ENV) or "").strip()
     if not raw:
         return None
-    return _load_scorecard_cached(raw)
+    return load_shadow_scorecard(raw)
 
 
 @lru_cache(maxsize=1)

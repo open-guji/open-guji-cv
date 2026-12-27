@@ -22,6 +22,7 @@ from ..steps.admit_policy import (
     pick_char,
     rules_by_id,
 )
+from ..steps.admit_scorer import CalibratedScorecard, score_cell
 from ..steps.cell_signals import (
     CellSignals,
     build_page_signals,
@@ -172,6 +173,11 @@ def _pair_signature(
     return "".join(chars)
 
 
+def _format_scorer_reasons(top_negative: tuple[Any, ...], limit: int = 3) -> list[str]:
+    """将打分卡负向风险贡献压缩为最多 `limit` 条可读原因字符串。"""
+    return [f"{c.feature}({c.delta:+.3f})" for c in top_negative[:limit]]
+
+
 def triage_cell(
     sig: CellSignals,
     *,
@@ -182,6 +188,7 @@ def triage_cell(
     book: str = "",
     ws: str = "",
     rules: tuple[PolicyRule, ...] = POLICY_RULES,
+    scorecard: CalibratedScorecard | None = None,
 ) -> dict[str, Any]:
     """对单个开放待审格做只读策略分流，返回可 JSON 序列化的字典。"""
     pick = pick_char(
@@ -250,7 +257,7 @@ def triage_cell(
         else:
             bucket = BUCKET_C_IND1_NO_SUPPORT
 
-    return {
+    out: dict[str, Any] = {
         "cell_id": sig.cell_id,
         "ws": ws,
         "book": book,
@@ -270,6 +277,12 @@ def triage_cell(
         "triggered_rules": list(eng.triggered_rules),
         "overridden_risks": list(eng.overridden_risks),
     }
+    if scorecard is not None:
+        # W15 evaluation: raw calibrated p_error (no geometric rail_block) yields superior triage ROC (0.8285 vs 0.7657).
+        sc_trace = score_cell(sig, scorecard, char=pick.char or current_char, rail_block=None)
+        out["scorer_p_error"] = round(float(sc_trace.p_error), 6)
+        out["scorer_top_reasons"] = _format_scorer_reasons(sc_trace.top_negative, limit=3)
+    return out
 
 
 def _cluster_tuple(item: Mapping[str, Any], key: str) -> tuple[str, ...]:
@@ -396,6 +409,7 @@ def triage_workspace(
     cluster_key: str = "ws_pair_reason",
     top_n: int = 25,
     rules: tuple[PolicyRule, ...] = POLICY_RULES,
+    scorecard: CalibratedScorecard | None = None,
 ) -> dict[str, Any]:
     """只读扫描产物目录（逐页优先 `char_decide`，兜底 `seed_admit`），输出分流与聚类报告。"""
     vol_dir, decide_dir = _resolve_pack_dir(pack_dir, book)
@@ -479,6 +493,7 @@ def triage_workspace(
                 book=eff_book,
                 ws=ws,
                 rules=rules,
+                scorecard=scorecard,
             )
             if cid in shrink_ids or cid in gate_ids:
                 res["aux_flags"] = sorted(
@@ -492,8 +507,13 @@ def triage_workspace(
             if res["b1_strict_dual_clean"]:
                 clean_b1_count += 1
 
+    if scorecard is not None:
+        items.sort(key=lambda it: (-float(it["scorer_p_error"]), str(it["cell_id"])))
+        for rank, it in enumerate(items, start=1):
+            it["high_risk_rank"] = rank
+
     clusters = cluster_open_items(items, key=cluster_key, top_n=top_n)
-    return {
+    report: dict[str, Any] = {
         "ws": ws,
         "book": eff_book,
         "pack_dir": str(vol_dir),
@@ -510,3 +530,12 @@ def triage_workspace(
         "clusters": clusters,
         "items": items,
     }
+    if scorecard is not None:
+        report["scorer"] = {
+            "fingerprint": scorecard.fingerprint(),
+            "threshold_p_error": scorecard.threshold_p_error,
+            "high_risk_count": sum(
+                1 for it in items if float(it["scorer_p_error"]) > scorecard.threshold_p_error
+            ),
+        }
+    return report

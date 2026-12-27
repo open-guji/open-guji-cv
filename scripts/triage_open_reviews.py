@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from open_guji_cv.eval.open_review_triage import CLUSTER_KEYS, triage_workspace
+from open_guji_cv.steps.admit_policy import load_shadow_scorecard
 
 
 def _load_open_ids(path: str | None) -> list[str] | None:
@@ -50,10 +51,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Clustering key (default: ws_pair_reason).",
     )
     parser.add_argument("--top-n", type=int, default=25, help="Number of top clusters to include (default: 25).")
+    parser.add_argument(
+        "--scorecard",
+        default=None,
+        help="Optional CalibratedScorecard for risk-priority ranking ('bundled' or path to JSON).",
+    )
     args = parser.parse_args(argv)
 
     open_ids = _load_open_ids(args.open_ids_json)
     origins = _load_origins(args.origins_json)
+    scorecard = load_shadow_scorecard(args.scorecard) if args.scorecard else None
     report = triage_workspace(
         args.pack_dir,
         ws=args.ws,
@@ -62,6 +69,7 @@ def main(argv: list[str] | None = None) -> int:
         origins=origins,
         cluster_key=args.cluster_key,
         top_n=args.top_n,
+        scorecard=scorecard,
     )
 
     if args.out_json:
@@ -77,6 +85,8 @@ def main(argv: list[str] | None = None) -> int:
         f"clusters={cl['total_clusters']} ({cl['key']}) "
         f"ratio={cl['ratio']}x reduction={cl['reduction_pct']}%"
     )
+    if "scorer" in report:
+        summary += f" high_risk={report['scorer']['high_risk_count']}"
     print(summary)
     for bname, cnt in report["bucket_counts"].items():
         print(f"  {bname}: {cnt}")

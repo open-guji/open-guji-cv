@@ -804,5 +804,59 @@ def test_w15_shadow_scorecard_env_and_readonly_hook(tmp_path, monkeypatch):
     assert "decision_trace" not in r_hr_plain.evidence
 
 
+def test_bundled_shadow_scorecard_env_aliases_and_compat_invariance(monkeypatch):
+    """GUJI_ADMIT_SCORER_PATH='bundled' (及 default/v2/v2_char) 加载随包 v2-char 卡并在 compat 下保持 0/0/0 不变。"""
+    AP._load_scorecard_cached.cache_clear()
+    bundled_path = AP.bundled_shadow_scorecard_path()
+    assert bundled_path.is_file()
+    assert bundled_path.name == "admit_scorer_v2_char.json"
+
+    loaded_cards = []
+    for alias in ("bundled", "default", "v2", "v2_char", " BUNDLED "):
+        monkeypatch.setenv("GUJI_ADMIT_SCORER_PATH", alias)
+        c = AP.load_default_shadow_scorecard()
+        assert c is not None
+        assert c.threshold_p_error == 0.005
+        loaded_cards.append(c)
+    # All aliases resolve to the exact same cached CalibratedScorecard object
+    assert all(c is loaded_cards[0] for c in loaded_cards[1:])
+
+    # Shadow scoring via GUJI_ADMIT_SCORER_PATH='bundled' in compat mode is strictly 0/0/0 invariant
+    monkeypatch.setenv("GUJI_ADMIT_SCORER_PATH", "bundled")
+    r_clean = AdmitRec(
+        id="96mid1ogzk:1:1:1",
+        slot=1,
+        admit=True,
+        char="天",
+        channel="match_ref",
+        provenance="align",
+        evidence={
+            "ledger": {"v": 2, "lib": ["天", 0.96, "human", 0.08], "ref": ["天", "equal"]},
+        },
+    )
+    r_risky = AdmitRec(
+        id="96mid1ogzk:1:1:2",
+        slot=2,
+        admit=True,
+        char="夫",
+        channel="match_solo",
+        provenance="match",
+        doubts=["near_form"],
+        evidence={"lib_origin": "missing"},
+    )
+    page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_clean, r_risky])])
+    before = [(r.admit, r.char, r.channel) for r in page.columns[0].chars]
+
+    cnt = AP.apply_policy_page(page, mode="compat")
+    after = [(r.admit, r.char, r.channel) for r in page.columns[0].chars]
+    assert after == before  # 0/0/0 compat invariance
+    assert cnt["scorer_agree"] + cnt["scorer_disagree"] == 2
+    assert cnt["scorer_high_risk_admit"] >= 1
+    dt_risky = r_risky.evidence["decision_trace"]
+    assert dt_risky["scorer"]["thr"] == 0.005
+    assert dt_risky["scorer"]["p_err"] > 0.005
+
+
+
 
 
