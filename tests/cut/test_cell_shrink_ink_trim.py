@@ -88,3 +88,19 @@ def test_flat_glyph_keeps_short_side_margin():
     tall = _box(100, 16)
     tall[2:98, 2:14] = True                     # 「丨」：左右不收
     assert ink_trim_box(tall, InkTrimParams(keep_px=0)) == (0, 2, 0, 2)
+
+
+def test_flat_glyph_trims_speck_blank_keeping_margin():
+    # 99:40:1:8b 「一」：18px 横画下方 51px 处有 12px 孤立墨点（R5-1）。
+    # 去墨点后 flat_ratio 应保留 2px TIGHT_MARGIN，而非把下边收量清零留下整段空白。
+    ink = _box(75, 83)
+    ink[2:20, 0:80] = True                      # 横画：高 18、宽 80（ratio=0.225 < 0.25）
+    ink[71:74, 35:39] = True                    # 底部 12px 圆墨点
+    assert ink_trim_box(ink, InkTrimParams(keep_px=0)) == (0, 0, 2, 53)
+    assert ink_trim_box(ink, InkTrimParams(keep_px=5)) == (0, 0, 0, 50)
+    # 竖向扁条「丨」右侧带孤立墨点：对称处理
+    tall = _box(83, 75)
+    tall[0:80, 2:20] = True
+    tall[35:39, 71:74] = True
+    assert ink_trim_box(tall, InkTrimParams(keep_px=0)) == (0, 0, 53, 2)
+

@@ -77,10 +77,20 @@ def _halves():
     """全书半叶、占格矩阵、空/牌记标记、daizhige 内容 sha。进程内按文件签名缓存。"""
     from ..utils.daizhige import NCOL, build_halves, column_layout, source_files
     from ..utils.page_align import occupancy
-    files = source_files(_dz_dir())
+    dz_dir = _dz_dir()
+    files = source_files(dz_dir)
+    if not files:
+        raise FileNotFoundError(
+            f"daizhige corpus not found: no [0-9][0-9][0-9][0-9].jsonl files in {dz_dir}"
+        )
     key = _file_sig(files)
     if key not in _HALVES:
         hs = build_halves(files)
+        if not hs:
+            names = ", ".join(f.name for f in files)
+            raise ValueError(
+                f"daizhige corpus in {dz_dir} produced no half-leaves (files: {names})"
+            )
         O = np.stack([occupancy([(c["no"] % NCOL, lay) for c in h.cols
                                  if (lay := column_layout(c))]) for h in hs])
         empty = ~O.reshape(len(hs), -1).any(axis=1)

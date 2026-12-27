@@ -155,9 +155,11 @@ def ink_trim_box(ink: np.ndarray, p: InkTrimParams) -> tuple[int, int, int, int]
     if p.flat_ratio > 0:
         ih, iw = h - gap[1] - gap[3], w - gap[0] - gap[2]   # 去墨点后的墨外接框
         if ih < p.flat_ratio * iw:
-            out[1] = out[3] = 0
+            out[1] = min(out[1], max(0, gap[1] - p.max_px)) if gap[1] > g0[1] else 0
+            out[3] = min(out[3], max(0, gap[3] - p.max_px)) if gap[3] > g0[3] else 0
         if iw < p.flat_ratio * ih:
-            out[0] = out[2] = 0
+            out[0] = min(out[0], max(0, gap[0] - p.max_px)) if gap[0] > g0[0] else 0
+            out[2] = min(out[2], max(0, gap[2] - p.max_px)) if gap[2] > g0[2] else 0
     return tuple(out)  # type: ignore[return-value]
 
 
