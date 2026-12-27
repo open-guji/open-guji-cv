@@ -395,3 +395,64 @@ def test_inset_char_veto_does_not_keep_a_ragged_bottom_frame_blob_near_the_end()
     far = _column_with_head_stroke(blank=51, thick=17)[::-1].copy()                  # 真「一」离下端 51 行：留着
     _, (bot_px, bot_case) = column_border_trim(far, inset_char_veto=True)
     assert (bot_case, bot_px) == ("c", 0)
+
+
+def test_second_layer_far_from_inner_requires_third_margin_t():
+    """下端 second_layer 候选离 Step1 内框线 > THIRD_NEAR_INNER 时，边距回退须达 THIRD_MARGIN_T (0.95)。
+
+    回归四库总目 03:97:9:21「士→十」：外框 d=5..19 削掉后，距 hint=39.5 足 16.5 行处的末字横画（跨度 0.53）
+    因界行抖动单行 m=0.82 > median(0.45)+0.3 被误当内框剥掉。改用 THIRD_MARGIN_T 后：
+    - 远于 hint+10、跨度不足、m=0.82 → 不剥（保字）
+    - 远于 hint+10、跨度不足、m=1.00 → 照剥（保真内框）
+    - 近于 hint+10、跨度不足、m=0.82 → 照剥
+    - 远于 hint+10、通栏跨度 ≥0.85、m=0.0 → 照剥
+    """
+    h, w = 400, 186
+    band = (6, 180)
+    hint = 39.5
+
+    def make_col(cand_start: int, cand_x0: int, cand_x1: int, margin_peak: float):
+        img = np.full((h, w), 255, dtype=np.uint8)
+        # 外框（离底 5..19 → d 档削 20 行）
+        img[h - 20:h - 5, band[0]:band[1]] = 0
+        # 残淡内框迹（d=38..41，行墨 ~0.11 < inset_min_peak=0.15，跳过后仍继续扫到 cand_start）
+        img[h - 41:h - 38, 100:120] = 0
+        # 候选横画/内框（厚 9 行，峰值 ~0.5..0.9）
+        img[h - (cand_start + 9):h - cand_start, cand_x0:cand_x1] = 0
+        # 构造边距剖面（底向上）：常态 0.45，候选峰处为 margin_peak
+        mprof = np.full(h, 0.45, dtype=np.float64)
+        mprof[h - (cand_start + 5)] = margin_peak
+        return img, mprof
+
+    # 1. 远于 hint+10、窄横画、界行抖动 m=0.82 → 拒剥（保留末字横画）
+    img, mprof = make_col(56, 46, 138, 0.82)
+    _, (px, case) = column_border_trim(
+        img, band=band, margin_profile=mprof,
+        layers=(2, 2), layer_gap=(36.6, 27.4), layer_hint=(None, hint),
+    )
+    assert (case, px) == ("d", 20)
+
+    # 2. 远于 hint+10、窄横画、真满边距 m=1.00 → 照剥
+    img, mprof = make_col(56, 46, 138, 1.00)
+    _, (px, case) = column_border_trim(
+        img, band=band, margin_profile=mprof,
+        layers=(2, 2), layer_gap=(36.6, 27.4), layer_hint=(None, hint),
+    )
+    assert case == "d2" and px > 56
+
+    # 3. 近于 hint+10、窄横画、m=0.82 → 照剥
+    img, mprof = make_col(45, 46, 138, 0.82)
+    _, (px, case) = column_border_trim(
+        img, band=band, margin_profile=mprof,
+        layers=(2, 2), layer_gap=(36.6, 27.4), layer_hint=(None, hint),
+    )
+    assert case == "d2" and px > 45
+
+    # 4. 远于 hint+10、通栏跨度 ≥0.85、m=0.0 → 照剥（走 extent 分支）
+    img, _ = make_col(56, 10, 176, 0.0)
+    _, (px, case) = column_border_trim(
+        img, band=band, margin_profile=np.zeros(h, dtype=np.float64),
+        layers=(2, 2), layer_gap=(36.6, 27.4), layer_hint=(None, hint),
+    )
+    assert case == "d2" and px > 56
+
