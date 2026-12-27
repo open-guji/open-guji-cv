@@ -581,6 +581,75 @@ def _page_seals(ctx, page: int, halftone: bool = True) -> list[tuple]:
     return [(*s.bbox, stroke_mask(s, ps.height, ps.width)) for s in ps.seals if halftone or not _is_halftone_seal(s)]
 
 
+def _restore_layout_body_slots(n_body_col: int, n_body: int, occ: set, *,
+                               grow: bool = False, locked: bool = False) -> int:
+    """格位表要求的正文格数多于 `effective_body_slots` 算出的 `n_body_col` 时（且未超出册版式 `n_body`，
+    或开了 `layout_slots_grow`），不让页级周期估偏把满列少切一格（全唐文 055:p188:c1,c2）。
+    错位短列（正格数 ≤ `n_body_col`）与人裁/逐列字数锁定列（`locked`）不动。"""
+    if not occ:
+        return n_body_col
+    mx = max(occ)
+    if grow and mx > n_body_col:
+        return mx
+    if not locked and n_body_col < mx <= n_body and sum(1 for s in occ if s > 0) > n_body_col:
+        return mx
+    return n_body_col
+
+
+def _page_manual_seals(ctx, page: int) -> list[tuple]:
+    """本页人定印框（`seal_detect.overrides`，`source="manual"`）→ 同 `_page_seals` 格式；读不到或没有人定印框返回空表。"""
+    from .seal_detect import stroke_mask
+    if not ctx.has_product("seals", page):
+        return []
+    ps = ctx.product("seals", page)
+    return [(*s.bbox, stroke_mask(s, ps.height, ps.width)) for s in ps.seals if s.source == "manual"]
+
+
+def _blank_page_manual_seals(columns, seals, wins, page_w, img_of, ink_threshold: int = 128,
+                             max_outside_col: int = 3, max_outside_med: int = 1) -> int:
+    """无格位表页（如件末空白藏书印页）有人定印框时：整页除印框外几乎无字（各列印外非空格 ≤ `max_outside_col`
+    且中位 ≤ `max_outside_med`）才把印内格记空，避免误删带印正文／目录／无表 `text` 页的真字。人钉列不动。"""
+    if not seals or not columns:
+        return 0
+    hits: list[tuple] = []
+    outside_counts: list[int] = []
+    for cc in columns:
+        if not cc.ok or "manual_cells" in (cc.flags or ()):
+            continue
+        wrec = wins.column(cc.col) if wins is not None else None
+        mapper = None if wrec is None else ColumnMapper.of(page_w, wrec)
+        if mapper is None:
+            continue
+        in_seal = _in_seal(seals, mapper, img_of(cc.col), ink_threshold, stain_ink=True)
+        if in_seal is None:
+            continue
+        in_cells = []
+        n_out = 0
+        for c in cc.cells:
+            if c.kind == "blank":
+                continue
+            if in_seal(c):
+                in_cells.append(c)
+            else:
+                n_out += 1
+        outside_counts.append(n_out)
+        if in_cells:
+            hits.append((cc, in_cells))
+    if not hits or not outside_counts:
+        return 0
+    s_out = sorted(outside_counts)
+    med_out = s_out[len(s_out) // 2]
+    if max(outside_counts) > max_outside_col or med_out > max_outside_med:
+        return 0
+    total = 0
+    for cc, in_cells in hits:
+        for c in in_cells:
+            c.kind = "blank"
+        cc.flags.append(f"manual_seal_blank：空白页人定印框内 {len(in_cells)} 格记空")
+        total += len(in_cells)
+    return total
+
+
 def _seal_rim_residue(items, img, mapper, seals, ink_threshold: int = 128,
                       rim: float = 0.08, min_ink: float = 0.5) -> bool:
     """列首格或列尾格的中心落在某方印上下边的边带里（离印的上边或下边不到 `rim`×印高），且墨少于全列格墨中位的
@@ -2453,9 +2522,10 @@ class RowSegmentStep(Step):
                                                    ctx.book.id, page)
         # 等距格网（impl/keben/row_grid）：只给逐列格位先验命中的页算，是那里的候选格网之一
         grids = {}
-        # 印框（列端表空格记空的判据之一）：同样只给格位先验命中的页用
-        seals = _page_seals(ctx, page) if any(pg_ == page for (pg_, _c) in layout) else []
-        if gate.period is not None and any(pg_ == page for (pg_, _c) in layout):
+        # 印框：格位先验命中的页读全部印；无格位表的页只读人定印框（seal_detect.overrides），供空白印页记空用
+        has_layout_page = any(pg_ == page for (pg_, _c) in layout)
+        seals = _page_seals(ctx, page) if has_layout_page else _page_manual_seals(ctx, page)
+        if gate.period is not None and has_layout_page:
             grid_cols = []
             for gc in gate.columns:
                 if not gc.admitted:
@@ -2518,8 +2588,11 @@ class RowSegmentStep(Step):
                 if want != n_raised_col:
                     lay_alt = (n_raised_col, gc.top_slack, {s for s in occ if s > 0 or s >= -n_raised_col})
                 n_raised_col = want
-                if p.layout_slots_grow and occ and max(occ) > n_body_col:
-                    n_body_col = max(occ)
+                n_body_col = _restore_layout_body_slots(
+                    n_body_col, n_body, occ,
+                    grow=bool(p.layout_slots_grow),
+                    locked=(slot_override is not None or auto_slots is not None),
+                )
                 # 格位表人定格线（`cuts`，见 `_layout_cuts`）：格数照线；表里没写这个键的列产物不变
                 if lay.get("cuts") is not None:
                     img_l = ctx.image("column_image", column_key(page, gc.col))
@@ -3253,6 +3326,9 @@ class RowSegmentStep(Step):
                                           img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=INK_THRESHOLD,
                                           nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=False,
                                           repage=p.manual_repage))
+        if not has_layout_page and seals:
+            _blank_page_manual_seals(pc.columns, seals, wins, page_w,
+                                     lambda c_: ctx.image("column_image", column_key(page, c_)), INK_THRESHOLD)
         if alt_out:
             # 卷端标题／封面／职名／人钉列已换掉主切法，备选不再有意义；薄条挪线／骑线并格／端墨吸收与列旗只修补主切法，须保留备选
             keep = {c.col for c in pc.columns} - replaced
