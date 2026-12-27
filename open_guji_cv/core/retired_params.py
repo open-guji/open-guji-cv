@@ -514,3 +514,8 @@ RETIRED.update({
     "row_segment.jiazhu_seam_prior": Retired(0.0, "never", "1.59", "0.12.47", _RS_B7_DEAD),
     "row_segment.jiazhu_tail_widen": Retired(0.0, "never", "1.59", "0.12.47", _RS_B7_DEAD),
 })
+
+_GV_B8 = "开关清理 12-27（CV3 批 5）：全库零覆写的 A/B 开关；旧 vis1 答案看过前后文、不是只看图，混进来让证据口径不纯，Step 不再认（缓存里 legacy 记录仍在，只是不读）"
+RETIRED.update({
+    "glyph_vis.accept_legacy": Retired(False, "never", "0.1", "0.12.50", _GV_B8),
+})

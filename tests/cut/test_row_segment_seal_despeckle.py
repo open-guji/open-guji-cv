@@ -114,3 +114,40 @@ def test_sealed_title_trial_only_miscounted_columns():
     assert _sealed_title_trial(pc, set(), refs) == set()
     assert _sealed_title_trial(pc, {5}, refs) == set()
     assert _sealed_title_trial(pc, {4}, {}) == set()
+
+
+def test_despeckle_scoped_to_seal_rows_keeps_clean_lower_glyphs():
+    """传了 mapper + seals 时只在印框覆盖的行抹印点；印外干净纸面（如史記 p2 下半列的
+    「遷／撰／駰／隱」）细笔画与离主干远的偏旁原样保留。"""
+    img = np.full((300, 200), 255, np.uint8)
+    img[20:100, 30:50] = 0                     # 印内主干
+    img[110:113, 120:123] = 0                  # 印内印泥点：须抹掉
+    img[200:260, 20:50] = 0                    # 印外主干（左偏旁）
+    img[210:218, 120:140] = 0                  # 印外离主干远的细笔画（右偏旁）：须保留
+    img[240:244, 150:170] = 0                  # 印外极细横画（k=6 开运算会丢）：须保留
+    seals = [(10.0, 0.0, 190.0, 150.0)]
+    out = _despeckle(img, 6, mapper=_Id(), seals=seals)
+    assert (out[20:100, 30:50] < 128).mean() > 0.9
+    assert (out[110:113, 120:123] < 128).sum() == 0
+    assert (out[210:218, 120:140] == img[210:218, 120:140]).all()
+    assert (out[240:244, 150:170] == img[240:244, 150:170]).all()
+    # 没传印框时维持整列去印点的旧行为
+    out_legacy = _despeckle(img, 6, mapper=_Id(), seals=[])
+    assert (out_legacy[210:218, 120:140] < 128).sum() == 0
+    assert (out_legacy[240:244, 150:170] < 128).sum() == 0
+
+
+def test_despeckle_scoped_to_seal_rows_handles_top_right_mirror_and_rgb():
+    """右起坐标系（x0_tr > x1_tr）与 RGB 图同样只在印框行内擦除。"""
+    class _Mirror:
+        def to_page_tr(self, x, y):
+            return 500.0 - x, y
+
+    img = np.full((260, 200, 3), 255, np.uint8)
+    img[10:20, 40:44] = 0                      # 印内小点（page_tr x∈[456, 460], y∈[10, 20]）
+    img[200:204, 40:60] = 0                    # 印外细笔画
+    seals = [(300.0, 0.0, 500.0, 120.0)]
+    out = _despeckle(img, 6, mapper=_Mirror(), seals=seals)
+    assert (out[10:20, 40:44] < 128).sum() == 0
+    assert (out[200:204, 40:60] == img[200:204, 40:60]).all()
+

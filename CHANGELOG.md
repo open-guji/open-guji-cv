@@ -5,6 +5,28 @@
 
 ## [未发版]
 
+## [0.12.50] - 2026-12-27
+
+> 底库 `b51` 不变（自 `v0.12.49` 起 71 个底库文件 0 改动）。**指纹变更（对 `v0.12.49`）：`column_geometry`、`row_segment`、`cell_shrink`、`cell_traits`、`glyph_vis`、`column_gate`、`cut_gate` 起过期**（共 7 步，全 6 种版式 `default, keben, wenben, free, print, plain`；已出 v0.1 的册只标过期、不自动重跑）。
+
+- PATCH（CV2 12-27，`#2988` `d4a62c534`；**指纹变更：`column_geometry`、`row_segment`、`cell_shrink`、`column_gate`、`cut_gate` 起过期**，0 新开关）：
+  - `seg/end_rule.py`：`frame_rows()` 支持单边外框横线（内侧 `run >= 0.8` 且外侧白边 `raw <= 0.05`）；`edge_band()` 放行首条框线前细小竖向角桩（`< 8%` 框宽，跨线笔画仍拒）。
+  - `impl/keben/row_boundaries.py`：新增 `_snap_thin_stem_to_gap()`，将落在细竖笔/笔锋（`<= 6% col_w`）上的 DP 内切线吸附进邻近纯零墨缝隙（`>= max(10, 0.08*P)`，距离 `<= 0.25*P`，保持 `[lo_ratio*P, hi_ratio*P]`）。同步更新 `tests/fixtures/cutline/manifest.json`（仅 `p58_c4` 界 20：`2257.0 → 2265.0`）。
+
+- FEAT（CV2 12-27，`#2987` `b3ba32836`；**指纹变更：无**）：`scripts/build_seg_gold.py` 新增只读辅助指标 `max_edge_page_real` 与 `empty_only_shift`（不改分层/安全闸规则），同步输出至 `compare` 与 `stats`（含 `--json`）。
+
+- PATCH（CV2 12-27，`#2986` `a483709e5`；**指纹变更：`row_segment` 起过期**，0 新开关）：`steps/row_segment.py` 的 `_despeckle` 擦除范围收窄至印框（`seal_y0..seal_y1`）行内，防止误伤印外正文墨画（史記 10 册重印 `p2` 30 列全保留 `n == ref`，恢复 `撰`/`駰`/`解`/`遷`/`正義`/`裴`/`隱`）。
+
+- PATCH（CV2 12-27，`#2985` `43b49d6bd`；**指纹变更：`row_segment` 起过期**，0 新开关）：扩展 `_clear_seal_top_residue`，清理 `_despeckle` 后印框内的竖向印边条、多段偏心顶部印角与尾部孤立印边短桩（修复史記 `38:2:c1`、`38:2:c7` 等重印卷端列）。
+
+- PATCH（CV2 12-27，`#2984` `a707ecd10`；**指纹变更：`row_segment` 起过期**，0 新开关）：`steps/row_segment_coltext.py` 的 `choose()` 计算墨量分母时排除被印框遮盖的槽（`n_eff`），修复实图 `060:3:c1` 因遮盖槽拖低分母被误丢弃的问题。
+
+- PATCH（CV3 12-27，`c6b6c1c5d`，开关清理批 5；**指纹变更：`glyph_vis` 代码 hash 变**，`params_hash` 逐位不变〔缺省关、`in_dump="never"`〕，3e 缺省关、没开的书产物不变）：退役 `glyph_vis.accept_legacy`（全库零覆写的 A/B 开关，旧 vis1 答案看过前后文，Step 不再认），登记 `core/retired_params.py`，`vis_queue` 同步不再认 legacy，重生成 `doc/3-识字/步骤与产物.md`，并新增 `doc/3-识字/开关性质化方案.md`。依据：SCADA `read_steps`、D1 覆写扫描。
+
+- PATCH（CV2 12-27，`#2983` `89edc51e8`；**指纹变更：`cell_traits` 起过期**，0 新开关）：`clustering/extractor.py` 的 `end_cell_verdict` 新增 `_is_edge_corner_frame_sliver` 识别空心角部 L 形内框碎条并标为 `suspect_keep`（修复 `QTW 040:54:c9`）；`scripts/build_seg_gold.py` 的 `_derive_review_flags` 同步传播 `tail_junk_suspect`。
+
+- PATCH（CV2 12-27，`#2982` `8d7304a94`；**指纹变更：`row_segment`、`cell_shrink`、`cell_traits` 起过期**，0 新开关）：`steps/row_segment_coltext.py` / `row_segment_pagemap.py` 提取 `seal_mask()` 并在 `_end_gap` 中跳过印框遮盖槽；`clustering/extractor.py` 将 `TAIL_SUSPECT_MIN_INK` 恢复为 `TAIL_JUNK_MIN_INK`（`60px`），避免小污点误标 `tail_junk_suspect`。
+
 ## [0.12.49] - 2026-12-27
 
 > 底库 `b51` 不变（自 `v0.12.48` 起 71 个底库文件 0 改动）。**指纹变更（对 `v0.12.48`）：`column_warp`、`column_band`、`column_end`、`column_geometry`、`row_segment`、`cell_shrink`、`char_decide`、`column_crop`、`column_gate`、`cut_gate` 起过期**（共 10 步，全 6 种版式 `default, keben, wenben, free, print, plain`；已出 v0.1 的册只标过期、不自动重跑）。

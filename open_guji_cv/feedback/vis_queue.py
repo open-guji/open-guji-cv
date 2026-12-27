@@ -115,7 +115,7 @@ def collect(ctx_pages: Iterable[tuple[object, Iterable[int] | None]], store=None
                 if ask.get("prompt") != p.prompt or ask.get("prompt_sha") != psha:
                     rep["stale_prompt"] += 1
                     continue
-                if _answered(st, ask, models, p.accept_legacy):
+                if _answered(st, ask, models, False):
                     rep["answered_cells"] += 1
                     continue
                 k = qkey(ask["img_sha"], psha, ask["cands"])

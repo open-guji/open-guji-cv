@@ -576,17 +576,25 @@ def _ensure_coltext(ctx, strategy: str, pins_path: str, ref: dict, skip=()) -> d
             _check(d["summary"], strategy, ctx.book.id)
             return d
     grids = []
+    sealed_masks = []
     for p in pages:
         win = ctx.store.read(ctx.book.id, sid, page_key(p), "column_windows")
         if win is None or (ncol and len(win.columns) != ncol):
             grids.append(None)
+            sealed_masks.append(None)
             continue
         gray = ctx.raw_page(p)
         cols = _page_columns(win, gray.shape[1])
         g = CT.ink_grid(gray, cols, n_slots)
+        sm = None
         if ref.get("expect"):
-            g = CT.mask_seals(g, cols, _seal_boxes(ctx, p), gray.shape[1])
+            boxes = _seal_boxes(ctx, p)
+            if boxes:
+                sm = CT.seal_mask(g.shape, cols, boxes, gray.shape[1])
+                g = g.copy()
+                g[sm] = 0.0
         grids.append(g)
+        sealed_masks.append(sm)
     pin_rows = _corpus_lines(pins_path, "book", ctx.book.id)
     pins = {int(r["page"]): r.get("head") for r in pin_rows}
     offsets = {int(r["page"]): int(r["row_offset"]) for r in pin_rows       # 钉位 row_offset（可选整数，缺省 0）
@@ -595,7 +603,8 @@ def _ensure_coltext(ctx, strategy: str, pins_path: str, ref: dict, skip=()) -> d
     if strategy == "pins" and not pins:
         raise ValueError(f"{ctx.book.id} 在钉位表 {pins_path} 里没有一行（page_map: pins）：先补本册钉位")
     d = CT.build(ctx.book.id, pages, grids, _ref_path(ref), pins, strategy, n_slots, ncol, skip=skip,
-                 expect=bool(ref.get("expect")), offsets=offsets)
+                 expect=bool(ref.get("expect")), offsets=offsets,
+                 masked_grids=sealed_masks if any(m is not None for m in sealed_masks) else None)
     d["layout"] = CT.apply_overrides(d["layout"], _corpus_lines(ref.get("overrides", ""), "vol", ctx.book.id), as_vol=ctx.book.id)
     d.update(key=key, version=ALGO_VERSION, how="column_text")
     path.parent.mkdir(parents=True, exist_ok=True)

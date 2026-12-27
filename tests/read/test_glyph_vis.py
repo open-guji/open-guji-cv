@@ -290,13 +290,10 @@ def test_accept_models_and_empty_model_reads_only_accepted(tmp_path, fb):
     assert by["tbook:1:1:1"].status == "hit" and by["tbook:1:1:1"].model == "session:A24"
 
 
-def test_legacy_off_by_default(tmp_path, fb):
+def test_legacy_never_read(tmp_path, fb):
     _seed(fb, 1, legacy=True, model="old-model", char="于")
     by = run_steps(_page(tmp_path, {"skip_half": False}), 1, ["glyph_vis"])["glyph_vis"].by_id()
     assert by["tbook:1:1:1"].status == "pending"
-    by = run_steps(_page(tmp_path / "b", {"skip_half": False, "accept_legacy": True}), 1, ["glyph_vis"])["glyph_vis"].by_id()
-    a = by["tbook:1:1:1"]
-    assert (a.status, a.legacy, a.char, a.prompt_sha) == ("hit", True, "于", "old")
 
 
 def test_cache_pin_recorded(tmp_path, fb):

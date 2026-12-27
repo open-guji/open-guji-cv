@@ -111,14 +111,14 @@ def ink_grid(gray: np.ndarray, columns: list[tuple[float, float, float, float]],
     return out
 
 
-def mask_seals(grid: np.ndarray, columns: list[tuple[float, float, float, float]], seals, width: int,
-               overlap: float = 0.5) -> np.ndarray:
-    """印框盖住一半以上的格墨量记 0（`page_map_expect`）：卷末藏书印压着的空格不当有字格去配参照。
+def seal_mask(grid_shape: tuple[int, int], columns: list[tuple[float, float, float, float]], seals, width: int,
+              overlap: float = 0.5) -> np.ndarray:
+    """印框盖住一半以上的格掩码 (列数, n_slots) bool（判据同 `mask_seals`）。
     `seals` 是印章定位的印框 (x0, y0, x1, y1)，规范空间（右上原点，x 向左）；`columns` 同 `ink_grid`（图像坐标）。"""
+    out = np.zeros(grid_shape, dtype=bool)
     if not len(seals):
-        return grid
-    out = grid.copy()
-    n_slots = grid.shape[1]
+        return out
+    n_slots = grid_shape[1]
     for c, (x0, x1, top, bot) in enumerate(columns):
         X0, X1 = width - x1, width - x0
         pitch = (bot - top) / n_slots
@@ -130,7 +130,18 @@ def mask_seals(grid: np.ndarray, columns: list[tuple[float, float, float, float]
             for k in range(n_slots):
                 ya, yb = top + k * pitch, top + (k + 1) * pitch
                 if min(yb, by1) - max(ya, by0) >= overlap * pitch:
-                    out[c, k] = 0.0
+                    out[c, k] = True
+    return out
+
+
+def mask_seals(grid: np.ndarray, columns: list[tuple[float, float, float, float]], seals, width: int,
+               overlap: float = 0.5) -> np.ndarray:
+    """印框盖住一半以上的格墨量记 0（`page_map_expect`）：卷末藏书印压着的空格不当有字格去配参照。
+    `seals` 是印章定位的印框 (x0, y0, x1, y1)，规范空间（右上原点，x 向左）；`columns` 同 `ink_grid`（图像坐标）。"""
+    if not len(seals):
+        return grid
+    out = grid.copy()
+    out[seal_mask(grid.shape, columns, seals, width, overlap=overlap)] = 0.0
     return out
 
 
@@ -182,12 +193,14 @@ def light_units(units: list) -> list[bool]:
     return [(x.kind == "n" and not x.b) or (x.kind == "c" and x.a in LIGHT_CHARS) for x in units]
 
 
-def choose(good: list[int], n: int, ink: np.ndarray, n_slots: int, light: list[bool] | None = None) -> list[int] | None:
+def choose(good: list[int], n: int, ink: np.ndarray, n_slots: int, light: list[bool] | None = None,
+           masked: set[int] | frozenset[int] = frozenset()) -> list[int] | None:
     """本列参照 n 字落在哪 n 格（格号从 1）：有墨格最多、墨量和次之、偏上再次的一段连续格；配不上给 None。
 
     `light`（`page_map_expect` 开着才给，各字位墨该不该少，见 `light_units`）：有墨格数打平时，先比「墨量与字位相称」
     的格数——墨该多的字位落在有墨格、墨该少的字位落在墨不过本列有墨格中位数 `LIGHT_FRAC` 的格；再比墨量和。
-    作者名下的小字卷次（「崔融<一>」）、列首低一格的列：上面空格带一点框线墨、下面细字墨少，只比墨量和会挑偏上的一段。"""
+    作者名下的小字卷次（「崔融<一>」）、列首低一格的列：上面空格带一点框线墨、下面细字墨少，只比墨量和会挑偏上的一段。
+    `masked`（印框遮住、被 `mask_seals` 置 0 的格号）：`_end_gap` 跳过这些格，避免印框压住列首／列尾字时误判参照不符。"""
     if n <= 0 or n > n_slots:
         return None
     gs = set(good)
@@ -200,10 +213,13 @@ def choose(good: list[int], n: int, ink: np.ndarray, n_slots: int, light: list[b
         if best is None or key > best[0]:
             best = (key, list(w))
     k, keep = best[0][0], best[1]
-    # 段内缺墨的格不能太多（细字量不出墨可以；满列或差一格满列的，字数本身就钉住了段，放宽到一半）
-    if k < n - max(1, n // 4) and not (n >= n_slots - 1 and k >= n // 2):
+    n_eff = n - sum(1 for x in keep if x in masked)
+    # 段内缺墨的格不能太多（细字量不出墨可以；满列或差一格满列的，字数本身就钉住了段，放宽到一半）。
+    # 印框遮住、被 mask_seals 置 0 的格（`masked`）不计入分母，避免列尾被印框遮挡、列中又有细字（如全唐文 060:3:c1 槽 7「二」<INK_THR）时误在 `_end_gap` 之前拒绝。
+    if (n_eff <= 0 or k == 0
+            or (k < n_eff - max(1, n_eff // 4) and not (n >= n_slots - 1 and k >= n_eff // 2))):
         return None
-    if light and _end_gap(keep, gs, light) >= END_GAP:
+    if light and _end_gap(keep, gs, light, masked) >= END_GAP:
         return None
     drop = [x for x in good if x not in keep]
     if drop and (any(min(abs(x - y) for y in keep) < 2 for x in drop)
@@ -212,11 +228,14 @@ def choose(good: list[int], n: int, ink: np.ndarray, n_slots: int, light: list[b
     return keep
 
 
-def _end_gap(keep: list[int], gs: set[int], light: list[bool]) -> int:
-    """段的头或尾连着几格没墨、而参照说那里是墨该多的字（取头尾里多的一头）。"""
+def _end_gap(keep: list[int], gs: set[int], light: list[bool],
+             masked: set[int] | frozenset[int] = frozenset()) -> int:
+    """段的头或尾连着几格没墨、而参照说那里是墨该多的字（取头尾里多的一头）。印框遮住的格（`masked`）不算缺墨。"""
     def run(pairs) -> int:
         k = 0
         for x, lt in pairs:
+            if x in masked:
+                continue
             if x in gs or lt:
                 break
             k += 1
@@ -226,9 +245,10 @@ def _end_gap(keep: list[int], gs: set[int], light: list[bool]) -> int:
 
 
 def page_rows(book: str, page: int, grid: np.ndarray, lines: list[list], n_slots: int,
-              head: str = "", expect: bool = False) -> list[dict]:
+              head: str = "", expect: bool = False, masked: np.ndarray | None = None) -> list[dict]:
     """一页的格位表行（格式同 `layout_slots.jsonl`）。`grid` 是 `ink_grid`，`lines` 是本页半叶各行的字位单元。
-    `expect`：挑段时用参照各字位的墨量预期打破平局（见 `choose`）。"""
+    `expect`：挑段时用参照各字位的墨量预期打破平局（见 `choose`）。
+    `masked`：`seal_mask` 给的 (列数, n_slots) bool 掩码，告诉 `choose` 哪些格是被印框置 0 的。"""
     b = inked(grid)
     cols = [(c + 1, [k + 1 for k in np.nonzero(b[c])[0]]) for c in range(b.shape[0])]
     rows = [{"vol": book, "page": page, "col": c, "ref": head, "slots": [], "notes": [], "half": [], "raised": 0}
@@ -241,9 +261,13 @@ def page_rows(book: str, page: int, grid: np.ndarray, lines: list[list], n_slots
     cost[0][0] = 0
     ok = {}
     for i in range(A):
+        c_idx = text[i][0] - 1
+        col_masked = ({int(k) + 1 for k in np.nonzero(masked[c_idx])[0]}
+                      if masked is not None else frozenset())
         for j in range(B):
-            ok[i, j] = choose(text[i][1], len(lines[j]), grid[text[i][0] - 1], n_slots,
-                              light_units(lines[j]) if expect else None)
+            ok[i, j] = choose(text[i][1], len(lines[j]), grid[c_idx], n_slots,
+                              light_units(lines[j]) if expect else None,
+                              masked=col_masked)
     for i in range(A + 1):
         for j in range(B + 1):
             if cost[i][j] >= INF:
@@ -304,13 +328,15 @@ def shifted_lines(heads: list[str], units: dict[str, list[list]], head: str, k: 
 
 def build(book: str, pages: list[int], grids: list[np.ndarray | None], ref_path: Path,
           pins: dict[int, str | None], strategy: str, n_slots: int, ncol: int, skip=(), expect: bool = False,
-          offsets: dict[int, int] | None = None) -> dict:
+          offsets: dict[int, int] | None = None,
+          masked_grids: list[np.ndarray | None] | None = None) -> dict:
     """本册配页＋格位表（`row_segment_pagemap.ensure` 存进 `_page_map.json`）。
 
     `grids` 各页 `ink_grid`（列数不对或没列窗口为 None）；`pins` 本册钉位 {页: 半叶头或 None}；
     `strategy` 为 `pins` 时只按钉位出表、不配页。`skip`：册配置 `reference_profile` 声明没有逐列参照的页，
     当钉成 null（不配、不出表），也不算进正文页；空时结果与原来逐位相同。
-    `offsets`：钉位行的 `row_offset`（页 → 整数，缺省空＝与原来逐位相同），只对钉了位的页生效，见 `shifted_lines`。"""
+    `offsets`：钉位行的 `row_offset`（页 → 整数，缺省空＝与原来逐位相同），只对钉了位的页生效，见 `shifted_lines`。
+    `masked_grids`：与 `grids` 对齐的 `seal_mask` 掩码列表（可选，缺省 None）。"""
     skip = set(skip)
     offsets = offsets or {}
     if skip:
@@ -338,6 +364,7 @@ def build(book: str, pages: list[int], grids: list[np.ndarray | None], ref_path:
                 match[p] = (heads[mt.half], mt.how, float(mt.score), bool(mt.confident))
         empty_h = empty
     gi = dict(zip(pages, grids))
+    mi = dict(zip(pages, masked_grids)) if masked_grids is not None else {}
     for p in pages:
         g = gi.get(p)
         mt = match.get(p)
@@ -348,7 +375,7 @@ def build(book: str, pages: list[int], grids: list[np.ndarray | None], ref_path:
             if conf and g is not None and g.shape[0] == ncol:
                 k = offsets.get(p, 0) if how == "pin" else 0
                 layout.extend(page_rows(book, p, g, shifted_lines(heads, units, h, k) if k else units.get(h, []),
-                                        n_slots, head=h, expect=expect))
+                                        n_slots, head=h, expect=expect, masked=mi.get(p)))
         rows.append(row)
     text = [p for p in pages if gi.get(p) is not None and int(inked(gi[p]).sum()) >= TEXT_MIN_CELLS
             and p not in skip]

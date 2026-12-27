@@ -93,3 +93,36 @@ def test_sides_retightened_after_line_removed():
     assert y1 == 296
     assert round(W - 1 - x1) == 285                     # 左边收回到字墨
     assert round(W - 1 - x0) == 355 and r.width == 120 - 45 - 5   # 右边也收回（字墨到 354）
+
+
+def test_outer_edge_one_sided_frame_bar_and_corner_stub():
+    """最外侧列：内侧有通栏横框线（≥0.8），外侧是纯白页边（raw≤0.05），框线在列内断开且上方有细竖界行线头
+    （全唐文 001:117:c1「王」）。应认出横框线并剥掉线头与横线，不误伤下方字墨。"""
+    ink = np.zeros((H, W), np.uint8)
+    # 仅左侧（页内侧）及本列左半有横框线 y=100..106，右侧 [1400, W) 为纯白外页边
+    ink[100:106, 400:1300] = 1
+    ink[88:100, 1180:1184] = 1                          # 框线上方的细竖界行线头（不与字身相连）
+    ink = _char(ink, 145, 280, x0=1160, x1=1380)        # 列内「王」字墨
+    ny, info = end_rule_trim_box(ink, _tr(1140, 88, 1400, 280), "head", (1140, 1400), 260, P)
+    assert ny is not None and 106 <= ny <= 145 and info["rows"] >= 6
+
+
+def test_wide_glyph_stroke_on_outer_edge_untouched():
+    """外侧列顶字自带通栏宽横画（一／工／下／正／王／不），外侧是纯白页边时绝不能当版框线剥掉。"""
+    ink = np.zeros((H, W), np.uint8)
+    ink[110:116, 1150:1390] = 1                         # 占满本列宽的顶横画（不伸出列外）
+    ink[116:230, 1265:1275] = 1                         # 竖笔
+    rows = frame_rows(ink, 60, 180, 1140, 1400, 260, P)
+    assert 110 not in rows and not rows
+    ny, _ = end_rule_trim_box(ink, _tr(1140, 110, 1400, 230), "head", (1140, 1400), 260, P)
+    assert ny is None
+
+
+def test_outer_edge_stroke_crossing_one_sided_bar_kept():
+    """外侧列单边框线被真字竖笔穿过时，护栏应拦住不收框。"""
+    ink = np.zeros((H, W), np.uint8)
+    ink[100:106, 400:1390] = 1
+    ink[65:220, 1265:1275] = 1                          # 穿线竖笔（连到框顶与字身）
+    ny, info = end_rule_trim_box(ink, _tr(1140, 65, 1400, 220), "head", (1140, 1400), 260, P)
+    assert ny is None
+

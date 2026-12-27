@@ -80,13 +80,22 @@ def test_p2_all_six_real_yi_morphologies_100pct_alive():
 
 
 def test_p2_pure_blank_and_micro_speck_still_blank():
-    """纯白纸与微尘噪点（<25px 或高 <4px）仍判 blank，不留脏框。"""
+    """纯白纸与微尘噪点（<60px＝TAIL_JUNK_MIN_INK 或高 <4px）仍判 blank，不留脏框。"""
     blank = np.full((H_CELL, W_COL), 255, np.uint8)
     assert end_cell_verdict(blank, float(H_CELL)) == "blank"
 
     speck = np.full((H_CELL, W_COL), 255, np.uint8)
-    speck[60:64, 90:95] = 0                      # 4×5 = 20px < 25
+    speck[60:64, 90:95] = 0                      # 4×5 = 20px < 60
     assert end_cell_verdict(speck, float(H_CELL)) == "blank"
+
+    # Real QTW dust specks: 001:50:c9:s1 (30px) and 055:98:c4:s1 (41px, ir=0.0023) -> must be blank.
+    speck30 = np.full((H_CELL, W_COL), 255, np.uint8)
+    speck30[20:25, 80:86] = 0                    # 5×6 = 30px < 60
+    assert end_cell_verdict(speck30, float(H_CELL), dist_to_frame=5.0) == "blank"
+
+    speck41 = np.full((H_CELL, W_COL), 255, np.uint8)
+    speck41[120:127, 10:16] = 0                  # 7×6 = 42px < 60
+    assert end_cell_verdict(speck41, float(H_CELL), dist_to_frame=10.0) == "blank"
 
     thin_hair = np.full((H_CELL, W_COL), 255, np.uint8)
     thin_hair[60:63, 20:170] = 0                 # 高 3px < 4
@@ -420,5 +429,79 @@ def test_scratch_suspect_pass_holds_tail_junk_suspect_and_exempts_user_pin():
     assert r_hold.evidence.get(TAIL_JUNK_SUSPECT_FLAG) is True
     assert r_hold.evidence.get("seg_kind") == "frame_residue"
     assert r_pin.admit is True
+
+
+def test_corner_l_frame_slivers_flagged_suspect():
+    """Round 6-B：贴边空心 L 形内框角线（如全唐文 040:54:c9 列尾左下角虚线竖框＋底横，或相连空心 L 角）
+    即便竖向跨度 ≥ 0.35×cell_h 或离共识框带 ≥ 0.8×cell_h，也须返回 suspect_keep，不得裸放为无旗 char。"""
+    h_c, w_c = 220, 340
+    # 1) 断开的左下角线（复刻 QTW 040:54:c9：左沿虚线竖条 + 底沿横条 + 内部一粒微尘 <60px）
+    disconn = np.full((h_c, w_c), 255, np.uint8)
+    disconn[25:75, 18:24] = 0          # 竖框断段 1 (6×50=300px)
+    disconn[90:145, 18:24] = 0         # 竖框断段 2 (6×55=330px)
+    disconn[158:188, 18:24] = 0        # 竖框断段 3 (6×30=180px)
+    disconn[198:210, 4:240] = 0        # 底沿横框 (236×12)
+    disconn[110:115, 160:166] = 0      # 内部微尘 (30px < 60px)
+    assert end_cell_verdict(
+        disconn, float(h_c), frame_guard=True, one_abs=True, dist_to_frame=400.0,
+    ) == "suspect_keep"
+
+    # 2) 断开的右上角线（对称性）
+    disconn_tr = np.flipud(np.fliplr(disconn))
+    assert end_cell_verdict(
+        disconn_tr, float(h_c), frame_guard=True, one_abs=True, dist_to_frame=400.0,
+    ) == "suspect_keep"
+
+    # 3) 相连的空心 L 角（单连通块，h >= 0.35*cell_h）
+    conn_bl = np.full((h_c, w_c), 255, np.uint8)
+    conn_bl[40:210, 12:20] = 0
+    conn_bl[202:210, 12:280] = 0
+    assert end_cell_verdict(
+        conn_bl, float(h_c), frame_guard=True, one_abs=True, dist_to_frame=400.0,
+    ) == "suspect_keep"
+
+    # 4) 右下角相连空心 L 角
+    conn_br = np.fliplr(conn_bl)
+    assert end_cell_verdict(
+        conn_br, float(h_c), frame_guard=True, one_abs=True, dist_to_frame=400.0,
+    ) == "suspect_keep"
+
+
+def test_real_glyphs_not_caught_by_corner_l_guard():
+    """Round 6-B 负例：真「一」（宽／常／夹注细）、「口」、「匚」、「厂」等绝不被空心角线闸误标为 suspect_keep。"""
+    h_c, w_c = 220, 340
+    # 宽「一」／普通「一」／细「一」（离框远）
+    for w_frac, h_px in ((0.93, 14), (0.60, 20), (0.48, 13)):
+        yi = _make_yi_patch(w_frac, h_px, 0.0, True, 95)
+        assert end_cell_verdict(
+            yi, float(H_CELL), frame_guard=True, one_abs=True, dist_to_frame=400.0,
+        ) == "char"
+
+    # 空心四边「口」
+    kou = np.full((h_c, w_c), 255, np.uint8)
+    kou[40:180, 40:260] = 0
+    kou[50:170, 50:250] = 255
+    assert end_cell_verdict(
+        kou, float(h_c), frame_guard=True, one_abs=True, dist_to_frame=400.0,
+    ) == "char"
+
+    # 三边「匚」
+    fang = np.full((h_c, w_c), 255, np.uint8)
+    fang[40:50, 10:280] = 0
+    fang[170:180, 10:280] = 0
+    fang[40:180, 10:20] = 0
+    assert end_cell_verdict(
+        fang, float(h_c), frame_guard=True, one_abs=True, dist_to_frame=400.0,
+    ) == "char"
+
+    # 「厂」（顶横 + 斜撇，不在贴边竖带内）
+    chang = np.full((h_c, w_c), 255, np.uint8)
+    chang[35:47, 50:270] = 0
+    for r in range(47, 190):
+        c0 = max(20, 62 - int((r - 47) * 0.3))
+        chang[r, c0:c0 + 12] = 0
+    assert end_cell_verdict(
+        chang, float(h_c), frame_guard=True, one_abs=True, dist_to_frame=400.0,
+    ) == "char"
 
 
