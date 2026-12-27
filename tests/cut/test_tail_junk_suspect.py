@@ -80,13 +80,22 @@ def test_p2_all_six_real_yi_morphologies_100pct_alive():
 
 
 def test_p2_pure_blank_and_micro_speck_still_blank():
-    """纯白纸与微尘噪点（<25px 或高 <4px）仍判 blank，不留脏框。"""
+    """纯白纸与微尘噪点（<60px＝TAIL_JUNK_MIN_INK 或高 <4px）仍判 blank，不留脏框。"""
     blank = np.full((H_CELL, W_COL), 255, np.uint8)
     assert end_cell_verdict(blank, float(H_CELL)) == "blank"
 
     speck = np.full((H_CELL, W_COL), 255, np.uint8)
-    speck[60:64, 90:95] = 0                      # 4×5 = 20px < 25
+    speck[60:64, 90:95] = 0                      # 4×5 = 20px < 60
     assert end_cell_verdict(speck, float(H_CELL)) == "blank"
+
+    # Real QTW dust specks: 001:50:c9:s1 (30px) and 055:98:c4:s1 (41px, ir=0.0023) -> must be blank.
+    speck30 = np.full((H_CELL, W_COL), 255, np.uint8)
+    speck30[20:25, 80:86] = 0                    # 5×6 = 30px < 60
+    assert end_cell_verdict(speck30, float(H_CELL), dist_to_frame=5.0) == "blank"
+
+    speck41 = np.full((H_CELL, W_COL), 255, np.uint8)
+    speck41[120:127, 10:16] = 0                  # 7×6 = 42px < 60
+    assert end_cell_verdict(speck41, float(H_CELL), dist_to_frame=10.0) == "blank"
 
     thin_hair = np.full((H_CELL, W_COL), 255, np.uint8)
     thin_hair[60:63, 20:170] = 0                 # 高 3px < 4

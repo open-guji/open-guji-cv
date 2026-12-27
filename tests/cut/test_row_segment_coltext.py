@@ -178,6 +178,42 @@ def test_choose_end_gap_refuses_row_that_does_not_fit_picture():
     assert CT.choose(good, 9, ink, NS, light=[True, True] + [False] * 7) is not None   # 头两个是细字（「一二」）：空着正常
 
 
+def test_choose_end_gap_ignores_seal_masked_slots():
+    """印框盖住列尾 2 格（如全唐文 060:3:c1「欽定全唐文卷二百二十七」末尾「十七」被印框置 0）：
+    `masked` 标出这些格后，`_end_gap` 不再把印框遮挡误判为参照不符，照常出行 [1..11]；
+    未遮挡的真实 2 格空缺仍拒绝出行。"""
+    # 060:3:c1: 11 chars, slots 1..9 inked, slots 10..11 masked by seal 1.
+    ink = np.zeros(NS)
+    ink[:9] = [0.18, 0.15, 0.13, 0.16, 0.10, 0.15, 0.08, 0.12, 0.10]
+    light = [False, False, False, False, False, False, True, False, True, False, False]
+    good = list(range(1, 10))
+    assert CT.choose(good, 11, ink, NS, light=light) is None
+    assert CT.choose(good, 11, ink, NS, light=light, masked={10, 11, 12}) == list(range(1, 12))
+    # One masked slot + 2 genuinely unmasked blank tail slots still rejects.
+    assert CT.choose(list(range(1, 9)), 11, ink, NS, light=light, masked={11}) is None
+    # Via page_rows() with seal_mask():
+    from open_guji_cv.steps.align_ref_coord import parse_lines
+    cols = [(float(1000 - (c + 1) * 200), float(1000 - c * 200), 0.0, float(NS * 100)) for c in range(2)]
+    g = np.zeros((2, NS), dtype=np.float32)
+    g[0, :9] = ink[:9]
+    g[0, 9:12] = 0.09  # seal ink on slots 10..12
+    sm = CT.seal_mask(g.shape, cols, [(0.0, 900.0, 200.0, 1200.0)], 1000)
+    assert [k + 1 for k in np.nonzero(sm[0])[0]] == [10, 11, 12]
+    g_masked = CT.mask_seals(g, cols, [(0.0, 900.0, 200.0, 1200.0)], 1000)
+    line = [x for x in parse_lines("#@ x\n欽定全唐文卷二百二十七")[0].units if x.kind != "b"]
+    assert CT.page_rows("060", 3, g_masked, [line], NS, head="h", expect=True) == [
+        {"vol": "060", "page": 3, "col": 2, "ref": "h", "slots": [], "notes": [], "half": [], "raised": 0}
+    ]
+    rows = CT.page_rows("060", 3, g_masked, [line], NS, head="h", expect=True, masked=sm)
+    c1 = next(r for r in rows if r["col"] == 1)
+    assert c1["slots"] == list(range(1, 12))
+    # 020:3:c1 geometry (9 chars above seal) unchanged with or without masked.
+    line9 = [x for x in parse_lines("#@ x\n欽定全唐文卷六十七")[0].units if x.kind != "b"]
+    r_no = next(r for r in CT.page_rows("020", 3, g_masked, [line9], NS, head="h", expect=True) if r["col"] == 1)
+    r_yes = next(r for r in CT.page_rows("020", 3, g_masked, [line9], NS, head="h", expect=True, masked=sm) if r["col"] == 1)
+    assert r_no["slots"] == r_yes["slots"] == list(range(1, 10))
+
+
 def test_slots_frame_period_off_by_default_and_enters_hash_when_on():
     """slots_frame_period（非等距列周期取版框高÷格数，全上古文题署列）：已退役收成固定开，不进 dump，老配置写 true 静默兼容。"""
     from open_guji_cv.core import retired_params as rp
