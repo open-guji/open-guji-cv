@@ -2525,7 +2525,7 @@ def has_stroke(patch: np.ndarray) -> bool:
 # 3) 其余命中原 is_end_cell_junk 的临界列端扁横：不再硬置空丢 patch_key，留框 "suspect_keep" 并打
 #    `tail_junk_suspect` 旗（cell_traits 记 blank=0.6，供下游 glyph_match/整理本裁决）。
 TAIL_FAR_FRAME_RATIO = 0.80   # 离真实版框带 ≥ 0.80 × 格高 → 直接留正常 char
-TAIL_SUSPECT_MIN_INK = 25     # 留框待审最小有效连通块面积（px；纯白纸／微尘噪点仍判 blank）
+TAIL_SUSPECT_MIN_INK = TAIL_JUNK_MIN_INK  # 留框待审最小有效连通块面积（px）：与 frame_guard=False／has_stroke／is_head_cell_junk 同用 60px，防微尘噪点（30–41px）误留 tail_junk_suspect
 TAIL_CONSENSUS_NEAR = 0.18    # 显式传 dist_to_frame + is_consensus_frame 时的贴框上限（× 格高）
 TAIL_JUNK_SUSPECT_FLAG = "tail_junk_suspect"
 
