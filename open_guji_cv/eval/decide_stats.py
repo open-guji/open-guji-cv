@@ -47,6 +47,24 @@ def _rate(a: int, b: int) -> float | None:
     return round(a / b, 6) if b else None
 
 
+def _scorer_admit(sc: dict) -> bool | None:
+    """从 `decision_trace.scorer` 紧凑字典推导 shadow scorer 放行判定。"""
+    if isinstance(sc.get("admit"), bool):
+        return sc["admit"]
+    if sc.get("rail"):
+        return False
+    p_err = sc.get("p_err")
+    thr = sc.get("thr")
+    if (
+        isinstance(p_err, (int, float))
+        and not isinstance(p_err, bool)
+        and isinstance(thr, (int, float))
+        and not isinstance(thr, bool)
+    ):
+        return float(p_err) <= float(thr)
+    return None
+
+
 def _pages(vol: Path):
     d = final_dir(vol.parent, vol.name)
     if d is None:
@@ -191,9 +209,12 @@ def decide_stats(vol_dir: str | Path, ai_cells: set | None = None) -> dict[tuple
             out[("decide_evidence", "probe_ai_pin_pair_check_cells")] = Stat(p_pair, "cells", n)
             out[("decide_evidence", "probe_ai_pin_second_ev_cells")] = Stat(p_sec, "cells", n)
         # edge_clip_suspect probe（W12，只记不拦）：缺 probe_edge_clip / decision_trace 时出 None + MISSING
-        has_edge_clip_field = any(
-            "probe_edge_clip" in (ev := (r.get("evidence") or {}))
-            or isinstance(ev.get("decision_trace"), dict)
+        has_decision_trace = any(
+            isinstance((r.get("evidence") or {}).get("decision_trace"), dict)
+            for r in cells
+        )
+        has_edge_clip_field = has_decision_trace or any(
+            "probe_edge_clip" in (r.get("evidence") or {})
             for r in cells
         )
         if has_edge_clip_field:
@@ -209,6 +230,57 @@ def decide_stats(vol_dir: str | Path, ai_cells: set | None = None) -> dict[tuple
         else:
             out[("decide_evidence", "probe_edge_clip_suspect_cells")] = Stat(
                 None, "cells", n, text="missing probe_edge_clip/decision_trace"
+            )
+        # W15 精度探针（只记不拦）：缺 decision_trace 时出 None + MISSING，绝不伪造 0
+        if has_decision_trace:
+            out[("decide_evidence", "probe_ai_lib_channel_cells")] = Stat(
+                policy_hits.get("ai_lib_in_lib_channel", 0), "cells", n
+            )
+            out[("decide_evidence", "probe_split_ref_oppose_cells")] = Stat(
+                policy_hits.get("split_ref_lib_oppose", 0), "cells", n
+            )
+        else:
+            out[("decide_evidence", "probe_ai_lib_channel_cells")] = Stat(
+                None, "cells", n, text="missing decision_trace"
+            )
+            out[("decide_evidence", "probe_split_ref_oppose_cells")] = Stat(
+                None, "cells", n, text="missing decision_trace"
+            )
+        # W15 Shadow CalibratedScorecard 遥测：缺 decision_trace.scorer 时出 None + MISSING
+        scored_pairs: list[tuple[bool, bool]] = []
+        for r in cells:
+            dt = (r.get("evidence") or {}).get("decision_trace")
+            if not isinstance(dt, dict):
+                continue
+            sc = dt.get("scorer")
+            if not isinstance(sc, dict):
+                continue
+            sc_admit = _scorer_admit(sc)
+            if sc_admit is None:
+                continue
+            scored_pairs.append((bool(r.get("admit")), sc_admit))
+        if scored_pairs:
+            n_scored = len(scored_pairs)
+            sc_agree = sum(1 for target_admit, sc_admit in scored_pairs if sc_admit == target_admit)
+            sc_high_risk = sum(1 for target_admit, sc_admit in scored_pairs if target_admit and not sc_admit)
+            out[("decide_evidence", "scorer_shadow_agree_rate")] = Stat(
+                _rate(sc_agree, n_scored),
+                "rate",
+                n_scored,
+                detail={"agree": sc_agree, "disagree": n_scored - sc_agree},
+            )
+            out[("decide_evidence", "scorer_high_risk_admit_cells")] = Stat(
+                sc_high_risk,
+                "cells",
+                n,
+                detail={"scored_cells": n_scored},
+            )
+        else:
+            out[("decide_evidence", "scorer_shadow_agree_rate")] = Stat(
+                None, "rate", 0, text="missing decision_trace.scorer"
+            )
+            out[("decide_evidence", "scorer_high_risk_admit_cells")] = Stat(
+                None, "cells", n, text="missing decision_trace.scorer"
             )
         machine = [r for r in adm if r.get("channel") != "human" and r.get("provenance") != "human"]
         wen = sum(1 for r in machine if (r.get("evidence") or {}).get("wenyi"))

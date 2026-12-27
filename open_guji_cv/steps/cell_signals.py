@@ -64,6 +64,8 @@ _PAIR_CLF_OPPOSE_MIN_P = 0.99
 _BAR_CHARS: frozenset[str] = frozenset("一二三")
 _FLAT_BAR_CHARS: frozenset[str] = frozenset("一二三丁")
 _SEG_BOX_BAR_EXEMPT: frozenset[str] = frozenset({"frame_line", "split_pair", "sliver"})
+_LIB_RELIANT_CHANNELS: frozenset[str] = frozenset({"ref_lib", "match_solo", "match_replace"})
+_AI_AUTO_LIB_ORIGINS: frozenset[str] = frozenset({"ai", "auto", "voided"})
 
 _REF_ONLY_PROBE_MAP: dict[str, str] = {
     "lib_alone": "probe:lib_alone",
@@ -877,12 +879,25 @@ def _extract_tags(
         risks.add("risk:occluded")
     if geom.seal_blank and not (source.channel == "seal" and target_char is None):
         risks.add("risk:seal_blank_flip")
-    if geom.seg_box_reasons and not (
-        set(geom.seg_box_reasons) <= _SEG_BOX_BAR_EXEMPT
-        and target_char in _BAR_CHARS
-        and (cand.ref.char == target_char or (not cand.coord_conflict and cand.coord == target_char))
-    ):
-        risks.add("risk:seg_box")
+    if geom.seg_box_reasons:
+        seg_set = set(geom.seg_box_reasons)
+        ref_or_coord_backed = bool(
+            target_char
+            and (cand.ref.char == target_char or (not cand.coord_conflict and cand.coord == target_char))
+        )
+        seg_bar_exempt = bool(
+            seg_set <= _SEG_BOX_BAR_EXEMPT
+            and target_char in _BAR_CHARS
+            and ref_or_coord_backed
+        )
+        seg_split_pair_3way = bool(
+            seg_set == {"split_pair"}
+            and ref_or_coord_backed
+            and cand.lib_top == target_char
+            and cand.lib_verdict == "same"
+        )
+        if not (seg_bar_exempt or seg_split_pair_3way):
+            risks.add("risk:seg_box")
     if geom.jiazhu_uneven:
         risks.add("risk:jiazhu_uneven")
     if geom.flat_bar and target_char in _FLAT_BAR_CHARS:
@@ -1009,6 +1024,10 @@ def _extract_tags(
         probes.add("probe:lib_origin_no_level")
     if "iron_cp_tie" in doubts:
         probes.add("probe:iron_cp_tie")
+    if source.channel in _LIB_RELIANT_CHANNELS and cand.lib_origin in _AI_AUTO_LIB_ORIGINS:
+        probes.add("probe:ai_lib_in_lib_channel")
+    if source.channel == "split_ref" and target_char and cand.lib_top and cand.lib_top != target_char:
+        probes.add("probe:split_ref_lib_oppose")
 
     # dual independent check (computed after dedup!)
     if target_char and independent_count(independent_groups(cand, frozenset(supports), frozenset(risks), char=target_char)) >= 2:

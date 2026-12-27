@@ -23,6 +23,7 @@ from typing import Any, Callable, Literal, Optional
 
 from . import admit_rules as _ar
 from . import admit_score as _score
+from .admit_scorer import CalibratedScorecard, ScoreTrace, score_cell
 from .cell_signals import CellSignals, RulingClass, build_page_signals, independent_count, independent_groups
 
 VALID_MODES: frozenset[str] = frozenset({"off", "shadow", "compat", "engine"})
@@ -232,6 +233,8 @@ POLICY_RULES: tuple[PolicyRule, ...] = (
     _r("ai_pin_pair_check", PolicyAction.PROBE_ONLY, RuleLayer.ENTRY_LOCK, 510, signal_tag="probe:ai_pin_pair_check", note="PLANNED：阶段 2-3 只记不拦"),
     _r("ai_pin_second_evidence", PolicyAction.PROBE_ONLY, RuleLayer.ENTRY_LOCK, 511, signal_tag="probe:ai_pin_second_evidence_missing", note="PLANNED：阶段 2-3 只记不拦"),
     _r("edge_clip_suspect", PolicyAction.PROBE_ONLY, RuleLayer.GEOM, 512, legacy_gate="", signal_tag="probe:edge_clip_suspect", note="W12：尾行/首行裁边断画且存在分歧，只记不拦"),
+    _r("ai_lib_in_lib_channel", PolicyAction.PROBE_ONLY, RuleLayer.CHANNEL, 513, legacy_gate="", signal_tag="probe:ai_lib_in_lib_channel", note="W15：依赖字形库通道由 ai/auto/voided 刻例支撑，只记不拦"),
+    _r("split_ref_lib_oppose", PolicyAction.PROBE_ONLY, RuleLayer.CHANNEL, 514, legacy_gate="", signal_tag="probe:split_ref_lib_oppose", note="W15：split_ref 放行字与字形库首位相反，只记不拦"),
 )
 
 
@@ -636,6 +639,22 @@ def _should_write_trace(sig: CellSignals, compat_admit: bool, shadow_admit: bool
     )
 
 
+SCORER_PATH_ENV = "GUJI_ADMIT_SCORER_PATH"
+
+
+@lru_cache(maxsize=8)
+def _load_scorecard_cached(path_str: str) -> CalibratedScorecard:
+    return CalibratedScorecard.load_json(path_str)
+
+
+def load_default_shadow_scorecard() -> Optional[CalibratedScorecard]:
+    """按需读取 `GUJI_ADMIT_SCORER_PATH` 并按路径缓存只读 `CalibratedScorecard`（未设/空串返回 None，零开销）。"""
+    raw = (os.environ.get(SCORER_PATH_ENV) or "").strip()
+    if not raw:
+        return None
+    return _load_scorecard_cached(raw)
+
+
 @lru_cache(maxsize=1)
 def default_same_semantic_variant() -> Optional[Callable[[str, str], bool]]:
     """懒加载 `VariantMap.semantic` 判同义异体（供 `cell_signals` 计算 `risk:pair_clf_oppose`）。"""
@@ -662,6 +681,7 @@ def apply_policy_page(
     ocr: Any = None,
     keben_counts: Optional[dict[str, int]] = None,
     same_semantic_variant: Optional[Callable[[str, str], bool]] = None,
+    scorecard: Optional[CalibratedScorecard] = None,
     untracked: int = 0,
 ) -> Counter:
     """在 `_final_gate` 末尾按 `mode` 跑策略引擎并按需写入紧凑 `evidence.decision_trace`。
@@ -669,7 +689,8 @@ def apply_policy_page(
     - `off`：立即返回空 Counter，不碰产物；
     - `shadow` / `compat`：绝不改变 `rec.admit`/`rec.char`/`rec.channel`（100% 与 `admit_score.final_gate` 等价）；
     - `engine`：按 4 层声明式策略结果写回 `rec.admit`/`rec.char`/`rec.channel`；
-    - 仅在 `trail` / `probes` / `risks` 非空、`compat != shadow` 或 `not admit` 的格写 `evidence.decision_trace`。
+    - 可选 shadow `CalibratedScorecard`（显式传 `scorecard` 或设置 `GUJI_ADMIT_SCORER_PATH`）：只读打分，绝不改放行结果；
+    - 仅在 `trail` / `probes` / `risks` 非空、`compat != shadow`、`not admit` 或 shadow scorer 标记高危放行格时写 `evidence.decision_trace`。
     """
     eff_mode = (mode or policy_mode()).strip().lower()
     cnt: Counter = Counter()
@@ -680,6 +701,13 @@ def apply_policy_page(
 
     if eff_mode == "compat" and untracked:
         cnt["policy_untracked"] += int(untracked)
+
+    eff_card = scorecard if scorecard is not None else load_default_shadow_scorecard()
+    rail_rule_ids: frozenset[str] = (
+        frozenset(r.id for r in rules if r.action in (PolicyAction.LOCKED_HOLD, PolicyAction.HARD_VETO))
+        if eff_card is not None
+        else frozenset()
+    )
 
     eff_same_sem = default_same_semantic_variant() if same_semantic_variant is None else same_semantic_variant
     signals = build_page_signals(
@@ -736,10 +764,29 @@ def apply_policy_page(
                 cnt["policy_changed"] += 1
 
         target_admit = engine_res.admit if eff_mode == "engine" else compat_res.admit
-        if _should_write_trace(sig, target_admit, engine_res.admit):
+        sc_trace: Optional[ScoreTrace] = None
+        scorer_high_risk = False
+        if eff_card is not None:
+            rail_block: Optional[str] = None
+            if (
+                not engine_res.admit
+                and engine_res.reason_code.startswith("hold:")
+                and engine_res.reason_code[5:] in rail_rule_ids
+            ):
+                rail_block = engine_res.reason_code
+            sc_trace = score_cell(sig, eff_card, char=pick.char, rail_block=rail_block)
+            if sc_trace.admit == target_admit:
+                cnt["scorer_agree"] += 1
+            else:
+                cnt["scorer_disagree"] += 1
+            if target_admit and not sc_trace.admit:
+                cnt["scorer_high_risk_admit"] += 1
+                scorer_high_risk = True
+
+        if _should_write_trace(sig, target_admit, engine_res.admit) or scorer_high_risk:
             ind_groups = independent_groups(sig.candidates, sig.supports, sig.risks, char=pick.char)
             hits = list(engine_res.triggered_rules if eff_mode == "engine" else compat_res.triggered_rules)
-            trace = {
+            trace: dict[str, Any] = {
                 "mode": eff_mode,
                 "compat": bool(compat_res.admit),
                 "shadow": bool(engine_res.admit),
@@ -749,6 +796,8 @@ def apply_policy_page(
                 "hits": hits,
                 "pick": pick.char,
             }
+            if sc_trace is not None:
+                trace["scorer"] = sc_trace.to_compact_dict()
             ev = dict(rec.evidence or {})
             ev[DECISION_TRACE_KEY] = trace
             rec.evidence = ev

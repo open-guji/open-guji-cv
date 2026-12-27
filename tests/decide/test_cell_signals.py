@@ -640,3 +640,91 @@ def test_borrowed_origins_prefix_fallback():
     sig_plain = CS.extract_cell_signals(rec, gm_rec=gm_plain, origins={"2:3:4": "human"})
     assert sig_plain.candidates.lib_origin == "missing"
 
+
+def test_w15_probes_ai_lib_in_lib_channel_and_split_ref_lib_oppose():
+    """W15 精度探针：ai_lib_in_lib_channel 与 split_ref_lib_oppose 仅在精确条件下触发，且只入 probes。"""
+    # 1. probe:ai_lib_in_lib_channel: (ref_lib, match_solo, match_replace) x (ai, auto, voided)
+    for chan in ("ref_lib", "match_solo", "match_replace"):
+        for origin in ("ai", "auto", "voided"):
+            rec = AdmitRec(id="hs40:1:1:1", slot=1, admit=True, char="日", channel=chan, provenance="match")
+            gm = {"candidates": [["日", 0.95]], "cand_id": "e1"}
+            sig = CS.extract_cell_signals(rec, gm_rec=gm, origins={"e1": origin})
+            assert "probe:ai_lib_in_lib_channel" in sig.probes, (chan, origin)
+            assert "risk:ai_lib_in_lib_channel" not in sig.risks
+
+        for origin in ("human", "unknown", "missing"):
+            rec = AdmitRec(id="hs40:1:1:2", slot=2, admit=True, char="日", channel=chan, provenance="match")
+            gm = {"candidates": [["日", 0.95]], "cand_id": "e2"}
+            origins = {"e2": origin} if origin != "missing" else {}
+            sig = CS.extract_cell_signals(rec, gm_rec=gm, origins=origins)
+            assert "probe:ai_lib_in_lib_channel" not in sig.probes, (chan, origin)
+
+    # Non-lib-reliant channel (e.g. match_ref) must not emit
+    rec_mr = AdmitRec(id="hs40:1:1:3", slot=3, admit=True, char="日", channel="match_ref", provenance="align")
+    sig_mr = CS.extract_cell_signals(rec_mr, gm_rec={"candidates": [["日", 0.95]], "cand_id": "e1"}, origins={"e1": "ai"})
+    assert "probe:ai_lib_in_lib_channel" not in sig_mr.probes
+
+    # 2. probe:split_ref_lib_oppose: sj04 04:97:1:7 已->己
+    rec_sr = AdmitRec(id="04:97:1:7", slot=7, admit=True, char="已", channel="split_ref", provenance="align")
+    sig_opp = CS.extract_cell_signals(rec_sr, gm_rec={"candidates": [["己", 0.94], ["已", 0.91]]})
+    assert "probe:split_ref_lib_oppose" in sig_opp.probes
+    assert "risk:split_ref_lib_oppose" not in sig_opp.risks
+
+    # Same lib_top / missing lib_top / non-split_ref channel must not emit
+    sig_same = CS.extract_cell_signals(rec_sr, gm_rec={"candidates": [["已", 0.94], ["己", 0.91]]})
+    assert "probe:split_ref_lib_oppose" not in sig_same.probes
+    sig_nolib = CS.extract_cell_signals(rec_sr)
+    assert "probe:split_ref_lib_oppose" not in sig_nolib.probes
+    rec_other = AdmitRec(id="04:97:1:8", slot=8, admit=True, char="已", channel="match_ref", provenance="align")
+    sig_other = CS.extract_cell_signals(rec_other, gm_rec={"candidates": [["己", 0.94]]})
+    assert "probe:split_ref_lib_oppose" not in sig_other.probes
+
+
+def test_w15_seg_box_split_pair_three_way_agree_exempt():
+    """W15：纯 split_pair 且 lib_top==char、lib_verdict=='same'、(ref 或无冲突 coord)==char 时豁免 risk:seg_box；其余一律照拦。"""
+    cs_split = PageCellState(page=1, cells=[], seg_box={"04:108:7:4": ["split_pair"]})
+    cs_mixed = PageCellState(page=1, cells=[], seg_box={"04:108:7:4": ["split_pair", "tall"]})
+    cs_tall = PageCellState(page=1, cells=[], seg_box={"04:108:7:4": ["tall"]})
+    cs_speck = PageCellState(page=1, cells=[], seg_box={"04:108:7:4": ["speck"]})
+    cs_frame = PageCellState(page=1, cells=[], seg_box={"04:108:7:4": ["frame_line"]})
+    cs_sliver = PageCellState(page=1, cells=[], seg_box={"04:108:7:4": ["sliver"]})
+
+    rec = AdmitRec(id="04:108:7:4", slot=4, admit=True, char="心", channel="match_ref", provenance="align")
+    gm_same = {"candidates": [["心", 0.96]], "verdict": "same"}
+    gm_unsure = {"candidates": [["心", 0.96]], "verdict": "unsure"}
+    gm_diff_char = {"candidates": [["必", 0.96]], "verdict": "same"}
+
+    # Exempt: split_pair-only + lib_top==char + lib_verdict=='same' + (ref==char OR clean coord==char)
+    assert "risk:seg_box" not in CS.extract_cell_signals(
+        rec, cstate_page=cs_split, gm_rec=gm_same, align_rec={"align_char": "心"}
+    ).risks
+    assert "risk:seg_box" not in CS.extract_cell_signals(
+        rec, cstate_page=cs_split, gm_rec=gm_same, coord_char="心", coord_conflict=False
+    ).risks
+
+    # Held: conflicting coord without ref
+    assert "risk:seg_box" in CS.extract_cell_signals(
+        rec, cstate_page=cs_split, gm_rec=gm_same, coord_char="心", coord_conflict=True
+    ).risks
+    # Held: missing ref and coord
+    assert "risk:seg_box" in CS.extract_cell_signals(rec, cstate_page=cs_split, gm_rec=gm_same).risks
+    # Held: verdict != 'same' or lib_top != char
+    assert "risk:seg_box" in CS.extract_cell_signals(
+        rec, cstate_page=cs_split, gm_rec=gm_unsure, align_rec={"align_char": "心"}
+    ).risks
+    assert "risk:seg_box" in CS.extract_cell_signals(
+        rec, cstate_page=cs_split, gm_rec=gm_diff_char, align_rec={"align_char": "心"}
+    ).risks
+    # Held: mixed split_pair+tall or any non-split_pair reason on normal char
+    for cs_bad in (cs_mixed, cs_tall, cs_speck, cs_frame, cs_sliver):
+        assert "risk:seg_box" in CS.extract_cell_signals(
+            rec, cstate_page=cs_bad, gm_rec=gm_same, align_rec={"align_char": "心"}
+        ).risks
+
+    # Existing bar-char exemption (一二三) remains intact even without lib_verdict=='same'
+    rec_yi = AdmitRec(id="04:108:7:4", slot=4, admit=True, char="一", channel="match_ref", provenance="align")
+    assert "risk:seg_box" not in CS.extract_cell_signals(
+        rec_yi, cstate_page=cs_frame, align_rec={"align_char": "一"}
+    ).risks
+
+

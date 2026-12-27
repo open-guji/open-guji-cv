@@ -567,3 +567,66 @@ def test_gold_books_registry_has_three_registered_books():
     assert by_ws["988g3f0wsu"]["name"] == "史记文渊阁"
     assert by_ws["988g3f0wsu"]["tier"] == "candidate_gold"
     assert by_ws["988g3f0wsu"]["book_type"] == "xieben"
+
+
+def test_shadow_scorecard_end_to_end_with_apply_policy_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """End-to-end: CalibratedScorecard saved to JSON, loaded via env in apply_policy_page, strictly read-only."""
+    from open_guji_cv.products.kinds.recog import AdmitRec, ColumnAdmit, PageAdmit
+    from open_guji_cv.steps import admit_policy as AP
+
+    card = _sample_scorecard(threshold=0.002)
+    card_path = tmp_path / "e2e_scorecard.json"
+    card.save_json(card_path)
+    monkeypatch.setenv("GUJI_ADMIT_SCORER_PATH", str(card_path))
+
+    rec_ok = AdmitRec(
+        id="96mid1ogzk:1:1:1",
+        slot=1,
+        admit=True,
+        char="天",
+        channel="match_ref",
+        provenance="align",
+        evidence={"ledger": {"v": 2, "lib": ["天", 0.96, "human"], "ref": ["天", "equal"]}},
+    )
+    rec_risky = AdmitRec(
+        id="96mid1ogzk:1:1:2",
+        slot=2,
+        admit=True,
+        char="夫",
+        channel="match_solo",
+        provenance="match",
+        doubts=["near_form"],
+        evidence={"lib_origin": "ai"},
+    )
+    rec_locked = AdmitRec(
+        id="96mid1ogzk:1:1:3",
+        slot=3,
+        admit=False,
+        char="天",
+        channel=None,
+        provenance="human",
+        evidence={
+            "pin_level": "human",
+            "trail_base": [True, "天", "human"],
+            "trail": [["vis_ruling", "-", "天", None]],
+            "ledger": {"v": 2, "lib": ["天", 0.99, "human"], "ref": ["天", "equal"]},
+        },
+    )
+    page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec_ok, rec_risky, rec_locked])])
+    snap = [(r.admit, r.char, r.channel) for r in page.columns[0].chars]
+
+    cnt = AP.apply_policy_page(page, mode="compat")
+    assert [(r.admit, r.char, r.channel) for r in page.columns[0].chars] == snap
+    assert cnt["scorer_agree"] + cnt["scorer_disagree"] == 3
+    assert cnt["scorer_high_risk_admit"] >= 1
+
+    # Risky admitted cell has compact scorer payload with exact schema
+    sc_risky = rec_risky.evidence["decision_trace"]["scorer"]
+    assert set(sc_risky.keys()) == {"p_err", "thr", "logit", "top_pos", "top_neg", "rail"}
+    assert sc_risky["p_err"] > sc_risky["thr"]
+    assert sc_risky["rail"] is None
+
+    # Layer-1 LOCKED_HOLD rail blocks scorer unconditionally
+    sc_locked = rec_locked.evidence["decision_trace"]["scorer"]
+    assert sc_locked["rail"] == "hold:vis_ruling"
+

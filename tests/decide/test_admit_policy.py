@@ -661,4 +661,148 @@ def test_text_only_ind2_does_not_override_near_form_when_lib_opposes():
     assert res_ok.admit is True
 
 
+def test_w15_probes_are_probe_only_zero_admit_impact():
+    """W15：ai_lib_in_lib_channel 与 split_ref_lib_oppose 为 PROBE_ONLY，在所有模式下均不改变放行结果。"""
+    by_id = AP.rules_by_id()
+    assert by_id["ai_lib_in_lib_channel"].action == AP.PolicyAction.PROBE_ONLY
+    assert by_id["ai_lib_in_lib_channel"].priority == 513
+    assert by_id["split_ref_lib_oppose"].action == AP.PolicyAction.PROBE_ONLY
+    assert by_id["split_ref_lib_oppose"].priority == 514
+
+    r_ai_lib = AdmitRec(id="hs40:1:1:1", slot=1, admit=True, char="日", channel="ref_lib", provenance="match")
+    r_split = AdmitRec(id="04:97:1:7", slot=7, admit=True, char="已", channel="split_ref", provenance="align")
+    gm = {
+        "columns": [
+            {
+                "col": 1,
+                "chars": [
+                    {"id": "hs40:1:1:1", "candidates": [["日", 0.95]], "cand_id": "ai1"},
+                    {"id": "04:97:1:7", "candidates": [["己", 0.94], ["已", 0.91]]},
+                ],
+            }
+        ]
+    }
+    origins = {"ai1": "ai"}
+
+    for mode in ("compat", "shadow", "engine"):
+        recs = [r_ai_lib.model_copy(deep=True), r_split.model_copy(deep=True)]
+        page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=recs)])
+        AP.apply_policy_page(page, mode=mode, gm=gm, origins=origins)
+        assert [(r.admit, r.char, r.channel) for r in recs] == [
+            (True, "日", "ref_lib"),
+            (True, "已", "split_ref"),
+        ]
+        assert "ai_lib_in_lib_channel" in recs[0].evidence["decision_trace"]["hits"]
+        assert "split_ref_lib_oppose" in recs[1].evidence["decision_trace"]["hits"]
+
+
+def test_w15_shadow_scorecard_env_and_readonly_hook(tmp_path, monkeypatch):
+    """W15：GUJI_ADMIT_SCORER_PATH 缺省零开销；启用时只读打分、传递 Layer1/2 rail_block、高危放行强制写 trace。"""
+    from open_guji_cv.steps.admit_scorer import CalibratedScorecard
+
+    monkeypatch.delenv("GUJI_ADMIT_SCORER_PATH", raising=False)
+    assert AP.load_default_shadow_scorecard() is None
+    monkeypatch.setenv("GUJI_ADMIT_SCORER_PATH", "   ")
+    assert AP.load_default_shadow_scorecard() is None
+
+    # Build a scorecard where ind_count >= 2 => p_err=0.0005 <= 0.002 (admit),
+    # while ind_count == 0 => p_err=0.20 > 0.002 (high risk / hold).
+    card = CalibratedScorecard(
+        bias=-2.0,
+        weights=(("ind_count", 3.0),),
+        calib_x=(-2.0, 1.0, 4.0),
+        calib_y=(0.80, 0.95, 0.9995),
+        threshold_p_error=0.002,
+    )
+    card_path = tmp_path / "shadow_card.json"
+    card.save_json(card_path)
+
+    monkeypatch.setenv("GUJI_ADMIT_SCORER_PATH", str(card_path))
+    loaded1 = AP.load_default_shadow_scorecard()
+    loaded2 = AP.load_default_shadow_scorecard()
+    assert loaded1 == card
+    assert loaded1 is loaded2  # cached by path
+
+    # 1. Clean high-support admit (ind=2): scorer agrees (admit=True) -> no trace bloat
+    r_clean = AdmitRec(
+        id="b:1:1:1",
+        slot=1,
+        admit=True,
+        char="天",
+        channel="match_ref",
+        provenance="align",
+        evidence={"ledger": {"v": 2, "lib": ["天", 0.96, "human"], "ref": ["天", "equal"]}},
+    )
+    # 2. Clean-looking compat admit with ind=0: scorer flags high-risk admit -> forces trace with "scorer", never mutates admit!
+    r_high_risk = AdmitRec(
+        id="b:1:1:2",
+        slot=2,
+        admit=True,
+        char="夫",
+        channel="match_ref",
+        provenance="align",
+        evidence={},
+    )
+    # 3. HARD_VETO tall_box hold (even with ind=2): rail_block="hold:tall_box" forces scorer admit=False
+    r_rail = AdmitRec(
+        id="b:1:1:3",
+        slot=3,
+        admit=False,
+        char="日",
+        channel=None,
+        provenance="align",
+        doubts=["tall_box"],
+        evidence={
+            "trail_base": [True, "日", "match_ref"],
+            "trail": [["tall_box", "-", "日", None]],
+            "ledger": {"v": 2, "lib": ["日", 0.98, "human"], "ref": ["日", "equal"]},
+        },
+    )
+    # 4. SOFT_RISK hold (ind=0): NOT a rail_block (rail is None)
+    r_soft = AdmitRec(
+        id="b:1:1:4",
+        slot=4,
+        admit=False,
+        char="木",
+        channel=None,
+        provenance="align",
+        doubts=["near_form"],
+        evidence={"trail_base": [True, "木", "match_ref"], "trail": [["near_form", "-", "木", None]]},
+    )
+
+    page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_clean, r_high_risk, r_rail, r_soft])])
+    before = [(r.admit, r.char, r.channel) for r in page.columns[0].chars]
+    cnt = AP.apply_policy_page(page, mode="compat")
+    after = [(r.admit, r.char, r.channel) for r in page.columns[0].chars]
+    assert after == before  # strictly read-only in compat!
+
+    assert cnt["scorer_agree"] == 3      # r_clean (T==T), r_rail (F==F), r_soft (F==F)
+    assert cnt["scorer_disagree"] == 1   # r_high_risk (T vs F)
+    assert cnt["scorer_high_risk_admit"] == 1
+
+    # r_clean stays untraced (no bloat when scorer agrees on clean cell)
+    assert "decision_trace" not in r_clean.evidence
+    # r_high_risk got forced trace with compact scorer dict
+    dt_hr = r_high_risk.evidence["decision_trace"]
+    assert "scorer" in dt_hr
+    assert dt_hr["scorer"]["p_err"] > dt_hr["scorer"]["thr"]
+    assert dt_hr["scorer"]["rail"] is None
+    # r_rail got Layer-2 HARD_VETO rail_block propagated despite ind=2
+    dt_rail = r_rail.evidence["decision_trace"]
+    assert dt_rail["scorer"]["rail"] == "hold:tall_box"
+    # r_soft is SOFT_RISK so rail is None
+    assert r_soft.evidence["decision_trace"]["scorer"]["rail"] is None
+
+    # When env unset and scorecard=None: zero scorer counters, zero "scorer" key
+    monkeypatch.delenv("GUJI_ADMIT_SCORER_PATH", raising=False)
+    r_hr_plain = r_high_risk.model_copy(deep=True, update={"evidence": {}})
+    page_plain = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_hr_plain])])
+    cnt_plain = AP.apply_policy_page(page_plain, mode="compat")
+    assert "scorer_agree" not in cnt_plain
+    assert "scorer_disagree" not in cnt_plain
+    assert "scorer_high_risk_admit" not in cnt_plain
+    assert "decision_trace" not in r_hr_plain.evidence
+
+
+
 
