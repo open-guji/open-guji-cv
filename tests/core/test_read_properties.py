@@ -62,3 +62,20 @@ def test_validation_rejects_bad_values():
         RP.load_read_properties({"taboo_strokes": 1})   # 严格区分 bool 与 int
     with pytest.raises(ValueError, match="非法取值"):
         RP.load_read_properties({"carrier": "modern"})
+
+
+def test_book_config_wires_read_properties_and_explicit_wins(tmp_path):
+    from open_guji_cv.core import book_config as BC
+    y = tmp_path / "bk.yaml"
+    y.write_text(
+        "id: bk\nread_properties:\n  carrier: manuscript\n  is_dictionary: true\n"
+        "params:\n  glyph_candidate:\n    ocr_fuse: 0.05\n",
+        encoding="utf-8",
+    )
+    eff = BC.effective_book_dict(y)
+    assert eff["params"]["glyph_match"]["guard_pairs"] == ["司可", "奔弃", "市帀", "睢雎"]
+    assert eff["params"]["glyph_ocr"] == {"enabled": True}
+    assert eff["params"]["glyph_candidate"]["ocr_fuse"] == 0.05   # 显式优先
+    prov = BC.params_provenance(y)
+    assert "read_properties" in prov["glyph_ocr.enabled"][1]
+    assert "read_properties" not in prov["glyph_candidate.ocr_fuse"][1]

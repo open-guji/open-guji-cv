@@ -3,6 +3,10 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下追加条目。
 
+- PATCH（CV3 12-27，`read_properties` 接入配置层＋SCADA 17 份快照全量核查；**指纹变更：无**，未声明 `read_properties:` 的册逐位不变）：
+  - `core/book_config.py`（`effective_book_dict`／`params_provenance`）与 `core/config_keys.py` 接入 `read_properties:`（显式 `params` 永远优先），补集成单测。
+  - 补记 SCADA 全部 17 份快照核查结论至 `doc/3-识字/开关性质化方案.md`（含 `NCR-E391E0` 3 例根因 `宇→字`/`渺→𣺌`/`戼→亞`、`CAND-EMPTY` 实时 27 格明细、`lib-selfcheck` 分型召回等）；外部 PR `open-guji/guji-manager#2505` 与 `open-guji-core/guji-scada#13` 已合并；另用 R2 令牌验证 `tests/read` + `eval` + `guards` 共 **461 passed, 9 skipped**。
+
 ## [未发版]
 
 - PATCH（CV3 12-27，开关清理批 6＋性质化＋遥测守护；**指纹变更：无**，`glyph_match`/`cell_traits`/`glyph_ocr`/`rare_candidates` 4 步 `params_hash` 逐位零变化〔`in_dump="always"` 补回原值〕；`corpus_pin` 去掉残留非步骤名 `glyph_agree`）：
