@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下追加条目。
 
+- PATCH（CV3 12-27，开关清理批 5；**指纹变更：无**，`params_hash` 逐位不变〔缺省关、`in_dump="never"`〕；代码 hash 随 `glyph_vis` 改动变，3e 缺省关、没开的书产物不变）：退役 `glyph_vis.accept_legacy`（全库零覆写的 A/B 开关，旧 vis1 答案看过前后文，Step 不再认），登记 `core/retired_params.py`，`vis_queue` 同步不再认 legacy，重生成 `doc/3-识字/步骤与产物.md`。依据：SCADA `read_steps`、D1 覆写扫描（Step 3 各开关逐册覆写统计，见 `doc/3-识字/开关性质化方案.md`）。
+
 ## [未发版]
 
 ## [0.12.49] - 2026-12-27
