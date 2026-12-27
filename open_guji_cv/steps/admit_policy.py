@@ -710,7 +710,7 @@ def apply_policy_page(
     - `shadow` / `compat`：绝不改变 `rec.admit`/`rec.char`/`rec.channel`（100% 与 `admit_score.final_gate` 等价）；
     - `engine`：按 4 层声明式策略结果写回 `rec.admit`/`rec.char`/`rec.channel`；
     - 可选 shadow `CalibratedScorecard`（显式传 `scorecard` 或设置 `GUJI_ADMIT_SCORER_PATH`）：只读打分，绝不改放行结果；
-    - 仅在 `trail` / `probes` / `risks` 非空、`compat != shadow`、`not admit` 或 shadow scorer 标记高危放行格时写 `evidence.decision_trace`。
+    - 仅在 `trail` / `probes` / `risks` 非空、`compat != shadow`、`not admit` 或 shadow scorer 与当前决策存在分歧时写 `evidence.decision_trace`。
     """
     eff_mode = (mode or policy_mode()).strip().lower()
     cnt: Counter = Counter()
@@ -785,7 +785,6 @@ def apply_policy_page(
 
         target_admit = engine_res.admit if eff_mode == "engine" else compat_res.admit
         sc_trace: Optional[ScoreTrace] = None
-        scorer_high_risk = False
         if eff_card is not None:
             rail_block: Optional[str] = None
             if (
@@ -801,9 +800,9 @@ def apply_policy_page(
                 cnt["scorer_disagree"] += 1
             if target_admit and not sc_trace.admit:
                 cnt["scorer_high_risk_admit"] += 1
-                scorer_high_risk = True
+        scorer_disagree = sc_trace is not None and (sc_trace.admit != target_admit)
 
-        if _should_write_trace(sig, target_admit, engine_res.admit) or scorer_high_risk:
+        if _should_write_trace(sig, target_admit, engine_res.admit) or scorer_disagree:
             ind_groups = independent_groups(sig.candidates, sig.supports, sig.risks, char=pick.char)
             hits = list(engine_res.triggered_rules if eff_mode == "engine" else compat_res.triggered_rules)
             trace: dict[str, Any] = {

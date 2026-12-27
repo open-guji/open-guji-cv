@@ -857,6 +857,51 @@ def test_bundled_shadow_scorecard_env_aliases_and_compat_invariance(monkeypatch)
     assert dt_risky["scorer"]["p_err"] > 0.005
 
 
+def test_shadow_scorer_reverse_disagreement_writes_trace(monkeypatch):
+    """反向分歧（target_admit=False 且 sc_trace.admit=True）必须写入 decision_trace.scorer 并计入 scorer_disagree；干净一致格仍不写。"""
+    from open_guji_cv.steps.admit_scorer import CalibratedScorecard
 
+    # Scorecard: ind_count >= 2 => p_err=0.0005 <= 0.002 (admit=True), ind_count == 0 => p_err=0.20 (admit=False)
+    card = CalibratedScorecard(
+        bias=-2.0,
+        weights=(("ind_count", 3.0),),
+        calib_x=(-2.0, 1.0, 4.0),
+        calib_y=(0.80, 0.95, 0.9995),
+        threshold_p_error=0.002,
+    )
 
+    # Clean agreed cell (admit=True, ind=2 -> sc_admit=True): remains untraced
+    r_clean_agree = AdmitRec(
+        id="b:1:1:1",
+        slot=1,
+        admit=True,
+        char="天",
+        channel="match_ref",
+        provenance="align",
+        evidence={"ledger": {"v": 2, "lib": ["天", 0.96, "human"], "ref": ["天", "equal"]}},
+    )
+    # Reverse disagreement cell (target_admit=False in compat, ind=2 -> sc_admit=True, no rail_block)
+    r_reverse_disagree = AdmitRec(
+        id="b:1:1:2",
+        slot=2,
+        admit=False,
+        char="地",
+        channel=None,
+        provenance="align",
+        evidence={"ledger": {"v": 2, "lib": ["地", 0.96, "human"], "ref": ["地", "equal"]}},
+    )
 
+    # Even if _should_write_trace returns False for all cells, scorer_disagree alone guarantees trace write
+    monkeypatch.setattr(AP, "_should_write_trace", lambda *_a, **_kw: False)
+    page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_clean_agree, r_reverse_disagree])])
+    cnt = AP.apply_policy_page(page, mode="compat", scorecard=card)
+
+    assert cnt["scorer_agree"] == 1
+    assert cnt["scorer_disagree"] == 1
+    assert cnt["scorer_high_risk_admit"] == 0
+    assert cnt["policy_traced"] == 1
+    assert "decision_trace" not in r_clean_agree.evidence
+    assert "decision_trace" in r_reverse_disagree.evidence
+    sc = r_reverse_disagree.evidence["decision_trace"]["scorer"]
+    assert sc["rail"] is None
+    assert sc["p_err"] <= sc["thr"]

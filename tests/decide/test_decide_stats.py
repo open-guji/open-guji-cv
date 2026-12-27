@@ -315,6 +315,12 @@ def test_w15_probes_and_shadow_scorer_stats(tmp_path):
     assert st3[("decide_evidence", "probe_split_ref_oppose_cells")].value == 1
     assert st3[("decide_evidence", "scorer_shadow_agree_rate")].value == 0.5
     assert st3[("decide_evidence", "scorer_shadow_agree_rate")].n == 4
+    assert st3[("decide_evidence", "scorer_shadow_agree_rate")].detail == {
+        "agree": 2,
+        "disagree": 2,
+        "traced_scored": 4,
+        "traced_agree": 2,
+    }
     assert st3[("decide_evidence", "scorer_high_risk_admit_cells")].value == 1
     rows3 = {x["tag"]: x for x in ds.to_tvq("w15_full", "1", st3, "2026-12-27T00:00:00Z")}
     assert rows3["BOOK.w15_full.1.DEC.PROBE_AI_LIB_CHANNEL_CELLS"]["value"] == 2
@@ -324,6 +330,146 @@ def test_w15_probes_and_shadow_scorer_stats(tmp_path):
     assert rows3["BOOK.w15_full.1.DEC.SCORER_SHADOW_AGREE_RATE"]["quality"] == "UNCERTAIN"  # n=4 < 20
     assert rows3["BOOK.w15_full.1.DEC.SCORER_HIGH_RISK_ADMIT_CELLS"]["value"] == 1
     assert rows3["BOOK.w15_full.1.DEC.SCORER_HIGH_RISK_ADMIT_CELLS"]["quality"] == "GOOD"
+
+
+def test_scorer_shadow_agree_rate_sparse_write_and_reverse_disagree(tmp_path):
+    """稀疏写回下 scorer_shadow_agree_rate 必须以全册格数 n 为分母，不因跳过干净一致格产生选择偏差。"""
+    # 1. 100 cells: 98 untraced clean agrees + 1 traced agree + 1 traced high-risk disagree -> 0.99 (not 0.50)
+    b1 = tmp_path / "sparse_hr"
+    (b1 / "char_decide").mkdir(parents=True)
+    chars1 = [
+        {"id": f"sparse_hr:1:1:{i}", "slot": i, "admit": True, "char": "甲", "channel": "match_ref", "evidence": {}}
+        for i in range(1, 99)
+    ]
+    chars1.append({
+        "id": "sparse_hr:1:1:99",
+        "slot": 99,
+        "admit": True,
+        "char": "乙",
+        "channel": "match_ref",
+        "evidence": {
+            "decision_trace": {
+                "hits": [],
+                "scorer": {"p_err": 0.001, "thr": 0.005, "logit": 6.9, "top_pos": [], "top_neg": [], "rail": None},
+            }
+        },
+    })
+    chars1.append({
+        "id": "sparse_hr:1:1:100",
+        "slot": 100,
+        "admit": True,
+        "char": "丙",
+        "channel": "match_solo",
+        "evidence": {
+            "decision_trace": {
+                "hits": [],
+                "scorer": {"p_err": 0.05, "thr": 0.005, "logit": 2.9, "top_pos": [], "top_neg": [], "rail": None},
+            }
+        },
+    })
+    (b1 / "char_decide" / "p0001.json").write_text(
+        json.dumps({"char_decide": {"page": 1, "columns": [{"col": 1, "chars": chars1}]}}),
+        "utf-8",
+    )
+    st1 = ds.decide_stats(b1)
+    rate1 = st1[("decide_evidence", "scorer_shadow_agree_rate")]
+    assert rate1.value == 0.99
+    assert rate1.n == 100
+    assert rate1.detail == {"agree": 99, "disagree": 1, "traced_scored": 2, "traced_agree": 1}
+    assert st1[("decide_evidence", "scorer_high_risk_admit_cells")].value == 1
+    assert st1[("decide_evidence", "scorer_high_risk_admit_cells")].n == 100
+    assert st1[("decide_evidence", "scorer_high_risk_admit_cells")].detail == {"scored_cells": 2}
+    rows1 = {x["tag"]: x for x in ds.to_tvq("sparse_hr", "1", st1, "2026-12-27T00:00:00Z")}
+    assert rows1["BOOK.sparse_hr.1.DEC.SCORER_SHADOW_AGREE_RATE"]["value"] == 0.99
+    assert rows1["BOOK.sparse_hr.1.DEC.SCORER_SHADOW_AGREE_RATE"]["n"] == 100
+    assert rows1["BOOK.sparse_hr.1.DEC.SCORER_SHADOW_AGREE_RATE"]["quality"] == "GOOD"
+
+    # 2. Reverse disagreement (admit=False, sc_admit=True) is also counted in disagree (not high_risk_admit)
+    b2 = tmp_path / "sparse_rev"
+    (b2 / "char_decide").mkdir(parents=True)
+    chars2 = [
+        {"id": f"sparse_rev:1:1:{i}", "slot": i, "admit": True, "char": "甲", "channel": "match_ref", "evidence": {}}
+        for i in range(1, 98)
+    ]
+    chars2.extend([
+        {
+            "id": "sparse_rev:1:1:98",
+            "slot": 98,
+            "admit": True,
+            "char": "乙",
+            "channel": "match_ref",
+            "evidence": {
+                "decision_trace": {
+                    "hits": [],
+                    "scorer": {"p_err": 0.001, "thr": 0.005, "logit": 6.9, "top_pos": [], "top_neg": [], "rail": None},
+                }
+            },
+        },
+        {
+            "id": "sparse_rev:1:1:99",
+            "slot": 99,
+            "admit": True,
+            "char": "丙",
+            "channel": "match_solo",
+            "evidence": {
+                "decision_trace": {
+                    "hits": [],
+                    "scorer": {"p_err": 0.05, "thr": 0.005, "logit": 2.9, "top_pos": [], "top_neg": [], "rail": None},
+                }
+            },
+        },
+        {
+            "id": "sparse_rev:1:1:100",
+            "slot": 100,
+            "admit": False,
+            "char": "丁",
+            "channel": None,
+            "evidence": {
+                "decision_trace": {
+                    "hits": [],
+                    "scorer": {"p_err": 0.0005, "thr": 0.005, "logit": 7.6, "top_pos": [], "top_neg": [], "rail": None},
+                }
+            },
+        },
+    ])
+    (b2 / "char_decide" / "p0001.json").write_text(
+        json.dumps({"char_decide": {"page": 1, "columns": [{"col": 1, "chars": chars2}]}}),
+        "utf-8",
+    )
+    st2 = ds.decide_stats(b2)
+    rate2 = st2[("decide_evidence", "scorer_shadow_agree_rate")]
+    assert rate2.value == 0.98
+    assert rate2.n == 100
+    assert rate2.detail == {"agree": 98, "disagree": 2, "traced_scored": 3, "traced_agree": 1}
+    assert st2[("decide_evidence", "scorer_high_risk_admit_cells")].value == 1
+
+    # 3. Volume with zero decision_trace.scorer still emits None + MISSING
+    b3 = tmp_path / "sparse_no_scorer"
+    (b3 / "char_decide").mkdir(parents=True)
+    chars3 = [
+        {"id": f"sparse_no_scorer:1:1:{i}", "slot": i, "admit": True, "char": "甲", "channel": "match_ref", "evidence": {}}
+        for i in range(1, 100)
+    ]
+    chars3.append({
+        "id": "sparse_no_scorer:1:1:100",
+        "slot": 100,
+        "admit": False,
+        "char": "丁",
+        "channel": None,
+        "evidence": {"decision_trace": {"hits": []}},
+    })
+    (b3 / "char_decide" / "p0001.json").write_text(
+        json.dumps({"char_decide": {"page": 1, "columns": [{"col": 1, "chars": chars3}]}}),
+        "utf-8",
+    )
+    st3 = ds.decide_stats(b3)
+    assert st3[("decide_evidence", "scorer_shadow_agree_rate")].value is None
+    assert st3[("decide_evidence", "scorer_shadow_agree_rate")].n == 0
+    assert st3[("decide_evidence", "scorer_high_risk_admit_cells")].value is None
+    assert st3[("decide_evidence", "scorer_high_risk_admit_cells")].n == 100
+    rows3 = {x["tag"]: x for x in ds.to_tvq("sparse_no_scorer", "1", st3, "2026-12-27T00:00:00Z")}
+    assert rows3["BOOK.sparse_no_scorer.1.DEC.SCORER_SHADOW_AGREE_RATE"]["quality"] == "MISSING"
+    assert rows3["BOOK.sparse_no_scorer.1.DEC.SCORER_HIGH_RISK_ADMIT_CELLS"]["quality"] == "MISSING"
 
 
 

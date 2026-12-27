@@ -261,13 +261,20 @@ def decide_stats(vol_dir: str | Path, ai_cells: set | None = None) -> dict[tuple
             scored_pairs.append((bool(r.get("admit")), sc_admit))
         if scored_pairs:
             n_scored = len(scored_pairs)
-            sc_agree = sum(1 for target_admit, sc_admit in scored_pairs if sc_admit == target_admit)
+            sc_disagree = sum(1 for target_admit, sc_admit in scored_pairs if sc_admit != target_admit)
+            sc_traced_agree = n_scored - sc_disagree
+            full_agree = max(0, n - sc_disagree)
             sc_high_risk = sum(1 for target_admit, sc_admit in scored_pairs if target_admit and not sc_admit)
             out[("decide_evidence", "scorer_shadow_agree_rate")] = Stat(
-                _rate(sc_agree, n_scored),
+                _rate(full_agree, n),
                 "rate",
-                n_scored,
-                detail={"agree": sc_agree, "disagree": n_scored - sc_agree},
+                n,
+                detail={
+                    "agree": full_agree,
+                    "disagree": sc_disagree,
+                    "traced_scored": n_scored,
+                    "traced_agree": sc_traced_agree,
+                },
             )
             out[("decide_evidence", "scorer_high_risk_admit_cells")] = Stat(
                 sc_high_risk,
