@@ -850,6 +850,16 @@ def _merged_cuts(img, cells, period: float, ink_threshold: int = 128) -> list[fl
     return out
 
 
+def _unmerge_trial_ok(best_score: tuple, trial_score: tuple, best_max_h: float, trial_max_h: float) -> bool:
+    """`layout_unmerge` 候选是否可取：坏格／劈字／格高不匀三项不许变差；
+    坏格与劈字没变少时，也不许把列里最高非空格撑得更高（如劈开「是」把「日」并进邻格夹注 150px）。"""
+    if trial_score[:3] > best_score[:3]:
+        return False
+    if trial_score[:2] == best_score[:2] and trial_max_h > best_max_h:
+        return False
+    return True
+
+
 #: 格高不匀：字格（缩框前）的高偏离 period 超过这个比例。殿本格高均匀，「一」「二」这类矮字在 Step3 也占满一格，
 #: 到 Step4 缩框才变矮；一格明显偏高或偏矮，多半是格线落错了缝（用户 2026-10-25）
 UNEVEN_TOL = 0.3
@@ -2918,6 +2928,7 @@ class RowSegmentStep(Step):
                         rb, n_rb, t_sb, occ_b, why_b = cands[best]
                         lines = sorted(rb.boundaries + cuts[:1])
                         alt = (n_rb, t_sb) + _lkw(_lay_of(why_b), occ_b, n_body_col, n_rb)
+                        max_h_b = max((c_.y1 - c_.y0 for c_ in rb.cells if c_.kind != "blank"), default=0.0)
                         trial = []
                         for i in range(len(lines)):            # 去掉第 i 条；去端线 = 丢掉列端那一格
                             ri = _seg(n_body_col, alt, bounds=lines[:i] + lines[i + 1:])
@@ -2927,8 +2938,12 @@ class RowSegmentStep(Step):
                                       _seal_impl.GAP_SLOTS_EMPTY)
                             if len(_merged_cuts(img, ri.cells, gate.period, INK_THRESHOLD)) < len(cuts):
                                 ci = (ri, n_rb, t_sb, occ_b, "layout_unmerge" + (f"（{why_b}）" if why_b else ""))
-                                trial.append((_score(ci), i, ci, ji))
-                        if not trial or min(trial)[0][:2] > scores[best][:2]:
+                                si = _score(ci)
+                                max_h_i = max((c_.y1 - c_.y0 for c_ in ri.cells if c_.kind != "blank"), default=0.0)
+                                if not _unmerge_trial_ok(scores[best], si, max_h_b, max_h_i):
+                                    continue
+                                trial.append((si, i, ci, ji))
+                        if not trial:
                             break
                         s_, _i, ci, ji = min(trial)
                         cands.append(ci)
