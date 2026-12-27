@@ -964,7 +964,7 @@ ALT_NOREF_CHANNELS = frozenset({"iron", "match_solo", "coord_fallback", "group_f
 
 
 def table_hold_pass(ctx: RunContext, page: int, res) -> int:
-    """表格页格（列号 ≥100000，`core.table_cols`）一律不自动放行：表格格没有整理本行可对（`align_ref` 不对位它们），
+    """表格页格（列号 ≥1000000，`core.table_cols`）一律不自动放行：表格格没有整理本行可对（`align_ref` 不对位它们），
     不看整理本的通道（iron／match_solo／group_flow／context…）在表格里没有「读序连续」这个前提，宁可送审。
     已放行、非人裁的退回待审（`evidence.table_hold`＝放行时的通道，不加疑问码；待审原因由 `char_decide_reasons` 按
     无整理本页（`ref_by_design`）落）。人裁不动。→ 降级格数。正文列没有这个列号，逐字节不变。"""

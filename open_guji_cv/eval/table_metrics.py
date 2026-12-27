@@ -137,7 +137,7 @@ def gold_grid(expected: dict, W: float, k: float = 1.0) -> dict:
             x, y, w, h = (v * k for v in c["box"])
             R, L = W - 1 - (x + w), W - 1 - x
             cells.append({"kind": "cell", "r": r, "weak": False, "quad": [[R, y], [L, y], [L, y + h], [R, y + h]]})
-        strips.append({"i": i, "kind": "table", "hl": [], "cells": cells})
+        strips.append({"i": i, "tab": key[0], "row": key[1], "kind": "table", "hl": [], "cells": cells})
     return {"v": 1, "strips": strips, "vlines": []}
 
 

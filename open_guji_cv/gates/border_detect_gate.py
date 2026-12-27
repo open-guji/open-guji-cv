@@ -29,7 +29,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, model_serializer
+from pydantic import BaseModel, model_serializer, model_validator
 
 from ..clustering.page_type import classify_page_type
 from ..core.book import _expand_pages
@@ -82,7 +82,11 @@ class BorderDetectGateParams(BaseModel):
     点名的页除照旧记页型 `table`、整页跳过外，另在 manifest 里带 `table_grid`（线检出的竖线、带、横线、格四边形，右上原点），
     供第二期的格内切字用。线检失败（无版框、异常）时这页照旧整页跳过，并记页旗 `table_grid_failed` 进待审。
     缺省关，关时不进参数 dump、manifest 不出 `table_grid` 键，产物与加字段前逐字节相同。只认 `page_kinds`，不自动认表页。
-    `table_cols`（按列点名）暂不处理（第二期）。"""
+    半文半表页（`page_kinds.table_cols`）也出：只在点名的那几列范围里找表，页型仍是 body、正文列照旧切，见 `table_cols`。"""
+
+    table_cols: dict[int, list[int | str]] = {}
+    """半文半表页里哪几列是表（右起第几列，从 1）。不在这里写：册配置写 `page_kinds: {table_cols: …}`，由 `core.pipeline.FIELD_COPIES`
+    从 `column_gate.table_cols` 带过来。只有 `table_grid` 开着才用得上，关着时清空、不进参数 dump、不进按页指纹。"""
 
     table_grid_cross_band_pages: list[int | str] = []
     """列式表页（新唐书历志等：竖线列＋稀疏分段线、密排字列里穿字假线多）点名开线检的「跨带对齐降级」（CV1 12-22，CV0 定：页型仍是 `table`，
@@ -110,6 +114,12 @@ class BorderDetectGateParams(BaseModel):
 
     grid_width_tol: float = 0.15
 
+    @model_validator(mode="after")
+    def _table_cols_only_with_grid(self):
+        if self.table_cols and not self.table_grid:
+            self.table_cols = {}
+        return self
+
     @model_serializer(mode="wrap")
     def _drop_off_pagetype(self, handler):
         d = handler(self)
@@ -129,6 +139,8 @@ class BorderDetectGateParams(BaseModel):
             d.pop("table_grid_cross_band_pages", None)
         if isinstance(d, dict) and not self.table_grid:
             d.pop("table_grid", None)
+        if isinstance(d, dict) and not self.table_cols:
+            d.pop("table_cols", None)
         return d
 
 
@@ -142,15 +154,28 @@ def _special_kind(p, page: int) -> str | None:
     return None
 
 
-def _table_grid_of(raw, flags: list[str], cross_band: bool = False) -> dict | None:
+def _table_x_ranges(b: Borders, cols: list[int], width: int) -> list[tuple[float, float]]:
+    """半文半表页点名的列 → 表格所在的几段 x 范围（左上原点，左→右）；相连的列并成一段。没有一列落在探出的列里返回空。"""
+    xs = [width - 1 - v.x_at_top for v in b.verticals]          # 右→左，第 k 列夹在第 k-1、k 条竖线之间
+    out: list[tuple[float, float]] = []
+    prev = None
+    for c in sorted(set(cols)):
+        if not 1 <= c < len(xs):
+            continue
+        out = [*out[:-1], (xs[c], out[-1][1])] if prev == c - 1 else [*out, (xs[c], xs[c - 1])]
+        prev = c
+    return out[::-1]
+
+
+def _table_grid_of(raw, flags: list[str], cross_band: bool = False, x_ranges=None) -> dict | None:
     """表格页线检（`impl/table/grid`）。失败（无版框、异常）返回 None 并往 flags 记 `table_grid_failed`——
-    这页照旧整页跳过，但不许静默：旗进待审清单（CV0 合审 A3）。`declared=True`：表册页上没有 table 带时整条带出 band。"""
+    这页照旧整页跳过（半文半表页是表格那几列照旧拒收），但不许静默：旗进待审清单（CV0 合审 A3）。`declared=True`：表册页上没有 table 带时整条带出 band。"""
     import numpy as np
     from ..impl.table.grid import export
     g = np.asarray(raw)
     g = g if g.ndim == 2 else g.mean(axis=2)
     try:
-        tg = export(g.astype(np.uint8), declared=True, cross_band=cross_band)
+        tg = export(g.astype(np.uint8), declared=True, cross_band=cross_band, **({"x_ranges": x_ranges} if x_ranges else {}))
     except Exception as ex:  # noqa: BLE001 —— 线检异常不能拖垮整页，记旗即可
         flags.append(f"table_grid_failed：线检异常 {type(ex).__name__}，这页照旧整页跳过")
         return None
@@ -425,6 +450,16 @@ class BorderDetectGateStep(Step):
         table_grid = None
         if p.table_grid and table_from:
             table_grid = _table_grid_of(raw, flags, page in set(_expand_pages(p.table_grid_cross_band_pages)))
+            n_body = ((table_grid or {}).get("coverage") or {}).get("blobs", {}).get("body", 0)
+            if n_body:      # 整页点名为表的页不走正文流程，没认成表的竖栏里的字哪边都不出，不许静默
+                flags.append(f"table_strip_missed：整页点名为表，有竖栏没认成表（约 {n_body} 个字块），这几栏不出字；"
+                             "漏认的看图补，本来是正文的改用 page_kinds.table_cols")
+        elif p.table_grid and p.table_cols.get(page):      # 半文半表页：页型、正文列都不动，只多出表格那几列的线
+            rng = _table_x_ranges(b, _expand_pages(list(p.table_cols[page])), b.width)
+            if rng:
+                table_grid = _table_grid_of(raw, flags, x_ranges=rng)
+            else:
+                flags.append("table_grid_failed：table_cols 点名的列都不在探出的列里，这几列照旧不切")
         return {"border_detect_gate_manifest": BorderDetectGateManifest(
             page=page, admitted=not reject, reject=reject, flags=flags,
             table_grid=table_grid,

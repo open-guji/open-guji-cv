@@ -355,7 +355,7 @@ def map_columns(carriers: list[tuple[int, str]], lines: list[RefLine],
 
     光盘版：第 i 个**非空列**对第 d+i 行（空列在光盘版里没有行）。
     逐列本（`grid`）：第 c 列对第 d+c−1 行（空列也有行），d 只取半叶的第一列。"""
-    carriers = [x for x in carriers if not is_table_col(x[0])]     # 表格列（≥100000）不对整理本行
+    carriers = [x for x in carriers if not is_table_col(x[0])]     # 表格列（≥1000000）不对整理本行
     if not carriers:
         return PageMap(None, note="没有非空列")
     lo, hi = max(0, lo), min(len(lines), hi)

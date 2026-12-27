@@ -1,7 +1,7 @@
 """表格页格内切字（CV2，2026-12-22；缺省不接任何步骤，产物与指纹不受影响）。
 
 输入：原图灰度 + CV1 的 `table_grid`（doc/formats/table_grid.md，右上原点，strips[].cells[].quad）。
-输出：每格切出的字框（原图右上原点）、读序、字号（下游用全整数 col_id／slot_id，t带.行-列.序 只作展示）、位置指纹 fp（整页归一化、右上原点）。
+输出：每格切出的字框（原图右上原点）、读序、字号（下游用全整数 col_id／slot_id，key 只作展示）、位置指纹 fp（整页归一化、右上原点）。
 
 做法（逐页量过汉书 05–11、史記 12 的叠图，见 ai-team domain/CV/A22/表册页格内切字-2026-12-22/）：
 1. 墨 = free_blocks.ink_mask（局部背景中值，同自由版式）。
@@ -30,14 +30,7 @@ from ..free.free_cells import cut_line
 Box = tuple[int, int, int, int]      # x0, y0, x1, y1（左上原点，半开）
 
 
-from ...core.table_cols import TABLE_COL_BASE      # 表格字的整数列号起点；正文列号远小于此（共用常量在 core）
-
-
-def table_col_id(strip: int, row: int, col: int) -> int:
-    """（带，行，格内列）→ 下游整数列号；行、列超 99 或带超 8 会撞号，直接报错而不是静默错号。"""
-    if not (0 <= strip <= 8 and 1 <= row <= 99 and 1 <= col <= 99):
-        raise ValueError(f"表格字号溢出：带{strip} 行{row} 列{col}")
-    return TABLE_COL_BASE + strip * 10000 + row * 100 + col
+from ...core.table_cols import strip_at, table_col_id
 
 
 @dataclass
@@ -135,8 +128,8 @@ class TableChar:
     order: int = 0               # 格内读序（从 1）
     col: int = 0                 # 格内右起第几条短列（从 1）
     seq: int = 0                 # 列内自上而下第几字（从 1）
-    key: str = ""                # tkey 展示用 t带.行-列.序（行＝本带内有字的格序），不进下游字号
-    col_id: int = 0              # 下游字号「页:列:序」的整数列＝TABLE_COL_BASE+带×10000+行×100+格内列序（正文列号 <TABLE_COL_BASE，不撞）
+    key: str = ""                # tkey 展示用 t块.表格行.表格列-短行.序，不进下游字号
+    col_id: int = 0              # 下游字号「页:列:序」的整数列（`core.table_cols.table_col_id`：块、表格行、表格列、短行；正文列号小于起点，不撞）
     slot_id: int = 0             # 下游字号的整数序＝列内自上而下序
     fp: tuple[float, float] = (0.0, 0.0)   # 字块中心相对整页的归一化坐标，整页归一化、右上原点（迁 u 用）
     sig: dict | None = None      # 「可能切半」信号（_half_signals）：gap_h／gap_v／hr_row／hr_col／edge／out，见 doc/formats/table_cells.md §2b
@@ -149,7 +142,9 @@ class TableCellCut:
     kind: str                    # cell | band
     quad: list                   # 原图右上原点四角
     weak: bool
-    row: int = 0                 # 本带内有字的格序（从 1）；没字为 0
+    tab: int = 1                 # 第几块表（右→左，从 1）
+    row: int = 1                 # 表格行＝块内第几竖栏（右→左，从 1）
+    tier: int = 1                # 表格列＝第几横栏（上→下，从 1）；空格也占号
     chars: list[TableChar] = field(default_factory=list)
     dropped: list = field(default_factory=list)     # [(原因, 框)]，只记被虚线规则单独删掉的框（原图右上原点），审计「一」误删用
 
@@ -820,9 +815,10 @@ def cut_table_page(gray: np.ndarray, grid: dict, p: TableCutParams | None = None
     for st in grid.get("strips", []):
         if st.get("kind") == "body":
             continue
+        tab, row = strip_at(st)
         for c in st.get("cells", []):
             q = np.array([[W - 1 - x, y] for x, y in c["quad"]], np.int32)
-            rec = TableCellCut(strip=int(st["i"]), r=c.get("r"), kind=c.get("kind", "cell"),
+            rec = TableCellCut(strip=int(st["i"]), tab=tab, row=row, tier=int(c.get("r") or 0) + 1, r=c.get("r"), kind=c.get("kind", "cell"),
                                quad=[[float(x), float(y)] for x, y in c["quad"]], weak=bool(c.get("weak")))
             cells.append(rec)
             x0, y0, bw, bh = cv2.boundingRect(q)
@@ -852,12 +848,9 @@ def cut_table_page(gray: np.ndarray, grid: dict, p: TableCutParams | None = None
     _merge_cross(cells, p, W)
     _drop_vline_stubs(cells, p, W)
     # 读序、字号、指纹（框在 _merge_cross 里是左上原点，这里统一换右上原点）
-    row_of: dict[int, int] = {}
     for rec in cells:
         if not rec.chars:
             continue
-        row_of[rec.strip] = row_of.get(rec.strip, 0) + 1
-        rec.row = row_of[rec.strip]
         boxes = [ch.box for ch in rec.chars]
         cols = reading_order(boxes)
         new: list[TableChar] = []
@@ -868,8 +861,8 @@ def cut_table_page(gray: np.ndarray, grid: dict, p: TableCutParams | None = None
                 ch = rec.chars[i]
                 x0, y0, x1, y1 = ch.box
                 ch.order, ch.col, ch.seq = n, ci, si
-                ch.key = f"t{rec.strip}.{rec.row}-{ci}.{si}"
-                ch.col_id, ch.slot_id = table_col_id(rec.strip, rec.row, ci), si
+                ch.key = f"t{rec.tab}.{rec.row}.{rec.tier}-{ci}.{si}"
+                ch.col_id, ch.slot_id = table_col_id(rec.tab, rec.row, rec.tier, ci), si
                 ch.box = (W - x1, y0, W - x0, y1)                 # 左上原点 [x0,x1) → 右上原点 [W-x1, W-x0)
                 bx0, by0, bx1, by1 = ch.box
                 ch.fp = (round(((bx0 + bx1) / 2) / W, 4), round(((by0 + by1) / 2) / H, 4))   # 整页归一化、右上原点（与 quad_page 同）
@@ -894,7 +887,7 @@ def table_cells_of(gray: np.ndarray, grid: dict | None, p: TableCutParams | None
         "v": 1,
         "image_size": [int(W), int(H)],
         "cells": [
-            {"strip": c.strip, "r": c.r, "kind": c.kind, "quad": c.quad, "weak": c.weak, "row": c.row,
+            {"strip": c.strip, "r": c.r, "kind": c.kind, "quad": c.quad, "weak": c.weak, "tab": c.tab, "at": [c.row, c.tier],
              "chars": [{"key": ch.key, "col_id": ch.col_id, "slot_id": ch.slot_id, "box": [int(v) for v in ch.box],
                         "order": ch.order, "col": ch.col, "seq": ch.seq, "touch": ch.touch, "cross": ch.cross,
                         "fp": list(ch.fp), **({"sig": ch.sig} if ch.sig is not None else {})} for ch in c.chars]}

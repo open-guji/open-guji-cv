@@ -1,6 +1,6 @@
 """表格格放行前筛证据 Step（缺省关，不在任何缺省管线里；CV4 2026-12-22，汉书表格页试点）。
 
-**只出证据、不放行**：每个表格格（列号≥100000）一行 `table_pre`——候选字（收尾首位）、分、领先差、来源通道、是否过 v3 全部条件（仅供参考）、
+**只出证据、不放行**：每个表格格（列号≥1000000）一行 `table_pre`——候选字（收尾首位）、分、领先差、来源通道、是否过 v3 全部条件（仅供参考）、
 全部弃权原因码（C1…C10，见 `impl/table/table_pre.py` 模块头）。不写 `char_decide`、不改任何已有产物；表格格的放行仍由
 `seed_admit_cell_state.table_hold_pass` 一律退回待审。`enabled=false`（缺省）＝每页产出空表、不进参数 dump。
 
@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, model_serializer
 
 from ..core.spec import StepSpec
 from ..core.step import STEPS, RunContext, Step, register_step
-from ..core.table_cols import is_table_col, table_col_parts
+from ..core.table_cols import is_table_col, table_band_key, table_col_parts
 from ..impl.table import table_pre as TP
 from ..products.kinds.table_pre import PageTablePre, TablePreRec
 
@@ -78,7 +78,8 @@ def _cells(ctx: RunContext, page: int) -> list[dict]:
     for col in ci.columns:
         if not is_table_col(col.col):
             continue
-        sb, rw, ic = table_col_parts(col.col)
+        sb = table_band_key(col.col)                       # 竖栏键：块×100＋表格行
+        _, _, rw, ic = table_col_parts(col.col)            # rw＝表格列（第几横栏），ic＝短行
         for r in col.chars:
             a, m, c = A.get(r.id), M.get(r.id), C.get(r.id)
             cands = list(a.cands) if a is not None else []

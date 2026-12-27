@@ -106,8 +106,69 @@ def test_cross_band_pages_param_default_off_and_routes_flag(monkeypatch):
     import open_guji_cv.impl.table.grid as G
     seen = []
     real = G.export
-    monkeypatch.setattr(G, "export", lambda g, declared=False, cross_band=False: (seen.append(cross_band), real(g, declared=declared, cross_band=cross_band))[1])
+    monkeypatch.setattr(G, "export", lambda g, declared=False, cross_band=False, **kw: (seen.append(cross_band), real(g, declared=declared, cross_band=cross_band))[1])
     _run(table_page(), table_pages=[1], table_grid=True)
     _run(table_page(), table_pages=[1], table_grid=True, table_grid_cross_band_pages=[1])
     _run(table_page(), table_pages=[1], table_grid=True, table_grid_cross_band_pages=[2])
     assert seen == [False, True, False]
+
+
+def _mixed_page():
+    """右半是正文列、左半是表。"""
+    g = table_page()
+    g[72:g.shape[0] - 72, 903:g.shape[1] - 52] = 255
+    for y in range(120, 2400, 100):
+        g[y:y + 60, 1300:1306] = 0
+        g[y:y + 6, 1270:1340] = 0
+    return g
+
+
+def test_half_page_table_cols_gets_grid_only_in_named_columns(monkeypatch):
+    import open_guji_cv.gates.border_detect_gate as bdg
+    monkeypatch.setattr(bdg, "_full_grid", lambda *a, **k: False)
+    b = _borders(1788)
+    b.width = 1788
+    b.verticals = [SimpleNamespace(x_at_top=x, slope=0.0) for x in (46.0, 887.0, 1741.0)]      # 真产物是右→左、x 从右边量
+
+    def run(**kw):
+        params = BorderDetectGateParams(expected_cols_pages={1: 2}, body_pages=[1], **kw)
+        return BorderDetectGateStep().run_page(_Ctx(_mixed_page(), params, b), 1)["border_detect_gate_manifest"]
+    off = run(table_cols={1: [2]})
+    assert off.table_grid is None
+    on = run(table_cols={1: [2]}, table_grid=True)
+    assert on.page_type == off.page_type and on.admitted == off.admitted and on.flags == off.flags    # 页型、正文不受影响
+    assert [(s["kind"], len(s["cells"])) for s in on.table_grid["strips"]] == [("body", 0), ("table", 8)]
+    bad = run(table_cols={1: [9]}, table_grid=True)                    # 点名的列不存在：记旗，不静默
+    assert bad.table_grid is None and any(f.startswith("table_grid_failed") for f in bad.flags)
+    assert run(table_cols={2: [1]}, table_grid=True).table_grid is None
+
+
+def test_whole_page_table_with_unrecognised_strip_is_flagged():
+    m = _run(_mixed_page(), table_pages=[1], table_grid=True)          # 右半其实是正文：整页点名会丢这一半的字
+    assert m.table_grid is not None and any(f.startswith("table_strip_missed") for f in m.flags)
+    assert not any(f.startswith("table_strip_missed") for f in _run(table_page(), table_pages=[1], table_grid=True).flags)
+
+
+def test_table_cols_ignored_and_out_of_fingerprint_when_grid_off():
+    from open_guji_cv.core.page_params import page_token
+    p = BorderDetectGateParams(table_cols={1: [2]})
+    assert p.table_cols == {} and "table_cols" not in p.model_dump() and page_token("border_detect_gate", p, 1) is None
+    q = BorderDetectGateParams(table_cols={1: [2]}, table_grid=True)
+    assert page_token("border_detect_gate", q, 1) and page_token("border_detect_gate", q, 3) is None
+
+
+def test_table_cols_copied_from_page_kinds():
+    import open_guji_cv.steps  # noqa: F401
+    from open_guji_cv.core.pipeline import rehome_params
+    got = rehome_params({"column_gate": {"table_cols": {1: [2]}, "expected_cols_pages": {1: 3}}})
+    assert got["border_detect_gate"] == {"table_cols": {1: [2]}}       # 只带这一个字段，不带同名的别的字段
+    assert got["column_geometry"]["table_cols"] == {1: [2]}
+    assert "border_detect_gate" not in rehome_params({"column_gate": {"expected_cols_pages": {1: 3}}})
+
+
+def test_table_x_ranges_merges_neighbours():
+    from open_guji_cv.gates.border_detect_gate import _table_x_ranges
+    b = SimpleNamespace(verticals=[SimpleNamespace(x_at_top=float(x)) for x in (100, 300, 500, 700, 900)])   # 右→左
+    assert _table_x_ranges(b, [2, 3], 1000) == [(299.0, 699.0)]
+    assert _table_x_ranges(b, [1, 3, 4], 1000) == [(99.0, 499.0), (699.0, 899.0)]
+    assert _table_x_ranges(b, [7], 1000) == []

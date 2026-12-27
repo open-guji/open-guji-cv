@@ -71,15 +71,15 @@ def reading_order_key(cid: CharId, col_rank: dict[int, int] | None = None) -> tu
     return (_page_sort_key(cid.page), col, cid.idx)
 
 
-# ── 表格页列号（≥100000）与半文半表页读序 ─────────────────────────────
-from ..core.table_cols import TABLE_COL_BASE, is_table_col, table_col_parts  # noqa: E402,F401
+# ── 表格页列号（≥1000000）与半文半表页读序 ─────────────────────────────
+from ..core.table_cols import TABLE_COL_BASE, is_table_col, strip_at, table_band_key, table_col_parts  # noqa: E402,F401
 
 
 def order_columns(cols, col_x=None, strip_x=None) -> list[int]:
-    """一页内的列按阅读顺序排（右→左；表带内 带→行→格内列）。
+    """一页内的列按阅读顺序排（右→左；表内 竖栏→横栏→短行）。
 
     半文半表页的先后按版面位置定、不按列号大小（table_cells.md）：正文列用 ``col_x[col]``、
-    表带用 ``strip_x[带号]``，都是页上横向位置（右上原点 x_tr，小＝靠右＝先读，如列框右沿）。
+    表格的竖栏用 ``strip_x[竖栏键]``（`core.table_cols.table_band_key`：块×100＋表格行），都是页上横向位置（右上原点 x_tr，小＝靠右＝先读，如列框右沿）。
     没有表格列的页（所有正文页）一律按列号升序，与旧行为逐位相同，不看坐标。
     有表格列但缺坐标时退回「正文列在前、表格列在后」（旧行为），不报错；调用方要按位置排就传坐标。
     """
@@ -90,7 +90,7 @@ def order_columns(cols, col_x=None, strip_x=None) -> list[int]:
 
     def pos(c: int):
         if is_table_col(c):
-            return strip_x.get(table_col_parts(c)[0])
+            return strip_x.get(table_band_key(c))
         return col_x.get(c)
 
     if any(pos(c) is None for c in cols):
@@ -104,12 +104,15 @@ def page_col_rank(cols, col_x=None, strip_x=None) -> dict[int, int]:
 
 
 def strip_x_from_grid(table_grid: dict) -> dict[int, float]:
-    """table_grid 产物 → {带号 i: 带右沿 x_tr}（右上原点，小＝靠右）。右沿＝两条竖线 a 的较小者
-    （a 是竖线在 yc 处的 x_tr）；不依赖 i 的方向，只用 vlines 的位置。"""
+    """table_grid 产物 → {竖栏键: 带右沿 x_tr}（右上原点，小＝靠右；键＝块×100＋表格行，见 `core.table_cols`）。
+    右沿＝两条竖线 a 的较小者（a 是竖线在 yc 处的 x_tr）。正文带不是表格的竖栏，不收。"""
     vl = table_grid.get("vlines") or []
     out: dict[int, float] = {}
     for s in table_grid.get("strips") or []:
+        if s.get("kind") == "body":
+            continue
         ia, ib = s.get("ia"), s.get("ib")
         if ia is not None and ib is not None and 0 <= ia < len(vl) and 0 <= ib < len(vl):
-            out[int(s["i"])] = float(min(vl[ia]["a"], vl[ib]["a"]))
+            tab, row = strip_at(s)
+            out[tab * 100 + row] = float(min(vl[ia]["a"], vl[ib]["a"]))
     return out

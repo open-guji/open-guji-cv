@@ -1,0 +1,294 @@
+"""表格页横线：整页一起定（2026-12-27，设计 doc/design/表格处理-CV1到4步.md 第四节）。
+
+同一张表的横线贯通各竖栏，原来逐栏各找各的，淡线、断线在哪一栏弱就漏在哪一栏。这里分四步：
+
+1. 每条竖栏算一条「这一行像不像横线」的曲线（`row_profile`）：分箱看有没有薄横墨，上下紧贴着字的箱不算；
+2. 各栏曲线按一个共同斜率对齐、按栏宽加权相加，取峰；
+3. 每个峰回到各栏里微调位置（`refine`），量沿线连续率 `hrow` 和穿字率 `cross`；整页够连续的是横线（`sure`）；
+4. 横栏大多等距：相邻两条 `sure` 隔了整数个栏距时，只在该有线的位置用低门槛补弱线。位置上一点线墨都没有的不补
+   （可能真是一格两倍高）。
+
+某栏自己没看见、整页有的线标 `interp`，位置按整页斜率推。各栏横线对不上的地方断开，分成几块（`groups`）各定各的。
+坐标是左上原点；像素常数按页宽 W/1788 缩放。只做线，不管格和字。
+"""
+from __future__ import annotations
+
+import cv2
+import numpy as np
+
+REF_W = 1788
+SLOPES = np.linspace(-0.02, 0.02, 17)
+CAND = 0.20            # 候选峰的下限（对齐相加后的曲线）
+SURE = 0.65            # 整页连续率（按栏宽加权）到它、穿字率不到 CROSS，才算横线
+CROSS = 0.04
+WEAK = 0.10            # 两条横线之间等距位置上补弱线的下限；还要几乎不穿字（cross < WEAK_X×score）
+EDGE = 0.30            # 往两头按栏距外推时的下限（没有另一头可对，要严些）
+WEAK_X = 0.12
+V_RUN = 0.80           # 竖线的沿线连续率下限
+SEEN = 0.55            # 单栏连续率不到它＝这一栏没看见
+FAIR = 0.33            # 虚线（断断续续、墨淡）的整页连续率下限；要正好落在等距位置上才算
+DASH, DASH_X = 0.35, 0.01   # 断断续续的虚线：连续率够不上 SEEN，但一点不穿字；只用来认邻块旁边的虚线栏
+PITCH_TOL = 0.12       # 等距的容差（栏距的倍数）
+
+
+def _sc(W):
+    return lambda k: max(1, int(round(k * W / REF_W)))
+
+
+def row_profile(ink: np.ndarray, x0: int, x1: int, y0: int, y1: int, sc) -> np.ndarray:
+    """每个 y 的横线证据 0–1：20px 一箱，箱里有薄横墨、且不是上下都贴着墨（那是字）的箱占比；斜率 ±0.02 里取最好的。"""
+    sub = ink[y0:y1, x0:x1]
+    h, w = sub.shape
+    bw = sc(20)
+    nb = max(1, w // bw)
+    k = cv2.dilate(cv2.morphologyEx(sub, cv2.MORPH_OPEN, np.ones((1, sc(9)), np.uint8)), np.ones((3, 1), np.uint8))
+    best = np.zeros(h)
+    if w < bw:
+        return best
+    for s in SLOPES:
+        M = np.float32([[1, 0, 0], [-s, 1, s * w / 2]])
+
+        def bins(a):
+            return cv2.warpAffine(a, M, (w, h), flags=cv2.INTER_NEAREST)[:, :nb * bw].reshape(h, nb, bw).max(2).astype(float)
+        a, full = bins(k), bins(sub)
+        up = np.maximum.reduce([np.roll(full, sc(d), 0) for d in (7, 9, 11)])
+        dn = np.maximum.reduce([np.roll(full, -sc(d), 0) for d in (7, 9, 11)])
+        best = np.maximum(best, (a * (1 - up * dn)).mean(1))
+    return best
+
+
+def refine(ink: np.ndarray, core: np.ndarray, x0: int, x1: int, y: float, sl: float, sc, reach: int) -> tuple[float, float, float, float]:
+    """一栏里在 (y, sl) 附近找最贴线墨的位置：返回 (栏中线处 y, 斜率, 连续率, 穿字率)。y 是栏中线处的。"""
+    H = ink.shape[0]
+    xs = np.arange(x0, x1, 2)
+    xm = (x0 + x1) / 2
+    near = cv2.dilate(ink[:, x0:x1], np.ones((3, 1), np.uint8)).astype(bool)
+    best = (-1.0, y, sl)
+    for s in np.linspace(sl - 0.012, sl + 0.012, 9):
+        for d in range(-reach, reach + 1):
+            yy = np.round(y + d + s * (xs - xm)).astype(int)
+            ok = (yy >= 0) & (yy < H)
+            v = float(near[yy[ok], xs[ok] - x0].sum()) / len(xs) - 0.0005 * abs(d)
+            if v > best[0]:
+                best = (v, y + d, s)
+    _, yb, sb = best
+    m = sc(13)
+    yy = np.clip(np.round(yb + sb * (xs - xm)).astype(int), m, H - m - 1)
+    hrow = float(np.mean([ink[a - 2:a + 3, x].any() for a, x in zip(yy, xs)]))
+    cross = float(np.mean([core[a - sc(10):a - sc(3), x].any() and core[a + sc(4):a + sc(11), x].any() for a, x in zip(yy, xs)]))
+    return float(yb), float(sb), hrow, cross
+
+
+def _peaks(S, thr, nms, lo, hi):
+    out: list[int] = []
+    for y in np.argsort(-S, kind="stable"):
+        if S[y] < thr:
+            break
+        if lo <= y < hi and all(abs(y - q) > nms for q in out):
+            out.append(int(y))
+    return sorted(out)
+
+
+def _pitch(ys) -> float | None:
+    """等距的栏距：相邻间隔里最多的那一档的中位数；不到 3 个间隔或不到一半成档返回 None。"""
+    d = np.diff(sorted(ys))
+    if len(d) < 3:
+        return None
+    n = [int(np.sum(np.abs(d - x) <= PITCH_TOL * x)) for x in d]
+    j = int(np.argmax(n))
+    return float(np.median(d[np.abs(d - d[j]) <= PITCH_TOL * d[j]])) if n[j] >= max(2, len(d) / 2) else None
+
+
+def _best_at(y, cand, look, p):
+    """等距位置 y 上最像线的候选；曲线上没峰的，直接到那里去量。"""
+    c = [c for c in cand if abs(c["y"] - y) <= PITCH_TOL * p]
+    return max([*c, look(int(round(y)))], key=lambda c: c["score"] - c["cross"])
+
+
+def _on_pitch(rows, cand, p) -> list[dict]:
+    """虚线：曲线够高、几乎不穿字、离最近一条已定的横线恰好整数个栏距的候选，也当横线。由近到远认，栏距略有出入不会越积越多。"""
+    out = list(rows)
+    left = [c for c in cand if not any(c is r for r in rows) and c["score"] >= FAIR and c["cross"] < DASH_X]
+    while left:
+        d, c = min(((min(abs(c["y"] - r["y"]) for r in out), c) for c in left), key=lambda t: (t[0], t[1]["y"]))
+        left = [q for q in left if q is not c]
+        if d > 0.5 * p and abs(d / p - round(d / p)) <= PITCH_TOL * 1.5:
+            out.append(c)
+    return out
+
+
+def _fill(rows, cand, look, p, lo, hi, bottom) -> list[dict]:
+    """按栏距 `p` 补弱线：两条横线之间隔了几个栏距就找几条，头尾再往外推，推到找不到为止。
+    `bottom`＝下版框内线的 y：离末条横线恰好整数个栏距的，也当一头用（到版框为止的几条补得上）。上版框不这样用：
+    头一栏常比别的高，高出一倍时会切出假线。"""
+    def ok(c, thr):
+        return c["score"] >= thr and c["cross"] < WEAK_X * c["score"]
+    ys = sorted(r["y"] for r in rows)
+    out = []
+    stops = list(ys)
+    n = (bottom - ys[-1]) / p
+    if n >= 1.5 and abs(n - round(n)) <= 2 * PITCH_TOL:
+        stops.append(bottom)
+    for a, b in zip(stops, stops[1:]):
+        best = None
+        for n in {int((b - a) // p), int((b - a) // p) + 1}:
+            if n < 2 or abs((b - a) / n - p) > 1.5 * PITCH_TOL * p:
+                continue
+            got = [_best_at(a + (b - a) * i / n, cand, look, p) for i in range(1, n)]
+            v = float(np.mean([c["score"] if ok(c, WEAK) else 0.0 for c in got]))
+            if best is None or v > best[0]:
+                best = (v, got)
+        out += [c for c in best[1] if ok(c, WEAK)] if best else []
+    ys = sorted([*ys, *(c["y"] for c in out)])
+    for y, d in ((ys[0], -p), (ys[-1], p)):
+        while lo < y + d < hi:
+            c = _best_at(y + d, cand, look, p)
+            if not (ok(c, EDGE) and lo < c["y"] < hi):
+                break
+            out.append(c)
+            y = c["y"]
+    for c in out:
+        c["sure"] = False
+    return out
+
+
+def page_vlines(ink: np.ndarray, ft: int, fb: int, peaks: list[tuple[float, float, float]]) -> list[tuple[float, float, float]]:
+    """竖线：`peaks`＝低门槛找来的候选 `[(版框中高处 x, 斜率, 占有率)…]`，逐条微调到最贴线墨的位置，再看沿线连续率和穿字率。
+    真竖线连续率 0.82 以上、穿字率 0.013 以下；字的竖笔凑成的不到 0.6，粗版框边穿字率 0.15 以上（四页金标和八页调参页）。"""
+    H, W = ink.shape
+    sc = _sc(W)
+    core = cv2.erode(ink, np.ones((5, 5), np.uint8))
+    near = cv2.dilate(ink, np.ones((1, 3), np.uint8)).astype(bool)
+    ys, yc = np.arange(ft, fb, 2), (ft + fb) / 2
+    y4 = ys[::4]
+    found = []
+    for x, s, occ in peaks:
+        best = (-1.0, x, s)
+        for ds in np.linspace(-0.006, 0.006, 9):
+            for d in range(-sc(8), sc(8) + 1):
+                xs = np.round(x + d + (s + ds) * (y4 - yc)).astype(int)
+                ok = (xs >= 0) & (xs < W)
+                v = float(near[y4[ok], xs[ok]].sum()) / len(y4) - 0.0005 * abs(d)
+                if v > best[0]:
+                    best = (v, x + d, s + ds)
+        _, xb, sb = best
+        m = sc(14)
+        if not m < xb < W - m:
+            continue
+        xs = np.clip(np.round(xb + sb * (ys - yc)).astype(int), m, W - m - 1)
+        run = float(np.mean([ink[y, a - 2:a + 3].any() for y, a in zip(ys, xs)]))
+        cross = float(np.mean([core[y, a - sc(12):a - sc(5)].any() and core[y, a + sc(6):a + sc(13)].any() for y, a in zip(ys, xs)]))
+        if run >= V_RUN and cross < CROSS:
+            found.append((float(xb), float(sb), run))
+    out: list[tuple[float, float, float]] = []
+    for v in sorted(found, key=lambda v: -v[2]):
+        if all(abs(v[0] - o[0]) > sc(40) for o in out):
+            out.append(v)
+    return sorted(out)
+
+
+def groups(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]]) -> list[list[int]]:
+    """相邻竖栏里横线对得上的归一块：返回 `[[spans 下标…]…]`，不成表的竖栏（正文列、版心条）不在里面。
+
+    先各栏自己找横线；相邻两栏在交界处逐条对，少的那栏有六成对得上就是同一块。自己找不到两条的，看它在邻块的
+    横线位置上是不是一半以上看得见线，是就并进去。"""
+    H, W = ink.shape
+    sc = _sc(W)
+    own = [page_rows(ink, ft, fb, [s]) for s in spans]
+
+    def at(i, x):                                          # 第 i 栏各横线延到 x 处的 y
+        xm = (spans[i][0] + spans[i][1]) / 2
+        return [r["per"][0][0] + r["per"][0][1] * (x - xm) for r in own[i]]
+
+    def same(i, j):
+        a, b = at(i, (spans[i][1] + spans[j][0]) / 2), at(j, (spans[i][1] + spans[j][0]) / 2)
+        a, b = (a, b) if len(a) <= len(b) else (b, a)
+        return len(a) >= 2 and sum(any(abs(y - z) <= sc(16) for z in b) for y in a) >= 0.6 * len(a)
+    n = len(spans)
+    ok = [len(o) >= 2 for o in own]
+    out: list[list[int]] = []
+    for i in range(n):
+        if ok[i] and out and out[-1][-1] == i - 1 and same(i - 1, i):
+            out[-1].append(i)
+        elif ok[i]:
+            out.append([i])
+    core = cv2.erode(ink, np.ones((5, 5), np.uint8))
+
+    def joins(i, g):
+        rows = page_rows(ink, ft, fb, [spans[k] for k in g])
+        hit, xm = 0, (spans[i][0] + spans[i][1]) / 2
+        k = 0 if g[0] > i else -1
+        gm = (spans[g[k]][0] + spans[g[k]][1]) / 2
+        for r in rows:
+            y, sl = r["per"][k][:2]
+            _, _, run, cross = refine(ink, core, spans[i][0] + sc(6), spans[i][1] - sc(6), y + sl * (xm - gm), sl, sc, sc(12))
+            hit += (run >= SEEN and cross < CROSS) or (run >= DASH and cross < DASH_X)
+        return bool(rows) and hit >= 0.5 * len(rows)
+    for g in out:
+        for step in (-1, 1):
+            i = (g[0] if step < 0 else g[-1]) + step
+            while 0 <= i < n and not any(i in q for q in out) and joins(i, g):
+                g.insert(0, i) if step < 0 else g.append(i)
+                i += step
+
+    def real(g):                                           # 一两列正文里「三」「一」的横画也能凑出两条，窄的要成等距的一串才算
+        wide = spans[g[-1]][1] - spans[g[0]][0] >= sc(300)
+        return wide or any(len(own[i]) >= 4 and _pitch([r["per"][0][0] for r in own[i]]) for i in g)
+    return [g for g in out if real(g)]
+
+
+def page_rows(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]]) -> list[dict]:
+    """几条竖栏（`[(x0, x1)…]`，左上原点）共有的横线，自上而下：
+    `[{"score": 整页连续率, "sure": bool, "per": [(y, 斜率, 连续率, interp)…与 spans 同序]}…]`。"""
+    H, W = ink.shape
+    sc = _sc(W)
+    core = cv2.erode(ink, np.ones((5, 5), np.uint8))
+    pad = sc(6)
+    sp = [(x0 + pad, x1 - pad) for x0, x1 in spans]
+    if not sp or min(b - a for a, b in sp) < sc(40) or fb - ft < sc(300):
+        return []
+    prof = [cv2.dilate(row_profile(ink, a, b, ft, fb, sc).reshape(-1, 1), np.ones((sc(13), 1))).ravel() for a, b in sp]
+    wd = np.array([min(b - a, sc(400)) for a, b in sp], float)
+    xm = np.array([(a + b) / 2 for a, b in sp])
+    xc = (min(a for a, _ in sp) + max(b for _, b in sp)) / 2
+    best = None
+    for sl in np.linspace(-0.02, 0.02, 41):
+        S = sum(w * np.roll(q, -int(round(sl * (x - xc)))) for q, w, x in zip(prof, wd, xm)) / wd.sum()
+        v = float(np.sort(S)[-sc(200):].sum())
+        if best is None or v > best[0] + 1e-9 or (abs(v - best[0]) <= 1e-9 and abs(sl) < abs(best[1])):
+            best = (v, float(sl), S)
+    _, sl, S = best
+    m = sc(25)
+
+    def look(y):
+        per = [refine(ink, core, a, b, ft + y + sl * (x - xc), sl, sc, sc(12)) for (a, b), x in zip(sp, xm)]
+        score = float(np.dot(wd, [p[2] for p in per]) / wd.sum())
+        cross = float(np.dot(wd, [p[3] for p in per]) / wd.sum())
+        return {"y": y, "score": score, "cross": cross, "raw": per}
+
+    def inside(c):                                         # 贴着版框的是内框线，不是横栏线
+        return ft + sc(30) < np.median([q[0] for q in c["raw"]]) < fb - sc(30)
+    cand = [look(y) for y in _peaks(S, CAND, sc(40), m, fb - ft - m)]
+    cand = [c for c in cand if inside(c)]
+    rows = [c for c in cand if c["score"] >= SURE and c["cross"] < CROSS]
+    for r in rows:
+        r["sure"] = True
+    p = _pitch([r["y"] for r in rows])
+    if not p and len(rows) >= 2:                           # 实线太少量不出栏距（整页多是虚线）：连同像样的虚线一起量
+        p = _pitch([c["y"] for c in cand if c["score"] >= FAIR and c["cross"] < DASH_X])
+    if p:
+        rows = _on_pitch(rows, cand, p)
+        rows += [c for c in _fill(rows, cand, look, p, m, fb - ft - m, fb - ft - sc(25)) if inside(c)]
+        for r in rows:
+            r.setdefault("sure", False)
+    rows.sort(key=lambda r: r["y"])
+    out = []
+    for r in rows:
+        # 没看见的栏：由看见的栏拟合的整页线推位置；都是虚线、没有一栏算看见的，用虚线够像样的栏
+        run = SEEN if any(q[2] >= SEEN for q in r["raw"]) else DASH
+        ys = [q[0] - (ft + sl * (x - xc)) for q, x in zip(r["raw"], xm) if q[2] >= run]
+        off = float(np.median(ys)) if ys else float(r["y"])
+        out.append({"score": round(r["score"], 3), "cross": round(r["cross"], 3), "sure": r["sure"],
+                    "per": [(q[0], q[1], round(q[2], 3), False) if q[2] >= SEEN else (ft + off + sl * (x - xc), sl, round(q[2], 3), True)
+                            for q, x in zip(r["raw"], xm)]})
+    return out

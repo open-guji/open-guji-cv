@@ -370,7 +370,7 @@ class SeedAdmitStep(Step):
         params=SeedAdmitParams,
         needs=("db",),
         code_deps=("open_guji_cv.steps.seed_admit_prep",   # 页准备（人裁／排除名单／各读表；2026-12-15 从本模块搬出，SPLITS 合回）
-                   "open_guji_cv.clustering.col_order",    # 读序排列（表格页列号 ≥100000；2026-12-22 CV4，SPLITS 合回 seed_admit_prep）
+                   "open_guji_cv.clustering.col_order",    # 读序排列（表格页列号 ≥1000000；2026-12-22 CV4，SPLITS 合回 seed_admit_prep）
                    "open_guji_cv.steps.seed_admit_cell",   # 逐格准入（主循环体；2026-12-15 从本模块搬出，SPLITS 合回）
                    "open_guji_cv.steps.seed_admit_post",   # 主循环之后的四个后处理阶段（2026-12-15 从本模块搬出，SPLITS 合回）
                    "open_guji_cv.steps.seed_admit_params",   # 参数类与参数表（2026-11-23 从本模块搬出，SPLITS 合回）
@@ -473,7 +473,7 @@ class SeedAdmitStep(Step):
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         out = self._run_page_alt(ctx, page)
         self._alt_noref(ctx, page, out[ADMIT_STEP_ACTIVE])
-        table_hold_pass(ctx, page, out[ADMIT_STEP_ACTIVE])         # 表格格（col≥100000）一律不放行；正文页无此列号，逐字节不变
+        table_hold_pass(ctx, page, out[ADMIT_STEP_ACTIVE])         # 表格格（col≥1000000）一律不放行；正文页无此列号，逐字节不变
         self._final_gate(ctx, page, out[ADMIT_STEP_ACTIVE])
         _xp: SeedAdmitParams = ctx.params_for(self)  # type: ignore[assignment]
         exclusion_page_pass(ctx, page, out[ADMIT_STEP_ACTIVE], _xp.exclusions)

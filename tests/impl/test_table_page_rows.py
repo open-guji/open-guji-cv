@@ -1,0 +1,140 @@
+"""表格页整页定线（impl/table/page_rows、grid.export 的整页法）与 table_layout：全用自造的图。"""
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from open_guji_cv.impl.table import page_rows as PR
+from open_guji_cv.impl.table.grid import export
+from open_guji_cv.impl.table.layout import layout_of
+from open_guji_cv.products.kinds.table_layout import PageTableLayout
+
+W, H = 1788, 2664
+ROWS = list(range(400, 2300, 200))          # 10 条横线
+
+
+def _page(vx=(900,), rows=ROWS, x0=52, x1=W - 52):
+    """粗外框、内侧 14 px 一条细内框线、若干竖线，表格范围 [x0, x1] 里的横线。"""
+    g = np.full((H, W), 255, np.uint8)
+    for a, b in ((60, 72), (H - 72, H - 60)):
+        g[a:b, 40:W - 40] = 0
+    for a, b in ((40, 52), (W - 52, W - 40)):
+        g[60:H - 60, a:b] = 0
+    g[86:88, 52:W - 52] = 0
+    g[H - 88:H - 86, 52:W - 52] = 0
+    for x in vx:
+        g[72:H - 72, x:x + 3] = 0
+    for y in rows:
+        g[y:y + 3, x0:x1] = 0
+    return g
+
+
+def _glyph(g, x, y, s=70):
+    """「田」形字块。"""
+    for d in (0, s // 2 - 3, s - 6):
+        g[y + d:y + d + 6, x:x + s] = 0
+        g[y:y + s, x + d:x + d + 6] = 0
+
+
+def _rows(g, **kw):
+    t = export(g, declared=True, **kw)
+    return t, [(s["kind"], s.get("tab"), s.get("row"), [round(h["a"]) for h in s["hl"]]) for s in t["strips"]]
+
+
+def _near(got, want, tol=4):
+    return len(got) == len(want) and all(abs(a - b) <= tol for a, b in zip(got, want))
+
+
+def test_rows_shared_and_inner_frame_not_counted():
+    t, r = _rows(_page())
+    assert t["rows_by"] == "page"
+    assert [x[:3] for x in r] == [("table", 1, 1), ("table", 1, 2)]                # 右→左编号
+    assert all(_near(x[3], ROWS) for x in r)                                         # 内框线不算横线
+    assert [c["r"] for c in t["strips"][0]["cells"]] == list(range(11))              # 首尾两格也出，空格也占号
+
+
+def test_faint_strip_filled_from_the_other():
+    g = _page()
+    for y in ROWS[3:6]:                                                             # 左栏三条线几乎磨没
+        g[y:y + 3, 52:900] = 255
+    t, r = _rows(g)
+    left = t["strips"][1]
+    assert _near(r[1][3], ROWS)
+    assert [bool(h.get("interp")) for h in left["hl"]] == [i in (3, 4, 5) for i in range(10)]
+
+
+def test_dashed_rows_filled_by_even_spacing():
+    """只有头尾三条实线，中间全是断续的虚线：靠等距认出来。"""
+    g = _page(rows=[ROWS[0], ROWS[1], ROWS[-1]])
+    for y in ROWS[2:-1]:
+        for x in range(60, W - 120, 100):
+            g[y:y + 3, x:x + 45] = 0
+    _, r = _rows(g)
+    assert all(_near(x[3], ROWS) for x in r)
+
+
+def test_double_height_row_is_not_split():
+    """等距位置上一点线墨都没有的不补：那是一格两倍高。"""
+    rows = [y for y in ROWS if y != ROWS[4]]
+    _, r = _rows(_page(rows=rows))
+    assert all(_near(x[3], rows) for x in r)
+
+
+def test_heavy_strokes_in_text_are_not_lines():
+    """正文列里的「一」「三」：横画像短线，但上下是字、行距不齐，凑不成表。"""
+    g = _page(vx=(300, 550, 800, 1050, 1300, 1550), rows=[])
+    for k, x in enumerate(range(620, 1500, 250)):
+        y = 130 + 40 * k
+        for n in range(16):
+            if n % 4 == k % 4:
+                for d in (0, 40, 80):                                                # 「三」
+                    g[y + d:y + d + 12, x + 10:x + 140] = 0
+            else:
+                _glyph(g, x + 30, y, 100)
+            y += 135 + 17 * ((n * 7 + k) % 3)
+    t = export(g, declared=True)
+    assert t["rows_by"] == "strip" and not any(s["kind"] == "table" for s in t["strips"])
+
+
+def test_two_tables_when_rows_do_not_match():
+    g = _page(vx=(900,), rows=[], x0=0)
+    a, b = [500, 900, 1300, 1700, 2100], [350, 700, 1050, 1400, 1750, 2100, 2350]
+    for y in a:
+        g[y:y + 3, 903:W - 52] = 0
+    for y in b:
+        g[y:y + 3, 52:900] = 0
+    _, r = _rows(g)
+    assert [x[:3] for x in r] == [("table", 1, 1), ("table", 2, 1)]
+    assert _near(r[0][3], a) and _near(r[1][3], b)
+
+
+def test_x_ranges_keep_body_columns_out():
+    """半文半表页：只在点名的范围里找表，右边正文列仍是 body、不出格。"""
+    g = _page(vx=(900, 1300, 1500), x1=1300)
+    for x in (1340, 1560):
+        for y in range(120, 2400, 90):
+            _glyph(g, x + 13 * (y // 90 % 5), y)
+    t, r = _rows(g, x_ranges=[(46, 1300)])
+    assert [x[:3] for x in r] == [("body", None, None), ("body", None, None), ("table", 1, 1), ("table", 1, 2)]
+    assert all(_near(x[3], ROWS) for x in r[2:]) and t["strips"][0]["cells"] == []
+
+
+def test_pitch_needs_a_majority():
+    assert PR._pitch([0, 100, 200, 300, 500]) == 100
+    assert PR._pitch([0, 100, 250, 470]) is None and PR._pitch([0, 100]) is None
+
+
+def test_layout_counts_empty_cells_and_old_grid():
+    t = export(_page(), declared=True)
+    tabs = PageTableLayout(page=1, image_size=t["image_size"], tables=layout_of(t)).tables
+    assert len(tabs) == 1 and tabs[0].size == [2, 11] and [c.at for c in tabs[0].cells][:2] == [[1, 1], [1, 2]]
+    assert len(tabs[0].cells) == 22 and tabs[0].strips[0].sides[0].a < tabs[0].strips[0].sides[1].a
+    assert layout_of(None) == [] and layout_of({"error": "no_grid", "strips": []}) == []
+    old = {"vlines": [], "strips": [{"i": 1, "kind": "table", "cells": [{"r": 2, "quad": [[0, 0], [9, 0], [9, 9], [0, 9]]}]}]}
+    assert layout_of(old)[0]["cells"][0]["at"] == [2, 3]                             # 旧产物没有 tab／row
+    assert "tables" not in PageTableLayout(page=1).model_dump()
+
+
+@pytest.mark.parametrize("bad", [np.full((400, 300), 255, np.uint8), np.zeros((H, W), np.uint8)])
+def test_no_frame_page_does_not_raise(bad):
+    assert "strips" in export(bad, declared=True)

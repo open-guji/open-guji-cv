@@ -14,6 +14,12 @@
 
 ## [未发版]
 
+- PATCH（12-27，表格处理第 1 期：定线、列号、半文半表页；开关仍缺省关。**指纹变更：table_chars、table_pre 起过期**〔两步都不在缺省管线、缺省关〕；`border_detect_gate`、`char_decide` 产物不变，已登 `code_equiv`；没点名表格的页产物逐字节不变）：
+  - 点名的表格页改为整页一起定横竖线（新 `impl/table/page_rows.py`，`table_grid` 多 `rows_by`、带上多 `tab`／`row`）。四页测试集横竖线全对从 0/4 到 4/4，格框 IoU≥0.9 从 47/144 到 138/144；没看过的 8 页横线 226/240、不多，7/8 页全对。**开着 `table_grid` 的册要显式重跑表格页**（线检代码不进该闸指纹，`tests/guards/code_deps_registry.py` 有登记）。
+  - 表格字列号换成七位 `块×1000000＋表格行×10000＋表格列×100＋短行`，空格也占号；编码只在 `core/table_cols.py`，`cell_signals`、`core/step` 写死的 100000 改为引用；单位键、字块键放宽到七位。`PageChars.strip_x` 的键改为块×100＋表格行。旧表格产物不迁移，要重跑。
+  - 半文半表页（`page_kinds.table_cols`）在 `table_grid` 开着时也出 `table_grid`，只在点名的列里找；正文列与列号不动。
+  - 新产物 `table_layout`（步骤 `table_chars` 1.1，`doc/formats/table_layout.md`）：表的行列数、线、单元格。
+  - 整页点名为表却有竖栏没认成表的，记页旗 `table_strip_missed`。
 - PATCH（12-27，表格页测试集与 bench；**指纹变更：无**）：新增 bench `table-grid`、`table-cut`（`eval/benches/table.py`、`eval/table_metrics.py`，金标在 open-guji-dataset `table/`）；设计 `doc/design/表格处理-CV1到4步.md`。算法未动。
 
 - PATCH（CV3 12-27，开关清理批 6＋性质化＋遥测守护；**指纹变更：无**，`glyph_match`/`cell_traits`/`glyph_ocr`/`rare_candidates` 4 步 `params_hash` 逐位零变化〔`in_dump="always"` 补回原值〕；`corpus_pin` 去掉残留非步骤名 `glyph_agree`）：
