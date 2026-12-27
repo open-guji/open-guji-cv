@@ -11,7 +11,7 @@ GROUPS = {"己": {"g1"}, "已": {"g1"}}
 
 
 def _cell(i, slot, ch, box, *, sim=0.99, lead=0.05, c3=None, a3=None, traits=None, strip=0, row=1, incol=1, **kw):
-    return {"id": f"b:1:{100000 + strip * 10000 + row * 100 + incol}:{slot}", "strip": strip, "row": row, "incol": incol, "slot": slot,
+    return {"id": f"b:1:{1000000 + (strip + 1) * 10000 + row * 100 + incol}:{slot}", "strip": strip, "row": row, "incol": incol, "slot": slot,
             "bbox_page": list(box), "a3": a3 or [[ch, sim], ["甲", 0.5], ["乙", 0.4]], "c3": {"ch": c3 or ch, "sim": 0.9},
             "fin": {"ch": ch, "sim": sim, "lead": lead}, "traits": traits or {}, "touch": False, "cross": False, "sig": None, **kw}
 
@@ -94,7 +94,7 @@ def test_hold_pass_still_demotes_table_cells_whatever_table_pre_says():
     from types import SimpleNamespace as NS
     from open_guji_cv.steps.seed_admit_cell_state import table_hold_pass
     rec = NS(admit=True, provenance="auto", channel="iron", evidence={}, doubts=[], char="國")
-    col = NS(col=100101, chars=[rec])
+    col = NS(col=1010101, chars=[rec])
     n = table_hold_pass(NS(log=lambda m: None), 1, NS(columns=[col]))
     assert n == 1 and not rec.admit
 
@@ -102,7 +102,7 @@ def test_hold_pass_still_demotes_table_cells_whatever_table_pre_says():
 def test_rec_carries_bbox_and_img_sha_for_identity():
     """身份走 u 账，框只当配对位置串；金标存档要物理坐标与原图 sha（GM2 12-22）。"""
     from open_guji_cv.products.kinds.table_pre import PageTablePre, TablePreRec
-    pg = PageTablePre(page=3, img_sha256="ab" * 32, cells=[TablePreRec(id="10:3:100101:1", bbox_page=[133.0, 299.0, 194.0, 376.0])])
+    pg = PageTablePre(page=3, img_sha256="ab" * 32, cells=[TablePreRec(id="10:3:1010101:1", bbox_page=[133.0, 299.0, 194.0, 376.0])])
     d = PageTablePre.model_validate(pg.model_dump())
     assert d.img_sha256 == "ab" * 32 and d.cells[0].bbox_page == [133.0, 299.0, 194.0, 376.0]
 
@@ -147,7 +147,7 @@ def _prods(late: bool):
     from types import SimpleNamespace as NS
     from open_guji_cv.products.kinds.read import CandRec, CandTrigger, ColumnCand, PageCand
     from open_guji_cv.core.table_cols import TABLE_COL_BASE
-    col = TABLE_COL_BASE + 101
+    col = TABLE_COL_BASE + 10101
     ids = [f"b:1:{col}:1", f"b:1:{col}:2"]
     chars = [NS(id=i, slot=k + 1, bbox_page=[100, 100 + 100 * k, 150, 150 + 100 * k], flags=[], sig=None) for k, i in enumerate(ids)]
     ci = NS(columns=[NS(col=col, chars=chars)])

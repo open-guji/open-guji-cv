@@ -114,7 +114,7 @@ class PageChars(BaseModel):
     None 不落盘（正文页产物逐字节不变）。"""
     strip_x: dict[str, float] = Field(default_factory=dict)
     """半文半表页的列位置（doc/formats/table_cells.md 5a）：`col_x`＝正文列框右沿、`strip_x`＝表带右沿，右上原点页坐标
-    x_tr（小＝靠右＝先读），键是列号／带号的字符串；传给 `clustering.ids.page_col_rank`。只在页上有表格列时由适配器写，
+    x_tr（小＝靠右＝先读），键是列号／竖栏键（块×100＋表格行，`core.table_cols.table_band_key`）的字符串；传给 `clustering.ids.page_col_rank`。只在页上有表格列时由适配器写，
     空表**不落盘**，正文页产物逐字节不变。"""
 
     @model_serializer(mode="wrap")

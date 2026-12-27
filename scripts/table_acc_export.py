@@ -1,7 +1,7 @@
 """表格页验收逐格导出：沙箱 products（适配器注入 cell_shrink 后跑完 3a→收尾）→ jsonl.gz，每格一行。
 
 用法：python scripts/table_acc_export.py <工作区> <册> <页,页,…> <输出.jsonl.gz> [--src 原图来源说明]
-字段：page, id(页:列:序), strip/row/incol(table_col_parts), slot, bbox_page(右上原点), a3:[[字,sim]×3], verdict,
+字段：page, id(页:列:序), strip(竖栏键＝块×100＋表格行)/row(表格列)/incol(短行), slot, bbox_page(右上原点), a3:[[字,sim]×3], verdict,
 c3:{ch,sim}, fin:{ch,sim,lead(领先第二名的差)}, traits{blank,border,residue,cut,merged,stain}, touch, cross, small(适配器未写→None)。"""
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import json
 import sys
 from pathlib import Path
 
-from open_guji_cv.core.table_cols import table_col_parts
+from open_guji_cv.core.table_cols import table_band_key, table_col_parts
 
 
 def rows(ws: str, vol: str, pages: list[int]):
@@ -36,7 +36,8 @@ def rows(ws: str, vol: str, pages: list[int]):
                 sim = lambda x: ((x.get("evidence") or {}).get("a") or {}).get("sim")
                 s0 = sim(cands[0]) if cands else None
                 s1 = sim(cands[1]) if len(cands) > 1 else None
-                sb, rw, ic = table_col_parts(col["col"])
+                sb = table_band_key(col["col"])
+                _, _, rw, ic = table_col_parts(col["col"])
                 yield {
                     "page": pg, "id": i, "strip": sb, "row": rw, "incol": ic, "slot": r["slot"], "bbox_page": r["bbox_page"],
                     "a3": [[x[0], x[1]] for x in (m.get("candidates") or [])[:3]], "verdict": m.get("verdict"),

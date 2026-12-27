@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Literal, Optional
 
 from ..core.ruling_class import ruling_class_of_rec
+from ..core.table_cols import is_table_col
 
 RulingClass = Literal["user", "member", "ai", "seed", "machine"]
 PinLevel = Literal["human", "member", "ai", "seed", "library", "unknown", "none"]
@@ -57,7 +58,6 @@ _GEOM_FLAG_KEYS: tuple[str, ...] = (
     "quality_hold_only",
     "quality_hold_normal_h",
 )
-_TABLE_COL_MIN = 100000
 _LIB_STRONG_GAP = 0.03
 _CTX_LAYERED_STRONG_P = 0.90
 _PAIR_CLF_OPPOSE_MIN_P = 0.99
@@ -1090,7 +1090,7 @@ def extract_cell_signals(
         pos_status: PosStatus = "excluded"
     elif "damaged" in doubts:
         pos_status = "damaged"
-    elif col >= _TABLE_COL_MIN:
+    elif is_table_col(col):
         pos_status = "table"
     elif alt_id:
         pos_status = "alt_cut"

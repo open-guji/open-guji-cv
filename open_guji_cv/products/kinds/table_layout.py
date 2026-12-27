@@ -1,0 +1,67 @@
+"""页级产物 `table_layout`：一页里有几块表、各多少行列、线和单元格在哪（`impl/table/layout`，步骤 `table_chars` 产）。
+
+坐标右上原点（x_tr）。表格行＝竖栏，右→左；表格列＝横栏，上→下；都从 1 数，空格也占号。字段说明见 doc/formats/table_layout.md。"""
+from __future__ import annotations
+
+from pydantic import BaseModel, Field, model_serializer
+
+from ...core.spec import RAW_TR, ProductKindSpec
+from ...core.step import register_kind
+
+
+class TableSide(BaseModel):
+    a: float      # 竖线在 y=yc 处的 x_tr；x_tr = a + b·(y − yc)
+    b: float      # 斜率
+    yc: float     # 参考 y
+    seen: bool    # 图上有线；false＝按版框或点名范围补的
+
+
+class TableHLine(BaseModel):
+    a: float      # 横线在 x_tr=xc 处的 y；y = a + b·(x_tr − xc)
+    b: float      # 斜率
+    xc: float     # 参考 x_tr
+    xr: list[float]              # 本竖栏内的 [x_tr 小, x_tr 大]
+    score: float | None = None   # 本竖栏内沿线有墨的比例 0–1
+    interp: bool = False         # 本竖栏里没看清，按整页的线推的
+
+
+class TableStrip(BaseModel):
+    row: int      # 表格行（第几竖栏）
+    kind: str     # table＝有横线；band＝整条没分格（一格）
+    tiers: int    # 本竖栏分成几格
+    sides: list[TableSide] = Field(default_factory=list)     # 右、左两条边线
+    hlines: list[TableHLine] = Field(default_factory=list)   # 内部横线，自上而下，不含上下版框
+
+
+class TableCell(BaseModel):
+    at: list[int]                # [表格行, 表格列]
+    quad: list[list[float]]      # 四角：右上、左上、左下、右下
+    kind: str = "cell"           # cell；band＝整条竖栏当一格
+    weak: bool = False           # 上沿或下沿的线看得不清
+
+
+class TableBlock(BaseModel):
+    tab: int                     # 本页第几块表，右→左
+    box: list[float]             # 外接框 [x0, y0, x1, y1]
+    size: list[int]              # [表格行数, 表格列数]
+    strips: list[TableStrip] = Field(default_factory=list)
+    cells: list[TableCell] = Field(default_factory=list)
+
+
+class PageTableLayout(BaseModel):
+    page: int
+    image_size: list[int] | None = None      # 原图 [宽, 高]
+    tables: list[TableBlock] = Field(default_factory=list)
+
+    @model_serializer(mode="wrap")
+    def _drop_empty(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and not d.get("tables"):
+            d.pop("tables", None)
+            d.pop("image_size", None)
+        return d
+
+
+TABLE_LAYOUT = register_kind(ProductKindSpec(
+    id="table_layout", title="表格页的表、线与单元格", storage="numeric", unit="page",
+    schema=PageTableLayout, coord_space=RAW_TR))

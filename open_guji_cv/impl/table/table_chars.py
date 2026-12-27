@@ -1,10 +1,10 @@
 """表格页适配器（合成列方案，第二期）：`table_cells` → 识字能读的 `PageChars` 与字块图。
 
 缺省不被任何步骤调用（没接线）；产物与指纹不变。设计与字段约定见 doc/formats/table_cells.md 第 5、5a 节：
-- 每个「带×有字格×格内短列」合成一列，列号 `col_id`（≥100000，全整数），列内自上而下 `slot_id`；
+- 每个有字的短行合成一列，列号 `col_id`（`core.table_cols`：块、表格行、表格列、短行，全整数；空格也占号），列内自上而下 `slot_id`；
 - 字块键 `p{页:04d}c{col_id}s{slot_id}`（同 `core.spec.cell_key`），图块＝原图按 `box`（右上原点）裁出的灰度图，
   写进 `char_patch` 缓存由调用方做（本模块只返回 {键: 图}，不碰缓存）；
-- 页级 `strip_x`（带右沿，右上原点）写进 `PageChars.strip_x`；正文列框右沿 `col_x` 由合并方（半文半表页）传入；
+- 页级 `strip_x`（键＝块×100＋表格行，值＝带右沿，右上原点）写进 `PageChars.strip_x`；正文列框右沿 `col_x` 由合并方（半文半表页）传入；
 - `touch`／`cross` 进 CharRec.flags（`table_touch`／`table_cross`），弱线格记 `table_weak_cell`。
 不清边：格线贴字的清边等「清边误删横画」修好后另做，现在字块是原图裁块，线残留照旧。
 """

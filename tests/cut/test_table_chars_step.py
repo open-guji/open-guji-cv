@@ -20,7 +20,7 @@ def test_default_pipeline_untouched(tmp_path):
 
 def test_table_keys_and_step_registered():
     from open_guji_cv.core.step import STEPS, _is_table_key
-    assert "table_chars" in STEPS and STEPS["table_chars"].spec.produces == ("table_char_index", "table_char_patch")
+    assert "table_chars" in STEPS and STEPS["table_chars"].spec.produces == ("table_char_index", "table_layout", "table_char_patch")
     assert _is_table_key(cell_key(3, TABLE_COL_BASE + 101, 2)) and not _is_table_key(cell_key(3, 9, 2))
 
 
@@ -51,17 +51,19 @@ def test_step_and_merged_read_port(tmp_path):
     res = STEPS["table_chars"].run_page(ctx, 1)
     ctx.store.write(ctx.book.id, "table_chars", "p0001", res)
     tab = res["table_char_index"]
+    t = res["table_layout"].tables[0]
+    assert (t.tab, t.size, [c.at for c in t.cells]) == (1, [1, 2], [[1, 1], [1, 2]])
     assert len(tab.columns) == 2 and all(c.col >= TABLE_COL_BASE for c in tab.columns)
     m = ctx.product("char_index", 1)                                  # 半文半表：正文列 1 ＋ 两条表格合成列
     assert [c.col for c in m.columns][0] == 1 and len(m.columns) == 3
-    assert m.col_x == {"1": 300.0} and list(m.strip_x) == ["0"]
+    assert m.col_x == {"1": 300.0} and list(m.strip_x) == ["101"]
     key = tab.columns[0].chars[0].patch_key
     assert ctx.image("char_patch", key).size > 0                       # 表格键并进 table_char_patch
     from open_guji_cv.clustering.col_order import sort_cols
     from open_guji_cv.clustering.ids import page_col_rank
     rk = page_col_rank([c.col for c in m.columns], {int(k): v for k, v in m.col_x.items()}, {int(k): v for k, v in m.strip_x.items()})
     assert rk[tab.columns[0].col] < rk[1]                              # 表带在正文列右边（x_tr 小）先读
-    assert [c.col for c in sort_cols(m.columns, col_x={1: 300.0}, strip_x={0: 0.0})][0] == tab.columns[0].col
+    assert [c.col for c in sort_cols(m.columns, col_x={1: 300.0}, strip_x={101: 0.0})][0] == tab.columns[0].col
 
 
 def test_pure_table_page_and_disabled(tmp_path):
@@ -73,6 +75,7 @@ def test_pure_table_page_and_disabled(tmp_path):
     ctx2, chars2 = _ctx_with_table(tmp_path / "d", enabled=False)
     res = STEPS["table_chars"].run_page(ctx2, 1)
     assert res["table_char_index"].columns == []                       # 缺省关：空表
+    assert res["table_layout"].model_dump() == {"page": 1}
     ctx2.store.write(ctx2.book.id, "table_chars", "p0001", res)
     assert ctx2.product("char_index", 1) == chars2                    # 空表＝正文那份原样
 
@@ -92,4 +95,4 @@ def test_table_src_recorded_and_dropped_when_none(tmp_path):
     ctx, _ = _ctx_with_table(tmp_path)
     src = STEPS["table_chars"].run_page(ctx, 1)["table_char_index"].table_src
     assert set(src) == {"img_sha256", "code", "version", "params"} and len(src["code"]) == 16
-    assert set(src["params"]) == {"step", "cut"} and src["version"] == "1.0"
+    assert set(src["params"]) == {"step", "cut"} and src["version"] == "1.1"

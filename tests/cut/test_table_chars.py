@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 from open_guji_cv.impl.table.table_chars import table_page_chars
-from open_guji_cv.impl.table.table_cut import table_col_id
+from open_guji_cv.core.table_cols import table_col_id
 from open_guji_cv.clustering.ids import parse_id, is_table_col
 from open_guji_cv.core.spec import parse_key
 from tests.cut.test_table_cut import W, _glyph, _grid, _page
@@ -16,7 +16,7 @@ def _two_cell_page():
     _glyph(g, 1200, 200)
     _glyph(g, 1200, 500)
     grid = _grid(cells)
-    grid["vlines"] = [{"a": W - 1 - 1500}, {"a": W - 1 - 1000}]
+    grid["vlines"] = [{"a": W - 1 - 1500, "b": 0.0, "yc": 400.0, "occ": [[90, 710]]}, {"a": W - 1 - 1000, "b": 0.0, "yc": 400.0, "occ": []}]
     grid["strips"][0].update(ia=0, ib=1)
     return g, grid
 
@@ -32,8 +32,8 @@ def test_adapter_synthetic_columns_and_patches():
     assert (str(cid.page), cid.col) == ("7", cols[0]) and r.cell_type == "char" and "table" in r.flags
     assert parse_key(r.patch_key)[:2] == (7, cols[0]) and r.patch_key in patches
     assert patches[r.patch_key].size > 0
-    assert pc.strip_x == {"0": float(W - 1 - 1500)} and pc.col_x == {"1": 12.0}
-    assert table_col_id(0, 1, 1) == cols[0]
+    assert pc.strip_x == {"101": float(W - 1 - 1500)} and pc.col_x == {"1": 12.0}
+    assert cols == [table_col_id(1, 1, 1, 1), table_col_id(1, 1, 2, 1)]
 
 
 def test_adapter_none_when_no_grid():
