@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, asdict
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Sequence
 
 import cv2
 import numpy as np
@@ -1815,11 +1815,108 @@ def page_frame_line_offsets(columns: list[tuple[np.ndarray, float, float, float]
     return out
 
 
+# 跨列连续性校验（_line_continues_across_cols，CV2 12-27）：
+# 单边版框弓弯（脉经 6:26:12:20 高出页级中位 30px）与双边版框淡内细线（四库总目 03:10/03:71 漏检）
+# 都无法靠单列阈值或全页线位与字底横区分；改为在原页图上沿本行斜率向左右探出列窗、越过界行竖线，
+# 真框线在邻列一侧或两侧连续成线，字的横画／辶尾在列窗边就断开。
+FRAME_CONT_PROBE_FRAC = 0.65   # 向列窗外探测的最大水平距离（×列宽）
+FRAME_CONT_NEAR_FRAC = 0.30    # 近窗带（跨界行与邻列边沿）宽（×列宽）
+FRAME_CONT_MIN_NEAR = 0.60     # 近窗带非界行列的最低有墨占比
+FRAME_CONT_MIN_ALL = 0.80      # 整个探测带非界行列的最低有墨占比
+FRAME_CONT_MAX_GAP_FRAC = 0.11 # 探测带内允许的最长断墨间隙（×列宽；至少 12px）
+FRAME_CONT_VRULE_COV = 0.65    # 纵向大窗口里墨占比 ≥ 此值的列判为界行／外竖框，跨列连续性跳过
+
+
+def _line_continues_across_cols(
+    page_img: np.ndarray,
+    left_x: float,
+    right_x: float,
+    y0: float,
+    y1: float,
+    *,
+    col_to_page: Callable[[float, float], tuple[float, float]] | None = None,
+    ink_thr: int = BINARY_THRESHOLD_PATCH,
+    probe_frac: float = FRAME_CONT_PROBE_FRAC,
+    near_frac: float = FRAME_CONT_NEAR_FRAC,
+    min_near_cov: float = FRAME_CONT_MIN_NEAR,
+    min_all_cov: float = FRAME_CONT_MIN_ALL,
+    max_gap_frac: float = FRAME_CONT_MAX_GAP_FRAC,
+    vrule_cov: float = FRAME_CONT_VRULE_COV,
+) -> bool:
+    """判断候选水平线带 [y0, y1) 在原页图上是否向左或向右越出列窗 (left_x, right_x) 连续延伸。
+
+    沿左右端点在原页上的局部斜率外推（容忍页弓 ±数 px），跳过高密度竖向界行／竖框列，
+    并兼容最左／最右边界列（只要有任意一侧存在且连续即返回 True）。
+    """
+    if page_img is None or page_img.ndim != 2 or page_img.size == 0:
+        return True
+    h, w = page_img.shape
+    ym = 0.5 * (float(y0) + float(y1))
+    band_h = max(2.0, float(y1) - float(y0))
+    if col_to_page is not None:
+        pl = col_to_page(float(left_x), ym)
+        pr = col_to_page(float(right_x), ym)
+    else:
+        pl = (float(left_x), ym)
+        pr = (float(right_x), ym)
+    if pr[0] < pl[0]:
+        pl, pr = pr, pl
+    cw = pr[0] - pl[0]
+    if cw < 10.0:
+        return True
+    slope = float(np.clip((pr[1] - pl[1]) / cw, -0.15, 0.15))
+    tol_y = max(4, min(10, int(round(0.5 * band_h + 2.0))))
+    vr_half = max(20, int(round(3.0 * band_h)))
+    max_dx = max(20, int(round(cw * probe_frac)))
+    near_lim = cw * near_frac
+    min_len = max(10, int(round(cw * 0.25)))
+    max_gap = max(12, int(round(cw * max_gap_frac)))
+
+    def _side_ok(sign: int) -> bool:
+        x0, y_edge = (pl[0], pl[1]) if sign < 0 else (pr[0], pr[1])
+        non_vr: list[tuple[int, bool]] = []
+        for dx in range(0, max_dx):
+            x = int(round(x0 + sign * dx))
+            if not (0 <= x < w):
+                break
+            ye = int(round(y_edge + slope * (x - x0)))
+            if ye < 0 or ye >= h:
+                continue
+            tlo, thi = max(0, ye - vr_half), min(h, ye + vr_half + 1)
+            # 图太矮时不剔竖线列，避免把水平粗框误当竖线
+            if thi - tlo >= 4 * max(2, int(round(band_h))):
+                if float((page_img[tlo:thi, x] < ink_thr).mean()) >= vrule_cov:
+                    continue
+            ylo, yhi = max(0, ye - tol_y), min(h, ye + tol_y + 1)
+            has = bool((page_img[ylo:yhi, x] < ink_thr).any())
+            non_vr.append((dx, has))
+        if len(non_vr) < min_len:
+            return False
+        near = [ink for dx, ink in non_vr if dx < near_lim]
+        if not near:
+            return False
+        near_cov = sum(near) / len(near)
+        all_cov = sum(ink for _, ink in non_vr) / len(non_vr)
+        gap = max_g = 0
+        for _, ink in non_vr:
+            if ink:
+                gap = 0
+            else:
+                gap += 1
+                if gap > max_g:
+                    max_g = gap
+        return near_cov >= min_near_cov and all_cov >= min_all_cov and max_g <= max_gap
+
+    return _side_ok(-1) or _side_ok(+1)
+
+
 def strip_frame_line(patch: np.ndarray, cell_top: float, cell_bot: float,
                      win_x0: float, win_x1: float, bottom: bool = True,
                      gap: bool = False, line_ys: tuple[tuple[float, float], ...] = (),
                      frame_reach: tuple[float, float] | None = None, grow: bool = False,
-                     tail_all: bool = False) -> np.ndarray:
+                     tail_all: bool = False,
+                     cont_img: np.ndarray | None = None,
+                     cont_map: Callable[[float, float], tuple[float, float]] | None = None) -> np.ndarray:
     """列尾格（bottom=True）／列首格的版框细线连同线外一并抹白。
 
     cell_top/cell_bot 为格界、win_x0/win_x1 为列内容窗口，都在图块坐标系里。线内侧（字那边）
@@ -1835,14 +1932,18 @@ def strip_frame_line(patch: np.ndarray, cell_top: float, cell_bot: float,
     原来只认中间几行，毛边被当「线外有墨」整条不剥（全唐文 06p11「時」、05p126「功」头顶的上框）。
     tail_all=True（书级开关 cell_shrink.frame_line_tail_all）：数「线外有墨」时一直数到图块端（别的线行及其毛边不计），
     不只数到下一段线行为止。字里两三行够宽的横（「德」心的卧钩、两点连着）被认成两段挨着的「线」，前一段只数到后一段、
-    线外几乎没墨，连同下面整个心抹掉（朱楓林集 85:9:20「德」切掉 29 行；CV2 11-30）。"""
+    线外几乎没墨，连同下面整个心抹掉（朱楓林集 85:9:20「德」切掉 29 行；CV2 11-30）。
+    cont_img / cont_map（可选，原页图及「图块坐标 → 原页左上坐标」映射）：传入时要求候选线带在原页上
+    向左或向右越出列窗连续延伸（`_line_continues_across_cols`），拒绝停在列窗内的字横画／辶尾。"""
     if not bottom:      # 列首格上下翻转同解
         h = patch.shape[0]
         flip = patch[::-1]
+        flip_map = None if cont_map is None else (lambda x, y: cont_map(x, h - 1 - y))
         out = strip_frame_line(flip, h - cell_bot, h - cell_top, win_x0, win_x1, gap=True,
                                line_ys=tuple((h - ly, th) for ly, th in line_ys),
                                frame_reach=None if frame_reach is None else (h - frame_reach[0], frame_reach[1]),
-                               grow=grow, tail_all=tail_all)
+                               grow=grow, tail_all=tail_all,
+                               cont_img=cont_img, cont_map=flip_map)
         return patch if out is flip else np.ascontiguousarray(out[::-1])
     h, w = patch.shape[:2]
     a = int(round(win_x0 + FRAME_LINE_INNER * (win_x1 - win_x0)))
@@ -1936,6 +2037,15 @@ def strip_frame_line(patch: np.ndarray, cell_top: float, cell_bot: float,
             cut = y0
         if not (patch[:cut] < BINARY_THRESHOLD_PATCH).any():
             return patch
+        if cont_img is not None:
+            rcov = ink[y0:y1].mean(axis=1)
+            ym = y0 + float(np.argmax(rcov))
+            bh = max(2.0, float((rcov >= 0.35).sum()))
+            if not _line_continues_across_cols(
+                cont_img, win_x0, win_x1, ym - 0.5 * bh, ym + 0.5 * bh,
+                col_to_page=cont_map,
+            ):
+                continue
         out = patch.copy()
         out[cut:] = 255
         return out
@@ -3519,7 +3629,9 @@ class CharExtractor:
     # ── 纯函数核心 ────────────────────────────────────────
 
     def extract_page(self, page_img: np.ndarray, grid: dict,
-                     book: str, page: str
+                     book: str, page: str,
+                     cont_img: np.ndarray | None = None,
+                     cont_map: Callable[[float, float], tuple[float, float]] | None = None,
                      ) -> list[tuple[CharInstance, np.ndarray]]:
         """输入整页图 + phase3 grid JSON，输出 (实例, 图块) 列表。
 
@@ -3829,12 +3941,20 @@ class CharExtractor:
                     ire = (gmeta.get("inner_reach_edges") or {}).get("bottom" if idx == tail_cell else "top")
                     if ire is not None:
                         f_reach = (float(ire) - (sy0 + y0), INNER_REACH * cell_h_ref)
+                    _p_ox, _p_oy = float(sx0), float(sy0 + y0)
+                    if cont_img is None:
+                        _p_map = None
+                    elif cont_map is None:
+                        _p_map = lambda px, py, ox=_p_ox, oy=_p_oy: (px + ox, py + oy)
+                    else:
+                        _p_map = lambda px, py, ox=_p_ox, oy=_p_oy, cm=cont_map: cm(px + ox, py + oy)
                     patch = strip_frame_line(patch, ltop - y0, lbot - y0, left_x - sx0, right_x - sx0,
                                              bottom=idx == tail_cell,
                                              line_ys=tuple((float(v) - (sy0 + y0), float(th)) for v, th in lys),
                                              frame_reach=f_reach,
                                              grow=bool(gmeta.get("frame_line_grow")),
-                                             tail_all=bool(gmeta.get("frame_line_tail_all")))
+                                             tail_all=bool(gmeta.get("frame_line_tail_all")),
+                                             cont_img=cont_img, cont_map=_p_map)
                     if jz_rules and paired:
                         # 每半格各认一道框线（写本内框细线在两行之间断开，整格判不出）
                         k = int(round(float(cell["jiazhu_cx"]) - sx0))
