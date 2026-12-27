@@ -1209,8 +1209,9 @@ def fit_row_boundaries(row_proj: np.ndarray, dst_w: int, border_top: float, bord
         )
     if boundaries is None:
         return None
-    boundaries = _snap_to_raw_minimum(boundaries, np.asarray(row_proj, dtype=np.float64),
-                                      snap_raw)
+    raw_proj = np.asarray(row_proj, dtype=np.float64)
+    boundaries = _snap_to_raw_minimum(boundaries, raw_proj, snap_raw)
+    boundaries = _snap_thin_stem_to_gap(boundaries, raw_proj, period, float(dst_w), lo_ratio, hi_ratio)
     return RowBoundaryResult(
         boundaries=boundaries, blank_intervals=intervals, valleys=valleys_all, period=period,
     )
@@ -1247,6 +1248,52 @@ def _snap_to_raw_minimum(bounds: list[float], raw: np.ndarray, radius: int) -> l
         else:
             out.append(b)
     return out
+
+
+def _snap_thin_stem_to_gap(bounds: list[float], raw: np.ndarray, period: float,
+                           col_w: float, lo_ratio: float, hi_ratio: float) -> list[float]:
+    """内部边界落在细竖笔／笔锋上（≤6% 列宽）、紧邻宽纯白缝（≥max(10, 0.08·P) 行、距离 ≤0.25·P）时，
+    沿该细笔走到最近一侧白缝里侧（至多进 2px），避免把垂笔切进邻格（尤其夹注／空白格边界，后续
+    `cut_candidates` 只看单字对单字会直接跳过；如全唐文 001:152:c8「鱗」／「八」）。
+    只移相邻两格仍满足 `[lo_ratio·P, hi_ratio·P]` 的情形，且路径上每行必须都 ≤6% 列宽，绝不越过横画。"""
+    n = raw.size
+    if len(bounds) < 3 or n == 0 or period <= 0 or col_w <= 0:
+        return bounds
+    thin_max = 0.06 * col_w
+    min_z = max(10, int(0.08 * period))
+    max_d = int(0.25 * period)
+    lo_h, hi_h = lo_ratio * period, hi_ratio * period
+    out = list(bounds)
+    for k in range(1, len(out) - 1):
+        yb = int(round(out[k]))
+        if not (0 <= yb < n) or raw[yb] <= 0 or raw[yb] > thin_max:
+            continue
+        cands: list[tuple[int, float]] = []
+        for direction in (-1, 1):
+            y = yb
+            steps = 0
+            while 0 <= y + direction < n and steps < max_d:
+                y += direction
+                steps += 1
+                if raw[y] == 0:
+                    z = 1
+                    yy = y
+                    while 0 <= yy + direction < n and raw[yy + direction] == 0:
+                        yy += direction
+                        z += 1
+                    if z >= min_z:
+                        ny = float(y + direction * min(2, z // 2))
+                        h_up, h_dn = ny - out[k - 1], out[k + 1] - ny
+                        if lo_h <= h_up <= hi_h and lo_h <= h_dn <= hi_h:
+                            cands.append((steps, ny))
+                    break
+                if raw[y] > thin_max:
+                    break
+        if cands:
+            cands.sort()
+            out[k] = cands[0][1]
+    return out
+
 
 
 # ── Step 3 正门：列图 → 带类型的字格 ──────────────────────────
