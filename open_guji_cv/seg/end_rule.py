@@ -66,9 +66,13 @@ def frame_rows(ink: np.ndarray, y_lo: int, y_hi: int, lx0: int, lx1: int, w: flo
     full, raw = run.mean(1), hseg.mean(1)
     L = run[:, : lx0 - a].mean(1) if lx0 > a else full
     R = run[:, lx1 - a:].mean(1) if b > lx1 else full
+    rawL = hseg[:, : lx0 - a].mean(1) if lx0 > a else None
+    rawR = hseg[:, lx1 - a:].mean(1) if b > lx1 else None
     rows = {y_lo + i for i in range(len(full))
-            if full[i] >= p.full_min and min(L[i], R[i]) >= p.side_min
-            and (min(L[i], R[i]) >= p.side_both or max(L[i], R[i]) >= p.side_one)}
+            if (full[i] >= p.full_min and min(L[i], R[i]) >= p.side_min
+                and (min(L[i], R[i]) >= p.side_both or max(L[i], R[i]) >= p.side_one))
+            or (rawR is not None and L[i] >= 0.8 and rawR[i] <= 0.05)
+            or (rawL is not None and R[i] >= 0.8 and rawL[i] <= 0.05)}
     for _ in range(max(1, round(p.fringe_frac * W))):
         for y in list(rows):
             for yy in (y - 1, y + 1):
@@ -78,15 +82,38 @@ def frame_rows(ink: np.ndarray, y_lo: int, y_hi: int, lx0: int, lx1: int, w: flo
 
 
 def edge_band(ink: np.ndarray, rows: set[int], ya: int, yb: int, lx0: int, lx1: int, end: str) -> list[int]:
-    """框 [ya, yb) 里从列端那条边往里连着的线行（中间可隔空白行；1–2 行淡毛边后面还是线行也算）。"""
+    """框 [ya, yb) 里从列端那条边往里连着的线行（中间可隔空白行；1–2 行淡毛边后面还是线行也算；
+    首条线行之前若只有不穿线的薄竖界行线头 < 8% 框宽，一并并入；竖笔直接穿过框线继续进框的拒收）。"""
     seq = list(range(ya, yb)) if end == "head" else list(range(yb - 1, ya - 1, -1))
-    out = []
+    out: list[int] = []
+    pre: list[int] = []
+    seen_row = False
+    bw = max(1, lx1 - lx0)
     for i, r in enumerate(seq):
         if r in rows:
+            if not seen_row and pre:
+                # 找到紧接的连续线行尾端后一截（跳 1–2 行毛边）
+                j = i
+                while j < len(seq) and (seq[j] in rows or (j + 1 < len(seq) and seq[j + 1] in rows)):
+                    j += 1
+                pre_x = ink[pre, lx0:lx1].any(axis=0)
+                past = seq[j:j + 3]
+                if past and ink[past, lx0:lx1][:, pre_x].any():
+                    return []
+                out.extend(pre)
+                pre.clear()
+            seen_row = True
             out.append(r)
         elif ink[r, lx0:lx1].any():
-            if any(q in rows for q in seq[i + 1:i + 3]):
+            if seen_row and any(q in rows for q in seq[i + 1:i + 3]):
                 out.append(r)
+                continue
+            if not seen_row and ink[r, lx0:lx1].sum() < 0.08 * bw and any(q in rows for q in seq[i + 1:]):
+                pre.append(r)
+                continue
+            if not seen_row and any(q in rows for q in seq[i + 1:i + 3]):
+                out.append(r)
+                seen_row = True
                 continue
             break
     return sorted(out)
