@@ -27,6 +27,7 @@ from ..steps.cell_signals import (
     build_page_signals,
     independent_count,
     independent_groups,
+    strip_borrow_prefix,
 )
 
 BUCKET_A_LOCKED_HOLD = "A_LOCKED_HOLD"
@@ -101,6 +102,45 @@ def normalize_db_lib_origin(provenance: Any, level: Any) -> str:
     if pv or lv:
         return "unknown"
     return "missing"
+
+
+def resolve_origins_with_borrow(
+    origins: Mapping[str, str] | None,
+    key_id: str | None,
+) -> str | None:
+    """查刻例来源（兼容借库 `<ws>:` 前缀与裸 ID 双向回退；精确命中优先，多工作区冲突不猜）。"""
+    if not origins or not key_id:
+        return None
+    if key_id in origins:
+        return origins[key_id]
+    bare = strip_borrow_prefix(key_id)
+    if bare is not None and bare in origins:
+        return origins[bare]
+    suffix = f":{key_id}"
+    matched = {
+        v
+        for k, v in origins.items()
+        if isinstance(k, str) and k.endswith(suffix) and strip_borrow_prefix(k) == key_id
+    }
+    if len(matched) == 1:
+        return next(iter(matched))
+    return None
+
+
+def _expand_origins_with_bare(origins: Mapping[str, str] | None) -> dict[str, str] | None:
+    """保留原始键，并将无歧义的借库前缀键 `<ws>:<bare_id>` 补一份裸 ID 别名（不覆盖已有精确裸键）。"""
+    if origins is None:
+        return None
+    out = dict(origins)
+    bare_values: dict[str, set[str]] = defaultdict(set)
+    for k, v in origins.items():
+        bare = strip_borrow_prefix(str(k))
+        if bare is not None and bare not in out:
+            bare_values[bare].add(v)
+    for bare, vals in bare_values.items():
+        if len(vals) == 1:
+            out[bare] = next(iter(vals))
+    return out
 
 
 def _is_pua_text(text: str | None) -> bool:
@@ -362,6 +402,7 @@ def triage_workspace(
     eff_book = book or vol_dir.name
     open_set: set[str] | None = set(str(x) for x in open_ids) if open_ids is not None else None
     pr_map: Mapping[str, str] = pending_reasons or {}
+    eff_origins = _expand_origins_with_bare(origins)
 
     aux_present: dict[str, int] = {}
     for kind in _AUX_KINDS:
@@ -411,7 +452,7 @@ def triage_workspace(
             gm=gm,
             align=align,
             ctx=ctx,
-            origins=origins,
+            origins=eff_origins,
             same_semantic_variant=same_sem_fn,
         )
 

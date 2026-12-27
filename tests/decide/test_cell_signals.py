@@ -507,3 +507,136 @@ def test_foreign_hold_quality_low_exempt_w11():
     # Kept: explicit legacy doubt "foreign_hold"
     rec_dbt = AdmitRec(id=cid, slot=20, admit=True, char="血", doubts=["foreign_hold"])
     assert "risk:foreign_hold" in CS.extract_cell_signals(rec_dbt, cstate_page=cs_q_norm, align_rec={"align_char": "血"}).risks
+
+
+def test_bug_c_unsure_diff_tiny_gap_no_glyph_lib_ind():
+    """Bug #C: lib_verdict in ('unsure', 'diff') 且 lib_gap is None 或 < 0.03 不得授予 GLYPH_LIB_IND。"""
+    for verdict in ("unsure", "diff"):
+        c_tiny = CS.CandidateSnapshot(lib_top="宋", lib_origin="human", lib_verdict=verdict, lib_gap=0.01)
+        assert "GLYPH_LIB_IND" not in CS.independent_groups(c_tiny, char="宋")
+        c_none_gap = CS.CandidateSnapshot(lib_top="宋", lib_origin="human", lib_verdict=verdict, lib_gap=None)
+        assert "GLYPH_LIB_IND" not in CS.independent_groups(c_none_gap, char="宋")
+        c_strong = CS.CandidateSnapshot(lib_top="宋", lib_origin="human", lib_verdict=verdict, lib_gap=0.03)
+        assert "GLYPH_LIB_IND" in CS.independent_groups(c_strong, char="宋")
+
+    # verdict in (None, "same") retains GLYPH_LIB_IND even with small gap
+    for verdict in (None, "same"):
+        c_ok = CS.CandidateSnapshot(lib_top="宋", lib_origin="human", lib_verdict=verdict, lib_gap=0.005)
+        assert "GLYPH_LIB_IND" in CS.independent_groups(c_ok, char="宋")
+
+
+def test_bug_a_seal_blank_resolved_no_risk():
+    """Bug #A: channel=='seal' 且 char=None 的已定空章格不因 geom.seal_blank 误发 risk:seal_blank_flip。"""
+    cs_seal = CellStateRec(id="b:1:1:1", col=1, slot=1, state="seal", evidence={"seal_blank": {"seal_score": 0.8}})
+    gm_noisy = {"candidates": [["一", 0.71]], "verdict": "unsure"}
+
+    rec_resolved = AdmitRec(id="b:1:1:1", slot=1, admit=True, char=None, channel="seal", provenance="seal")
+    sig_res = CS.extract_cell_signals(rec_resolved, cstate_rec=cs_seal, gm_rec=gm_noisy)
+    assert sig_res.geom.seal_blank is True
+    assert "risk:seal_blank_flip" not in sig_res.risks
+
+    # Explicit doubt or trail "-" still emits risk:seal_blank_flip
+    rec_doubt = AdmitRec(id="b:1:1:1", slot=1, admit=False, char=None, channel="seal", doubts=["seal_blank_flip"])
+    assert "risk:seal_blank_flip" in CS.extract_cell_signals(rec_doubt, cstate_rec=cs_seal).risks
+    rec_trail = AdmitRec(
+        id="b:1:1:1",
+        slot=1,
+        admit=False,
+        char=None,
+        channel="seal",
+        evidence={"trail": [["seal_blank_flip", "-", None, None]]},
+    )
+    assert "risk:seal_blank_flip" in CS.extract_cell_signals(rec_trail, cstate_rec=cs_seal).risks
+
+    # Non-seal channel or char-bearing cell still emits risk:seal_blank_flip from geom.seal_blank
+    rec_char = AdmitRec(id="b:1:1:1", slot=1, admit=True, char="一", channel="match_ref", provenance="align")
+    assert "risk:seal_blank_flip" in CS.extract_cell_signals(rec_char, cstate_rec=cs_seal).risks
+
+
+def test_build_page_signals_ctx_routing_and_ctx_decide_kwarg():
+    """Gap 1: build_page_signals 自动区分 context_decide 与 context_layered，并支持显式 ctx_decide。"""
+    rec = AdmitRec(id="b:1:1:1", slot=1, admit=False, char="木", channel=None, provenance="align")
+    page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])])
+
+    ctx_decide_doc = {"columns": [{"col": 1, "chars": [{"id": "b:1:1:1", "char": "木", "source": "context", "margin": 0.42}]}]}
+    ctx_layered_doc = {"columns": [{"col": 1, "chars": [{"id": "b:1:1:1", "char": "本", "p": 0.94, "group": ["木", "本"]}]}]}
+
+    # 1. ctx carries context_decide -> routed to ctx.* (not layered_*)
+    sig_dec = CS.build_page_signals(page, ctx=ctx_decide_doc)[0]
+    assert sig_dec.candidates.ctx.char == "木"
+    assert sig_dec.candidates.ctx.source == "context"
+    assert sig_dec.candidates.ctx.margin == pytest.approx(0.42)
+    assert sig_dec.candidates.ctx.layered_char is None
+    assert sig_dec.candidates.ctx.layered_p is None
+    assert "sup:ctx_agree" in sig_dec.supports
+
+    # 2. ctx carries context_layered -> routed to layered_*
+    sig_lay = CS.build_page_signals(page, ctx=ctx_layered_doc)[0]
+    assert sig_lay.candidates.ctx.char is None
+    assert sig_lay.candidates.ctx.layered_char == "本"
+    assert sig_lay.candidates.ctx.layered_p == pytest.approx(0.94)
+    assert sig_lay.candidates.ctx.layered_group == ("木", "本")
+
+    # 3. Both ctx (layered) and explicit ctx_decide passed simultaneously
+    sig_both = CS.build_page_signals(page, ctx=ctx_layered_doc, ctx_decide=ctx_decide_doc)[0]
+    assert sig_both.candidates.ctx.char == "木"
+    assert sig_both.candidates.ctx.source == "context"
+    assert sig_both.candidates.ctx.margin == pytest.approx(0.42)
+    assert sig_both.candidates.ctx.layered_char == "本"
+    assert sig_both.candidates.ctx.layered_p == pytest.approx(0.94)
+
+
+def test_lib_cand_count_opp_min_extracted():
+    """Gap 2: keben_counts 存在且有对立候选字时计算 lib_cand_count_opp_min。"""
+    rec = AdmitRec(id="b:1:1:1", slot=1, admit=True, char="為", channel="match_ref", provenance="align")
+    gm = {"candidates": [["為", 0.95], ["爲", 0.91], ["偽", 0.85]]}
+
+    sig = CS.extract_cell_signals(rec, gm_rec=gm, keben_counts={"為": 20, "爲": 5, "偽": 2})
+    assert sig.candidates.lib_cand_count_self == 20
+    assert sig.candidates.lib_cand_count_opp_min == 2
+
+    # Missing opposing char in keben_counts counts as 0
+    sig_zero = CS.extract_cell_signals(rec, gm_rec=gm, keben_counts={"為": 20, "爲": 5})
+    assert sig_zero.candidates.lib_cand_count_opp_min == 0
+
+    # Single candidate (no opposing char) -> None
+    sig_single = CS.extract_cell_signals(rec, gm_rec={"candidates": [["為", 0.95]]}, keben_counts={"為": 20})
+    assert sig_single.candidates.lib_cand_count_self == 20
+    assert sig_single.candidates.lib_cand_count_opp_min is None
+
+    # keben_counts is None -> both None
+    sig_none = CS.extract_cell_signals(rec, gm_rec=gm, keben_counts=None)
+    assert sig_none.candidates.lib_cand_count_self is None
+    assert sig_none.candidates.lib_cand_count_opp_min is None
+
+
+def test_borrowed_origins_prefix_fallback():
+    """借库刻例 <ws>:<bare_id> 在 origins 查不到精确键时，安全回退裸 ID；普通 4 段 ID 绝不误剥。"""
+    rec = AdmitRec(id="b:1:1:1", slot=1, admit=False, char="雲", channel=None, provenance="match")
+
+    # 1. Prefixed v2/v1/r/4-part ID falls back to bare key in origins
+    for prefixed, bare in (
+        ("988g3f0wsu:v2:1:2:3:4", "v2:1:2:3:4"),
+        ("988g3f0wsu:v1:1:2:3:4", "v1:1:2:3:4"),
+        ("988g3f0wsu:r42", "r42"),
+        ("988g3f0wsu:071:12:3:4", "071:12:3:4"),
+    ):
+        gm = {"candidates": [["雲", 0.96]], "cand_id": prefixed}
+        sig = CS.extract_cell_signals(rec, gm_rec=gm, origins={bare: "human"})
+        assert sig.candidates.lib_origin == "human", prefixed
+        assert "GLYPH_LIB_IND" in sig.groups_for("雲")
+
+    # 2. Exact prefixed entry wins over bare entry
+    gm_exact = {"candidates": [["雲", 0.96]], "cand_id": "988g3f0wsu:v2:1:2:3:4"}
+    sig_exact = CS.extract_cell_signals(
+        rec,
+        gm_rec=gm_exact,
+        origins={"988g3f0wsu:v2:1:2:3:4": "ai", "v2:1:2:3:4": "human"},
+    )
+    assert sig_exact.candidates.lib_origin == "ai"
+
+    # 3. Standard 4-part book:page:col:slot ID must NOT strip book prefix
+    gm_plain = {"candidates": [["雲", 0.96]], "cand_id": "01:2:3:4"}
+    sig_plain = CS.extract_cell_signals(rec, gm_rec=gm_plain, origins={"2:3:4": "human"})
+    assert sig_plain.candidates.lib_origin == "missing"
+

@@ -242,6 +242,43 @@ def _norm_origin(val: Any) -> LibOrigin:
     return "unknown"
 
 
+def _has_field(obj: Any, key: str) -> bool:
+    if obj is None:
+        return False
+    if isinstance(obj, dict):
+        return key in obj
+    return hasattr(obj, key)
+
+
+def strip_borrow_prefix(key_id: str) -> Optional[str]:
+    """若 `key_id` 带借库工作区前缀 `<ws>:<bare_id>`（如 `988g3f0wsu:v2:1:2:3:4`），返回去前缀后的裸 ID，否则返回 None。"""
+    if ":" not in key_id:
+        return None
+    prefix, rest = key_id.split(":", 1)
+    if not prefix or not rest:
+        return None
+    if (
+        rest.startswith(("v1:", "v2:"))
+        or (rest.startswith("r") and len(rest) >= 2 and (rest[1].isdigit() or rest[1] == ":"))
+        or rest.count(":") >= 3
+    ):
+        return rest
+    return None
+
+
+def lookup_origin(origins: dict[str, str] | None, key_id: Optional[str]) -> Optional[str]:
+    """在 `origins` 中查刻例来源：精确命中优先，未中时安全剥离借库 `<ws>:` 前缀回退一次。"""
+    if not origins or not key_id:
+        return None
+    val = origins.get(key_id)
+    if val is not None:
+        return val
+    bare = strip_borrow_prefix(key_id)
+    if bare is not None:
+        return origins.get(bare)
+    return None
+
+
 @dataclass(frozen=True, slots=True)
 class SourceInfo:
     """格子来源与位置语义（唯一真源：core.ruling_class）。"""
@@ -449,9 +486,13 @@ def independent_groups(
     if _match(cand.ref.note_lexicon):
         groups.add("TEXT_REF")
 
-    # 4. 字形库（摘自证；auto/ai/voided/unknown 不独立、且不得冒充 TEXT_REF；missing 不计入任何组）
+    # 4. 字形库（摘自证；auto/ai/voided/unknown 不独立、且不得冒充 TEXT_REF；missing 不计入任何组；
+    #    verdict 为 unsure/diff 且 gap 缺失或 < 0.03 不得授予 GLYPH_LIB_IND）
     if _match(cand.lib_top) and not _is_lib_self_exemplar(cand, risks):
-        if cand.lib_origin == "human":
+        if cand.lib_origin == "human" and not (
+            cand.lib_verdict in ("unsure", "diff")
+            and (cand.lib_gap is None or cand.lib_gap < _LIB_STRONG_GAP)
+        ):
             groups.add("GLYPH_LIB_IND")
 
     # 5. 3b 字对分类器（仅 int tier >= 3 且非 bool 入 PAIR_CLF）
@@ -635,8 +676,8 @@ def _extract_candidates(
 
     raw_origin: Any = None
     key_id = lib_top_cand_id or lib_matched_id
-    if origins and key_id and key_id in origins:
-        raw_origin = origins.get(key_id)
+    if origins and key_id:
+        raw_origin = lookup_origin(origins, str(key_id))
     if raw_origin is None and led_lib and len(led_lib) >= 3:
         raw_origin = led_lib[2]
     if raw_origin is None and isinstance(ev.get("lib_origin"), str):
@@ -756,7 +797,12 @@ def _extract_candidates(
         ocr_top1_prob = float(topk[0][1])
 
     raw_wmax = _get(gm_rec, "wmax")
-    count_self = keben_counts.get(lib_top, 0) if (keben_counts is not None and lib_top) else None
+    count_self = int(keben_counts.get(lib_top, 0)) if (keben_counts is not None and lib_top) else None
+    count_opp_min: Optional[int] = None
+    if keben_counts is not None and cand_chars:
+        opp_chars = [ch for ch in cand_chars if ch != lib_top]
+        if opp_chars:
+            count_opp_min = min(int(keben_counts.get(ch, 0)) for ch in opp_chars)
 
     return CandidateSnapshot(
         lib_top=lib_top,
@@ -775,7 +821,7 @@ def _extract_candidates(
         lib_near_shape_pair=lib_near_shape_pair,
         lib_top_in_cands_chars=tuple(cand_chars),
         lib_cand_count_self=count_self,
-        lib_cand_count_opp_min=None,
+        lib_cand_count_opp_min=count_opp_min,
         ref=ref_snap,
         coord=eff_coord,
         coord_conflict=eff_coord_conflict,
@@ -829,7 +875,7 @@ def _extract_tags(
         risks.add("risk:table_hold")
     if geom.occluded:
         risks.add("risk:occluded")
-    if geom.seal_blank:
+    if geom.seal_blank and not (source.channel == "seal" and target_char is None):
         risks.add("risk:seal_blank_flip")
     if geom.seg_box_reasons and not (
         set(geom.seg_box_reasons) <= _SEG_BOX_BAR_EXEMPT
@@ -1065,7 +1111,8 @@ def extract_cell_signals(
         keben_counts=keben_counts,
     )
 
-    target_char = _get(rec, "char") or cand.ref.char or cand.lib_top
+    rec_char = _get(rec, "char")
+    target_char = None if (source.channel == "seal" and rec_char is None) else (rec_char or cand.ref.char or cand.lib_top)
     supports, risks, probes = _extract_tags(
         source, geom, cand, ev, doubts, trail, target_char,
         same_semantic_variant=same_semantic_variant,
@@ -1155,6 +1202,18 @@ def _alt_cols_map(alt_cols: Any) -> dict[int, str]:
     return {}
 
 
+def _split_ctx_rec(rec: Any) -> tuple[Any, Any]:
+    """按记录字段自动区分 `context_decide`（含 `source`/`margin` 且不含 `p`）与 `context_layered`（含 `p`/`group`）。"""
+    if rec is None:
+        return None, None
+    has_p = _has_field(rec, "p")
+    if (_has_field(rec, "source") or _has_field(rec, "margin")) and not has_p:
+        return rec, None
+    if has_p or _has_field(rec, "group"):
+        return None, rec
+    return None, rec
+
+
 def build_page_signals(
     page_admit: Any,
     *,
@@ -1162,6 +1221,7 @@ def build_page_signals(
     gm: Any = None,
     align: Any = None,
     ctx: Any = None,
+    ctx_decide: Any = None,
     origins: dict[str, str] | None = None,
     ocr: Any = None,
     keben_counts: dict[str, int] | None = None,
@@ -1177,6 +1237,7 @@ def build_page_signals(
     gm_map = _index_col_chars(gm)
     align_map, coord_map, coord_conflict = _index_align(align)
     ctx_map = _index_col_chars(ctx)
+    ctx_decide_map = _index_col_chars(ctx_decide)
     ocr_map = _index_col_chars(ocr)
     alt_map = _alt_cols_map(_get(page_admit, "alt_cols"))
 
@@ -1191,19 +1252,21 @@ def build_page_signals(
             cid = str(_get(rec, "id") or "")
             ev = _get(rec, "evidence")
             led = ev.get("ledger") if isinstance(ev, dict) and isinstance(ev.get("ledger"), dict) else None
+            auto_ctx_rec, auto_layered_rec = _split_ctx_rec(ctx_map.get(cid))
+            eff_ctx_rec = ctx_decide_map[cid] if cid in ctx_decide_map else auto_ctx_rec
             out.append(
                 extract_cell_signals(
                     rec,
                     cstate_rec=cstate_map.get(cid),
                     gm_rec=gm_map.get(cid),
                     align_rec=align_map.get(cid),
-                    ctx_rec=None,
+                    ctx_rec=eff_ctx_rec,
                     ledger_rec=led,
                     origins=origins,
                     cstate_page=cstate,
                     coord_char=coord_map.get(cid),
                     coord_conflict=(cid in coord_conflict),
-                    layered_rec=ctx_map.get(cid),
+                    layered_rec=auto_layered_rec,
                     ocr_rec=ocr_map.get(cid),
                     keben_counts=keben_counts,
                     same_semantic_variant=same_semantic_variant,

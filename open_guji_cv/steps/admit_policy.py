@@ -336,6 +336,8 @@ def pick_char(
             provenance=prov,
             pick_reason="trail_base",
         )
+    if sig.source.channel == "seal":
+        return PickResult(char=None, channel="seal", provenance=prov, pick_reason="seal_blank")
     cand = sig.candidates
     if cand.group.solve_char:
         return PickResult(char=cand.group.solve_char, channel=sig.source.channel or "group_flow", provenance=prov, pick_reason="group_solve")
@@ -478,11 +480,17 @@ def _evaluate_engine(
             )
 
     # Layer 4: SOFT_RISK vs SUPPORT
-    active_supports: list[str] = []
+    _special_support_gates: dict[str, str] = {
+        "symbol_ref_blank_admit": "symbol_ref_blank",
+        "symbol_shape_admit": "symbol_shape",
+    }
+    trail_plus_supports: list[str] = []
     for sr in support_rules:
         if _rule_hit(sr, sig, minus_gates, plus_gates):
-            active_supports.append(sr.id)
             triggered.append(sr.id)
+            gate = sr.legacy_gate or _special_support_gates.get(sr.id)
+            if gate and gate in plus_gates:
+                trail_plus_supports.append(sr.id)
 
     blocking_soft: Optional[PolicyRule] = None
     for rule in soft_rules:
@@ -505,17 +513,36 @@ def _evaluate_engine(
         )
 
     base_admit = bool(sig.legacy_trail_base[0]) if sig.legacy_trail_base is not None else bool(current_admit)
-    has_positive = bool(
-        active_supports
-        or ind_n >= 2
-        or "sup:user_pin" in sig.supports
-        or "sup:member_pin" in sig.supports
-        or (base_admit and "sup:lib_human_same" in sig.supports)
-        or "sup:iron_match" in sig.supports
-        or "sup:lone_yi_juan" in sig.supports
-        or base_admit
-        or (bool(sig.legacy_trail) and ind_n >= 1 and bool(pick.char) and not sig.risks)
-    )
+
+    # Resolved blank-under-seal cell (admit=True, char=None, channel="seal")
+    if pick.char is None and sig.source.channel == "seal" and (base_admit or bool(trail_plus_supports)):
+        return DecisionResult(
+            admit=True,
+            char=None,
+            channel="seal",
+            reason_code="admit:seal_blank",
+            triggered_rules=tuple(triggered),
+            overridden_risks=tuple(overridden),
+            probes=probes,
+        )
+
+    if not base_admit and rc not in ("user", "member") and not trail_plus_supports:
+        # Strict 0->1 promotion guard: passive signal-tag supports (e.g. sup:pair_clf_agree)
+        # cannot unilaterally promote a pending cell at ind_n < 2.
+        has_positive = ind_n >= 2
+    else:
+        has_positive = bool(
+            trail_plus_supports
+            or ind_n >= 2
+            or "sup:user_pin" in sig.supports
+            or "sup:member_pin" in sig.supports
+            or (base_admit and "sup:lib_human_same" in sig.supports)
+            or (base_admit and "sup:iron_match" in sig.supports)
+            or (base_admit and "sup:lone_yi_juan" in sig.supports)
+            or (base_admit and "sup:symbol_ref_blank" in sig.supports)
+            or (base_admit and "sup:symbol_shape" in sig.supports)
+            or base_admit
+        )
     if pick.char and has_positive:
         reason = "admit:user_pin" if rc == "user" else ("admit:dual_independent" if ind_n >= 2 else "admit:support")
         return DecisionResult(
@@ -625,6 +652,7 @@ def apply_policy_page(
     gm: Any = None,
     align: Any = None,
     ctx: Any = None,
+    ctx_decide: Any = None,
     origins: Optional[dict[str, str]] = None,
     ocr: Any = None,
     keben_counts: Optional[dict[str, int]] = None,
@@ -655,6 +683,7 @@ def apply_policy_page(
         gm=gm,
         align=align,
         ctx=ctx,
+        ctx_decide=ctx_decide,
         origins=origins,
         ocr=ocr,
         keben_counts=keben_counts,

@@ -493,3 +493,151 @@ def test_w9_skzm_p0_lib_human_same_never_promotes_pending_with_coord_conflict():
     assert "iron_vs_coord_risk" in res_d.overridden_risks
     assert "near_form_risk" in res_d.overridden_risks
 
+
+def test_bug_d_pair_clf_admit_no_unilateral_promotion():
+    """Bug #D (P0): 被动 sup:pair_clf_agree 在 ind=1 且未进 plus_gates 时绝不单方面 0→1 翻正。"""
+    # 1. ref 反对 (傅 vs 傳)、coord 反对 (几 vs 凡)、或无 ref (宋) -> ind=1 必拦截，且 pair_clf_admit 仍在 triggered_rules
+    cases = [
+        ("qtw071:1:1:1", "傳", {"pair": "傅傳", "lean": "傳", "tier": 3, "p": 0.99}, {"align_char": "傅"}, None),
+        ("hhs22:1:1:2", "凡", {"pair": "几凡", "lean": "凡", "tier": 3, "p": 0.99}, None, "几"),
+        ("hs40:1:1:3", "宋", {"pair": "宋宗", "lean": "宋", "tier": 3, "p": 0.99}, None, None),
+    ]
+    for cid, ch, pair_row, align_rec, coord in cases:
+        rec = AdmitRec(id=cid, slot=1, admit=False, char=ch, channel=None, provenance="align")
+        gm = {"candidates": [[ch, 0.91], ["乙", 0.90]], "verdict": "unsure", "stage": {"pair": [pair_row]}}
+        sig = CS.extract_cell_signals(rec, gm_rec=gm, align_rec=align_rec, coord_char=coord)
+        assert "sup:pair_clf_agree" in sig.supports
+        assert sig.groups_for(ch) == frozenset({"PAIR_CLF"})
+        res = AP.decide_admit(sig, mode="engine", current_admit=False, current_char=ch)
+        assert res.admit is False, f"{cid} {ch} should not promote at ind=1"
+        assert res.reason_code == "hold:no_support"
+        assert "pair_clf_admit" in res.triggered_rules
+
+    # 2. PAIR_CLF + TEXT_REF (ind=2) 或 PAIR_CLF + GLYPH_LIB_IND (ind=2) -> 正常双独立放行
+    rec_ref_pair = AdmitRec(id="qtw071:1:1:4", slot=4, admit=False, char="傳", channel=None, provenance="align")
+    gm_pair = {"stage": {"pair": [{"pair": "傅傳", "lean": "傳", "tier": 3, "p": 0.99}]}}
+    sig_dual_ref = CS.extract_cell_signals(rec_ref_pair, gm_rec=gm_pair, align_rec={"align_char": "傳"})
+    assert sig_dual_ref.groups_for("傳") == frozenset({"PAIR_CLF", "TEXT_REF"})
+    res_dual_ref = AP.decide_admit(sig_dual_ref, mode="engine", current_admit=False, current_char="傳")
+    assert res_dual_ref.admit is True
+    assert res_dual_ref.reason_code == "admit:dual_independent"
+
+    gm_dual_lib = {
+        "candidates": [["傳", 0.95], ["傅", 0.90]],
+        "verdict": "same",
+        "cand_id": "h1",
+        "stage": {"pair": [{"pair": "傅傳", "lean": "傳", "tier": 3, "p": 0.99}]},
+    }
+    sig_dual_lib = CS.extract_cell_signals(rec_ref_pair, gm_rec=gm_dual_lib, origins={"h1": "human"})
+    assert sig_dual_lib.groups_for("傳") == frozenset({"PAIR_CLF", "GLYPH_LIB_IND"})
+    res_dual_lib = AP.decide_admit(sig_dual_lib, mode="engine", current_admit=False, current_char="傳")
+    assert res_dual_lib.admit is True
+    assert res_dual_lib.reason_code == "admit:dual_independent"
+
+    # 3. 显式 trail "+" pair_clf_admit -> 允许放行
+    rec_plus = AdmitRec(
+        id="qtw071:1:1:5",
+        slot=5,
+        admit=False,
+        char="傳",
+        channel=None,
+        provenance="align",
+        evidence={
+            "trail_base": [False, None, None],
+            "trail": [["pair_clf_admit", "+", "傳", "pair_clf"]],
+        },
+    )
+    res_plus = AP.decide_admit(CS.extract_cell_signals(rec_plus, gm_rec=gm_pair), mode="engine", current_admit=False, current_char="傳")
+    assert res_plus.admit is True
+    assert res_plus.reason_code == "admit:support"
+
+    # 4. 非 "+" trail（如 pair_form "c"）在 base_admit=False 且 ind=1 时亦不得 0→1 翻正
+    rec_c_only = AdmitRec(
+        id="qtw071:1:1:6",
+        slot=6,
+        admit=False,
+        char="傳",
+        channel=None,
+        provenance="align",
+        evidence={
+            "trail_base": [False, None, None],
+            "trail": [["pair_form", "c", "傳", "match_ref"]],
+        },
+    )
+    res_c = AP.decide_admit(CS.extract_cell_signals(rec_c_only, gm_rec=gm_pair), mode="engine", current_admit=False, current_char="傳")
+    assert res_c.admit is False
+    assert res_c.reason_code == "hold:no_support"
+
+
+def test_bug_a_seal_blank_admitted_in_engine():
+    """Bug #A: 已定空章格 (channel=='seal', char=None, admit=True) 在 engine 中保持放行 admit:seal_blank。"""
+    from open_guji_cv.products.kinds.cell_state import CellStateRec
+
+    cs_seal = CellStateRec(id="b:1:1:1", col=1, slot=1, state="seal", evidence={"seal_blank": {"seal_score": 0.8}})
+    gm_noisy = {"candidates": [["一", 0.72]], "verdict": "unsure"}
+
+    # 1. base_admit=True resolved seal blank
+    rec_ok = AdmitRec(id="b:1:1:1", slot=1, admit=True, char=None, channel="seal", provenance="seal")
+    sig_ok = CS.extract_cell_signals(rec_ok, cstate_rec=cs_seal, gm_rec=gm_noisy)
+    assert "risk:seal_blank_flip" not in sig_ok.risks
+    res_ok = AP.decide_admit(sig_ok, mode="engine", current_admit=True, current_char=None, current_channel="seal")
+    assert res_ok.admit is True
+    assert res_ok.char is None
+    assert res_ok.channel == "seal"
+    assert res_ok.reason_code == "admit:seal_blank"
+
+    # Even without explicit current_channel, pick_char preserves blank-under-seal
+    res_no_kw = AP.decide_admit(sig_ok, mode="engine", current_admit=True)
+    assert res_no_kw.admit is True
+    assert res_no_kw.char is None
+    assert res_no_kw.channel == "seal"
+    assert res_no_kw.reason_code == "admit:seal_blank"
+
+    # 2. Resolved via review_lanes "+" trail
+    rec_lane = AdmitRec(
+        id="b:1:1:2",
+        slot=2,
+        admit=True,
+        char=None,
+        channel="seal",
+        provenance="seal",
+        evidence={"trail_base": [False, None, None], "trail": [["review_lanes", "+", None, "seal"]]},
+    )
+    res_lane = AP.decide_admit(
+        CS.extract_cell_signals(rec_lane, cstate_rec=cs_seal),
+        mode="engine",
+        current_admit=True,
+        current_char=None,
+        current_channel="seal",
+    )
+    assert res_lane.admit is True
+    assert res_lane.char is None
+    assert res_lane.channel == "seal"
+    assert res_lane.reason_code == "admit:seal_blank"
+
+    # 3. Explicit seal_blank_flip doubt or trail "-" still holds as HARD_VETO
+    rec_flip = AdmitRec(
+        id="b:1:1:3",
+        slot=3,
+        admit=False,
+        char=None,
+        channel="seal",
+        doubts=["seal_blank_flip"],
+    )
+    res_flip = AP.decide_admit(CS.extract_cell_signals(rec_flip, cstate_rec=cs_seal), mode="engine", current_admit=False)
+    assert res_flip.admit is False
+    assert res_flip.reason_code == "hold:seal_blank_flip"
+
+    # 4. Unresolved pending seal cell (base_admit=False, no trail "+") stays held
+    rec_pend = AdmitRec(id="b:1:1:4", slot=4, admit=False, char=None, channel="seal")
+    res_pend = AP.decide_admit(
+        CS.extract_cell_signals(rec_pend, cstate_rec=cs_seal),
+        mode="engine",
+        current_admit=False,
+        current_char=None,
+        current_channel="seal",
+    )
+    assert res_pend.admit is False
+    assert res_pend.reason_code == "hold:no_support"
+
+

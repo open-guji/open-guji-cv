@@ -461,3 +461,90 @@ def test_triage_workspace_hybrid_char_decide_over_seed_admit(tmp_path: Path):
     assert report["open_cells"] == 2
     by_id = {it["cell_id"]: it["current_char"] for it in report["items"]}
     assert by_id == {"h:1:1:1": "新", "h:2:1:1": "留"}
+
+
+def test_resolve_origins_with_borrow_and_workspace(tmp_path: Path):
+    """借库 <ws>: 前缀与裸 ID 在 resolve_origins_with_borrow 及 triage_workspace 中双向兼容且不猜冲突。"""
+    # 1. Exact match beats bare fallback
+    assert ORT.resolve_origins_with_borrow(
+        {"988g3f0wsu:v2:1:2:3:4": "ai", "v2:1:2:3:4": "human"},
+        "988g3f0wsu:v2:1:2:3:4",
+    ) == "ai"
+    # 2. Prefixed key falls back to bare origins entry
+    assert ORT.resolve_origins_with_borrow(
+        {"v2:1:2:3:4": "human"},
+        "988g3f0wsu:v2:1:2:3:4",
+    ) == "human"
+    # 3. Bare key matches unique prefixed origins entry
+    assert ORT.resolve_origins_with_borrow(
+        {"988g3f0wsu:v2:1:2:3:4": "human"},
+        "v2:1:2:3:4",
+    ) == "human"
+    # 4. Conflicting multi-ws prefixed entries for same bare key -> None (do not guess)
+    assert ORT.resolve_origins_with_borrow(
+        {"ws1:v2:1:2:3:4": "human", "ws2:v2:1:2:3:4": "ai"},
+        "v2:1:2:3:4",
+    ) is None
+    # 5. Plain 4-part book:page:col:slot ID does not strip book prefix
+    assert ORT.resolve_origins_with_borrow({"2:3:4": "human"}, "01:2:3:4") is None
+
+    # 6. End-to-end triage_workspace: prefixed cand_id with bare origins AND bare cand_id with prefixed origins
+    vol = tmp_path / "borrow_vol"
+    cd = vol / "char_decide"
+    gm = vol / "glyph_match"
+    ar = vol / "align_ref"
+    cd.mkdir(parents=True)
+    gm.mkdir(parents=True)
+    ar.mkdir(parents=True)
+
+    page_cd = {
+        "char_decide": {
+            "page": 1,
+            "columns": [
+                {
+                    "col": 1,
+                    "chars": [
+                        {"id": "bw:1:1:1", "slot": 1, "admit": False, "char": "為", "provenance": "align"},
+                        {"id": "bw:1:1:2", "slot": 2, "admit": False, "char": "雲", "provenance": "align"},
+                    ],
+                }
+            ],
+        }
+    }
+    page_gm = {
+        "glyph_match": {
+            "columns": [
+                {
+                    "col": 1,
+                    "chars": [
+                        {"id": "bw:1:1:1", "candidates": [["為", 0.96], ["爲", 0.90]], "verdict": "same", "cand_id": "988g3f0wsu:v2:1:2:3:4"},
+                        {"id": "bw:1:1:2", "candidates": [["雲", 0.95], ["云", 0.89]], "verdict": "same", "cand_id": "v2:9:8:7:6"},
+                    ],
+                }
+            ]
+        }
+    }
+    page_ar = {
+        "align_ref": {
+            "chars": [
+                {"id": "bw:1:1:1", "align_char": "為", "align_op": "equal"},
+                {"id": "bw:1:1:2", "align_char": "雲", "align_op": "equal"},
+            ]
+        }
+    }
+    (cd / "p0001.json").write_text(json.dumps(page_cd, ensure_ascii=False), encoding="utf-8")
+    (gm / "p0001.json").write_text(json.dumps(page_gm, ensure_ascii=False), encoding="utf-8")
+    (ar / "p0001.json").write_text(json.dumps(page_ar, ensure_ascii=False), encoding="utf-8")
+
+    report = ORT.triage_workspace(
+        vol,
+        ws="ws_borrow",
+        book="borrow_vol",
+        origins={"v2:1:2:3:4": "human", "otherws:v2:9:8:7:6": "human"},
+    )
+    by_id = {it["cell_id"]: it for it in report["items"]}
+    assert by_id["bw:1:1:1"]["lib_origin"] == "human"
+    assert by_id["bw:1:1:1"]["bucket"] == ORT.BUCKET_B1_STRICT_DUAL
+    assert by_id["bw:1:1:2"]["lib_origin"] == "human"
+    assert by_id["bw:1:1:2"]["bucket"] == ORT.BUCKET_B1_STRICT_DUAL
+
