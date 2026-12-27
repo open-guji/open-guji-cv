@@ -2329,6 +2329,9 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             for pos in jiazhu_split.whole_char_cells(runs, tail_a, jzp, ink_threshold,
                                                           body=nonblank - set(runs) - tail_a,
                                                           wide_aspect=jiazhu_pair_wide_aspect):
+                # 格位表（layout_prior）与分类器（jiazhu_net ≥ P_ADD）都判成並排两小字时不摘（四库总目 10:25:1:12 等 6 格）。
+                if _forced(pos) and pos in jz_p and float(jz_p[pos][_jznet.PAIR]) >= _jznet.P_ADD:
+                    continue
                 runs.pop(pos, None)
         if jiazhu_pair_ok is not None:      # 书级：不是并排两字的格从段里摘掉（段尾收编的右半单字不查）
             for pos in [q for q in runs if q not in tail_a]:
