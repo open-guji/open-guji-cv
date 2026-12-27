@@ -1712,7 +1712,9 @@ class CellShrinkStep(Step):
         return out
 
     def _extract_column(self, ctx: RunContext, page: int, cc: ColumnCells,
-                        img: np.ndarray, frame_lines: dict | None = None
+                        img: np.ndarray, frame_lines: dict | None = None,
+                        *, raw_page: np.ndarray | None = None,
+                        mapper: ColumnMapper | None = None
                         ) -> list[tuple[object, np.ndarray | None]]:
         from ..clustering.extractor import CharExtractor
         p: CellShrinkParams = ctx.params_for(self)  # type: ignore[assignment]
@@ -1820,7 +1822,20 @@ class CellShrinkStep(Step):
         }
         ex = CharExtractor(padding_ratio=PADDING_RATIO, min_ink_ratio=MIN_INK_RATIO,
                            strategy=STRATEGY, frame_guard=p.frame_guard)
-        pairs = ex.extract_page(img, grid, ctx.book.id, str(page))
+        if raw_page is None and callable(getattr(ctx, "raw_page", None)):
+            if callable(getattr(ctx, "has_product", None)) and ctx.has_product("column_windows", page):
+                raw_page = ctx.raw_page(page)
+        if raw_page is not None and raw_page.ndim == 3:
+            raw_page = raw_page[..., 0] if raw_page.shape[2] == 1 else np.asarray(raw_page.mean(axis=2), dtype=raw_page.dtype)
+        if mapper is None and raw_page is not None and callable(getattr(ctx, "has_product", None)) and ctx.has_product("column_windows", page):
+            wins_c: PageWindows = merged_windows(ctx, page)
+            wrec_c = wins_c.column(cc.col)
+            if wrec_c is not None:
+                mapper = ColumnMapper.of(wins_c.page_size[0], wrec_c)
+        cont_map = mapper.to_page_tl if (raw_page is not None and mapper is not None) else None
+        pairs = ex.extract_page(img, grid, ctx.book.id, str(page),
+                                cont_img=raw_page if cont_map is not None else None,
+                                cont_map=cont_map)
         if band_pos:
             pairs = [(inst, pt) for inst, pt in pairs if inst.idx + 1 not in band_pos]
         # 发前清格（书级钩子 `impl/keben/patch_clean`，2026-11-10 SJ）：格框格号不动，字块里不属于本格的墨抹白。
@@ -2115,7 +2130,7 @@ class CellShrinkStep(Step):
         cell_any = {c.pos: c for c in cc.cells}
         own_comps = _column_comps(img) if own_trim else None
         recs: list[CharRec] = []
-        for inst, patch in self._extract_column(ctx, page, cc, img, frame_lines):
+        for inst, patch in self._extract_column(ctx, page, cc, img, frame_lines, mapper=mapper):
             pos = int(inst.idx) + 1
             slot = pos_to_slot.get(pos, pos)
             key = (alt_cell_key(page, cc.col, slot, alt_id) if alt else cell_key(page, cc.col, slot)) + (inst.sub or "")
