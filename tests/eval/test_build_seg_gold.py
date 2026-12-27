@@ -496,3 +496,133 @@ def test_deterministic_sample_and_stats(tmp_path: Path, capsys: pytest.CaptureFi
     assert stats["overall"]["needs_review"] == 24
     assert stats["by_book"]["96mid1ogzk"]["total"] == 20
     assert stats["top_review_buckets"][0]["bucket"] == "large_shift"
+
+
+def test_shift_space_page_vs_col_and_origin_shift_only(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    old_dir = tmp_path / "old"
+    new_dir = tmp_path / "new"
+
+    # col 1: pure column_warp crop-origin shift (col +14px, page +1px) -> origin_shift_only=True
+    # col 2: real page shift (col +1px, page +12px) -> origin_shift_only=False
+    # col 3: missing bbox_page (col +8px, page None) -> safe fallback to col, origin_shift_only=False
+    old_cols = [
+        {"col": 1, "chars": [_make_char([10, 10, 110, 110], [500, 100, 600, 200])]},
+        {"col": 2, "chars": [_make_char([10, 10, 110, 110], [700, 100, 800, 200])]},
+        {
+            "col": 3,
+            "chars": [
+                {
+                    "bbox_col": [10, 10, 110, 110],
+                    "bbox_page": None,
+                    "cell_type": "char",
+                    "step3_kind": "char",
+                    "sub": None,
+                    "flags": [],
+                }
+            ],
+        },
+    ]
+    new_cols = [
+        {"col": 1, "chars": [_make_char([24, 10, 124, 110], [501, 100, 601, 200])]},
+        {"col": 2, "chars": [_make_char([11, 10, 111, 110], [712, 100, 812, 200])]},
+        {
+            "col": 3,
+            "chars": [
+                {
+                    "bbox_col": [18, 10, 118, 110],
+                    "bbox_page": None,
+                    "cell_type": "char",
+                    "step3_kind": "char",
+                    "sub": None,
+                    "flags": [],
+                }
+            ],
+        },
+    ]
+
+    _write_char_index(old_dir, "01", 1, old_cols, cv_version="0.7.99")
+    _write_char_index(new_dir, "01", 1, new_cols, cv_version="0.12.47")
+
+    # Default --shift-space is "page"
+    out_page = tmp_path / "page.jsonl"
+    rc = bsg.main(
+        [
+            "compare",
+            "--book-id",
+            "988g3f0wsu",
+            "--old-dir",
+            str(old_dir),
+            "--new-dir",
+            str(new_dir),
+            "--out",
+            str(out_page),
+        ]
+    )
+    assert rc == 0
+    rows_page = {r["col"]: r for r in _read_jsonl(out_page)}
+
+    assert rows_page[1]["shift_space"] == "page"
+    assert rows_page[1]["diff_summary"]["max_edge_col"] == 14.0
+    assert rows_page[1]["diff_summary"]["max_edge_page"] == 1.0
+    assert rows_page[1]["diff_summary"]["origin_shift_only"] is True
+    assert rows_page[1]["tier"] == "auto_consensus"
+    assert "tiny_jitter" in rows_page[1]["strata"]
+
+    assert rows_page[2]["diff_summary"]["max_edge_col"] == 1.0
+    assert rows_page[2]["diff_summary"]["max_edge_page"] == 12.0
+    assert rows_page[2]["diff_summary"]["origin_shift_only"] is False
+    assert rows_page[2]["tier"] == "needs_review"
+    assert "large_shift" in rows_page[2]["strata"]
+
+    assert rows_page[3]["diff_summary"]["max_edge_col"] == 8.0
+    assert rows_page[3]["diff_summary"]["max_edge_page"] is None
+    assert rows_page[3]["diff_summary"]["origin_shift_only"] is False
+    assert rows_page[3]["tier"] == "needs_review"
+    assert "mod_shift" in rows_page[3]["strata"]
+
+    # Explicit --shift-space col flips col 1 and col 2 bucketing while keeping dual metrics
+    out_col = tmp_path / "col.jsonl"
+    rc = bsg.main(
+        [
+            "compare",
+            "--book-id",
+            "988g3f0wsu",
+            "--old-dir",
+            str(old_dir),
+            "--new-dir",
+            str(new_dir),
+            "--shift-space",
+            "col",
+            "--out",
+            str(out_col),
+        ]
+    )
+    assert rc == 0
+    rows_col = {r["col"]: r for r in _read_jsonl(out_col)}
+
+    assert rows_col[1]["shift_space"] == "col"
+    assert rows_col[1]["diff_summary"]["max_edge_col"] == 14.0
+    assert rows_col[1]["diff_summary"]["max_edge_page"] == 1.0
+    assert rows_col[1]["diff_summary"]["origin_shift_only"] is True
+    assert rows_col[1]["tier"] == "needs_review"
+    assert "large_shift" in rows_col[1]["strata"]
+
+    assert rows_col[2]["tier"] == "auto_consensus"
+    assert "tiny_jitter" in rows_col[2]["strata"]
+
+    assert rows_col[3]["tier"] == "needs_review"
+    assert "mod_shift" in rows_col[3]["strata"]
+
+    # stats prints origin_shift_only in both text and --json modes
+    capsys.readouterr()
+    assert bsg.main(["stats", str(out_page)]) == 0
+    text_out = capsys.readouterr().out
+    assert "origin_shift_only=1 (33.33%)" in text_out
+
+    assert bsg.main(["stats", str(out_page), "--json"]) == 0
+    json_out = json.loads(capsys.readouterr().out)
+    assert json_out["overall"]["origin_shift_only"] == 1
+    assert json_out["overall"]["origin_shift_only_pct"] == 33.33
+

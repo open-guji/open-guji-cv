@@ -531,6 +531,7 @@ def _is_tall_narrow_jiazhu(cell: dict[str, Any]) -> bool:
 def _compute_diff_summary(
     old_cells: list[dict[str, Any]] | None,
     new_cells: list[dict[str, Any]] | None,
+    tiny_px: float = DEFAULT_TINY_PX,
 ) -> tuple[dict[str, Any], bool, bool]:
     """Return (diff_summary, is_struct_diff, kind_sub_flipped)."""
     if old_cells is None:
@@ -542,6 +543,7 @@ def _compute_diff_summary(
                 "max_dy_page": None,
                 "max_edge_col": None,
                 "max_edge_page": None,
+                "origin_shift_only": False,
                 "n_old": 0,
                 "n_new": len(new_cells or []),
                 "min_iou": None,
@@ -558,6 +560,7 @@ def _compute_diff_summary(
                 "max_dy_page": None,
                 "max_edge_col": None,
                 "max_edge_page": None,
+                "origin_shift_only": False,
                 "n_old": len(old_cells),
                 "n_new": 0,
                 "min_iou": None,
@@ -595,6 +598,7 @@ def _compute_diff_summary(
                 "max_dy_page": None,
                 "max_edge_col": None,
                 "max_edge_page": None,
+                "origin_shift_only": False,
                 "n_old": n_old,
                 "n_new": n_new,
                 "min_iou": None,
@@ -607,31 +611,42 @@ def _compute_diff_summary(
     max_dy_col = 0.0
     max_dx_page = 0.0
     max_dy_page = 0.0
+    has_col_pair = False
+    has_page_pair = False
     min_iou: float | None = None
 
     for oc, nc in zip(old_cells, new_cells):
         obc, nbc = oc["bbox_col"], nc["bbox_col"]
         if obc is not None and nbc is not None:
+            has_col_pair = True
             max_dx_col = max(max_dx_col, abs(nbc[0] - obc[0]), abs(nbc[2] - obc[2]))
             max_dy_col = max(max_dy_col, abs(nbc[1] - obc[1]), abs(nbc[3] - obc[3]))
             iou = _bbox_iou(obc, nbc)
             min_iou = iou if min_iou is None else min(min_iou, iou)
         obp, nbp = oc["bbox_page"], nc["bbox_page"]
         if obp is not None and nbp is not None:
+            has_page_pair = True
             max_dx_page = max(max_dx_page, abs(nbp[0] - obp[0]), abs(nbp[2] - obp[2]))
             max_dy_page = max(max_dy_page, abs(nbp[1] - obp[1]), abs(nbp[3] - obp[3]))
 
-    max_edge_col = max(max_dx_col, max_dy_col)
-    max_edge_page = max(max_dx_page, max_dy_page)
+    max_edge_col_r = _round_or_none(max(max_dx_col, max_dy_col), 2) if has_col_pair else None
+    max_edge_page_r = _round_or_none(max(max_dx_page, max_dy_page), 2) if has_page_pair else None
+    origin_shift_only = bool(
+        max_edge_col_r is not None
+        and max_edge_page_r is not None
+        and max_edge_col_r > tiny_px
+        and max_edge_page_r <= tiny_px
+    )
 
     return (
         {
-            "max_dx_col": _round_or_none(max_dx_col, 2),
-            "max_dy_col": _round_or_none(max_dy_col, 2),
-            "max_dx_page": _round_or_none(max_dx_page, 2),
-            "max_dy_page": _round_or_none(max_dy_page, 2),
-            "max_edge_col": _round_or_none(max_edge_col, 2),
-            "max_edge_page": _round_or_none(max_edge_page, 2),
+            "max_dx_col": _round_or_none(max_dx_col, 2) if has_col_pair else None,
+            "max_dy_col": _round_or_none(max_dy_col, 2) if has_col_pair else None,
+            "max_dx_page": _round_or_none(max_dx_page, 2) if has_page_pair else None,
+            "max_dy_page": _round_or_none(max_dy_page, 2) if has_page_pair else None,
+            "max_edge_col": max_edge_col_r,
+            "max_edge_page": max_edge_page_r,
+            "origin_shift_only": origin_shift_only,
             "n_old": n_old,
             "n_new": n_new,
             "min_iou": _round_or_none(min_iou, 4),
@@ -639,6 +654,18 @@ def _compute_diff_summary(
         False,
         jiazhu_flip,
     )
+
+
+def _shift_edge_for_space(diff_summary: dict[str, Any], shift_space: str) -> float | None:
+    """Return the shift metric for --shift-space, falling back to col if page bbox is absent."""
+    if shift_space == "page":
+        edge_page = diff_summary.get("max_edge_page")
+        if edge_page is not None:
+            return edge_page
+        return diff_summary.get("max_edge_col")
+    if shift_space == "col":
+        return diff_summary.get("max_edge_col")
+    raise ValueError(f"Unsupported shift_space: {shift_space!r}")
 
 
 def _column_page_bbox(cells: list[dict[str, Any]] | None) -> list[float] | None:
@@ -675,6 +702,7 @@ def _assign_strata(
     mod_px: float,
     short_max: int,
     tall_min: int,
+    shift_space: str = "page",
 ) -> list[str]:
     strata: set[str] = set()
     ref_cells = new_cells if new_cells is not None else (old_cells or [])
@@ -717,7 +745,7 @@ def _assign_strata(
         strata.add("seal_region")
 
     if old_cells is not None and new_cells is not None and not is_struct_diff:
-        edge = diff_summary["max_edge_col"]
+        edge = _shift_edge_for_space(diff_summary, shift_space)
         if edge is not None:
             if edge <= tiny_px:
                 strata.add("tiny_jitter")
@@ -753,12 +781,13 @@ def _assign_tier(
     is_struct_diff: bool,
     review_flags: list[str],
     tiny_px: float,
+    shift_space: str = "page",
 ) -> str:
     if old_cells is None or new_cells is None or is_struct_diff:
         return TIER_NEEDS_REVIEW
     if review_flags:
         return TIER_NEEDS_REVIEW
-    edge = diff_summary["max_edge_col"]
+    edge = _shift_edge_for_space(diff_summary, shift_space)
     if edge is None or edge > tiny_px:
         return TIER_NEEDS_REVIEW
     return TIER_AUTO_CONSENSUS
@@ -889,7 +918,11 @@ def cmd_compare(args: argparse.Namespace) -> int:
 
                 o_cells = old_cols.get(col)
                 n_cells = new_cols.get(col)
-                diff_summary, is_struct_diff, jiazhu_flip = _compute_diff_summary(o_cells, n_cells)
+                diff_summary, is_struct_diff, jiazhu_flip = _compute_diff_summary(
+                    o_cells,
+                    n_cells,
+                    tiny_px=args.tiny_px,
+                )
 
                 ext_flags: set[str] = set()
                 for src_map in (dzg_flags, model_flags):
@@ -917,6 +950,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
                     mod_px=args.mod_px,
                     short_max=args.short_max,
                     tall_min=args.tall_min,
+                    shift_space=args.shift_space,
                 )
 
                 tier = _assign_tier(
@@ -926,6 +960,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
                     is_struct_diff=is_struct_diff,
                     review_flags=review_flags,
                     tiny_px=args.tiny_px,
+                    shift_space=args.shift_space,
                 )
 
                 records_by_key[key] = _sanitize_record(
@@ -939,6 +974,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
                         "strata": strata,
                         "review_flags": review_flags,
                         "diff_summary": diff_summary,
+                        "shift_space": args.shift_space,
                         "old_cv_version": old_ver,
                         "new_cv_version": new_ver,
                         "source_step": source_step,
@@ -957,11 +993,15 @@ def cmd_compare(args: argparse.Namespace) -> int:
     written = _write_jsonl(out_path, ordered)
 
     tiers = Counter(r["tier"] for r in ordered)
+    n_origin_only = sum(
+        1 for r in ordered if (r.get("diff_summary") or {}).get("origin_shift_only") is True
+    )
     print(
-        f"Wrote {written} records ({pages_compared} pages compared) -> {out_path.name} "
+        f"Wrote {written} records ({pages_compared} pages compared, shift_space={args.shift_space}) -> {out_path.name} "
         f"| gold_verified={tiers[TIER_GOLD_VERIFIED]} (preserved={n_preserved}) "
         f"auto_consensus={tiers[TIER_AUTO_CONSENSUS]} "
-        f"needs_review={tiers[TIER_NEEDS_REVIEW]}"
+        f"needs_review={tiers[TIER_NEEDS_REVIEW]} "
+        f"origin_shift_only={n_origin_only}"
     )
     return 0
 
@@ -1106,12 +1146,15 @@ def _compute_stats(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
     by_vol: dict[str, list[dict[str, Any]]] = defaultdict(list)
     by_stratum: dict[str, list[dict[str, Any]]] = defaultdict(list)
     review_buckets: Counter[str] = Counter()
+    origin_shift_only = 0
 
     for rec in records:
         bid = str(rec.get("book_id", "unknown"))
         vol = _norm_vol(rec.get("vol", "unknown"))
         by_book[bid].append(rec)
         by_vol[f"{bid}:{vol}"].append(rec)
+        if (rec.get("diff_summary") or {}).get("origin_shift_only") is True:
+            origin_shift_only += 1
         strata = rec.get("strata") or []
         for s in strata:
             by_stratum[str(s)].append(rec)
@@ -1124,8 +1167,12 @@ def _compute_stats(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
                 if s in ("missing_col", "extra_col", "struct_diff", "large_shift", "mod_shift", "small_shift"):
                     review_buckets[s] += 1
 
+    overall = _tier_summary(records)
+    overall["origin_shift_only"] = origin_shift_only
+    overall["origin_shift_only_pct"] = _pct(origin_shift_only, len(records))
+
     return {
-        "overall": _tier_summary(records),
+        "overall": overall,
         "by_book": {k: _tier_summary(by_book[k]) for k in sorted(by_book)},
         "by_vol": {k: _tier_summary(by_vol[k]) for k in sorted(by_vol)},
         "by_strata": {
@@ -1151,7 +1198,8 @@ def cmd_stats(args: argparse.Namespace) -> int:
         f"Overall: total={ov['total']} | "
         f"gold_verified={ov[TIER_GOLD_VERIFIED]} ({ov['gold_verified_pct']:.2f}%) | "
         f"auto_consensus={ov[TIER_AUTO_CONSENSUS]} ({ov['auto_consensus_pct']:.2f}%) | "
-        f"needs_review={ov[TIER_NEEDS_REVIEW]} ({ov['needs_review_pct']:.2f}%)"
+        f"needs_review={ov[TIER_NEEDS_REVIEW]} ({ov['needs_review_pct']:.2f}%) | "
+        f"origin_shift_only={ov['origin_shift_only']} ({ov['origin_shift_only_pct']:.2f}%)"
     )
 
     print("\nBy book:")
@@ -1206,7 +1254,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_cmp.add_argument("--vol", default=None, help="Volume id when input dirs contain a single volume.")
     p_cmp.add_argument("--vols", default=None, help="Comma-separated volume filter.")
     p_cmp.add_argument("--all-pages", action="store_true", help="Include pages present on only one side.")
-    p_cmp.add_argument("--tiny-px", type=float, default=DEFAULT_TINY_PX, help="Max bbox_col edge delta for auto_consensus.")
+    p_cmp.add_argument(
+        "--shift-space",
+        default="page",
+        choices=("col", "page"),
+        help="Coordinate space used for shift bucketing and auto_consensus tiering (default: page).",
+    )
+    p_cmp.add_argument("--tiny-px", type=float, default=DEFAULT_TINY_PX, help="Max edge delta (in --shift-space) for auto_consensus.")
     p_cmp.add_argument("--small-px", type=float, default=DEFAULT_SMALL_PX, help="Upper bound for small_shift bucket.")
     p_cmp.add_argument("--mod-px", type=float, default=DEFAULT_MOD_PX, help="Upper bound for mod_shift bucket.")
     p_cmp.add_argument("--short-max", type=int, default=DEFAULT_SHORT_MAX, help="Max cells for short_col tag.")
