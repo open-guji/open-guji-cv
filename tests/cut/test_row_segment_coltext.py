@@ -189,8 +189,8 @@ def test_choose_end_gap_ignores_seal_masked_slots():
     good = list(range(1, 10))
     assert CT.choose(good, 11, ink, NS, light=light) is None
     assert CT.choose(good, 11, ink, NS, light=light, masked={10, 11, 12}) == list(range(1, 12))
-    # One masked slot + 2 genuinely unmasked blank tail slots still rejects.
-    assert CT.choose(list(range(1, 9)), 11, ink, NS, light=light, masked={11}) is None
+    # One masked slot + 2 genuinely unmasked non-light blank tail slots (slots 9, 10) still rejects via _end_gap.
+    assert CT.choose(list(range(1, 9)), 11, ink, NS, light=[False] * 11, masked={11}) is None
     # Via page_rows() with seal_mask():
     from open_guji_cv.steps.align_ref_coord import parse_lines
     cols = [(float(1000 - (c + 1) * 200), float(1000 - c * 200), 0.0, float(NS * 100)) for c in range(2)]
@@ -212,6 +212,18 @@ def test_choose_end_gap_ignores_seal_masked_slots():
     r_no = next(r for r in CT.page_rows("020", 3, g_masked, [line9], NS, head="h", expect=True) if r["col"] == 1)
     r_yes = next(r for r in CT.page_rows("020", 3, g_masked, [line9], NS, head="h", expect=True, masked=sm) if r["col"] == 1)
     assert r_no["slots"] == r_yes["slots"] == list(range(1, 10))
+
+    # Raw 060:3:c1 geometry: thin '二' at slot 7 has ink=0.037 < INK_THR=0.05, so k=8 with n=11 and masked={10..12}.
+    ink_raw = np.zeros(NS)
+    ink_raw[:9] = [0.190, 0.176, 0.150, 0.175, 0.110, 0.177, 0.037, 0.121, 0.074]
+    good_raw = [1, 2, 3, 4, 5, 6, 8, 9]
+    assert CT.choose(good_raw, 11, ink_raw, NS, light=light) is None
+    assert CT.choose(good_raw, 11, ink_raw, NS, light=light, masked={10, 11, 12}) == list(range(1, 12))
+    # Unmasked shortfall (k=6 < n_eff=9 - max(1, 9//4)=7) still rejects.
+    assert CT.choose([1, 2, 3, 4, 5, 6], 11, ink_raw, NS, light=light, masked={10, 11, 12}) is None
+    # All-masked or zero-inked window still rejects.
+    assert CT.choose(good_raw, 11, ink_raw, NS, light=light, masked=set(range(1, 12))) is None
+    assert CT.choose([], 11, np.zeros(NS), NS, light=light, masked={10, 11}) is None
 
 
 def test_slots_frame_period_off_by_default_and_enters_hash_when_on():

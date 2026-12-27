@@ -213,8 +213,11 @@ def choose(good: list[int], n: int, ink: np.ndarray, n_slots: int, light: list[b
         if best is None or key > best[0]:
             best = (key, list(w))
     k, keep = best[0][0], best[1]
-    # 段内缺墨的格不能太多（细字量不出墨可以；满列或差一格满列的，字数本身就钉住了段，放宽到一半）
-    if k < n - max(1, n // 4) and not (n >= n_slots - 1 and k >= n // 2):
+    n_eff = n - sum(1 for x in keep if x in masked)
+    # 段内缺墨的格不能太多（细字量不出墨可以；满列或差一格满列的，字数本身就钉住了段，放宽到一半）。
+    # 印框遮住、被 mask_seals 置 0 的格（`masked`）不计入分母，避免列尾被印框遮挡、列中又有细字（如全唐文 060:3:c1 槽 7「二」<INK_THR）时误在 `_end_gap` 之前拒绝。
+    if (n_eff <= 0 or k == 0
+            or (k < n_eff - max(1, n_eff // 4) and not (n >= n_slots - 1 and k >= n_eff // 2))):
         return None
     if light and _end_gap(keep, gs, light, masked) >= END_GAP:
         return None
