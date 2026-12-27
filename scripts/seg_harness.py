@@ -34,7 +34,14 @@ from open_guji_cv.gold.store import GoldStore  # noqa: E402
 from open_guji_cv.products import kinds as _k  # noqa: E402,F401
 from open_guji_cv.products.cache import ImageCache  # noqa: E402
 from open_guji_cv.products.store import ProductStore  # noqa: E402
-from open_guji_cv.steps.row_segment import RowSegmentParams  # noqa: E402
+from open_guji_cv.steps.row_segment import (  # noqa: E402
+    DETECT_JIAZHU,
+    INK_THRESHOLD,
+    MIN_INK_RATIO,
+    RAISE_TOL,
+    SEAM_BAND,
+    RowSegmentParams,
+)
 from open_guji_cv.impl.keben import row_boundaries as RB  # noqa: E402
 from open_guji_cv.utils.bootstrap import BOOTSTRAP_STEPS, ensure_products  # noqa: E402,F401
 
@@ -285,9 +292,9 @@ def run_column(book, bk, gate, wins, gc, img, p: RowSegmentParams, fit_kw: dict,
         img, period=gate.period, n_body_slots=n_body_col, n_raised=n_raised_col,
         border_top=gc.border_top, border_bottom=gc.border_bottom, ref_w=gate.ref_w,
         top_slack=gc.top_slack, content_x=gc.content_x,
-        ink_threshold=p.ink_threshold, min_ink_ratio=p.min_ink_ratio,
-        raise_tol=p.raise_tol, detect_jiazhu=p.detect_jiazhu,
-        seam_band=p.seam_band,
+        ink_threshold=INK_THRESHOLD, min_ink_ratio=MIN_INK_RATIO,
+        raise_tol=RAISE_TOL, detect_jiazhu=DETECT_JIAZHU,
+        seam_band=SEAM_BAND,
         # `cut_judge` / `resolved_cuts` 不能漏（2026-09-19）。现役 `run_page` 传的是
         # U-Net 裁判（2026-09-14 起现役）＋ 人裁已定的切点；台子这里此前两个都不传，
         # 于是**格线逐条相同（不一致 0）、缝的形状却不同**——折线金标比的是「U-Net 缝

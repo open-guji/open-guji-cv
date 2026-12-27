@@ -31,7 +31,14 @@ from open_guji_cv.core.spec import column_key  # noqa: E402
 from open_guji_cv.core.step import page_key  # noqa: E402
 from open_guji_cv.products.cache import ImageCache  # noqa: E402
 from open_guji_cv.products.store import ProductStore  # noqa: E402
-from open_guji_cv.steps.row_segment import RowSegmentParams  # noqa: E402
+from open_guji_cv.steps.row_segment import (  # noqa: E402
+    DETECT_JIAZHU,
+    INK_THRESHOLD,
+    MIN_INK_RATIO,
+    RAISE_TOL,
+    SEAM_BAND,
+    RowSegmentParams,
+)
 from open_guji_cv.impl.keben import row_boundaries as RB  # noqa: E402
 from open_guji_cv.seg.cut_select import get_judge, owner_from_seam  # noqa: E402
 
@@ -44,8 +51,8 @@ def run_column(bk, gate, gc, img, p: RowSegmentParams, judge):
         img, period=gate.period, n_body_slots=n_body_col, n_raised=n_raised_col,
         border_top=gc.border_top, border_bottom=gc.border_bottom, ref_w=gate.ref_w,
         top_slack=gc.top_slack, content_x=gc.content_x,
-        ink_threshold=p.ink_threshold, min_ink_ratio=p.min_ink_ratio,
-        raise_tol=p.raise_tol, detect_jiazhu=p.detect_jiazhu, seam_band=p.seam_band,
+        ink_threshold=INK_THRESHOLD, min_ink_ratio=MIN_INK_RATIO,
+        raise_tol=RAISE_TOL, detect_jiazhu=DETECT_JIAZHU, seam_band=SEAM_BAND,
         resolved_cuts=None, cut_judge=judge)
 
 

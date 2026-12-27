@@ -146,7 +146,7 @@ def test_expand_bundles():
     assert strict["cut_gate"]["seal_no_hold"] is True
 
     free = sp.expand_seg_properties({"rhythm": "free"})
-    assert free["row_segment"]["row_pitch"] == "free"
+    assert "row_segment" not in free
     assert len(free["cell_shrink"]) == 12
     assert all(v is False for v in free["cell_shrink"].values())
 
@@ -187,6 +187,10 @@ def test_expand_bundles():
         ("全唐文 001", "全唐文"),
         ("《周易》第2册", "周易"),
         ("宋史 第一百二十卷", "宋史"),
+        ("康熙字典 第03冊（哈佛燕京藏 v.3）", "康熙字典"),
+        ("欽定四庫全書總目·卷首一", "欽定四庫全書總目"),
+        ("欽定全唐文（序表職名凡例、姓氏韻編）", "欽定全唐文"),
+        ("全上古三代秦漢三國六朝文 第1冊（CADAL...）", "全上古三代秦漢三國六朝文"),
     ],
 )
 def test_derive_roster_anchor(raw: str, expected: str):
@@ -194,9 +198,19 @@ def test_derive_roster_anchor(raw: str, expected: str):
 
 
 def test_expand_roster_anchor_and_filter_retired(monkeypatch):
-    ex = sp.expand_seg_properties({"edition": "keben"}, book_title="史記 卷一", has_roster=True)
+    # 缺省 auto_roster_anchor=False：不自动注入 roster_title_anchor
+    assert sp.expand_seg_properties({"edition": "keben"}, book_title="史記 卷一", has_roster=True) == {}
+    # 显式开启 auto_roster_anchor=True 才派生
+    ex = sp.expand_seg_properties(
+        {"edition": "keben"}, book_title="史記 卷一", has_roster=True, auto_roster_anchor=True
+    )
     assert ex == {"row_segment": {"roster_title_anchor": "史記"}}
-    assert sp.expand_seg_properties({"edition": "keben"}, book_title="史記 卷一", has_roster=False) == {}
+    assert (
+        sp.expand_seg_properties(
+            {"edition": "keben"}, book_title="史記 卷一", has_roster=False, auto_roster_anchor=True
+        )
+        == {}
+    )
 
     fake = dict(rp.RETIRED)
     fake["row_segment.alt_cut"] = rp.Retired(False, "never", "1.59", "0.99.0", "test")
@@ -265,7 +279,7 @@ def test_book_spec_wiring_explicit_wins_and_idempotent(tmp_path: Path):
     assert b.params["row_segment"]["snap_cut"] == 0.25
     assert b.params["row_segment"]["alt_cut"] is True
     assert b.params["row_segment"]["roster_pages"] == [2]
-    assert b.params["row_segment"]["roster_title_anchor"] == "史記"
+    assert "roster_title_anchor" not in b.params["row_segment"]
     assert b.params["column_geometry"]["max_raised_hint"] == 0
     assert b.to_dict()["seg_properties"] == {"edition": "manuscript", "has_raised_head": False}
 
@@ -297,7 +311,7 @@ def test_book_config_layer_merge_and_override(tmp_path: Path, monkeypatch):
     assert b.seg_properties == {"edition": "keben", "ink_source": "halftone", "has_raised_head": False}
     assert "alt_cut" not in b.params.get("row_segment", {})
     assert b.params["row_segment"]["snap_cut"] == 0.42
-    assert b.params["row_segment"]["roster_title_anchor"] == "史記"
+    assert "roster_title_anchor" not in b.params["row_segment"]
     assert b.params["cell_shrink"]["ink_trim"] is False
     assert b.params["column_geometry"]["max_raised_hint"] == 0
 

@@ -12,11 +12,18 @@ from open_guji_cv.core.step import RunContext
 from open_guji_cv.products.store import ProductStore
 from open_guji_cv.products.cache import ImageCache
 from open_guji_cv.impl.keben.row_boundaries import segment_column
+from open_guji_cv.steps.row_segment import (
+    DETECT_BOTTOM_BAR,
+    DETECT_JIAZHU,
+    INK_THRESHOLD,
+    MIN_INK_RATIO,
+    RAISE_TOL,
+    SEAM_BAND,
+)
 RUNT = [(15, 9, 20), (113, 1, 4), (188, 4, 20)]
 def main(items, out):
     out = pathlib.Path(out); (out / "cols").mkdir(parents=True, exist_ok=True)
     book = load_book("vol02"); ctx = RunContext(book, ProductStore(), ImageCache(), log=lambda s: None)
-    p = ctx.params_for(ctx.producer("cells"))
     gold = []
     for l in open(items, encoding="utf-8"):
         d = json.loads(l)
@@ -35,8 +42,8 @@ def main(items, out):
         kw = dict(period=float(rs.period), n_body_slots=int(cc.n_body_slots), n_raised=int(cc.n_raised), border_top=float(cc.border_top),
                   border_bottom=None if cc.border_bottom is None else float(cc.border_bottom), ref_w=None if rs.ref_w is None else float(rs.ref_w),
                   top_slack=float(cc.top_slack), content_x=None if cc.content_x is None else tuple(float(x) for x in cc.content_x))
-        run_kw = dict(ink_threshold=p.ink_threshold, min_ink_ratio=p.min_ink_ratio, raise_tol=p.raise_tol, detect_jiazhu=p.detect_jiazhu,
-                      seam_band=p.seam_band, detect_bottom_bar=p.detect_bottom_bar)
+        run_kw = dict(ink_threshold=INK_THRESHOLD, min_ink_ratio=MIN_INK_RATIO, raise_tol=RAISE_TOL, detect_jiazhu=DETECT_JIAZHU,
+                      seam_band=SEAM_BAND, detect_bottom_bar=DETECT_BOTTOM_BAR)
         r = segment_column(b, cut_judge=None, **kw, **run_kw)
         cols[f"p{pg}_c{col}"] = dict(page=pg, col=col, file=f"cols/p{pg}_c{col}.png", segment_kwargs=kw, run_kwargs=run_kw,
                                      frozen_boundaries=[round(float(x), 1) for x in cc.boundaries],

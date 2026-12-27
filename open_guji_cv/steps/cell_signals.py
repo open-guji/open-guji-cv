@@ -54,6 +54,8 @@ _GEOM_FLAG_KEYS: tuple[str, ...] = (
     "noref_bar",
     "scratch_suspect",
     "foreign_hold",
+    "quality_hold_only",
+    "quality_hold_normal_h",
 )
 _TABLE_COL_MIN = 100000
 _LIB_STRONG_GAP = 0.03
@@ -277,6 +279,8 @@ class GeomFlags:
     noref_bar: bool = False
     scratch_suspect: bool = False
     foreign_ink: bool = False
+    quality_hold_only: bool = False
+    quality_hold_normal_h: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -576,6 +580,8 @@ def _extract_geom(
         noref_bar=("noref_bar" in gflags) or ("noref_bar" in doubts),
         scratch_suspect=("scratch_suspect" in gflags) or ("scratch_suspect" in doubts),
         foreign_ink=("foreign_hold" in gflags) or ("foreign_hold" in doubts),
+        quality_hold_only=("quality_hold_only" in gflags),
+        quality_hold_normal_h=("quality_hold_normal_h" in gflags),
     )
 
 
@@ -843,7 +849,16 @@ def _extract_tags(
         risks.add("risk:noref_bar")
     if geom.scratch_suspect:
         risks.add("risk:scratch_suspect")
-    if geom.foreign_ink:
+    is_ai_pin = source.ruling_class == "ai" and (source.channel == "human" or source.pin_level == "ai")
+    quality_low_backed = bool(
+        geom.quality_hold_only
+        and geom.quality_hold_normal_h
+        and not geom.tall_box
+        and "foreign_hold" not in doubts
+        and target_char
+        and (cand.ref.char == target_char or (is_ai_pin and cand.lib_top == target_char))
+    )
+    if geom.foreign_ink and not quality_low_backed:
         risks.add("risk:foreign_hold")
 
     # risks from candidate state & evidence
@@ -909,7 +924,7 @@ def _extract_tags(
             supports.add("sup:ref_coord_agree")
         if any(_is_real_int(pc.tier) and pc.tier >= 3 and pc.lean == target_char for pc in cand.pair_clf):
             supports.add("sup:pair_clf_agree")
-        if (cand.ctx.char == target_char and cand.ctx.margin is not None) or (
+        if (cand.ctx.char == target_char and cand.ctx.source == "context" and cand.ctx.margin is not None) or (
             cand.ctx.layered_char == target_char and cand.ctx.layered_p is not None and cand.ctx.layered_p >= _CTX_LAYERED_STRONG_P
         ):
             supports.add("sup:ctx_agree")
@@ -932,6 +947,8 @@ def _extract_tags(
             probes.add("probe:ai_pin_pair_check")
         elif item == "second_evidence_missing":
             probes.add("probe:ai_pin_second_evidence_missing")
+    if ev.get("probe_edge_clip"):
+        probes.add("probe:edge_clip_suspect")
     rop = ev.get("ref_only_probe")
     if isinstance(rop, dict):
         why = str(rop.get("why") or "")

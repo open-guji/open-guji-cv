@@ -191,3 +191,118 @@ def test_grow_does_not_strip_char_touching_frame():
     q = p[::-1].copy()
     out = strip_frame_line(q, 10, 250, 0, W, bottom=False, grow=True)
     assert (out == q).all()
+
+
+# ── 跨列连续性校验（_line_continues_across_cols）────────────────────
+
+
+def _page_with_col(col_patch: np.ndarray, col_x0: int = 200, col_y0: int = 100,
+                   page_h: int = 360, page_w: int = 600) -> np.ndarray:
+    """把单列图块放进空白整页，返回整页灰度图。"""
+    page = np.full((page_h, page_w), 255, np.uint8)
+    h, w = col_patch.shape
+    page[col_y0:col_y0 + h, col_x0:col_x0 + w] = col_patch
+    return page
+
+
+def test_cross_col_rejects_glyph_bar_stopping_in_column():
+    """列尾字的满宽横画（生/二/三/遲）停在列窗内、不跨出界行：传入原页后保留不剥。"""
+    p = _patch()
+    p[110:116, 6:174] = 0            # 列窗内满宽横画
+    page = _page_with_col(p, col_x0=200, col_y0=100)
+    # 不传原页（旧行为）：会剥掉
+    assert (strip_frame_line(p, 10, 130, 0, W)[110:] == 255).all()
+    # 传入原页：停在列窗内，不剥
+    out = strip_frame_line(p, 10, 130, 0, W,
+                           cont_img=page, cont_map=lambda x, y: (x + 200.0, y + 100.0))
+    assert (out == p).all()
+
+
+def test_cross_col_rejects_vertical_rule_false_continuity():
+    """列窗两侧紧贴着贯穿整页的界行竖线、线外是白纸：跳过竖线列，不能误判为框线。"""
+    p = _patch()
+    p[110:116, 6:174] = 0            # 字的底横，一直抵到界行
+    page = _page_with_col(p, col_x0=200, col_y0=100)
+    page[:, 196:201] = 0             # 左界行竖线（全高）
+    page[:, 379:384] = 0             # 右界行竖线（全高）
+    out = strip_frame_line(p, 10, 130, 0, W,
+                           cont_img=page, cont_map=lambda x, y: (x + 200.0, y + 100.0))
+    assert (out == p).all()
+
+
+def test_cross_col_rejects_neighbor_glyph_bar_with_gutter_gap():
+    """邻列恰好在相同 y 也有一横，但列窗外有空白缝隙不连续：仍判字横画、保留。"""
+    p = _patch()
+    p[110:116, 12:168] = 0
+    page = _page_with_col(p, col_x0=200, col_y0=100)
+    page[210:216, 20:175] = 0        # 左邻列的字横，但 [175, 200) 为空白缝
+    page[210:216, 415:560] = 0       # 右邻列的字横，但 [380, 415) 为空白缝
+    out = strip_frame_line(p, 10, 130, 0, W,
+                           cont_img=page, cont_map=lambda x, y: (x + 200.0, y + 100.0))
+    assert (out == p).all()
+
+
+def test_cross_col_strips_bowed_single_border():
+    """单边版框弓弯（略带斜率、跨列连续）：传入原页仍照剥。"""
+    p = _patch()
+    p[110:120, :] = 0                # 本列内粗单边框
+    page = _page_with_col(p, col_x0=200, col_y0=100)
+    for x in range(40, 560):         # 整页向左右连续延伸并带轻微弓弯/斜率
+        dy = int(round(0.02 * (x - 290)))
+        page[210 + dy:220 + dy, x] = 0
+    out = strip_frame_line(p, 10, 130, 0, W,
+                           cont_img=page, cont_map=lambda x, y: (x + 200.0, y + 100.0))
+    assert (out[110:] == 255).all()
+    assert (out[20:100, 80:90] == 0).all()
+
+
+def test_cross_col_strips_faded_double_border_inner_hairline():
+    """双边版框淡内细线（断成虚线、跨过界行竖线并在邻列延续）：照剥。"""
+    p = _patch()
+    for x in range(0, W, 10):
+        p[112:116, x:x + 8] = 0
+    page = _page_with_col(p, col_x0=200, col_y0=100)
+    page[:, 197:200] = 0             # 界行竖线
+    page[:, 380:383] = 0
+    for x in range(40, 560, 10):     # 邻列淡虚线延续（80% 覆盖、小断点）
+        page[212:216, x:x + 8] = 0
+    out = strip_frame_line(p, 10, 130, 0, W,
+                           cont_img=page, cont_map=lambda x, y: (x + 200.0, y + 100.0))
+    assert (out[112:] == 255).all()
+
+
+def test_cross_col_handles_outermost_edge_columns():
+    """最左／最右列只有一侧有邻列：只要存在的那一侧连续就照剥。"""
+    p = _patch()
+    p[112:118, :] = 0
+    # 最左列：左界就是页边 x=0，只有右侧有邻列
+    page_l = _page_with_col(p, col_x0=0, col_y0=100, page_w=420)
+    page_l[212:218, :380] = 0
+    out_l = strip_frame_line(p, 10, 130, 0, W,
+                             cont_img=page_l, cont_map=lambda x, y: (x, y + 100.0))
+    assert (out_l[112:] == 255).all()
+    # 最右列：右界就是页边 x=420，只有左侧有邻列
+    page_r = _page_with_col(p, col_x0=240, col_y0=100, page_w=420)
+    page_r[212:218, 40:420] = 0
+    out_r = strip_frame_line(p, 10, 130, 0, W,
+                             cont_img=page_r, cont_map=lambda x, y: (x + 240.0, y + 100.0))
+    assert (out_r[112:] == 255).all()
+
+
+def test_cross_col_symmetric_top_line():
+    """bottom=False（列首格）对称生效：字的上横保留、跨列上框线剥掉。"""
+    p_bar = _patch()
+    p_bar[14:18, 6:174] = 0
+    page_bar = _page_with_col(p_bar, col_x0=200, col_y0=100)
+    assert (strip_frame_line(p_bar, 10, 130, 0, W, bottom=False,
+                             cont_img=page_bar, cont_map=lambda x, y: (x + 200.0, y + 100.0)) == p_bar).all()
+
+    p_frm = _patch()
+    p_frm[14:18, :] = 0
+    page_frm = _page_with_col(p_frm, col_x0=200, col_y0=100)
+    page_frm[114:118, 40:560] = 0
+    out_frm = strip_frame_line(p_frm, 10, 130, 0, W, bottom=False,
+                               cont_img=page_frm, cont_map=lambda x, y: (x + 200.0, y + 100.0))
+    assert (out_frm[:18] == 255).all()
+    assert (out_frm[20:100, 80:90] == 0).all()
+
