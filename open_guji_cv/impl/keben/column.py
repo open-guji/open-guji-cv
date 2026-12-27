@@ -388,7 +388,10 @@ def column_border_trim(warped_gray: np.ndarray, band: tuple[int, int] | None = N
         # 跨度不够（磨损的框线只剩几截，vol02 实测列首第二道常只有 0.5~0.8 宽）时看**边距证据**：
         # 框线横贯整列、在文字带外的边距里也是墨；字止于文字带（口径同 e 档的 MARGIN_T）
         # 边距里常年有界行（每一行都是墨），所以比的是**高出这一列边距的常态**多少，不是绝对值
-        if m is not None and float(m[j:k].max()) >= margin_t and \
+        # 下端候选已远在 Step1 内框线里面（j > hint + THIRD_NEAR_INNER）时，界行抖 1~2px 就让单行 m 飙到 0.75~0.82
+        # （skzm03 p97c9「士→十」、zm01 p45c2/p149c7、zm10 p98c8 实测，四处全是真字横笔），与第三道同口径用 THIRD_MARGIN_T。
+        mt = THIRD_MARGIN_T if glued and hint is not None and j > hint + THIRD_NEAR_INNER else margin_t
+        if m is not None and float(m[j:k].max()) >= mt and \
                 float(m[j:k].max()) - float(np.median(m)) >= LAYER2_MARGIN_RISE:
             return k
         return None
