@@ -253,7 +253,7 @@ RULES: tuple[RuleSpec, ...] = (
              params=("norm_stroke",), impl="clustering.normalize.normalize_patch"),
     RuleSpec(Rule.FONT_TIER, Stage.MATCHER, 20,
              "先只查刻本库；命中弱（非 same 且首选 cov/分差不够、首选字少于 min_n 例、或首选字在形近字表）再查整库（含字体域）",
-             params=("font_tier",), impl="steps.glyph_match._FontTier"),
+             params=(), impl="steps.glyph_match._FontTier"),
     RuleSpec(Rule.KNN, Stage.MATCHER, 30,
              "HOG 特征与库矩阵相似度取前 k 名（整页合批算）；可限每字至多 knn_per_char 个（首选字 knn_per_char_top 个）",
              params=("knn_k", "knn_per_char", "knn_per_char_top", "edition"),

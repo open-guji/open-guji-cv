@@ -76,7 +76,7 @@ def test_batch_knn_and_exclude_self_retired_but_kept_in_hash():
     """2026-12-24 批 4：整页合批与摘自己固定为开，字段退役；参数指纹仍补回 True，与退役前逐位相同。"""
     from open_guji_cv.core.retired_params import hash_extra
     from open_guji_cv.steps.glyph_match import GlyphMatchParams
-    p = GlyphMatchParams(db_path="x.db", db_fingerprint="f", borrow_fingerprint="", font_tier=False)
+    p = GlyphMatchParams(db_path="x.db", db_fingerprint="f", borrow_fingerprint="")
     assert not hasattr(p, "batch_knn") and "batch_knn" not in p.model_dump(mode="json")
     assert hash_extra("glyph_match")["batch_knn"] is True
     assert hash_extra("glyph_match")["exclude_self"] is True

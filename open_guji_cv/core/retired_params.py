@@ -537,3 +537,8 @@ RETIRED.update({
     "rare_candidates.struct_rerank": Retired(False, "always", "1.0", "0.12.50", _CV3_B6_CONST),
     "rare_candidates.struct_probe": Retired("", "always", "1.0", "0.12.50", _CV3_B6_CONST),
 })
+
+_CV3_B7_FT = "开关清理 12-27（CV3 批 7）：全库 D1＋guji-jobs 22,168 条任务零覆写、缺省恒开的分级查库开关，固定为开（库无 font: 条目时自动走单档；always＝指纹补回原 family_fp 逐位不变）"
+RETIRED.update({
+    "glyph_match.font_tier": Retired({"family_fp": "69d105d241c6"}, "always", "1.1", "0.12.50", _CV3_B7_FT),
+})

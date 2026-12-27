@@ -3,6 +3,11 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下追加条目。
 
+- PATCH（CV3 12-27，开关清理批 7＋`read_3e` 遥测；**指纹变更：无**，`glyph_match` `params_hash` 与 `font_tier` 分量逐位零变化〔`in_dump="always"` 补回 `family_fp: 69d105d241c6`〕）：
+  - 退役 `glyph_match.font_tier`（D1＋`guji-jobs` 22,168 条任务零覆写、缺省恒开），分级查库固定为开；库内无 `font:` 条目时直接走单档（免白复制整库矩阵），同步更新 `glyph_rules.py`、2 个脚本及 7 个测试，重生成 `doc/3-识字/步骤与产物.md`。
+  - `eval/read_stats.py` 补齐 `read_3e` 段（`trigger_rate`、`trigger.<记号>`、`cache_hit_rate`、`calls`；`cost_usd` 不在 `PageVis` 暂不出），补单测 `test_read_3e_stats`。
+  - 补核 `NCR-E391E0` 既有实验结论：殿本 `宇→字` 可被 `consensus_family_guard="top"` 拦截（5→4），但会丢覆盖 1.79 点且 `same 精度` 96.29→95.88，不缺省开。
+
 - PATCH（CV3 12-27，`read_properties` 接入配置层＋SCADA 17 份快照全量核查；**指纹变更：无**，未声明 `read_properties:` 的册逐位不变）：
   - `core/book_config.py`（`effective_book_dict`／`params_provenance`）与 `core/config_keys.py` 接入 `read_properties:`（显式 `params` 永远优先），补集成单测。
   - 补记 SCADA 全部 17 份快照核查结论至 `doc/3-识字/开关性质化方案.md`（含 `NCR-E391E0` 3 例根因 `宇→字`/`渺→𣺌`/`戼→亞`、`CAND-EMPTY` 实时 27 格明细、`lib-selfcheck` 分型召回等）；外部 PR `open-guji/guji-manager#2505` 与 `open-guji-core/guji-scada#13` 已合并；另用 R2 令牌验证 `tests/read` + `eval` + `guards` 共 **461 passed, 9 skipped**。

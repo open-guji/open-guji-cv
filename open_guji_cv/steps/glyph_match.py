@@ -362,21 +362,6 @@ class GlyphMatchParams(BaseModel):
     没借库时是空串，不进参数 dump（参数哈希与 S6 之前逐位相同）。见模块头「借来的刻例」。"""
 
 
-    font_tier: dict | bool | None = True
-    """分级查库（2026-10-21，GUJI-726）。**缺省开**（`true`，用户 10-21 定，v0.5.5 起）；`false`／`null` 关，
-    关时不进参数 dump，参数指纹与 v0.5.4 及以前的缺省相同。
-    开了以后每格先只查刻本库（库里 id 不以 `font:` 起头的条目，殿本约 1.8 万条）；刻本库「命中弱」时
-    再按现行做法查整库（含字体域，约 17.4 万条），那一格的结果与关着时相同。命中强（下面两条之一）
-    就用刻本库的结果，字体域不比：
-    - 判 same、没触发护栏；
-    - 判 unsure、没触发护栏、首选 cov ≥ `cov`、比次优**异字**高 ≥ `margin`（`cov: null` 关掉这一条）。
-    另外 `min_n` > 0 时，首选字在刻本库里不到 `min_n` 例的一律算弱；`family: true`（缺省）时，首选字是
-    字组成员（`groups.registry.GROUPS`）或在形近护栏表里有对手（`clustering.match._PARTNER`）的也一律算弱——
-    这些字下游（字组流程、上下文）靠候选里的另一个码位来判，那个码位常常只在字体域里有：粗校基准上 T98
-    把 vol07:96:5:17「旣」放成了「既」（字体域的兼容码位「既」U+FA42 没进候选），vol05:7:4:21「二」放成了「一」。
-    这张字表的指纹开着时自动填进 `family_fp`，字表变了产物判过期。
-    `true` 或 `{}` 按缺省值开：`cov: 0.98, margin: 0.03, min_n: 0, family: true`（GUJI-726，用户 10-21 定 T98 方向）。
-    **会改产物**：命中强的格不再看字体字形，候选与个别格的判决会变。数字见 GUJI-726。"""
 
     @model_validator(mode="before")
     @classmethod
@@ -421,8 +406,6 @@ class GlyphMatchParams(BaseModel):
                 d.pop("variant_graph_fingerprint", None)
             if not d.get("guard_pairs"):
                 d.pop("guard_pairs", None)
-            if d.get("font_tier") in (None, False):
-                d.pop("font_tier", None)
             if d.get("consensus_count") == "human":
                 d.pop("consensus_count", None)
             if not d.get("consensus_family_guard"):
@@ -457,11 +440,6 @@ class GlyphMatchParams(BaseModel):
         guard_partner_map(self.guard_pairs)          # 写错（不是两个不同的字）在建参数时就报
         if not self.borrow_fingerprint:
             object.__setattr__(self, "borrow_fingerprint", borrow_fingerprint(self.db_path))
-        tier = _FontTier.rule(self.font_tier)
-        if tier is not None and tier["family"] and not tier["family_fp"]:
-            fp = hashlib.sha256("".join(sorted(_family_chars())).encode()).hexdigest()[:12]
-            object.__setattr__(self, "font_tier", {**(self.font_tier if isinstance(self.font_tier, dict) else {}),
-                                                   "family_fp": fp})
 
 
 CONSENSUS_COUNTS = ("human", "human+auto", "all")
@@ -628,11 +606,12 @@ class GlyphMatchStep(Step):
         # 格级复用（core/reuse.py）：本步没变、只是上游重写了时，几何没动的格搬旧记录。
         from ..core.reuse import cell_reuse, log_reuse
         reuse = cell_reuse(ctx, self, page, "glyph_match")
-        tier = _FontTier.rule(p.font_tier)
-        if tier is not None:
+        # 分级查库恒开（CV3 批 7 12-27，font_tier 开关已退役）；库里没有 `font:` 条目时直接走单档，避免白复制整库矩阵
+        tier = _FontTier.rule(True)
+        has_font = any(str(iid).startswith("font:") for iid in getattr(matcher, "_ids", ()))
+        if tier is not None and has_font:
             # 两档都合批：刻本库那一档每格都查；整库那一档只在命中弱时查，按块惰性算（某块里有一格要查整库才算这一块）
             sub = _keben_subset(matcher)
-            full = matcher
             queries = _page_queries(ctx, page, chars, reuse, normalize_patch)
             sub = _PageBatch(sub, queries)
             full = _PageBatch(matcher, queries)
@@ -792,7 +771,7 @@ class GlyphMatchStep(Step):
         if cnt["alt_reused"]:
             log.info("glyph_match p%s: 备选列复用主列 %d/%d 格（IoU≥%.2f 且图块一致）",
                      page, cnt["alt_reused"], cnt["alt_total"], ALT_REUSE_IOU)
-        if tier is not None:
+        if isinstance(matcher, _FontTier):
             log.info("glyph_match p%s: 分级查库 %d 次查询里 %d 次查了整库", page, matcher.n_query, matcher.n_full)
         if n_timeout:
             log.warning("glyph_match p%s: %d/%d 格超时，记 timeout 转人审",
@@ -1085,7 +1064,7 @@ def _keben_subset(matcher):
     hit = _SUBSETS.get(id(matcher))
     if hit is not None and hit[0] is matcher:
         return hit[1]
-    rows = [j for j, iid in enumerate(matcher._ids) if not str(iid).startswith(FONT_PREFIX)]
+    rows = [j for j, iid in enumerate(matcher._ids) if not str(iid).startswith("font:")]
     sub = copy.copy(matcher)
     sub._ids = [matcher._ids[j] for j in rows]
     sub._chars = [matcher._chars[j] for j in rows]

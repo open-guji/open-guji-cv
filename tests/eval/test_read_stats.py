@@ -81,3 +81,25 @@ def test_read_3d_prefers_char_decide_over_seed_admit(tmp_path):
     _w(v, "char_decide", 1, [{"id": "a", "admit": True}, {"id": "b", "admit": False}])
     s = read_stats(v)
     assert s[("read_3d", "bright_admitted.cut")].value == 1.0
+
+
+def test_read_3e_stats(tmp_path):
+    v = tmp_path / "01"
+    _w(v, "glyph_match", 1, [{"id": "a", "verdict": "unsure"}, {"id": "b", "verdict": "same"},
+                              {"id": "c", "verdict": "same"}, {"id": "d", "verdict": "same"}])
+    dv = v / "glyph_vis"
+    dv.mkdir(parents=True)
+    (dv / "p0001.json").write_text(json.dumps({"glyph_vis": {
+        "page": 1, "usage": {"calls": 1, "hits": 1},
+        "columns": [{"col": 1, "chars": [
+            {"id": "a", "cache_hit": True, "trigger": ["near_abstain", "a_margin"]},
+            {"id": "b", "cache_hit": False, "trigger": ["near_split"]},
+        ]}],
+    }}), encoding="utf-8")
+    s = read_stats(v)
+    assert s[("read_3e", "trigger_rate")].value == 0.5
+    assert s[("read_3e", "trigger.near_abstain")].value == 0.25
+    assert s[("read_3e", "trigger.a_margin")].value == 0.25
+    assert s[("read_3e", "trigger.near_split")].value == 0.25
+    assert s[("read_3e", "cache_hit_rate")].value == 0.5
+    assert s[("read_3e", "calls")].value == 1

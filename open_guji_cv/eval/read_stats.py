@@ -181,7 +181,29 @@ def read_stats(vol_dir: str | Path, pages: list[int] | None = None) -> dict[tupl
             if a:
                 out[("read_3d", f"bright_admitted.{k}")] = Stat(_rate(sum(s.get(k, 0) >= BRIGHT for s in a), len(a)))
 
-    # ---- 收尾
+    # ---- 3e（看图大模型，无产物不出键；cost_usd 不在 PageVis 里暂不出）
+    fe = files("glyph_vis")
+    if fe:
+        trig_n = hits = calls = 0
+        marks = Counter()
+        for f in fe:
+            d = json.loads(f.read_text(encoding="utf-8"))
+            d = d.get("glyph_vis", d)
+            u = d.get("usage") or {}
+            calls += int(u.get("calls") or 0)
+            for col in d.get("columns") or []:
+                for r in col.get("chars") or []:
+                    trig_n += 1
+                    if r.get("cache_hit"):
+                        hits += 1
+                    for mk in r.get("trigger") or []:
+                        marks[mk] += 1
+        out[("read_3e", "trigger_rate")] = Stat(_rate(trig_n, n)) if n else Stat(None)
+        for mk, k in sorted(marks.items()):
+            out[("read_3e", f"trigger.{mk}")] = Stat(_rate(k, n)) if n else Stat(None)
+        out[("read_3e", "cache_hit_rate")] = Stat(_rate(hits, trig_n))
+        out[("read_3e", "calls")] = Stat(calls, "count")
+
     ff = files("glyph_analyzer")
     if ff:
         tot = nc = has_p = 0
