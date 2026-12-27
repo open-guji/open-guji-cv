@@ -172,17 +172,18 @@ def pred_grid(tg: dict | None, box: Box, W: float, k: float = 1.0, tol: float = 
 
 
 def pred_cells(cells: Iterable, W: float, k: float = 1.0, box: Box | None = None) -> list[dict]:
-    """`impl/table/table_cut.cut_table_page` 的格 → 上面说的「格」写法。现有产物不出空行，也不分正文和注（`kind` 记 None）。
-    `box`：金标表框，中心落在外面的格不要。"""
+    """`impl/table/table_cut.cut_table_page` 的格 → 上面说的「格」写法：短行照产物的行号排，空行是没有字的一行。
+    `kind` 按字给（一行里正文转注的，前后不同），行的 `kind` 照产物。`box`：金标表框，中心落在外面的格不要。"""
     out = []
     for c in cells:
         b = _quad_box(c.quad, W, k)
         if box is not None and not box[0] <= b[0] + b[2] / 2 <= box[0] + box[2]:
             continue
-        lines: dict[int, list] = {}
-        for ch in c.chars:
-            lines.setdefault(ch.col, []).append((ch.seq, tr_box(ch.box, W, k)))
-        out.append({"box": b, "lines": [{"kind": None, "chars": [x for _, x in sorted(v)]} for _, v in sorted(lines.items())]})
+        lines = [{"kind": ln["kind"], "chars": [], "char_kinds": []} for ln in c.lines]
+        for ch in sorted(c.chars, key=lambda ch: (ch.col, ch.seq)):
+            lines[ch.col - 1]["chars"].append(tr_box(ch.box, W, k))
+            lines[ch.col - 1]["char_kinds"].append("note" if ch.note else "main")
+        out.append({"box": b, "lines": lines})
     return out
 
 
@@ -245,7 +246,8 @@ def cut_page(expected: dict, pred: Sequence[dict]) -> dict:
             n["empty"] += 1
             n["empty_dirty"] += bool(got)
     gold = gold_chars(expected)
-    boxes = [(b, l.get("kind")) for c in pred for l in c["lines"] for b in l["chars"]]
+    boxes = [(b, kd) for c in pred for l in c["lines"]
+             for b, kd in zip(l["chars"], l.get("char_kinds") or [l.get("kind")] * len(l["chars"]), strict=True)]
     n["chars_gold"], n["chars_pred"] = len(gold), len(boxes)
     m = match_boxes([g["box"] for g in gold], [b for b, _ in boxes], CHAR_IOU[0])
     n["hit50"], n["hit75"] = len(m), sum(x[2] >= CHAR_IOU[1] for x in m)

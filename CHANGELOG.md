@@ -14,6 +14,11 @@
 
 ## [未发版]
 
+- PATCH（12-27，表格处理第 2 期：格内短行、空行、大小字；开关仍缺省关。**指纹变更：table_chars 起过期**〔不在缺省管线、缺省关；`table_pre` 自己的指纹没变，读它的产物，要跟着重跑〕；其余步骤产物不变）：
+  - 短行改为整竖栏一起定（新 `impl/table/lanes.py`），再由新的 `impl/seg_block.segment_block` 一条短行切成字。四页测试集短行字数全对的格：喂标准格框 59/103 → 103/103，喂实际格框 63/103 → 103/103；字框 IoU≥0.75 从 70.5% 到 94.1%，多余框从 20.9% 到 0.4%。**没看过的 7 页只有 76/102**，侯者年表式的格还不能用。
+  - 格内空行占短行号，记在 `table_layout` 的 `lines`（`n: 0`），不进 `table_char_index`；30/30，不误报。`strips[].stops` 是空行后重新起头的短行号，供标点层插制表符。
+  - 分正文和注：注字 `step3_kind` 写 `jiazhu_solo`，一行里正文转注的标 `mixed`；四页按字对 98.5%。
+  - `table_cut` 删掉旧的空白切并回路径和只供它用的 48 个参数。自由版式没有接 `segment_block`，`cell_cut`、`impl/free` 未动。
 - PATCH（12-27，表格处理第 1 期：定线、列号、半文半表页；开关仍缺省关。**指纹变更：table_chars、table_pre 起过期**〔两步都不在缺省管线、缺省关〕；`border_detect_gate`、`char_decide` 产物不变，已登 `code_equiv`；没点名表格的页产物逐字节不变）：
   - 点名的表格页改为整页一起定横竖线（新 `impl/table/page_rows.py`，`table_grid` 多 `rows_by`、带上多 `tab`／`row`）。四页测试集横竖线全对从 0/4 到 4/4，格框 IoU≥0.9 从 47/144 到 138/144；没看过的 8 页横线 226/240、不多，7/8 页全对。**开着 `table_grid` 的册要显式重跑表格页**（线检代码不进该闸指纹，`tests/guards/code_deps_registry.py` 有登记）。
   - 表格字列号换成七位 `块×1000000＋表格行×10000＋表格列×100＋短行`，空格也占号；编码只在 `core/table_cols.py`，`cell_signals`、`core/step` 写死的 100000 改为引用；单位键、字块键放宽到七位。`PageChars.strip_x` 的键改为块×100＋表格行。旧表格产物不迁移，要重跑。

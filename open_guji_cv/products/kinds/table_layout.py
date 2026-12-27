@@ -31,6 +31,22 @@ class TableStrip(BaseModel):
     tiers: int    # 本竖栏分成几格
     sides: list[TableSide] = Field(default_factory=list)     # 右、左两条边线
     hlines: list[TableHLine] = Field(default_factory=list)   # 内部横线，自上而下，不含上下版框
+    pitch: float | None = None   # 短行行距（相邻两行中心距的中位数，像素）
+    stops: list[int] | None = None   # 空行以后重新起头的短行号；标点层照它插制表符。没有空行是 []
+
+
+class TableLine(BaseModel):
+    line: int                    # 短行号，右→左，从 1；空行也占号
+    n: int                       # 字数；0＝空行（不进 table_char_index）
+    kind: str                    # main 正文 | note 注 | mixed 一行里正文转注 | blank 空行
+    note_from: int | None = None  # mixed：从第几个字起是注（从 1）
+
+    @model_serializer(mode="wrap")
+    def _drop_none(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and d.get("note_from") is None:
+            d.pop("note_from", None)
+        return d
 
 
 class TableCell(BaseModel):
@@ -38,12 +54,15 @@ class TableCell(BaseModel):
     quad: list[list[float]]      # 四角：右上、左上、左下、右下
     kind: str = "cell"           # cell；band＝整条竖栏当一格
     weak: bool = False           # 上沿或下沿的线看得不清
+    lines: list[TableLine] = Field(default_factory=list)     # 格内短行，含空行；空格是 []
+    gap_solo: int = 0            # 有几处隔得像空行、同栏没有别的格作证，没当空行，待看
 
 
 class TableBlock(BaseModel):
     tab: int                     # 本页第几块表，右→左
     box: list[float]             # 外接框 [x0, y0, x1, y1]
     size: list[int]              # [表格行数, 表格列数]
+    em: float | None = None      # 正文字身（像素）
     strips: list[TableStrip] = Field(default_factory=list)
     cells: list[TableCell] = Field(default_factory=list)
 
