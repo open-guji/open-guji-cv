@@ -19,10 +19,12 @@ from collections import Counter
 from dataclasses import dataclass
 from enum import Enum
 from functools import lru_cache
+from pathlib import Path
 from typing import Any, Callable, Literal, Optional
 
 from . import admit_rules as _ar
 from . import admit_score as _score
+from .admit_scorer import CalibratedScorecard, ScoreTrace, score_cell
 from .cell_signals import CellSignals, RulingClass, build_page_signals, independent_count, independent_groups
 
 VALID_MODES: frozenset[str] = frozenset({"off", "shadow", "compat", "engine"})
@@ -232,6 +234,8 @@ POLICY_RULES: tuple[PolicyRule, ...] = (
     _r("ai_pin_pair_check", PolicyAction.PROBE_ONLY, RuleLayer.ENTRY_LOCK, 510, signal_tag="probe:ai_pin_pair_check", note="PLANNED：阶段 2-3 只记不拦"),
     _r("ai_pin_second_evidence", PolicyAction.PROBE_ONLY, RuleLayer.ENTRY_LOCK, 511, signal_tag="probe:ai_pin_second_evidence_missing", note="PLANNED：阶段 2-3 只记不拦"),
     _r("edge_clip_suspect", PolicyAction.PROBE_ONLY, RuleLayer.GEOM, 512, legacy_gate="", signal_tag="probe:edge_clip_suspect", note="W12：尾行/首行裁边断画且存在分歧，只记不拦"),
+    _r("ai_lib_in_lib_channel", PolicyAction.PROBE_ONLY, RuleLayer.CHANNEL, 513, legacy_gate="", signal_tag="probe:ai_lib_in_lib_channel", note="W15：依赖字形库通道由 ai/auto/voided 刻例支撑，只记不拦"),
+    _r("split_ref_lib_oppose", PolicyAction.PROBE_ONLY, RuleLayer.CHANNEL, 514, legacy_gate="", signal_tag="probe:split_ref_lib_oppose", note="W15：split_ref 放行字与字形库首位相反，只记不拦"),
 )
 
 
@@ -336,6 +340,8 @@ def pick_char(
             provenance=prov,
             pick_reason="trail_base",
         )
+    if sig.source.channel == "seal":
+        return PickResult(char=None, channel="seal", provenance=prov, pick_reason="seal_blank")
     cand = sig.candidates
     if cand.group.solve_char:
         return PickResult(char=cand.group.solve_char, channel=sig.source.channel or "group_flow", provenance=prov, pick_reason="group_solve")
@@ -478,17 +484,30 @@ def _evaluate_engine(
             )
 
     # Layer 4: SOFT_RISK vs SUPPORT
-    active_supports: list[str] = []
+    _special_support_gates: dict[str, str] = {
+        "symbol_ref_blank_admit": "symbol_ref_blank",
+        "symbol_shape_admit": "symbol_shape",
+    }
+    trail_plus_supports: list[str] = []
     for sr in support_rules:
         if _rule_hit(sr, sig, minus_gates, plus_gates):
-            active_supports.append(sr.id)
             triggered.append(sr.id)
+            gate = sr.legacy_gate or _special_support_gates.get(sr.id)
+            if gate and gate in plus_gates:
+                trail_plus_supports.append(sr.id)
+
+    base_admit = bool(sig.legacy_trail_base[0]) if sig.legacy_trail_base is not None else bool(current_admit)
+    lib_opposes_pick = bool(sig.candidates.lib_top and pick.char and sig.candidates.lib_top != pick.char)
+    text_only_ind = bool(ind_groups) and (ind_groups <= frozenset({"AI_JUDGMENT", "TEXT_REF"}))
 
     blocking_soft: Optional[PolicyRule] = None
     for rule in soft_rules:
         if _rule_hit(rule, sig, minus_gates, plus_gates):
             triggered.append(rule.id)
-            if rc in rule.exempt_sources or ind_n >= 2:
+            can_ind_override = ind_n >= 2 and not (
+                rule.id == "near_form_risk" and not base_admit and text_only_ind and lib_opposes_pick
+            )
+            if rc in rule.exempt_sources or can_ind_override:
                 overridden.append(rule.id)
             elif blocking_soft is None:
                 blocking_soft = rule
@@ -504,18 +523,35 @@ def _evaluate_engine(
             probes=probes,
         )
 
-    base_admit = bool(sig.legacy_trail_base[0]) if sig.legacy_trail_base is not None else bool(current_admit)
-    has_positive = bool(
-        active_supports
-        or ind_n >= 2
-        or "sup:user_pin" in sig.supports
-        or "sup:member_pin" in sig.supports
-        or (base_admit and "sup:lib_human_same" in sig.supports)
-        or "sup:iron_match" in sig.supports
-        or "sup:lone_yi_juan" in sig.supports
-        or base_admit
-        or (bool(sig.legacy_trail) and ind_n >= 1 and bool(pick.char) and not sig.risks)
-    )
+    # Resolved blank-under-seal cell (admit=True, char=None, channel="seal")
+    if pick.char is None and sig.source.channel == "seal" and (base_admit or bool(trail_plus_supports)):
+        return DecisionResult(
+            admit=True,
+            char=None,
+            channel="seal",
+            reason_code="admit:seal_blank",
+            triggered_rules=tuple(triggered),
+            overridden_risks=tuple(overridden),
+            probes=probes,
+        )
+
+    if not base_admit and rc not in ("user", "member") and not trail_plus_supports:
+        # Strict 0->1 promotion guard: passive signal-tag supports (e.g. sup:pair_clf_agree)
+        # cannot unilaterally promote a pending cell at ind_n < 2.
+        has_positive = ind_n >= 2
+    else:
+        has_positive = bool(
+            trail_plus_supports
+            or ind_n >= 2
+            or "sup:user_pin" in sig.supports
+            or "sup:member_pin" in sig.supports
+            or (base_admit and "sup:lib_human_same" in sig.supports)
+            or (base_admit and "sup:iron_match" in sig.supports)
+            or (base_admit and "sup:lone_yi_juan" in sig.supports)
+            or (base_admit and "sup:symbol_ref_blank" in sig.supports)
+            or (base_admit and "sup:symbol_shape" in sig.supports)
+            or base_admit
+        )
     if pick.char and has_positive:
         reason = "admit:user_pin" if rc == "user" else ("admit:dual_independent" if ind_n >= 2 else "admit:support")
         return DecisionResult(
@@ -604,6 +640,41 @@ def _should_write_trace(sig: CellSignals, compat_admit: bool, shadow_admit: bool
     )
 
 
+SCORER_PATH_ENV = "GUJI_ADMIT_SCORER_PATH"
+BUNDLED_SCORER_ALIASES: frozenset[str] = frozenset({"bundled", "default", "v2", "v2_char"})
+
+
+def bundled_shadow_scorecard_path() -> Path:
+    """返回仓内随包发布的只读 v2-char 单调校准打分卡路径（`<repo_root>/config/admit_scorer_v2_char.json`）。"""
+    return Path(__file__).resolve().parents[2] / "config" / "admit_scorer_v2_char.json"
+
+
+@lru_cache(maxsize=8)
+def _load_scorecard_cached(path_str: str) -> CalibratedScorecard:
+    return CalibratedScorecard.load_json(path_str)
+
+
+def load_shadow_scorecard(spec: str | Path) -> CalibratedScorecard:
+    """按别名（`bundled|default|v2|v2_char`）或文件路径加载并按解析后路径缓存只读 `CalibratedScorecard`。"""
+    raw = str(spec).strip()
+    if raw.lower() in BUNDLED_SCORER_ALIASES:
+        target = bundled_shadow_scorecard_path().resolve()
+    else:
+        target = Path(raw).resolve()
+    return _load_scorecard_cached(str(target))
+
+
+def load_default_shadow_scorecard() -> Optional[CalibratedScorecard]:
+    """按需读取 `GUJI_ADMIT_SCORER_PATH` 并按路径缓存只读 `CalibratedScorecard`（未设/空串返回 None，零开销）。
+
+    支持特殊别名 `bundled` / `default` / `v2` / `v2_char` 解析至 `bundled_shadow_scorecard_path()`。
+    """
+    raw = (os.environ.get(SCORER_PATH_ENV) or "").strip()
+    if not raw:
+        return None
+    return load_shadow_scorecard(raw)
+
+
 @lru_cache(maxsize=1)
 def default_same_semantic_variant() -> Optional[Callable[[str, str], bool]]:
     """懒加载 `VariantMap.semantic` 判同义异体（供 `cell_signals` 计算 `risk:pair_clf_oppose`）。"""
@@ -625,10 +696,12 @@ def apply_policy_page(
     gm: Any = None,
     align: Any = None,
     ctx: Any = None,
+    ctx_decide: Any = None,
     origins: Optional[dict[str, str]] = None,
     ocr: Any = None,
     keben_counts: Optional[dict[str, int]] = None,
     same_semantic_variant: Optional[Callable[[str, str], bool]] = None,
+    scorecard: Optional[CalibratedScorecard] = None,
     untracked: int = 0,
 ) -> Counter:
     """在 `_final_gate` 末尾按 `mode` 跑策略引擎并按需写入紧凑 `evidence.decision_trace`。
@@ -636,7 +709,8 @@ def apply_policy_page(
     - `off`：立即返回空 Counter，不碰产物；
     - `shadow` / `compat`：绝不改变 `rec.admit`/`rec.char`/`rec.channel`（100% 与 `admit_score.final_gate` 等价）；
     - `engine`：按 4 层声明式策略结果写回 `rec.admit`/`rec.char`/`rec.channel`；
-    - 仅在 `trail` / `probes` / `risks` 非空、`compat != shadow` 或 `not admit` 的格写 `evidence.decision_trace`。
+    - 可选 shadow `CalibratedScorecard`（显式传 `scorecard` 或设置 `GUJI_ADMIT_SCORER_PATH`）：只读打分，绝不改放行结果；
+    - 仅在 `trail` / `probes` / `risks` 非空、`compat != shadow`、`not admit` 或 shadow scorer 与当前决策存在分歧时写 `evidence.decision_trace`。
     """
     eff_mode = (mode or policy_mode()).strip().lower()
     cnt: Counter = Counter()
@@ -648,6 +722,13 @@ def apply_policy_page(
     if eff_mode == "compat" and untracked:
         cnt["policy_untracked"] += int(untracked)
 
+    eff_card = scorecard if scorecard is not None else load_default_shadow_scorecard()
+    rail_rule_ids: frozenset[str] = (
+        frozenset(r.id for r in rules if r.action in (PolicyAction.LOCKED_HOLD, PolicyAction.HARD_VETO))
+        if eff_card is not None
+        else frozenset()
+    )
+
     eff_same_sem = default_same_semantic_variant() if same_semantic_variant is None else same_semantic_variant
     signals = build_page_signals(
         res,
@@ -655,6 +736,7 @@ def apply_policy_page(
         gm=gm,
         align=align,
         ctx=ctx,
+        ctx_decide=ctx_decide,
         origins=origins,
         ocr=ocr,
         keben_counts=keben_counts,
@@ -702,10 +784,28 @@ def apply_policy_page(
                 cnt["policy_changed"] += 1
 
         target_admit = engine_res.admit if eff_mode == "engine" else compat_res.admit
-        if _should_write_trace(sig, target_admit, engine_res.admit):
+        sc_trace: Optional[ScoreTrace] = None
+        if eff_card is not None:
+            rail_block: Optional[str] = None
+            if (
+                not engine_res.admit
+                and engine_res.reason_code.startswith("hold:")
+                and engine_res.reason_code[5:] in rail_rule_ids
+            ):
+                rail_block = engine_res.reason_code
+            sc_trace = score_cell(sig, eff_card, char=pick.char, rail_block=rail_block)
+            if sc_trace.admit == target_admit:
+                cnt["scorer_agree"] += 1
+            else:
+                cnt["scorer_disagree"] += 1
+            if target_admit and not sc_trace.admit:
+                cnt["scorer_high_risk_admit"] += 1
+        scorer_disagree = sc_trace is not None and (sc_trace.admit != target_admit)
+
+        if _should_write_trace(sig, target_admit, engine_res.admit) or scorer_disagree:
             ind_groups = independent_groups(sig.candidates, sig.supports, sig.risks, char=pick.char)
             hits = list(engine_res.triggered_rules if eff_mode == "engine" else compat_res.triggered_rules)
-            trace = {
+            trace: dict[str, Any] = {
                 "mode": eff_mode,
                 "compat": bool(compat_res.admit),
                 "shadow": bool(engine_res.admit),
@@ -715,6 +815,8 @@ def apply_policy_page(
                 "hits": hits,
                 "pick": pick.char,
             }
+            if sc_trace is not None:
+                trace["scorer"] = sc_trace.to_compact_dict()
             ev = dict(rec.evidence or {})
             ev[DECISION_TRACE_KEY] = trace
             rec.evidence = ev

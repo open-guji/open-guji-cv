@@ -22,11 +22,13 @@ from ..steps.admit_policy import (
     pick_char,
     rules_by_id,
 )
+from ..steps.admit_scorer import CalibratedScorecard, score_cell
 from ..steps.cell_signals import (
     CellSignals,
     build_page_signals,
     independent_count,
     independent_groups,
+    strip_borrow_prefix,
 )
 
 BUCKET_A_LOCKED_HOLD = "A_LOCKED_HOLD"
@@ -103,6 +105,45 @@ def normalize_db_lib_origin(provenance: Any, level: Any) -> str:
     return "missing"
 
 
+def resolve_origins_with_borrow(
+    origins: Mapping[str, str] | None,
+    key_id: str | None,
+) -> str | None:
+    """查刻例来源（兼容借库 `<ws>:` 前缀与裸 ID 双向回退；精确命中优先，多工作区冲突不猜）。"""
+    if not origins or not key_id:
+        return None
+    if key_id in origins:
+        return origins[key_id]
+    bare = strip_borrow_prefix(key_id)
+    if bare is not None and bare in origins:
+        return origins[bare]
+    suffix = f":{key_id}"
+    matched = {
+        v
+        for k, v in origins.items()
+        if isinstance(k, str) and k.endswith(suffix) and strip_borrow_prefix(k) == key_id
+    }
+    if len(matched) == 1:
+        return next(iter(matched))
+    return None
+
+
+def _expand_origins_with_bare(origins: Mapping[str, str] | None) -> dict[str, str] | None:
+    """保留原始键，并将无歧义的借库前缀键 `<ws>:<bare_id>` 补一份裸 ID 别名（不覆盖已有精确裸键）。"""
+    if origins is None:
+        return None
+    out = dict(origins)
+    bare_values: dict[str, set[str]] = defaultdict(set)
+    for k, v in origins.items():
+        bare = strip_borrow_prefix(str(k))
+        if bare is not None and bare not in out:
+            bare_values[bare].add(v)
+    for bare, vals in bare_values.items():
+        if len(vals) == 1:
+            out[bare] = next(iter(vals))
+    return out
+
+
 def _is_pua_text(text: str | None) -> bool:
     if not text:
         return False
@@ -132,6 +173,11 @@ def _pair_signature(
     return "".join(chars)
 
 
+def _format_scorer_reasons(top_negative: tuple[Any, ...], limit: int = 3) -> list[str]:
+    """将打分卡负向风险贡献压缩为最多 `limit` 条可读原因字符串。"""
+    return [f"{c.feature}({c.delta:+.3f})" for c in top_negative[:limit]]
+
+
 def triage_cell(
     sig: CellSignals,
     *,
@@ -142,6 +188,7 @@ def triage_cell(
     book: str = "",
     ws: str = "",
     rules: tuple[PolicyRule, ...] = POLICY_RULES,
+    scorecard: CalibratedScorecard | None = None,
 ) -> dict[str, Any]:
     """对单个开放待审格做只读策略分流，返回可 JSON 序列化的字典。"""
     pick = pick_char(
@@ -210,7 +257,7 @@ def triage_cell(
         else:
             bucket = BUCKET_C_IND1_NO_SUPPORT
 
-    return {
+    out: dict[str, Any] = {
         "cell_id": sig.cell_id,
         "ws": ws,
         "book": book,
@@ -230,6 +277,12 @@ def triage_cell(
         "triggered_rules": list(eng.triggered_rules),
         "overridden_risks": list(eng.overridden_risks),
     }
+    if scorecard is not None:
+        # W15 evaluation: raw calibrated p_error (no geometric rail_block) yields superior triage ROC (0.8285 vs 0.7657).
+        sc_trace = score_cell(sig, scorecard, char=pick.char or current_char, rail_block=None)
+        out["scorer_p_error"] = round(float(sc_trace.p_error), 6)
+        out["scorer_top_reasons"] = _format_scorer_reasons(sc_trace.top_negative, limit=3)
+    return out
 
 
 def _cluster_tuple(item: Mapping[str, Any], key: str) -> tuple[str, ...]:
@@ -356,12 +409,14 @@ def triage_workspace(
     cluster_key: str = "ws_pair_reason",
     top_n: int = 25,
     rules: tuple[PolicyRule, ...] = POLICY_RULES,
+    scorecard: CalibratedScorecard | None = None,
 ) -> dict[str, Any]:
     """只读扫描产物目录（逐页优先 `char_decide`，兜底 `seed_admit`），输出分流与聚类报告。"""
     vol_dir, decide_dir = _resolve_pack_dir(pack_dir, book)
     eff_book = book or vol_dir.name
     open_set: set[str] | None = set(str(x) for x in open_ids) if open_ids is not None else None
     pr_map: Mapping[str, str] = pending_reasons or {}
+    eff_origins = _expand_origins_with_bare(origins)
 
     aux_present: dict[str, int] = {}
     for kind in _AUX_KINDS:
@@ -393,7 +448,8 @@ def triage_workspace(
         pname = pf.name
         gm = _unwrap_kind(_load_json(vol_dir / "glyph_match" / pname), "glyph_match") if aux_present["glyph_match"] else None
         align = _unwrap_kind(_load_json(vol_dir / "align_ref" / pname), "align_ref") if aux_present["align_ref"] else None
-        ctx = _unwrap_kind(_load_json(vol_dir / "context_decide" / pname), "context_decide") if aux_present["context_decide"] else None
+        raw_ctx = _load_json(vol_dir / "context_decide" / pname) if aux_present["context_decide"] else None
+        ctx = (_unwrap_kind(raw_ctx, "context_decision") or _unwrap_kind(raw_ctx, "context_decide")) if raw_ctx is not None else None
         cstate = _unwrap_kind(_load_json(vol_dir / "cell_state" / pname), "cell_state") if aux_present["cell_state"] else None
         cshrink = _unwrap_kind(_load_json(vol_dir / "cell_shrink" / pname), "cell_shrink") if aux_present["cell_shrink"] else None
         cgate = _unwrap_kind(_load_json(vol_dir / "cut_gate" / pname), "cut_gate") if aux_present["cut_gate"] else None
@@ -411,7 +467,7 @@ def triage_workspace(
             gm=gm,
             align=align,
             ctx=ctx,
-            origins=origins,
+            origins=eff_origins,
             same_semantic_variant=same_sem_fn,
         )
 
@@ -437,6 +493,7 @@ def triage_workspace(
                 book=eff_book,
                 ws=ws,
                 rules=rules,
+                scorecard=scorecard,
             )
             if cid in shrink_ids or cid in gate_ids:
                 res["aux_flags"] = sorted(
@@ -450,8 +507,13 @@ def triage_workspace(
             if res["b1_strict_dual_clean"]:
                 clean_b1_count += 1
 
+    if scorecard is not None:
+        items.sort(key=lambda it: (-float(it["scorer_p_error"]), str(it["cell_id"])))
+        for rank, it in enumerate(items, start=1):
+            it["high_risk_rank"] = rank
+
     clusters = cluster_open_items(items, key=cluster_key, top_n=top_n)
-    return {
+    report: dict[str, Any] = {
         "ws": ws,
         "book": eff_book,
         "pack_dir": str(vol_dir),
@@ -468,3 +530,12 @@ def triage_workspace(
         "clusters": clusters,
         "items": items,
     }
+    if scorecard is not None:
+        report["scorer"] = {
+            "fingerprint": scorecard.fingerprint(),
+            "threshold_p_error": scorecard.threshold_p_error,
+            "high_risk_count": sum(
+                1 for it in items if float(it["scorer_p_error"]) > scorecard.threshold_p_error
+            ),
+        }
+    return report

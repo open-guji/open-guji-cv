@@ -461,3 +461,259 @@ def test_triage_workspace_hybrid_char_decide_over_seed_admit(tmp_path: Path):
     assert report["open_cells"] == 2
     by_id = {it["cell_id"]: it["current_char"] for it in report["items"]}
     assert by_id == {"h:1:1:1": "新", "h:2:1:1": "留"}
+
+
+def test_resolve_origins_with_borrow_and_workspace(tmp_path: Path):
+    """借库 <ws>: 前缀与裸 ID 在 resolve_origins_with_borrow 及 triage_workspace 中双向兼容且不猜冲突。"""
+    # 1. Exact match beats bare fallback
+    assert ORT.resolve_origins_with_borrow(
+        {"988g3f0wsu:v2:1:2:3:4": "ai", "v2:1:2:3:4": "human"},
+        "988g3f0wsu:v2:1:2:3:4",
+    ) == "ai"
+    # 2. Prefixed key falls back to bare origins entry
+    assert ORT.resolve_origins_with_borrow(
+        {"v2:1:2:3:4": "human"},
+        "988g3f0wsu:v2:1:2:3:4",
+    ) == "human"
+    # 3. Bare key matches unique prefixed origins entry
+    assert ORT.resolve_origins_with_borrow(
+        {"988g3f0wsu:v2:1:2:3:4": "human"},
+        "v2:1:2:3:4",
+    ) == "human"
+    # 4. Conflicting multi-ws prefixed entries for same bare key -> None (do not guess)
+    assert ORT.resolve_origins_with_borrow(
+        {"ws1:v2:1:2:3:4": "human", "ws2:v2:1:2:3:4": "ai"},
+        "v2:1:2:3:4",
+    ) is None
+    # 5. Plain 4-part book:page:col:slot ID does not strip book prefix
+    assert ORT.resolve_origins_with_borrow({"2:3:4": "human"}, "01:2:3:4") is None
+
+    # 6. End-to-end triage_workspace: prefixed cand_id with bare origins AND bare cand_id with prefixed origins
+    vol = tmp_path / "borrow_vol"
+    cd = vol / "char_decide"
+    gm = vol / "glyph_match"
+    ar = vol / "align_ref"
+    cd.mkdir(parents=True)
+    gm.mkdir(parents=True)
+    ar.mkdir(parents=True)
+
+    page_cd = {
+        "char_decide": {
+            "page": 1,
+            "columns": [
+                {
+                    "col": 1,
+                    "chars": [
+                        {"id": "bw:1:1:1", "slot": 1, "admit": False, "char": "為", "provenance": "align"},
+                        {"id": "bw:1:1:2", "slot": 2, "admit": False, "char": "雲", "provenance": "align"},
+                    ],
+                }
+            ],
+        }
+    }
+    page_gm = {
+        "glyph_match": {
+            "columns": [
+                {
+                    "col": 1,
+                    "chars": [
+                        {"id": "bw:1:1:1", "candidates": [["為", 0.96], ["爲", 0.90]], "verdict": "same", "cand_id": "988g3f0wsu:v2:1:2:3:4"},
+                        {"id": "bw:1:1:2", "candidates": [["雲", 0.95], ["云", 0.89]], "verdict": "same", "cand_id": "v2:9:8:7:6"},
+                    ],
+                }
+            ]
+        }
+    }
+    page_ar = {
+        "align_ref": {
+            "chars": [
+                {"id": "bw:1:1:1", "align_char": "為", "align_op": "equal"},
+                {"id": "bw:1:1:2", "align_char": "雲", "align_op": "equal"},
+            ]
+        }
+    }
+    (cd / "p0001.json").write_text(json.dumps(page_cd, ensure_ascii=False), encoding="utf-8")
+    (gm / "p0001.json").write_text(json.dumps(page_gm, ensure_ascii=False), encoding="utf-8")
+    (ar / "p0001.json").write_text(json.dumps(page_ar, ensure_ascii=False), encoding="utf-8")
+
+    report = ORT.triage_workspace(
+        vol,
+        ws="ws_borrow",
+        book="borrow_vol",
+        origins={"v2:1:2:3:4": "human", "otherws:v2:9:8:7:6": "human"},
+    )
+    by_id = {it["cell_id"]: it for it in report["items"]}
+    assert by_id["bw:1:1:1"]["lib_origin"] == "human"
+    assert by_id["bw:1:1:1"]["bucket"] == ORT.BUCKET_B1_STRICT_DUAL
+    assert by_id["bw:1:1:2"]["lib_origin"] == "human"
+    assert by_id["bw:1:1:2"]["bucket"] == ORT.BUCKET_B1_STRICT_DUAL
+
+
+def test_triage_scorecard_risk_ranking_and_cli_flag(tmp_path: Path):
+    """可选 scorecard 按 raw p_error 降序排列高危待审格，且 scorecard=None 保持 100% 向后兼容。"""
+    from open_guji_cv.steps.admit_policy import bundled_shadow_scorecard_path, load_shadow_scorecard
+
+    card = load_shadow_scorecard("bundled")
+
+    # Low-risk pending cell: strong dual evidence (human lib + exact ref + wide gap)
+    r_low = AdmitRec(
+        id="rk:1:1:1",
+        slot=1,
+        admit=False,
+        char="為",
+        channel=None,
+        provenance="align",
+        evidence={
+            "trail_base": [True, "為", "match_ref"],
+            "ledger": {"v": 2, "ref": ["為", "equal"], "lib": ["為", 0.96, "human", 0.08]},
+        },
+    )
+    # High-risk pending cell: near_form doubt + opposing ref + tiny lib gap + unsure verdict
+    r_high = AdmitRec(
+        id="rk:1:1:2",
+        slot=2,
+        admit=False,
+        char="日",
+        channel=None,
+        provenance="align",
+        doubts=["near_form", "tall_box"],
+        evidence={"lib_origin": "missing"},
+    )
+    gm_low = {"candidates": [["為", 0.96], ["爲", 0.88]], "verdict": "same"}
+    gm_high = {"candidates": [["日", 0.56], ["曰", 0.556]], "verdict": "unsure"}
+    ar_low = {"align_char": "為", "align_op": "equal"}
+    ar_high = {"align_char": "曰", "align_op": "replace"}
+
+    sig_low = CS.extract_cell_signals(r_low, gm_rec=gm_low, align_rec=ar_low)
+    sig_high = CS.extract_cell_signals(r_high, gm_rec=gm_high, align_rec=ar_high)
+
+    # 1. Backward compatibility when scorecard=None
+    plain_low = ORT.triage_cell(sig_low, current_char="為")
+    assert "scorer_p_error" not in plain_low
+    assert "scorer_top_reasons" not in plain_low
+    assert "high_risk_rank" not in plain_low
+
+    # 2. triage_cell with scorecard attaches rounded scorer_p_error and <=3 compact reasons
+    scored_low = ORT.triage_cell(sig_low, current_char="為", scorecard=card)
+    scored_high = ORT.triage_cell(sig_high, current_char="日", scorecard=card)
+    assert isinstance(scored_low["scorer_p_error"], float)
+    assert isinstance(scored_high["scorer_p_error"], float)
+    assert 0.0 <= scored_low["scorer_p_error"] < scored_high["scorer_p_error"] <= 1.0
+    assert isinstance(scored_high["scorer_top_reasons"], list)
+    assert 1 <= len(scored_high["scorer_top_reasons"]) <= 3
+    assert all(isinstance(s, str) for s in scored_high["scorer_top_reasons"])
+
+    # 3. triage_workspace sorts pending items by scorer_p_error desc with high_risk_rank
+    vol = tmp_path / "rank_vol"
+    cd = vol / "char_decide"
+    gm = vol / "glyph_match"
+    ar = vol / "align_ref"
+    cd.mkdir(parents=True)
+    gm.mkdir(parents=True)
+    ar.mkdir(parents=True)
+
+    page_cd = {
+        "char_decide": {
+            "page": 1,
+            "columns": [
+                {
+                    "col": 1,
+                    "chars": [
+                        {
+                            "id": "rk:1:1:1",
+                            "slot": 1,
+                            "admit": False,
+                            "char": "為",
+                            "channel": None,
+                            "provenance": "align",
+                            "evidence": {
+                                "trail_base": [True, "為", "match_ref"],
+                                "ledger": {"v": 2, "ref": ["為", "equal"], "lib": ["為", 0.96, "human", 0.08]},
+                            },
+                        },
+                        {
+                            "id": "rk:1:1:2",
+                            "slot": 2,
+                            "admit": False,
+                            "char": "日",
+                            "channel": None,
+                            "provenance": "align",
+                            "doubts": ["near_form", "tall_box"],
+                            "evidence": {"lib_origin": "missing"},
+                        },
+                    ],
+                }
+            ],
+        }
+    }
+    page_gm = {
+        "glyph_match": {
+            "columns": [
+                {
+                    "col": 1,
+                    "chars": [
+                        {"id": "rk:1:1:1", **gm_low},
+                        {"id": "rk:1:1:2", **gm_high},
+                    ],
+                }
+            ]
+        }
+    }
+    page_ar = {
+        "align_ref": {
+            "chars": [
+                {"id": "rk:1:1:1", **ar_low},
+                {"id": "rk:1:1:2", **ar_high},
+            ]
+        }
+    }
+    (cd / "p0001.json").write_text(json.dumps(page_cd, ensure_ascii=False), encoding="utf-8")
+    (gm / "p0001.json").write_text(json.dumps(page_gm, ensure_ascii=False), encoding="utf-8")
+    (ar / "p0001.json").write_text(json.dumps(page_ar, ensure_ascii=False), encoding="utf-8")
+
+    # Without scorecard: original scan order preserved, no scorer fields
+    rep_plain = ORT.triage_workspace(vol, ws="ws_rk", book="rank_vol")
+    assert "scorer" not in rep_plain
+    assert [it["cell_id"] for it in rep_plain["items"]] == ["rk:1:1:1", "rk:1:1:2"]
+    assert all("scorer_p_error" not in it and "high_risk_rank" not in it for it in rep_plain["items"])
+
+    # With scorecard: higher-risk rk:1:1:2 ranked #1 ahead of rk:1:1:1 (#2)
+    rep_scored = ORT.triage_workspace(vol, ws="ws_rk", book="rank_vol", scorecard=card)
+    assert rep_scored["scorer"]["fingerprint"] == card.fingerprint()
+    assert rep_scored["scorer"]["threshold_p_error"] == 0.005
+    assert rep_scored["scorer"]["high_risk_count"] >= 1
+    assert [it["cell_id"] for it in rep_scored["items"]] == ["rk:1:1:2", "rk:1:1:1"]
+    assert [it["high_risk_rank"] for it in rep_scored["items"]] == [1, 2]
+    assert rep_scored["items"][0]["scorer_p_error"] > rep_scored["items"][1]["scorer_p_error"]
+
+    # 4. CLI --scorecard bundled and explicit JSON path
+    cli_script = Path(__file__).resolve().parents[2] / "scripts" / "triage_open_reviews.py"
+    for spec in ("bundled", str(bundled_shadow_scorecard_path())):
+        out_json = tmp_path / f"cli_{Path(spec).stem}.json"
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(cli_script),
+                "--pack-dir",
+                str(vol),
+                "--ws",
+                "ws_rk",
+                "--book",
+                "rank_vol",
+                "--scorecard",
+                spec,
+                "--out-json",
+                str(out_json),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, proc.stderr
+        assert "high_risk=" in proc.stdout
+        written = json.loads(out_json.read_text(encoding="utf-8"))
+        assert [it["cell_id"] for it in written["items"]] == ["rk:1:1:2", "rk:1:1:1"]
+        assert written["items"][0]["high_risk_rank"] == 1
+        assert written["scorer"]["fingerprint"] == card.fingerprint()
+
+

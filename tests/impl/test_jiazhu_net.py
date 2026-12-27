@@ -116,3 +116,18 @@ def test_nested_pair_gate_param_default_off():
     assert "nested_pair_gate" not in RowSegmentParams().model_dump(context={"hash": True})
     assert RowSegmentParams(nested_pair_gate=0.5).model_dump()["nested_pair_gate"] == 0.5
     assert inspect.signature(RB.segment_column).parameters["nested_pair_gate"].default == 0.0
+
+
+def test_half_left_edge_keeps_full_right_half_glyph():
+    """右半单字（如「照」）左缘略过中线、中间带细缝时，half_left_edge 退到字左缘而不是像
+    forced_split_center 那样从字中劈开；左侧隔着空缝的碎墨不会被收进来。"""
+    from open_guji_cv.impl.keben import jiazhu_split as JS
+    patch = np.full((110, 200), 255, np.uint8)
+    patch[15:90, 90:115] = 0        # 左偏旁「日」（略过中线 100）
+    patch[15:90, 118:165] = 0       # 右偏旁「召」（与左偏旁隔 3px 细缝）
+    fc = JS.forced_split_center(patch, 128)
+    hle = JS.half_left_edge(patch, 128)
+    assert fc is not None and 115.0 <= fc <= 118.0   # forced_split_center 会劈进字中
+    assert 85.0 <= hle <= 90.0                       # half_left_edge 保住完整「日＋召」
+    patch[50:55, 20:25] = 0         # 左半孤立碎墨（隔着大空隙）
+    assert 85.0 <= JS.half_left_edge(patch, 128) <= 90.0  # 远处碎墨不会被收进来

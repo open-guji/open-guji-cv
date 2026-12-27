@@ -397,6 +397,15 @@ def right_half_left_edge(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) 
     return float(w // 2 + (int(solid[0]) if solid.size else 0))
 
 
+def half_left_edge(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -> float:
+    """右半单字（`jiazhu_net.adopt_half_tails` 孤格）的缝：从 `right_half_left_edge` 起
+    沿连着的笔画（列间空隙 ≤3px）向左退到字左缘，避免「照」这类左缘略过中线的单字被
+    `forced_split_center` 从字中劈开；左半隔着空缝的碎墨不会被收进来。"""
+    cx = right_half_left_edge(patch, ink_threshold)
+    x0 = tail_left_edge(patch, cx, ink_threshold, strip_rules=True, max_gap=3, min_ink=40)
+    return float(x0) if x0 is not None else cx
+
+
 def link_runs(entries: list[tuple[int, tuple[float, float] | None]],
               cc_min: float = CC_MIN) -> dict[int, float]:
     """列上下文：连续、缝对齐的夹注格 → `{格号: 缝中心}`。

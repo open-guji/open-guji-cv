@@ -51,3 +51,51 @@ def test_whole_char_cells_by_stroke_width():
     assert J.whole_char_cells(runs, {7}, patches, body=body) == {4}
     # 本列可比的正文格不到 3 格：不摘
     assert J.whole_char_cells(runs, {7}, patches, body={1, 2}) == set()
+
+
+def test_whole_char_cells_consensus_guard(monkeypatch):
+    """`whole_char_cells` 不摘 `layout_prior`（`forced_jiazhu`）与 `jiazhu_net`（`PAIR >= P_ADD`）达成共识的格；
+    其余情况（低把握、无先验、或 `jiazhu_net` 关闭）照常摘回整字。"""
+    from open_guji_cv.impl.keben import jiazhu_net as jn, row_boundaries as RB
+
+    cell_h, col_w, n_slots, y_pad = 150, 180, 6, 4
+    img = np.full((y_pad * 2 + n_slots * cell_h, col_w + 8), 255, np.uint8)
+    img[:, :4] = 0
+    img[:, -4:] = 0
+    img[:4, :] = 0
+    img[-4:, :] = 0
+    for k in range(n_slots):
+        y0 = y_pad + k * cell_h
+        if (k + 1) == 4:
+            # 稍微拉高两半以抵消 segment_column 切缝外扩的几像素，确保 h_min >= PAIR_FULL_H
+            p = np.full((cell_h, col_w), 255, np.uint8)
+            for x0, x1 in ((10, col_w // 2 - 8), (col_w // 2 + 8, col_w - 10)):
+                p[1:cell_h - 1, x0:x0 + 8] = 0
+                p[1:cell_h - 1, x1 - 8:x1] = 0
+                for y in (1, cell_h // 2, cell_h - 9):
+                    p[y:y + 8, x0:x1] = 0
+            img[y0:y0 + cell_h, 4:-4] = p
+        else:
+            img[y0:y0 + cell_h, 4:-4] = _body(8)
+
+    def _run(forced, net_name, prob):
+        big = np.array((0.99, 0.005, 0.005), np.float32)
+        monkeypatch.setattr(jn, "classify", lambda name, col, bounds: {
+            pos: (np.array(prob, np.float32) if pos == 4 else big) for pos in bounds})
+        r = RB.segment_column(img, period=cell_h, n_body_slots=n_slots, ref_w=col_w,
+                              jiazhu_pair_check=True, forced_jiazhu=forced, jiazhu_net=net_name)
+        assert r is not None
+        return sorted((c.sub or "") for c in r.cells if c.slot == 4)
+
+    pair_hi = (0.01, 0.95, 0.04)
+    pair_lo = (0.15, 0.80, 0.05)
+    pair_vhi = (0.001, 0.996, 0.003)
+
+    # (a) layout_prior + pair >= 0.90：不摘，保持 a/b 双行小注
+    assert _run({4}, "x", pair_hi) == ["a", "b"]
+    # (b) layout_prior 但 pair < 0.90：照常摘回整字
+    assert _run({4}, "x", pair_lo) == [""]
+    # (c) 无 layout_prior，即使 pair=0.996：照常摘回整字（防印泥/污点误报）
+    assert _run(None, "x", pair_vhi) == [""]
+    # (d) jiazhu_net 关闭：仅 layout_prior 不豁免，与旧行为一致
+    assert _run({4}, "", pair_vhi) == [""]

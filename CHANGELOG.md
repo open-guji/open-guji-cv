@@ -5,6 +5,34 @@
 
 ## [未发版]
 
+## [0.12.49] - 2026-12-27
+
+> 底库 `b51` 不变（自 `v0.12.48` 起 71 个底库文件 0 改动）。**指纹变更（对 `v0.12.48`）：`column_warp`、`column_band`、`column_end`、`column_geometry`、`row_segment`、`cell_shrink`、`char_decide`、`column_crop`、`column_gate`、`cut_gate` 起过期**（共 10 步，全 6 种版式 `default, keben, wenben, free, print, plain`；已出 v0.1 的册只标过期、不自动重跑）。
+
+- PATCH（CV2 12-27，`#2980` `1eed650fb`；**指纹变更：`row_segment`、`cell_shrink` 起过期**）：
+  - R5-1（`cell_shrink.ink_trim_box`）：扁字去墨点后若边缘因去点露出空白（`gap[i] > g0[i]`），保留 `min(out[i], max(0, gap[i] - p.max_px))`（兼顾 `TIGHT_MARGIN` 与 `keep_px`），不再整段清零留白（实测 `96mid1ogzk/99:40:1:8b`「一」由 `h=75, ink=0.103` 收至 `h=22, ink=0.3446`；对称处理竖扁字）。
+  - R5-4（`row_segment_pagemap._halves`）：缺失或空殆知阁语料目录时抛出清晰的 `FileNotFoundError` / `ValueError`，指明 `corpus/daizhige` 与 `[0-9][0-9][0-9][0-9].jsonl`。
+
+- PATCH（CV2 12-27，`#2979` `1ff3088ab`；**指纹变更：`row_segment` 起过期**，0 新开关）：修复史記（`988g3f0wsu`）两处 `row_segment` 边界：新增 `jiazhu_split.half_left_edge` 供 `adopt_half_tails` 切单半行右半字（修复 `20:64:3:15a`「照」被从中间腰斩）；新增 `_unmerge_trial_ok` 守卫 `layout_unmerge`（拒掉使 `scores[:3]` 变差或 `(bad, split)` 不变却拉长最大非空格高的试切，修复 `42:18:8:13a/b` 吞「是」字头）。
+
+- PATCH（CV2 12-27，`#2978` `44b5919d9`；**指纹变更：`row_segment` 起过期**，0 新开关）：修复全唐文两处真实单点：新增 `_restore_layout_body_slots` 恢复满列漏槽（`055:p188` `c1/c2` `21→22`）；新增 `_page_manual_seals` / `_blank_page_manual_seals` 在空白页清空手动印框（`source=='manual'`）内碎格（`055:p98` `c8/c9` `5→1`）。
+
+- PATCH（CV4 12-27，`#2977` `ae57171b6`；**指纹变更：无**）：`scripts/build_seg_gold.py` 增加 `--shift-space {col,page}`（缺省 `page`）并双报 `max_edge_col`、`max_edge_page`、`origin_shift_only`；新增 `scripts/render_seg_diff.py`（严格右上原点 `raw_page_px@top-right -> PIL top-left` 坐标变换与并排差异渲染）。
+
+- PATCH（CV2 12-27，`#2976` `6dfb47a62`；**指纹变更：`row_segment` 起过期**，同步影响共享 `code_deps` 的 `column_geometry`、`column_gate`，0 新开关）：`whole_char_cells()` 增加共识护栏，不再把 `layout_prior=notes` 与 `jiazhu_net`（`>= P_ADD`）达成共识的双行小注格摘回整字。
+
+- PATCH（CV2 12-27，`#2975` `285390bc3`；**指纹变更：`column_warp`、`column_band`、`column_end`、`column_geometry`、`column_crop`、`column_gate` 起过期**，0 新常量/开关）：`impl/keben/column.py` 底部 `second_layer` 的 `margin_profile` 回退在 `glued and hint is not None and j > hint + THIRD_NEAR_INNER` 时改用 `THIRD_MARGIN_T`（`0.95`），修复 `96mid1ogzk/03:97:9`「士→十」底横误裁。
+
+- FEAT（CV2 12-26，`#2973` `5ced71da4`；**指纹变更：无**）：新增三书分层切分金标语料构建器 `scripts/build_seg_gold.py`（`sample` / `stats`）、纯合成单测 `tests/eval/test_build_seg_gold.py` 与方案文档 `doc/2-切字/三书大金标切分集方案.md`。
+
+- PATCH（CV4 12-27，`97f6729fc` / `b3aae9116` / `d3728d872` / `309c4890f` / `e68d979f9` / `e308e531c`；**指纹变更：`char_decide` 起过期**）：
+  - `97f6729fc`：修引擎问题 `#A/#C/#D`（印框留白、不确定 `GLYPH_LIB_IND`、`ind=1` `pair_clf` 召回）及借库来源查询。
+  - `b3aae9116`：新增纯 JSON 单调校准打分卡 `CalibratedScorecard`（`admit_scorer.py`）、45 维 `CellSignals` 特征（`policy_features.py`）、LOGO 训练脚本（`scripts/train_admit_scorer.py`），并在 `config/gold_books.yaml` 增录 `candidate_gold`（全唐文 `995ejelvk0`、史記文渊阁 `988g3f0wsu`）。
+  - `d3728d872`：折叠 PAV 平台、缺省 `l2=0.001`、解包 `context_decision`、保护纯文本 `near_form` 召回。
+  - `309c4890f`：接入可选只读 shadow `CalibratedScorecard`，新增 `ai_lib` / `split_ref` 探针，豁免三方一致的 `split_pair`。
+  - `e68d979f9`：随仓附带 `config/admit_scorer_v2_char.json`（`thr=0.005`，登记入 `config/registry.yaml`），新增可选待审高危排序。
+  - `e308e531c`：修复 `DEC.SCORER_SHADOW_AGREE_RATE` 稀疏写入的分母偏差。
+
 ## [0.12.48] - 2026-12-26
 
 > 底库 `b51` 不变（`check_base_corpus.py` 核对 71 个文件一致）。**指纹变更（对 `v0.12.47`）：`column_band`、`row_segment`、`cut_gate`、`cell_shrink`、`cell_traits`、`char_decide`、`cell_state` 起过期**（共 7 步，全 6 种版式 `default, keben, wenben, free, print, plain`；已出 v0.1 的册只标过期、不自动重跑）。
