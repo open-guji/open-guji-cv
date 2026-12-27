@@ -519,3 +519,21 @@ _GV_B8 = "开关清理 12-27（CV3 批 5）：全库零覆写的 A/B 开关；�
 RETIRED.update({
     "glyph_vis.accept_legacy": Retired(False, "never", "0.1", "0.12.50", _GV_B8),
 })
+
+_CV3_B6_DEAD = "开关清理 12-27（CV3 批 6）：全库 D1＋guji-jobs 22,168 条任务零覆写、缺省关/空的开关，收成模块常量"
+_CV3_B6_CONST = "开关清理 12-27（CV3 批 6）：全库 D1＋guji-jobs 22,168 条任务零覆写的恒值参数，收成模块常量（always＝指纹补回原值逐位不变）"
+RETIRED.update({
+    # glyph_match (3 never + 1 always)
+    "glyph_match.same_cov": Retired(None, "never", "1.1", "0.12.50", _CV3_B6_DEAD),
+    "glyph_match.same_wmax": Retired(None, "never", "1.1", "0.12.50", _CV3_B6_DEAD),
+    "glyph_match.cell_budget_s": Retired(0.0, "never", "1.1", "0.12.50", _CV3_B6_DEAD),
+    "glyph_match.max_candidates": Retired(5, "always", "1.1", "0.12.50", _CV3_B6_CONST),
+    # cell_traits (1 always)
+    "cell_traits.cellq_keep": Retired(0.3, "always", "0.1", "0.12.50", _CV3_B6_CONST),
+    # glyph_ocr (1 always)
+    "glyph_ocr.topk": Retired(50, "always", "0.1", "0.12.50", _CV3_B6_CONST),
+    # rare_candidates (3 always)
+    "rare_candidates.k": Retired(10, "always", "1.0", "0.12.50", _CV3_B6_CONST),
+    "rare_candidates.struct_rerank": Retired(False, "always", "1.0", "0.12.50", _CV3_B6_CONST),
+    "rare_candidates.struct_probe": Retired("", "always", "1.0", "0.12.50", _CV3_B6_CONST),
+})

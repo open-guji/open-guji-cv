@@ -5,6 +5,30 @@
 
 ## [未发版]
 
+- PATCH（CV3 12-27，开关清理批 6＋性质化＋遥测守护；**指纹变更：无**，`glyph_match`/`cell_traits`/`glyph_ocr`/`rare_candidates` 4 步 `params_hash` 逐位零变化〔`in_dump="always"` 补回原值〕；`corpus_pin` 去掉残留非步骤名 `glyph_agree`）：
+  - 结合 D1＋`guji-jobs` 全量 22,168 条任务 `job.spec` 零覆写审计，退役 9 项字段并收成模块常量：`glyph_match.{same_cov,same_wmax,cell_budget_s}`（`never`）、`glyph_match.max_candidates=5`、`cell_traits.cellq_keep=0.3`、`glyph_ocr.topk=50`、`rare_candidates.{k=10,struct_rerank=False,struct_probe=""}`（`always`），重生成 `doc/3-识字/步骤与产物.md`。
+  - 新增 CV3 性质驱动配置层 `core/read_properties.py`（`carrier`/`taboo_strokes`/`is_dictionary`，纯数据零 `code_hash` 影响）及单测 `tests/core/test_read_properties.py`。
+  - `eval/bench.py` 归一化写入 `env.pins`／`env.pins_missing`，`eval/benches/read.py` 补 `"cov-only"`／`"n/a"` 哨兵（清 `TEL-BENCH-PINS-READ`），新增 `tests/eval/test_bench_read_pins.py`。
+  - 新增 `tests/guards/test_near_groups_fingerprint.py`（`config/near_groups/v2.json` sha 进指纹与 `CORPUS_STEPS`／`UNPINNED_LIVE_ITEMS` 同步守护）。
+  - 修 `eval/read_stats.py` 与 `eval/benches/read_vol.py` 读 `read_3d` 漏看 `char_decide` 的问题，去掉 `read_vol.py` 注入已退役 `cell_traits.enabled`；更新 `doc/3-识字/数据定义.md` 与 `doc/3-识字/开关性质化方案.md`。
+  - 联动外部仓 PR：`open-guji/guji-manager#2505`（内部候选表按置信度排序不再强排 `ref` 第一）、`open-guji-core/guji-scada#13`（增采 `methods_sha`/`ckpt`/`charset` 与 `read_%` 指标保底同步）。
+` 下追加条目。
+
+<<<<<<< HEAD
+=======
+- PATCH（CV3 12-27，开关清理批 6＋性质化＋遥测守护；**指纹变更：无**，`glyph_match`/`cell_traits`/`glyph_ocr`/`rare_candidates` 4 步 `params_hash` 逐位零变化〔`in_dump="always"` 补回原值〕；`corpus_pin` 去掉残留非步骤名 `glyph_agree`）：
+  - 结合 D1＋`guji-jobs` 全量 22,168 条任务 `job.spec` 零覆写审计，退役 9 项字段并收成模块常量：`glyph_match.{same_cov,same_wmax,cell_budget_s}`（`never`）、`glyph_match.max_candidates=5`、`cell_traits.cellq_keep=0.3`、`glyph_ocr.topk=50`、`rare_candidates.{k=10,struct_rerank=False,struct_probe=""}`（`always`），重生成 `doc/3-识字/步骤与产物.md`。
+  - 新增 CV3 性质驱动配置层 `core/read_properties.py`（`carrier`/`taboo_strokes`/`is_dictionary`，纯数据零 `code_hash` 影响）及单测 `tests/core/test_read_properties.py`。
+  - `eval/bench.py` 归一化写入 `env.pins`／`env.pins_missing`，`eval/benches/read.py` 补 `"cov-only"`／`"n/a"` 哨兵（清 `TEL-BENCH-PINS-READ`），新增 `tests/eval/test_bench_read_pins.py`。
+  - 新增 `tests/guards/test_near_groups_fingerprint.py`（`config/near_groups/v2.json` sha 进指纹与 `CORPUS_STEPS`／`UNPINNED_LIVE_ITEMS` 同步守护）。
+  - 修 `eval/read_stats.py` 与 `eval/benches/read_vol.py` 读 `read_3d` 漏看 `char_decide` 的问题，去掉 `read_vol.py` 注入已退役 `cell_traits.enabled`；更新 `doc/3-识字/数据定义.md` 与 `doc/3-识字/开关性质化方案.md`。
+  - 联动外部仓 PR：`open-guji/guji-manager#2505`（内部候选表按置信度排序不再强排 `ref` 第一）、`open-guji-core/guji-scada#13`（增采 `methods_sha`/`ckpt`/`charset` 与 `read_%` 指标保底同步）。
+
+- PATCH（CV3 12-27，开关清理批 5；**指纹变更：无**，`params_hash` 逐位不变〔缺省关、`in_dump="never"`〕；代码 hash 随 `glyph_vis` 改动变，3e 缺省关、没开的书产物不变）：退役 `glyph_vis.accept_legacy`（全库零覆写的 A/B 开关，旧 vis1 答案看过前后文，Step 不再认），登记 `core/retired_params.py`，`vis_queue` 同步不再认 legacy，重生成 `doc/3-识字/步骤与产物.md`。依据：SCADA `read_steps`、D1 覆写扫描（Step 3 各开关逐册覆写统计，见 `doc/3-识字/开关性质化方案.md`）。
+
+>>>>>>> cc23642 (CV3 开关清理批6＋性质化＋遥测守护：退役9项零覆写字段、新增read_properties、补env.pins与near_groups守护)
+## [未发版]
+
 ## [0.12.50] - 2026-12-27
 
 > 底库 `b51` 不变（自 `v0.12.49` 起 71 个底库文件 0 改动）。**指纹变更（对 `v0.12.49`）：`column_geometry`、`row_segment`、`cell_shrink`、`cell_traits`、`glyph_vis`、`column_gate`、`cut_gate` 起过期**（共 7 步，全 6 种版式 `default, keben, wenben, free, print, plain`；已出 v0.1 的册只标过期、不自动重跑）。

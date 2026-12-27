@@ -187,13 +187,10 @@ def test_diff_verdict_still_reports_best_candidate():
     assert empty.match(np.zeros((8, 8), np.uint8)).candidates == []
 
 
-def test_cell_budget_default_off_keeps_params_hash():
-    """每格预算缺省 0 = 关：不进 model_dump，旧产物的参数指纹逐位不变；开了才进指纹。"""
-    soft = STEPS["glyph_match"].spec.soft_params
-    a = GlyphMatchParams(db_fingerprint="aaaa")
-    assert "cell_budget_s" not in a.model_dump(mode="json")
-    assert params_hash(a, soft) == params_hash(GlyphMatchParams(db_fingerprint="aaaa", cell_budget_s=0), soft)
-    assert params_hash(a, soft) != params_hash(GlyphMatchParams(db_fingerprint="aaaa", cell_budget_s=20), soft)
+def test_cell_budget_retired():
+    """cell_budget_s 已于 12-27（CV3 批 6）退役：不在模型字段与 model_dump 里。"""
+    assert "cell_budget_s" not in GlyphMatchParams.model_fields
+    assert "cell_budget_s" not in GlyphMatchParams(db_fingerprint="aaaa").model_dump(mode="json")
 
 
 def test_match_deadline_raises_timeout():

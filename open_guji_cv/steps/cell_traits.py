@@ -51,6 +51,7 @@ P_BANDS_V1 = {"edges": [0.05, 0.3, 0.7], "defect": [0.006, 0.033, 0.071, 0.39], 
 #: 退役键登记在 `core/retired_params.py`（写了同值的配置照读不报错、指纹逐位不变）。
 SAME_MIN_REF = 3   # 本页同字参照至少几个才做同字对照（seg_defect 全册取 5；本页取 3）
 SAME_MARGIN = 2    # 同字参照只取离本列首末各这么多格以外的格（列中格，seg_defect 同）
+CELLQ_KEEP = 0.3   # cut_gate.quality_keep 兜底值（CV3 批 6 12-27：全库零覆写，收成常量）
 # enabled（2026-12-09 起缺省开）、alt_columns（12-21 起缺省开，备选切法列也出特征）、cellq（cut／merged／split 三键取第二步
 # 出口闸字框质量模型的头分；没有 quality_model 的列、不在评分里的格仍用 3d 自己的分）、p_map（每格 `evidence.p_map`，p 未校准前写
 # 原始分、`calibrated=False`）固定为开，分支已去掉。
@@ -61,9 +62,6 @@ class CellTraitsParams(BaseModel):
     residue_touch: bool = False
     """residue 只认贴着字块上／下边的块，不贴边的孤立墨点记进 stain 证据 `speck`，edge_blob 旗降到 0.3（2026-11-29，
     dataset `cell-traits/gold` v1：Sheldon 人裁 residue 误报多是背景污点）。缺省关，**只在开时进参数指纹**。"""
-
-    cellq_keep: float = 0.3
-    """cellq 的 `cut_gate.quality_keep` 兜底值：manifest 列里有 `quality_keep`（CV2 起，非缺省才落）就读它，否则用这里：已评而不在清单的格，三头分记「<它」。须与那本书 cut_gate 的值一致。"""
 
     p_bands: dict | None = Field(default_factory=lambda: dict(P_BANDS_V1))
     """分带校准表（2026-12-09，gold-random v1）：{"edges": [0.05, 0.3, 0.7], "defect": [p0,p1,p2,p3], "foreign": [p0,p1,p2,p3], "src": "…"}。
@@ -269,7 +267,7 @@ class CellTraitsStep(Step):
                         page_ink_med=ink_med[bool(r.sub)], conf3a=_conf3a(m), residue_touch=p.residue_touch)
                     ev["cut"]["ref_char"] = tc if ref is not None else None
                     qc = qcols.get(cc.col)
-                    keep = (qc or {}).get("keep") or p.cellq_keep    # manifest 记了该列的 quality_keep 就用它
+                    keep = (qc or {}).get("keep") or CELLQ_KEEP    # manifest 记了该列的 quality_keep 就用它
                     apply_cellq(scores, ev, qc, r.slot, r.sub, keep)
                     ev["p_map"] = {k: round(float(v), 4) for k, v in scores.items()}
                     ev["calibrated"] = False

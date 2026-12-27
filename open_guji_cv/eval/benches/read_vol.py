@@ -284,13 +284,15 @@ register(BenchSpec(
 # ------------------------------------------------------------------ 3d 整册
 def m3d_run(ctx: BenchCtx) -> Path:
     params = json.loads(json.dumps(ctx.params or {}))
-    params.setdefault("cell_traits", {})["enabled"] = True        # 3d 缺省关；体检要强制开
     return _run_step(ctx, "cell_traits", "glyph_match", params)
 
 
 def _admits(pv: Path, p: int) -> dict[str, bool]:
-    d = _load(pv / "seed_admit" / f"p{p:04d}.json", "seed_admit") or {}
-    return {c["id"]: bool(c.get("admit")) for c in _main_chars(d)}
+    for _step in ("char_decide", "seed_admit"):
+        d = _load(pv / _step / f"p{p:04d}.json", _step)
+        if d:
+            return {c["id"]: bool(c.get("admit")) for c in _main_chars(d)}
+    return {}
 
 
 def _q(xs: list[float], q: float):

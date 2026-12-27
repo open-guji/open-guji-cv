@@ -262,7 +262,7 @@ RULES: tuple[RuleSpec, ...] = (
              params=(), impl=f"{_M}._same_cell_rows"),
     RuleSpec(Rule.ELASTIC_VERIFY, Stage.MATCHER, 50,
              "前 k 名逐个弹性验证：cov ≥ same_cov 且 wmax ≤ same_wmax → same；cov ≥ 0.85 → unsure；否则 diff",
-             params=("same_cov", "same_wmax", "cell_budget_s"),
+             params=(),
              constants=("ELASTIC_COV_HIGH=0.996", "MISS_WMAX=12", "COV_LOW=0.85", "MAX_SHIFT=3",
                         "SCALES=(0.95,1.0,1.05)", "ELASTIC_TAU=1.5", "ELASTIC_BLOCK=16", "ELASTIC_LOCAL=1"),
              impl=f"{_V}.verify_pair_elastic；超时 → guard=timeout（steps.glyph_match._timeout_rec）"),

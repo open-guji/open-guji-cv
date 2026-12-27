@@ -191,7 +191,7 @@ def advset_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     _origin_split(m, gold_rows, "query_id", bad_near, "形近误认", Path(ctx.res["gold"]))
     items = [{"id": q, "ok": q not in bad_near, "variant_same": q in bad_var} for q in qids]
     r = BenchResult("read-3a-advset", ctx.book, ctx.vols, m, "形近误认", items=items, n=len(qids),
-                    env={"sim_model": d.get("sim_model")})
+                    env={"sim_model": d.get("sim_model") or "cov-only"})
     return r
 
 
@@ -475,7 +475,7 @@ def nearform_score(ctx: BenchCtx, pred: Path) -> BenchResult:
                   f"{label}两字间": x.get("two_way"), f"{label}n": x.get("n")}
     m["sim_model"] = d.get("sim_model")
     m["config_src"] = _config_src(ctx)
-    return BenchResult("read-3a-nearform", ctx.book, ctx.vols, m, "对家误认")
+    return BenchResult("read-3a-nearform", ctx.book, ctx.vols, m, "对家误认", env={"sim_model": d.get("sim_model") or "cov-only"})
 
 
 register(BenchSpec(
@@ -513,7 +513,7 @@ def sim_score(ctx: BenchCtx, pred: Path) -> BenchResult:
             if isinstance(r, dict):
                 m |= {f"{label}{algo} auroc": r.get("auroc"), f"{label}{algo} tpr@0.1%": _pct(r.get("tpr01")),
                       f"{label}{algo} rank1": _pct(r.get("rank1"))}
-    return BenchResult("read-3a-sim", ctx.book, ctx.vols, m, "cnn_qtw auroc")
+    return BenchResult("read-3a-sim", ctx.book, ctx.vols, m, "cnn_qtw auroc", env={"sim_model": d.get("sim_model") or d.get("model") or "cov-only"})
 
 
 register(BenchSpec(
@@ -559,7 +559,7 @@ def damaged_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     items = [{"id": it["query_id"], "ok": it["query_id"] not in bad, "kind": it.get("kind"),
               "false_same": bad.get(it["query_id"], False)} for it in its]
     r = BenchResult("read-3a-damaged", ctx.book, ctx.vols, m, "误放", items=items, n=len(items),
-                    env={"sim_model": d.get("sim_model")})
+                    env={"sim_model": d.get("sim_model") or "cov-only"})
     return r
 
 
@@ -746,7 +746,7 @@ def _rare_score(bench_id: str, primary: str, ctx: BenchCtx, pred: Path) -> Bench
         raise RuntimeError("emb top10 为 0：多半向量包坏了（静默假数，判失败）")
     items = _read_jsonl(Path(ctx.work) / "oov-rows.jsonl")
     r = BenchResult(bench_id, ctx.book, ctx.vols, m, primary, items=items, n=len(items),
-                    env={"ckpt": d.get("ckpt"), "charset": d.get("charset")})
+                    env={"ckpt": d.get("ckpt"), "charset": d.get("charset"), "emb": d.get("emb") or d.get("ckpt")})
     return r
 
 
@@ -795,7 +795,7 @@ def pairs_score(ctx: BenchCtx, pred: Path) -> BenchResult:
         if isinstance(d.get(og), dict):
             m[f"{og} 误放"] = d[og].get("fp")
     items = _read_jsonl(Path(ctx.work) / "pairs-rows.jsonl")
-    r = BenchResult("read-3a-pairs", ctx.book, ctx.vols, m, "knn 精度", items=items, n=len(items))
+    r = BenchResult("read-3a-pairs", ctx.book, ctx.vols, m, "knn 精度", items=items, n=len(items), env={"pins": {"glyph_lib": "n/a", "sim_model": "n/a"}})
     return r
 
 
@@ -828,7 +828,7 @@ def normalize_score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "已知缺陷层变了": len(kd.get("changed") or [])}
     items = [{"id": s["sample"], "ok": bool(s.get("passed", True)), "status": s.get("status"), "tier": s.get("tier")}
              for s in d.get("samples") or []]
-    r = BenchResult("read-normalize", ctx.book, ctx.vols, m, "回归门失败", items=items, n=len(items))
+    r = BenchResult("read-normalize", ctx.book, ctx.vols, m, "回归门失败", items=items, n=len(items), env={"pins": {"glyph_lib": "n/a", "sim_model": "n/a"}})
     return r
 
 
@@ -952,7 +952,7 @@ def vis_score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "答对率": round(100.0 * len(right) / len(answered), 2) if answered else None}
     items = [{"id": x["id"], "ok": bool(x["in_cands"]) if x["id"] not in ans else ans[x["id"]] == x["truth"],
               "trigger": x["trigger"], "answered": x["id"] in ans} for x in mini]
-    return BenchResult("read-3e-vis", ctx.book, ctx.vols, m, "触发格", items=items, n=len(items))
+    return BenchResult("read-3e-vis", ctx.book, ctx.vols, m, "触发格", items=items, n=len(items), env={"pins": {"glyph_lib": "n/a", "sim_model": "n/a"}})
 
 
 register(BenchSpec(
@@ -1333,7 +1333,7 @@ def traits_score(ctx: BenchCtx, pred: Path) -> BenchResult:
             m["金标·residue 亮格中污点"] = sum(1 for x in hit if x.get("seen_as") == "stain")
         for x in xs:
             items.append({"id": x["id"], "ok": (x["img"][key] >= t) == x["label"], "label": f"{key}:{x['label']}"})
-    return BenchResult("read-3d-traits", ctx.book, ctx.vols, m, "卡·误报率", items=items, n=len(items))
+    return BenchResult("read-3d-traits", ctx.book, ctx.vols, m, "卡·误报率", items=items, n=len(items), env={"pins": {"glyph_lib": "n/a", "sim_model": "n/a"}})
 
 
 register(BenchSpec(

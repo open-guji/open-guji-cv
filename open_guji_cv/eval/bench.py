@@ -594,6 +594,30 @@ def corpus_drift_warn_hit(environ=None) -> str | None:
     return f"{CORPUS_DRIFT_ENV}={v}" if str(v or "").strip().lower() == "warn" else None
 
 
+
+#: 写入 `env.pins` 的标准资源钉键（供 SCADA `live_sync` / `tvq_engine` 统一采集，TEL-BENCH-PINS-READ）
+PIN_KEYS: tuple[str, ...] = (
+    "cv", "cv_git", "glyph_pin", "glyph_lib", "sim_model", "emb",
+    "corpus", "dataset", "gold_tree", "methods_sha", "ckpt", "charset",
+)
+
+
+def _normalize_env_pins(spec: BenchSpec, env: dict[str, Any]) -> None:
+    """补齐 `env["pins"]`（保留已有的 `r.env["pins"]` 字段）；缺失必要资源钉时记 `env["pins_missing"]`。"""
+    raw = env.get("pins")
+    pins: dict[str, Any] = dict(raw) if isinstance(raw, dict) else {}
+    for k in PIN_KEYS:
+        v = env.get(k)
+        if v is not None and v != "" and k not in pins:
+            pins[k] = v
+    if pins:
+        env["pins"] = pins
+    need_pin = [k for k, need in (("glyph_lib", "glyph_lib"), ("corpus", "corpus"))
+                if need in spec.needs and k not in pins and k not in env and not (k == "glyph_lib" and ("glyph_pin" in pins or "glyph_pin" in env))]
+    if need_pin:
+        env["pins_missing"] = need_pin
+
+
 def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> BenchResult:
     """跑一次：run → score → 对照 → 护栏。缺资源由调用方先判（manager），这里只兜异常不兜假通过。"""
     t0 = time.time()
@@ -622,6 +646,7 @@ def execute(spec: BenchSpec, ctx: BenchCtx, against: Path | None = None) -> Benc
     r.env = {**ctx.env, **r.env}
     r.env["score_rev"] = spec.score_rev
     r.env["params_effective"] = effective_params(spec, ctx)
+    _normalize_env_pins(spec, r.env)
     r.primary_dir = spec.primary_dir
     if corpus_drift_warn_hit():
         r.env["corpus_drift_warn"] = True                # 可信门第 6 条判 failed

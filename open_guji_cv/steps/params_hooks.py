@@ -69,10 +69,6 @@ def _with_book_real_proto(p: BaseModel, ctx: "RunContext") -> BaseModel:
 
     def _fp(real_proto) -> str:
         fp = full_fingerprint(real_proto=real_proto)
-        if p.struct_probe:
-            import hashlib
-            pp = Path(p.struct_probe)
-            fp += ":probe=" + (hashlib.sha1(pp.read_bytes()).hexdigest()[:12] if pp.exists() else "missing")
         return fp
 
     from ..clustering.cnn_candidates import book_real_proto, full_fingerprint
@@ -172,10 +168,6 @@ def _with_book_gw(p: BaseModel, ctx: "RunContext") -> BaseModel:
 
     def _fp(gw_enabled) -> str:
         fp = full_fingerprint(real_proto=real_proto, gw_enabled=gw_enabled)
-        if p.struct_probe:
-            import hashlib
-            pp = Path(p.struct_probe)
-            fp += ":probe=" + (hashlib.sha1(pp.read_bytes()).hexdigest()[:12] if pp.exists() else "missing")
         return fp
 
     if p.model_fingerprint != _fp(None):

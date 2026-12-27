@@ -72,3 +72,12 @@ def test_alt_cols_read_alt_columns(tmp_path):
     (v / "char_decide/p0001.json").write_text(json.dumps({"char_decide": {"alt_cols": [], "columns": []}}), encoding="utf-8")
     s = read_stats(v)
     assert s[("read_3a", "cells")].value == 2 and s[("read_3a", "same_rate")].value == 0.5
+
+
+def test_read_3d_prefers_char_decide_over_seed_admit(tmp_path):
+    """3d bright_admitted 优先读 char_decide（迁出 seed_admit 的册也能出数）。"""
+    v = tmp_path / "01"
+    _w(v, "cell_traits", 1, [{"id": "a", "scores": {"cut": 0.7}}, {"id": "b", "scores": {"cut": 0.1}}])
+    _w(v, "char_decide", 1, [{"id": "a", "admit": True}, {"id": "b", "admit": False}])
+    s = read_stats(v)
+    assert s[("read_3d", "bright_admitted.cut")].value == 1.0

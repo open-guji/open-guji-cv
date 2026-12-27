@@ -159,15 +159,17 @@ def read_stats(vol_dir: str | Path, pages: list[int] | None = None) -> dict[tupl
             out[("read_3c", "triggered_rate")] = Stat(_rate(trig_n, cells_n))
             out[("read_3c", "missing_rate")] = Stat(_rate(missing, trig_n))
 
-    # ---- 3d（放行格另报，需要 seed_admit 产物）
+    # ---- 3d（放行格另报，优先读 char_decide，回落 seed_admit）
     fd = files("cell_traits")
     if fd:
         rows, keys = [], set()
         for f in fd:
             adm = {}
-            fs = vol / "seed_admit" / f.name
-            if fs.is_file():
-                adm = {c["id"]: bool(c.get("admit")) for c in _cells(fs, "seed_admit")}
+            for _step in ("char_decide", "seed_admit"):
+                fs = vol / _step / f.name
+                if fs.is_file():
+                    adm = {c["id"]: bool(c.get("admit")) for c in _cells(fs, _step)}
+                    break
             for c in _cells(f, "cell_traits"):
                 s = {k: float(v) for k, v in (c.get("scores") or {}).items() if v is not None}
                 keys |= set(s)
