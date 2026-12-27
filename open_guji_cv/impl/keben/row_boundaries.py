@@ -2397,7 +2397,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                 keep={pos for pos in nonblank if _forced(pos)}
                 | set(solo) | one_half | main_pos,
                 lone_veto={q for p_ in solo for q in (p_ - 1, p_ + 1)},
-                split_center=lambda pos: jiazhu_split.forced_split_center(jzp[pos], ink_threshold),
+                split_center=lambda pos: jiazhu_split.half_left_edge(jzp[pos], ink_threshold),
                 ink_frac=lambda pos: float((jzp[pos] < ink_threshold).mean()))
         # 夹注缝吸附（`row_segment.jiazhu_seam_snap`）：量不出缝、补进段的格（分类器 second_opinion／段端收编取 `forced_split_center`），
         # 缝离上下 ±3 格量到的缝中位数超过容差的吸过去（康熙字典 v03：右行已空、左行一个字的格，中点缝把字劈成两半）。
