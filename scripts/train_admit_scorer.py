@@ -323,14 +323,25 @@ def fit_isotonic_pav(
         if ys[i] < ys[i - 1]:
             ys[i] = ys[i - 1]
 
-    return tuple(xs), tuple(ys)
+    # Collapse redundant interior knots along constant-y plateaus (identical linear interpolation).
+    c_xs: list[float] = [xs[0]]
+    c_ys: list[float] = [ys[0]]
+    for i in range(1, len(xs) - 1):
+        if abs(ys[i] - c_ys[-1]) <= 1e-12 and abs(ys[i + 1] - ys[i]) <= 1e-12:
+            continue
+        c_xs.append(xs[i])
+        c_ys.append(ys[i])
+    c_xs.append(xs[-1])
+    c_ys.append(ys[-1])
+
+    return tuple(c_xs), tuple(c_ys)
 
 
 def fit_monotonic_scorecard(
     X_rows: Sequence[Mapping[str, float]],
     y_correct: Sequence[int | bool | float],
     *,
-    l2: float = 1.0,
+    l2: float = 0.001,
     sample_weights: Optional[Sequence[float]] = None,
     target_max_error: float = 0.002,
     metadata: Optional[Mapping[str, str]] = None,
@@ -435,7 +446,7 @@ def leave_one_group_out_cv(
     rows: Sequence[Mapping[str, Any]],
     group_key: str = "book",
     *,
-    l2: float = 1.0,
+    l2: float = 0.001,
     target_max_error: float = 0.002,
     _force_pure_python: bool = False,
 ) -> dict[str, Any]:
@@ -522,7 +533,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--out-model-json", required=True, help="Output CalibratedScorecard JSON path")
     parser.add_argument("--out-cv-json", default=None, help="Optional output LOGO CV report JSON path")
     parser.add_argument("--group-key", default="book", help="Grouping field for LOGO CV (default: book)")
-    parser.add_argument("--l2", type=float, default=1.0, help="L2 regularization strength (default: 1.0)")
+    parser.add_argument("--l2", type=float, default=0.001, help="L2 regularization strength (default: 0.001)")
     parser.add_argument(
         "--target-error",
         type=float,

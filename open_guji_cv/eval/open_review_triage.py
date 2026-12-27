@@ -434,7 +434,8 @@ def triage_workspace(
         pname = pf.name
         gm = _unwrap_kind(_load_json(vol_dir / "glyph_match" / pname), "glyph_match") if aux_present["glyph_match"] else None
         align = _unwrap_kind(_load_json(vol_dir / "align_ref" / pname), "align_ref") if aux_present["align_ref"] else None
-        ctx = _unwrap_kind(_load_json(vol_dir / "context_decide" / pname), "context_decide") if aux_present["context_decide"] else None
+        raw_ctx = _load_json(vol_dir / "context_decide" / pname) if aux_present["context_decide"] else None
+        ctx = (_unwrap_kind(raw_ctx, "context_decision") or _unwrap_kind(raw_ctx, "context_decide")) if raw_ctx is not None else None
         cstate = _unwrap_kind(_load_json(vol_dir / "cell_state" / pname), "cell_state") if aux_present["cell_state"] else None
         cshrink = _unwrap_kind(_load_json(vol_dir / "cell_shrink" / pname), "cell_shrink") if aux_present["cell_shrink"] else None
         cgate = _unwrap_kind(_load_json(vol_dir / "cut_gate" / pname), "cut_gate") if aux_present["cut_gate"] else None

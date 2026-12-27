@@ -641,3 +641,24 @@ def test_bug_a_seal_blank_admitted_in_engine():
     assert res_pend.reason_code == "hold:no_support"
 
 
+def test_text_only_ind2_does_not_override_near_form_when_lib_opposes():
+    """W14 实测：待审 hard_pair 格仅靠纯文本 AI_JUDGMENT+TEXT_REF 且视觉 lib_top 反对时，不得覆写 near_form_risk 翻正。"""
+    rec = AdmitRec(id="40:55:2:10a", slot=10, sub="a", admit=False, char="曰", channel=None, doubts=["near_form"])
+    gm_opp = {"candidates": [["日", 0.96], ["曰", 0.94]], "verdict": "unsure"}
+    gm_ok = {"candidates": [["曰", 0.96], ["日", 0.94]], "verdict": "unsure"}
+    align = {"align_char": "曰", "align_op": "equal"}
+    ctx = {"char": "曰", "source": "context", "margin": 0.85}
+
+    sig_opp = CS.extract_cell_signals(rec, gm_rec=gm_opp, align_rec=align, ctx_rec=ctx)
+    assert sig_opp.groups_for("曰") == frozenset({"AI_JUDGMENT", "TEXT_REF"})
+    res_opp = AP.decide_admit(sig_opp, mode="engine", current_admit=False, current_char="曰")
+    assert res_opp.admit is False
+    assert res_opp.reason_code == "hold:near_form_risk"
+
+    # When visual lib_top agrees with pick.char, AI_JUDGMENT+TEXT_REF may still proceed
+    sig_ok = CS.extract_cell_signals(rec, gm_rec=gm_ok, align_rec=align, ctx_rec=ctx)
+    res_ok = AP.decide_admit(sig_ok, mode="engine", current_admit=False, current_char="曰")
+    assert res_ok.admit is True
+
+
+

@@ -492,11 +492,18 @@ def _evaluate_engine(
             if gate and gate in plus_gates:
                 trail_plus_supports.append(sr.id)
 
+    base_admit = bool(sig.legacy_trail_base[0]) if sig.legacy_trail_base is not None else bool(current_admit)
+    lib_opposes_pick = bool(sig.candidates.lib_top and pick.char and sig.candidates.lib_top != pick.char)
+    text_only_ind = bool(ind_groups) and (ind_groups <= frozenset({"AI_JUDGMENT", "TEXT_REF"}))
+
     blocking_soft: Optional[PolicyRule] = None
     for rule in soft_rules:
         if _rule_hit(rule, sig, minus_gates, plus_gates):
             triggered.append(rule.id)
-            if rc in rule.exempt_sources or ind_n >= 2:
+            can_ind_override = ind_n >= 2 and not (
+                rule.id == "near_form_risk" and not base_admit and text_only_ind and lib_opposes_pick
+            )
+            if rc in rule.exempt_sources or can_ind_override:
                 overridden.append(rule.id)
             elif blocking_soft is None:
                 blocking_soft = rule
@@ -511,8 +518,6 @@ def _evaluate_engine(
             overridden_risks=tuple(overridden),
             probes=probes,
         )
-
-    base_admit = bool(sig.legacy_trail_base[0]) if sig.legacy_trail_base is not None else bool(current_admit)
 
     # Resolved blank-under-seal cell (admit=True, char=None, channel="seal")
     if pick.char is None and sig.source.channel == "seal" and (base_admit or bool(trail_plus_supports)):
