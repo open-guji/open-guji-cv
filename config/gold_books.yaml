@@ -6,7 +6,7 @@
 # How to add a future mature book:
 #   - ws: Workspace / book ID (e.g. "96mid1ogzk")
 #   - name: Human-readable book name
-#   - tier: Quality tier ("gold" | "silver_gold" | "near_gold")
+#   - tier: Quality tier ("gold" | "silver_gold" | "near_gold" | "candidate_gold")
 #   - book_type: Edition / layout type (e.g. "keben", "xieben")
 #   - est_error_rate_max: Estimated upper bound on residual gold error rate (0-1 float)
 #   - default_sample_vols: Default volume names for routine regression runs (empty list if none pinned yet)
@@ -19,3 +19,17 @@ books:
     est_error_rate_max: 0.0001
     default_sample_vols: []
     notes: "Wuyingdian Imperial Siku Zongmu (keben); mature near-gold baseline for CV4 regression & Wilson CI benchmarking."
+  - ws: "995ejelvk0"
+    name: "全唐文"
+    tier: candidate_gold
+    book_type: keben
+    est_error_rate_max: 0.0005
+    default_sample_vols: []
+    notes: "60 fine vols, 1.74M cells, 0.030% open, 22,973 human cells"
+  - ws: "988g3f0wsu"
+    name: "史记文渊阁"
+    tier: candidate_gold
+    book_type: xieben
+    est_error_rate_max: 0.0005
+    default_sample_vols: []
+    notes: "42 vols, 1.07M cells, 0.032% open, 14,083 human cells, cross-domain xieben"
