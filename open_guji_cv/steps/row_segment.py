@@ -710,10 +710,13 @@ def _despeckled_ok(items, img, ink_threshold: int = 128) -> bool:
     return mi > 0 and all(a >= 0.3 * mi or w >= 0.6 * mw for a, w in zip(ink, wid))
 
 
-def _despeckle(img, k: int, ink_threshold: int = 128, near: float = 0.15):
+def _despeckle(img, k: int, ink_threshold: int = 128, near: float = 0.15,
+               mapper=None, seals=None):
     """去印泥斑点（`roster_seal_despeckle`）：墨做 k×k 开运算；开剩的块里，面积 ≥10k² 的算字的主干，
     离主干不到 `near`（缺省 0.15）列宽的块（字的零碎笔画）一并留，其余（印泥残点、印边残段）丢；再膨胀 k+2 回到笔画边，
-    盖住的墨照原图留，其余抹白（史記 07 册 p2 列图宽约 200 px，k＝6 字形完好、印泥与印边只剩极少细点）。"""
+    盖住的墨照原图留，其余抹白（史記 07 册 p2 列图宽约 200 px，k＝6 字形完好、印泥与印边只剩极少细点）。
+    传了 `mapper` 与 `seals` 时只抹落在印框内的行，印外的干净纸面（如史記 p2 下半列的「遷／撰／駰／隱」）原样保留，
+    避免细笔画或离主干远的偏旁被误抹。"""
     import cv2
     import numpy as np
     g = img if img.ndim == 2 else img.mean(axis=2)
@@ -727,7 +730,22 @@ def _despeckle(img, k: int, ink_threshold: int = 128, near: float = 0.15):
     body = np.isin(lab, sorted(hit)).astype(np.uint8)
     keep = (cv2.dilate(body, np.ones((k + 2, k + 2), np.uint8)) > 0) & (ink > 0)
     out = img.copy()
-    out[~keep] = 255
+    if mapper is not None and seals:
+        w_max = float(max(0, g.shape[1] - 1))
+        in_seal = np.fromiter(
+            (
+                any(min(x0, x1) < s[2] and s[0] < max(x0, x1) and s[1] <= (y0 + y1) / 2.0 <= s[3]
+                    for s in seals)
+                for y in range(g.shape[0])
+                for x0, y0 in (mapper.to_page_tr(0.0, float(y)),)
+                for x1, y1 in (mapper.to_page_tr(w_max, float(y)),)
+            ),
+            dtype=bool,
+            count=g.shape[0],
+        )
+        out[(~keep) & in_seal[:, None]] = 255
+    else:
+        out[~keep] = 255
     return out
 
 
@@ -3773,14 +3791,17 @@ class RowSegmentStep(Step):
         imgs = [(ctx.image("column_image", column_key(page, gc.col)), gc.content_x) for gc in admitted]
         despeckle = despeckle or set()
         if despeckle:
-            imgs = [(_despeckle(im, p.roster_seal_despeckle, INK_THRESHOLD, p.roster_seal_despeckle_near.get(page, {}).get(gc.col, 0.15)) if gc.col in despeckle else im, cx)
-                    for gc, (im, cx) in zip(admitted, imgs)]
             seals_d = _page_seals(ctx, page)
             for i, gc in enumerate(admitted):
+                if gc.col not in despeckle:
+                    continue
                 wrec = wins.column(gc.col)
-                if gc.col in despeckle and wrec is not None:
-                    mp = ColumnMapper.of(page_w, wrec)
-                    imgs[i] = (_clear_seal_top_residue(imgs[i][0], mp, seals_d, INK_THRESHOLD), imgs[i][1])
+                mp = ColumnMapper.of(page_w, wrec) if wrec is not None else None
+                near = p.roster_seal_despeckle_near.get(page, {}).get(gc.col, 0.15)
+                im_d = _despeckle(imgs[i][0], p.roster_seal_despeckle, INK_THRESHOLD, near, mapper=mp, seals=seals_d)
+                if mp is not None:
+                    im_d = _clear_seal_top_residue(im_d, mp, seals_d, INK_THRESHOLD)
+                imgs[i] = (im_d, imgs[i][1])
         scorer = None
         if p.roster_glyph_refine:
             # 库缺失/为空时 scorer 为 None → 只走几何切分，不报错（职名页本来就有人核兜底）
