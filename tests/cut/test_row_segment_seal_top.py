@@ -51,3 +51,38 @@ def test_no_seal_or_outside_rim_kept():
     _char(img, 700, 820)
     assert (_clear_seal_top_residue(img, _Map(), SEAL) == img).all()
     assert (_clear_seal_top_residue(img, _Map(), []) == img).all()
+
+
+def test_vertical_seal_bar_and_trailing_stub_cleared():
+    img = _col(w=200, h=1400)
+    _char(img, 10, 740)                  # 6 个真字（居中宽墨）
+    img[765:785, 104:120] = 0            # 尾部小残点（gap=25）
+    img[920:1340, 95:125] = 0            # 厚竖直印边残条（h=420 > 0.9*w, strip≈1.0）
+    out = _clear_seal_top_residue(img, _Map(), SEAL)
+    assert (out[10:740] == img[10:740]).all()
+    assert (out[765:785] == 255).all()
+    assert (out[920:1340] == 255).all()
+
+
+def test_slender_vertical_seal_bar_cleared_but_short_dot_kept():
+    img = _col(w=210, h=1300)
+    _char(img, 10, 700)
+    img[720:740, 100:112] = 0            # 短小中间孤点（h=20 < 0.4*w）且下方还有字段 → 不删
+    img[760:860, 40:160] = 0             # 另一字
+    img[1090:1210, 110:140] = 0          # 细长印边残条（h=120 >= 0.4*w, xspan=30 < 0.25*w, h/xspan=4）
+    out = _clear_seal_top_residue(img, _Map(), SEAL)
+    assert (out[10:700] == img[10:700]).all()
+    assert (out[720:740] == img[720:740]).all()
+    assert (out[760:860] == img[760:860]).all()
+    assert (out[1090:1210] == 255).all()
+
+
+def test_offcenter_multipiece_top_rim_corner_cleared():
+    img = _col(w=200, h=1000)
+    img[5:80, 10:55] = 0                 # 偏左印角残块（strip=1.0, dx < -0.2w）
+    img[92:110, 15:45] = 0               # 第二截窄印边残块，紧贴首字（gap=22）
+    _char(img, 132, 800, x0=40, x1=160)
+    out = _clear_seal_top_residue(img, _Map(), SEAL)
+    assert (out[5:110] == 255).all()
+    assert (out[132:800] == img[132:800]).all()
+

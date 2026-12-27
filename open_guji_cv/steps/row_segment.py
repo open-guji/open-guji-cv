@@ -733,12 +733,19 @@ def _despeckle(img, k: int, ink_threshold: int = 128, near: float = 0.15):
 
 def _clear_seal_top_residue(img, mapper, seals, ink_threshold: int = 128, rim: float = 0.08,
                             gap_w: float = 0.3, narrow_w: float = 0.25, narrow_frac: float = 0.85):
-    """去印点后列顶的印边残块抹白（`roster_seal_despeckle` 的列）。列图墨按行分段（空白 ≥ 8 行算断），
-    第一段的上端落在某方印上边的边带里（离印上边不到 `rim`×印高）、且它不像字：
-    高不过一列宽、与下一段隔开 ≥ `gap_w`×列宽空白（印上边框的印泥块，02 册 p2 c4–c6、04 册 p2 c4），
-    或 `narrow_frac` 以上的墨挤在 `narrow_w`×列宽的一条竖带里（贴列边的界行残线，10 册 p2 c6；
-    字的墨横向散开，01–10 册卷首页列首段实测 ≤0.67）。开运算去不掉这些成团、成线的墨，
-    职名分支按整理本字数切会把它算成首字，整列错一格、末两字并成一格。题列首字（「欽」「史」）贴着下一字、墨宽，不动。"""
+    """去印点后列内残留的印边残块抹白（`roster_seal_despeckle` 的列）。列图墨按行分段（空白 ≥ 8 行算断），
+    只对落在某方印框内的段生效：
+    1. 竖直印边残条（厚印框在 k×k 开运算后仍成条留下，如史記 20/30/35/38 册 p2 c1 `書` 下）：
+       `narrow_frac` 以上墨挤在 `narrow_w`×列宽竖带里且高 > 0.9×列宽，或 ≥0.90 墨在竖带里、
+       横跨 < `narrow_w`×列宽、高 ≥ 0.4×列宽 且 高 ≥ 1.5×横跨（不误伤 10–39 px 的小孤点或正文字）；
+    2. 列顶印上边残块（循环清，避免拆成两截只清第一截，如史記 38 册 p2 c7 `西` 上角残与 35 册 p2 c4）：
+       段上端离印上边 < `rim`×印高，且满足其一：高 ≤ 列宽且与下一段隔 ≥ `gap_w`×列宽空白
+       （印上边框的印泥块，02 册 p2 c4–c6、04 册 p2 c4），或 `narrow_frac` 以上墨挤在
+       `narrow_w`×列宽的一条竖带里（贴列边的界行残线，10 册 p2 c6），或高 ≤ 列宽、
+       横向重心偏离整列重心 ≥ 0.20×列宽且竖带占比 ≥ 0.75（偏一侧的印角残块）。
+    3. 列尾孤立小残点（清掉竖直印边残条后留下的细碎印边残段，如史記 20/30/38 册 p2）：
+       至少 2 段时，末段高与横跨均 ≤ 0.15×列宽、竖带占比 ≥ 0.90、与上一段隔 ≥ 12 行且墨量 < 剩余墨的 5%。
+    题列首字（「欽」「史」）居中、贴着下一字、墨宽，不动。"""
     import numpy as np
     if mapper is None or not seals:
         return img
@@ -749,20 +756,90 @@ def _clear_seal_top_residue(img, mapper, seals, ink_threshold: int = 128, rim: f
     if not len(rows):
         return img
     cut = np.flatnonzero(np.diff(rows) > 8)
-    starts = np.r_[rows[0], rows[cut + 1]]
-    ends = np.r_[rows[cut], rows[-1]] + 1
-    y0, y1 = int(starts[0]), int(ends[0])
-    px, py = mapper.to_page_tr(w / 2.0, float(y0))
-    if not any(s[0] <= px <= s[2] and abs(py - s[1]) < rim * (s[3] - s[1]) for s in seals):
-        return img
-    colsum = ink[y0:y1].sum(axis=0).astype(float)
+    starts = [int(x) for x in np.r_[rows[0], rows[cut + 1]]]
+    ends = [int(x) for x in np.r_[rows[cut], rows[-1]] + 1]
     k = max(1, int(narrow_w * w))
-    strip = float(np.convolve(colsum, np.ones(k), "valid").max()) / max(1.0, float(colsum.sum()))
-    gap = float(starts[1] - y1) if len(starts) > 1 else float(h)
-    if not ((y1 - y0 <= w and gap >= gap_w * w) or strip >= narrow_frac):
-        return img
-    out = img.copy()
-    out[y0:y1] = 255
+
+    def _stats(y0: int, y1: int) -> tuple[float, int, float, float]:
+        cs = ink[y0:y1].sum(axis=0).astype(float)
+        tot = float(cs.sum())
+        xs = np.nonzero(cs > 0)[0]
+        xspan = int(xs[-1] - xs[0] + 1) if len(xs) else 0
+        cx = float((np.arange(w) * cs).sum() / max(1.0, tot))
+        win = min(k, len(cs))
+        strip = float(np.convolve(cs, np.ones(win), "valid").max()) / max(1.0, tot) if tot > 0 else 0.0
+        return tot, xspan, cx, strip
+
+    def _in_seal(y0: int, y1: int) -> bool:
+        px, py = mapper.to_page_tr(w / 2.0, (y0 + y1) / 2.0)
+        return any(s[0] <= px <= s[2] and s[1] <= py <= s[3] for s in seals)
+
+    def _in_top_rim(y0: int) -> bool:
+        px, py = mapper.to_page_tr(w / 2.0, float(y0))
+        return any(s[0] <= px <= s[2] and abs(py - s[1]) < rim * (s[3] - s[1]) for s in seals)
+
+    out = img
+    changed = False
+
+    def _erase(y0: int, y1: int) -> None:
+        nonlocal out, changed
+        if not changed:
+            out = img.copy()
+            changed = True
+        out[y0:y1] = 255
+
+    # 1. 印框内的竖直印边残条（至少留一段，不把整列清光）
+    vbars = []
+    for i, (y0, y1) in enumerate(zip(starts, ends)):
+        tot, xspan, _cx, strip = _stats(y0, y1)
+        bh = y1 - y0
+        if _in_seal(y0, y1) and (
+            (strip >= narrow_frac and bh > 0.9 * w)
+            or (strip >= 0.90 and xspan < narrow_w * w and bh >= 0.4 * w and bh >= 1.5 * xspan)
+        ):
+            vbars.append(i)
+    if vbars and len(vbars) < len(starts):
+        drop = set(vbars)
+        for i in vbars:
+            _erase(starts[i], ends[i])
+        starts = [starts[i] for i in range(len(starts)) if i not in drop]
+        ends = [ends[i] for i in range(len(ends)) if i not in drop]
+
+    # 2. 列顶印上边残块（基于清掉竖条后的剩余墨重心）
+    rem_col = np.zeros(w, dtype=float)
+    for y0, y1 in zip(starts, ends):
+        rem_col += ink[y0:y1].sum(axis=0)
+    cx_all = float((np.arange(w) * rem_col).sum() / max(1.0, float(rem_col.sum())))
+    while len(starts) > 1:
+        y0, y1 = starts[0], ends[0]
+        if not _in_top_rim(y0):
+            break
+        _tot, _xspan, cx, strip = _stats(y0, y1)
+        gap = float(starts[1] - y1)
+        if not ((y1 - y0 <= w and gap >= gap_w * w)
+                or strip >= narrow_frac
+                or (y1 - y0 <= w and abs(cx - cx_all) >= 0.20 * w and strip >= 0.75)):
+            break
+        _erase(y0, y1)
+        starts.pop(0)
+        ends.pop(0)
+
+    # 3. 列尾孤立小残点（印框内、与上一段隔开、极窄极少墨）
+    tot_left = max(1.0, float((out < ink_threshold).sum()) if changed else float(ink.sum()))
+    while len(starts) >= 2:
+        y0, y1 = starts[-1], ends[-1]
+        if not _in_seal(y0, y1):
+            break
+        tot, xspan, _cx, strip = _stats(y0, y1)
+        gap_prev = float(y0 - ends[-2])
+        if y1 - y0 <= 0.15 * w and xspan <= 0.15 * w and strip >= 0.90 and gap_prev >= 12 and tot < 0.05 * tot_left:
+            _erase(y0, y1)
+            starts.pop()
+            ends.pop()
+            tot_left = max(1.0, tot_left - tot)
+        else:
+            break
+
     return out
 
 
