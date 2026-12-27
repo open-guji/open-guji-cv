@@ -5,6 +5,10 @@
 
 ## [未发版]
 
+- PATCH（CV2 12-26，热修恢复批 2 线上冲突字段 + `seg_properties` 试点修复）：
+  - 恢复 `#2954`（批 2）误退役但线上 D1 仍在用（共 1,092 处 `RetiredParamError` 冲突）的 10 项字段，移除其在 `core/retired_params.py` 的登记并逐字还原 `#2954` 前的参数缺省、条件 dump 与运行时行为（未启用的册保持原行为与 `params_hash` 不变；其余 12 项批 2 零冲突字段继续退役）：`row_segment`（`82 → 87`：`jiazhu_edge_trim`、`layout_off_always`、`layout_off_tol`、`page_map_expect`、`roster_grid_slots`）、`column_band`（`8 → 10`：`stroke_guard_rows`、`stroke_guard_narrow_reach`）、`column_warp`（`6 → 7`：`rebinarize`）、`cut_gate`（`27 → 29`：`cut_inward_gap_blob`、`cut_inward_gap_exempt`）。CV2 7 步总计 **`170 → 180`（较 `278` 累计 `-98 / -35.3%`）**。
+  - 修 `core/seg_properties.py` 在 588 册试点（`#2969`）暴露的 2 处细节：① `derive_roster_anchor(title)` 增加剥离尾部括号附注（`（...）`／`(...)`）及 `·卷首.*` 后缀，`expand_seg_properties`／`merge_into_params`／`diff_explicit_vs_properties` 增加 `auto_roster_anchor: bool = False`（缺省关，避免存量册迁移平白多出 `roster_title_anchor` 指纹差）；② `rhythm: "free"` 束去掉 `row_segment.row_pitch: "free"`（保留与 `impl/free/defaults.yaml` 一致的 12 项 `cell_shrink` 关闭项），消除 `993dm79nup` 字貫 `params_hash` 差。
+
 - PATCH（CV2 12-26，开关清理批 7；**指纹变更：无**，`params_hash` 全 8 组配置逐位 0 差）：退役批 6A 延后的其余 8 项零覆写 `RowSegmentParams` 字段（`90 → 82`，CV2 7 步总计 `178 → 170`，较 `278` 累计 `-108 / -38.8%`），全部收成模块常量并登记进 `core/retired_params.py`（`step_version="1.59"`、`since="0.12.47"`）：6 项恒值 `in_dump="always"`（`ink_threshold=128`、`min_ink_ratio=0.01`、`raise_tol=2.0`、`detect_jiazhu=True`、`seam_band=20`、`detect_bottom_bar=True`，指纹补回原值逐位不变）与 2 项缺省关 `in_dump="never"`（`jiazhu_seam_prior=0.0`、`jiazhu_tail_widen=0.0`）。同步更新 `scripts/` 3 个脚本直引常量、最小更新 `tests/impl/test_jiazhu_seam_prior.py` 与 `tests/products/test_alt_cut.py` 断言，并重生成 `doc/2-切字/步骤与产物.md`。
 
 ## [0.12.47] - 2026-12-26

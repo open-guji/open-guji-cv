@@ -132,6 +132,19 @@ class CutGateParams(BaseModel):
     #: 那是双线里的细内线（墨 0.24），探针认不出，旧切点切在细线里侧反而对。`band` 仍是旧算法的值（`column_band.side_cut`
     #: 只多抹切点以外），本项照旧比 `band` 与探针。
     cut_inward_max_px: float = 10.0
+    #: `cut_too_inward` 的空谷豁免（2026-11-30，CV2；QTW 复核 #2295 时全唐文 039 还剩 7:4、165:6 两列假拒，看图都没切到字）：
+    #: 切点里侧紧挨着整列高度上全空的谷（≥4px，切线没有压着墨），且切点与探针之间那一条要么没有墨、要么只有细长的竖线
+    #: （界行残段：逐行墨宽都细、上下延伸超过列高两成）→ 这一侧不算靠里。字被切进去时切线必压着墨，过不了第一条；
+    #: 整块切掉的偏旁不细也不长，过不了第二条。false＝旧行为。
+    cut_inward_gap_exempt: bool = True
+    #: 空谷豁免按连通块判（2026-12-01，CV2；ZM 殿本 03／04／05／16／17 五册试跑，`cut_too_inward` 拒 18 列、看图 17 列没切到字，
+    #: CV0 复核：切点与探针之间都是白纸，旧判据被缝里的小墨点、短的界行残段、版框上的鼓包挡住）：切点与探针之间那一条、连同切点
+    #: 里侧 4px，里面每个连通块都得是「不是字」的三种之一才豁免——细竖线（任意长度的界行残段、裂纹）、小墨点、连着版框只鼓进来
+    #: 一点的包（见 `inward_gap_exempt`）。有一块伸进里侧去的字身、或者不细不小的独立块（可能是切掉的偏旁）就不豁免。
+    #: 不再要求切点里侧整列全空（污点页上零星噪点就过不了那条）。false＝#2328 的旧判据（整列空谷＋细长竖线）。
+    #: 标定：那 18 列放过 13 列，仍拒的 5 列全在卷首污点页（其中 17:1:6 是真切到「無」的横画）；同批页好列把切点人为往里挪
+    #: 12–45px 的 1152 次里，豁免而实际切到字身的 0 次。
+    cut_inward_gap_blob: bool = True
     #: **漏检补两条便宜判据**（2026-11-29，CV2，四期 P4；缺省关，关时不进参数 dump、产物逐字节不变）。
     #: 全唐文 053 cut-gate 35 个坏列里 19 个闸上无旗，看图两类占大头：
     #: - `tall_cell_ratio`：本列最高的正文字格高 > 此比例×格距 → 旗 `cell_tall`（0＝关）。DP 少切一刀、两字并进一格
@@ -263,6 +276,10 @@ class CutGateParams(BaseModel):
                            ("end_ink_rows", 60)):
                 if getattr(self, k) == off:
                     d.pop(k, None)
+            if self.cut_inward_gap_exempt:
+                d.pop("cut_inward_gap_exempt", None)     # 同上
+            if self.cut_inward_gap_blob:
+                d.pop("cut_inward_gap_blob", None)       # 同上
             for k_ in ("seam_band_erase",):
                 if getattr(self, k_):
                     d.pop(k_, None)                      # 缺省开（2026-12-21）：开着不进 dump，写 false 才进
@@ -425,10 +442,10 @@ class CutGateStep(Step):
                         pts = inner_rule_points(raw, pts, c.border_top_in_column, c.border_bottom_in_column,
                                                 p.ink_threshold, CUT_PROBE_MARGIN)
                     d_l, d_r = c.band[0] - pts[0], pts[1] - c.band[1]
-                    if max(d_l, d_r) > p.cut_inward_max_px:
+                    if p.cut_inward_gap_exempt and max(d_l, d_r) > p.cut_inward_max_px:
                         ex_l, ex_r = inward_gap_exempt(raw, c.band, pts, c.border_top_in_column,
                                                        c.border_bottom_in_column, p.ink_threshold, CUT_PROBE_MARGIN,
-                                                       blob=True)
+                                                       blob=p.cut_inward_gap_blob)
                         d_l, d_r = (0 if ex_l else d_l), (0 if ex_r else d_r)
                     if max(d_l, d_r) > p.cut_inward_max_px:
                         side = "左" if d_l >= d_r else "右"

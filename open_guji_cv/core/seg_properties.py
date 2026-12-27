@@ -121,7 +121,6 @@ BOOK_PROPERTIES: dict[str, PropertyDef] = {
                 "row_segment": {"alt_nojz": True},
             },
             "free": {
-                "row_segment": {"row_pitch": "free"},
                 "cell_shrink": dict(_FREE_CELL_SHRINK_OFF),
             },
         },
@@ -359,6 +358,8 @@ PAGE_KIND_BEHAVIORS: dict[str, PageKindBehavior] = {
 }
 
 _CN_NUM = "一二三四五六七八九十百千零〇两"
+_TRAILING_JUANSHOU_RE = re.compile(r"[\s·\-_]*·\s*卷首.*$")
+_TRAILING_PAREN_RE = re.compile(r"[\s·\-_]*(?:（[^（）]*）|\([^()]*\))\s*$")
 _TRAILING_VOL_RE = re.compile(
     rf"(?:"
     rf"[\s·\-_]*[（(]\s*(?:第\s*[\d{_CN_NUM}]+\s*[卷冊册部篇]|卷\s*[\d{_CN_NUM}]+|vol\.?\s*\d+|v\d+)\s*[）)]"
@@ -435,16 +436,18 @@ def load_seg_properties(raw: Mapping[str, Any] | None) -> dict[str, Any]:
 
 
 def derive_roster_anchor(title: str | None) -> str:
-    """从书名安全派生 `row_segment.roster_title_anchor`：去书名号、空白及尾部卷册号。"""
+    """从书名安全派生 `row_segment.roster_title_anchor`：去书名号、空白、尾部卷册号／括号注／`·卷首`。"""
     if not title:
         return ""
     s = str(title).strip()
     if not s:
         return ""
     s = s.strip("《》〈〉「」『』").strip()
-    # 连续剥离尾部卷册后缀，如「史記 卷一 (vol.01)」
+    # 连续剥离尾部 `·卷首...`、括号附注及卷册后缀，如「康熙字典 第03冊（哈佛燕京藏 v.3）」
     while s:
-        nxt = _TRAILING_VOL_RE.sub("", s).strip().strip("·-_")
+        nxt = _TRAILING_JUANSHOU_RE.sub("", s)
+        nxt = _TRAILING_PAREN_RE.sub("", nxt)
+        nxt = _TRAILING_VOL_RE.sub("", nxt).strip().strip("·-_")
         if nxt == s:
             break
         s = nxt
@@ -470,12 +473,14 @@ def expand_seg_properties(
     *,
     book_title: str = "",
     has_roster: bool = False,
+    auto_roster_anchor: bool = False,
     filter_retired: bool = True,
 ) -> dict[str, dict[str, Any]]:
     """将 `seg_properties` 展开为 `{step_id: {param: value}}` 基线参数层。
 
-    - 若 `has_roster=True` 且 `book_title` 非空，自动填入
+    - 若 `auto_roster_anchor=True` 且 `has_roster=True` 且 `book_title` 非空，自动填入
       `row_segment.roster_title_anchor = derive_roster_anchor(book_title)`。
+      缺省 `auto_roster_anchor=False`，避免存量书迁移时平白多出 `property_only` 指纹差。
     - 若 `filter_retired=True`（缺省），懒检查 `retired_params.RETIRED` 并剔除已退役键。
     """
     norm = load_seg_properties(props)
@@ -488,7 +493,7 @@ def expand_seg_properties(
             dst = out.setdefault(sid, {})
             for k, v in kv.items():
                 dst[k] = copy.deepcopy(v)
-    if has_roster and book_title:
+    if auto_roster_anchor and has_roster and book_title:
         anchor = derive_roster_anchor(book_title)
         if anchor:
             out.setdefault("row_segment", {})["roster_title_anchor"] = anchor
@@ -503,6 +508,7 @@ def merge_into_params(
     *,
     book_title: str = "",
     has_roster: bool = False,
+    auto_roster_anchor: bool = False,
     filter_retired: bool = True,
 ) -> dict[str, dict[str, Any]]:
     """将 `seg_properties` 展开结果垫在显式 `params` 之下（显式 `params` 永远优先）。
@@ -513,6 +519,7 @@ def merge_into_params(
         props,
         book_title=book_title,
         has_roster=has_roster,
+        auto_roster_anchor=auto_roster_anchor,
         filter_retired=filter_retired,
     )
     if not expanded:
@@ -555,6 +562,7 @@ def diff_explicit_vs_properties(
     *,
     book_title: str = "",
     has_roster: bool = False,
+    auto_roster_anchor: bool = False,
     filter_retired: bool = True,
 ) -> dict[str, dict[str, Any]]:
     """比较显式 `params` 与 `seg_properties` 展开值，用于零差迁移审计。
@@ -568,6 +576,7 @@ def diff_explicit_vs_properties(
         props,
         book_title=book_title,
         has_roster=has_roster,
+        auto_roster_anchor=auto_roster_anchor,
         filter_retired=filter_retired,
     )
     redundant: dict[str, Any] = {}

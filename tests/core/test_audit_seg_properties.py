@@ -218,13 +218,13 @@ def test_free_layout_impl_defaults_tracked(tmp_path: Path):
     b = rep["books"][0]
     assert b["seg_properties"] == {"rhythm": "free"}
     assert set(b["redundant"]) == {
-        "row_segment.row_pitch",
         "cell_shrink.frame_line_grow",
         "cell_shrink.jiazhu_empty_half",
     }
     assert "cell_shrink.seal_flag" in b["property_only_in_impl_defaults"]
     # `seal_flag`, `frame_guard`, etc. already come from impl/free/defaults.yaml -> 0 diff on cell_shrink
     assert "cell_shrink" not in b["hash_diffs"]
+    assert "row_segment" not in b["hash_diffs"]
     assert b["hash_diffs"] == {}
 
 
@@ -243,8 +243,8 @@ def test_retired_conflicts_and_roster_anchor(tmp_path: Path):
                     "roster_title_anchor": "史記",
                     "jiazhu_rows": True,  # retired matching value -> dropped
                 },
-                "column_warp": {
-                    "rebinarize": True,  # retired conflicting value (registered False) -> flagged
+                "cut_gate": {
+                    "wide_pair_hold": True,  # retired conflicting value (registered False) -> flagged
                 },
             },
         },
@@ -252,9 +252,9 @@ def test_retired_conflicts_and_roster_anchor(tmp_path: Path):
     rep = audit.audit_target(workspace=ws, props_override={"edition": "keben"})
     b = rep["books"][0]
     assert b["has_roster"] is True
-    assert b["redundant"] == {"row_segment.roster_title_anchor": "史記"}
+    assert b["redundant"] == {}
     assert b["retired_dropped"] == ["row_segment.jiazhu_rows"]
-    assert b["retired_conflicts"] == {"column_warp.rebinarize": {"retired": False, "explicit": True}}
+    assert b["retired_conflicts"] == {"cut_gate.wide_pair_hold": {"retired": False, "explicit": True}}
     assert b["hash_diffs"] == {}
 
 
