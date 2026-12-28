@@ -28,6 +28,13 @@ PAD = 3
 MAX_PERIOD = 1.25
 MIN_CELLS = 4
 
+#: Rule A（`row_segment.end_cell_fix`，缺省关）判据修订号与阈值（WYG `sim.py` 12-28）。
+#: 改判据须升此号，只让开了 `end_cell_fix` 的书判过期；不影响缺省关的基线 `END_ABSORB_REV`。
+END_CELL_FIX_REV = 1
+CELL_FIX_MIN_RATIO = 0.25
+CELL_FIX_INSERT_RATIO = 0.5
+CELL_FIX_MAX_PERIOD = 1.45
+
 
 def ink_mask(gray: np.ndarray) -> np.ndarray:
     """灰度→墨（Otsu）。"""
@@ -74,6 +81,61 @@ def decide(h: float, e: int, period: float) -> str | None:
     if h + e + PAD > MAX_PERIOD * period:
         return "overrun"
     return "absorb"
+
+
+def decide_cell_fix(
+    h: float,
+    e: int,
+    period: float,
+    *,
+    min_ratio: float = CELL_FIX_MIN_RATIO,
+    insert_ratio: float = CELL_FIX_INSERT_RATIO,
+    max_period: float = CELL_FIX_MAX_PERIOD,
+) -> str | None:
+    """Rule A（`end_cell_fix`）判据：'absorb' | 'insert' | None（对应 WYG `sim.py`）。"""
+    if e < min_ratio * h or e > REACH * h:
+        return None
+    if h + e + PAD > max_period * period:
+        return "insert" if e >= insert_ratio * period else None
+    return "absorb"
+
+
+def is_end_cell_fix_eligible(cells, period: float) -> bool:
+    """Rule A 适用列：无抬头格、非空全为整宽正文 char 格、至少 MIN_CELLS 格且字距为正。"""
+    if not period or period <= 0 or any(c.raised for c in cells):
+        return False
+    body = [c for c in cells if c.kind == "char" and not c.sub]
+    non_blank = [c for c in cells if c.kind != "blank"]
+    return len(body) >= MIN_CELLS and len(body) == len(non_blank)
+
+
+def plan_end_cell_fix(
+    img: np.ndarray,
+    cells,
+    period: float,
+    *,
+    min_ratio: float = CELL_FIX_MIN_RATIO,
+    insert_ratio: float = CELL_FIX_INSERT_RATIO,
+    max_period: float = CELL_FIX_MAX_PERIOD,
+) -> list[tuple[int, str, str, int]]:
+    """Rule A 首尾处理清单 [(格下标, 'head'|'tail', 'absorb'|'insert', e)]。
+    仅用于纯正文整宽列（`is_end_cell_fix_eligible`）；复用 `ink_mask` 与 `overrun_len`。
+    结果按 head→tail 顺序返回，供调用方按序吸收／插格。"""
+    if not is_end_cell_fix_eligible(cells, period):
+        return []
+    body = sorted((i for i, c in enumerate(cells) if c.kind == "char" and not c.sub), key=lambda i: cells[i].y0)
+    ink = ink_mask(img)
+    out: list[tuple[int, str, str, int]] = []
+    for idx, end in ((body[0], "head"), (body[-1], "tail")):
+        c = cells[idx]
+        e = overrun_len(ink, c.x0, c.y0, c.x1, c.y1, end)
+        act = decide_cell_fix(
+            c.y1 - c.y0, e, period,
+            min_ratio=min_ratio, insert_ratio=insert_ratio, max_period=max_period,
+        )
+        if act:
+            out.append((idx, end, act, e))
+    return out
 
 
 def plan_column(img: np.ndarray, cells, period: float) -> list[tuple[int, str, str, int]]:
