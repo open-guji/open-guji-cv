@@ -865,7 +865,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 nochar: dict[str, dict] | None = None, seeds: dict[str, dict] | None = None,
                 ai_veto: dict[str, dict] | None = None, voided: dict[str, dict] | None = None,
                 human_at: dict[str, dict] | None = None, restored: dict[str, dict] | None = None,
-                stale_cut: dict[str, dict] | None = None) -> dict[str, str]:
+                stale_cut: dict[str, dict] | None = None,
+                u_unverified: dict[str, str] | None = None) -> dict[str, str]:
     """人在定字台上定过的字 → `{裸 id: 字}`，同一位**后到覆盖**。
 
     只有字形（2026-09-26 取消读法）。唯一的例外是**老事件**里的 己/已/巳：当时允许「看着像 X、
@@ -990,6 +991,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     from .stale_cut import StaleCutVotes
     stale_votes = StaleCutVotes(book, evs, counts_as_pin, event_level, skip=pins_gone | voided_ids, feedback_root=_log_root(_log))
     stale_at: dict[str, dict] = {}
+    u_conflict: dict[str, dict] = {}        # 现格号 → 票上 u 与格 u 不同的那条裁定
     superseded: set[str] = set()
     no_patch: list[str] = []
     # 库内审阅改标的新字（`stale_human_rules` 的 relabel 范围用）
@@ -1117,6 +1119,12 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
             if key is None and (bound.get(e.id) or {}).get("why") == "no_patch":
                 no_patch.append(e.target.key)
             n_bound[0] += 1
+            row = bound.get(e.id) or {}
+            if row.get("why") in ("u_conflict", "u_unverifiable"):      # 票上的 u 不是这格的 u：这条不认，这格转待审（`bindings._u_check`）
+                u_conflict[row["bound"]] = {"why": row["why"], "event": e.id, "ts": e.ts, "shape": ch,
+                                            "ticket_u": row.get("ticket_u"), "cell_u": row.get("cell_u")}
+            elif key is not None and row.get("u_check") == "unverified" and u_unverified is not None:
+                u_unverified[key] = e.id
             if key is None:
                 n_bound[1] += 1
                 # 挂错格 / 切开合并 / 格没了：不采信，回待审（`lost` 记下，见 docstring）
@@ -1175,6 +1183,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     for k, v in stale_at.items():       # 只凭后写的 AI 记录判过期的：AI 字也不出，整格待审
         if v.get("hold") and lv_of.get(k) != "human":
             out.pop(k, None)
+    for k, v in u_conflict.items():
+        stale_at.setdefault(k, v)
     stale_at = {k: v for k, v in stale_at.items() if k not in out and k not in skip_at and k not in nochar_at}
     if stale_cut is not None:
         stale_cut.update(stale_at)

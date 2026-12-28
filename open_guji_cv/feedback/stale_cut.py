@@ -17,8 +17,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ..core.ruling_pos import IOU_SAME, _iou, _norm_box
+from ..core.ruling_pos import IOU_SAME, _iou
 from ..utils.cjk_compat import fold_compat
+from .rulings import ledger_box, same_frame
 
 
 def _u_of(e) -> int | None:
@@ -54,6 +55,7 @@ class StaleCutVotes:
                 self.records.setdefault(u, []).append((str(e.ts), fold_compat(p["shape"]), level(e)))
 
     def _ledger(self) -> dict[int, list]:
+        """{u: [(ts, 框, 同一行账的 {u: 框})]}，按 ts 升序。"""
         if self._boxes is None:
             self._boxes = {}
             f = self.root / "uid" / f"{self.book}.jsonl" if self.root else None
@@ -63,21 +65,27 @@ class StaleCutVotes:
                         continue
                     row = json.loads(line)
                     boxes, ts = row.get("boxes") or {}, str(row.get("ts") or "")
-                    for key, u in (row.get("map") or {}).items():
-                        b = _norm_box(boxes.get(key))
-                        if b is not None and ts and isinstance(u, int) and u > 0:
-                            self._boxes.setdefault(u, []).append((ts, b))
-                for v in self._boxes.values():
-                    v.sort(key=lambda x: x[0])
+                    got = {u: b for key, u in (row.get("map") or {}).items()
+                           if (b := ledger_box(boxes.get(key))) is not None and isinstance(u, int) and u > 0}
+                    for u, b in got.items():
+                        if ts:
+                            self._boxes.setdefault(u, []).append((ts, b, got))
+            for v in self._boxes.values():
+                v.sort(key=lambda x: x[0])
         return self._boxes
 
     def recut_after(self, u: int, ts: str) -> bool | None:
-        """True／False＝账里查得到投票后框变没变；None＝查不到（投票前没有记录）。"""
+        """True／False＝账里查得到投票后框变没变；None＝查不到（投票前没有记录，或之后的记录都是另一张图的坐标）。"""
         hist = self._ledger().get(u) or []
-        before = [b for t, b in hist if t <= ts]
+        before = [(b, row) for t, b, row in hist if t <= ts]
         if not before:
             return None
-        return any(_iou(before[-1], b) < IOU_SAME for t, b in hist if t > ts)
+        box, row0 = before[-1]
+        after = [(b, row) for t, b, row in hist if t > ts]
+        same = [b for b, row in after if same_frame(row0, row)]
+        if after and not same:
+            return None                     # 换过页图：两份框不能比
+        return any(_iou(box, b) < IOU_SAME for b in same)
 
     def why(self, e) -> dict | None:
         """这张票上的字不该认时返回原因；否则 None。"""
