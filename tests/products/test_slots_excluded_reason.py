@@ -80,6 +80,10 @@ def test_seed_admit_attaches_human_char_to_excluded_cell(tmp_path, monkeypatch):
                                      ensure_ascii=False) + "\n"
                           for s, r, o in ((1, "crop_defect", "gate"), (2, "crop_defect", "gate"),
                                           (3, "not_a_char", "human"))), encoding="utf-8")
+    from datetime import datetime, timezone
+    from open_guji_cv.clustering import exclusion_lift as _el      # 人裁排除行要有新鲜的排除失效名单（空表＝没有要放开的格）
+    _el.lift_path(ex).write_text(json.dumps({"schema": 1, "made_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                             "exclusions_sha256": _el.file_sha(ex), "cells": []}), encoding="utf-8")
     monkeypatch.setenv("GUJI_EXCLUSIONS", str(ex))
     ctx = make_ctx(tmp_path, make_book("tbook"), monkeypatch=monkeypatch)
     write_product(ctx, "glyph_match", 1, glyph_match=page_match(1, "tbook", col=1, recs=[

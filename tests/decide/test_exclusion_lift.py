@@ -1,0 +1,83 @@
+# -*- coding: utf-8 -*-
+"""排除失效名单（CV0 2049，GM3 12-28）：人裁排除行的格，manager 现算的失效名单里有、按册＋u 对得上的，Step7 不按名单排除；
+名单缺、坏、过旧就停；只有含失效格的页指纹变。"""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+import test_exclusion_page_gate as g
+from open_guji_cv.clustering import exclusion_lift as el
+from open_guji_cv.clustering.exclusions import load_exclusions
+from open_guji_cv.feedback import bindings, rulings
+
+pytestmark = pytest.mark.usefixtures("seed_admit_switches_off")
+U = 424242
+
+
+def _write_lift(tmp_path, cells=None, age_h=0.0, sha=None, raw=None):
+    ex = tmp_path / "crop_exclusions.jsonl"
+    p = el.lift_path(ex)
+    if raw is not None:
+        p.write_text(raw, encoding="utf-8")
+        return
+    made = (datetime.now(timezone.utc) - timedelta(hours=age_h)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    p.write_text(json.dumps({"schema": 1, "made_at": made, "exclusions_sha256": sha if sha is not None else el.file_sha(ex),
+                             "cells": cells if cells is not None else [{"id": g.CID, "u": U, "why": "text_char"}]}), encoding="utf-8")
+
+
+def _human_row():
+    return {"instance_id": g.CID, "origin": "human", "reason": "figure", "evidence": ["figure"]}
+
+
+def test_lifted_cell_not_excluded(tmp_path, monkeypatch):
+    ex = tmp_path / "crop_exclusions.jsonl"
+    ex.write_text(json.dumps(_human_row(), ensure_ascii=False) + "\n", encoding="utf-8")
+    _write_lift(tmp_path)
+    monkeypatch.setattr(bindings, "page_state", lambda *a, **k: ("c", "p"))
+    monkeypatch.setattr(rulings.UidLedger, "lookup", lambda self, b, pg, s: {g.CID: U})
+    rec, _ = g._run(tmp_path, monkeypatch, _human_row())
+    assert not g._excluded(rec)
+
+
+def test_not_lifted_when_u_differs(tmp_path, monkeypatch):
+    ex = tmp_path / "crop_exclusions.jsonl"
+    ex.write_text(json.dumps(_human_row(), ensure_ascii=False) + "\n", encoding="utf-8")
+    _write_lift(tmp_path, cells=[{"id": g.CID, "u": U + 1}])
+    monkeypatch.setattr(bindings, "page_state", lambda *a, **k: ("c", "p"))
+    monkeypatch.setattr(rulings.UidLedger, "lookup", lambda self, b, pg, s: {g.CID: U})
+    rec, _ = g._run(tmp_path, monkeypatch, _human_row())
+    assert g._excluded(rec)                       # 对不上 u 不猜格号：照旧排除
+
+
+@pytest.mark.parametrize("kw", [dict(age_h=13), dict(sha="0" * 64), dict(raw="{坏")])
+def test_stale_or_bad_stops(tmp_path, monkeypatch, kw):
+    ex = tmp_path / "crop_exclusions.jsonl"
+    ex.write_text(json.dumps(_human_row(), ensure_ascii=False) + "\n", encoding="utf-8")
+    _write_lift(tmp_path, **kw)
+    monkeypatch.setattr(bindings, "page_state", lambda *a, **k: ("c", "p"))
+    monkeypatch.setattr(rulings.UidLedger, "lookup", lambda self, b, pg, s: {g.CID: U})
+    with pytest.raises(el.ExclusionLiftError):
+        g._run(tmp_path, monkeypatch, _human_row())
+
+
+def test_missing_stops_only_when_page_has_human_row(tmp_path):
+    ex = tmp_path / "crop_exclusions.jsonl"
+    ex.write_text("", encoding="utf-8")
+    human = {g.CID: _human_row()}
+    with pytest.raises(el.ExclusionLiftError):
+        el.lifted_on_page(g.BOOK, g.PAGE, ex, human, {g.CID: U})          # 有人裁排除行、没有失效名单
+    assert el.lifted_on_page(g.BOOK, g.PAGE, ex, {g.CID: g._row()}, {}) == (frozenset(), [])   # gate 来源行：不要求
+    assert el.lifted_on_page(g.BOOK, g.PAGE + 1, ex, human, {}) == (frozenset(), [])           # 别的页：不要求
+
+
+def test_token_only_for_pages_with_cells(tmp_path):
+    ex = tmp_path / "crop_exclusions.jsonl"
+    ex.write_text("", encoding="utf-8")
+    _write_lift(tmp_path, cells=[{"id": f"{g.BOOK}:{g.PAGE}:1:2", "u": 1}])
+    assert el.page_token("char_decide", g.BOOK, g.PAGE, ex)
+    assert el.page_token("char_decide", g.BOOK, g.PAGE + 1, ex) is None
+    assert el.page_token("cell_state", g.BOOK, g.PAGE, ex) is None
+    assert el.page_token("char_decide", "other", g.PAGE, ex) is None
