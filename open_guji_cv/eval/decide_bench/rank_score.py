@@ -132,6 +132,8 @@ def main() -> None:
     items, _dropped = filter_items(items, a.items)          # gold-exclude 登记在册的格不评
     if _dropped:
         print(f"gold-exclude：本次不评 {len(_dropped)} 格")
+    from open_guji_cv.gold.exclude import split_not_gold
+    items, _ = split_not_gold(items, a.items)
     runs = dict(r.split("=", 1) for r in a.run)
     m, rows = score_rank(items, {k: Path(v) for k, v in runs.items()})
     print(json.dumps(m, ensure_ascii=False, indent=1))

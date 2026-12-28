@@ -187,6 +187,8 @@ def compute(a, log=print) -> dict:
     t0 = time.time()
     root = a.shard.parent
     rows = [json.loads(x) for x in open(a.shard / "items.jsonl", encoding="utf-8")]
+    from ..gold.exclude import split_not_gold
+    rows, _ = split_not_gold(rows, a.shard / "items.jsonl", log)
     if getattr(a, "book", None):
         rows = [r for r in rows if r["book"] == a.book]
     if a.limit:

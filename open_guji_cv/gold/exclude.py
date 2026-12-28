@@ -105,3 +105,56 @@ def filter_items(items, shard_path) -> tuple[list, list]:
     for it in items:
         (drop if is_excluded(it, ex) else keep).append(it)
     return keep, drop
+
+
+# ── not-gold：只在**计分**时跳过（训练照读），`<dataset>/not-gold/*.tsv`，格式同 gold-exclude（键 ws／册／u）；删掉文件即还原 ──
+def load_not_gold(path) -> dict:
+    """path＝分片文件或目录 → {(ws, 册, u): 清单文件名}。找不到 `not-gold/` 或 `GUJI_NOT_GOLD=0` ＝空表。"""
+    import os
+    if os.environ.get("GUJI_NOT_GOLD", "1") == "0":
+        return {}
+    env = os.environ.get("GUJI_DATASET_ROOT")
+    roots = [*Path(path).resolve().parents, Path(path).resolve(), *([Path(env)] if env else [])]
+    root = next((q for q in roots if (q / "not-gold").is_dir()), None)
+    out: dict = {}
+    for f in sorted((root / "not-gold").glob("*.tsv")) if root else []:
+        rows = [ln for ln in f.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.startswith("#")]
+        for r in csv.DictReader(rows, delimiter="\t"):
+            if r.get("ws") and str(r.get("u", "")).isdigit():
+                out[(r["ws"], _vol(r.get("册", "")), int(r["u"]))] = f.name
+    return out
+
+
+def not_gold_reason(item: dict, table: dict, path="") -> str | None:
+    """条目在清单里就返回清单文件名。认三种锚：anchor.ws＋book＝册；book＝ws＋vol；book＝册（ws 从分片路径认）。"""
+    if not table:
+        return None
+    an = item.get("anchor") or {}
+    u = next((x for x in (item.get("u"), an.get("u")) if str(x).isdigit()), None)
+    if u is None:
+        return None
+    vol = next((x for x in (item.get("vol"), an.get("vol")) if x not in (None, "")), None)
+    book = str(item.get("ws") or an.get("ws") or item.get("book") or an.get("book") or "")
+    ws = item.get("ws") or an.get("ws")
+    if ws is None and re.fullmatch(r"(?:vol)?\d+", book):
+        m = re.search(r"(?<![0-9a-z])(9[0-9a-z]{9})(?![0-9a-z])", str(path))
+        ws, vol = (m.group(1) if m else None), (vol if vol is not None else book)
+    elif ws is None:
+        ws = book
+    elif vol is None:
+        vol = an.get("book") or item.get("book")
+    return table.get((str(ws), _vol(vol), int(u))) if ws and vol is not None else None
+
+
+def split_not_gold(items, path, log=print) -> tuple[list, list]:
+    """→ (计分的, 跳过的)；有跳过就打印条数（按清单分）。"""
+    table = load_not_gold(path)
+    keep, drop, why = [], [], {}
+    for it in items:
+        r = not_gold_reason(it, table, path)
+        (drop if r else keep).append(it)
+        if r:
+            why[r] = why.get(r, 0) + 1
+    if drop and log:
+        log(f"not-gold：本次不计分 {len(drop)} 条（" + "、".join(f"{k} {v}" for k, v in sorted(why.items())) + "）")
+    return keep, drop

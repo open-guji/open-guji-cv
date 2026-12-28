@@ -176,8 +176,8 @@ def main() -> None:
     from open_guji_cv.gold.exclude import find_root, is_excluded, load as _ex_load
     _ex = _ex_load(find_root(a.items))                  # gold-exclude 登记在册的格一律不评（12-25）
     _n_ex = 0
-    for l in open(a.items):
-        it = json.loads(l)
+    from open_guji_cv.gold.exclude import split_not_gold
+    for it in split_not_gold([json.loads(l) for l in open(a.items) if l.strip()], a.items)[0]:
         if is_excluded(it, _ex):
             _n_ex += 1
             continue
