@@ -372,8 +372,13 @@ def pick_char(
             provenance=prov,
             pick_reason="trail_base",
         )
-    if sig.source.channel == "seal":
-        return PickResult(char=None, channel="seal", provenance=prov, pick_reason="seal_blank")
+    if sig.source.channel in ("seal", "blank_ink"):
+        return PickResult(
+            char=None,
+            channel=sig.source.channel,
+            provenance=prov,
+            pick_reason="seal_blank" if sig.source.channel == "seal" else "blank_ink",
+        )
     cand = sig.candidates
     if cand.group.solve_char:
         return PickResult(char=cand.group.solve_char, channel=sig.source.channel or "group_flow", provenance=prov, pick_reason="group_solve")
@@ -540,6 +545,9 @@ def _evaluate_engine(
             if gate and gate in plus_gates:
                 trail_plus_supports.append(sr.id)
 
+    if "rare_ref_sparse" in plus_gates:
+        trail_plus_supports.append("rare_ref_sparse")
+
     base_admit = bool(sig.legacy_trail_base[0]) if sig.legacy_trail_base is not None else bool(current_admit)
     lib_opposes_pick = bool(sig.candidates.lib_top and pick.char and sig.candidates.lib_top != pick.char)
     text_only_ind = bool(ind_groups) and (ind_groups <= frozenset({"AI_JUDGMENT", "TEXT_REF"}))
@@ -567,13 +575,17 @@ def _evaluate_engine(
             probes=probes,
         )
 
-    # Resolved blank-under-seal cell (admit=True, char=None, channel="seal")
-    if pick.char is None and sig.source.channel == "seal" and (base_admit or bool(trail_plus_supports)):
+    # Resolved blank-under-seal / blank-ink non-char cell (admit=True, char=None, channel in ("seal", "blank_ink"))
+    if pick.char is None and sig.source.channel in ("seal", "blank_ink") and (
+        base_admit
+        or bool(trail_plus_supports)
+        or any(act == "+" and chan == sig.source.channel for _n, act, _c, chan in sig.legacy_trail)
+    ):
         return DecisionResult(
             admit=True,
             char=None,
-            channel="seal",
-            reason_code="admit:seal_blank",
+            channel=sig.source.channel,
+            reason_code="admit:seal_blank" if sig.source.channel == "seal" else "admit:blank_ink",
             triggered_rules=tuple(triggered),
             overridden_risks=tuple(overridden),
             probes=probes,
