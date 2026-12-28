@@ -151,6 +151,8 @@ POLICY_RULES: tuple[PolicyRule, ...] = (
     _r("tall_box", PolicyAction.HARD_VETO, RuleLayer.GEOM, 133, signal_tag="risk:tall_box", exempt=_U),
     _r("small_box", PolicyAction.HARD_VETO, RuleLayer.GEOM, 134, signal_tag="risk:small_box", exempt=_U),
     _r("noref_bar", PolicyAction.HARD_VETO, RuleLayer.GEOM, 135, signal_tag="risk:noref_bar", exempt=_U),
+    _r("seal_channel_guard", PolicyAction.HARD_VETO, RuleLayer.GEOM, 139, signal_tag="risk:seal_channel_guard", exempt=_U),
+    _r("ghost_u_jump", PolicyAction.HARD_VETO, RuleLayer.GEOM, 145, signal_tag="risk:ghost_u_jump", exempt=_U),
     _r("scratch_suspect", PolicyAction.HARD_VETO, RuleLayer.GEOM, 136, signal_tag="risk:scratch_suspect", exempt=_U),
     _r("foreign_hold", PolicyAction.HARD_VETO, RuleLayer.GEOM, 137, signal_tag="risk:foreign_hold", exempt=_U),
     _r("ink_mark", PolicyAction.HARD_VETO, RuleLayer.GEOM, 138, signal_tag="risk:ink_mark", exempt=_U),

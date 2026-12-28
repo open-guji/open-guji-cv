@@ -124,3 +124,41 @@ def test_unadmitted_untouched_and_pure_function():
     col = _col(hs)
     got = small_box_defects([col], {"1:1:1:5"}, lambda i: None, lambda i: "一")
     assert list(got) == ["1:1:1:5"] and got["1:1:1:5"]["kind"] == "frame_line"
+
+
+def test_u8_nine_with_ref_and_normal_flat_pair_exempt():
+    """U8：九＋整理本同字豁免；正常扁字（一二三九，ar ∈ (1.6, 3.0] 且 h ≥ 0.7u）不误判为 pair。"""
+    hs = list(H); hs[4] = 3
+    assert _run(hs, {5: "九"}, ref={"1:1:1:5": "九"})[0] == 0
+    assert _run(hs, {5: "九"}, ref={"1:1:1:5": "八"})[0] == 1
+
+    # pair 场景：u=40，slot 9=30px(0.75u), w=54px(ar=1.8 ∈ (1.6, 3.0]), slot 10=20px(0.5u), 间距1px → span=51/40=1.275u ≤ 1.3u
+    hs2 = [40] * 20
+    hs2[8] = 30; hs2[9] = 20
+    col_ok = _col(hs2, widths={9: 54, 10: 20})
+    y9_bot = col_ok["chars"][8]["bbox_page"][3]
+    col_ok["chars"][9]["bbox_page"] = [100.0, y9_bot + 1, 120.0, y9_bot + 21]
+    recs_ok = [_rec(c["id"], {9: "一", 10: "有"}.get(k + 1, "天")) for k, c in enumerate(col_ok["chars"])]
+    assert _small_box_pass(_ctx(col_ok), 1, [NS(chars=recs_ok)]) == 0
+    assert recs_ok[8].admit and recs_ok[9].admit
+
+    # 非扁字（爲，h=30, w=25, ar=0.83）仍按 pair 拦下
+    col_bad = _col(hs2, widths={9: 25, 10: 20})
+    y9_bot = col_bad["chars"][8]["bbox_page"][3]
+    col_bad["chars"][9]["bbox_page"] = [100.0, y9_bot + 1, 120.0, y9_bot + 21]
+    recs_bad = [_rec(c["id"], {9: "爲", 10: "有"}.get(k + 1, "天")) for k, c in enumerate(col_bad["chars"])]
+    assert _small_box_pass(_ctx(col_bad), 1, [NS(chars=recs_bad)]) == 2
+
+
+def test_u8_ordinal_pair_exempt():
+    """U8：序数上下文（其三／其五）且几何正常时不误判为 pair。"""
+    hs2 = [40] * 20
+    hs2[8] = 26; hs2[9] = 24       # 0.65u / 0.60u, span=54/40=1.35 (adjust gap so span<=1.3)
+    col = _col(hs2, widths={9: 36, 10: 36})
+    # 拉紧 9、10 使 span <= 1.3u (52px)
+    col["chars"][9]["bbox_page"] = [100.0, col["chars"][8]["bbox_page"][3] + 1, 136.0, col["chars"][8]["bbox_page"][3] + 25]
+    recs = [_rec(c["id"], {9: "其", 10: "三"}.get(k + 1, "天")) for k, c in enumerate(col["chars"])]
+    assert _small_box_pass(_ctx(col), 1, [NS(chars=recs)]) == 0
+    recs_wu = [_rec(c["id"], {9: "其", 10: "五"}.get(k + 1, "天")) for k, c in enumerate(col["chars"])]
+    assert _small_box_pass(_ctx(col), 1, [NS(chars=recs_wu)]) == 0
+

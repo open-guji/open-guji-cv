@@ -144,3 +144,31 @@ def test_qtw_101_176_9_19_seal_border_must_stay_blocked():
     cid = "101:176:9:19"
     assert flat_bar_defects(_cols(cells), {cid}) == {cid: ["lane_end"]}
     assert flat_bar_defects(_cols(cells), {cid}, ref_ids={cid}) == {cid: ["lane_end"]}
+
+
+def test_u8_normal_flat_glyph_not_flagged_by_thick_bar():
+    """U8：宽高比 ∈ (1.6, 3.0] 且框高 ≥ 0.7×中位数的正常扁字不触发 thick_bar；超出范围或矮框仍拦。"""
+    cells = _lane(8, h=100.0)
+    # 槽 4：h=80 (0.8×mh ≥ 0.7), w=220 (ar=2.75 ∈ (1.6, 3.0]), ink=0.5 → 不拦
+    ok = _cell(4, 480.0, 80.0, w=220.0); ok["ink_ratio"] = 0.5; cells[3] = ok
+    # 槽 5：h=60 (0.6×mh < 0.7), w=165 (ar=2.75), ink=0.5 → 仍拦
+    low = _cell(5, 600.0, 60.0, w=165.0); low["ink_ratio"] = 0.5; cells[4] = low
+    # 槽 6：h=80 (0.8×mh), w=260 (ar=3.25 > 3.0), ink=0.5 → 仍拦
+    wide = _cell(6, 720.0, 80.0, w=260.0); wide["ink_ratio"] = 0.5; cells[5] = wide
+    ids = {"v:1:1:4", "v:1:1:5", "v:1:1:6"}
+    got = flat_bar_defects(_cols(cells), ids, thick_ids=ids)
+    assert got == {"v:1:1:5": ["thick_bar"], "v:1:1:6": ["thick_bar"]}
+
+
+def test_u8_ordinal_context_exempts_only_thick_bar():
+    """U8：序数上下文（其三）仅豁免 thick_bar；thin／long_bar／vbar 仍拦。"""
+    cells = _lane(8, h=100.0)
+    c4 = _cell(4, 480.0, 50.0, w=160.0); c4["ink_ratio"] = 0.5; cells[3] = c4   # thick_bar
+    c6 = _cell(6, 720.0, 8.0, w=70.0); cells[5] = c6                            # thin
+    ctx = NS(product=lambda kind, page: NS(chars=[], coord=[]) if kind == "align_ref" else {"columns": _cols(cells)},
+             log=lambda m: None)
+    qi = _rec("v:1:1:3", "其"); san = _rec("v:1:1:4", "三", channel="context")
+    qi2 = _rec("v:1:1:5", "其"); san_thin = _rec("v:1:1:6", "三", channel="context")
+    n = _flat_bar_pass(ctx, 1, [NS(chars=[qi, san, qi2, san_thin])])
+    assert n == 1 and san.admit and not san_thin.admit and san_thin.evidence["flat_bar"] == ["thin"]
+
