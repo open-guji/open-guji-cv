@@ -15,6 +15,7 @@
 - **按册＋u 对**：cv 用字格身份账查本页现行切分的 {格号: u}，`u` 对上才放开；账里没有这一遍的切分状态（备选切法试算、定字后换过列）时，
   从同一次切分的别的状态按格的位置对过来（`steps/seed_admit_lift.py`）。对不上（没有 u、账里没这页、u 不在本页）**不猜格号**：
   名单这个格号在现行切分里还有格 → 本页停下（照旧排除会把真字抹成 □）；现行切分里没有这个格号 → 排除行挡不到任何格，记日志跳过。
+  u 找到了但现在在别的格号上、而名单那个格号仍有格（拆格、并格，三国志07:163:1:3）→ 同样算对不上，本页停下。
 - **读不到、坏了、过旧就停**（`ExclusionLiftError`）：本页有人裁排除行时，文件缺、读不了、`exclusions_sha256` 与现名单不符（名单后来变了）、
   `made_at` 比 `MAX_AGE_H` 小时更早，都报错停下——不放开会抹字，放开又会让插图、印章落成字，所以不猜。
   本页没有人裁排除行时不读也不要文件（其余页、其余书不受影响）。
@@ -126,6 +127,7 @@ def lifted_on_page(book_id: str, page: int, excl_path: str | Path, records: dict
     ok: set[str] = set()
     bad: list[str] = []
     gone: list[str] = []
+    moved: list[tuple[str, str]] = []
     for c in d["cells"]:
         iid = c["id"]
         if not iid.startswith(pre) or _page_of_id(iid) != page:
@@ -134,10 +136,15 @@ def lifted_on_page(book_id: str, page: int, excl_path: str | Path, records: dict
         keys = inv.get(u) if isinstance(u, int) and not isinstance(u, bool) else None
         if keys and len(keys) == 1:
             ok.add(keys[0])
+            if keys[0] != iid and (cur_ids is None or iid in cur_ids):
+                moved.append((iid, keys[0]))
         elif cur_ids is not None and iid not in cur_ids:
             gone.append(iid)             # 现行切分没有这个格号（三国志07:20:1:2，该列无格）：排除行挡不到任何格，不停本页
         else:
             bad.append(iid)              # 没 u、账里没这页、u 不在本页或对到多格：不猜格号
+    for iid, key in moved:               # u 挪到了别的格号，原格号还有格：排除行仍挡着原格，而它自己没被放开 → 不静默抹掉
+        if iid not in ok:
+            bad.append(f"{iid}→u 现在在 {key}")
     if bad:                              # 书文是真字的排除格对不上 u：照旧排除就会抹成 □，所以本页停下，不静默（总管 12-28，全唐文 012／001）
         raise ExclusionLiftError(f"{book_id} 第 {page} 页排除失效名单里 {len(bad)} 格对不上 u（没 u、u 不在本页账里或对到多格）：{bad[:6]}。"
                                  "这些格书文现为真字，照旧排除会被抹成 □；请书线核格号／补 u 后再跑")
