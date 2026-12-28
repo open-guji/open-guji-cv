@@ -33,7 +33,7 @@
   "hand": 33,
   "human": 39,
   "near_groups": 521,
-  "pairkind_v": 218,
+  "pairkind_v": 219,
   "registry": 192,
   "shape": 703
  },
@@ -42,7 +42,7 @@
   "hand": 33,
   "human": 43,
   "near_groups": 572,
-  "pairkind_v": 221,
+  "pairkind_v": 222,
   "shape": 703
  },
  "n_pairs_by_class": {
@@ -21388,6 +21388,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -21402,12 +21403,14 @@
      ],
      "scope": "none",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
    "type": "variant"
   },
