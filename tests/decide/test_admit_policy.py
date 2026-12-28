@@ -995,8 +995,7 @@ def test_default_variant_and_jp_callbacks_and_final_gate_ctx_wiring(monkeypatch)
 def test_engine_honors_non_locked_overrides_and_blocks_locked_overrides():
     """engine 模式必须尊重书级非锁定 pass 覆写，同时绝对拒绝 LOCKED_HOLD 覆写并统计 1->0 / 0->1。"""
     # 1. SOFT_RISK can be overridden by book legacy_overrides={"near_pair_noref": "pass"}
-    r_soft = _rec(
-        "1:1:1",
+    r_soft = AdmitRec(id="1:1:1", slot=1,
         admit=True,
         char="問",
         channel="match_ref",
@@ -1009,8 +1008,7 @@ def test_engine_honors_non_locked_overrides_and_blocks_locked_overrides():
     assert cnt_hold["policy_changed"] == 1
     assert r_soft.evidence["decision_trace"]["agree"] is False
 
-    r_pass = _rec(
-        "1:1:2",
+    r_pass = AdmitRec(id="1:1:2", slot=1,
         admit=True,
         char="問",
         channel="match_ref",
@@ -1022,8 +1020,7 @@ def test_engine_honors_non_locked_overrides_and_blocks_locked_overrides():
     assert cnt_pass["policy_disagree"] == 0
 
     # 2. LOCKED_HOLD (e.g. ai_veto, vis_ruling) must NEVER be overridden even if pass is passed
-    r_locked = _rec(
-        "1:1:3",
+    r_locked = AdmitRec(id="1:1:3", slot=1,
         admit=True,
         char="字",
         channel="match_ref",
