@@ -128,8 +128,11 @@ _DROP_IF_DEFAULT: dict[str, object] = {
     "jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_cut_cost": 0.0, "row_pitch": "uniform",
     "frame_edge_near": 0.2, "cut_judge_scale": 1.0, "jiazhu_span_t": 0.75,
     "body_slots_tol": 0.55, "grid_end_regrow": 60, "manual_nogeom": "refuse", "manual_repage": "refuse",
-    "period_frame_check": 0.12, "tall_cell_veto": 1.55, "short_cell_veto": 0.55,
 }
+#: 退役后的高格／矮格硬否决与页周期对账内部阈值常量（原 RowSegmentParams.*，开关清理 Stage 2-C）。
+TALL_CELL_VETO = 1.55
+SHORT_CELL_VETO = 0.55
+PERIOD_FRAME_CHECK = 0.12
 #: 退役后的夹注缝吸附容差常量（原 RowSegmentParams.jiazhu_seam_snap，开关清理批 4）。
 JIAZHU_SEAM_SNAP = 0.10
 #: 退役后的大字头并格内部阈值常量（原 RowSegmentParams.big_head_max_rows / big_head_min_w，开关清理批 6A）。
@@ -360,14 +363,6 @@ class RowSegmentParams(BaseModel):
     #: 按表格网少违一格（7 对 8），无先验格网落选，下半格线错位多出空格。开着时：无先验格网违表＋劈字不多于中选格网 `layout_off_tol`
     #: 格以内、且劈字、格高不匀、穿字（逐项按序比）严格更好，就改取它。书级；0＝关（缺省，不进参数哈希）。
     layout_off_tol: int = 0
-    #: **高格硬否决**（2026-12-17，CV2，批 B 格高均匀；汉书 13:33:2）：>0（格距倍数，建议 1.5）时，表格先验选出的格网里有正文大字格
-    #: （非夹注、非抬头）高过它×格距、而无先验格网没有这样的高格 → 改取无先验格网（表漏字，末格吞几个字）。0＝关、不进参数 dump、产物逐字节不变。
-    tall_cell_veto: float = 1.55
-    #: **矮格硬否决**（同上，批 B 格高；2026-12-21 起缺省开 0.55，0＝关）：>0（格距倍数）时，中选格网里有列内（非首尾）正文大字格矮过它×格距（并格、劈格），而无先验格网矮格更少、没有高格 → 改取无先验格网。
-    short_cell_veto: float = 0.55
-    #: **页周期×格数对账**（2026-12-17，CV2，批 B 格高①；汉书13 p89 页周期锁在 70、各列版框高 2542/21＝121；2026-12-21 起缺省开 0.12，0＝关）：
-    #: 本页各列「版框高÷n_body_slots」的中位数与页周期差超过它、且各列这个值彼此一致（极差 <10%）→ 页周期改用中位数。
-    period_frame_check: float = 0.12
     #: **无先验格网总出场**（2026-11-27，CV2；全唐文开 `border_detect.vline_track` 后）：缺省只有现有候选格网个个都劈字
     #: （`_split_chars` ≥1）时才试无先验格网（`layout_off`）。劈字只数高 0.3–1.5 格的连通体，多块拼成的字（碑、百、於）被按表
     #: 多切一格数不出来，竖线跟踪让 period 动 1–3px 后按表格网劈字数掉到 0，无先验格网连出场都没有（039 31:9、055 49:1、

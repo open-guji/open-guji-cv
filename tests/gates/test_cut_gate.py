@@ -84,15 +84,15 @@ def test_column_band_side_cut_whitens_outside(tmp_path):
     assert (out <= 255).all() and ((out < 128) <= (out0 < 128)).all()   # 只多抹、不多出墨
 
 
-def test_cut_gate_rejects_cut_too_inward(tmp_path):
+def test_cut_gate_rejects_cut_too_inward(tmp_path, monkeypatch):
     ctx, out = _chain(tmp_path)
     ok = STEPS["cut_gate"].run_page(ctx, PAGE)["gate_manifest"]
     assert not any("cut_too_inward" in r for c in ok.columns for r in c.reject)
-    from open_guji_cv.gates.cut_gate import CutGateParams
-    ctx.params["cut_gate"] = CutGateParams(cut_inward_max_px=-1)      # 关
-    off = STEPS["cut_gate"].run_page(ctx, PAGE)["gate_manifest"]
-    assert off.model_dump() == ok.model_dump()
-    ctx.params["cut_gate"] = CutGateParams(cut_inward_max_px=0.5)     # 门槛压到极小：贴边切点也该被点名
+    from open_guji_cv.core.retired_params import RETIRED
+    from open_guji_cv.gates import cut_gate
+    assert cut_gate.CUT_INWARD_MAX_PX == 10.0 and "cut_inward_max_px" not in cut_gate.CutGateParams.model_fields
+    assert RETIRED["cut_gate.cut_inward_max_px"].value == 10.0
+    monkeypatch.setattr(cut_gate, "CUT_INWARD_MAX_PX", 0.5)       # 门槛压到极小：贴边切点也该被点名
     tight = STEPS["cut_gate"].run_page(ctx, PAGE)["gate_manifest"]
     assert any("cut_too_inward" in r for c in tight.columns for r in c.reject) or ok.model_dump() == tight.model_dump()
 

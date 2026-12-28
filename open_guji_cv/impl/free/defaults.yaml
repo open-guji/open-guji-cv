@@ -15,7 +15,6 @@ params:
     jiazhu_tail_whole: false
     jiazhu_empty_half: false
     frame_line_grow: false
-    end_frame_refit: false
     partition_head_keep: false
     scratch_empty: false
   char_decide:

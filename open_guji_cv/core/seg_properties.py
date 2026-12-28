@@ -27,8 +27,7 @@ from .page_kinds import COL_KINDS, KIND_PARAM
 from .seg_profile import SEG_PROFILE_NAMES
 
 #: 自由版式（字貫／幼學 25 册）在 `cell_shrink` 上需要显式关闭的 12 项缺省开开关。
-#: 注：`impl/free/defaults.yaml` 另列 `end_frame_refit: false`，该项本身缺省即 `False`；
-#: `char_decide.occluded_gate: false` 属识字放行闸，不在此切分属性内。
+#: 注：`char_decide.occluded_gate: false` 属识字放行闸，不在此切分属性内。
 _FREE_CELL_SHRINK_OFF: dict[str, bool] = {
     "seal_flag": False,
     "frame_guard": False,
@@ -398,14 +397,12 @@ BOOK_PROPERTIES: dict[str, PropertyDef] = {
             "score_only": {
                 "cut_gate": {
                     "quality_hold_cell": 0,
-                    "seam_mask": True,
                     "cell_quality": "cellq_v2",
                 },
             },
             "hold_08": {
                 "cut_gate": {
                     "quality_hold_cell": 0.8,
-                    "seam_mask": True,
                     "seam_band_erase": True,
                     "cell_quality": "cellq_v2",
                 },
@@ -549,7 +546,7 @@ SHARED_LAYOUT_PARAM_PAIRS: tuple[tuple[str, str], ...] = tuple(
     sorted((sid, name) for name in SHARED_LAYOUT_FIELDS for sid in SHARED_LAYOUT_STEPS)
 )
 
-#: 由 `BOOK_PROPERTIES` 展开覆盖的全部 `(step_id, param_name)`（去重排序，100/182）
+#: 由 `BOOK_PROPERTIES` 展开覆盖的全部 `(step_id, param_name)`（去重排序，99/176）
 _PROPERTY_COVERED_PAIRS: tuple[tuple[str, str], ...] = tuple(
     sorted(
         {
@@ -562,7 +559,7 @@ _PROPERTY_COVERED_PAIRS: tuple[tuple[str, str], ...] = tuple(
     )
 )
 
-#: CV2 7 步全部 182 个存活字段的互斥分类（用于覆盖率审计与收敛追踪，零 steps 导入）。
+#: CV2 7 步全部 176 个存活字段的互斥分类（用于覆盖率审计与收敛追踪，零 steps 导入）。
 FIELD_GROUPS: dict[str, tuple[tuple[str, str], ...]] = {
     "properties": _PROPERTY_COVERED_PAIRS,
     "shared_layout": SHARED_LAYOUT_PARAM_PAIRS,
@@ -620,8 +617,6 @@ FIELD_GROUPS: dict[str, tuple[tuple[str, str], ...]] = {
         ("column_geometry", "col_kind_relax"),
         ("column_geometry", "fishtail_relative"),
         ("column_warp", "edge_expand_flat_bar"),
-        ("cut_gate", "cut_inward_max_px"),
-        ("cut_gate", "foreign_ink"),
         ("cut_gate", "height_dev_hi"),
         ("cut_gate", "height_dev_lo"),
         ("cut_gate", "ink_threshold"),
@@ -638,13 +633,10 @@ FIELD_GROUPS: dict[str, tuple[tuple[str, str], ...]] = {
         ("row_segment", "end_cell_fix"),
         ("row_segment", "jiazhu_cut_cost"),
         ("row_segment", "no_table_raise_guard"),
-        ("row_segment", "period_frame_check"),
         ("row_segment", "roster_grid_slots"),
         ("row_segment", "roster_seal_despeckle_near"),
-        ("row_segment", "short_cell_veto"),
         ("row_segment", "straddle_merge"),
         ("row_segment", "stroke_moves"),
-        ("row_segment", "tall_cell_veto"),
     ),
 }
 

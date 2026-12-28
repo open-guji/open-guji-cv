@@ -293,14 +293,14 @@ def auto_suggest_properties(
     qhc = cg.get("quality_hold_cell")
     if (
         qhc == 0.8
-        and cg.get("seam_mask") is True
+        and cg.get("seam_mask", True) is True
         and cg.get("cell_quality") == "cellq_v2"
     ):
         props["gate_profile"] = "hold_08"
     elif (
         qhc == 0
         and not isinstance(qhc, bool)
-        and cg.get("seam_mask") is True
+        and cg.get("seam_mask", True) is True
         and cg.get("cell_quality") == "cellq_v2"
     ):
         props["gate_profile"] = "score_only"

@@ -43,8 +43,8 @@ def _gold(tmp_path, sha):
 
 
 def _ctx(tmp_path, gold, params=None):
-    # 2026-12-09 起 cut_gate 缺省开 cellq_v2＋seam_mask：本文件测规则闸，缺省写回关（用例要开的自己传）
-    params = {"cut_gate": {"cell_quality": "", "seam_mask": False, **((params or {}).get("cut_gate") or {})}}
+    # 2026-12-09 起 cut_gate 缺省开 cellq_v2＋seam_mask：本文件测规则闸，cell_quality 关掉
+    params = {"cut_gate": {"cell_quality": "", **((params or {}).get("cut_gate") or {})}}
     books = tmp_path / "data" / "books"
     books.mkdir(parents=True, exist_ok=True)
     (books / "01.yaml").write_text("id: '01'\nraw_dir: raw/01\n", encoding="utf-8")
@@ -52,12 +52,14 @@ def _ctx(tmp_path, gold, params=None):
                       params=params)
 
 
-def test_gate_cell_flags_bad_box_not_good_ones(tmp_path):
+def test_gate_cell_flags_bad_box_not_good_ones(tmp_path, monkeypatch):
+    from open_guji_cv.gates import cut_gate as CG
     raw = tmp_path / "ws" / "raw" / "01"
     raw.mkdir(parents=True)
     cv2.imwrite(str(raw / "3.png"), _page())
     gold = _gold(tmp_path, hashlib.sha256((raw / "3.png").read_bytes()).hexdigest())
     assert G.plan(gold, "bk", []) == {"01": [3]} and G.plan(gold, "bk", ["02"]) == {}
+    monkeypatch.setattr(CG, "SEAM_MASK", False)
     ctx = _ctx(tmp_path, gold)
     r = G.gate_cell_score(ctx, G.gate_cell_run(ctx))
     m = r.metrics
@@ -66,15 +68,17 @@ def test_gate_cell_flags_bad_box_not_good_ones(tmp_path):
     assert m["by_signal"]["cell_foreign_ink"]["hit"] == 1 and m["by_kind"]["foreign"]["recall"] == 1.0
     assert m["by_tier"]["human"]["rule"]["hit"] == 1 and m["by_head"] is None        # 书没开模型：只有规则旗
     assert {x["id"]: x["ok"] for x in r.items} == {"t:01:3:1:1": True, "t:01:3:1:2": True, "t:01:3:1:3": True}
-    # 规则关掉（--params）→ 坏格报不出来，逐格 ok 翻成 False
-    ctx2 = _ctx(tmp_path, gold, {"cut_gate": {"foreign_ink": False}})
+    # 规则关掉（常量 FOREIGN_INK=False）→ 坏格报不出来，逐格 ok 翻成 False
+    monkeypatch.setattr(CG, "FOREIGN_INK", False)
+    ctx2 = _ctx(tmp_path, gold)
     ctx2.work = tmp_path / "w2"
     m2 = G.gate_cell_score(ctx2, G.gate_cell_run(ctx2))
     assert m2.metrics["recall"] == 0.0 and [x["ok"] for x in m2.items if x["label"] == "bad"] == [False]
 
 
-def test_gate_cell_seam_mask_uses_frozen_seam(tmp_path):
-    """冻结的折线（游程写法）＋ `seam_mask`：第 2 格的缝把带进来的上字下半截抹掉后，规则不再报它。"""
+def test_gate_cell_seam_mask_uses_frozen_seam(tmp_path, monkeypatch):
+    """冻结的折线（游程写法）＋ `SEAM_MASK`：第 2 格的缝把带进来的上字下半截抹掉后，规则不再报它。"""
+    from open_guji_cv.gates import cut_gate as CG
     raw = tmp_path / "ws" / "raw" / "01"
     raw.mkdir(parents=True)
     cv2.imwrite(str(raw / "3.png"), _page())
@@ -85,10 +89,12 @@ def test_gate_cell_seam_mask_uses_frozen_seam(tmp_path):
     # 列图坐标取成与页图左上原点一致（bbox_col＝左上框、x0＝0）：缝在 y=240（上字底 204 之下、下字顶 260 之上）
     c2.update(bbox_col=[148.0, 160.0, 252.0, 366.0], x0=0.0, seam_top={"n": W, "runs": [[0, 240]]}, seam_bottom=None)
     f.write_text(json.dumps(rec) + "\n", encoding="utf-8")
-    ctx = _ctx(tmp_path, gold, {"cut_gate": {"seam_mask": True}})
+    monkeypatch.setattr(CG, "SEAM_MASK", True)
+    ctx = _ctx(tmp_path, gold)
     r = G.gate_cell_score(ctx, G.gate_cell_run(ctx))
     assert r.metrics["seam_mask"] == {"01": True}
     assert [x["flag"] for x in r.items if x["label"] == "bad"] == [False]      # 抹掉以后字块干净：不报
+    monkeypatch.setattr(CG, "SEAM_MASK", False)
     ctx0 = _ctx(tmp_path, gold)
     ctx0.work = tmp_path / "w0"
     assert [x["flag"] for x in G.gate_cell_score(ctx0, G.gate_cell_run(ctx0)).items if x["label"] == "bad"] == [True]

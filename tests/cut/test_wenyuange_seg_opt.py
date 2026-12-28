@@ -196,10 +196,11 @@ def test_global_default_on_switches():
     assert rs.jiazhu_cut_cost == 0.0 and "jiazhu_cut_cost" not in rs.model_dump()
     assert RowSegmentParams(jiazhu_cut_cost=0.25).model_dump()["jiazhu_cut_cost"] == 0.25
     assert rs.no_table_raise_guard is True
-    assert rs.period_frame_check == 0.12
-    assert rs.tall_cell_veto == 1.55
-    assert rs.short_cell_veto == 0.55
     from open_guji_cv.core.retired_params import RETIRED
+    from open_guji_cv.steps.row_segment import PERIOD_FRAME_CHECK as RS_PERIOD_FRAME_CHECK, SHORT_CELL_VETO, TALL_CELL_VETO
+    assert (RS_PERIOD_FRAME_CHECK, TALL_CELL_VETO, SHORT_CELL_VETO) == (0.12, 1.55, 0.55)
+    for k_ in ("period_frame_check", "tall_cell_veto", "short_cell_veto"):
+        assert k_ not in RowSegmentParams.model_fields and f"row_segment.{k_}" in RETIRED
     for k_ in ("end_ink_absorb", "thin_strip_fix", "forced_jz_net_veto", "jiazhu_wide_guard", "boundary_net_mixed", "short_cell_retry"):
         assert k_ not in RowSegmentParams.model_fields and RETIRED[f"row_segment.{k_}"].value is True
     from open_guji_cv.steps.row_segment import JIAZHU_SEAM_SNAP

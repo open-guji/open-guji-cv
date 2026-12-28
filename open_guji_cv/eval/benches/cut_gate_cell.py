@@ -111,7 +111,7 @@ def score_page(rec: dict, gray, p) -> dict:
     from ...gates import cut_gate as G
     chars, cells, man = page_objects(rec)
     ctx = _Ctx(chars, gray)
-    if p.foreign_ink:
+    if G.FOREIGN_INK:
         G.foreign_flags(ctx, rec["page"], man, cells, p)
     rule_hold = {(rc.col, f.slot, f.sub or None) for rc in man.columns for f in rc.cells_foreign if f.hold}
     if p.cell_quality:
@@ -180,8 +180,9 @@ def gate_cell_run(ctx: BenchCtx) -> Path:
                         "kinds": l.get("kinds") or [], "rule": rule, "nb": g.get("nb"), "out": g.get("out"),
                         "hl_rows": g.get("hl_rows"), "q": q, "q_flag": bool(g.get("q_flag")), "flag": flag, "hold": hold,
                         "ok": flag if bad else not flag}, ensure_ascii=False) + "\n")
+    from ...gates import cut_gate as G
     ctx.env["gate_cell"] = {"model": {v: p.cell_quality or None for v, p in params.items()},
-                            "seam_mask": {v: bool(p.seam_mask) for v, p in params.items()},
+                            "seam_mask": {v: bool(G.SEAM_MASK) for v, p in params.items()},
                             "config": {v: ctx.config_src(v) for v in params}, "missing_pages": missing[:50],
                             "char_like": json.loads((gold / "bench.json").read_text(encoding="utf-8")).get("char_like")}
     return out
