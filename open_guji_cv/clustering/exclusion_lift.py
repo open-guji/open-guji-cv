@@ -86,10 +86,14 @@ def read_lift(excl_path: str | Path, now: datetime | None = None) -> dict | None
     return d
 
 
+#: 重放真按这些来源的行排除（seed_admit `exclusion_origins` 缺省 human,gate,pipeline，加规则行）：失效名单不按来源挑，全覆盖（总管 12-28，三国志 pipeline 365 格版心）。
+LIFT_ORIGINS = ("human", "rule", "gate", "pipeline")
+
+
 def page_needs_lift(records: dict[str, dict], page: int) -> bool:
-    """本页有人裁排除行（口径同 `exclusions._is_human_row`）或规则行（origin=rule，如版心列 not_text）：这样的页才要求有新鲜的失效名单。"""
-    from .exclusions import _is_human_row, _page_of
-    return any((_is_human_row(v) or str(v.get("origin") or "") == "rule") and _page_of(k) == page for k, v in records.items())
+    """本页有人裁／规则／gate／pipeline 来源的排除行（`LIFT_ORIGINS`，重放真按这些排除）：这样的页才要求有新鲜的失效名单。"""
+    from .exclusions import _page_of
+    return any(str(v.get("origin") or "") in LIFT_ORIGINS and _page_of(k) == page for k, v in records.items())
 
 
 def lifted_on_page(book_id: str, page: int, excl_path: str | Path, records: dict[str, dict],
@@ -129,6 +133,9 @@ def lifted_on_page(book_id: str, page: int, excl_path: str | Path, records: dict
             ok.add(keys[0])
         else:
             bad.append(iid)              # 没 u、账里没这页、u 不在本页或对到多格：不猜格号
+    if bad:                              # 书文是真字的排除格对不上 u：照旧排除就会抹成 □，所以停下这一册，不静默（总管 12-28，全唐文 012／001）
+        raise ExclusionLiftError(f"{book_id} 第 {page} 页排除失效名单里 {len(bad)} 格对不上 u（没 u、u 不在本页账里或对到多格）：{bad[:6]}。"
+                                 "这些格书文现为真字，照旧排除会被抹成 □；请书线核格号／补 u 后再跑")
     return frozenset(ok), bad
 
 
