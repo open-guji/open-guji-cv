@@ -37,10 +37,22 @@ BEFORE = ("2026-12-01T00:00:00Z", [0, 0, 100, 100])
 MOVED = ("2026-12-28T00:00:00Z", [0, 90, 100, 190])
 
 
-def test_later_record_with_other_char_drops_vote(tmp_path):
+def test_later_ai_record_without_recut_holds_cell(tmp_path):
     ai = _ev(_AI, seq=2, actor="model", ts="2026-12-28T08:00:00Z")
     got, stale = _run(tmp_path, [_ev(_CUT), ai])
-    assert got == {KEY: "乎"} and stale == {}          # 后写的记录照常生效，不用退审
+    assert got == {} and stale[KEY]["hold"]            # AI 不盖用户点过的票：旧字、AI 字都不出
+
+
+def test_later_ai_record_with_recut_takes_effect(tmp_path):
+    ai = _ev(_AI, seq=2, actor="model", ts="2026-12-28T08:00:00Z")
+    got, stale = _run(tmp_path, [_ev(_CUT), ai], ledger=[BEFORE, MOVED])
+    assert got == {KEY: "乎"} and stale == {}
+
+
+def test_later_human_record_takes_effect(tmp_path):
+    h = _ev({**_AI, "level": "human"}, seq=2, ts="2026-12-28T08:00:00Z")
+    got, stale = _run(tmp_path, [_ev(_CUT), h])
+    assert got == {KEY: "乎"} and stale == {}
 
 
 def test_recut_in_ledger_drops_vote(tmp_path):

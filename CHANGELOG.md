@@ -17,7 +17,7 @@
 
 ## [未发版]
 
-- PATCH（CV0 12-28；**指纹变更：`group_decision`、`char_decide` 起过期**）：切分类旧票（`v=seg_defect` 带字）过期不认字——投票后同一 u 另有字不同的记录，或身份账查得到投票后重切过的，不认票上的字，转待审（`feedback/stale_cut.py`）。票本身保留，普通定字票不受影响。回放殿本／康熙／脉经只变 1 格（殿本 28:6:8:6 馭→乎）。
+- PATCH（CV0 12-28；**指纹变更：`group_decision`、`char_decide` 起过期**）：切分类旧票（`v=seg_defect` 带字）过期不认字——投票后同一 u 另有字不同的记录，或身份账查得到投票后重切过的，不认票上的字，转待审（`feedback/stale_cut.py`）；只凭后写的 AI 记录判过期的，AI 字也不直接出、整格待审。票本身保留，普通定字票不受影响。回放殿本／康熙／脉经只变 1 格（殿本 28:6:8:6 馭→待审）。
 - PATCH（CV0 12-28，清开关；**指纹变更：无**，`code_equiv` 登记后 0 步变）：环境变量 `GUJI_REVGATE_STRICT` 改成步骤参数 `char_decide.revgate_strict`（缺省关，不进指纹）；旧变量设着直接报错。交单里原来带 `--env GUJI_REVGATE_STRICT=1` 的，改成参数。严格检查只在 `char_decide` 跑时做。
 - PATCH（CV3 12-28，`font_rerank` 盘缓存提速＋`read_properties` 审计脚本＋`read_3a`/`read_3b` 遥测补齐；**指纹变更：`glyph_candidate` 代码哈希变化**〔输出与改前逐位一致，无算法变更〕）：
   - 新增 `clustering/font_emb_cache.py`（L1 进程内存 + L2 `cache_root()/font_rerank_embs/` float32 盘缓存，键含 `(r5 权重指纹, 字体集合指纹, torch 版本)`，固定 `batch_size=8` 实测 `t1`/`t4` 均与单字调用 **0.0 位级相同**，`GUJI_FONT_EMB_CACHE=0` 可关），接入 `steps/glyph_candidate.py` 与 `eval/cands_bench.py`（整批预热＋进度日志）。根因定位：全唐文 `read-3c-cands` 1,838 格共 **33,523** 个去重字 × 8 套字体 = ~268k 次 CPU 前向（冷算约 1,097s，进程退出即丢）。实测 `995ejelvk0` 前 60 格（1,406 去重字，10.53 MB 缓存）：冷算 **53.31s**（预热 48.4s）→ 热缓存 **2.42s**（预热 **0.0s**，提速 **22.0×**），`r_cand` 50/50 逐格完全一致。

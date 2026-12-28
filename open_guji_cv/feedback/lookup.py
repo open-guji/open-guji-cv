@@ -988,7 +988,7 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     voided_ids = voided_event_ids(_log_root(_log))
     # 切分类旧票带的字：投票后同一 u 另有字不同的记录、或重切过的不认（`stale_cut`，CV0 12-28）
     from .stale_cut import StaleCutVotes
-    stale_votes = StaleCutVotes(book, evs, counts_as_pin, skip=pins_gone | voided_ids, feedback_root=_log_root(_log))
+    stale_votes = StaleCutVotes(book, evs, counts_as_pin, event_level, skip=pins_gone | voided_ids, feedback_root=_log_root(_log))
     stale_at: dict[str, dict] = {}
     superseded: set[str] = set()
     no_patch: list[str] = []
@@ -1172,6 +1172,9 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         nochar.update(nochar_at)
     if ai_veto is not None:
         ai_veto.update(ai_veto_at)
+    for k, v in stale_at.items():       # 只凭后写的 AI 记录判过期的：AI 字也不出，整格待审
+        if v.get("hold") and lv_of.get(k) != "human":
+            out.pop(k, None)
     stale_at = {k: v for k, v in stale_at.items() if k not in out and k not in skip_at and k not in nochar_at}
     if stale_cut is not None:
         stale_cut.update(stale_at)

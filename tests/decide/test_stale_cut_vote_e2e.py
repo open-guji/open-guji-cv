@@ -1,7 +1,7 @@
 """过期的切分类旧票（`feedback/stale_cut.py`）：从冻结原图起跑到 seed_admit，两种版式各一册。
 
 Step1–4 在原图上真跑；识字证据按字块造（`glyph_match`），整理本是一段两两不同的汉字。工作区里放三类事件：
-甲格＝切坏票带别的字，之后 AI 按现图写了对的字；乙格＝切坏票带别的字，身份账里这个 u 投票后框挪了；丙格＝普通定字票。
+甲格＝切坏票带别的字，之后只有 AI 按现图写了别的字（账里查不到重切，整格待审）；乙格＝切坏票带别的字，身份账里这个 u 投票后框挪了；丙格＝普通定字票。
 """
 from __future__ import annotations
 
@@ -95,7 +95,8 @@ def test_stale_cut_vote_from_raw_to_admit(name, monkeypatch, tmp_path):
                        for cs, ts, boxes in (("old", "2026-12-01T00:00:00Z", old), ("cur+patch", "2026-12-28T00:00:00Z", now)))
 
     _, _, got = run("votes", events=events, ledger=ledger)
-    assert got[a].char == want[a]                                   # 旧票的「馭」没写回来
+    assert not got[a].admit and "seg_defect" in got[a].doubts and got[a].char != "馭"   # 旧票、AI 字都不直接出
+    assert got[a].evidence["stale_cut_vote"]["why"] == "later_record"
     assert not got[b].admit and "seg_defect" in got[b].doubts and got[b].char != "馭"
     assert got[b].evidence["stale_cut_vote"]["why"] == "recut"
     assert got[c].char == "乎" and got[c].admit                     # 普通定字票照旧

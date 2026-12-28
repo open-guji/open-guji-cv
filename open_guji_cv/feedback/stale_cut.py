@@ -7,7 +7,10 @@
 两条判据，任一成立就不认票上的字（票本身留着，切坏照样算缺陷；普通定字票不受影响）：
 1. 投票之后同一 u 另有字不同的定字记录；
 2. 字格身份账（`<feedback>/uid/<册>.jsonl`）里查得到这个 u 在投票后框变了（IoU < `IOU_SAME`）。
-投票前账里没有这个 u 的记录＝查不到重切时间，照旧认。
+投票前账里没有这个 u 的记录＝查不到重切时间，只凭第 1 条。
+
+只凭第 1 条、且后写的都不是人裁级时，这格整个退回待审（`hold`）：后写的 AI 字也不直接出，否则等于 AI 盖过
+用户点过的票（CV0 12-28 协调者定）。后写有人裁级的、或查得到投票后重切的，后写的记录照常生效。
 """
 from __future__ import annotations
 
@@ -33,11 +36,12 @@ def _u_of(e) -> int | None:
 class StaleCutVotes:
     """`evs`＝本册按时间排好的事件；`pin`＝「这条能当钉」的判据；`skip`＝已作废／撤下的事件 id。"""
 
-    def __init__(self, book: str, evs, pin, skip=frozenset(), feedback_root=None):
+    def __init__(self, book: str, evs, pin, level, skip=frozenset(), feedback_root=None):
+        """`level`＝事件 → `human`／`ai`／…（`events.event_level`）。"""
         self.book = book
         self.root = Path(feedback_root) if feedback_root else None
         self._boxes: dict[int, list] | None = None
-        self.records: dict[int, list[tuple[str, str]]] = {}
+        self.records: dict[int, list[tuple[str, str, str | None]]] = {}
         pre = f"{book}:"
         for e in evs:
             p = e.payload or {}
@@ -47,7 +51,7 @@ class StaleCutVotes:
                 continue
             u = _u_of(e)
             if u is not None:
-                self.records.setdefault(u, []).append((str(e.ts), fold_compat(p["shape"])))
+                self.records.setdefault(u, []).append((str(e.ts), fold_compat(p["shape"]), level(e)))
 
     def _ledger(self) -> dict[int, list]:
         if self._boxes is None:
@@ -84,9 +88,10 @@ class StaleCutVotes:
         if u is None:
             return None
         ch, ts = fold_compat(p["shape"]), str(e.ts)
-        later = [c for t, c in self.records.get(u, []) if t > ts and c != ch]
-        if later:
-            return {"why": "later_record", "later": later[-1]}
+        later = [(c, lv) for t, c, lv in self.records.get(u, []) if t > ts and c != ch]
         if self.recut_after(u, ts):
-            return {"why": "recut"}
+            return {"why": "recut", **({"later": later[-1][0]} if later else {})}
+        if later:
+            hold = not any(lv == "human" for _c, lv in later)
+            return {"why": "later_record", "later": later[-1][0], **({"hold": True} if hold else {})}
         return None
