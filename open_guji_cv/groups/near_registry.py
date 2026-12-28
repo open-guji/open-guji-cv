@@ -317,3 +317,244 @@ def expand_refs(groups: dict, book: str | None = None, path: str | Path | None =
     if not any(isinstance(s, dict) and "ref" in s for s in (groups or {}).values()):
         return groups
     return load(path).expand(groups, book)
+
+
+def _pair_key(a: str, b: str) -> str:
+    return "".join(sorted((a, b)))
+
+
+def _read_pair_clf_summary(path: Path | None, scope: str) -> dict:
+    """Read pair_clf.json metadata via stdlib JSON (no numpy/torch import)."""
+    if path is None or not path.is_file():
+        return {"status": "missing", "scope": "none", "path": None, "n_pairs": 0, "n_context_pairs": 0,
+                "sim_model": None, "_pairs": {}, "_context": frozenset()}
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    pairs_raw = raw.get("pairs") or {}
+    pairs = {}
+    for k, rec in pairs_raw.items():
+        if isinstance(rec, dict) and rec.get("a") and rec.get("b"):
+            pk = _pair_key(str(rec["a"]), str(rec["b"]))
+        elif len(k) == 2:
+            pk = _pair_key(k[0], k[1])
+        else:
+            continue
+        pairs[pk] = rec.get("tier")
+    ctx = frozenset(_pair_key(s[0], s[1:]) for s in (raw.get("context") or ()) if isinstance(s, str) and len(s) >= 2)
+    status = "book_override" if scope == "book" else "shared_default"
+    return {"status": status, "scope": scope, "path": str(path), "n_pairs": len(pairs), "n_context_pairs": len(ctx),
+            "sim_model": raw.get("sim_model"), "_pairs": pairs, "_context": ctx}
+
+
+def _resolve_pair_clf_path(ws_path: Path | None, pair_clf_path: str | Path | None) -> tuple[Path | None, str]:
+    if pair_clf_path is not None:
+        p = Path(pair_clf_path)
+        if not p.is_file():
+            return p, "missing"
+        try:
+            if ws_path is not None and p.resolve().is_relative_to(ws_path.resolve()):
+                return p, "book"
+            if p.resolve().is_relative_to(REPO.resolve()):
+                return p, "shared"
+        except (OSError, ValueError):
+            pass
+        return p, "book" if ws_path is not None else "shared"
+    if ws_path is not None:
+        ws_pc = ws_path / "config" / "groups" / "pair_clf.json"
+        if ws_pc.is_file():
+            return ws_pc, "book"
+    shared_pc = REPO / "config" / "groups" / "pair_clf.json"
+    if shared_pc.is_file():
+        return shared_pc, "shared"
+    return None, "none"
+
+
+def describe_inheritance(
+    book: str | None = None,
+    ws: str | Path | None = None,
+    *,
+    series: str | None = None,
+    vol=None,
+    path: str | Path | None = None,
+    wenyi_path: str | Path | None = None,
+    pair_clf_path: str | Path | None = None,
+    handling_overrides: dict[str, dict] | None = None,
+    emit_warnings: bool = False,
+) -> dict:
+    """只读检查形近字组三层继承链并返回结构化摘要与诊断警告（U12）。
+
+    三层：
+    1. 全局层（global）：`config/near_groups/v2.json`（及 `handling.json`）＋ `config/near_groups/wenyi.json`；
+    2. 书/工作区覆盖层（book_override）：`ws/config/near_groups/{v2,handling,wenyi}.json`、登记表 `books.<book>`、
+       `wenyi.json` 的系列/书/册条目与 `overrides`、以及显式传入的 `handling_overrides`；
+       无任何覆盖时显式标注 `"using_global_default"`（不再静默回退）；
+    3. 分类器层（pair_clf）：本书 `ws/config/groups/pair_clf.json`（`book_override`）vs 仓内共享缺省（`shared_default`）
+       vs 缺失（`missing`）。
+
+    只读、零副作用：不改动 `load`/`resolve`/`expand_refs`/`handling_of` 等热路径返回值。
+    """
+    from . import wenyi
+
+    ws_path = Path(ws) if ws is not None else None
+    ws_v2 = (ws_path / "config" / "near_groups" / "v2.json") if ws_path is not None else None
+    ws_handling = (ws_path / "config" / "near_groups" / "handling.json") if ws_path is not None else None
+    ws_wenyi = (ws_path / "config" / "near_groups" / "wenyi.json") if ws_path is not None else None
+
+    ws_v2_ok = bool(ws_v2 and ws_v2.is_file())
+    ws_handling_ok = bool(ws_handling and ws_handling.is_file())
+    ws_wenyi_ok = bool(ws_wenyi and ws_wenyi.is_file())
+
+    reg_path = Path(path) if path is not None else (ws_v2 if ws_v2_ok else DEFAULT_PATH)
+    handling_path = ws_handling if ws_handling_ok else (REPO / "config" / "near_groups" / "handling.json")
+    wy_path = Path(wenyi_path) if wenyi_path is not None else (ws_wenyi if ws_wenyi_ok else (REPO / "config" / "near_groups" / "wenyi.json"))
+
+    reg = load(reg_path)
+    wy_groups = wenyi.wenyi_groups_for(book=book, series=series, vol=vol, path=wy_path)
+    mixed_groups = {gid: e for gid, e in wy_groups.items() if e.get("wenyi_kind") == "mixed"}
+
+    reg_book_hits = sorted(gid for gid, g in reg.groups.items() if book and book in g.books)
+    wy_scoped_groups = sorted(gid for gid, e in wy_groups.items() if e.get("layer") != "global")
+    wy_ovs = [o for o in wenyi.overrides(path=wy_path) if wenyi._hit(o, book, series, vol)] if (book or series or vol is not None) else []
+    h_ov_keys = sorted((handling_overrides or {}).keys())
+
+    has_override = bool(ws_v2_ok or ws_handling_ok or ws_wenyi_ok or reg_book_hits or wy_scoped_groups or wy_ovs or h_ov_keys)
+    override_status = "override_present" if has_override else "using_global_default"
+
+    pc_path, pc_scope = _resolve_pair_clf_path(ws_path, pair_clf_path)
+    pc_raw = _read_pair_clf_summary(pc_path, pc_scope)
+    pc_pairs = pc_raw.pop("_pairs")
+    pc_ctx = pc_raw.pop("_context")
+
+    warnings: list[dict] = []
+
+    if (book is not None or ws_path is not None) and not has_override:
+        target = book or str(ws_path)
+        warnings.append({
+            "code": "using_global_default",
+            "severity": "warning",
+            "book": book,
+            "ws": str(ws_path) if ws_path is not None else None,
+            "message": f"book/ws {target!r} has no near_groups override; using_global_default ({reg_path})",
+        })
+
+    for gid, e in sorted(mixed_groups.items()):
+        parent = e.get("parent")
+        tgt = parent or gid
+        in_reg = tgt in reg.groups
+        over = (handling_overrides or {}).get(tgt)
+        h = reg.handling_of(tgt, over=over) if in_reg else None
+        eff_ctx = bool(h["context"]) if h is not None else False
+        eff_methods = list(h["methods"]) if h is not None else []
+
+        if not in_reg or not eff_ctx:
+            warnings.append({
+                "code": "mixed_missing_context",
+                "severity": "warning",
+                "group": gid,
+                "target": tgt,
+                "parent": parent,
+                "chars": list(e.get("chars") or ()),
+                "in_registry": in_reg,
+                "effective_context": eff_ctx,
+                "message": (
+                    f"wenyi mixed group {gid!r} (target={tgt!r}, chars={''.join(e.get('chars') or ())}) "
+                    + ("is missing from near_groups registry" if not in_reg else "has handling.context=false")
+                ),
+            })
+
+        if "pair_clf" in eff_methods:
+            scope_kind = "parent" if parent else "group"
+            warnings.append({
+                "code": "mixed_context_only_has_pair_clf",
+                "severity": "warning",
+                "scope": scope_kind,
+                "group": gid,
+                "target": tgt,
+                "parent": parent,
+                "chars": list(e.get("chars") or ()),
+                "methods": eff_methods,
+                "message": (
+                    f"wenyi mixed context-only group {gid!r} "
+                    f"({'via parent ' + repr(parent) if parent else 'standalone'}) "
+                    f"allows visual classifier 'pair_clf' in handling.methods={eff_methods}"
+                ),
+            })
+
+        if pc_pairs:
+            cs = sorted(set(e.get("chars") or ()))
+            for i, a in enumerate(cs):
+                for b in cs[i + 1:]:
+                    pk = _pair_key(a, b)
+                    if pk in pc_pairs and pk not in pc_ctx and pc_pairs[pk] != "context":
+                        warnings.append({
+                            "code": "mixed_context_only_has_pair_clf",
+                            "severity": "warning",
+                            "scope": "pair_clf_model",
+                            "group": gid,
+                            "pair": pk,
+                            "tier": pc_pairs[pk],
+                            "path": pc_raw["path"],
+                            "message": (
+                                f"wenyi mixed context-only group {gid!r} has active visual pair_clf entry "
+                                f"{pk!r} (tier={pc_pairs[pk]!r}) in {pc_raw['path']} not excluded by context[]"
+                            ),
+                        })
+
+    if emit_warnings:
+        for w in warnings:
+            log.warning("[near_registry:%s] %s", w["code"], w["message"])
+
+    return {
+        "book": book,
+        "series": series,
+        "vol": vol,
+        "ws": str(ws_path) if ws_path is not None else None,
+        "layers": {
+            "global": {
+                "status": "loaded",
+                "registry_path": str(reg_path),
+                "handling_path": str(handling_path),
+                "wenyi_path": str(wy_path),
+                "n_groups": len(reg),
+                "n_wenyi_active": len(wy_groups),
+                "n_wenyi_mixed": len(mixed_groups),
+            },
+            "book_override": {
+                "status": override_status,
+                "ws_registry_path": str(ws_v2) if ws_v2_ok else None,
+                "ws_handling_path": str(ws_handling) if ws_handling_ok else None,
+                "ws_wenyi_path": str(ws_wenyi) if ws_wenyi_ok else None,
+                "registry_books_hits": reg_book_hits,
+                "wenyi_scoped_groups": wy_scoped_groups,
+                "wenyi_overrides": wy_ovs,
+                "handling_overrides": h_ov_keys,
+            },
+            "pair_clf": pc_raw,
+        },
+        "warnings": warnings,
+    }
+
+
+def check_inheritance_warnings(
+    book: str | None = None,
+    ws: str | Path | None = None,
+    *,
+    series: str | None = None,
+    vol=None,
+    path: str | Path | None = None,
+    wenyi_path: str | Path | None = None,
+    pair_clf_path: str | Path | None = None,
+    handling_overrides: dict[str, dict] | None = None,
+    emit_warnings: bool = True,
+) -> list[dict]:
+    """返回三层继承检查的结构化警告列表（缺省同时写入 `log.warning`）。"""
+    return describe_inheritance(
+        book=book,
+        ws=ws,
+        series=series,
+        vol=vol,
+        path=path,
+        wenyi_path=wenyi_path,
+        pair_clf_path=pair_clf_path,
+        handling_overrides=handling_overrides,
+        emit_warnings=emit_warnings,
+    )["warnings"]
