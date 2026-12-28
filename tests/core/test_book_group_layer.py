@@ -221,3 +221,87 @@ def test_group_model_files_fall_back_to_group_copy(ws):
 def test_no_group_means_no_fallback(ws):
     _w(ws / "config" / "book_defaults.yaml", {"chars_per_line": 20})
     assert bc.group_data_root(ws) is None and bc.data_roots(ws) == [ws]
+
+
+# ---------------------------------------------------------------- 列表加减（2026-12-28，形近字线）
+
+def _eff(ws, group, book, vol=None):
+    _group("wyg", 1, {"params": group})
+    _w(ws / "config" / "book_defaults.yaml", {"groups": {"config": "wyg@1"}, "params": book})
+    return _w(ws / "books" / "v1.yaml", {**VOL, **({"params": vol} if vol else {})})
+
+
+def test_list_delta_equals_full_list(ws):
+    """加减写法合出来的生效字典，与整份抄写逐字节相同（指纹只看生效值）。"""
+    g = {"char_decide": {"group_flow_exclude": ["shi", "mn", "ry"]}}
+    p = _eff(ws, g, {"char_decide": {"group_flow_exclude": {"+": ["rr", "ry"], "-": ["mn"]}}})
+    d = bc.effective_book_dict(p)
+    assert d["params"]["char_decide"]["group_flow_exclude"] == ["shi", "ry", "rr"]
+    prov = bc.params_provenance(p, {})
+    assert prov["char_decide.group_flow_exclude"] == (["shi", "ry", "rr"], "组 wyg@1＋基础配置")
+    assert bc.effective_defaults(p)["params"] == d["params"]
+    p = _eff(ws, g, {"char_decide": {"group_flow_exclude": ["shi", "ry", "rr"]}})
+    assert json.dumps(bc.effective_book_dict(p), ensure_ascii=False) == json.dumps(d, ensure_ascii=False)
+
+
+def test_list_delta_stacks_through_layers_and_old_admit_name(ws):
+    p = _eff(ws, {"char_decide": {"group_flow_exclude": ["a"]}}, {"seed_admit": {"group_flow_exclude": {"+": ["b"]}}},
+             {"char_decide": {"group_flow_exclude": {"+": ["c"], "-": ["a"]}}})
+    assert bc.effective_book_dict(p)["params"]["char_decide"]["group_flow_exclude"] == ["b", "c"]
+
+
+@pytest.mark.parametrize("group,book", [
+    ({"char_decide": {"group_flow_exclude": ["shi"]}}, {"char_decide": {"group_flow_exclude": {"-": ["没有"]}}}),
+    ({"char_decide": {}}, {"char_decide": {"group_flow_exclude": {"+": ["rr"]}}}),
+    ({"char_decide": {"group_flow_exclude": ["shi"]}}, {"char_decide": {"group_flow_exclude": {"+": "rr"}}}),
+])
+def test_list_delta_errors_are_loud(ws, group, book):
+    p = _eff(ws, group, book)
+    with pytest.raises(bc.BookConfigError):
+        bc.effective_book_dict(p)
+
+
+def test_list_delta_only_in_params_and_not_in_override(ws, monkeypatch):
+    assert bc.merge({"sets": [1]}, {"sets": {"+": [2]}}) == {"sets": {"+": [2]}}          # params 之外不认，原样
+    p = _eff(ws, {"char_decide": {"group_flow_exclude": ["shi"]}}, {})
+    monkeypatch.setenv(bc.OVERRIDE_ENV, json.dumps({"params": {"char_decide": {"group_flow_exclude": {"+": ["rr"]}}}}))
+    with pytest.raises(bc.BookConfigError):
+        bc.effective_book_dict(p)
+
+
+# ---------------------------------------------------------------- 组共用模型：书点名才用
+
+def _models_env(tmp_path, monkeypatch, model):
+    dd = tmp_path
+    _w(dd / "config" / "book_defaults.yaml", {"groups": {"config": "wyg@1", **({"model": model} if model else {})}})
+    _w(dd / "books" / "v1.yaml", VOL)
+    _group("wyg", 1, {})
+    monkeypatch.setenv("GUJI_WORKSPACE", str(tmp_path))
+    from open_guji_cv.core.workspace import data_root
+    assert data_root() == dd
+    return dd
+
+
+def test_group_models_only_for_books_that_name_them(ws, monkeypatch):
+    from open_guji_cv.groups import ids_online as O
+    _models_env(ws, monkeypatch, None)
+    base_roots, base_bank, base_fp = bc.data_roots(), O.bank_path("rr"), O.fingerprint(["rr"])
+    f = bc.group_models_path("wyg", 1) / "config" / "groups" / "ids" / "rr.json"
+    _w(f, {"x": 1})
+    assert bc.data_roots() == base_roots and O.bank_path("rr") == base_bank and O.fingerprint(["rr"]) == base_fp   # 没点名：组里放了也不变
+    _models_env(ws, monkeypatch, ["wyg"])                                    # 不带版本只登记
+    assert bc.data_roots() == base_roots and O.fingerprint(["rr"]) == base_fp
+    dd = _models_env(ws, monkeypatch, ["wyg@1"])
+    assert O.bank_path("rr") == f and bc.data_roots()[1] == bc.group_models_path("wyg", 1)
+    fp = O.fingerprint(["rr"])
+    assert fp != base_fp
+    own = dd / "config" / "groups" / "ids" / "rr.json"                        # 书里同内容的一份：指纹相同，优先用书里的
+    own.parent.mkdir(parents=True)
+    own.write_bytes(f.read_bytes())
+    assert O.bank_path("rr") == own and O.fingerprint(["rr"]) == fp
+
+
+def test_group_models_named_but_missing_is_an_error(ws, monkeypatch):
+    _models_env(ws, monkeypatch, ["wyg@7"])
+    with pytest.raises(bc.BookConfigError):
+        bc.data_roots()

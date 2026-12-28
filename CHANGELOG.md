@@ -1,7 +1,10 @@
 # Changelog
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
-本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` - seal_detect：`frame_scale` 的 k 设合理范围 [1/4, 4]，版框宽读错（左右竖线读到一起）时按 1 算，不再把页图放大几十倍（康熙字典 05 p2 k=43.4 单页 8 GB）；范围内逐值不变，康熙 05、全上古文 021 实跑逐字节相同。
+本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]`
+- PATCH（12-28，形近字线）：册配置 `params:` 里的列表支持加减写法 `{"+": [甲], "-": [乙]}`，在下层列表上加减，不必整份抄（漢書 `group_flow_exclude` 因整键覆盖漏了组里的 ry）；减的项下层没有、下层没写这个列表都报错。没用新写法的书生效配置逐字节不变。**旧 cv 见到这种写法会拒跑，书配置要用须先钉到本版。**
+- PATCH（12-28，形近字线）：配置组可放共用模型 `config/group/models/v<N>/config/groups/…`，书在 `groups: {model: [<组>@<N>]}` 点名才用；没点名的同组书查找路径与指纹不变。`ids_online.bank_path` 同样认。指纹 0 步变（ids_online 与 stages 合算已登 code_equiv）。
+ - seal_detect：`frame_scale` 的 k 设合理范围 [1/4, 4]，版框宽读错（左右竖线读到一起）时按 1 算，不再把页图放大几十倍（康熙字典 05 p2 k=43.4 单页 8 GB）；范围内逐值不变，康熙 05、全上古文 021 实跑逐字节相同。
 下追加条目。
 
 - 按框绑上的人裁，票上的编号 u 与那一格的不同就转待审（`why=u_conflict`／`u_unverifiable`）；核不了的记进产物 `evidence.u_unverified`。身份账框按 `[x, y, w, h]` 读（此前切分票的重切判据读错格式、基本没生效），换过页图的账框不互相比。影响定字（char_decide、group_decision 指纹变）。
