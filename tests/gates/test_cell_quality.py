@@ -386,9 +386,10 @@ def test_alt_hold_defer_and_pass(monkeypatch):
 
 def test_default_on_cellq_v2_scores_without_holding():
     """2026-12-09 缺省开 cellq_v2＋seam_mask＋quality_keep 0.05；没写 cell_quality 的书拦截档为 0（只打分不拦），写了的仍缺省 0.9。"""
-    from open_guji_cv.gates.cut_gate import QUALITY_KEEP_DEFAULT, CutGateParams
+    from open_guji_cv.gates.cut_gate import QUALITY_KEEP_DEFAULT, SEAM_MASK, CutGateParams
     p = CutGateParams.model_validate({})
-    assert p.cell_quality == "cellq_v2" and p.seam_mask and QUALITY_KEEP_DEFAULT == 0.05 and p.quality_hold_cell == 0.0
+    assert p.cell_quality == "cellq_v2" and SEAM_MASK is True and "seam_mask" not in CutGateParams.model_fields
+    assert QUALITY_KEEP_DEFAULT == 0.05 and p.quality_hold_cell == 0.0
     assert CutGateParams.model_validate({"cell_quality": "cellq_v2"}).quality_hold_cell == 0.9
     assert CutGateParams.model_validate({"quality_hold_cell": 0.8}).quality_hold_cell == 0.8
     assert CutGateParams.model_validate({"cell_quality": ""}).cell_quality == ""

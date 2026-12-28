@@ -32,7 +32,8 @@ from .row_segment_params import (  # noqa: E402,F401  —— 向后兼容 re-exp
     ALT_CUT_REV, BIG_HEAD_MAX_ROWS, BIG_HEAD_MIN_W, COL_SLOTS_SOURCE_KEYS,
     CUT_REPAIR, DEFAULT_LAYOUT, DETECT_BOTTOM_BAR, DETECT_JIAZHU,
     INK_THRESHOLD, JIAZHU_SEAM_PRIOR, JIAZHU_SEAM_SNAP, JIAZHU_TAIL_WIDEN,
-    MIN_INK_RATIO, RAISE_TOL, SEAM_BAND, RowSegmentParams, StraddleMergeParams,
+    MIN_INK_RATIO, PERIOD_FRAME_CHECK, RAISE_TOL, SEAM_BAND, SHORT_CELL_VETO, TALL_CELL_VETO,
+    RowSegmentParams, StraddleMergeParams,
     _COVER_TPL_DEFAULTS, _DROP_IF_DEFAULT, _DROP_IF_OFF, _DROP_IF_ON,
     _FP_CACHE, _JZ_STEP, _RETIRED, _SEAL_INK, _colgold_path, _layout_path, _sig, col_slots_header,
 )
@@ -1221,14 +1222,14 @@ class RowSegmentStep(Step):
         gate: GateManifest = ctx.product("column_geometry", page)
         wins: PageWindows = ctx.product("column_windows", page)
         page_w = wins.page_size[0]
-        if p.period_frame_check > 0 and gate.period:
+        if gate.period:
             # 页周期×格数对账（批 B 格高①）：稀疏页周期被锁在 70（汉书13 p89 实 121）时，各列版框高÷格数的中位数与页周期
-            # 向下偏离超过 `period_frame_check` 就改用它（只改向下崩塌；短框页不缩周期）
+            # 向下偏离超过 `PERIOD_FRAME_CHECK` 就改用它（只改向下崩塌；短框页不缩周期）
             _fp = sorted((float(c_.border_bottom) - max(0.0, float(c_.border_top or 0.0))) / n_body
                          for c_ in gate.columns if c_.border_bottom and c_.admitted)
             if len(_fp) >= 3:
                 _med = _fp[len(_fp) // 2]
-                if _med > 0 and (_med - gate.period) / _med > p.period_frame_check and abs(_fp[0] - _fp[-1]) / _med < 0.1:
+                if _med > 0 and (_med - gate.period) / _med > PERIOD_FRAME_CHECK and abs(_fp[0] - _fp[-1]) / _med < 0.1:
                     gate = gate.model_copy(update={"period": round(_med, 1)})
         # 列级／格级人定切分一处读（feedback/seg_overrides.py；总表与优先级见 doc/切分覆盖.md）。按需读：职名页只读整列钉子。
         # 裁决不进指纹，该页下次重跑才生效（见 lookup 注）。
@@ -1785,17 +1786,17 @@ class RowSegmentStep(Step):
                         junk.append(ji)
                         scores.append(s_)
                         best = len(cands) - 1
-                    # 高格硬否决（`tall_cell_veto`，批 B 格高均匀）：中选格网里有正文大字格高过 veto×格距（表只写了 12 字而图上有 14 字，
+                    # 高格硬否决（`TALL_CELL_VETO`，批 B 格高均匀）：中选格网里有正文大字格高过 veto×格距（表只写了 12 字而图上有 14 字，
                     # 末格吞三字，汉书 13:33:2 第 12 格高 345＝2.8 格距），且无先验格网没有这样的高格 → 改取无先验格网
-                    if (p.tall_cell_veto > 0 or p.short_cell_veto > 0) and cands[best][4] != "layout_off":
+                    if cands[best][4] != "layout_off":
                         def _tall(cells_):
                             return sum(1 for c_ in cells_ if c_.kind == "char" and not c_.sub and not c_.raised
-                                       and p.tall_cell_veto > 0 and (c_.y1 - c_.y0) > p.tall_cell_veto * gate.period)
+                                       and (c_.y1 - c_.y0) > TALL_CELL_VETO * gate.period)
 
                         def _short(cells_):
-                            # 矮格（`short_cell_veto`）：列首尾格不算（扁字、列端被版框截短）
+                            # 矮格（`SHORT_CELL_VETO`）：列首尾格不算（扁字、列端被版框截短）
                             ch_ = [c_ for c_ in cells_ if c_.kind == "char" and not c_.sub and not c_.raised]
-                            return sum(1 for c_ in ch_[1:-1] if p.short_cell_veto > 0 and (c_.y1 - c_.y0) < p.short_cell_veto * gate.period)
+                            return sum(1 for c_ in ch_[1:-1] if (c_.y1 - c_.y0) < SHORT_CELL_VETO * gate.period)
                         bad_ = lambda cells_: (_tall(cells_), _short(cells_))
                         if any(bad_(cands[best][0].cells)):
                             lo_ = [i for i, c in enumerate(cands) if c[4] == "layout_off"]

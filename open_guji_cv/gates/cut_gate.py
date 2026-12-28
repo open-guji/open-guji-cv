@@ -17,6 +17,7 @@ import numpy as np
 from pydantic import BaseModel, model_serializer, model_validator
 
 from ..core.book import _expand_pages
+from ..core.shared_layout import SharedLayoutParams
 from ..core.spec import GateLevel, GateSpec, StepSpec, column_key
 from ..core.step import STEPS, RunContext, Step, attach_gate, register_step
 from ..impl.keben import jiazhu_split
@@ -107,13 +108,13 @@ QUALITY_HOLD_HEADS = "foreign,merge,trunc"    # 质量分拦截只看这几个�
 QUALITY_HOLD_ALT = True                       # 备选切法列也量质量分、也拦
 
 
-class CutGateParams(BaseModel):
-    expected_cols: int | None = None    # None = Book.expected_cols
-    expected_cols_pages: dict[int, int] = {}
-    """按页列数（2026-11-12，殿本 vol01 p100：图上 10 列、版框只探出 9 列，参校本质检）：`{页: 本页列数}`，覆盖册级 `expected_cols`。
-    职名页、个别页列数与册级不同时用；一般同 `vline_overrides` 配用（给出本页全部竖线）。border_detect、border_detect_gate、
-    column_gate 三处都要写同一张表。缺省空，空时不进参数 dump，产物与加字段前逐字节相同。"""
-    count_mode: str = "exact"           # exact：列数必须等于版式列数 | detected：列数由 Step1 探出，只要求 ≥1（现代链）
+#: 开关清理 12-28（CV2 Stage 2-C，#3021）：以下原 `CutGateParams` 字段全库 1365 册零非缺省覆写、零交单覆写、零页开关表，收成代码常量；退役键登记在 `core/retired_params.py`。
+CUT_INWARD_MAX_PX = 10.0   # L2c 自检：切点比探针最少墨处靠里超过此像素数 → cut_too_inward（always in_dump）
+FOREIGN_INK = True         # 字框外来墨自检固定开（always in_dump）
+SEAM_MASK = True           # 按折线抹墨再量固定开（never in_dump）
+
+
+class CutGateParams(SharedLayoutParams):
     tier: str = "gate"                  # gate | gold（gold 需接数据集，P2）
     # 名字像 guardrail 配置，实际不是：这只是一个尚未生效的枚举参数，不落
     # 文件、不是名单，按 doc/data-taxonomy.md 的判断标准仍是普通算法参数
@@ -124,14 +125,6 @@ class CutGateParams(BaseModel):
     #: 记 flag `period_fallback`。用在目录页这类字稀的页：自相关最大值卡在窗口下界
     #: （vol01 p196 估出 80px＝115×0.7，真值≈115），Step3 拿它当格距「弹性 DP 无解」，整列 0 格。
     #: 写法同 `row_segment.roster_pages`：`params: {column_gate: {period_prior_pages: [196]}}`。
-    table_cols: dict[int, list[int | str]] = {}
-    #: L2c 自检（2026-11-25，用户定）：当前左/右切点比「框内缘之后最少墨处」（`side_cut_points`，算时忽略上下
-    #: 边框前后各 `cut_probe_margin` 行）更靠里超过此像素数 → 拒收 `cut_too_inward`。0 = 关。
-    #: 标定：全唐文 053 360 列、脉经 420 列、殿本 vol01 360 列，切点与最少墨处的偏差分位 99% 均 ≤0，
-    #: 超 6px 只有全唐文 053 p148c9 左侧一列（30px）；10 留足余量。**更正（11-25 看大图）**：p148c9 是误报——
-    #: 那是双线里的细内线（墨 0.24），探针认不出，旧切点切在细线里侧反而对。`band` 仍是旧算法的值（`column_band.side_cut`
-    #: 只多抹切点以外），本项照旧比 `band` 与探针。
-    cut_inward_max_px: float = 10.0
     #: `cut_too_inward` 的空谷豁免（2026-11-30，CV2；QTW 复核 #2295 时全唐文 039 还剩 7:4、165:6 两列假拒，看图都没切到字）：
     #: 切点里侧紧挨着整列高度上全空的谷（≥4px，切线没有压着墨），且切点与探针之间那一条要么没有墨、要么只有细长的竖线
     #: （界行残段：逐行墨宽都细、上下延伸超过列高两成）→ 这一侧不算靠里。字被切进去时切线必压着墨，过不了第一条；
@@ -168,18 +161,6 @@ class CutGateParams(BaseModel):
     #: 未抬头的列）、离框线 25 行以外，列宽中间 70% 里有墨的行数 ≥ 此值 → 旗 `cell_end_missing`：列端有整个字没切进任何格
     #: （等距格网少给一格，全唐文 031–060 共 29 列）。好列这一段最多约 30 行，漏字列 ≥ 120 行，取 60。
     end_ink_rows: int = 60
-    #: **字框外来墨自检**（2026-11-30，CV2；Sheldon 定缺省开，只记旗不拦）：读 `char_index` 紧框与原图，逐格量框里
-    #: 带进的外来墨（`gates/cell_foreign.py`）。格级旗记在本列：`cell_foreign_ink`（邻字墨占框内墨 ≥ `foreign_nb_min`）、
-    #: `cell_frame_ink`（不在任何字框的墨——版框、界行、污渍——≥ `foreign_out_min`）、`cell_frame_line`（框上下沿有横线
-    #: 穿出框两边、框里连着 ≥ `frame_line_rows` 行）。阈值标定见 `cell_foreign` 模块头。`foreign_ink: false` 关（关时不进参数 dump）。
-    foreign_ink: bool = True
-    #: **按折线抹墨再量**（2026-12-01，CV2；缺省关，关时不进参数 dump、产物逐字节不变）：带折线的格，`cell_shrink` 交给识字的
-    #: 字块已按缝把另一侧的墨抹白，`bbox_page` 只是抹完后的外接矩形，照矩形在原图上量会把已经抠掉的邻字再算成带入。开了以后外来墨
-    #: 自检（`foreign_ink`）与字框质量模型（`cell_quality`）都按同一条缝把框里另一侧的像素划出去（`cell_foreign.seam_erase`），
-    #: 量的是实际字块；折线没抠干净留在字块里的残笔仍算邻字墨。没折线的格不受影响。`cells_foreign` 里 `nb` 记抹墨后的值，
-    #: 另记 `nb_rect`（照矩形量的旧值）。拦截档（`foreign_hold_nb`）两条都要：照矩形量 ≥ `foreign_hold_nb`（阈值是按它标定的）
-    #: 且抹墨后仍 ≥ `foreign_nb_min`（字块里确实还留着邻字墨）。
-    seam_mask: bool = True
     #: **拼接缝黑带当遮挡**（2026-12-17，CV2；**2026-12-21 起缺省开**，写 `seam_band_erase: false` 关，缺省不进参数 dump；没有通栏黑缝的页产物不变）：整页横向通栏的黑缝（扫描拼接缝，
     #: 一行里墨占页宽 ≥ `seam_band_frac`、跨页心之外的版面，粗 10–20px）横穿整页各列，字框质量模型把它当「外来墨」给高分、
     #: 外来墨自检也按缝报，整页缝处的格被拦成 `seg_defect`（后汉书 18/22/23/24/30/31，GUJI-792）。开了以后量字框前先把这类
@@ -283,13 +264,11 @@ class CutGateParams(BaseModel):
             for k_ in ("seam_band_erase",):
                 if getattr(self, k_):
                     d.pop(k_, None)                      # 缺省开（2026-12-21）：开着不进 dump，写 false 才进
-            if self.seam_mask or not (self.foreign_ink or self.cell_quality):
-                d.pop("seam_mask", None)                 # 缺省开（2026-12-09 起）不进 dump，写 false 才进；两项自检都关着时这个键没有意义
             if self.foreign_hold_nb == 0.0:
                 d.pop("foreign_hold_nb", None)
             if not self.seal_no_hold:
                 d.pop("seal_no_hold", None)              # 缺省关不进 dump
-            if self.side_clip_min <= 0 or not self.foreign_ink:
+            if self.side_clip_min <= 0:
                 d.pop("side_clip_min", None)
                 d.pop("side_clip_cells", None)
             if not self.cell_quality:
@@ -305,9 +284,6 @@ class CutGateParams(BaseModel):
                         d["quality_bnet_sha"] = cellq._registry_sha(f"models/{_wc.get('bnet') or cellq.BNET_DEFAULT}/model.pt")
             if self.quality_hold_ring_min <= 0 or not self.cell_quality:
                 d.pop("quality_hold_ring_min", None)
-            if not self.foreign_ink:
-                for k in ("foreign_ink", "foreign_nb_min", "foreign_out_min", "frame_line_rows", "foreign_hold_nb"):
-                    d.pop(k, None)
         return d
 
 
@@ -430,7 +406,7 @@ class CutGateStep(Step):
                 # 判据只标记、不硬拦（那两条的注释里写着同样的理由）。
                 flags.append(f"side_ink：两侧最低墨占比 {c.side_floor:.4f} > {SIDE_FLOOR_MAX}"
                              "（界行没剥干净或纸面污渍，flag 不算错）")
-            if p.cut_inward_max_px > 0 and c.col not in non_body and not is_jiazhu_col:
+            if c.col not in non_body and not is_jiazhu_col:
                 try:
                     raw = ctx.image("column_raw", column_key(page, c.col))
                 except Exception:
@@ -442,16 +418,16 @@ class CutGateStep(Step):
                         pts = inner_rule_points(raw, pts, c.border_top_in_column, c.border_bottom_in_column,
                                                 p.ink_threshold, CUT_PROBE_MARGIN)
                     d_l, d_r = c.band[0] - pts[0], pts[1] - c.band[1]
-                    if p.cut_inward_gap_exempt and max(d_l, d_r) > p.cut_inward_max_px:
+                    if p.cut_inward_gap_exempt and max(d_l, d_r) > CUT_INWARD_MAX_PX:
                         ex_l, ex_r = inward_gap_exempt(raw, c.band, pts, c.border_top_in_column,
                                                        c.border_bottom_in_column, p.ink_threshold, CUT_PROBE_MARGIN,
                                                        blob=p.cut_inward_gap_blob)
                         d_l, d_r = (0 if ex_l else d_l), (0 if ex_r else d_r)
-                    if max(d_l, d_r) > p.cut_inward_max_px:
+                    if max(d_l, d_r) > CUT_INWARD_MAX_PX:
                         side = "左" if d_l >= d_r else "右"
                         reasons.append(
                             f"cut_too_inward：{side}切点比框内缘之后最少墨处靠里 {max(d_l, d_r):.0f}px"
-                            f"（> {p.cut_inward_max_px:g}px），疑似切进字里")
+                            f"（> {CUT_INWARD_MAX_PX:g}px），疑似切进字里")
             if c.stamp_noise > STAMP_NOISE_MAX:
                 # flag 级，不进 reject：只在 115 列金标上验证过背景印章这一种机制，
                 # 未见过的书页上有没有误伤先例不确定，先标记攒人审证据，不硬拦。
@@ -506,11 +482,10 @@ class CutGateStep(Step):
             except Exception:
                 return None
         book_flag_thresholds(out["row_segment_gate_manifest"], cells, p, col_img)
-        if p.foreign_ink:
-            if ctx.has_product("char_index", page):
-                foreign_flags(ctx, page, out["row_segment_gate_manifest"], cells, p)
-            else:
-                _log.info("cut_gate p%04d：没有 char_index（cell_shrink 没跑），字框外来墨旗不加", page)
+        if ctx.has_product("char_index", page):
+            foreign_flags(ctx, page, out["row_segment_gate_manifest"], cells, p)
+        else:
+            _log.info("cut_gate p%04d：没有 char_index（cell_shrink 没跑），字框外来墨旗不加", page)
         if p.cell_quality:
             if ctx.has_product("char_index", page):
                 quality_flags(ctx, page, out["row_segment_gate_manifest"], cells, p)
@@ -707,7 +682,7 @@ def foreign_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         boxes = [to_tl(c.bbox_page, W) for c in chs]
         others = [bb for k, v in page_boxes.items() if k != col.col for bb in v]
         blob = {}
-        erase = _seam_masks(cells, col.col, chs, boxes) if p.seam_mask else [None] * len(chs)
+        erase = _seam_masks(cells, col.col, chs, boxes) if SEAM_MASK else [None] * len(chs)
         ends: dict[int, list[str]] = {}
         if end_ink is not None and chs:
             col_x = (min(b[0] for b in boxes), max(b[2] for b in boxes))
@@ -898,7 +873,7 @@ def quality_flags(ctx: RunContext, page: int, man, cells, p: CutGateParams) -> N
         boxes = [to_tl(c.bbox_page, W) for c in chs]
         cols.append({"boxes": boxes, "subs": [bool(c.sub) for c in chs], "period": periods.get(col.col),
                      "skip": [(col.col, None, None) in pinned or (col.col, c.slot, c.sub or None) in pinned for c in chs]})
-        if p.seam_mask:
+        if SEAM_MASK:
             cols[-1]["masks"] = _seam_masks(cells, col.col, chs, boxes)
         metas.append((col.col, chs))
     calib = cellq.load_calib(p.cell_quality, p.quality_calib)
@@ -1016,7 +991,7 @@ def _alt_quality_holds(chars, cells, gray, p: CutGateParams, hold_idx, pinned, t
         boxes = [to_tl_fn(c.bbox_page, W) for c in chs]
         cc = {"boxes": boxes, "subs": [bool(c.sub) for c in chs], "period": getattr(acc, "period", None),
               "skip": [(acol.col, None, None) in pinned or (acol.col, c.slot, c.sub or None) in pinned for c in chs]}
-        if p.seam_mask:
+        if SEAM_MASK:
             cc["masks"] = _seam_masks(cells, acol.col, chs, boxes, cc=acc)
         sc = cellq.score_page(p.cell_quality, gray, [cc])[0]
         if not len(sc):
