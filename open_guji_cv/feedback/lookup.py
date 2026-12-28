@@ -864,7 +864,8 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 stale_follow_rename: bool = False, skipped: dict[str, dict] | None = None,
                 nochar: dict[str, dict] | None = None, seeds: dict[str, dict] | None = None,
                 ai_veto: dict[str, dict] | None = None, voided: dict[str, dict] | None = None,
-                human_at: dict[str, dict] | None = None, restored: dict[str, dict] | None = None) -> dict[str, str]:
+                human_at: dict[str, dict] | None = None, restored: dict[str, dict] | None = None,
+                stale_cut: dict[str, dict] | None = None) -> dict[str, str]:
     """人在定字台上定过的字 → `{裸 id: 字}`，同一位**后到覆盖**。
 
     只有字形（2026-09-26 取消读法）。唯一的例外是**老事件**里的 己/已/巳：当时允许「看着像 X、
@@ -985,6 +986,10 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     pins_gone = removed_pin_events(_log_root(_log))
     # 作废记档（u 收口）：原事件不删，这里跳过
     voided_ids = voided_event_ids(_log_root(_log))
+    # 切分类旧票带的字：投票后同一 u 另有字不同的记录、或重切过的不认（`stale_cut`，CV0 12-28）
+    from .stale_cut import StaleCutVotes
+    stale_votes = StaleCutVotes(book, evs, counts_as_pin, skip=pins_gone | voided_ids, feedback_root=_log_root(_log))
+    stale_at: dict[str, dict] = {}
     superseded: set[str] = set()
     no_patch: list[str] = []
     # 库内审阅改标的新字（`stale_human_rules` 的 relabel 范围用）
@@ -1120,6 +1125,10 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                     lost[e.target.key] = {"char": ch, "status": row.get("status"),
                                           "event": e.id, "ts": e.ts}
                 continue
+        stale_why = stale_votes.why(e)
+        if stale_why is not None:       # 切分类旧票的字过期（`stale_cut`）：不认字；没有别的钉时调用方转待审
+            stale_at[key] = {"event": e.id, "ts": e.ts, "shape": ch, **stale_why}
+            continue
         seed = is_seed_event(e)
         if seed and (lv_of.get(key) == "human" or key in skip_at or key in nochar_at
                      or (key in out and (lv_of.get(key) == "ai" or key not in seed_at))):
@@ -1163,6 +1172,12 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         nochar.update(nochar_at)
     if ai_veto is not None:
         ai_veto.update(ai_veto_at)
+    stale_at = {k: v for k, v in stale_at.items() if k not in out and k not in skip_at and k not in nochar_at}
+    if stale_cut is not None:
+        stale_cut.update(stale_at)
+    if stale_at:
+        _logger.warning("human_chars(%s)：%d 格的切分类旧票已过期（投票后另有不同字的记录或重切过），不认票上的字：%s",
+                        book, len(stale_at), ", ".join(list(stale_at)[:8]))
     miss = sorted({k for k in no_patch if k not in out})
     # 2026-11-10 用户定：默认放行，只设上限——每册 ≤ LOST_HUMAN_DEFAULT_MAX 条落空直接丢（事件不删，只是这轮没采信），
     # 记 warning；超过上限报错拦下，确认要丢再设 GUJI_ALLOW_LOST_HUMAN=1。

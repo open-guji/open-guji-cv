@@ -240,7 +240,8 @@ def prepare_verdicts(ctx, page, *, self):
     human_voided: dict = {}    # 因字形库撤下／改标标记而作废的格人裁（CV4 12-22，人裁与库刻例冲突）
     human_at: dict = {}        # 现役格人裁的时刻
     human_restored: dict = {}  # 本来被机器规则改标作废、现在放回的格人裁（再核一道，见 `restore_unsupported`）
-    human_texts = (human_chars(ctx.book.id, lost=_lost_ev, by_u="prefer",
+    stale_cut: dict = {}       # 过期的切分类旧票（`feedback/stale_cut.py`）：这格没有别的钉时退回待审
+    human_texts = (human_chars(ctx.book.id, stale_cut=stale_cut, lost=_lost_ev, by_u="prefer",
                                skipped=human_skip, nochar=human_nochar, seeds=seed_cells, ai_veto=ai_veto,
                                voided=human_voided, human_at=human_at, restored=human_restored)
                    if p.use_human_verdicts else {})
@@ -256,6 +257,9 @@ def prepare_verdicts(ctx, page, *, self):
             write_ruling_pos_stats(_step_dir, ctx.book.id)
         except Exception as _e:  # noqa: BLE001
             import logging as _lg; _lg.getLogger(__name__).warning("revgate 丢事件 / ruling_pos 留痕写不出：%r", _e)
+    for k, v in stale_cut.items():      # 与 AI 否决走同一道退审闸，按 `stale_cut` 标记分开记账
+        ai_veto.setdefault(k, {**v, "stale_cut": True})
+        human_shapes.pop(k, None)       # 字形库里按同一张旧票记的字也不认
     # 只管格号变了的：原编号仍是现格号的，排除名单（按事件原编号记）照旧命中，结果与改前相同
     human_nochar = {k: h for k, h in human_nochar.items() if k != h.get("orig")}
     # 人裁绑丢闸（见 `SeedAdmitParams.human_unbound_review`）：绑定后不采信的人裁，按原编号
