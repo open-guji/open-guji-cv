@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import numpy as np
-import torch
+import pytest
+
+torch = pytest.importorskip("torch")
 
 from open_guji_cv.clustering import font_emb_cache as FEC
 

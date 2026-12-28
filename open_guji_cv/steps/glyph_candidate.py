@@ -253,7 +253,7 @@ class GlyphCandidateStep(Step):
         needs=("model",),
         code_deps=("open_guji_cv.clustering.cnn_candidates", "open_guji_cv.clustering.emb_pack",
                    "open_guji_cv.clustering.normalize", "open_guji_cv.clustering.bar_rules", "open_guji_cv.hanzi.db", "open_guji_cv.clustering.uni_ocr",
-                   "open_guji_cv.clustering.font_candidates", "open_guji_cv.clustering.synth"),
+                   "open_guji_cv.clustering.font_candidates", "open_guji_cv.clustering.font_emb_cache", "open_guji_cv.clustering.synth"),
         enabled_by="enabled",
     )
 

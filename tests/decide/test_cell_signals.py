@@ -849,3 +849,53 @@ def test_variant_form_snapshot_enrichment_via_callbacks():
     )
     assert sig_jp.candidates.jp_new_form_conflict is True
     assert sig_jp.candidates.lib_top_pair_kind == "V"
+
+
+def test_resolved_nonchar_and_shift_ok_do_not_over_trigger():
+    """CI 回归（engine_tight）：shift_ok 豁免人裁、已定 blank_ink / seal+occluded 非字不误发阻断风险。"""
+    # 1. human_unbound with shift_ok stays clear; without shift_ok still triggers
+    r_hu_ok = AdmitRec(
+        id="tbook:1:1:2",
+        slot=2,
+        admit=True,
+        char="水",
+        channel="match_ref",
+        evidence={"human_unbound": {"char": "山", "status": "unanchored", "event": "e1", "shift_ok": -1}},
+    )
+    assert "risk:human_unbound" not in CS.extract_cell_signals(r_hu_ok).risks
+    r_hu_bad = AdmitRec(
+        id="tbook:1:1:2",
+        slot=2,
+        admit=True,
+        char="水",
+        channel="match_ref",
+        evidence={"human_unbound": {"char": "山", "status": "unanchored", "event": "e1"}},
+    )
+    assert "risk:human_unbound" in CS.extract_cell_signals(r_hu_bad).risks
+
+    # 2. Resolved blank_ink non-char skips blank_ink doubt and occluded geom risk
+    r_bi_ok = AdmitRec(
+        id="tbook:1:1:3",
+        slot=3,
+        admit=True,
+        char=None,
+        channel="blank_ink",
+        provenance="blank_ink",
+        doubts=["blank_ink"],
+    )
+    gm_bi = {"candidates": [["木", 1.0]], "verdict": "same"}
+    sig_bi = CS.extract_cell_signals(r_bi_ok, gm_rec=gm_bi)
+    assert "risk:blank_ink" not in sig_bi.risks
+    # Non-blank_ink channel or char-bearing cell still triggers risk:blank_ink
+    r_bi_char = AdmitRec(id="tbook:1:1:3", slot=3, admit=True, char="木", channel="match_solo", doubts=["blank_ink"])
+    assert "risk:blank_ink" in CS.extract_cell_signals(r_bi_char).risks
+
+    # 3. Resolved seal non-char under occlusion skips risk:occluded; char-bearing occluded cell still triggers
+    from open_guji_cv.products.kinds.cell_state import CellStateRec
+
+    cs_occ = CellStateRec(id="tbook:1:3:3", col=3, slot=3, state="occluded", evidence={"occluded": {"density": 9.0}})
+    r_seal_occ = AdmitRec(id="tbook:1:3:3", slot=3, admit=True, char=None, channel="seal", doubts=["lane_seal"])
+    assert "risk:occluded" not in CS.extract_cell_signals(r_seal_occ, cstate_rec=cs_occ).risks
+    r_char_occ = AdmitRec(id="tbook:1:3:3", slot=3, admit=True, char="衡", channel="match_solo")
+    assert "risk:occluded" in CS.extract_cell_signals(r_char_occ, cstate_rec=cs_occ).risks
+

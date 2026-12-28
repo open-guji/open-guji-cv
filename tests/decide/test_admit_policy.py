@@ -1076,3 +1076,88 @@ def test_engine_tight_blocks_1_to_0_and_suppresses_0_to_1():
     assert r_prom_c.admit is False
     assert cnt_c["policy_changed"] == 0
 
+
+def test_engine_tight_preserves_resolved_nonchar_rare_sparse_and_shift_ok():
+    """CI 回归：engine_tight 下已定 blank_ink / occluded+seal 非字、rare_ref_sparse "+"、human_unbound shift_ok 均保持放行。"""
+    from types import SimpleNamespace
+    from open_guji_cv.products.kinds.cell_state import CellStateRec
+
+    r_bi = AdmitRec(
+        id="tbook:1:1:3",
+        slot=3,
+        admit=True,
+        char=None,
+        channel="blank_ink",
+        provenance="blank_ink",
+        doubts=["blank_ink"],
+        evidence={
+            "trail_base": [True, "木", "match_solo"],
+            "trail": [["ink_mark", "c", None, "blank_ink"]],
+        },
+    )
+    r_bi_pend = AdmitRec(
+        id="tbook:1:1:5",
+        slot=5,
+        admit=True,
+        char=None,
+        channel="blank_ink",
+        provenance="blank_ink",
+        doubts=["blank_ink"],
+        evidence={
+            "trail_base": [False, None, None],
+            "trail": [["blank_ink", "+", None, "blank_ink"]],
+        },
+    )
+    r_seal = AdmitRec(
+        id="tbook:1:3:3",
+        slot=3,
+        admit=True,
+        char=None,
+        channel="seal",
+        provenance="seal",
+        doubts=["lane_seal"],
+    )
+    r_rrs = AdmitRec(
+        id="tbook:1:1:1",
+        slot=1,
+        admit=True,
+        char="奴",
+        channel="rare_ref",
+        provenance="rare_ref",
+        evidence={
+            "trail_base": [False, None, None],
+            "trail": [["rare_ref_sparse", "+", "奴", "rare_ref"]],
+        },
+    )
+    r_hu = AdmitRec(
+        id="tbook:1:1:2",
+        slot=2,
+        admit=True,
+        char="水",
+        channel="match_ref",
+        provenance="match",
+        evidence={"human_unbound": {"char": "山", "status": "unanchored", "event": "e1", "shift_ok": -1}},
+    )
+    cstate = SimpleNamespace(
+        cells=[CellStateRec(id="tbook:1:3:3", col=3, slot=3, state="occluded", evidence={"occluded": {"density": 9.0}})],
+        occluded={},
+    )
+    page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_bi, r_bi_pend, r_rrs, r_hu]), ColumnAdmit(col=3, chars=[r_seal])])
+    AP.apply_policy_page(page, mode="engine_tight", cstate=cstate, same_semantic_variant=lambda a, b: False)
+    assert r_bi.admit is True and r_bi.char is None and r_bi.channel == "blank_ink"
+    assert r_bi_pend.admit is True and r_bi_pend.char is None and r_bi_pend.channel == "blank_ink"
+    assert r_seal.admit is True and r_seal.char is None and r_seal.channel == "seal"
+    assert r_rrs.admit is True and r_rrs.char == "奴" and r_rrs.channel == "rare_ref"
+    assert r_hu.admit is True and r_hu.char == "水"
+
+    # Negative check: rare_ref_sparse "-" demotion still holds
+    r_rrs_neg = AdmitRec(
+        id="tbook:1:1:4",
+        slot=4,
+        admit=False,
+        char="奴",
+        evidence={"trail_base": [True, "奴", "rare_ref"], "trail": [["rare_ref_sparse", "-", "奴", None]]},
+    )
+    assert AP.decide_admit(CS.extract_cell_signals(r_rrs_neg), mode="engine_tight").admit is False
+
+

@@ -877,7 +877,11 @@ def _extract_tags(
             risks.add(f"risk:{canon_name}")
 
     # risks from doubts
+    resolved_blank_ink = source.channel == "blank_ink" and target_char is None
+    resolved_nonchar = source.channel in ("seal", "blank_ink") and target_char is None
     for d in doubts:
+        if d == "blank_ink" and resolved_blank_ink:
+            continue
         tag = _DOUBT_TO_RISK.get(d)
         if tag:
             risks.add(tag)
@@ -900,7 +904,7 @@ def _extract_tags(
         risks.add("risk:excluded")
     if source.pos_status == "table":
         risks.add("risk:table_hold")
-    if geom.occluded:
+    if geom.occluded and not resolved_nonchar:
         risks.add("risk:occluded")
     if geom.seal_blank and not (source.channel == "seal" and target_char is None):
         risks.add("risk:seal_blank_flip")
@@ -973,7 +977,9 @@ def _extract_tags(
         val = ev.get(k)
         if not val:
             continue
-        if k == "human_unbound" and isinstance(val, dict) and val.get("status") == "void":
+        if k == "human_unbound" and isinstance(val, dict) and (
+            val.get("status") == "void" or val.get("shift_ok") is not None
+        ):
             continue
         canon_k = _TRAIL_DEMOTE_ALIASES.get(k, k)
         risks.add(f"risk:{canon_k}")
@@ -1241,7 +1247,7 @@ def extract_cell_signals(
     )
 
     rec_char = _get(rec, "char")
-    target_char = None if (source.channel == "seal" and rec_char is None) else (rec_char or cand.ref.char or cand.lib_top)
+    target_char = None if (source.channel in ("seal", "blank_ink") and rec_char is None) else (rec_char or cand.ref.char or cand.lib_top)
     cand = _enrich_variant_form_snapshot(
         cand,
         ev,
