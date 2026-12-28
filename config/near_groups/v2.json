@@ -20,13 +20,13 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 1343,
+ "n_groups": 1345,
  "n_registry": 192,
- "n_pair_groups": 1151,
- "n_pairs": 1344,
+ "n_pair_groups": 1153,
+ "n_pairs": 1346,
  "n_by_type": {
-  "near": 461,
-  "variant": 882
+  "near": 462,
+  "variant": 883
  },
  "n_groups_by_src": {
   "font": 68,
@@ -35,7 +35,7 @@
   "near_groups": 521,
   "pairkind_v": 226,
   "registry": 192,
-  "shape": 705
+  "shape": 707
  },
  "n_pairs_by_src": {
   "font": 78,
@@ -43,20 +43,20 @@
   "human": 43,
   "near_groups": 572,
   "pairkind_v": 229,
-  "shape": 705
+  "shape": 707
  },
  "n_pairs_by_class": {
-  "same": 697,
+  "same": 698,
   "one": 162,
   "related": 61,
   "veto": 102,
-  "none": 322
+  "none": 323
  },
  "n_pairs_by_scope": {
   "font": 130,
   "ids": 498,
   "books": 95,
-  "hand": 504,
+  "hand": 506,
   "none": 117
  },
  "books": [],
@@ -43615,6 +43615,46 @@
    ],
    "type": "variant"
   },
+  "p:發𤼲": {
+   "chars": [
+    "發",
+    "𤼲"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "發𤼲": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe"
+      ],
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "variant"
+  },
   "p:白臼": {
    "chars": [
     "白",
@@ -58990,6 +59030,38 @@
    "methods": [],
    "pairs": {
     "𠍴𠎝": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
+  "p:𤼲𤼵": {
+   "chars": [
+    "𤼲",
+    "𤼵"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "𤼲𤼵": {
      "dict": {
       "class": "none"
      },
