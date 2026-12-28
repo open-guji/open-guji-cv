@@ -81,3 +81,25 @@ def test_token_only_for_pages_with_cells(tmp_path):
     assert el.page_token("char_decide", g.BOOK, g.PAGE + 1, ex) is None
     assert el.page_token("cell_state", g.BOOK, g.PAGE, ex) is None
     assert el.page_token("char_decide", "other", g.PAGE, ex) is None
+
+
+def test_provider_regenerates_missing_and_stale(tmp_path):
+    ex = tmp_path / "crop_exclusions.jsonl"
+    ex.write_text("", encoding="utf-8")
+    human = {g.CID: _human_row()}
+    calls = []
+
+    def provider(path):
+        calls.append(path)
+        _write_lift(tmp_path)
+    el.register_provider(provider)
+    try:
+        ok, bad = el.lifted_on_page(g.BOOK, g.PAGE, ex, human, {g.CID: U})          # 缺：现算
+        assert ok == {g.CID} and len(calls) == 1
+        _write_lift(tmp_path, age_h=13)
+        el.lifted_on_page(g.BOOK, g.PAGE, ex, human, {g.CID: U})                    # 过旧：重算
+        assert len(calls) == 2
+        el.lifted_on_page(g.BOOK, g.PAGE, ex, human, {g.CID: U})                    # 新鲜：不再算
+        assert len(calls) == 2
+    finally:
+        el.register_provider(None)
