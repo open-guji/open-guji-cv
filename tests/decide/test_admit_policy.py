@@ -991,3 +991,48 @@ def test_default_variant_and_jp_callbacks_and_final_gate_ctx_wiring(monkeypatch)
     assert captured["ctx"] == {"columns": [{"col": 1, "chars": []}]}
     assert captured["ctx_decide"] == {"columns": []}
 
+
+def test_engine_honors_non_locked_overrides_and_blocks_locked_overrides():
+    """engine 模式必须尊重书级非锁定 pass 覆写，同时绝对拒绝 LOCKED_HOLD 覆写并统计 1->0 / 0->1。"""
+    # 1. SOFT_RISK can be overridden by book legacy_overrides={"near_pair_noref": "pass"}
+    r_soft = _rec(
+        "1:1:1",
+        admit=True,
+        char="問",
+        channel="match_ref",
+        doubts=["near_pair_noref"],
+    )
+    page_soft = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_soft])])
+    cnt_hold = AP.apply_policy_page(page_soft, mode="engine")
+    assert r_soft.admit is False
+    assert cnt_hold["policy_1_to_0"] == 1
+    assert cnt_hold["policy_changed"] == 1
+    assert r_soft.evidence["decision_trace"]["agree"] is False
+
+    r_pass = _rec(
+        "1:1:2",
+        admit=True,
+        char="問",
+        channel="match_ref",
+        doubts=["near_pair_noref"],
+    )
+    page_pass = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_pass])])
+    cnt_pass = AP.apply_policy_page(page_pass, mode="engine", legacy_overrides={"near_pair_noref": "pass"})
+    assert r_pass.admit is True
+    assert cnt_pass["policy_disagree"] == 0
+
+    # 2. LOCKED_HOLD (e.g. ai_veto, vis_ruling) must NEVER be overridden even if pass is passed
+    r_locked = _rec(
+        "1:1:3",
+        admit=True,
+        char="字",
+        channel="match_ref",
+        doubts=["ai_veto"],
+    )
+    page_locked = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_locked])])
+    cnt_locked = AP.apply_policy_page(page_locked, mode="engine", legacy_overrides={"ai_veto": "pass"})
+    assert r_locked.admit is False
+    assert cnt_locked["policy_1_to_0"] == 1
+    assert r_locked.evidence["decision_trace"]["shadow"] is False
+    assert r_locked.evidence["decision_trace"]["compat"] is True
+

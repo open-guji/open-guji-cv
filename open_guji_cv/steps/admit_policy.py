@@ -440,11 +440,23 @@ def _evaluate_engine(
     rules: tuple[PolicyRule, ...],
     *,
     current_admit: bool = False,
+    legacy_overrides: Optional[dict[str, str]] = None,
 ) -> DecisionResult:
     """严格 4 层求值：LOCKED_HOLD → HARD_VETO → COMBO_RULE → SOFT_RISK vs SUPPORT。"""
     minus_gates = frozenset(name for name, act, _c, _ch in sig.legacy_trail if act == "-")
     plus_gates = frozenset(name for name, act, _c, _ch in sig.legacy_trail if act == "+")
     ordered = sorted(rules, key=lambda r: (r.priority, r.id))
+    pass_overrides: frozenset[str] = frozenset(
+        k for k, v in (legacy_overrides or {}).items()
+        if str(v).strip().lower() == _ar.PASS and k not in _ar.LOCKED
+    )
+
+    def _is_book_passed(rule: PolicyRule) -> bool:
+        if not rule.overridable or rule.action == PolicyAction.LOCKED_HOLD or not pass_overrides:
+            return False
+        if rule.id in pass_overrides:
+            return True
+        return bool(rule.legacy_gate and rule.legacy_gate in pass_overrides)
 
     ind_groups = independent_groups(sig.candidates, sig.supports, sig.risks, char=pick.char)
     ind_n = independent_count(ind_groups)
@@ -479,12 +491,12 @@ def _evaluate_engine(
                 probes=probes,
             )
 
-    # Layer 2: HARD_VETO（仅显式 exempt_sources 或特定几何 support 可豁免）
+    # Layer 2: HARD_VETO（仅显式 exempt_sources、特定几何 support 或书级非锁定 pass 覆写可豁免）
     for rule in hard_rules:
         if _rule_hit(rule, sig, minus_gates, plus_gates):
             triggered.append(rule.id)
             sup_exempt = _GEOM_SUPPORT_EXEMPT.get(rule.id)
-            if rc in rule.exempt_sources or (sup_exempt and sup_exempt in sig.supports):
+            if rc in rule.exempt_sources or (sup_exempt and sup_exempt in sig.supports) or _is_book_passed(rule):
                 overridden.append(rule.id)
                 continue
             return DecisionResult(
@@ -497,11 +509,11 @@ def _evaluate_engine(
                 probes=probes,
             )
 
-    # Layer 3: COMBO_RULE（经同源去重后真正达到 >=2 路独立证据方可解锁）
+    # Layer 3: COMBO_RULE（经同源去重后真正达到 >=2 路独立证据或书级非锁定 pass 覆写方可解锁）
     for rule in combo_rules:
         if _rule_hit(rule, sig, minus_gates, plus_gates):
             triggered.append(rule.id)
-            if rc in rule.exempt_sources or ind_n >= 2:
+            if rc in rule.exempt_sources or ind_n >= 2 or _is_book_passed(rule):
                 overridden.append(rule.id)
                 continue
             return DecisionResult(
@@ -538,7 +550,7 @@ def _evaluate_engine(
             can_ind_override = ind_n >= 2 and not (
                 rule.id == "near_form_risk" and not base_admit and text_only_ind and lib_opposes_pick
             )
-            if rc in rule.exempt_sources or can_ind_override:
+            if rc in rule.exempt_sources or can_ind_override or _is_book_passed(rule):
                 overridden.append(rule.id)
             elif blocking_soft is None:
                 blocking_soft = rule
@@ -624,7 +636,13 @@ def decide_admit(
         mode=mode,
     )
     if mode == "engine":
-        return _evaluate_engine(sig, eff_pick, rules, current_admit=current_admit)
+        return _evaluate_engine(
+            sig,
+            eff_pick,
+            rules,
+            current_admit=current_admit,
+            legacy_overrides=legacy_overrides,
+        )
 
     # compat / compat_trail / shadow: 100% 等价 admit_score.replay
     legacy_rules = _ar.rules_for(legacy_overrides)
@@ -841,6 +859,10 @@ def apply_policy_page(
             cnt["policy_agree"] += 1
         else:
             cnt["policy_disagree"] += 1
+            if compat_res.admit and not engine_res.admit:
+                cnt["policy_1_to_0"] += 1
+            elif not compat_res.admit and engine_res.admit:
+                cnt["policy_0_to_1"] += 1
 
         if eff_mode == "engine":
             before = (bool(rec.admit), rec.char, rec.channel)
@@ -868,7 +890,7 @@ def apply_policy_page(
                 cnt["scorer_high_risk_admit"] += 1
         scorer_disagree = sc_trace is not None and (sc_trace.admit != target_admit)
 
-        if _should_write_trace(sig, target_admit, engine_res.admit) or scorer_disagree:
+        if _should_write_trace(sig, bool(compat_res.admit), bool(engine_res.admit)) or scorer_disagree:
             ind_groups = independent_groups(sig.candidates, sig.supports, sig.risks, char=pick.char)
             hits = list(engine_res.triggered_rules if eff_mode == "engine" else compat_res.triggered_rules)
             trace: dict[str, Any] = {
