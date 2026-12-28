@@ -76,3 +76,29 @@ def test_header_cols_loose_whole_title_columns():
     # 正文里含「第N」的长行不认；含「<」的不认
     body = {1: "光武帝第三子也母曰郭皇后建武十七年封為右翊公", 2: "皇子<臣|>第三"}
     assert header_cols(body, anchor="後漢書", loose=True) == set()
+
+
+def test_lr_big_chars_with_stem_sliver_not_split_as_jiazhu():
+    """两个左右结构大字上下相触（类似后汉书 01:102:4「許」「楊」）：分栏后若出现细竖条
+    与 dense_guess、且整宽谷点切分能切出 ≥2 个正常方字，则退回整宽切分，不拆成夹注半格。"""
+    import numpy as np
+
+    em = 130.0
+    col_w = 190
+    ink = np.zeros((1000, col_w), dtype=bool)
+    # 上字（类似「許」）：左半上下分离两块，右半上宽块＋细竖条向下碰到下字
+    ink[100:155, 30:85] = True       # 左上
+    ink[162:215, 40:85] = True       # 左下
+    ink[100:167, 95:162] = True      # 右上
+    ink[170:232, 118:130] = True     # 细竖条 (w=12, h=62)
+    # 下字（类似「楊」）：紧贴细竖条（间隙 <= 2px，合并成同一墨带），左右分离两块
+    ink[234:282, 42:86] = True       # 左上
+    ink[284:345, 35:86] = True       # 左下
+    ink[234:280, 96:162] = True      # 右上
+    ink[282:345, 96:160] = True      # 右下
+
+    rc = SJ.segment_roster_column(ink, em=em)
+    assert [it.kind for it in rc.items] == ["char", "char"]
+    assert not any(it.dense_guess for it in rc.items)
+    assert "roster_jiazhu" not in rc.flags
+
