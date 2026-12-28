@@ -40,12 +40,15 @@ class TableLine(BaseModel):
     n: int                       # 字数；0＝空行（不进 table_char_index）
     kind: str                    # main 正文 | note 注 | mixed 一行里正文转注 | blank 空行
     note_from: int | None = None  # mixed：从第几个字起是注（从 1）
+    seg: int | None = None       # 格内第几段，1 不写；2＝竖栏正中间的大字（年数、侯名），和两边小字不连读
 
     @model_serializer(mode="wrap")
     def _drop_none(self, handler):
         d = handler(self)
-        if isinstance(d, dict) and d.get("note_from") is None:
-            d.pop("note_from", None)
+        if isinstance(d, dict):
+            for k in ("note_from", "seg"):
+                if d.get(k) is None:
+                    d.pop(k, None)
         return d
 
 

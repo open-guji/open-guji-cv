@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from open_guji_cv.impl.seg_block import Lane, best_split, is_chip, segment_block
+from open_guji_cv.impl.seg_block import Lane, best_split, is_chip, segment_block, split_line
 
 
 def _prof(n, *spans):
@@ -49,3 +49,10 @@ def test_segment_block_whole_strokes_and_thin_chars():
 def test_is_chip():
     assert is_chip(12, 30, 300, 80) and is_chip(60, 60, 50, 80)
     assert not is_chip(80, 10, 800, 80)                    # 「一」薄但够长
+
+
+def test_tall_narrow_lane_is_two_small_chars():
+    """很窄、又高到行宽 1.6 倍以上的一条（一字高里叠两个小注字），按行宽切成两个字。"""
+    prof = np.zeros(140)
+    prof[5:62] = prof[66:125] = 30
+    assert len(split_line(prof, 110.0, 66.0)[0]) == 2
