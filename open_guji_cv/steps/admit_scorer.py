@@ -34,12 +34,22 @@ from .cell_signals import (
 )
 
 FEATURE_SCHEMA_VERSION = "v1"
+FEATURE_SCHEMA_VERSION_V2 = "v2"
+SUPPORTED_SCHEMA_VERSIONS: frozenset[str] = frozenset({FEATURE_SCHEMA_VERSION, FEATURE_SCHEMA_VERSION_V2})
 SCORECARD_FORMAT = "admit-scorer/1"
 
 _LIB_STRONG_GAP = 0.03
 _LIB_TINY_GAP = 0.01
+_OPP_THIN_COUNT = 3
 _CTX_LAYERED_STRONG_P = 0.90
 _BAR_CHARS: frozenset[str] = frozenset("一二三")
+_BACKED_FORM_POLICIES: frozenset[str] = frozenset({
+    "follow_ref",
+    "follow_ref_variants",
+    "edge_pair",
+    "ref_carved_pairs",
+    "ref_ctx_carved",
+})
 
 # Risk tag partitions mirrored from declarative policy layers (read-only constants so
 # admit_scorer stays strictly stdlib + cell_signals without coupling to mutable policy code).
@@ -166,15 +176,52 @@ FEATURE_SPECS: tuple[FeatureSpec, ...] = (
     FeatureSpec("book_has_glyph_lib", 0, "context_meta", "Neutral indicator: book has a glyph library available"),
 )
 
+FEATURE_SPECS_V2_EXTRA: tuple[FeatureSpec, ...] = (
+    # --- Dual-dimension v2: identity correctness vs same-semantic variant form choice ---
+    FeatureSpec("target_lib_same_variant_v", +1, "variant_form", "Target and lib_top are a V / same-semantic variant pair"),
+    FeatureSpec("variant_lib_top_cov", +1, "variant_form", "Glyph lib top1 coverage when lib_top matches target or its V variant"),
+    FeatureSpec("variant_lib_human_same", +1, "variant_form", "Human-origin non-self lib verdict='same' matching target or its V variant"),
+    FeatureSpec("variant_form_policy_backed", +1, "variant_form", "Target backed by explicit book form policy (follow_ref/edge_pair/carved)"),
+    FeatureSpec("identity_lib_oppose", -1, "identity_conflict", "lib_top differs from target and is NOT a V / same-semantic variant"),
+    FeatureSpec("identity_lib_gap_tiny", -1, "identity_conflict", "lib_gap < 0.01 outside a V / same-semantic variant tie"),
+    FeatureSpec("pair_kind_is_c", -1, "variant_form_risk", "(target, lib_top) or (ref, lib_top) explicitly marked C in pairkind"),
+    FeatureSpec("is_jp_new_form_conflict", -1, "variant_form_risk", "Reference or lib_top hits Japanese shinjitai conflict"),
+    FeatureSpec("ref_is_conv_or_ref2", -1, "text_ref_risk", "Primary reference came from s2t conversion or ref2 fallback"),
+    FeatureSpec("has_variant_tie_soft", -1, "variant_form_risk", "Soft variant/simp/lib tie risk (distinct from HARD_VETO guard)"),
+    FeatureSpec("lib_cand_count_opp_thin", -1, "variant_form_risk", "Rival form has < 3 exemplars in book glyph library"),
+)
+
+FEATURE_SPECS_V2: tuple[FeatureSpec, ...] = FEATURE_SPECS + FEATURE_SPECS_V2_EXTRA
+
+_SCHEMA_SPECS: dict[str, tuple[FeatureSpec, ...]] = {
+    FEATURE_SCHEMA_VERSION: FEATURE_SPECS,
+    FEATURE_SCHEMA_VERSION_V2: FEATURE_SPECS_V2,
+}
 _FEATURE_SIGNS: dict[str, int] = {spec.name: spec.sign for spec in FEATURE_SPECS}
+_FEATURE_SIGNS_V2: dict[str, int] = {spec.name: spec.sign for spec in FEATURE_SPECS_V2}
 _FEATURE_NAMES: tuple[str, ...] = tuple(spec.name for spec in FEATURE_SPECS)
 
 if len(_FEATURE_SIGNS) != len(FEATURE_SPECS):
     raise RuntimeError("Duplicate feature name detected in FEATURE_SPECS")
+if len(_FEATURE_SIGNS_V2) != len(FEATURE_SPECS_V2):
+    raise RuntimeError("Duplicate feature name detected in FEATURE_SPECS_V2")
+
+
+def schema_specs(schema_version: str = FEATURE_SCHEMA_VERSION) -> tuple[FeatureSpec, ...]:
+    """Return canonical `FeatureSpec` tuple for `schema_version` (`'v1'` or `'v2'`)."""
+    specs = _SCHEMA_SPECS.get(schema_version)
+    if specs is None:
+        raise ValueError(f"Unsupported schema_version {schema_version!r}; expected one of {sorted(SUPPORTED_SCHEMA_VERSIONS)}")
+    return specs
+
+
+def feature_signs_for(schema_version: str = FEATURE_SCHEMA_VERSION) -> dict[str, int]:
+    """Return `{feature_name: monotonicity_sign}` for `schema_version` (`'v1'` or `'v2'`)."""
+    return {spec.name: spec.sign for spec in schema_specs(schema_version)}
 
 
 def feature_signs() -> dict[str, int]:
-    """Return a fresh mapping `{feature_name: monotonicity_sign}` for `FEATURE_SPECS`."""
+    """Return a fresh mapping `{feature_name: monotonicity_sign}` for `FEATURE_SPECS` (v1)."""
     return dict(_FEATURE_SIGNS)
 
 
@@ -430,6 +477,88 @@ def extract_feature_vector(
     return vec
 
 
+def extract_feature_vector_v2(
+    sig: CellSignals,
+    *,
+    char: Optional[str] = None,
+) -> dict[str, float]:
+    """Dual-dimension v2 extractor: all v1 features + identity-vs-variant-form features."""
+    vec = extract_feature_vector(sig, char=char)
+    cand = sig.candidates
+    target = _resolve_target_char(sig, char)
+    self_ex = _is_self_exemplar(cand, sig.risks)
+
+    lib_differs = bool(target and cand.lib_top and cand.lib_top != target)
+    is_same_var_v = bool(
+        lib_differs
+        and (
+            cand.lib_top_pair_kind == "V"
+            or (cand.lib_top_same_variant is True and cand.lib_top_pair_kind != "C")
+        )
+    )
+    lib_matches_or_v = bool(target and cand.lib_top and (cand.lib_top == target or is_same_var_v))
+    variant_lib_usable = lib_matches_or_v and not self_ex
+    variant_lib_top_cov = _finite_clamp(cand.lib_top_cov, 0.0, 1.0) if variant_lib_usable else 0.0
+    variant_lib_human_same = bool(
+        variant_lib_usable and cand.lib_origin == "human" and cand.lib_verdict == "same"
+    )
+    variant_form_policy_backed = bool(cand.form_policy and cand.form_policy in _BACKED_FORM_POLICIES)
+
+    identity_lib_oppose = bool(lib_differs and not is_same_var_v)
+    lib_gap_is_tiny = bool(
+        cand.lib_gap is not None
+        and not isinstance(cand.lib_gap, bool)
+        and math.isfinite(float(cand.lib_gap))
+        and float(cand.lib_gap) < _LIB_TINY_GAP
+    )
+    identity_lib_gap_tiny = bool(lib_gap_is_tiny and not is_same_var_v)
+
+    pair_kind_is_c = bool(cand.lib_top_pair_kind == "C" or cand.ref_lib_pair_kind == "C")
+    is_jp_new_form_conflict = bool(cand.jp_new_form_conflict)
+    ref_is_conv_or_ref2 = bool(cand.ref.conv or cand.ref.src == "ref2")
+    has_variant_tie_soft = bool(
+        "risk:variant_tie" in sig.risks
+        or "risk:simp_tie" in sig.risks
+        or "risk:lib_tie_pair" in sig.risks
+    )
+    lib_cand_count_opp_thin = bool(
+        cand.lib_cand_count_opp_min is not None
+        and not isinstance(cand.lib_cand_count_opp_min, bool)
+        and cand.lib_cand_count_opp_min < _OPP_THIN_COUNT
+    )
+
+    vec.update({
+        "target_lib_same_variant_v": 1.0 if is_same_var_v else 0.0,
+        "variant_lib_top_cov": float(variant_lib_top_cov),
+        "variant_lib_human_same": 1.0 if variant_lib_human_same else 0.0,
+        "variant_form_policy_backed": 1.0 if variant_form_policy_backed else 0.0,
+        "identity_lib_oppose": 1.0 if identity_lib_oppose else 0.0,
+        "identity_lib_gap_tiny": 1.0 if identity_lib_gap_tiny else 0.0,
+        "pair_kind_is_c": 1.0 if pair_kind_is_c else 0.0,
+        "is_jp_new_form_conflict": 1.0 if is_jp_new_form_conflict else 0.0,
+        "ref_is_conv_or_ref2": 1.0 if ref_is_conv_or_ref2 else 0.0,
+        "has_variant_tie_soft": 1.0 if has_variant_tie_soft else 0.0,
+        "lib_cand_count_opp_thin": 1.0 if lib_cand_count_opp_thin else 0.0,
+    })
+    return vec
+
+
+def extract_feature_vector_for(
+    sig: CellSignals,
+    schema_version: str = FEATURE_SCHEMA_VERSION,
+    *,
+    char: Optional[str] = None,
+) -> dict[str, float]:
+    """Dispatch feature extraction for `schema_version` (`'v1'` or `'v2'`)."""
+    if schema_version == FEATURE_SCHEMA_VERSION:
+        return extract_feature_vector(sig, char=char)
+    if schema_version == FEATURE_SCHEMA_VERSION_V2:
+        return extract_feature_vector_v2(sig, char=char)
+    raise ValueError(
+        f"Unsupported schema_version {schema_version!r}; expected one of {sorted(SUPPORTED_SCHEMA_VERSIONS)}"
+    )
+
+
 def _sigmoid(z: float) -> float:
     zc = max(-40.0, min(40.0, z))
     return 1.0 / (1.0 + math.exp(-zc))
@@ -471,10 +600,11 @@ class CalibratedScorecard:
     metadata: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
-        if self.schema_version != FEATURE_SCHEMA_VERSION:
+        if self.schema_version not in SUPPORTED_SCHEMA_VERSIONS:
             raise ValueError(
-                f"Unsupported schema_version {self.schema_version!r}; expected {FEATURE_SCHEMA_VERSION!r}"
+                f"Unsupported schema_version {self.schema_version!r}; expected one of {sorted(SUPPORTED_SCHEMA_VERSIONS)}"
             )
+        signs_map = feature_signs_for(self.schema_version)
         if isinstance(self.bias, bool) or not math.isfinite(float(self.bias)):
             raise ValueError(f"bias must be finite, got {self.bias!r}")
         if (
@@ -486,7 +616,7 @@ class CalibratedScorecard:
 
         prev_name: Optional[str] = None
         for name, weight in self.weights:
-            if name not in _FEATURE_SIGNS:
+            if name not in signs_map:
                 raise ValueError(f"Unknown feature in scorecard weights: {name!r}")
             if prev_name is not None and name <= prev_name:
                 raise ValueError(
@@ -497,7 +627,7 @@ class CalibratedScorecard:
             if isinstance(weight, bool) or not math.isfinite(float(weight)):
                 raise ValueError(f"Weight for {name!r} must be finite, got {weight!r}")
             w = float(weight)
-            sign = _FEATURE_SIGNS[name]
+            sign = signs_map[name]
             if sign == 1 and w < 0.0:
                 raise ValueError(
                     f"Monotonicity violation for {name!r} (sign=+1): weight must be >= 0, got {w}"
@@ -710,17 +840,25 @@ def score_cell(
     If `rail_block` is provided (from Layer-1 `LOCKED_HOLD` / `HARD_VETO`),
     `admit` is unconditionally `False`.
     """
-    feats = extract_feature_vector(sig, char=char)
+    feats = extract_feature_vector_for(sig, scorecard.schema_version, char=char)
     return score_features(feats, scorecard, rail_block=rail_block)
 
 
 __all__ = [
     "FEATURE_SCHEMA_VERSION",
+    "FEATURE_SCHEMA_VERSION_V2",
+    "SUPPORTED_SCHEMA_VERSIONS",
     "SCORECARD_FORMAT",
     "FeatureSpec",
     "FEATURE_SPECS",
+    "FEATURE_SPECS_V2_EXTRA",
+    "FEATURE_SPECS_V2",
+    "schema_specs",
     "feature_signs",
+    "feature_signs_for",
     "extract_feature_vector",
+    "extract_feature_vector_v2",
+    "extract_feature_vector_for",
     "CalibratedScorecard",
     "ScoreContribution",
     "ScoreTrace",

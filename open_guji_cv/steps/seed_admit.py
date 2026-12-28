@@ -505,6 +505,12 @@ class SeedAdmitStep(Step):
         mode = policy_mode()
         if mode != "off":
             cstate = _dump(ctx, "cell_state", page)
+            ctx_layered = sig_ctx.get("ctx_layered")
+            if ctx_layered is None:
+                ctx_layered = _dump(ctx, "context_layered", page)
+            ctx_decide = _dump(ctx, "context_decision", page)
+            if isinstance(ctx_decide, dict) and isinstance(ctx_decide.get("context_decision"), dict):
+                ctx_decide = ctx_decide["context_decision"]
             pn = apply_policy_page(
                 res,
                 legacy_overrides=ar,
@@ -512,7 +518,8 @@ class SeedAdmitStep(Step):
                 cstate=cstate,
                 gm=sig_ctx.get("gm"),
                 align=sig_ctx.get("align"),
-                ctx=sig_ctx.get("ctx_layered"),
+                ctx=ctx_layered,
+                ctx_decide=ctx_decide,
                 origins=sig_ctx.get("origins"),
                 keben_counts=sig_ctx.get("counts"),
                 untracked=untracked,

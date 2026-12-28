@@ -682,3 +682,118 @@ def test_bundled_v2_char_scorecard_valid_and_monotonic():
     assert len(tr_risky.top_negative) >= 1
 
 
+def test_v2_dual_dimension_schema_separates_variant_v_from_identity_c(tmp_path: Path):
+    """v2 schema splits identity errors (C / non-variant) from V variant form choices while keeping v1 intact."""
+    from open_guji_cv.eval.policy_features import (
+        FEATURE_SCHEMA_VERSION_V2,
+        FEATURE_SPECS_V2,
+        extract_feature_vector_v2,
+        extract_labeled_row,
+        feature_names_for,
+        validate_feature_vector,
+    )
+
+    assert FEATURE_SCHEMA_VERSION_V2 == "v2"
+    assert len(FEATURE_SPECS_V2) > len(FEATURE_SPECS)
+    assert set(feature_names()).issubset(set(feature_names_for("v2")))
+
+    # 微/㣲: V variant pair, tiny gap=0.0023, backed by follow_ref_variants
+    sig_v = _make_base_signal(
+        target="㣲",
+        candidates=CandidateSnapshot(
+            lib_top="微",
+            lib_top_cov=0.962,
+            lib_top2="㣲",
+            lib_top2_cov=0.9597,
+            lib_gap=0.0023,
+            lib_verdict="same",
+            lib_origin="human",
+            lib_top_pair_kind="V",
+            lib_top_same_variant=True,
+            ref_lib_pair_kind="V",
+            form_policy="follow_ref_variants",
+            ref=CandidateRef(char="㣲", src="ref", conv=False),
+            lib_cand_count_opp_min=1,
+        ),
+        risks=frozenset({"risk:variant_tie"}),
+    )
+    fv_v = extract_feature_vector_v2(sig_v, char="㣲")
+    validate_feature_vector(fv_v, schema_version="v2")
+    assert fv_v["target_lib_same_variant_v"] == 1.0
+    assert fv_v["variant_lib_top_cov"] == pytest.approx(0.962)
+    assert fv_v["variant_lib_human_same"] == 1.0
+    assert fv_v["variant_form_policy_backed"] == 1.0
+    assert fv_v["identity_lib_oppose"] == 0.0
+    assert fv_v["identity_lib_gap_tiny"] == 0.0
+    assert fv_v["pair_kind_is_c"] == 0.0
+    assert fv_v["has_variant_tie_soft"] == 1.0
+    assert fv_v["lib_cand_count_opp_thin"] == 1.0
+
+    # 𥙷/補: C pair (non-synonymous), tiny gap=0.0023, ref conv + JP conflict
+    sig_c = _make_base_signal(
+        target="補",
+        candidates=CandidateSnapshot(
+            lib_top="𥙷",
+            lib_top_cov=0.962,
+            lib_top2="補",
+            lib_top2_cov=0.9597,
+            lib_gap=0.0023,
+            lib_verdict="unsure",
+            lib_origin="human",
+            lib_top_pair_kind="C",
+            lib_top_same_variant=False,
+            ref_lib_pair_kind="C",
+            jp_new_form_conflict=True,
+            ref=CandidateRef(char="補", src="ref2", conv=True),
+        ),
+    )
+    fv_c = extract_feature_vector_v2(sig_c, char="補")
+    validate_feature_vector(fv_c, schema_version="v2")
+    assert fv_c["target_lib_same_variant_v"] == 0.0
+    assert fv_c["variant_lib_top_cov"] == 0.0
+    assert fv_c["variant_lib_human_same"] == 0.0
+    assert fv_c["variant_form_policy_backed"] == 0.0
+    assert fv_c["identity_lib_oppose"] == 1.0
+    assert fv_c["identity_lib_gap_tiny"] == 1.0
+    assert fv_c["pair_kind_is_c"] == 1.0
+    assert fv_c["is_jp_new_form_conflict"] == 1.0
+    assert fv_c["ref_is_conv_or_ref2"] == 1.0
+
+    # Train & round-trip a v2 monotonic scorecard via pure-Python PGD + LOGO CV
+    train_mod = _load_train_module()
+    rows = [
+        extract_labeled_row(sig_v, y_correct=1, book="b1", char="㣲", schema_version="v2"),
+        extract_labeled_row(sig_v, y_correct=1, book="b2", char="㣲", schema_version="v2"),
+        extract_labeled_row(sig_c, y_correct=0, book="b1", char="補", schema_version="v2"),
+        extract_labeled_row(sig_c, y_correct=0, book="b2", char="補", schema_version="v2"),
+    ]
+    card_v2 = train_mod.fit_monotonic_scorecard(
+        [r["features"] for r in rows],
+        [r["y_correct"] for r in rows],
+        schema_version="v2",
+        l2=0.01,
+        target_max_error=0.05,
+        _force_pure_python=True,
+    )
+    assert card_v2.schema_version == "v2"
+    assert len(card_v2.weights) == len(FEATURE_SPECS_V2)
+
+    out_path = tmp_path / "scorecard_v2.json"
+    card_v2.save_json(out_path)
+    loaded = CalibratedScorecard.load_json(out_path)
+    assert loaded.schema_version == "v2"
+    assert loaded.fingerprint() == card_v2.fingerprint()
+
+    tr_v = score_cell(sig_v, loaded, char="㣲")
+    tr_c = score_cell(sig_c, loaded, char="補")
+    assert tr_v.p_error < tr_c.p_error
+
+    cv = train_mod.leave_one_group_out_cv(
+        rows,
+        group_key="book",
+        schema_version="v2",
+        l2=0.01,
+        target_max_error=0.05,
+        _force_pure_python=True,
+    )
+    assert cv["schema_version"] == "v2"

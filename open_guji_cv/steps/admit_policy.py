@@ -162,6 +162,7 @@ POLICY_RULES: tuple[PolicyRule, ...] = (
     _r("merged_cell", PolicyAction.HARD_VETO, RuleLayer.GEOM, 146, signal_tag="risk:merged_cell", exempt=_U, note="PLANNED：真并格"),
     _r("solo_self_exemplar", PolicyAction.HARD_VETO, RuleLayer.CHANNEL, 147, legacy_gate="", signal_tag="risk:solo_self_exemplar", exempt=_U),
     _r("coord_conflict", PolicyAction.HARD_VETO, RuleLayer.CHANNEL, 148, legacy_gate="", signal_tag="risk:coord_conflict", exempt=_U),
+    _r("occluded", PolicyAction.HARD_VETO, RuleLayer.GEOM, 149, legacy_gate="", signal_tag="risk:occluded", exempt=_U, note="印章或污损遮挡（对齐 admit_scorer._HARD_OR_LOCKED_RISK_TAGS）"),
 
     # ── 200-299: COMBO_RULE（多信号组合规则）───────────────────────────
     _r("ref_conv", PolicyAction.COMBO_RULE, RuleLayer.FORM_PAIR, 210, signal_tag="risk:ref_conv", exempt=_U),
@@ -209,6 +210,36 @@ POLICY_RULES: tuple[PolicyRule, ...] = (
     _r("follow_ref_skip_simplified", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 356, signal_tag="risk:follow_ref_skip_simplified", exempt=_U, note="CHANNEL_HOLDS"),
     # PLANNED SOFT_RISK
     _r("thin_side_hold", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 360, signal_tag="risk:thin_side_hold", exempt=_U, note="PLANNED：U2 预留"),
+    # 疑问码直映 SOFT_RISK（与 cell_signals._DOUBT_TO_RISK 对齐，避免 engine 模式静默漏检）
+    _r("context_blank_cell", PolicyAction.SOFT_RISK, RuleLayer.GEOM, 361, legacy_gate="", signal_tag="risk:context_blank_cell", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("context_tall_cell", PolicyAction.SOFT_RISK, RuleLayer.GEOM, 362, legacy_gate="", signal_tag="risk:context_tall_cell", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("context_garble_guard", PolicyAction.SOFT_RISK, RuleLayer.CONTEXT, 363, legacy_gate="", signal_tag="risk:context_garble_guard", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("context_guard", PolicyAction.SOFT_RISK, RuleLayer.CONTEXT, 364, legacy_gate="", signal_tag="risk:context_guard", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("context_lib_dissent", PolicyAction.SOFT_RISK, RuleLayer.CONTEXT, 365, legacy_gate="", signal_tag="risk:context_lib_dissent", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("context_page_end", PolicyAction.SOFT_RISK, RuleLayer.CONTEXT, 366, legacy_gate="", signal_tag="risk:context_page_end", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("context_vs_ref", PolicyAction.SOFT_RISK, RuleLayer.CONTEXT, 367, legacy_gate="", signal_tag="risk:context_vs_ref", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("iron_vs_ctx", PolicyAction.SOFT_RISK, RuleLayer.CONTEXT, 368, legacy_gate="", signal_tag="risk:iron_vs_ctx", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("solo_ctx_veto", PolicyAction.SOFT_RISK, RuleLayer.CHANNEL, 369, legacy_gate="", signal_tag="risk:solo_ctx_veto", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("solo_coord_dissent", PolicyAction.SOFT_RISK, RuleLayer.CHANNEL, 370, legacy_gate="", signal_tag="risk:solo_coord_dissent", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("iron_ex_missing", PolicyAction.SOFT_RISK, RuleLayer.CHANNEL, 371, legacy_gate="", signal_tag="risk:iron_ex_missing", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("form_open", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 372, legacy_gate="", signal_tag="risk:form_open", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("iron_confusable_ref", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 373, legacy_gate="", signal_tag="risk:iron_confusable_ref", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("iron_vs_ref", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 374, legacy_gate="", signal_tag="risk:iron_vs_ref", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("match_ref_diff", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 375, legacy_gate="", signal_tag="risk:match_ref_diff", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("match_ref_nm_gap", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 376, legacy_gate="", signal_tag="risk:match_ref_nm_gap", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("pure_meaning_pair", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 377, legacy_gate="", signal_tag="risk:pure_meaning_pair", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("ref_ctx_lib_dissent", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 378, legacy_gate="", signal_tag="risk:ref_ctx_lib_dissent", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("ref_ctx_variant_form", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 379, legacy_gate="", signal_tag="risk:ref_ctx_variant_form", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("ref_hint_dissent", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 380, legacy_gate="", signal_tag="risk:ref_hint_dissent", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("ref_lib_coord_dissent", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 381, legacy_gate="", signal_tag="risk:ref_lib_coord_dissent", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("ref_lib_diff", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 382, legacy_gate="", signal_tag="risk:ref_lib_diff", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("ref_lib_variant", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 383, legacy_gate="", signal_tag="risk:ref_lib_variant", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("ref_lib_variant_indirect", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 384, legacy_gate="", signal_tag="risk:ref_lib_variant_indirect", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("ref_lib_variant_unsure", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 385, legacy_gate="", signal_tag="risk:ref_lib_variant_unsure", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("ref_unsure_cov", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 386, legacy_gate="", signal_tag="risk:ref_unsure_cov", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("replace_align", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 387, legacy_gate="", signal_tag="risk:replace_align", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("replace_form", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 388, legacy_gate="", signal_tag="risk:replace_form", exempt=_U, note="DOUBT_TO_RISK"),
+    _r("variant_indirect", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 389, legacy_gate="", signal_tag="risk:variant_indirect", exempt=_U, note="DOUBT_TO_RISK"),
 
     # ── 400-499: SUPPORT（正证据/升级/改字，不产生拦截）──────────────────
     _r("group_flow", PolicyAction.SUPPORT, RuleLayer.GROUP, 410, exempt=_U),
@@ -677,12 +708,41 @@ def load_default_shadow_scorecard() -> Optional[CalibratedScorecard]:
 
 @lru_cache(maxsize=1)
 def default_same_semantic_variant() -> Optional[Callable[[str, str], bool]]:
-    """懒加载 `VariantMap.semantic` 判同义异体（供 `cell_signals` 计算 `risk:pair_clf_oppose`）。"""
+    """懒加载 `VariantMap.semantic` 判同义异体（供 `cell_signals` 计算 `risk:pair_clf_oppose` 与异体/形差信号）。"""
     try:
         from ..clustering.variants import VariantMap
         vm = VariantMap.load()
         return lambda a, b: vm.semantic(a) == vm.semantic(b)
     except (ImportError, OSError):
+        return None
+
+
+@lru_cache(maxsize=1)
+def default_pair_kind() -> Optional[Callable[[str, str], Optional[str]]]:
+    """懒加载 L0 `pair_kind.pair_kind` 查 `variants.pairkind.tsv`（返回 `"V"|"C"|None`）。"""
+    try:
+        from ..pair_kind import pair_kind
+        return pair_kind
+    except (ImportError, OSError):
+        return None
+
+
+@lru_cache(maxsize=1)
+def default_jp_new_forms() -> Optional[frozenset[str]]:
+    """懒加载 `config/dicts/jp_shinjitai.tsv` 新字体集合（供 `cell_signals` 标注 `jp_new_form_conflict`）。"""
+    try:
+        jp_path = Path(__file__).resolve().parents[2] / "config" / "dicts" / "jp_shinjitai.tsv"
+        if not jp_path.is_file():
+            return None
+        out: set[str] = set()
+        for line in jp_path.read_text(encoding="utf-8").splitlines():
+            if not line.strip() or line.startswith("#"):
+                continue
+            fields = line.split("\t")
+            if len(fields) >= 2 and fields[1] and fields[0] != fields[1]:
+                out.add(fields[1])
+        return frozenset(out) if out else None
+    except OSError:
         return None
 
 
@@ -701,6 +761,8 @@ def apply_policy_page(
     ocr: Any = None,
     keben_counts: Optional[dict[str, int]] = None,
     same_semantic_variant: Optional[Callable[[str, str], bool]] = None,
+    pair_kind_fn: Optional[Callable[[str, str], Optional[str]]] = None,
+    jp_new_forms: Optional[frozenset[str]] = None,
     scorecard: Optional[CalibratedScorecard] = None,
     untracked: int = 0,
 ) -> Counter:
@@ -730,6 +792,8 @@ def apply_policy_page(
     )
 
     eff_same_sem = default_same_semantic_variant() if same_semantic_variant is None else same_semantic_variant
+    eff_pair_kind = default_pair_kind() if pair_kind_fn is None else pair_kind_fn
+    eff_jp_new = default_jp_new_forms() if jp_new_forms is None else jp_new_forms
     signals = build_page_signals(
         res,
         cstate=cstate,
@@ -741,6 +805,8 @@ def apply_policy_page(
         ocr=ocr,
         keben_counts=keben_counts,
         same_semantic_variant=eff_same_sem,
+        pair_kind_fn=eff_pair_kind,
+        jp_new_forms=eff_jp_new,
     )
     recs = [r for col in (res.columns or []) for r in (col.chars or [])]
 
