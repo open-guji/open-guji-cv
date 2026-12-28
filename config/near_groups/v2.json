@@ -23,17 +23,17 @@
  "n_groups": 1341,
  "n_registry": 192,
  "n_pair_groups": 1149,
- "n_pairs": 1341,
+ "n_pairs": 1342,
  "n_by_type": {
-  "near": 466,
-  "variant": 875
+  "near": 461,
+  "variant": 880
  },
  "n_groups_by_src": {
   "font": 68,
   "hand": 33,
   "human": 39,
   "near_groups": 521,
-  "pairkind_v": 219,
+  "pairkind_v": 226,
   "registry": 192,
   "shape": 703
  },
@@ -42,12 +42,12 @@
   "hand": 33,
   "human": 43,
   "near_groups": 572,
-  "pairkind_v": 222,
+  "pairkind_v": 229,
   "shape": 703
  },
  "n_pairs_by_class": {
-  "same": 690,
-  "one": 167,
+  "same": 697,
+  "one": 161,
   "related": 61,
   "veto": 102,
   "none": 321
@@ -57,7 +57,7 @@
   "ids": 498,
   "books": 95,
   "hand": 502,
-  "none": 116
+  "none": 117
  },
  "books": [],
  "groups": {
@@ -8435,6 +8435,27 @@
     "top1"
    ],
    "name": "慎愼",
+   "pairs": {
+    "愼慎": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "moe",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "simp",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "GROUPS",
     "kind": "variant",
@@ -8445,6 +8466,7 @@
     "default_flow": true
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -9051,6 +9073,25 @@
       "human": "V",
       "other": [
        "related",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    },
+    "愼慎": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "moe",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "simp",
        "variant?"
       ]
      },
@@ -11601,24 +11642,27 @@
    "pairs": {
     "㐲伏": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "moe"
       ],
+      "human": "V",
       "other": [
        "variant?"
       ]
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:㑄侮": {
    "chars": [
@@ -12680,24 +12724,27 @@
    "pairs": {
     "㨂揀": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "moe"
       ],
+      "human": "V",
       "other": [
        "variant?"
       ]
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:㨗捷": {
    "chars": [
@@ -29389,10 +29436,11 @@
    "pairs": {
     "嵷嵸": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -29400,14 +29448,16 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:嶪業": {
    "chars": [
@@ -40459,24 +40509,27 @@
    "pairs": {
     "涅𣵀": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "hydzd"
       ],
+      "human": "V",
       "other": [
        "related"
       ]
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:涙淚": {
    "chars": [
@@ -44604,10 +44657,11 @@
    "pairs": {
     "礡礴": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -44615,11 +44669,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "near"
@@ -55875,10 +55931,11 @@
     "鐡鐵": {
      "core": true,
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -55892,14 +55949,16 @@
      ],
      "scope": "none",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:鑚鑽": {
    "chars": [

@@ -71,7 +71,7 @@ def test_every_registered_v_row_is_visible_to_variant_hold():
     """variants.pairkind.tsv 的每个 V 行，is_variant_pair 都要认（登了却不生效会让异体拦、#2433 待核池悄悄漏掉）。
     例外只许在下面登记，新增例外要写原因。"""
     from open_guji_cv.steps.seed_admit_pick import is_variant_pair
-    NEAR_FIRST = {"賓賔", "宫宮", "塡填", "宼寇", "候𠉀"}  # 同属 near 组，设计上 near 优先
+    NEAR_FIRST = {"賓賔", "宫宮", "塡填", "宼寇", "候𠉀", "愼慎", "礡礴"}  # 同属 near 组，设计上 near 优先（后两对 CV0 12-28 归类登记）
     LEGACY = {"㓂寇", "侯𠋫", "象𧰼", "隸𨽻"}  # 早于 #2915 的 V 行，v2 里不在 variant 组（成因未查，待 CV0 定）；㸔看 被𬒳 踳蹖 已由 v2 的来源 8（pairkind V 行）补上
     bad = []
     for key, kind in load_pair_kinds().items():
