@@ -11,7 +11,7 @@ F = ROOT / "config" / "provisional_expiry.json"
 DOC = json.loads(F.read_text(encoding="utf-8"))
 G = DOC["groups"]
 #: 補𥙷 用户 12-24 定为一般形近字，要从兜底表拿掉，所以不登记到期日；拿掉以后这一项一起删
-LEAVING = {"cp_bu3"}
+LEAVING: set = set()
 
 
 def test_every_group_registered_and_nothing_extra():
