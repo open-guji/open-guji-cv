@@ -380,6 +380,58 @@ def _max_run(a: np.ndarray) -> int:
     return int((np.where(d == -1)[0] - np.where(d == 1)[0]).max())
 
 
+def _y0_has_candidate(ys0, pitch, ins, H, Cl, Cr, top, bl, br, hi_, p, cb, sc):
+    """哪些上沿 y0 可能有候选下沿（宽松判据，只用来跳过一定没有候选的 y0，不改任何 y0 的处理顺序和结果）。
+    原来对每个 y0 都在 Python 里算一遍整窗口的数组（康熙 04 的 detect_shuming 占预热 76–88%，每页 40–80 秒）；
+    base 里与 y0 无关的三项（下边覆盖、下角）只和 y1 有关、很稀疏，先挑出这些 y1，再只对「窗口里有这样 y1 的 y0」配对算左右边覆盖。
+    mid 取 mid_cov 与 mid_cov_loose 的较小者（loose 的中缝空档检查留给原循环）；mb（列底 ±）分支单独按小窗口算。"""
+    lo = (ys0 + 0.7 * pitch).astype(np.int64)
+    hi = np.minimum(H - 1 - ins, (ys0 + 5.6 * pitch).astype(np.int64))
+    keep = np.zeros(len(ys0), dtype=bool)
+    ok = hi > lo
+    if not ok.any():
+        return keep
+    thr = min(p.mid_cov, p.mid_cov_loose) if p.mid_cov_loose > 0 else p.mid_cov
+
+    def cand(rows, y1s):
+        """rows＝ys0 下标，y1s＝对应的下沿；返回满足（宽松的）左右边＋中缝覆盖的布尔数组"""
+        n = (y1s - ys0[rows] - 2 * ins + 1)
+        lef = (Cl[y1s - ins + 1] - Cl[ys0[rows] + ins]) / n
+        rig = (Cr[y1s - ins + 1] - Cr[ys0[rows] + ins]) / n
+        return lef, rig, (rig if hi_ == 0 else lef)
+
+    # ① base 分支：先找满足与 y0 无关的三项的下沿 y1
+    G = (top >= p.edge_cov) & (np.minimum(bl, br) >= 0.2) & ((bl + br) >= 1.0)
+    gi = np.flatnonzero(G)
+    if len(gi):
+        i0 = np.searchsorted(gi, lo, side="left")
+        i1 = np.searchsorted(gi, hi, side="left")
+        cnt = np.where(ok, np.maximum(i1 - i0, 0), 0)
+        tot = int(cnt.sum())
+        if tot:
+            rows = np.repeat(np.arange(len(ys0)), cnt)
+            offs = np.arange(tot) - np.repeat(np.cumsum(cnt) - cnt, cnt)
+            y1s = gi[np.repeat(i0, cnt) + offs]
+            lef, rig, ms = cand(rows, y1s)
+            hit = (lef >= p.side_cov) & (rig >= p.side_cov) & (ms >= thr)
+            keep[rows[hit]] = True
+    # ② mb 分支：列底附近的窗口（ys 在 [cb-25, cb+6]，不要求 base）
+    wa, wb = cb - sc(25), cb + sc(6)
+    if wb >= wa:
+        for_rows = np.flatnonzero(ok & ~keep)
+        if len(for_rows):
+            offs = np.arange(wa, wb + 1, dtype=np.int64)
+            rr = np.repeat(for_rows, len(offs))
+            yy = np.tile(offs, len(for_rows))
+            good = (yy >= lo[rr]) & (yy < hi[rr])
+            rr, yy = rr[good], yy[good]
+            if len(rr):
+                lef, rig, ms = cand(rr, yy)
+                hit = (lef >= p.side_cov) & (rig >= p.side_cov) & (ms >= p.mid_cov)
+                keep[rr[hit]] = True
+    return keep
+
+
 def detect_shuming(b: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, cb: int, k: float,
                    p: FrameDetectParams, x_tol: float = 12) -> list[Frame]:
     """列图二值图 `b`（墨＝255）上找书名框。`x_lo/x_hi`＝列格左右缘，`y_lo/y_hi`＝框帽可出现的 y 范围，`cb`＝列底。"""
@@ -401,6 +453,41 @@ def detect_shuming(b: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, cb
             cache[key] = _dbest(S.dd, x, sx, dy, ks_range)
         return cache[key]
 
+    def gap2(ya_, yb_, xl):
+        r = (b[max(0, ya_):yb_, max(0, xl - 1):xl + 2] > 0).any(1)
+        e = ~r
+        return bool((e[:-1] & e[1:]).any()) if len(e) > 1 else False
+
+    mcache: dict = {}
+
+    def mcorner(yc, down, xl, hi_):
+        key = (yc, down, xl, hi_)
+        v = mcache.get(key)
+        if v is None:
+            mcache[key] = v = _mcorner(yc, down, xl, hi_)
+        return v
+
+    def _mcorner(yc, down, xl, hi_):
+        inward = -1 if hi_ == 0 else 1
+        xa, xb = sorted((xl - inward * sc(4), xl + inward * sc(30)))
+        ya_, yb_ = (yc - sc(28), yc + sc(5)) if down else (yc - sc(5), yc + sc(28))
+        ya_ = max(0, ya_)
+        xa = max(0, xa)
+        w = cv2.dilate(b[ya_:yb_, xa:xb + 1], np.ones((3, 3), np.uint8))
+        if w.size == 0:
+            return False
+        _, lab = cv2.connectedComponents((w > 0).astype(np.uint8), connectivity=8)
+        vy = (yc - sc(22) - ya_) if down else (yc + sc(22) - ya_)
+        vx = xl - xa
+        vs = set(lab[max(0, vy - 3):vy + 4, max(0, vx - 2):vx + 3].ravel()) - {0}
+        hy = yc - ya_
+        hx = (xl + inward * sc(26)) - xa
+        hs = set(lab[max(0, hy - 4):hy + 5, max(0, min(hx, w.shape[1] - 1) - 2):hx + 3].ravel()) - {0}
+        return bool(vs & hs)
+
+    def notch(yc, xl):
+        return float((b[max(0, yc - 2):yc + 3, max(0, xl - 1):xl + 2] > 0).any(1).mean())
+
     for hi_, (A, B) in enumerate(((x_lo, mid), (mid, x_hi))):
         for x0 in range(int(A) - tol, int(A) + tol + 1, step):
             if x0 < 0:
@@ -417,6 +504,8 @@ def detect_shuming(b: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, cb
                 ys0 = ys0[(ys0 >= y_lo) & (ys0 <= y_hi)]
                 Cl = S.C[:, x0]
                 Cr = S.C[:, x1]
+                if len(ys0):
+                    ys0 = ys0[_y0_has_candidate(ys0, pitch, ins, H, Cl, Cr, top, bl, br, hi_, p, cb, sc)]
                 for y0 in ys0:
                     lo, hi = int(y0 + 0.7 * pitch), min(H - 1 - ins, int(y0 + 5.6 * pitch))
                     if hi <= lo:
@@ -443,81 +532,69 @@ def detect_shuming(b: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, cb
                         m = np.union1d(m, mb[:1])
                     for i in m:
                         y1 = int(ys[i])
-                        el = S.vcov(x0, y1 - sc(4), y1 + sc(8))
-                        er = S.vcov(x1, y1 - sc(4), y1 + sc(8))
                         sl = min(S.vcov(x0, y0 + ins, y0 + ins + q), S.vcov(x0, y1 - ins - q, y1 - ins))
                         sr = min(S.vcov(x1, y0 + ins, y0 + ins + q), S.vcov(x1, y1 - ins - q, y1 - ins))
                         gi = max(S.hcov(y0 + sc(9), x0 + ins, x1 - ins) if y0 > y_lo + sc(25) else 0,
                                  0.77 * S.hcov(y1 - sc(9), x0 + ins, x1 - ins) if y1 < cb - sc(25) else 0)
                         xm = x1 if hi_ == 0 else x0
                         xs_ = range(max(0, xm - sc(4)), min(W, xm + sc(4) + 1))
-                        prof = [int(b[y0 + ins:y1 - ins, x].sum()) for x in xs_]
-                        if not prof:
+                        if not len(xs_):
                             continue
-                        xl = list(xs_)[int(np.argmax(prof))]
+                        # 一次切片求各列和（原为逐列 int(b[..., x].sum())）；argmax 取首个最大，同原
+                        prof = b[y0 + ins:y1 - ins, xs_.start:xs_.stop].sum(axis=0)
+                        xl = xs_.start + int(np.argmax(prof))
 
-                        def gap2(ya_, yb_):
-                            r = (b[max(0, ya_):yb_, max(0, xl - 1):xl + 2] > 0).any(1)
-                            e = ~r
-                            return bool((e[:-1] & e[1:]).any()) if len(e) > 1 else False
-
-                        def mcorner(yc, down):
-                            inward = -1 if hi_ == 0 else 1
-                            xa, xb = sorted((xl - inward * sc(4), xl + inward * sc(30)))
-                            ya_, yb_ = (yc - sc(28), yc + sc(5)) if down else (yc - sc(5), yc + sc(28))
-                            ya_ = max(0, ya_)
-                            xa = max(0, xa)
-                            w = cv2.dilate(b[ya_:yb_, xa:xb + 1], np.ones((3, 3), np.uint8))
-                            if w.size == 0:
-                                return False
-                            _, lab = cv2.connectedComponents((w > 0).astype(np.uint8), connectivity=8)
-                            vy = (yc - sc(22) - ya_) if down else (yc + sc(22) - ya_)
-                            vx = xl - xa
-                            vs = set(lab[max(0, vy - 3):vy + 4, max(0, vx - 2):vx + 3].ravel()) - {0}
-                            hy = yc - ya_
-                            hx = (xl + inward * sc(26)) - xa
-                            hs = set(lab[max(0, hy - 4):hy + 5, max(0, min(hx, w.shape[1] - 1) - 2):hx + 3].ravel()) - {0}
-                            return bool(vs & hs)
-
-                        def notch(yc):
-                            return float((b[max(0, yc - 2):yc + 3, max(0, xl - 1):xl + 2] > 0).any(1).mean())
-
-                        nxt = any(top[yy] >= 0.8 and min(tl[yy], tr[yy]) >= 0.4 for yy in range(y1 + sc(8), min(H, y1 + sc(31))))
-                        strongb = (bot[i] >= 0.85 and min(bl[y1], br[y1]) >= 0.5 and nxt) or (bot[i] >= 0.9 and min(bl[y1], br[y1]) >= 0.7)
+                        # 以下判据都是纯函数（不改任何状态），所以按「便宜的先、贵的后」重排，结果与原顺序逐项相同：
+                        # 原来每个候选都先算 mcorner（连通域），而绝大多数候选在便宜的判据上就被拦下。
+                        def nxt_ok():
+                            return any(top[yy] >= 0.8 and min(tl[yy], tr[yy]) >= 0.4 for yy in range(y1 + sc(8), min(H, y1 + sc(31))))
+                        strongb = (bot[i] >= 0.85 and min(bl[y1], br[y1]) >= 0.5 and nxt_ok()) or (bot[i] >= 0.9 and min(bl[y1], br[y1]) >= 0.7)
                         strongt = top[y0] >= 0.85 and min(tl[y0], tr[y0]) >= 0.5
-                        endok = notch(y1) <= 0.4 or gap2(y1 - sc(3), y1 + sc(11)) or strongb or y1 >= cb - sc(25)
-                        begok = notch(y0) <= 0.4 or gap2(y0 - sc(10), y0 + sc(4)) or strongt or y0 <= y_lo + sc(25)
+                        endok = notch(y1, xl) <= 0.4 or gap2(y1 - sc(3), y1 + sc(11), xl) or strongb or y1 >= cb - sc(25)
+                        begok = notch(y0, xl) <= 0.4 or gap2(y0 - sc(10), y0 + sc(4), xl) or strongt or y0 <= y_lo + sc(25)
                         sm, so = (sr, sl) if hi_ == 0 else (sl, sr)
-                        eb = y1 >= cb - sc(25) or mcorner(y1, True)
-                        et = y0 <= y_lo + sc(25) or mcorner(y0, False)
+                        short = y1 - y0 < 1.3 * pitch
+                        force = False
                         if p.recall_dash > 0:         # 虚线放宽：中缝覆盖率落在放宽区间的只收多格框（单格短框证据太少，字笔画易拼出假框）
-                            if ms[i] < p.recall_mid_cov_loose and y1 - y0 < 1.3 * pitch:
+                            if ms[i] < p.recall_mid_cov_loose and short:
                                 continue
                             if top[y0] >= 0.9 and bot[i] >= 0.9 and min(tl[y0], tr[y0], bl[y1], br[y1]) >= 0.8 and y1 - y0 >= 1.3 * pitch:
-                                eb = et = True    # 上下边与四角都强，中缝角断开不拦
+                                force = True          # 上下边与四角都强，中缝角断开不拦
                         if _DBG and _DBG[0] <= y0 <= _DBG[1] and _DBG[2] <= y1 <= _DBG[3] and _DBG[4] <= x0 <= _DBG[5]:
-                            print('dbg', x0, x1, y0, y1, 'eb', eb, 'et', et, 'endok', endok, 'begok', begok, 'sm', round(sm, 2), 'so', round(so, 2), 'gi', round(gi, 2))
-                        if y1 - y0 < 1.3 * pitch and not (eb and et):
+                            _eb = force or y1 >= cb - sc(25) or mcorner(y1, True, xl, hi_)
+                            _et = force or y0 <= y_lo + sc(25) or mcorner(y0, False, xl, hi_)
+                            print('dbg', x0, x1, y0, y1, 'eb', _eb, 'et', _et, 'endok', endok, 'begok', begok, 'sm', round(sm, 2), 'so', round(so, 2), 'gi', round(gi, 2))
+                        if not (endok and begok and sm >= (p.mid_end_loose if p.mid_cov_loose > 0 else p.mid_end_cov) and so >= 0.3 and gi <= 0.5):
                             continue
-                        if not ((eb or gap2(y1 - sc(3), y1 + sc(11))) and (et or gap2(y0 - sc(10), y0 + sc(4)))):
+                        if short and min(tl[y0], tr[y0], bl[y1], br[y1]) < p.short_corner:
                             continue
+                        ge = gap2(y1 - sc(3), y1 + sc(11), xl)
+                        gb = gap2(y0 - sc(10), y0 + sc(4), xl)
                         loose = bool(ms[i] < p.mid_cov)       # 靠 mid_cov_loose 放行的：另一侧竖边要强、两端要有帽（连角），防字笔画拼出假框
-                        if loose and not (so >= p.loose_other_cov and eb and et):
+                        if loose and so < p.loose_other_cov:
                             continue
-                        if endok and begok and sm >= (p.mid_end_loose if p.mid_cov_loose > 0 else p.mid_end_cov) and so >= 0.3 and gi <= 0.5:
-                            if y1 - y0 < 1.3 * pitch and min(tl[y0], tr[y0], bl[y1], br[y1]) < p.short_corner:
-                                continue
-                            tot = float(top[y0] + bot[i] + lef[i] + rig[i] + (tl[y0] + tr[y0] + bl[y1] + br[y1]) / 4)
-                            kk = (int(tlk[y0]), int(trk[y0]), int(brk[y1]), int(blk[y1]))
-                            tent = False
-                            if not eb and y1 < cb - sc(45) and S.vcov(xl, y1 + sc(8), y1 + sc(40)) >= 0.6:
-                                if not any(top[yy] >= 0.75 and mcorner(yy, False) for yy in range(y1 + sc(6), min(H - sc(30), y1 + sc(36)), 2)):
-                                    tent = True
-                            found.append((tot, x0, int(y0), x1, y1, kk, not tent, hi_))
-                            if _DBG_FOUND is not None:
-                                _DBG_FOUND.append((round(tot, 2), x0, int(y0), x1, y1, hi_, not tent))
-                            if not tent:
-                                break
+                        # 到这里只剩 eb／et 相关的判据；mcorner 贵，按需算并缓存（同一个 y0 的上帽对所有 y1 候选都一样）
+                        eb = force or y1 >= cb - sc(25) or mcorner(y1, True, xl, hi_)
+                        if short and not eb:
+                            continue
+                        et = force or y0 <= y_lo + sc(25) or mcorner(y0, False, xl, hi_)
+                        if short and not et:
+                            continue
+                        if not ((eb or ge) and (et or gb)):
+                            continue
+                        if loose and not (eb and et):
+                            continue
+                        tot = float(top[y0] + bot[i] + lef[i] + rig[i] + (tl[y0] + tr[y0] + bl[y1] + br[y1]) / 4)
+                        kk = (int(tlk[y0]), int(trk[y0]), int(brk[y1]), int(blk[y1]))
+                        tent = False
+                        if not eb and y1 < cb - sc(45) and S.vcov(xl, y1 + sc(8), y1 + sc(40)) >= 0.6:
+                            if not any(top[yy] >= 0.75 and mcorner(yy, False, xl, hi_) for yy in range(y1 + sc(6), min(H - sc(30), y1 + sc(36)), 2)):
+                                tent = True
+                        found.append((tot, x0, int(y0), x1, y1, kk, not tent, hi_))
+                        if _DBG_FOUND is not None:
+                            _DBG_FOUND.append((round(tot, 2), x0, int(y0), x1, y1, hi_, not tent))
+                        if not tent:
+                            break
 
     ov_m = sc(10)
 
