@@ -134,9 +134,30 @@ def _exclusion_gate(ctx, page: int, path: str):
     return page_gate(load_exclusions(path), page, lambda: _page_sha(ctx, page))
 
 
+def _exclusion_lift(ctx, page: int, path: str) -> frozenset[str]:
+    """排除失效名单（`clustering/exclusion_lift.py`）：名单格书文／裁定另有依据的，本页不按名单排除。
+    本页没有人裁排除行 → 不读文件；有而名单缺、坏、过旧 → `ExclusionLiftError` 停下。按册＋u 对，对不上的不猜格号，记日志、照旧排除。"""
+    from ..clustering.exclusion_lift import lifted_on_page, page_needs_lift
+    from ..clustering.exclusions import load_exclusions
+    recs = load_exclusions(path)
+    if not page_needs_lift(recs, page):
+        return frozenset()
+    from ..core.workspace import feedback_root
+    from ..feedback.bindings import page_state
+    from ..feedback.rulings import UidLedger
+    try:
+        umap = dict(UidLedger(feedback_root()).lookup(ctx.book.id, page, "+".join(x or "" for x in page_state(ctx.book.id, page, ctx.store))))
+    except Exception:  # noqa: BLE001
+        umap = {}
+    ok, bad = lifted_on_page(ctx.book.id, page, path, recs, umap)
+    if ok or bad:
+        ctx.log(f"seed_admit p{page}: 排除失效名单——放开 {len(ok)} 格{'、对不上 u 的 ' + str(len(bad)) + ' 格照旧排除（' + ','.join(bad[:5]) + '）' if bad else ''}")
+    return ok
+
+
 def _exclusion_off(ctx, page: int, path: str) -> frozenset[str]:
     rule, human, _unknown = _exclusion_gate(ctx, page, path)
-    return frozenset(rule) | frozenset(human)
+    return frozenset(rule) | frozenset(human) | _exclusion_lift(ctx, page, path)
 
 
 def exclusion_page_pass(ctx, page: int, res, path: str) -> None:
