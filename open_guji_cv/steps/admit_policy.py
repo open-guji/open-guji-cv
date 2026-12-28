@@ -558,8 +558,8 @@ def _evaluate_engine(
         if _rule_hit(rule, sig, minus_gates, plus_gates):
             triggered.append(rule.id)
             can_ind_override = ind_n >= 2 and not (
-                not base_admit and text_only_ind and (
-                    (rule.id == "near_form_risk" and lib_opposes_pick)
+                text_only_ind and (
+                    (rule.id == "near_form_risk" and not base_admit and lib_opposes_pick)
                     or rule.id in _text_only_guard_soft
                 )
             )

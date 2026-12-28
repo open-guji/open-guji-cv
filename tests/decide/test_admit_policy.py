@@ -1205,5 +1205,26 @@ def test_engine_preserves_held_char_and_blocks_text_only_guard_overrides():
         assert res.admit is False, (doubt, res)
         assert res.reason_code == f"hold:{doubt}", (doubt, res)
 
+    # 4. Post-pass variant_tie demotion (base_admit=True before trail "-") also cannot be overridden by text+AI alone
+    r_vt_demote = AdmitRec(
+        id="tbook:1:1:1",
+        slot=1,
+        admit=False,
+        char="嵗",
+        channel=None,
+        doubts=["variant_tie"],
+        evidence={"trail_base": [True, "嵗", "match_replace"], "trail": [["variant_tie", "-", "嵗", None]]},
+    )
+    sig_vt_d = CS.extract_cell_signals(
+        r_vt_demote,
+        gm_rec={"candidates": [["歲", 0.9637], ["嵗", 0.9622]], "verdict": "unsure"},
+        align_rec={"align_char": "嵗", "align_op": "equal"},
+        ctx_rec={"char": "嵗", "source": "context", "margin": 0.9},
+    )
+    assert sig_vt_d.groups_for("嵗") == frozenset({"AI_JUDGMENT", "TEXT_REF"})
+    res_vt_d = AP.decide_admit(sig_vt_d, mode="engine", current_admit=False, current_char="嵗")
+    assert res_vt_d.admit is False
+    assert res_vt_d.reason_code == "hold:variant_tie"
+
 
 
