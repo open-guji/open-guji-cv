@@ -99,3 +99,47 @@ def test_whole_char_cells_consensus_guard(monkeypatch):
     assert _run(None, "x", pair_vhi) == [""]
     # (d) jiazhu_net 关闭：仅 layout_prior 不豁免，与旧行为一致
     assert _run({4}, "", pair_vhi) == [""]
+
+
+def test_forced_main_keeps_consensus_flat_jiazhu_pair(monkeypatch):
+    """`forced_main` 遇略矮扁平并排小字（0.45 <= hfrac < 0.60, asp >= 1.5, fill >= 0.80, waist <= 0.02）：
+    仅在 `jiazhu_pair_wide_aspect > 0`、单格判据量出缝且 `jiazhu_net` 以 PAIR >= P_ADD 认定时保留 a/b；
+    低把握或 `jiazhu_pair_wide_aspect == 0`（如四库总目）照常摘回整字。"""
+    from open_guji_cv.impl.keben import jiazhu_net as jn, row_boundaries as RB
+
+    cell_h, col_w, n_slots, y_pad = 150, 180, 5, 4
+    img = np.full((y_pad * 2 + n_slots * cell_h, col_w + 8), 255, np.uint8)
+    img[:, :4] = 0
+    img[:, -4:] = 0
+    img[:4, :] = 0
+    img[-4:, :] = 0
+    for k in range(n_slots):
+        y0 = y_pad + k * cell_h
+        if (k + 1) == 3:
+            # 墨高 80px (hfrac=0.533 < 0.60), 宽 160px (wf=0.889, asp=2.00 >= 1.5), 中缝全白
+            p = np.full((cell_h, col_w), 255, np.uint8)
+            p[35:115, 10:76] = 0
+            p[35:115, 104:170] = 0
+            img[y0:y0 + cell_h, 4:-4] = p
+        else:
+            img[y0:y0 + cell_h, 4:-4] = _body(8)
+
+    def _run(wide_aspect, prob, net_name="x"):
+        big = np.array((0.99, 0.005, 0.005), np.float32)
+        monkeypatch.setattr(jn, "classify", lambda name, col, bounds: {
+            pos: (np.array(prob, np.float32) if pos == 3 else big) for pos in bounds})
+        r = RB.segment_column(img, period=cell_h, n_body_slots=n_slots, ref_w=col_w,
+                              jiazhu_pair_check=True, jiazhu_pair_wide_aspect=wide_aspect,
+                              forced_main={3}, jiazhu_net=net_name)
+        assert r is not None
+        return sorted((c.sub or "") for c in r.cells if c.slot == 3)
+
+    # (a) wide_aspect=1.5 + PAIR=0.98 + measured gap_center -> 保留 a/b
+    assert _run(1.5, (0.01, 0.98, 0.01)) == ["a", "b"]
+    # (b) PAIR=0.80 < P_ADD -> 照常摘回整字
+    assert _run(1.5, (0.15, 0.80, 0.05)) == [""]
+    # (c) wide_aspect=0.0 (四库总目) -> 完全不进分支，照常摘回整字
+    assert _run(0.0, (0.01, 0.98, 0.01)) == [""]
+    # (d) jiazhu_net 关闭 -> 照常摘回整字
+    assert _run(1.5, (0.01, 0.98, 0.01), net_name="") == [""]
+

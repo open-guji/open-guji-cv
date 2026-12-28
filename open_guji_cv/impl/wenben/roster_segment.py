@@ -509,6 +509,17 @@ def _seg_mask(m: np.ndarray, em: float, depth: int = 0, chen: float | None = Non
                 # 「臣」贴官衔末字：一侧只有它一个字。两侧都 ≥2 字就是雙行——字号不一定小
                 # （vol01 p89 有中号字的雙行），不能拿字宽判
                 if min(len(right), len(left)) >= 2:
+                    # 两个左右结构大字上下相触（后汉书 01:102:4「許」「楊」）会被竖缝沿偏旁劈开并切碎出细竖条
+                    # （午竖 13×63px）及 dense_guess 碎块；仅在分栏结果同时含细竖条与 dense_guess、且整宽谷点切分
+                    # 能干净切出 ≥2 个正常方字时退回整宽切分，不碰真雙行小注。
+                    has_sliver = any((it.x1 - it.x0) < 0.35 * (it.y1 - it.y0) for it in right + left)
+                    if has_sliver and any(it.dense_guess for it in right + left):
+                        spans_full = _valley_split(m, y0, y1, em)
+                        boxes_full = [t for t in (_tight(m, a, b) for a, b in spans_full) if t is not None]
+                        if len(boxes_full) >= 2 and all(_full_square(t, em) for t in boxes_full):
+                            for t in boxes_full:
+                                out.append(RosterItem(t[0], t[1], t[2], t[3], "char", False))
+                            continue
                     for it in right:
                         it.kind = "jiazhu_a"
                     for it in left:
