@@ -29,6 +29,8 @@ def reader():
     from open_guji_cv.clustering.normalize import normalize_patch
     cnn = shared()
     require_checkpoint(cnn)
+    if not cnn.available:     # 没装 torch 时 topk_batch 静默返回空表：直接报错，别出空表
+        raise RuntimeError("笔画归属要用认字模型，但本机没装 torch（装 `.[torch]`，再 guji model fetch）")
     classes = tuple(sorted(shared_classes()))
     last: list = [None, None]
 
