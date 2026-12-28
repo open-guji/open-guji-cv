@@ -52,12 +52,6 @@ NOT_IN_FP: dict[tuple[str, str], str] = {
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.big_head"):
         "只在 big_head 开时把字典字头大字的相邻两格并成一格（cv#2726，GM1，缺省 False＝关，参数不进 dump，故关时产物逐字节不变，已登 code_equiv）；"
         "开着时参数 dump 带 big_head_rev（seg.big_head.BIG_HEAD_REV），改并格判据须升这个号才让开了的书判过期",
-    ("open_guji_cv.steps.row_segment", "open_guji_cv.impl.keben.thin_strip"):
-        "挪笔画分离字细条的格线（cv 36174959，CV2 12-09；12-26 批 1 已将 thin_strip_fix 退役固定开）；"
-        "参数 dump 恒带 thin_strip_rev（impl.keben.thin_strip.THIN_STRIP_REV，CV2 12-09），改细条判据须升这个号让各书判过期",
-    ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.end_absorb"):
-        "把列首尾格框外紧邻连续墨并进格／框外整字打列旗（cv e85be10／ae3122a，WYG 汉书02线 P0-B；12-26 批 1 已将 end_ink_absorb 退役固定开）；"
-        "参数 dump 恒带 end_ink_absorb_rev（seg.end_absorb.END_ABSORB_REV），改吸收判据须升这个号让各书判过期",
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.varpitch"):
         "只在 col_varpitch 开时为候选池生成列内变距格网候选（缺省 False＝关，参数不进 dump，故关时产物逐字节不变，已登 code_equiv）；"
         "开着时参数 dump 带 varpitch_rev（seg.varpitch.VARPITCH_REV），改判据须升这个号才让开了的书判过期",
@@ -84,12 +78,6 @@ NOT_IN_FP: dict[tuple[str, str], str] = {
         "只借 COLUMN_GATE_SPEC 的闸层次描述（GateSpec.levels），判据代码在 cut_gate 自己（cv #1872）",
     ("open_guji_cv.gates.cut_gate", "open_guji_cv.steps.column_geometry"):
         "只借拒收原因名常量 TABLE_COLUMN_REJECT；几何量经 column_geometry 产物读入，产物 sha 进上游指纹",
-    ("open_guji_cv.steps.row_segment", "open_guji_cv.gold.store"):
-        "只读人裁 manual-cells 分片里钉子的几何底 column_basis.geom（cv #1924 钉子护栏，_page_manual_geom）；"
-        "裁决不进指纹、靠该页显式重跑生效，同 row_segment 经 feedback.lookup 读 manual-cells（#706）（CV1 11-26）",
-    ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.frame_types"):
-        "只借 VLine 数据类把钉子几何底还原成边线、交给 _warpmap.ColumnMapper；不含算法，"
-        "列图映射算式在 seg.warp（已在 row_segment code_deps）（CV1 11-26）",
     ("open_guji_cv.steps.row_segment", "open_guji_cv.steps.context_decide"):
         "只借 corpus_fingerprint 算整理本文件指纹（roster_ref_fingerprint 进参数指纹），不影响切分",
     ("open_guji_cv.steps.align_ref", "open_guji_cv.utils.ref_script"):
@@ -135,7 +123,6 @@ EXISTING_GAPS: dict[str, set[str]] = {
     "open_guji_cv.steps.row_segment": {
         "open_guji_cv.feedback.lookup",
         "open_guji_cv.steps._warpmap",
-        "open_guji_cv.steps.glyph_match",
     },
     "open_guji_cv.steps.row_segment_runs": {
         "open_guji_cv.steps._warpmap",
