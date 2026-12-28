@@ -5,6 +5,15 @@
 
 ## [未发版]
 
+## [0.12.51] - 2026-12-28
+
+- PATCH（只含提速与一处内存修复；**指纹变更：无**，0 步过期，各册可直接换版；出过 v0.1 的册不用重跑）。
+  - `frame_detect.detect_shuming` 书名框检测提速约 3.5–4 倍，输出逐项不变。
+  - 字形比对嵌入缓存：末尾 0 字节的行原先永远不中，改按定宽取键。
+  - 绑定表：冷机不再现切用不上的字块图（脉经 05 的 8 页 1,606→240 秒，产物逐字节相同）。
+  - `cell_state`、`column_geometry` 按页并行。
+  - `seal_detect` 的 `frame_scale` 限在 [1/4, 4]：版框宽读错时不再放大到单页 8 GB。
+
 ## [0.12.50] - 2026-12-27
 
 > 底库 `b51` 不变（自 `v0.12.49` 起 71 个底库文件 0 改动）。**指纹变更（对 `v0.12.49`）：`column_geometry`、`row_segment`、`cell_shrink`、`cell_traits`、`glyph_vis`、`column_gate`、`cut_gate` 起过期**（共 7 步，全 6 种版式 `default, keben, wenben, free, print, plain`；已出 v0.1 的册只标过期、不自动重跑）。
