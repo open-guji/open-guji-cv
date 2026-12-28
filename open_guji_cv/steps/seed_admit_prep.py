@@ -244,6 +244,9 @@ def prepare_verdicts(ctx, page, *, self):
                                skipped=human_skip, nochar=human_nochar, seeds=seed_cells, ai_veto=ai_veto,
                                voided=human_voided, human_at=human_at, restored=human_restored)
                    if p.use_human_verdicts else {})
+    if p.use_human_verdicts:
+        from ..feedback.lookup import check_revgate_strict
+        check_revgate_strict(ctx.book.id, p.revgate_strict)
     if p.use_human_verdicts:                # 页表 rev 闸丢的人裁事件 id 与裁定位置核对统计留痕（只进内部产物，不进指纹；CV0 12-23 / PATCH E）
         try:
             from ..feedback.lookup import write_revgate_dropped, write_ruling_pos_stats

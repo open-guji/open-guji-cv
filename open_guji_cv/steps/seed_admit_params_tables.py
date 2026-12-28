@@ -229,6 +229,7 @@ _RETIRED.update(_CONSTANTS)
 #: `context={"hash": True}`）；普通 dump 保留这几个键——`step.py` 等处用 `type(p)(**p.model_dump(), …)` 重建参数，
 #: 去了键会落回新缺省，写死的旧值就丢了。
 _DUMP_DROP_HASH: tuple = (
+    (lambda p: True, ("revgate_strict",)),                 # 只拦不改产物，开关都不进指纹
     (lambda p: not p.consensus_fallback, ("consensus_fallback",)),
     (lambda p: not p.ref_lib_coord_dissent, ("ref_lib_coord_dissent",)),
     (lambda p: p.near_agree_veto, ("near_agree_veto",)),
@@ -241,6 +242,7 @@ _DUMP_DROP_HASH: tuple = (
 )
 
 _DUMP_DROP: tuple = (
+    (lambda p: not p.revgate_strict, ("revgate_strict",)),
     (lambda p: not p.read_3c, ("read_3c",)),
     (lambda p: not p.seg_box_check, ("seg_box_check",)),
     (lambda p: not p.ink_marks, ("ink_marks",)),

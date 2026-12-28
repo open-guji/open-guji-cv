@@ -675,9 +675,8 @@ def _dangling_count(book: str, log) -> tuple[int, int, int, int] | None:
 def _warn_revgate_loud(book: str, gone: int, log=None) -> None:
     """页表 rev 闸丢掉事件时醒目报一次（每进程每册一次，写 stderr；2026-12-22 CV0：康熙 03 丢 185 条人裁只在普通日志里）。
     给了 ``log`` 就分开报（GM2 12-24，EXE1 殿本跑单日志吓人）：**裁定真悬空**（人裁被丢、同事件／同 u 没有别的行顶着）和**顶替字不同**才报
-    「人裁可能丢失」，``GUJI_REVGATE_STRICT=1`` 也只在这两类>0 时报错让出包单失败；全有同字顶替、或只剩切分意见类的只提示一行。
+    「人裁可能丢失」，这两类>0 时记进 ``REVGATE_LOST``（``check_revgate_strict`` 按它停单）；全有同字顶替、或只剩切分意见类的只提示一行。
     算不出悬空（没给 log／读不了）按老口径：全算丢。只报不改产物。"""
-    strict = os.environ.get("GUJI_REVGATE_STRICT", "").strip() in ("1", "true", "on")
     split = _dangling_count(book, log)
     if split is not None and split[0] == 0 and split[1] == 0:
         if book not in _REVGATE_WARNED:
@@ -690,14 +689,25 @@ def _warn_revgate_loud(book: str, gone: int, log=None) -> None:
                 f"{split[3]} 条切分意见类不计）")
     else:
         what = f"{gone} 条事件"
-    if strict:
-        raise RuntimeError(f"页表 rev 闸丢了 {book} 的 {what}（锚里 rev 与册 yaml source_rev 不符）；"
-                           "GUJI_REVGATE_STRICT=1 不许静默丢人裁，先补锚（guji decision reanchor）或核 source_rev")
+    REVGATE_LOST[book] = what
     if book in _REVGATE_WARNED:
         return
     _REVGATE_WARNED.add(book)
     print(f"⚠⚠ 人裁可能丢失：{book} 有 {what}因页表 rev 与册 yaml 的 source_rev 不符没被采信"
-          "（含人裁时这些格不会按人裁放行）；核对补锚／source_rev，正式出包前设 GUJI_REVGATE_STRICT=1 拦下", file=sys.stderr)
+          "（含人裁时这些格不会按人裁放行）；核对补锚／source_rev，正式出包单带参数 char_decide.revgate_strict=true 拦下", file=sys.stderr)
+
+
+#: 本进程里页表 rev 闸丢了真悬空／顶替字不同人裁的册 → 一句话说明（`_warn_revgate_loud` 记，`check_revgate_strict` 读）。
+REVGATE_LOST: dict[str, str] = {}
+
+
+def check_revgate_strict(book: str, strict: bool) -> None:
+    """``char_decide.revgate_strict`` 开着且本册丢了人裁 → 抛错让单失败。旧环境变量 ``GUJI_REVGATE_STRICT`` 设着也抛错，不让它悄悄失效。"""
+    if os.environ.get("GUJI_REVGATE_STRICT", "").strip() in ("1", "true", "on"):
+        raise RuntimeError("环境变量 GUJI_REVGATE_STRICT 已删除、设它不起作用：去掉它，改用步骤参数 char_decide.revgate_strict=true")
+    if strict and book in REVGATE_LOST:
+        raise RuntimeError(f"页表 rev 闸丢了 {book} 的 {REVGATE_LOST[book]}（锚里 rev 与册 yaml source_rev 不符）；"
+                           "char_decide.revgate_strict 不许静默丢人裁，先补锚（guji decision reanchor）或核 source_rev")
 
 
 #: 页表 rev 闸丢掉的本册**人裁级**事件 id（`human_chars` 读时记；char_decide 写进 `char_decide/_revgate_dropped.json`，只进内部产物）。

@@ -14,10 +14,19 @@ def test_loud_once_per_book(capsys, monkeypatch):
 
 
 def test_strict_raises(monkeypatch):
-    monkeypatch.setenv("GUJI_REVGATE_STRICT", "1")
+    monkeypatch.delenv("GUJI_REVGATE_STRICT", raising=False)
     monkeypatch.setattr(lookup, "_REVGATE_WARNED", set())
+    monkeypatch.setattr(lookup, "REVGATE_LOST", {})
+    lookup._warn_revgate_loud("03", 185)
+    lookup.check_revgate_strict("03", False)
     with pytest.raises(RuntimeError, match="185"):
-        lookup._warn_revgate_loud("03", 185)
+        lookup.check_revgate_strict("03", True)
+
+
+def test_old_env_refused(monkeypatch):
+    monkeypatch.setenv("GUJI_REVGATE_STRICT", "1")
+    with pytest.raises(RuntimeError, match="已删除"):
+        lookup.check_revgate_strict("03", False)
 
 
 def _mk(tmp_path):
@@ -53,45 +62,25 @@ def test_write_and_clear_sidecar(tmp_path, monkeypatch):
     assert g == f and json.loads(f.read_text(encoding="utf-8"))["n"] == 0 and json.loads(f.read_text(encoding="utf-8"))["event_ids"] == []
 
 
-def test_split_report_covered_only_is_quiet(monkeypatch, capsys):
-    from open_guji_cv.feedback import lookup
+@pytest.mark.parametrize("split, msg", [((3, 0, 100, 0), "真悬空裁定 3 条"), ((0, 2, 100, 0), "顶替字不同的 2 条"),
+                                        ((0, 0, 120, 0), None), ((0, 0, 98, 1715), None)])
+def test_split_report(monkeypatch, capsys, split, msg):
+    """只有真悬空／顶替字不同才记丢失、严格时停单；全有顶替或只剩切分意见类（CV0 12-24 ④）不拦。"""
+    monkeypatch.delenv("GUJI_REVGATE_STRICT", raising=False)
     monkeypatch.setattr(lookup, "_REVGATE_WARNED", set())
-    monkeypatch.setattr(lookup, "_dangling_count", lambda book, log: (0, 0, 120, 0))
-    monkeypatch.setenv("GUJI_REVGATE_STRICT", "1")
-    lookup._warn_revgate_loud("01", 4493, object())          # 全有顶替：STRICT 也不报错
-    assert "无真悬空" in capsys.readouterr().err
-
-
-def test_split_report_dangling_strict_raises(monkeypatch):
-    import pytest
-    from open_guji_cv.feedback import lookup
-    monkeypatch.setattr(lookup, "_REVGATE_WARNED", set())
-    monkeypatch.setattr(lookup, "_dangling_count", lambda book, log: (3, 0, 100, 0))
-    monkeypatch.setenv("GUJI_REVGATE_STRICT", "1")
-    with pytest.raises(RuntimeError, match="真悬空裁定 3 条"):
-        lookup._warn_revgate_loud("01", 4493, object())
-
-
-def test_split_report_conflict_strict_raises(monkeypatch, capsys):
-    """顶替行字与被丢人裁不同：不当「已顶替」放过，STRICT 下拦（CV2 12-24）。"""
-    import pytest
-    from open_guji_cv.feedback import lookup
-    monkeypatch.setattr(lookup, "_REVGATE_WARNED", set())
-    monkeypatch.setattr(lookup, "_dangling_count", lambda book, log: (0, 2, 100, 0))
-    monkeypatch.setenv("GUJI_REVGATE_STRICT", "1")
-    with pytest.raises(RuntimeError, match="顶替字不同的 2 条"):
-        lookup._warn_revgate_loud("01", 4493, object())
-    monkeypatch.delenv("GUJI_REVGATE_STRICT")
-    lookup._warn_revgate_loud("01", 4493, object())          # 非 STRICT 只醒目告警
-    assert "人裁可能丢失" in capsys.readouterr().err
-
-
-def test_split_report_only_nonruling_is_quiet_even_strict(monkeypatch, capsys):
-    """只剩切分意见类悬空（cutline、seg_defect…）：STRICT 也不拦，只提示（CV0 12-24 ④）。"""
-    from open_guji_cv.feedback import lookup
-    monkeypatch.setattr(lookup, "_REVGATE_WARNED", set())
-    monkeypatch.setattr(lookup, "_dangling_count", lambda book, log: (0, 0, 98, 1715))
-    monkeypatch.setenv("GUJI_REVGATE_STRICT", "1")
+    monkeypatch.setattr(lookup, "REVGATE_LOST", {})
+    monkeypatch.setattr(lookup, "_dangling_count", lambda book, log: split)
     lookup._warn_revgate_loud("01", 4493, object())
-    err = capsys.readouterr().err
-    assert "切分意见类" in err and "1715" in err
+    if msg is None:
+        lookup.check_revgate_strict("01", True)
+        assert "无真悬空" in capsys.readouterr().err
+    else:
+        with pytest.raises(RuntimeError, match=msg):
+            lookup.check_revgate_strict("01", True)
+
+
+def test_param_not_in_hash():
+    from open_guji_cv.steps.char_decide import CharDecideParams
+    off, on = CharDecideParams(), CharDecideParams(revgate_strict=True)
+    assert "revgate_strict" not in off.model_dump()
+    assert off.model_dump(context={"hash": True}) == on.model_dump(context={"hash": True})
