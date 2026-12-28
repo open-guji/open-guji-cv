@@ -15,6 +15,24 @@ ensure_manager() {
     local t cur
     git -C "$d" fetch -q --tags origin 2>/dev/null || echo "ⓘ guji-manager 取 tag 失败，用 $d 现有的" >&2
     t=$(git -C "$d" tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1) || true
+    # 2026-12-28 GM2：不再一律切最新 tag。要跟哪个 tag 由 manager 的 jobs/release_pick.py 定（runner 自更新同用它）：
+    # 名单（dev 上 guji_manager/config/self_claim_target.json）给了目标就取目标与最新的较小者；名单读不到／坏时保持本机现有版本。
+    # 脚本和名单都从 manager dev 现取（不随 manager 版本）；取不到、跑不出来就保持本机版本（本机没版本才用最新 tag）。
+    local pv pk rp pw
+    pv=$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' "$d/pyproject.toml" 2>/dev/null | head -n 1)
+    pw=${GUJI_JOBS_WHO:-$(hostname)}
+    if git -C "$d" fetch -q --depth 1 origin dev 2>/dev/null \
+       && rp=$(git -C "$d" show FETCH_HEAD:guji_manager/jobs/release_pick.py 2>/dev/null) && [ -n "$rp" ]; then
+      local tf; tf=$(mktemp)
+      git -C "$d" show FETCH_HEAD:guji_manager/config/self_claim_target.json > "$tf" 2>/dev/null || : > "$tf"
+      pk=$(git -C "$d" ls-remote --tags origin 'refs/tags/v*' 2>/dev/null \
+           | python3 -c "$rp" "$pw" --target "$tf" ${pv:+--current "$pv"} 2>&2) || pk=""
+      rm -f "$tf"
+      [ -n "$pk" ] && t=$pk
+      [ -n "$pk" ] && git -C "$d" fetch -q --depth 1 origin "refs/tags/$pk:refs/tags/$pk" 2>/dev/null || true
+    elif [ -n "$pv" ]; then
+      t="v$pv"; echo "ⓘ guji-manager 取不到版本名单（manager dev），保持本机 $t" >&2
+    fi
     # 种子仓 HEAD 不在任何 tag 上（main 发版合并后、打 tag 前拉到；或停在分支上）时 describe 退出 128，调用方 set -e 会整个脚本退出
     # （2026-12-22 manager v0.8.73 合 main 到打 tag 之间，四台执行机准备「cv」段 128）：必须兜底
     cur=$(git -C "$d" describe --tags --exact-match 2>/dev/null) || cur=""
