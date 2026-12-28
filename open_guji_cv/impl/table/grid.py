@@ -361,7 +361,7 @@ def export(g,declared=False,cross_band=False,x_ranges=None):
         if wide: hs_=hs_w[si]
         elif kd=='band': hs_=band_refine(ink,ft,fb,x0,x1,hs_)
         for y,s,f,ip in sorted(hs_):
-            xs=np.arange(x0,x1,4); ys=np.clip(np.round(y+s*(xs-x0-wsub/2)).astype(int),2,H-3)
+            xs=np.arange(x0,min(x1,near.shape[1]),4); ys=np.clip(np.round(y+s*(xs-x0-wsub/2)).astype(int),2,H-3)
             flags=[bool(near[yy,xx]) for yy,xx in zip(ys,xs)]
             ws=[]
             for yy,xx in list(zip(ys,xs))[::5]:

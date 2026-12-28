@@ -43,6 +43,8 @@ def row_profile(ink: np.ndarray, x0: int, x1: int, y0: int, y1: int, sc) -> np.n
     h, w = sub.shape
     bw = sc(20)
     nb = max(1, w // bw)
+    if not h or w < bw:
+        return np.zeros(h)
     k = cv2.dilate(cv2.morphologyEx(sub, cv2.MORPH_OPEN, np.ones((1, sc(9)), np.uint8)), np.ones((3, 1), np.uint8))
     best = np.zeros(h)
     if w < bw:
@@ -67,6 +69,9 @@ def _core(ink: np.ndarray) -> np.ndarray:
 def refine(ink: np.ndarray, core: np.ndarray, x0: int, x1: int, y: float, sl: float, sc, reach: int) -> tuple[float, float, float, float, float]:
     """一栏里在 (y, sl) 附近找最贴线墨的位置：返回 (栏中线处 y, 斜率, 连续率, 穿字率, 有线墨且上下都空着的占比)。y 是栏中线处的。"""
     H = ink.shape[0]
+    x0, x1 = max(x0, 0), min(x1, ink.shape[1])
+    if x1 - x0 < 2:                                  # 伸出图外的窄条，没墨可查
+        return y, sl, 0.0, 0.0, 0.0
     xs = np.arange(x0, x1, 2)
     xm = (x0 + x1) / 2
     near = cv2.dilate(ink[:, x0:x1], np.ones((3, 1), np.uint8)).astype(bool)
