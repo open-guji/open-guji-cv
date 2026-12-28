@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, field_validator, model_serializer, model_
 
 from ..core.book import _expand_pages
 from ..core import stroke_moves as _stroke_moves
-from ..core.spec import StepSpec, column_key
+from ..core.spec import page_key, StepSpec, column_key
 from ..core.step import RunContext, Step, register_step
 from ..products.kinds.cells import CellRec, ColumnCells, CutPointCandidates, PageCells, SeamCandidate, seam_ys
 from ..products.kinds.columns import PageWindows
@@ -3445,6 +3445,9 @@ class RowSegmentStep(Step):
             alt_out = [c for c in alt_out if c.col in keep]
             if alt_out:
                 pc = pc.model_copy(update={"alt_columns": alt_out})
+        if p.stroke_moves:      # 上一版读过表、这次没有本页记录：报错停下，别静默丢掉挪界
+            _stroke_moves.check_not_lost(ctx.book.id, page, ctx.store.read_raw(ctx.book.id, self.spec.id, page_key(page)),
+                                         {c for pg, c in alt_cuts_tab if pg == page})
         moves = {(page, c): r for c, r in _stroke_moves.page_rows(ctx.book.id, page).items()} if p.stroke_moves else {}
         if alt_cuts_tab or moves:
             pc = self._stroke_alts(ctx, p, page, pc, {**alt_cuts_tab, **moves}, wins, ov)
