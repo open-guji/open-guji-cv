@@ -35,6 +35,7 @@ def _rec(c, char):
                     candidates=[(char, 0.99)], matched_id=f"lib:{char}", cand_id=f"lib:{char}", n_verified=3)
 
 
+@pytest.mark.needs_r2   # 收尾缺省开 shadow_veto，要读 R2 上的影子模型 models/shadow_admit
 @pytest.mark.parametrize("name", list(LAYOUTS))
 def test_model_table_column_from_raw_to_admit(name, monkeypatch, tmp_path):
     import cv2
