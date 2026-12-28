@@ -103,3 +103,24 @@ def test_provider_regenerates_missing_and_stale(tmp_path):
         assert len(calls) == 2
     finally:
         el.register_provider(None)
+
+
+def test_provider_failure_or_not_registered_stops(tmp_path):
+    ex = tmp_path / "crop_exclusions.jsonl"
+    ex.write_text("", encoding="utf-8")
+    human = {g.CID: _human_row()}
+    el.register_provider(None)
+    with pytest.raises(el.ExclusionLiftError):                       # 没注册现算入口：缺就停
+        el.lifted_on_page(g.BOOK, g.PAGE, ex, human, {g.CID: U})
+
+    def broken(path):
+        raise RuntimeError("现算失败")
+    el.register_provider(broken)
+    try:
+        with pytest.raises(RuntimeError):                            # 现算失败：原样抛出，停
+            el.lifted_on_page(g.BOOK, g.PAGE, ex, human, {g.CID: U})
+        el.register_provider(lambda path: None)                      # 现算了但没写出可读的名单：仍停
+        with pytest.raises(el.ExclusionLiftError):
+            el.lifted_on_page(g.BOOK, g.PAGE, ex, human, {g.CID: U})
+    finally:
+        el.register_provider(None)
