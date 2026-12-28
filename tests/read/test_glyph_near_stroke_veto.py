@@ -343,7 +343,7 @@ def test_glyph_near_skips_stroke_veto_on_jys_per_handling(tmp_path, models, capl
     from open_guji_cv.groups import near_registry as NR
 
     assert NR.handling_of("jys")["methods"] == [] and "stroke_veto" in NR.handling_of("zy")["methods"]
-    assert NR.load().get("zy").handling_for("千干")["methods"] == []
+    assert not NR.load().get("zy").handling_for("千干")["methods"]
     mf = models["base"]
     ctx, _ = _e2e_setup(tmp_path, mf)
     with caplog.at_level(logging.WARNING, logger="open_guji_cv.groups.near_registry"):
