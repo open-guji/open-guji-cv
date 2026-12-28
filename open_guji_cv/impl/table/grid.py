@@ -281,9 +281,11 @@ def _page_wide(ink,ft,fb,x_ranges=None):
     kinds=["body"]*len(strips); hs=[[] for _ in strips]; grp=[None]*len(strips)
     for n,g in enumerate(reversed(gs),1):
         rows=PR.page_rows(ink,ft,fb,[(strips[i]["ix0"],strips[i]["ix1"]) for i in g])
+        if not rows: continue                              # 正文里几个「一」凑成的块，整块一量就没有横线了
         for j,i in enumerate(g):
             kinds[i]="table"; grp[i]=n
             hs[i]=[(r["per"][j][0],r["per"][j][1],r["per"][j][2],r["per"][j][3]) for r in rows]
+    if "table" not in kinds: return None
     for i in range(1,len(strips)-1):                       # 两侧都是表格带的无线带：整条当一格，字不丢；归右边那块
         if kinds[i]=="body" and inside[i] and kinds[i-1]!="body" and kinds[i+1]=="table": kinds[i]="band"; grp[i]=grp[i+1]
     return V,strips,kinds,hs,grp

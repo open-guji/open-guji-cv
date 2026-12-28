@@ -93,6 +93,7 @@ class TableChar:
     slot_id: int = 0             # 下游字号的整数序＝列内自上而下序
     fp: tuple[float, float] = (0.0, 0.0)   # 字块中心相对整页的归一化坐标，整页归一化、右上原点（迁 u 用）
     note: bool = False           # 小注（注行，或正文转注那一行的后半）
+    seg: int = 1                 # 格内第几段：竖栏正中间的大字（年数、侯名）和两边小字不连读，记 2（guji-format 12-表格 §3.1）
     sig: dict | None = None      # 「可能切半」信号（_half_signals）：gap_h／gap_v／hr_row／hr_col／edge／out，见 doc/formats/table_cells.md §2b
 
 
@@ -304,17 +305,20 @@ def _cut_lines(work: list[_Work], em: float, p: TableCutParams, W: int) -> None:
     """一块表：定短行、切字，写进各格的 `rec.chars`（框仍是原图左上原点；`TableChar.col` 先记第几条 `Line`）。"""
     for w in work:
         U = drop_remnants(w.flat(w.sub), em, w.top, w.bot, w.width, _px(p.band, W), _px(p.band_thick, W))
-        w.ci = CellInk(w.rec.tab, w.rec.row, w.rec.tier, U, w.Y0, w.xr + w.X0)
+        w.ci = CellInk(w.rec.tab, w.rec.row, w.rec.tier, U, w.Y0, w.xr + w.X0, width=w.width)
     find_lines([w.ci for w in work], em)
     for w in work:
         w.rec.chars = []
         if not w.ci.lines:
             continue
-        lanes = [Lane(np.full(len(w.xr), ln.u0), np.full(len(w.xr), ln.u1 - 1), i, ln.em) for i, ln in enumerate(w.ci.lines, 1)]
+        lanes = [Lane(np.full(len(w.xr), ln.u0), np.full(len(w.xr), ln.u1 - 1), i, ln.em, ln.rows) for i, ln in enumerate(w.ci.lines, 1)]
         dt = cv2.distanceTransform(w.mask, cv2.DIST_L2, 3)
-        for c in segment_block(w.ci.U, lanes, em=em):
+        over = [] if w.ci.mid is None else lanes[-1:]              # 压在小字短行上的大字，墨另放一张，分开切
+        got = [(w.ci.U, c) for c in segment_block(w.ci.U, lanes[:len(lanes) - len(over)], em=em)]
+        got += [(w.ci.mid, c) for c in segment_block(w.ci.mid, over, em=em)] if over else []
+        for U, c in got:
             u0, y0, u1, y1 = c.box
-            yy, uu = np.nonzero(w.ci.U[y0:y1, u0:u1])
+            yy, uu = np.nonzero(U[y0:y1, u0:u1])
             xx = w.xr[yy + y0] - (uu + u0)                          # 回到窗坐标
             touch = bool((dt[yy + y0, xx] <= _px(p.touch_dist, W)).any())
             box = (w.X0 + int(xx.min()), w.Y0 + y0, w.X0 + int(xx.max()) + 1, w.Y0 + y1)
@@ -323,8 +327,8 @@ def _cut_lines(work: list[_Work], em: float, p: TableCutParams, W: int) -> None:
 
 # ───────── 整页 ─────────
 
-def _merge_cross(cells: list[TableCellCut], p: TableCutParams, W: int, em: float) -> None:
-    """字压在格线上被线切成两块（两格各一块、都贴格边）：并回一个字（放进较大那块所在的格）。"""
+def _merge_cross(cells: list[TableCellCut], p: TableCutParams, W: int, ems: list[dict[int, float]]) -> None:
+    """字压在格线上被线切成两块（两格各一块、都贴格边）：并回一个字（放进较大那块所在的格）。`ems`：各格第几条短行 → 字身。"""
     items = [(ci, bi) for ci, c in enumerate(cells) for bi, ch in enumerate(c.chars) if ch.touch]
     used: set = set()
     adds: list[tuple[int, TableChar]] = []
@@ -360,7 +364,7 @@ def _merge_cross(cells: list[TableCellCut], p: TableCutParams, W: int, em: float
                 continue
             M = (min(A[0], B[0]), min(A[1], B[1]), max(A[2], B[2]), max(A[3], B[3]))
             w, h = M[2] - M[0], M[3] - M[1]
-            if max(w, h) > p.cross_max * em:                         # 并起来比一个字还大：本来就是上下两格各一个字
+            if max(w, h) > p.cross_max * min(ems[ca][a.col], ems[cb][b.col]):                         # 并起来比一个字还大：本来就是上下两格各一个字
                 continue
             if (vert and h > 1.4 * w) or ((not vert) and w > 1.2 * h):
                 continue
@@ -602,7 +606,7 @@ def cut_table(gray: np.ndarray, grid: dict, p: TableCutParams | None = None, ink
             if not main or abs(main / em - 1) <= EM_OK:
                 break
             em = main
-        _merge_cross([w.rec for w in ws], p, W, max([em] + [ln.em for w in ws for ln in w.ci.lines if ln.big]))
+        _merge_cross([w.rec for w in ws], p, W, [{i: max(em, ln.em) for i, ln in enumerate(w.ci.lines, 1)} for w in ws])
         _drop_vline_stubs([w.rec for w in ws], p, W)
         for w in ws:                                                 # 字被并到别格、当竖线丢掉以后空出来的短行，不占号
             have = {ch.col for ch in w.rec.chars}
@@ -638,9 +642,11 @@ def _finish(w: _Work, W: int, H: int) -> None:
         here = sorted((ch for ch in rec.chars if ch.col == ln.idx), key=lambda ch: ch.box[1])
         while len(rec.lines) + 1 < ln.line:
             rec.lines.append({"line": len(rec.lines) + 1, "n": 0, "kind": "blank"})
-        rec.lines.append({"line": ln.line, "n": len(here), "kind": ln.kind, **({"note_from": ln.note_from} if ln.kind == "mixed" else {})})
+        rec.lines.append({"line": ln.line, "n": len(here), "kind": ln.kind, **({"note_from": ln.note_from} if ln.kind == "mixed" else {}),
+                          **({"seg": ln.seg} if ln.seg > 1 else {})})
         for si, ch in enumerate(here, 1):
             ch.note = ln.kind == "note" or (ln.kind == "mixed" and si >= ln.note_from)
+            ch.seg = ln.seg
             ch.order = len(chars) + 1
             chars.append(ch)
     for ch in chars:
@@ -674,7 +680,7 @@ def table_cells_of(gray: np.ndarray, grid: dict | None, p: TableCutParams | None
             {"strip": c.strip, "r": c.r, "kind": c.kind, "quad": c.quad, "weak": c.weak, "tab": c.tab, "at": [c.row, c.tier],
              "chars": [{"key": ch.key, "col_id": ch.col_id, "slot_id": ch.slot_id, "box": [int(v) for v in ch.box],
                         "order": ch.order, "col": ch.col, "seq": ch.seq, "touch": ch.touch, "cross": ch.cross,
-                        "note": ch.note, "fp": list(ch.fp), **({"sig": ch.sig} if ch.sig is not None else {})} for ch in c.chars],
+                        "note": ch.note, **({"seg": ch.seg} if ch.seg > 1 else {}), "fp": list(ch.fp), **({"sig": ch.sig} if ch.sig is not None else {})} for ch in c.chars],
              "lines": c.lines, "gap_solo": c.gap_solo}
             for c in cells
         ],

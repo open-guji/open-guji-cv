@@ -20,8 +20,12 @@ NO_VALLEY = 0.7              # 切点处墨量不低于 75 分位的这么多，
 MAX_LEN = 2.0                # 一段最长几个字身
 AT_TOL, AT_MAX = 0.5, 0.4    # 首段中心偏离惯常位置：偏到 0.5 字身罚满 0.4
 GAP, GAP_FREE = 3.0, 0.1      # 段里的空档超过 0.1 字身的部分，每个字身罚 3
+GAP_ONE = 0.15               # 只有一个字高的行，段里空档的罚分打这么多折
+OFF_ROW, ROW_TOL = 0.5, 0.18    # 同格各行的字横着是对齐的：切点离哪条横缝都超过 0.18 字身，罚 0.5
 CUT_STEP = 0.06              # 切点只取这么多个字身范围内墨最少处
 THIN_MAX = 0.25              # 行里切字时，扁字（一、二）最多罚这么多
+NARROW_LANE = 0.65           # 行宽不到这么多个字身，切字时也按行宽试
+NARROW_MIN, NARROW_TALL = 0.35, 1.6   # 这样的行（至少 0.35 个字身宽，再窄是线的残段），墨高到行宽的这么多倍，就只按行宽试：没有这么瘦高的一个字
 CHAR_SIZES = (0.94, 0.86, 0.78, 0.7)   # 字高试这几倍字身：字多半比行宽略扁
 LINE_SIZES = (1.0, 0.88, 0.78, 0.7)   # 一行里的字可能比字身小（注、略小的正文）：各试一遍取罚分最少的
 MIN_INK = 0.02               # 墨量不到这么多个字身² 的不是字
@@ -31,11 +35,12 @@ OWN = 0.65                   # 一个连通块有这么大比例的墨落在同�
 
 @dataclass
 class Lane:
-    """块内一条短行。`left`、`right`：窗内逐行的左右界 x（左上原点，含左含右）；`em`：这一行的字身，不给就用整块的。"""
+    """块内一条短行。`left`、`right`：窗内逐行的左右界 x（左上原点，含左含右）；`em`：这一行的字身，不给就用整块的；`rows`：字与字之间该断开的 y。"""
     left: np.ndarray
     right: np.ndarray
     line: int
     em: float | None = None
+    rows: tuple[int, ...] = ()       # 同格各行对齐的横缝 y；空＝不知道
 
 
 @dataclass
@@ -47,9 +52,11 @@ class BlockChar:
 
 
 def best_split(prof: np.ndarray, em: float, first: float | None = None, at: float | None = None, wide: float = WIDE,
-               narrow_max: float = float("inf"), gap: bool = False) -> tuple[list[tuple[int, int]], float]:
+               narrow_max: float = float("inf"), gap: float = 0.0, rows: tuple[int, ...] = ()) -> tuple[list[tuple[int, int]], float]:
     """墨量曲线 → ([(起, 止)…]（收紧到墨、半开）, 总罚分)。`first`：首段用另一个字身；`at`：首段中心该在哪（同栏各格的惯常位置）；
-    `wide`：段比字身大的罚分系数；`gap`：段里夹着空档要罚（切短行用：几个字的行里不会有一条从上到下的空）。"""
+    `wide`：段比字身大的罚分系数；`gap`：段里夹着空档罚几倍（切短行用：几个字的行里不会有一条从上到下的空；
+    只有一个字高的行里会有，如八、始，见 `gap_weight`）；
+    `rows`：切点该落在哪些位置附近，离得都远的另罚（`OFF_ROW`）。"""
     nz = np.flatnonzero(prof)
     if len(nz) == 0:
         return [], 0.0
@@ -72,6 +79,8 @@ def best_split(prof: np.ndarray, em: float, first: float | None = None, at: floa
     best[0] = 0.0
     for j in range(1, N):
         cj = 0.0 if j == N - 1 else float(cost[cand[j]])
+        if rows and j < N - 1 and min(abs(a + cand[j] - y) for y in rows) > ROW_TOL * em:
+            cj += OFF_ROW
         g = 0
         for i in range(j - 1, -1, -1):
             g = max(g, inner[i], hole[kh[i + 1]] if i + 1 < j and kh[i + 1] < len(has) and kh[i + 1] > kh[i] else 0)
@@ -86,7 +95,7 @@ def best_split(prof: np.ndarray, em: float, first: float | None = None, at: floa
                 d = (w - s) / s
                 c = ITEM + (wide * d * d if d > 0 else min(NARROW * d * d, narrow_max))
                 if gap:
-                    c += GAP * max(0.0, g / em - GAP_FREE)
+                    c += gap * GAP * max(0.0, g / em - GAP_FREE)
                 if at is not None and i == 0:
                     c += min(AT_MAX, ((a + (tail[j] + head[i]) / 2 - at) / (AT_TOL * em)) ** 2 * AT_MAX)
             v = best[i] + c + cj
@@ -101,9 +110,19 @@ def best_split(prof: np.ndarray, em: float, first: float | None = None, at: floa
     return out[::-1], best[-1]
 
 
-def split_line(prof: np.ndarray, em: float) -> tuple[list[tuple[int, int]], float]:
-    """一条短行自上而下切字：几种字身各试一遍，取罚分最少的。"""
-    return min((best_split(prof, k * em, wide=TALL, narrow_max=THIN_MAX) for k in CHAR_SIZES), key=lambda t: t[1])
+def gap_weight(height: float, em: float) -> float:
+    """切短行时空档该罚几倍：墨有两个字高的罚足，只有一个字高的几乎不罚（左右结构的字本来就有空）。"""
+    return min(1.0, max(GAP_ONE, height / em - 1.0))
+
+
+def split_line(prof: np.ndarray, em: float, width: float | None = None, rows: tuple[int, ...] = ()) -> tuple[list[tuple[int, int]], float]:
+    """一条短行自上而下切字：几种字身各试一遍，取罚分最少的。`width`：这一行墨有多宽；比字身窄得多的，也按行宽试
+    （叠在一行高里的小注）。"""
+    ems = [em]
+    if width and width < NARROW_LANE * em:
+        ys = np.flatnonzero(prof)
+        ems = [width] if len(ys) and width >= NARROW_MIN * em and ys[-1] - ys[0] + 1 >= NARROW_TALL * width else [em, width]
+    return min((best_split(prof, k * e, wide=TALL, narrow_max=THIN_MAX, rows=rows) for e in ems for k in CHAR_SIZES), key=lambda t: t[1])
 
 
 def is_chip(w: float, h: float, ink: float, em: float) -> bool:
@@ -120,7 +139,8 @@ def segment_block(ink: np.ndarray, lanes: list[Lane], *, em: float) -> list[Bloc
     for ln in lanes:
         size = ln.em or em
         m = ink & (xs[None, :] >= ln.left[:, None]) & (xs[None, :] <= ln.right[:, None])
-        for a, b in split_line(m.sum(1), size)[0]:
+        cols = np.flatnonzero(m.any(0))
+        for a, b in split_line(m.sum(1), size, float(cols[-1] - cols[0] + 1) if len(cols) else None, ln.rows)[0]:
             lab[a:b][m[a:b]] = len(owner)
             owner.append((ln.line, size))
     if len(owner) == 1:

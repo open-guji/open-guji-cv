@@ -24,7 +24,9 @@ CROSS = 0.04
 WEAK = 0.10            # 两条横线之间等距位置上补弱线的下限；还要几乎不穿字（cross < WEAK_X×score）
 EDGE = 0.30            # 往两头按栏距外推时的下限（没有另一头可对，要严些）
 WEAK_X = 0.12
+CLEAR = 0.30           # 往两头外推的线，有线墨处上下都空着的比例下限；大字、密注里凑出来的假线到不了
 V_RUN = 0.80           # 竖线的沿线连续率下限
+V_W = 14               # 竖线的粗细上限（页宽 1788 下的像素，取沿线中位数）；粗版框的边不是竖线，旁边的细内框线才是
 SEEN = 0.55            # 单栏连续率不到它＝这一栏没看见
 FAIR = 0.33            # 虚线（断断续续、墨淡）的整页连续率下限；要正好落在等距位置上才算
 DASH, DASH_X = 0.35, 0.01   # 断断续续的虚线：连续率够不上 SEEN，但一点不穿字；只用来认邻块旁边的虚线栏
@@ -57,8 +59,13 @@ def row_profile(ink: np.ndarray, x0: int, x1: int, y0: int, y1: int, sc) -> np.n
     return best
 
 
-def refine(ink: np.ndarray, core: np.ndarray, x0: int, x1: int, y: float, sl: float, sc, reach: int) -> tuple[float, float, float, float]:
-    """一栏里在 (y, sl) 附近找最贴线墨的位置：返回 (栏中线处 y, 斜率, 连续率, 穿字率)。y 是栏中线处的。"""
+def _core(ink: np.ndarray) -> np.ndarray:
+    """粗墨（字的笔画、粗版框）。先填小孔：黑白扫描件的粗版框里有白点，不填就被当成细线。"""
+    return cv2.erode(cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8)), np.ones((5, 5), np.uint8))
+
+
+def refine(ink: np.ndarray, core: np.ndarray, x0: int, x1: int, y: float, sl: float, sc, reach: int) -> tuple[float, float, float, float, float]:
+    """一栏里在 (y, sl) 附近找最贴线墨的位置：返回 (栏中线处 y, 斜率, 连续率, 穿字率, 有线墨且上下都空着的占比)。y 是栏中线处的。"""
     H = ink.shape[0]
     xs = np.arange(x0, x1, 2)
     xm = (x0 + x1) / 2
@@ -74,9 +81,11 @@ def refine(ink: np.ndarray, core: np.ndarray, x0: int, x1: int, y: float, sl: fl
     _, yb, sb = best
     m = sc(13)
     yy = np.clip(np.round(yb + sb * (xs - xm)).astype(int), m, H - m - 1)
-    hrow = float(np.mean([ink[a - 2:a + 3, x].any() for a, x in zip(yy, xs)]))
+    on = np.array([ink[a - 2:a + 3, x].any() for a, x in zip(yy, xs)])
+    hrow = float(on.mean())
+    clear = float(np.mean([o and not ink[a - sc(11):a - sc(4), x].any() and not ink[a + sc(5):a + sc(12), x].any() for o, a, x in zip(on, yy, xs)]))
     cross = float(np.mean([core[a - sc(10):a - sc(3), x].any() and core[a + sc(4):a + sc(11), x].any() for a, x in zip(yy, xs)]))
-    return float(yb), float(sb), hrow, cross
+    return float(yb), float(sb), hrow, cross, clear
 
 
 def _peaks(S, thr, nms, lo, hi):
@@ -143,7 +152,7 @@ def _fill(rows, cand, look, p, lo, hi, bottom) -> list[dict]:
     for y, d in ((ys[0], -p), (ys[-1], p)):
         while lo < y + d < hi:
             c = _best_at(y + d, cand, look, p)
-            if not (ok(c, EDGE) and lo < c["y"] < hi):
+            if not (ok(c, EDGE) and c["clear"] >= CLEAR and lo < c["y"] < hi):
                 break
             out.append(c)
             y = c["y"]
@@ -152,12 +161,26 @@ def _fill(rows, cand, look, p, lo, hi, bottom) -> list[dict]:
     return out
 
 
+def _width(solid: np.ndarray, ys, xs) -> float:
+    """沿线各处横向连着的墨有多宽，取中位数；线上没墨的地方不算。"""
+    out = []
+    for y, x in zip(ys, xs):
+        hit = np.flatnonzero(solid[y, x - 2:x + 3])
+        if len(hit):
+            gap = np.flatnonzero(~solid[y])
+            a = x - 2 + int(hit[0])
+            k = int(np.searchsorted(gap, a))
+            out.append((gap[k] if k < len(gap) else solid.shape[1]) - (gap[k - 1] if k else -1) - 1)
+    return float(np.median(out)) if out else 0.0
+
+
 def page_vlines(ink: np.ndarray, ft: int, fb: int, peaks: list[tuple[float, float, float]]) -> list[tuple[float, float, float]]:
     """竖线：`peaks`＝低门槛找来的候选 `[(版框中高处 x, 斜率, 占有率)…]`，逐条微调到最贴线墨的位置，再看沿线连续率和穿字率。
     真竖线连续率 0.82 以上、穿字率 0.013 以下；字的竖笔凑成的不到 0.6，粗版框边穿字率 0.15 以上（四页金标和八页调参页）。"""
     H, W = ink.shape
     sc = _sc(W)
-    core = cv2.erode(ink, np.ones((5, 5), np.uint8))
+    core = _core(ink)
+    solid = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8)).astype(bool)
     near = cv2.dilate(ink, np.ones((1, 3), np.uint8)).astype(bool)
     ys, yc = np.arange(ft, fb, 2), (ft + fb) / 2
     y4 = ys[::4]
@@ -178,7 +201,7 @@ def page_vlines(ink: np.ndarray, ft: int, fb: int, peaks: list[tuple[float, floa
         xs = np.clip(np.round(xb + sb * (ys - yc)).astype(int), m, W - m - 1)
         run = float(np.mean([ink[y, a - 2:a + 3].any() for y, a in zip(ys, xs)]))
         cross = float(np.mean([core[y, a - sc(12):a - sc(5)].any() and core[y, a + sc(6):a + sc(13)].any() for y, a in zip(ys, xs)]))
-        if run >= V_RUN and cross < CROSS:
+        if run >= V_RUN and cross < CROSS and _width(solid, ys[::8], xs[::8]) <= sc(V_W):
             found.append((float(xb), float(sb), run))
     out: list[tuple[float, float, float]] = []
     for v in sorted(found, key=lambda v: -v[2]):
@@ -212,7 +235,7 @@ def groups(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]]) -> l
             out[-1].append(i)
         elif ok[i]:
             out.append([i])
-    core = cv2.erode(ink, np.ones((5, 5), np.uint8))
+    core = _core(ink)
 
     def joins(i, g):
         rows = page_rows(ink, ft, fb, [spans[k] for k in g])
@@ -221,7 +244,7 @@ def groups(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]]) -> l
         gm = (spans[g[k]][0] + spans[g[k]][1]) / 2
         for r in rows:
             y, sl = r["per"][k][:2]
-            _, _, run, cross = refine(ink, core, spans[i][0] + sc(6), spans[i][1] - sc(6), y + sl * (xm - gm), sl, sc, sc(12))
+            _, _, run, cross, _ = refine(ink, core, spans[i][0] + sc(6), spans[i][1] - sc(6), y + sl * (xm - gm), sl, sc, sc(12))
             hit += (run >= SEEN and cross < CROSS) or (run >= DASH and cross < DASH_X)
         return bool(rows) and hit >= 0.5 * len(rows)
     for g in out:
@@ -242,7 +265,7 @@ def page_rows(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]]) -
     `[{"score": 整页连续率, "sure": bool, "per": [(y, 斜率, 连续率, interp)…与 spans 同序]}…]`。"""
     H, W = ink.shape
     sc = _sc(W)
-    core = cv2.erode(ink, np.ones((5, 5), np.uint8))
+    core = _core(ink)
     pad = sc(6)
     sp = [(x0 + pad, x1 - pad) for x0, x1 in spans]
     if not sp or min(b - a for a, b in sp) < sc(40) or fb - ft < sc(300):
@@ -264,7 +287,8 @@ def page_rows(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]]) -
         per = [refine(ink, core, a, b, ft + y + sl * (x - xc), sl, sc, sc(12)) for (a, b), x in zip(sp, xm)]
         score = float(np.dot(wd, [p[2] for p in per]) / wd.sum())
         cross = float(np.dot(wd, [p[3] for p in per]) / wd.sum())
-        return {"y": y, "score": score, "cross": cross, "raw": per}
+        clear = float(np.dot(wd, [p[4] for p in per]) / wd.sum()) / max(score, 1e-6)
+        return {"y": y, "score": score, "cross": cross, "clear": clear, "raw": per}
 
     def inside(c):                                         # 贴着版框的是内框线，不是横栏线
         return ft + sc(30) < np.median([q[0] for q in c["raw"]]) < fb - sc(30)

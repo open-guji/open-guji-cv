@@ -91,3 +91,23 @@ def test_note_lines_marks_note_and_mixed():
     base.lines = [Line(0, 80, EM, idx=1, line=1)]
     note_lines([c, base], [d, {1: [(84, 84), (84, 84)]}])
     assert [(ln.kind, ln.note_from) for ln in c.lines] == [("main", 0), ("mixed", 2), ("note", 0)]
+
+
+def test_middle_big_char_is_its_own_segment_in_place():
+    """两边各几行小字、中间一条只有一个大字：大字按位置排号，记第 2 段。"""
+    side = [q for k in (0, 1, 2, 5, 6, 7) for q in _col(k)]
+    c = _cell(2, side, w=720)
+    c.width = 716
+    for y, d in ((10, 20), (50, 25), (90, 0)):                   # 一个「三」
+        c.U[y:y + 16, 288 + d:428 - d] = True
+    find_lines([c], EM)
+    assert [ln.seg for ln in c.lines] == [1, 1, 1, 2, 1, 1, 1] and c.mid is None
+
+
+def test_middle_big_char_under_small_lines_goes_last():
+    """小字从上面横穿过去、大字居中在下面：大字单独成段，排在最后，不把压着的短行切断。"""
+    c = _cell(2, [*(q for k in range(8) for q in _col(k)), (297, 205, 130)], w=730, h=350)
+    c.width = 724
+    find_lines([c], EM)
+    assert [ln.seg for ln in c.lines] == [1] * 8 + [2]
+    assert c.mid is not None and not c.U[205:].any()
