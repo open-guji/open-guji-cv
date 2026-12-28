@@ -405,3 +405,17 @@ def test_halftone_patch_seal_and_text_block():
     assert _detect_seals(page("dots"), on, borders) == []                # 不含网点斑块一路时检不出
     # 2026-12-21 起缺省开：缺省检出，缺省不进 dump，显式关才进 dump
     assert len(detect_seals(page("dots"), SealDetectParams(), borders)) == 1
+
+
+def test_frame_scale_rejects_absurd_frame_width():
+    """版框宽读错（左右竖线读到一起）时 k 不能无上限：康熙 05 p2 k=43.4 → 页图放大 43 倍吃 8 GB。
+    超出 [1/K_MAX, K_MAX] 按 1；合理范围内与原来逐值相同。"""
+    from open_guji_cv.steps import seal_detect as sd
+    w = lambda width: (0, 0, int(width), 100)
+    assert sd.frame_scale(w(1650.0 / 43.4)) == 1.0       # 康熙 05 p2
+    assert sd.frame_scale(w(1650.0 / 30.3)) == 1.0       # 康熙 05 p4
+    assert sd.frame_scale(w(1650.0 * 5)) == 1.0           # 过宽同理
+    assert sd.frame_scale(w(1650.0 / 3.9)) == 1650.0 / int(1650.0 / 3.9)   # 范围内照旧
+    assert sd.frame_scale(w(1650.0 * 3.9)) == 1650.0 / int(1650.0 * 3.9)
+    assert sd.frame_scale(w(1650.0 * 1.05)) == 1.0        # 差不到 SCALE_TOL 仍为 1
+    assert sd.frame_scale(None) == 1.0
