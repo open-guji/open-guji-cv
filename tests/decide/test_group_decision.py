@@ -298,6 +298,8 @@ _ORDER_BEFORE_P3C = [
     "_group_flow_variant_weak_pass",   # CV4 12-22 字组放行异体弱证据闸（铁证近形对闸之后）
     "_jiazhu_uneven_pass", "_seg_box_pass", "_flat_bar_pass", "_scratch_suspect_pass", "_tall_box_pass", "_small_box_pass",
     "_noref_bar_pass",   # CV4 12-25 无整理本字的一二三闸（过小框闸之后）
+    "_seal_channel_guard_pass",   # U6 seal 通道自动放行护栏
+    "_ghost_u_jump_pass",   # U7 u 跳号幽灵格闸
     "_foreign_hold_pass", "_ink_mark_pass"]
 
 

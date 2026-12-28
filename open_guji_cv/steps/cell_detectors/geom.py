@@ -124,6 +124,33 @@ FLAT_BAR_THICK_AR, FLAT_BAR_THICK_INK = 2.5, 0.4
 VBAR_CHARS, VBAR_AR = "十卜", 0.3      # 竖条残段：放行字是 十／卜 而字框宽高比 <0.3（十 正常约 1、卜 约 0.5；缺横画／点画只剩一竖）→ 退待审（CV4 12-24）
 
 
+#: 正常扁字／单画字豁免（U8，QTW 061–120 13/20 假警：一/二/九/其三/其五）：
+#: 宽高比落在 (1.6, 3.0] 且框高 ≥ 0.7 × 本列/本侧中位数 → 不是框线残段、也不是半截并格。
+NORMAL_FLAT_CHARS = frozenset("一二三九")
+NORMAL_FLAT_AR_LO, NORMAL_FLAT_AR_HI = 1.6, 3.0
+NORMAL_FLAT_MIN_H_REL = 0.7
+ORDINAL_PREV_CHARS = frozenset("其第卷")
+ORDINAL_NUM_CHARS = frozenset("一二三四五六七八九十")
+ORDINAL_MIN_H_REL = 0.5
+ORDINAL_MAX_AR = 4.0
+
+
+def is_normal_flat_glyph(w: float, h: float, mh: float | None, *,
+                         ar_lo: float = NORMAL_FLAT_AR_LO,
+                         ar_hi: float = NORMAL_FLAT_AR_HI,
+                         min_h_rel: float = NORMAL_FLAT_MIN_H_REL) -> bool:
+    """字框几何是否符合正常扁字／单画字（如 一/二/三/九）：宽高比 ∈ (1.6, 3.0] 且框高 ≥ 0.7×中位数。"""
+    if w <= 0 or h <= 0 or not mh or mh <= 0:
+        return False
+    ar = w / h
+    return (ar_lo < ar <= ar_hi) and (h / mh >= min_h_rel)
+
+
+def is_ordinal_char(prev_char: str | None, cur_char: str | None) -> bool:
+    """是否序数上下文（如 其三／其五／第X／卷X）。"""
+    return bool(prev_char and cur_char and prev_char in ORDINAL_PREV_CHARS and cur_char in ORDINAL_NUM_CHARS)
+
+
 def flat_bar_defects(char_cols, ids, thick_ids=frozenset(), ref_ids=frozenset()) -> dict[str, list[str]]:
     """放行字是单横类的格 `ids`（格号集合）里，字框像框线残段的 → {格 id: [判据…]}。纯函数，`char_index.columns`（或其 dict）。
     `thick_ids`＝其中「文意通道放行且无整理本字」的格，另判 thick_bar（宽扁且墨浓的黑条）。
@@ -134,6 +161,7 @@ def flat_bar_defects(char_cols, ids, thick_ids=frozenset(), ref_ids=frozenset())
     want = set(ids)
     if not want:
         return out
+    lane_mh: dict[str, float] = {}
     for c in char_cols or []:
         lanes: dict[str, list] = {}
         for x in _g(c, "chars") or []:
@@ -152,6 +180,7 @@ def flat_bar_defects(char_cols, ids, thick_ids=frozenset(), ref_ids=frozenset())
                 cid = str(_g(x, "id"))
                 if cid not in want:
                     continue
+                lane_mh[cid] = mh
                 h, w = float(_g(x, "height") or 0.0), float(_g(x, "width") or 0.0)
                 why: list[str] = []
                 if h / mh < FLAT_BAR_THIN_H:
@@ -169,6 +198,8 @@ def flat_bar_defects(char_cols, ids, thick_ids=frozenset(), ref_ids=frozenset())
             cid = str(_g(x, "id"))
             if cid in thick_ids and cid in want and _g(x, "cell_type") == "char" and not _g(x, "sub"):
                 h, w = float(_g(x, "height") or 0.0), float(_g(x, "width") or 0.0)
+                if is_normal_flat_glyph(w, h, lane_mh.get(cid)):
+                    continue
                 if h > 0 and w / h > FLAT_BAR_THICK_AR and float(_g(x, "ink_ratio") or 0.0) >= FLAT_BAR_THICK_INK:
                     out[cid] = [*out.get(cid, []), "thick_bar"]
     return out
@@ -240,13 +271,13 @@ def tall_box_defects(columns, ids, has_ref) -> dict[str, dict]:
 SMALL_BOX_MIN_CELLS = 4
 SMALL_BOX_PAIR_EACH, SMALL_BOX_PAIR_SPAN, SMALL_BOX_PAIR_UNEVEN, SMALL_BOX_FLAT_ASPECT, SMALL_BOX_FLAT_REL = 0.85, 1.3, 0.2, 2.0, 1.5
 SMALL_BOX_FRAME_H, SMALL_BOX_FRAME_W, SMALL_BOX_SPECK, SMALL_BOX_SLIVER = 0.12, 0.6, 0.25, 0.35
-SMALL_BOX_FLAT_CHARS = "一二三"
+SMALL_BOX_FLAT_CHARS = "一二三九"
 _SMALL_BOX_SKIP = frozenset("○〇◯□囗　")
 
 
-def small_box_defects(columns, ids, ref_of, char_of) -> dict[str, dict]:
+def small_box_defects(columns, ids, ref_of, char_of, all_char_of=None) -> dict[str, dict]:
     """列视图里在 `ids` 内、cell_type=char 的主列格 → {id: {"kind", "h", "w"}}（判据见上）。`ref_of(id)` 取整理本字（无则 None），
-    `char_of(id)` 取放行字。放行字不是汉字（空／○／符号）的不判；一二三 且整理本字同字的不判。纯函数。"""
+    `char_of(id)` 取放行字。放行字不是汉字（空／○／符号）的不判；一二三九 且整理本字同字的不判。纯函数。"""
     boxes = [_g(c, "bbox_page") for col in columns or [] for c in (_g(col, "chars") or [])
              if _g(c, "cell_type") == "char" and not _g(c, "sub") and _g(c, "bbox_page")]
     ws = sorted(float(b[2]) - float(b[0]) for b in boxes)
@@ -275,13 +306,14 @@ def small_box_defects(columns, ids, ref_of, char_of) -> dict[str, dict]:
             if kind is None or (ch in SMALL_BOX_FLAT_CHARS and ref_of(cid) == ch):
                 continue
             out[cid] = {"kind": kind, "h": round(hu, 3), "w": round(wr, 3)}
-    for cid, why in _small_box_pairs(columns, ids, ref_of, char_of).items():
+    for cid, why in _small_box_pairs(columns, ids, ref_of, char_of, all_char_of=all_char_of).items():
         out.setdefault(cid, why)
     return out
 
 
-def _small_box_pairs(columns, ids, ref_of, char_of) -> dict[str, dict]:
+def _small_box_pairs(columns, ids, ref_of, char_of, all_char_of=None) -> dict[str, dict]:
     """相邻两格合起来是一字（pair）→ {放行格 id: {"kind": "pair", "h", "span"}}。纯函数。"""
+    ctx_char = all_char_of if all_char_of is not None else char_of
     out: dict[str, dict] = {}
     for col in columns or []:
         lanes: dict[str, list] = {}
@@ -305,7 +337,21 @@ def _small_box_pairs(columns, ids, ref_of, char_of) -> dict[str, dict]:
             def exempt(i):
                 cid = str(_g(lane[i], "id"))
                 ch = char_of(cid) if cid in ids else None
-                return bool(ch) and ch in SMALL_BOX_FLAT_CHARS and ref_of(cid) == ch
+                if not ch:
+                    return False
+                if ch in SMALL_BOX_FLAT_CHARS and ref_of(cid) == ch:
+                    return True
+                # U8a: 正常扁字（一/二/三/九）宽高比 (1.6, 3.0] 且框高 ≥ 0.7×中位数
+                if ch in NORMAL_FLAT_CHARS and is_normal_flat_glyph(ws[i], hs[i], u):
+                    return True
+                # U8b: 序数上下文（其三／其五／第X／卷X）且几何正常
+                if i > 0 and _g(lane[i], "slot") == _g(lane[i - 1], "slot") + 1:
+                    prev_ch = ctx_char(str(_g(lane[i - 1], "id")))
+                    if (is_ordinal_char(prev_ch, ch)
+                            and hs[i] >= ORDINAL_MIN_H_REL * u
+                            and (asp[i] <= ORDINAL_MAX_AR)):
+                        return True
+                return False
 
             for i in range(len(lane) - 1):
                 a, b = lane[i], lane[i + 1]

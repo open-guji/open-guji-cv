@@ -81,6 +81,8 @@ _HARD_OR_LOCKED_RISK_TAGS: frozenset[str] = frozenset({
     "risk:tall_box",
     "risk:small_box",
     "risk:noref_bar",
+    "risk:seal_channel_guard",
+    "risk:ghost_u_jump",
     "risk:scratch_suspect",
     "risk:foreign_hold",
     "risk:ink_mark",
