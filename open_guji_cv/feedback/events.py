@@ -522,8 +522,16 @@ class EventLog:
         from ..core.decision_rows import pending_dir
         return pending_dir(self.root) / f"{self.safe_batch_name(batch)}.jsonl"
 
+    @property
+    def _uses_decisions(self) -> bool:
+        """只有人裁主日志 `events/` 才并读/分写 `decisions/`（text_decision 表）；
+        子类日志（`vis_glyph/`、`wenyi/`、`rulings/`）各自单开目录，不能混入 confirm 批名。"""
+        return self.events_dir == self.root / "events"
+
     def _decision_events(self) -> dict[str, list[Event]]:
         """本地全部决定还原成 `Event`，按 `<safe_batch>.jsonl` 分组。按各决定文件的 (大小, mtime_ns) 缓存；返回共享对象，只读。"""
+        if not self._uses_decisions:
+            return {}
         from ..core.decision_rows import decision_events_by_file_name, decision_files, decision_files_sig
         sig = decision_files_sig(self.root)            # 每个文件只 stat 一次、不建 Path（2026-12-17）
         key = str(self.root)
@@ -536,6 +544,8 @@ class EventLog:
         return hit[1]
 
     def _decision_sig(self) -> tuple:
+        if not self._uses_decisions:
+            return ()
         self._decision_events()
         hit = _DECISION_CACHE.get(str(self.root))
         return hit[0] if hit else ()
@@ -595,7 +605,7 @@ class EventLog:
                 # 只在已切换的数据目录（有 decisions/，切换后 `guji db pull` 建）这样写；没切的照旧写 events/，
                 # 免得切换前用新版 cv 写的 confirm 进了 pending、旧 manager 推不上去。
                 from ..core.decision_rows import event_dict_to_row, is_decision_event
-                use_dec = self.decisions_dir.is_dir()
+                use_dec = self._uses_decisions and self.decisions_dir.is_dir()
                 existing = {(e.batch, e.seq): e for e in self.read(batch, raw=True)}
                 next_seq = max((s for (_, s) in existing), default=0) + 1
                 for e in sorted(evs, key=lambda x: x.seq):
@@ -707,7 +717,7 @@ class EventLog:
     def _read_ungated(self, batch: str, _dec: dict | None = None) -> list[Event]:
         """events/ 文件并 decisions/，不过换图源闸、不排序。并进来的决定事件给调用方各自一份拷贝（缓存里的是共享的）。"""
         out = self._read_file(batch)
-        dec = (self._decision_events() if _dec is None else _dec).get(f"{self.safe_batch_name(batch)}.jsonl")
+        dec = (self._decision_events() if _dec is None else _dec).get(f"{self.safe_batch_name(batch)}.jsonl") if self._uses_decisions else None
         if dec:
             have = {e.id for e in out}
             out += [_clone_event(e) for e in dec if e.id not in have]
@@ -764,7 +774,8 @@ class EventLog:
     def batches(self, _dec: dict | None = None) -> list[str]:
         d = self.events_dir
         names = {p.name for p in d.glob("*.jsonl")} if d.exists() else set()
-        names |= set(self._decision_events() if _dec is None else _dec)   # 只在 decisions/ 里有的批（搬表后的纯定字批）
+        if self._uses_decisions:
+            names |= set(self._decision_events() if _dec is None else _dec)   # 只在 decisions/ 里有的批（搬表后的纯定字批）
         return sorted(n[:-len(".jsonl")] for n in names)      # 按批名排，同搬表前
 
     def iter_all(self, raw: bool = False) -> Iterator[Event]:
@@ -791,7 +802,7 @@ class EventLog:
         except FileNotFoundError:
             fsig = None
         dsig = self._decision_sig()
-        if fsig is None and f"{self.safe_batch_name(batch)}.jsonl" not in self._decision_events():
+        if fsig is None and (not self._uses_decisions or f"{self.safe_batch_name(batch)}.jsonl" not in self._decision_events()):
             return []
         key, sig = str(path), (fsig, dsig)
         hit = _READ_CACHE.get(key)

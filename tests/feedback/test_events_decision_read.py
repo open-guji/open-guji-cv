@@ -76,3 +76,26 @@ def test_iter_all_scans_decisions_once(tmp_path, monkeypatch):
     assert n["calls"] == 1                     # 只在缓存不中时扫一次（签名走 decision_files_sig）
     assert len(list(log.iter_all())) == 5
     assert n["calls"] == 1
+
+
+def test_subclass_logs_ignore_decisions(tmp_path):
+    """子类日志（vis_glyph/、wenyi/、rulings/）不得并入 feedback/decisions/ 批名或触发 open_store FileNotFoundError（#32248）。"""
+    from open_guji_cv.feedback import vis_glyph as VG, wenyi as WY
+    from open_guji_cv.feedback.rulings import RulingLog
+
+    _write_decisions(tmp_path, "dec-only.jsonl", [_conf("dec-only", 1, "今")])
+    EV._DECISION_CACHE.clear()
+    VG._STORES.clear()
+    WY._STORES.clear()
+
+    assert "dec-only" in EventLog(tmp_path).batches()
+    for log in (VG.VisGlyphLog(tmp_path), WY.WenyiLog(tmp_path), RulingLog(tmp_path)):
+        assert log.batches() == []
+        assert list(log.iter_all(raw=True)) == []
+        assert log.read("dec-only", raw=True) == []
+        assert log.read_cached("dec-only") == []
+    # open_store 在只有 decisions/、没有 vis_glyph/ 或 wenyi/ 目录时不得抛 FileNotFoundError
+    vg = VG.open_store(tmp_path)
+    wy = WY.open_store(tmp_path)
+    assert vg.cache_pin() == "" and wy.cache_pin() == ""
+
