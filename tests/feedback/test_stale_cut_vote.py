@@ -20,6 +20,10 @@ def _ev(payload, *, seq=1, actor="user", ts="2026-12-27T09:00:00Z"):
                       payload, actor=actor, source_format="server", ts=ts)
 
 
+#: 同页没动过的邻格：账行里有它们，才认得出两行是同一张图（账框是 `[x, y, w, h]`）
+_STILL = {f"2:3:2:{i}": [500, 200 * i, 190, 180] for i in range(1, 7)}
+
+
 def _run(tmp_path, evs, ledger=()):
     log = EventLog(tmp_path)
     log.append(evs)
@@ -27,14 +31,15 @@ def _run(tmp_path, evs, ledger=()):
         (tmp_path / "uid").mkdir(exist_ok=True)
         (tmp_path / "uid" / "2.jsonl").write_text(
             "".join(json.dumps({"v": 1, "book": "2", "page": 3, "cells_sha": f"s{i}", "ts": ts,
-                                "map": {KEY: 7}, "boxes": {KEY: box}}) + "\n" for i, (ts, box) in enumerate(ledger)),
+                                "map": {KEY: 7, **{k: 100 + j for j, k in enumerate(_STILL)}},
+                                "boxes": {KEY: box, **_STILL}}) + "\n" for i, (ts, box) in enumerate(ledger)),
             encoding="utf-8")
     stale: dict = {}
     return human_chars("2", log, stale={}, stale_cut=stale, by_u="prefer"), stale
 
 
 BEFORE = ("2026-12-01T00:00:00Z", [0, 0, 100, 100])
-MOVED = ("2026-12-28T00:00:00Z", [0, 90, 100, 190])
+MOVED = ("2026-12-28T00:00:00Z", [0, 90, 100, 100])
 
 
 def test_later_ai_record_without_recut_holds_cell(tmp_path):
@@ -91,3 +96,24 @@ def test_stale_vote_demotes_machine_admit():
     n = _ai_veto_pass(ctx, 3, [NS(chars=[rec])], {KEY: {"stale_cut": True, "why": "recut", "shape": "馭"}})
     assert n == 1 and not rec.admit and rec.doubts == ["seg_defect"]
     assert rec.evidence["stale_cut_vote"]["why"] == "recut" and "ai_not_a_char" not in rec.evidence
+
+
+def test_recut_reads_boxes_as_xywh(tmp_path):
+    """账框是 `[x, y, w, h]`：页中部的格（x 大于 w）也要比得出来，别当坏框丢掉。"""
+    got, stale = _run(tmp_path, [_ev(_CUT)], ledger=[("2026-12-01T00:00:00Z", [1200, 700, 190, 180]),
+                                                     ("2026-12-28T00:00:00Z", [1200, 790, 190, 180])])
+    assert got == {} and stale[KEY]["why"] == "recut"
+
+
+def test_swapped_page_image_is_not_a_recut(tmp_path):
+    """换过页图（整页框都挪了）：两份框不能比，查不到重切，照旧认票。"""
+    shifted = {k: [b[0] - 120, b[1] - 260, b[2], b[3]] for k, b in _STILL.items()}
+    got, stale = _run(tmp_path, [_ev(_CUT)], ledger=[BEFORE])
+    f = tmp_path / "uid" / "2.jsonl"
+    f.write_text(f.read_text(encoding="utf-8") + json.dumps(
+        {"v": 1, "book": "2", "page": 3, "cells_sha": "s9", "ts": "2026-12-28T00:00:00Z",
+         "map": {KEY: 7, **{k: 100 + j for j, k in enumerate(_STILL)}},
+         "boxes": {KEY: [900, 640, 100, 100], **shifted}}) + "\n", encoding="utf-8")
+    stale.clear()
+    got = human_chars("2", EventLog(tmp_path), stale={}, stale_cut=stale, by_u="prefer")
+    assert got == {KEY: "馭"} and stale == {}

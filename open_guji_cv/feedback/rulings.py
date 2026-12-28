@@ -641,6 +641,27 @@ class RulingCache:
                         model=e.get("model") or model, cell=cell, tok=e.get("tok"), pending_reason=e.get("pending_reason"))
 
 
+def ledger_box(b) -> tuple[float, float, float, float] | None:
+    """身份账 `boxes` 里的 `[x, y, w, h]` → `(x0, y0, x1, y1)`；不合规 → None。"""
+    if not isinstance(b, (list, tuple)) or len(b) != 4 or b[2] <= 0 or b[3] <= 0:
+        return None
+    return (float(b[0]), float(b[1]), float(b[0] + b[2]), float(b[1] + b[3]))
+
+
+#: 两份框有这么大比例 IoU≥`FRAME_IOU`，才算同一张图的坐标（换过页图的账框不能直接比）
+FRAME_IOU = 0.5
+FRAME_SHARE = 0.8
+
+
+def same_frame(old: dict, new: dict) -> bool:
+    """两份 `{u: (x0,y0,x1,y1)}` 是不是同一张图的坐标：看两边都有的 u，框大体重合的占比。没有共同的 u → False。"""
+    from ..core.ruling_pos import _iou
+    common = [u for u in old if u in new]
+    if not common:
+        return False
+    return sum(1 for u in common if _iou(old[u], new[u]) >= FRAME_IOU) >= FRAME_SHARE * len(common)
+
+
 class UidLedger:
     """字格身份账只读读取器（CV0 T3 2026-11-24；写入、对照、发号都在 guji-manager `guji uid …`，格式见 manager
     `doc/参考/字格身份账.md`）。文件 `<feedback>/uid/<册>.jsonl`，只追加，一行一页一次切分：
@@ -651,6 +672,7 @@ class UidLedger:
     def __init__(self, root: str | Path | None):
         self.root = Path(root) if root else None
         self._books: dict[str, dict] = {}
+        self._last_boxes: dict[str, dict] = {}
 
     def path(self, book: str) -> Path | None:
         return self.root / "uid" / f"{book}.jsonl" if self.root else None
@@ -659,6 +681,7 @@ class UidLedger:
         if book not in self._books:
             import json
             d: dict = {}
+            last: dict = {}
             p = self.path(book)
             if p is not None and p.exists():
                 for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
@@ -673,8 +696,22 @@ class UidLedger:
                         continue
                     d[(pg, sha)] = {str(k): int(v) for k, v in mp.items()
                                     if isinstance(v, int) and not isinstance(v, bool) and v > 0}
+                    boxes = row.get("boxes") or {}
+                    got = [(u, b) for k, u in d[(pg, sha)].items() if (b := ledger_box(boxes.get(k))) is not None]
+                    if got and not row.get("view"):        # 备选切法视图行不算现行格网
+                        last[pg] = got
             self._books[book] = d
+            self._last_boxes[book] = last
         return self._books[book]
+
+    def has_page(self, book: str, page: int) -> bool:
+        return any(pg == int(page) for pg, _ in self._book_rows(book))
+
+    def last_boxes(self, book: str, page: int) -> list:
+        """这页账里最后一行带框记录的 `[(u, (x0, y0, x1, y1))]`（任何一版切分）；没有 → []。
+        现行切分不在账里时用它按框反查现格的 u（`bindings.compute_page` 的编号核对）。"""
+        self._book_rows(book)
+        return self._last_boxes.get(book, {}).get(int(page), [])
 
     def miss_reason(self, book: str, page: int, cells_sha: str | None) -> str | None:
         """这页为什么查不到 u（给日志、报表用；查得到 → None）。身份账只收成了 main 的切分：dev 从切字步重切的页不在账里，

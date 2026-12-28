@@ -4,6 +4,7 @@
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` - seal_detect：`frame_scale` 的 k 设合理范围 [1/4, 4]，版框宽读错（左右竖线读到一起）时按 1 算，不再把页图放大几十倍（康熙字典 05 p2 k=43.4 单页 8 GB）；范围内逐值不变，康熙 05、全上古文 021 实跑逐字节相同。
 下追加条目。
 
+- 按框绑上的人裁，票上的编号 u 与那一格的不同就转待审（`why=u_conflict`／`u_unverifiable`）；核不了的记进产物 `evidence.u_unverified`。身份账框按 `[x, y, w, h]` 读（此前切分票的重切判据读错格式、基本没生效），换过页图的账框不互相比。影响定字（char_decide、group_decision 指纹变）。
 - DOC（CV3 12-28）：补记本机算力 21 跑 `read-*` 基准刷新（cv `0.12.50+830404480`，全部带齐 `env.pins`、零退化，`read-3c-cands` 殿本 `95.5→95.7`），并记录全唐文 `font_rerank: max` 冷缓存 >600s 超时 vs 关闭 26.0s（>23×）实测及 35 份配置冗余缺省清单（见 `doc/3-识字/开关性质化方案.md`）。
 
 - PATCH（CV3 12-27，开关清理批 7＋`read_3e` 遥测；**指纹变更：无**，`glyph_match` `params_hash` 与 `font_tier` 分量逐位零变化〔`in_dump="always"` 补回 `family_fp: 69d105d241c6`〕）：
