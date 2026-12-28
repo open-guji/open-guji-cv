@@ -48,8 +48,8 @@ def test_not_lifted_when_u_differs(tmp_path, monkeypatch):
     _write_lift(tmp_path, cells=[{"id": g.CID, "u": U + 1}])
     monkeypatch.setattr(bindings, "page_state", lambda *a, **k: ("c", "p"))
     monkeypatch.setattr(rulings.UidLedger, "lookup", lambda self, b, pg, s: {g.CID: U})
-    rec, _ = g._run(tmp_path, monkeypatch, _human_row())
-    assert g._excluded(rec)                       # 对不上 u 不猜格号：照旧排除
+    with pytest.raises(el.ExclusionLiftError, match="对不上 u"):
+        g._run(tmp_path, monkeypatch, _human_row())          # 对不上 u 不猜格号、也不照旧排除（会抹成 □）：停下这一册
 
 
 @pytest.mark.parametrize("kw", [dict(age_h=13), dict(sha="0" * 64), dict(raw="{坏")])
@@ -63,13 +63,13 @@ def test_stale_or_bad_stops(tmp_path, monkeypatch, kw):
         g._run(tmp_path, monkeypatch, _human_row())
 
 
-def test_missing_stops_only_when_page_has_human_row(tmp_path):
+def test_missing_stops_only_when_page_has_excluding_row(tmp_path):
     ex = tmp_path / "crop_exclusions.jsonl"
     ex.write_text("", encoding="utf-8")
     human = {g.CID: _human_row()}
     with pytest.raises(el.ExclusionLiftError):
         el.lifted_on_page(g.BOOK, g.PAGE, ex, human, {g.CID: U})          # 有人裁排除行、没有失效名单
-    assert el.lifted_on_page(g.BOOK, g.PAGE, ex, {g.CID: g._row()}, {}) == (frozenset(), [])   # gate 来源行：不要求
+    assert el.lifted_on_page(g.BOOK, g.PAGE, ex, {g.CID: {**g._row(), "origin": "pipeline-suspect"}}, {}) == (frozenset(), [])   # 重放不排除的来源：不要求
     assert el.lifted_on_page(g.BOOK, g.PAGE + 1, ex, human, {}) == (frozenset(), [])           # 别的页：不要求
 
 
@@ -129,5 +129,7 @@ def test_provider_failure_or_not_registered_stops(tmp_path):
 def test_rule_row_page_needs_lift_too():
     """规则行（版心列 not_text 等）所在页同样要有新鲜的失效名单（总管 12-28：任何原因的排除行，书文有真字都不许静默变 □）。"""
     from open_guji_cv.clustering.exclusion_lift import page_needs_lift
-    recs = {"01:119:1:1": {"origin": "rule", "reason": "not_text"}, "01:5:1:1": {"origin": "pipeline", "reason": "not_text"}}
-    assert page_needs_lift(recs, 119) and not page_needs_lift(recs, 5)
+    recs = {"01:119:1:1": {"origin": "rule", "reason": "not_text"}, "01:5:1:1": {"origin": "pipeline", "reason": "not_text"},
+            "01:6:1:1": {"origin": "gate", "reason": "crop_defect"}, "01:7:1:1": {"origin": "pipeline-suspect", "reason": "crop_defect"}}
+    assert page_needs_lift(recs, 119) and page_needs_lift(recs, 5) and page_needs_lift(recs, 6)   # human/rule/gate/pipeline 都算
+    assert not page_needs_lift(recs, 7)                                                           # pipeline-suspect 重放不排除
