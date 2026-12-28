@@ -138,3 +138,13 @@ def test_layout_counts_empty_cells_and_old_grid():
 @pytest.mark.parametrize("bad", [np.full((400, 300), 255, np.uint8), np.zeros((H, W), np.uint8)])
 def test_no_frame_page_does_not_raise(bad):
     assert "strips" in export(bad, declared=True)
+
+
+def test_strips_outside_the_image_have_no_line():
+    """表带一头伸出图外时，那一截按没有线算，不报错。"""
+    ink = np.zeros((300, 200), np.uint8)
+    core = PR._core(ink)
+    sc = PR._sc(200)
+    assert PR.refine(ink, core, -30, -10, 100.0, 0.0, sc, 12)[2] == 0.0
+    assert PR.refine(ink, core, 198, 240, 100.0, 0.0, sc, 12)[2] == 0.0
+    assert PR.row_profile(ink, 200, 240, 50, 60, sc).tolist() == [0.0] * 10
