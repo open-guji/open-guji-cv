@@ -483,8 +483,8 @@ def _page_tokens(step: Step, book: BookSpec, page: int, params: BaseModel | None
     if ps:
         out["page_switch"] = ps
     if step.spec.id == "char_decide":       # 排除失效名单：只含失效格的页写键（`clustering/exclusion_lift.py`），其余页指纹逐位不变
-        from ..clustering.exclusion_lift import page_token as _el_token
-        from ..clustering.exclusions import default_path as _ex_default
+        from .exclusion_lift_token import page_token as _el_token
+        from .workspace import exclusions_path as _ex_default
         el = _el_token(step.spec.id, book.id, page, getattr(params, "exclusions", "") or str(_ex_default()))
         if el:
             out["exclusion_lift"] = el
