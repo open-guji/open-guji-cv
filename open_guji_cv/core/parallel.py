@@ -62,6 +62,21 @@ AUDITED: dict[str, ParallelAudit] = {
              "`detect_inverted` 是纯函数，无模块级可变状态，不写缓存、不写别的产物。耗时统计（2026-11-04）查出它串行、并行效率 0.25。"
              "殿本 vol11／13／17 新旧两版图源 78 页（其中 4 页报出反色带）、全唐文 05 12 页、史記 8 页、北行 8 页、殿本卷首卷末 24 页"
              "串行／4 进程产物 sha 逐页相同（2026-11-04）。"),
+    "cell_state": ParallelAudit(
+        mem_gb=0.8,
+        note="4c 格况（2026-12-11，CV0 性能复查第二轮）：run_page 只读本页 glyph_match／align_ref／char_index／cells／seals 产物、"
+             "本页原图（`ctx.raw_page`）与字块图（`ctx.image` 缺图时惰性重生写的是本页的键）；模块级状态只有印章模板的 lru_cache"
+             "（`occlusion.load_seal_templates`，只读）与 `alt_view` 的按键 lru_cache；备选列一遍用 ContextVar（`alt_override`），"
+             "进程内各自设各自还原。不写缓存以外的东西、不写别的产物。任务库 12-08～12-11 串行 12.7 h（每单约 19 s、103 页、只用 1 核），"
+             "87% 在解码原图。单进程峰值 p50 0.27 GB、p99 2.5 GB（含同进程别的步），按 0.8 GB 登记。"
+             "史記 42（39 页）串行／4 进程产物 sha 逐页相同（2026-12-11）。当时线上 A/B 墙钟没省，没登记；12-28 复查（12-23～28 串行 11.3 h、0.99 核、4,350 次）本机脉经 05 共 60 页再核：串行／4 进程产物 sha 逐页相同，墙钟 52 s → 17 s，登记。"),
+    "column_geometry": ParallelAudit(
+        mem_gb=0.6,
+        note="2 列几何（2026-12-28，CV0 性能复查第五轮）：run_page 只读本页 column_windows／column_bands／column_ends／"
+             "border_detect_gate_manifest／line_index 产物与本页列图（`ctx.image` 缺图时惰性重生写的是本页的键）；"
+             "page 级 period 记账、表格列、卷首页都来自参数（跑批内不变）。本模块与 code_deps 里没有模块级可变状态"
+             "（row_boundaries 的 lru_cache 都是函数内局部的）。不写缓存以外的东西、不写别的产物。"
+             "任务库 12-23～28 串行 3.7 h、0.97 核、4,859 次。脉经 05 共 60 页串行／4 进程产物 sha 逐页相同（含 1 页两边同样报 StaleRenderError），热缓存墙钟 16.8 s → 9.3 s。"),
     "column_warp": ParallelAudit(
         mem_gb=0.5,
         note="run_page 只读本页原图、borders、闸1 manifest 与册配置（frame_layers／outer_gap），"
