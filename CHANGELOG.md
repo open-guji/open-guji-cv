@@ -3,6 +3,8 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下追加条目。
 
+- DOC（CV3 12-28）：补记本机算力 21 跑 `read-*` 基准刷新（cv `0.12.50+830404480`，全部带齐 `env.pins`、零退化，`read-3c-cands` 殿本 `95.5→95.7`），并记录全唐文 `font_rerank: max` 冷缓存 >600s 超时 vs 关闭 26.0s（>23×）实测及 35 份配置冗余缺省清单（见 `doc/3-识字/开关性质化方案.md`）。
+
 - PATCH（CV3 12-27，开关清理批 7＋`read_3e` 遥测；**指纹变更：无**，`glyph_match` `params_hash` 与 `font_tier` 分量逐位零变化〔`in_dump="always"` 补回 `family_fp: 69d105d241c6`〕）：
   - 退役 `glyph_match.font_tier`（D1＋`guji-jobs` 22,168 条任务零覆写、缺省恒开），分级查库固定为开；库内无 `font:` 条目时直接走单档（免白复制整库矩阵），同步更新 `glyph_rules.py`、2 个脚本及 7 个测试，重生成 `doc/3-识字/步骤与产物.md`。
   - `eval/read_stats.py` 补齐 `read_3e` 段（`trigger_rate`、`trigger.<记号>`、`cache_hit_rate`、`calls`；`cost_usd` 不在 `PageVis` 暂不出），补单测 `test_read_3e_stats`。
