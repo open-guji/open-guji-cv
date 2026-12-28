@@ -133,19 +133,6 @@ def lifted_on_page(book_id: str, page: int, excl_path: str | Path, records: dict
 
 
 def page_token(step_id: str, book_id: str, page: int, excl_path: str | Path | None) -> str | None:
-    """进指纹的键：只 char_decide、只含失效格的页；其余 None（不写键，指纹逐位不变）。
-    文件缺／坏／过旧时不在这里报错（`status` 要能看），只对有失效项的页写一个能让产物过期的值。"""
-    if step_id != "char_decide" or not excl_path:
-        return None
-    p = lift_path(excl_path)
-    if not p.exists():
-        return None
-    try:
-        d = json.loads(p.read_text(encoding="utf-8"))
-        ids = sorted(f"{c.get('id')}|{c.get('u')}" for c in d.get("cells") or []
-                     if isinstance(c, dict) and str(c.get("id", "")).startswith(f"{book_id}:") and _page_of_id(c["id"]) == page)
-    except Exception:  # noqa: BLE001
-        return "unreadable"
-    if not ids:
-        return None
-    return hashlib.sha256("\n".join(ids).encode("utf-8")).hexdigest()[:16]
+    """进指纹的键（实现在 `core/exclusion_lift_token.py`，引擎在低层不能 import 本模块）。"""
+    from ..core.exclusion_lift_token import page_token as _pt
+    return _pt(step_id, book_id, page, excl_path, LIFT_REL)
