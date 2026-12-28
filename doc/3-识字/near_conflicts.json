@@ -1,0 +1,220 @@
+{
+ "format": "near_conflicts/1",
+ "counts": {
+  "total": 32,
+  "by_kind": {
+   "c_but_variant": 17,
+   "v_but_near": 4,
+   "never_but_variant": 1,
+   "never_but_v": 0,
+   "near_in_variant_component": 5,
+   "mixed_image_methods": 4,
+   "mixed_context_off": 1
+  }
+ },
+ "hints": {
+  "near_context_off": 425
+ },
+ "items": [
+  {
+   "pair": "㧾總",
+   "kind": "c_but_variant",
+   "group": "p:㧾總",
+   "detail": "字对表 C（CV4判）；type_override 记 variant"
+  },
+  {
+   "pair": "㫪春",
+   "kind": "c_but_variant",
+   "group": "p:㫪春",
+   "detail": "字对表 C（CV4判）；type_override 记 variant"
+  },
+  {
+   "pair": "乾漧",
+   "kind": "c_but_variant",
+   "group": "p:乾漧",
+   "detail": "字对表 C（CV4判）；type_override 记 variant"
+  },
+  {
+   "pair": "仿彷",
+   "kind": "c_but_variant",
+   "group": "p:仿彷",
+   "detail": "字对表 C（CV4判）；type_override 记 variant"
+  },
+  {
+   "pair": "倡唱",
+   "kind": "c_but_variant",
+   "group": "p:倡唱",
+   "detail": "字对表 C（CV4判）；type_override 记 variant"
+  },
+  {
+   "pair": "儋擔",
+   "kind": "c_but_variant",
+   "group": "p:儋擔",
+   "detail": "字对表 C（CV4判）；type_override 记 variant"
+  },
+  {
+   "pair": "儗擬",
+   "kind": "c_but_variant",
+   "group": "p:儗擬",
+   "detail": "字对表 C（CV4判）；type_override 记 variant"
+  },
+  {
+   "pair": "克𠑽",
+   "kind": "c_but_variant",
+   "group": "p:克𠑽",
+   "detail": "字对表 C（CV4判）；type_override 记 variant"
+  },
+  {
+   "pair": "助𦔳",
+   "kind": "c_but_variant",
+   "group": "p:助𦔳",
+   "detail": "字对表 C（CV4判）；type_override 记 variant"
+  },
+  {
+   "pair": "妄𡚶",
+   "kind": "c_but_variant",
+   "group": "p:妄𡚶",
+   "detail": "字对表 C（CV4判）；type_override 记 variant"
+  },
+  {
+   "pair": "撫橅",
+   "kind": "c_but_variant",
+   "group": "fu",
+   "detail": "字对表 C（never_group）"
+  },
+  {
+   "pair": "洛𠗂",
+   "kind": "c_but_variant",
+   "group": "p:洛𠗂",
+   "detail": "字对表 C（CV4判）；type_override 记 variant"
+  },
+  {
+   "pair": "濂濓",
+   "kind": "c_but_variant",
+   "group": "cp_lian2",
+   "detail": "字对表 C（CV4判）"
+  },
+  {
+   "pair": "祖袓",
+   "kind": "c_but_variant",
+   "group": "p:祖袓",
+   "detail": "字对表 C（CV4判）；type_override 记 variant"
+  },
+  {
+   "pair": "節莭",
+   "kind": "c_but_variant",
+   "group": "p:節莭",
+   "detail": "字对表 C（CV4判）；type_override 记 variant"
+  },
+  {
+   "pair": "耶𫆀",
+   "kind": "c_but_variant",
+   "group": "cp_ye",
+   "detail": "字对表 C（CV4判）"
+  },
+  {
+   "pair": "補𥙷",
+   "kind": "c_but_variant",
+   "group": "cp_bu3",
+   "detail": "字对表 C（人定）"
+  },
+  {
+   "pair": "侯𠋫",
+   "kind": "v_but_near",
+   "group": "hou",
+   "detail": "字对表 V（A31初判）"
+  },
+  {
+   "pair": "礡礴",
+   "kind": "v_but_near",
+   "group": "p:礡礴",
+   "detail": "字对表 V（CV0判）；type_override 记 near"
+  },
+  {
+   "pair": "賓賔",
+   "kind": "v_but_near",
+   "group": "guang",
+   "detail": "字对表 V（CV3判）"
+  },
+  {
+   "pair": "隸𨽻",
+   "kind": "v_but_near",
+   "group": "p:隸𨽻",
+   "detail": "字对表 V（A31初判）；type_override 记 near"
+  },
+  {
+   "pair": "撫橅",
+   "kind": "never_but_variant",
+   "group": "fu",
+   "detail": "字对表 C（never_group）"
+  },
+  {
+   "pair": "䟽疎",
+   "kind": "near_in_variant_component",
+   "group": "p:䟽疎",
+   "detail": "经 䟽疏疎 相连；字对表没有"
+  },
+  {
+   "pair": "皐臯",
+   "kind": "near_in_variant_component",
+   "group": "p:皐臯",
+   "detail": "经 皐皋臯 相连；字对表没有"
+  },
+  {
+   "pair": "裦褎",
+   "kind": "near_in_variant_component",
+   "group": "p:裦褎",
+   "detail": "经 裦襃褎 相连；字对表没有"
+  },
+  {
+   "pair": "隷𨽾",
+   "kind": "near_in_variant_component",
+   "group": "p:隷𨽾",
+   "detail": "经 隷隸𨽾 相连；字对表没有"
+  },
+  {
+   "pair": "𤼲𤼵",
+   "kind": "near_in_variant_component",
+   "group": "p:𤼲𤼵",
+   "detail": "经 𤼲發𤼵 相连；字对表没有"
+  },
+  {
+   "pair": "冑胄",
+   "kind": "mixed_image_methods",
+   "group": "xjz",
+   "detail": "混用字组 zhou；挂着 flow_shape flow_solver.ids pair_clf group_disc"
+  },
+  {
+   "pair": "千干",
+   "kind": "mixed_image_methods",
+   "group": "zy",
+   "detail": "混用字组 qg；挂着 stroke_veto flow_shape flow_solver.ids pair_clf group_disc"
+  },
+  {
+   "pair": "天夭",
+   "kind": "mixed_image_methods",
+   "group": "p:天夭",
+   "detail": "混用字组 p:天夭；挂着 pair_clf group_disc"
+  },
+  {
+   "pair": "戍戌",
+   "kind": "mixed_image_methods",
+   "group": "wxs",
+   "detail": "混用字组 wushu；挂着 pair_clf group_disc"
+  },
+  {
+   "pair": "冑胄",
+   "kind": "mixed_context_off",
+   "group": "xjz",
+   "detail": "混用字组 zhou；handling.context=false"
+  }
+ ],
+ "registry": {
+  "groups": 1345,
+  "registered": 192,
+  "single": 1153,
+  "variant": 883,
+  "near": 462,
+  "pairs": 1346
+ }
+}

@@ -18,6 +18,8 @@
 
 ## [未发版]
 
+- PATCH（12-28，形近字表冲突检查；**指纹变更：无**，不改任何表与 Step）：新增 `scripts/check_near_conflicts.py`，列出字对关系表、永不并组表、登记表 v2、类型人定覆盖、混用字表之间的冲突（现 32 条：判 C 却当异体 17、判 V 却当异义 4、永不并组却当异体 1、异义对落在同一异体连通块 5、混用字还挂看图方法 4、混用字文意关着 1），快照 `doc/3-识字/near_conflicts.json`；守卫 `tests/guards/test_near_conflicts.py` 拦新增冲突（已知的在同目录基线文件，只减不增），并核对《形近字组登记表》《字组规范》里由脚本写入的数量。
+
 - PATCH（CV0 12-28；**指纹变更：`group_decision`、`char_decide` 起过期**）：切分类旧票（`v=seg_defect` 带字）过期不认字——投票后同一 u 另有字不同的记录，或身份账查得到投票后重切过的，不认票上的字，转待审（`feedback/stale_cut.py`）；只凭后写的 AI 记录判过期的，AI 字也不直接出、整格待审。票本身保留，普通定字票不受影响。回放殿本／康熙／脉经只变 1 格（殿本 28:6:8:6 馭→待审）。
 - PATCH（CV0 12-28，清开关；**指纹变更：无**，`code_equiv` 登记后 0 步变）：环境变量 `GUJI_REVGATE_STRICT` 改成步骤参数 `char_decide.revgate_strict`（缺省关，不进指纹）；旧变量设着直接报错。交单里原来带 `--env GUJI_REVGATE_STRICT=1` 的，改成参数。严格检查只在 `char_decide` 跑时做。
 - PATCH（CV3 12-28，`font_rerank` 盘缓存提速＋`read_properties` 审计脚本＋`read_3a`/`read_3b` 遥测补齐；**指纹变更：`glyph_candidate` 代码哈希变化**〔输出与改前逐位一致，无算法变更〕）：
