@@ -7,10 +7,11 @@
 - `POLICY_RULES`：100% 覆盖 `admit_rules.RISKS`（76 条，含 6 条 `LOCKED`）、`CHANNEL_HOLDS`（8 条）、`PLANNED`（6 条）；
   模块导入时断言 `LOCKED_HOLD` 不可覆盖且无豁免源，id 唯一；
 - 选字（`pick_char`）与放行（`decide_admit`）彻底解耦；
-- 模式开关 `policy_mode()` 读取 `GUJI_ADMIT_POLICY_MODE`（`off|shadow|compat|engine`，缺省 `"compat"`）：
+- 模式开关 `policy_mode()` 读取 `GUJI_ADMIT_POLICY_MODE`（`off|shadow|compat|engine_tight|engine`，缺省 `"engine_tight"`）：
   - `"off"`：完全跳过，产物不写 `decision_trace`；
   - `"shadow"` / `"compat"`：与 `admit_score.final_gate` 100% 逐格等价，仅在有 trail / probes / risks / 分歧 / 未放行的格写紧凑 `evidence.decision_trace`；
-  - `"engine"`：启用 4 层声明式策略裁决（`LOCKED_HOLD` → `HARD_VETO` → `COMBO_RULE` → `SOFT_RISK` vs `SUPPORT`）。
+  - `"engine_tight"`（阶段 1 缺省）：启用 4 层声明式策略裁决，**仅落 `1→0` 收紧**（绝不引入 `0→1` 错放风险），`0→1` 候选记 `policy_suppressed_0_to_1` 与 `decision_trace` 备审；设 `GUJI_ADMIT_POLICY_MODE=compat` 可一键回退；
+  - `"engine"`：启用完整 4 层声明式策略裁决（`LOCKED_HOLD` → `HARD_VETO` → `COMBO_RULE` → `SOFT_RISK` vs `SUPPORT`，含 `0→1` 放宽）。
 """
 from __future__ import annotations
 
@@ -27,8 +28,8 @@ from . import admit_score as _score
 from .admit_scorer import CalibratedScorecard, ScoreTrace, score_cell
 from .cell_signals import CellSignals, RulingClass, build_page_signals, independent_count, independent_groups
 
-VALID_MODES: frozenset[str] = frozenset({"off", "shadow", "compat", "engine"})
-DEFAULT_MODE = "compat"
+VALID_MODES: frozenset[str] = frozenset({"off", "shadow", "compat", "engine_tight", "engine"})
+DEFAULT_MODE = "engine_tight"
 DECISION_TRACE_KEY = "decision_trace"
 
 _U: frozenset[RulingClass] = frozenset({"user"})
@@ -298,7 +299,7 @@ def covered_legacy_gates(rules: tuple[PolicyRule, ...] = POLICY_RULES) -> frozen
 
 
 def policy_mode() -> str:
-    """读取 `GUJI_ADMIT_POLICY_MODE`（合法值 `off|shadow|compat|engine`，缺省 `"compat"`）。"""
+    """读取 `GUJI_ADMIT_POLICY_MODE`（合法值 `off|shadow|compat|engine_tight|engine`，缺省 `"engine_tight"`）。"""
     raw = (os.environ.get("GUJI_ADMIT_POLICY_MODE") or "").strip().lower()
     if not raw:
         return DEFAULT_MODE
@@ -628,7 +629,7 @@ def decide_admit(
     current_char: Optional[str] = None,
     current_channel: Optional[str] = None,
 ) -> DecisionResult:
-    """放行接口：`mode="compat"|"compat_trail"|"shadow"` 严格重放 trail；`mode="engine"` 启用 4 层声明式求值。"""
+    """放行接口：`mode="compat"|"compat_trail"|"shadow"` 严格重放 trail；`mode="engine_tight"` 只落 `1→0` 收紧；`mode="engine"` 启用完整 4 层声明式求值。"""
     eff_pick = pick or pick_char(
         sig,
         current_char=current_char,
@@ -644,7 +645,7 @@ def decide_admit(
             legacy_overrides=legacy_overrides,
         )
 
-    # compat / compat_trail / shadow: 100% 等价 admit_score.replay
+    # compat / compat_trail / shadow / engine_tight base replay: 100% 等价 admit_score.replay
     legacy_rules = _ar.rules_for(legacy_overrides)
     replayed = _replay_trail_from_signals(
         sig,
@@ -657,6 +658,26 @@ def decide_admit(
         c_admit, c_char, c_chan = replayed
     else:
         c_admit, c_char, c_chan = bool(current_admit), current_char, current_channel
+
+    if mode == "engine_tight":
+        eng_res = _evaluate_engine(
+            sig,
+            eff_pick,
+            rules,
+            current_admit=current_admit,
+            legacy_overrides=legacy_overrides,
+        )
+        if not c_admit and eng_res.admit:
+            return DecisionResult(
+                admit=False,
+                char=c_char,
+                channel=c_chan,
+                reason_code="hold:engine_tight_no_promote",
+                triggered_rules=eng_res.triggered_rules,
+                overridden_risks=eng_res.overridden_risks,
+                probes=eng_res.probes,
+            )
+        return eng_res
 
     minus_gates = frozenset(name for name, act, _c, _ch in sig.legacy_trail if act == "-")
     plus_gates = frozenset(name for name, act, _c, _ch in sig.legacy_trail if act == "+")
@@ -788,7 +809,8 @@ def apply_policy_page(
 
     - `off`：立即返回空 Counter，不碰产物；
     - `shadow` / `compat`：绝不改变 `rec.admit`/`rec.char`/`rec.channel`（100% 与 `admit_score.final_gate` 等价）；
-    - `engine`：按 4 层声明式策略结果写回 `rec.admit`/`rec.char`/`rec.channel`；
+    - `engine_tight`：仅落 `1→0` 收紧（`compat=True → engine=False`），抑制 `0→1` 放宽并计入 `policy_suppressed_0_to_1`；
+    - `engine`：按 4 层声明式策略结果完整写回 `rec.admit`/`rec.char`/`rec.channel`；
     - 可选 shadow `CalibratedScorecard`（显式传 `scorecard` 或设置 `GUJI_ADMIT_SCORER_PATH`）：只读打分，绝不改放行结果；
     - 仅在 `trail` / `probes` / `risks` 非空、`compat != shadow`、`not admit` 或 shadow scorer 与当前决策存在分歧时写 `evidence.decision_trace`。
     """
@@ -870,8 +892,20 @@ def apply_policy_page(
             if after != before:
                 rec.admit, rec.char, rec.channel = after
                 cnt["policy_changed"] += 1
+            target_admit = bool(engine_res.admit)
+        elif eff_mode == "engine_tight":
+            if compat_res.admit and not engine_res.admit:
+                before = (bool(rec.admit), rec.char, rec.channel)
+                after = (False, engine_res.char, engine_res.channel)
+                if after != before:
+                    rec.admit, rec.char, rec.channel = after
+                    cnt["policy_changed"] += 1
+            elif not compat_res.admit and engine_res.admit:
+                cnt["policy_suppressed_0_to_1"] += 1
+            target_admit = bool(compat_res.admit and engine_res.admit)
+        else:
+            target_admit = bool(compat_res.admit)
 
-        target_admit = engine_res.admit if eff_mode == "engine" else compat_res.admit
         sc_trace: Optional[ScoreTrace] = None
         if eff_card is not None:
             rail_block: Optional[str] = None
@@ -892,7 +926,11 @@ def apply_policy_page(
 
         if _should_write_trace(sig, bool(compat_res.admit), bool(engine_res.admit)) or scorer_disagree:
             ind_groups = independent_groups(sig.candidates, sig.supports, sig.risks, char=pick.char)
-            hits = list(engine_res.triggered_rules if eff_mode == "engine" else compat_res.triggered_rules)
+            hits = list(
+                engine_res.triggered_rules
+                if eff_mode in ("engine", "engine_tight")
+                else compat_res.triggered_rules
+            )
             trace: dict[str, Any] = {
                 "mode": eff_mode,
                 "compat": bool(compat_res.admit),

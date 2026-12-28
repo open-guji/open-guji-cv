@@ -273,15 +273,19 @@ def test_ai_pin_probes_do_not_change_admit():
 
 def test_policy_mode_env_and_off(monkeypatch):
     monkeypatch.delenv("GUJI_ADMIT_POLICY_MODE", raising=False)
-    assert AP.policy_mode() == "compat"
+    assert AP.policy_mode() == "engine_tight"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "off")
     assert AP.policy_mode() == "off"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "shadow")
     assert AP.policy_mode() == "shadow"
+    monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "compat")
+    assert AP.policy_mode() == "compat"
+    monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "engine_tight")
+    assert AP.policy_mode() == "engine_tight"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "engine")
     assert AP.policy_mode() == "engine"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "bogus")
-    assert AP.policy_mode() == "compat"
+    assert AP.policy_mode() == "engine_tight"
 
     rec = AdmitRec(id="b:1:1:1", slot=1, admit=False, char=None, channel=None)
     page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])])
@@ -1032,4 +1036,43 @@ def test_engine_honors_non_locked_overrides_and_blocks_locked_overrides():
     assert cnt_locked["policy_1_to_0"] == 1
     assert r_locked.evidence["decision_trace"]["shadow"] is False
     assert r_locked.evidence["decision_trace"]["compat"] is True
+
+
+def test_engine_tight_blocks_1_to_0_and_suppresses_0_to_1():
+    """阶段 1 缺省 engine_tight：必落 1->0 收紧、绝不放行 0->1 翻转，并保留 decision_trace 供复核；compat 可一键回退。"""
+    r_hold = AdmitRec(id="1:1:1", slot=1, admit=True, char="問", channel="match_ref", doubts=["near_pair_noref"])
+    r_prom = AdmitRec(id="1:1:2", slot=1, admit=False, char="天", channel="match_ref", doubts=[])
+    gm = {"columns": [{"col": 1, "chars": [{"id": "1:1:2", "verdict": "same", "char": "天", "cov": 0.99, "gap": 0.05, "candidates": [["天", 0.99]], "matched_id": "lib:1"}]}]}
+    align = {"chars": [{"id": "1:1:2", "ref_char": "天"}]}
+    origins = {"lib:1": "human"}
+
+    page_tight = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_hold, r_prom])])
+    cnt_t = AP.apply_policy_page(page_tight, mode="engine_tight", gm=gm, align=align, origins=origins)
+    assert r_hold.admit is False
+    assert r_prom.admit is False
+    assert cnt_t["policy_1_to_0"] == 1
+    assert cnt_t["policy_0_to_1"] == 1
+    assert cnt_t["policy_suppressed_0_to_1"] == 1
+    assert cnt_t["policy_changed"] == 1
+    assert r_prom.evidence["decision_trace"]["mode"] == "engine_tight"
+    assert r_prom.evidence["decision_trace"]["compat"] is False
+    assert r_prom.evidence["decision_trace"]["shadow"] is True
+    assert r_prom.evidence["decision_trace"]["agree"] is False
+
+    # Same 0->1 cell IS promoted in full mode="engine"
+    r_prom_full = AdmitRec(id="1:1:2", slot=1, admit=False, char="天", channel="match_ref", doubts=[])
+    page_full = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_prom_full])])
+    cnt_f = AP.apply_policy_page(page_full, mode="engine", gm=gm, align=align, origins=origins)
+    assert r_prom_full.admit is True
+    assert cnt_f["policy_0_to_1"] == 1
+    assert cnt_f["policy_changed"] == 1
+
+    # Instant rollback with mode="compat" leaves both untouched
+    r_hold_c = AdmitRec(id="1:1:1", slot=1, admit=True, char="問", channel="match_ref", doubts=["near_pair_noref"])
+    r_prom_c = AdmitRec(id="1:1:2", slot=1, admit=False, char="天", channel="match_ref", doubts=[])
+    page_compat = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_hold_c, r_prom_c])])
+    cnt_c = AP.apply_policy_page(page_compat, mode="compat", gm=gm, align=align, origins=origins)
+    assert r_hold_c.admit is True
+    assert r_prom_c.admit is False
+    assert cnt_c["policy_changed"] == 0
 
