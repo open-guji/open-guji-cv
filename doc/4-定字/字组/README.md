@@ -20,7 +20,7 @@
 
 ## 真源与分工（2026-11-28，Sheldon 定形近字组方案）
 
-- **成员、类型**：`config/near_groups/registry.json`（185 个注册组，人维护）。类型只分 **同义**（`variant`，看刻形）和 **不同义**（`near`，看文意）两类；
+- **成员、类型**：`config/near_groups/registry.json`（人维护）。类型只分 **同义**（`variant`，看刻形）和 **不同义**（`near`，看文意）两类；
   registry.json 里的 `kind: near_form` 是旧名，读成 `near`。日曰（ry）、己已巳（jys）是不同义组，**不做任何字形区分，只做文意区分**。
 - **处理方式 `handling`**：登记表 `config/near_groups/v2.json`（`scripts/build_near_groups_v2.py` 生成，读口 `groups/near_registry.py`），人定值写在
   `config/near_groups/handling.json`，没写的按缺省规则（＝现役行为）生成。每组一份：`methods`（3b 允许用的看图方法，`[]`＝不做字形区分）、`context`（收尾文意开不开）、
@@ -28,7 +28,29 @@
   [形近字组登记表.md](../../3-识字/形近字组登记表.md) 第三节；**书配置优先、handling 是缺省**（`handling_of(组, over=书级覆盖)`，`methods` 书级不许放宽）。
 - **谁做什么**：看图方法在第三步 3b `glyph_near`（CV3；方法名见 [形近字组分析-3b.md](../../3-识字/形近字组分析-3b.md)，书配置用 `ref` 指登记表的组）；
   第四步 4d 只读 3b 的证据、不再现算看图方法；放行、送审和原因由收尾 `char_decide` 一手判断（子步划分见 [../子步.md](../子步.md)）。各组的 3b 方法名和 handling 取值写在每张组卡标题下的「登记表块」里（生成的）。
-- **改哪里**：改成员、类型、组说明 → `registry.json`（并同步 `registry.py` 的 `DATA_SHA`）；改处理方式 → `handling.json`；然后依次 `python scripts/build_near_groups_v2.py`、`python -m open_guji_cv.groups.catalog`。
+- **各表打架**：`python scripts/check_near_conflicts.py` 列出字对关系表、永不并组表、登记表、混用字表之间的冲突；已知的记在 `tests/guards/near_conflicts_baseline.json`，新增即红，修掉一条就删一条。
+- **改哪里**：改成员、类型、组说明 → `registry.json`（并同步 `registry.py` 的 `DATA_SHA`）；改处理方式 → `handling.json`；然后依次 `python scripts/build_near_groups_v2.py`、`python -m open_guji_cv.groups.catalog`、`python scripts/check_near_conflicts.py --write`。
+
+登记表现数（脚本写入）：
+
+<!-- near-counts:start -->
+（`python scripts/check_near_conflicts.py --write` 生成，勿手改）
+
+| 项 | 现数 |
+|---|---|
+| 组 | 1,345＝注册 192（SHAPE_GROUPS 49、GROUPS 55、CODEPOINT_GROUPS 79、OPT_IN_GROUPS 9）＋单立字对 1,153 |
+| 类型 | variant 883（注册 141）、near 462（注册 51；文意关着 425） |
+| 字对 | 1,346（去重，同一对可有几个来源） |
+| 来源 1 手工否决对 | 33 对 |
+| 来源 2 字体自动表 | 14,703 对，取 τ≥0.988 的 78 对 |
+| 来源 3 人裁表 | 43 对 |
+| 来源 4 形近字组表 | 572 对 |
+| 来源 7 刻形判法字对 | 707 对 |
+| 来源 8 字对关系表 | V 229 对（全部收进）；C 161 对不作来源，只定 `dict.class` |
+| `dict.class` | same 698、one 162、related 61、veto 102、none 323 |
+| `scope` | font 130、ids 498、books 95、hand 506、none 117 |
+| 各表互相冲突 | 32 条，清单见 `doc/3-识字/near_conflicts.json` |
+<!-- near-counts:end -->
 
 ## 二、类型、码位结局与登记表
 
