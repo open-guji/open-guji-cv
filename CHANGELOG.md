@@ -3,7 +3,6 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下追加条目。
 
-- 表格定线（`impl/table/grid.py`、`page_rows.py`）：表带边上的窄条落在图外时按没有线算，不再报错退出（史記第 12 册 10 页）。缺省输出不变。
 - DOC（CV3 12-28）：补记本机算力 21 跑 `read-*` 基准刷新（cv `0.12.50+830404480`，全部带齐 `env.pins`、零退化，`read-3c-cands` 殿本 `95.5→95.7`），并记录全唐文 `font_rerank: max` 冷缓存 >600s 超时 vs 关闭 26.0s（>23×）实测及 35 份配置冗余缺省清单（见 `doc/3-识字/开关性质化方案.md`）。
 
 - PATCH（CV3 12-27，开关清理批 7＋`read_3e` 遥测；**指纹变更：无**，`glyph_match` `params_hash` 与 `font_tier` 分量逐位零变化〔`in_dump="always"` 补回 `family_fp: 69d105d241c6`〕）：
@@ -16,6 +15,8 @@
   - 补记 SCADA 全部 17 份快照核查结论至 `doc/3-识字/开关性质化方案.md`（含 `NCR-E391E0` 3 例根因 `宇→字`/`渺→𣺌`/`戼→亞`、`CAND-EMPTY` 实时 27 格明细、`lib-selfcheck` 分型召回等）；外部 PR `open-guji/guji-manager#2505` 与 `open-guji-core/guji-scada#13` 已合并；另用 R2 令牌验证 `tests/read` + `eval` + `guards` 共 **461 passed, 9 skipped**。
 
 ## [未发版]
+
+- 表格定线（`impl/table/grid.py`、`page_rows.py`）：表带边上的窄条落在图外时按没有线算，不再报错退出（史記第 12 册 10 页）。缺省输出不变。
 
 - PATCH（12-28，表格处理第 2b 期：换原图重跑、修错；开关仍缺省关。**指纹变更：table_chars 起过期**〔不在缺省管线、缺省关〕；其余步骤指纹不变，开着 `table_grid` 的册要重跑表格页）：
   - 四页测试集在原图上：横竖线全对 1/4 → 4/4，喂实际格框短行全对的格 84/103 → 103/103；网图分数不变。调参的 7 页 81/102 → 94/102。**没看过的 9 页只从 76/138 到 80/138（58%）**，还不能开。
