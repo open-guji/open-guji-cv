@@ -1079,6 +1079,7 @@ def test_engine_tight_blocks_1_to_0_and_suppresses_0_to_1():
 
 def test_engine_tight_preserves_resolved_nonchar_rare_sparse_and_shift_ok():
     """CI 回归：engine_tight 下已定 blank_ink / occluded+seal 非字、rare_ref_sparse "+"、human_unbound shift_ok 均保持放行。"""
+    from types import SimpleNamespace
     from open_guji_cv.products.kinds.cell_state import CellStateRec
 
     r_bi = AdmitRec(
