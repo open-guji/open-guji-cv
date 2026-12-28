@@ -12,6 +12,8 @@ import test_exclusion_page_gate as g
 from open_guji_cv.clustering import exclusion_lift as el
 from open_guji_cv.clustering.exclusions import load_exclusions
 from open_guji_cv.feedback import bindings, rulings
+from open_guji_cv.products.kinds.cells import CellRec, ColumnCells, PageCells
+from open_guji_cv.steps import seed_admit_lift
 
 pytestmark = pytest.mark.usefixtures("seed_admit_switches_off")
 U = 424242
@@ -28,6 +30,10 @@ def _write_lift(tmp_path, cells=None, age_h=0.0, sha=None, raw=None):
                              "cells": cells if cells is not None else [{"id": g.CID, "u": U, "why": "text_char"}]}), encoding="utf-8")
 
 
+def _state(monkeypatch):
+    monkeypatch.setattr(seed_admit_lift, "page_state", lambda *a, **k: ("c", "p"))
+
+
 def _human_row():
     return {"instance_id": g.CID, "origin": "human", "reason": "figure", "evidence": ["figure"]}
 
@@ -36,7 +42,7 @@ def test_lifted_cell_not_excluded(tmp_path, monkeypatch):
     ex = tmp_path / "crop_exclusions.jsonl"
     ex.write_text(json.dumps(_human_row(), ensure_ascii=False) + "\n", encoding="utf-8")
     _write_lift(tmp_path)
-    monkeypatch.setattr(bindings, "page_state", lambda *a, **k: ("c", "p"))
+    _state(monkeypatch)
     monkeypatch.setattr(rulings.UidLedger, "lookup", lambda self, b, pg, s: {g.CID: U})
     rec, _ = g._run(tmp_path, monkeypatch, _human_row())
     assert not g._excluded(rec)
@@ -46,7 +52,7 @@ def test_not_lifted_when_u_differs(tmp_path, monkeypatch):
     ex = tmp_path / "crop_exclusions.jsonl"
     ex.write_text(json.dumps(_human_row(), ensure_ascii=False) + "\n", encoding="utf-8")
     _write_lift(tmp_path, cells=[{"id": g.CID, "u": U + 1}])
-    monkeypatch.setattr(bindings, "page_state", lambda *a, **k: ("c", "p"))
+    _state(monkeypatch)
     monkeypatch.setattr(rulings.UidLedger, "lookup", lambda self, b, pg, s: {g.CID: U})
     with pytest.raises(el.ExclusionLiftError, match="对不上 u"):
         g._run(tmp_path, monkeypatch, _human_row())          # 对不上 u 不猜格号、也不照旧排除（会抹成 □）：停下这一册
@@ -57,7 +63,7 @@ def test_stale_or_bad_stops(tmp_path, monkeypatch, kw):
     ex = tmp_path / "crop_exclusions.jsonl"
     ex.write_text(json.dumps(_human_row(), ensure_ascii=False) + "\n", encoding="utf-8")
     _write_lift(tmp_path, **kw)
-    monkeypatch.setattr(bindings, "page_state", lambda *a, **k: ("c", "p"))
+    _state(monkeypatch)
     monkeypatch.setattr(rulings.UidLedger, "lookup", lambda self, b, pg, s: {g.CID: U})
     with pytest.raises(el.ExclusionLiftError):
         g._run(tmp_path, monkeypatch, _human_row())
@@ -133,3 +139,50 @@ def test_rule_row_page_needs_lift_too():
             "01:6:1:1": {"origin": "gate", "reason": "crop_defect"}, "01:7:1:1": {"origin": "pipeline-suspect", "reason": "crop_defect"}}
     assert page_needs_lift(recs, 119) and page_needs_lift(recs, 5) and page_needs_lift(recs, 6)   # human/rule/gate/pipeline 都算
     assert not page_needs_lift(recs, 7)                                                           # pipeline-suspect 重放不排除
+
+
+def test_id_gone_from_cut_is_skipped_not_stopped(tmp_path):
+    """名单格号现行切分里已经没有（三国志07:20:1:2，该列无格）：跳过记下，不停本页；格号还在就停。"""
+    ex = tmp_path / "crop_exclusions.jsonl"
+    ex.write_text("", encoding="utf-8")
+    _write_lift(tmp_path)
+    recs = {g.CID: _human_row()}
+    assert el.lifted_on_page(g.BOOK, g.PAGE, ex, recs, {}, cur_ids={f"{g.BOOK}:{g.PAGE}:2:1"}) == (frozenset(), [g.CID])
+    with pytest.raises(el.ExclusionLiftError, match="对不上 u"):
+        el.lifted_on_page(g.BOOK, g.PAGE, ex, recs, {}, cur_ids={g.CID})
+
+
+def _column(slots_y):
+    cells = [CellRec(slot=s, pos=s, order=i + 1, y0=y, y1=y + 90, x0=0, x1=90, kind="char", ink_ratio=0.1)
+             for i, (s, y) in enumerate(slots_y)]
+    return ColumnCells(col=1, ok=True, n_body_slots=len(cells), cells=cells)
+
+
+class _Ctx:
+    store = None
+
+    def __init__(self, cells):
+        self.book = type("B", (), {"id": g.BOOK})()
+        self._cells = cells
+
+    def product(self, kind, page):
+        return self._cells
+
+
+def test_umap_borrowed_by_position_for_alt_trial(tmp_path, monkeypatch):
+    """备选切法试算时账里没有 `@alt` 状态：按格的位置从主切法状态借 u，不按格号借（格号在两套里错一格）。"""
+    main = _column([(1, 0), (2, 100), (3, 200)])
+    alt = _column([(1, 0), (3, 100), (4, 200)])          # 同一位置的格，号不同
+    cells = PageCells(page=g.PAGE, period=100.0, ref_w=90.0, columns=[main], alt_columns=[alt])
+    (tmp_path / "uid").mkdir()
+    pre = f"{g.BOOK}:{g.PAGE}:1:"
+    (tmp_path / "uid" / f"{g.BOOK}.jsonl").write_text(json.dumps(
+        {"v": 1, "book": g.BOOK, "page": g.PAGE, "cells_sha": "c+p", "map": {pre + "2": 7, pre + "3": 8}}) + "\n"
+        + json.dumps({"v": 1, "book": g.BOOK, "page": g.PAGE, "cells_sha": "old+p", "map": {pre + "1": 99}}) + "\n",
+        encoding="utf-8")
+    monkeypatch.setattr(seed_admit_lift, "feedback_root", lambda: tmp_path)
+    monkeypatch.setattr(seed_admit_lift, "page_state", lambda *a, **k: ("c@alt1", "p"))
+    monkeypatch.setattr(seed_admit_lift, "alt_cols_of", lambda *a, **k: frozenset({1}))
+    umap, ids = seed_admit_lift.lift_umap(_Ctx(cells), g.PAGE)
+    assert umap == {pre + "3": 7, pre + "4": 8}          # 重切过的状态（old+p）不借
+    assert ids == {pre + "1", pre + "3", pre + "4"}
