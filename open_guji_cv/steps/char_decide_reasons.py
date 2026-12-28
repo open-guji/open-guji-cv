@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..core.table_cols import is_table_col
+from ..utils.gap import PLACEHOLDERS, top_real_cand
 
 #: 本模块拿 `PendingReason` 的取值与优先级：cv 存的 manager enum 副本（测试核对两边一致）。
 SPEC_PATH = Path(__file__).resolve().parents[1] / "ops" / "pending_reasons.json"
@@ -124,6 +125,23 @@ def ref_missing(ch: str | None) -> bool:
     return is_ref_missing(ch)
 
 
+def _top_real_pair(cands) -> tuple[int, str, float | None] | None:
+    """Return `(index, char, score)` for the first non-placeholder candidate in `cands`."""
+    for idx, cd in enumerate(cands or ()):
+        if not cd:
+            continue
+        ch = cd[0] if isinstance(cd, (list, tuple)) else cd
+        if isinstance(ch, str) and ch and ch not in PLACEHOLDERS:
+            score = cd[1] if isinstance(cd, (list, tuple)) and len(cd) > 1 else None
+            return idx, ch, score
+    return None
+
+
+def _all_placeholder_cands(c: "Cell") -> bool:
+    """True when `c.cands` is non-empty yet contains only placeholder chars (〓/□/○)."""
+    return bool(c.cands) and top_real_cand(c.cands) is None
+
+
 @dataclass
 class Cell:
     id: str
@@ -160,7 +178,7 @@ class Cell:
 
     @property
     def top(self) -> str | None:
-        return self.cands[0][0] if self.cands else None
+        return top_real_cand(self.cands)
 
     @property
     def group(self) -> dict | None:
@@ -173,7 +191,10 @@ class Cell:
     @property
     def strong_agree(self) -> bool:
         try:
-            return (self.has_ref and bool(self.char) and _same_sem(self.char, self.ref) and _same_sem(self.top, self.ref)
+            raw_top = self.cands[0][0] if self.cands else None
+            if raw_top in PLACEHOLDERS:
+                return False
+            return (self.has_ref and bool(self.char) and _same_sem(self.char, self.ref) and _same_sem(raw_top, self.ref)
                     and float(self.cands[0][1]) >= STRONG_AGREE_COV)
         except (TypeError, ValueError, IndexError):
             return False
@@ -183,7 +204,10 @@ class Cell:
         """机器字＝库首位且分 ≥ STRONG_AGREE_COV（不看整理本）：并格嫌疑（宽高比）遇到它不成立
         （全唐文 12-15 回测 65 册：宽高比命中 13,859 格，13,810 格库首位≥0.95，都是旦/且/之/王/人/入 这类扁字）。与 manager review/reasons.py 同改。"""
         try:
-            return bool(self.char) and self.char == self.top and float(self.cands[0][1]) >= STRONG_AGREE_COV
+            raw_top = self.cands[0][0] if self.cands else None
+            if raw_top in PLACEHOLDERS:
+                return False
+            return bool(self.char) and self.char == raw_top and float(self.cands[0][1]) >= STRONG_AGREE_COV
         except (TypeError, ValueError, IndexError):
             return False
 
@@ -215,7 +239,8 @@ def _row(cid: str) -> int:
 
 def ref_ocr_kind(c: Cell, ctx) -> str:
     """P01 细分（逐句同 manager `ref_ocr_kind`，GUJI-788 #41）：no_top／shift／codepoint／near／other。"""
-    if not c.cands and not c.char:
+    real_char = c.char if (c.char and c.char not in PLACEHOLDERS) else None
+    if top_real_cand(c.cands) is None and not real_char:
         return "no_top"
     if ctx is not None:
         rows = ctx.col_diff.get(_col(c.id)) or set()
@@ -401,8 +426,15 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
     "near_form_guard": _near_form,
     "lib_sparse_agree": lambda c, x: False,
     "lib_sparse_dissent": lambda c, x: _sparse(c, x),
-    "ref_ocr_diff": lambda c, x: c.ref_op == "replace" or "replace_align" in c.codes,
-    "lib_unrecognized": lambda c, x: (c.has_ref and c.char == c.ref) or (c.ref_by_design and not c.has_ref),
+    "ref_ocr_diff": lambda c, x: (
+        (c.ref_op == "replace" or "replace_align" in c.codes)
+        and not (_all_placeholder_cands(c) and (not c.char or c.char in PLACEHOLDERS))
+    ),
+    "lib_unrecognized": lambda c, x: (
+        (c.has_ref and c.char == c.ref)
+        or (c.ref_by_design and not c.has_ref)
+        or (c.has_ref and _all_placeholder_cands(c) and (not c.char or c.char in PLACEHOLDERS))
+    ),
     "ref_final_diff": lambda c, x: c.has_ref and c.char != c.ref,
 }
 
@@ -422,18 +454,21 @@ def lib_unrecognized_kind(c: Cell, ctx: Context | None = None) -> str:
     if c.ref_by_design and not c.has_ref:
         h = (c.evidence or {}).get("human_unbound") or {}
         return "human_unbound" if "human_unbound" in c.codes and h.get("char") and h.get("char") != c.char else "no_ref"
-    if not c.cands or c.top != c.ref:
+    hit = _top_real_pair(c.cands)
+    if hit is None or hit[1] != c.ref:
         return "lib_other"
+    idx, _top_ch, top_score = hit
     h = (c.evidence or {}).get("human_unbound") or {}
     if "human_unbound" in c.codes and h.get("char") and h.get("char") != c.char:
         return "human_unbound"
     if c.codes - REF_LIB_COORD_OK_CODES:
         return "doubt_blocked"
-    top = float(c.cands[0][1])
+    top = float(top_score) if top_score is not None else 0.0
     if top < LIB_UNREC_COV:
         return "low_cov"
     same = (ctx.are_variants if ctx is not None and ctx.are_variants else (lambda a, b: False))
-    if any(x and x != c.ref and not same(c.ref, x) and top - float(v) < LIB_UNREC_GAP for x, v, *_ in c.cands[1:6]):
+    rivals = [cd for cd in c.cands[idx + 1:] if cd and cd[0] not in PLACEHOLDERS][:5]
+    if any(x and x != c.ref and not same(c.ref, x) and top - float(v) < LIB_UNREC_GAP for x, v, *_ in rivals):
         return "near_rival"
     return "clear"
 
@@ -530,7 +565,11 @@ def classify(c: Cell, ctx: Context) -> str:
                     return "lib_sparse_dissent"
                 if c.codes & _GARBLE:
                     return "garble_gate"
-                if c.char != c.ref and (c.ref_op == "replace" or "replace_align" in c.codes):
+                if (
+                    c.char != c.ref
+                    and (c.ref_op == "replace" or "replace_align" in c.codes)
+                    and not (_all_placeholder_cands(c) and (not c.char or c.char in PLACEHOLDERS))
+                ):
                     return "ref_ocr_diff"          # 读坏格：机器读成别的字，归 P01 不归库（12-11，同 manager）
                 r = "lib_unrecognized"
         if r == "lib_unrecognized" and lib_unrecognized_kind(c, ctx) == "human_unbound":
