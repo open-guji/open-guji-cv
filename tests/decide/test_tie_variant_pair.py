@@ -257,12 +257,19 @@ def test_ref2_filled_char_with_variant_partner_is_held_even_when_lib_top_agrees(
     assert b.admit and c.admit and d.admit
 
 
-def test_variant_pair_inside_near_group_is_variant():
-    """同在一个形近组里的登记异体（賓賔 宫宮 塡填 宼寇 候𠉀，原五对白名单；愼慎 候𠋫 象𧰼 原来漏拦）：按对的定性判，就是异体。"""
-    from open_guji_cv.steps.seed_admit_pick import is_variant_hold_pair, is_variant_pair, variant_partners
-    for a, b in ("賓賔", "宫宮", "塡填", "宼寇", "候𠉀", "愼慎", "候𠋫", "象𧰼"):
-        assert is_variant_pair(a, b) and is_variant_pair(b, a) and is_variant_hold_pair(a, b), (a, b)
-        assert b in variant_partners(a) and a in variant_partners(b), (a, b)
+def test_variant_pair_inside_near_group_is_variant_but_only_whitelist_is_held():
+    """同在一个形近组里的登记异体：按对定性就是异体；异体拦只拦量过的五对，愼慎 候𠋫 象𧰼 㓂寇 不拦（2026-12-28 回放：一律拦只多退本来放对的格）。"""
+    from open_guji_cv.steps.admit_risks import _near_group_variants
+    from open_guji_cv.steps.seed_admit_pick import NEAR_VARIANT_HOLD_PAIRS, is_variant_hold_pair, is_variant_pair, variant_partners
+    held = ("賓賔", "宫宮", "塡填", "宼寇", "候𠉀")
+    assert NEAR_VARIANT_HOLD_PAIRS == {frozenset(p) for p in held}
+    for a, b in (*held, "愼慎", "候𠋫", "象𧰼", "㓂寇"):
+        want = a + b in held
+        assert is_variant_pair(a, b) and is_variant_pair(b, a), (a, b)
+        assert is_variant_hold_pair(a, b) == is_variant_hold_pair(b, a) == want, (a, b)
+        assert (b in variant_partners(a)) == (a in variant_partners(b)) == want, (a, b)
+        assert frozenset((a, b)) in _near_group_variants(), (a, b)          # ref_only_form 不管这些对
+    assert is_variant_hold_pair("眞", "真") and frozenset("眞真") not in _near_group_variants()      # 异体组里的对照旧拦
     for a, b in ("主王", "冠寇", "侯候", "侯𠋫", "補𥙷", "撫橅"):                      # 形近的不同字不算
         assert not is_variant_hold_pair(a, b), (a, b)
 

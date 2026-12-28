@@ -24,7 +24,7 @@
 - PATCH（12-28，暂归一到期日；**指纹变更：无**，不改表与 Step）：新增 `config/provisional_expiry.json`，暂归一兜底表 141 组逐组登记谁定的、依据、到期日、退出条件（34 组没查到单独出处，已标明），分三批到期（2027-01-31／02-28／03-31）。到期只提醒复核。守卫 `tests/groups/test_provisional_expiry.py`；補𥙷 要从兜底表拿掉，不登记。
 - PATCH（12-28，形近字组登记表第三期：同一对字只有一种定性；**指纹变更：`glyph_match`、`glyph_near`、`glyph_analyzer`、`glyph_final`、`align_ref`、`cell_state`、`group_decision`、`char_decide`、`decide_gate` 起过期**；`config/` 语料有改，**要随新底库一起发**）：
   - 字对关系表照抄 hanzi（397 行），永不并组表同步（多 仝全 勾句 祇祗 釆采 閒間）。两张人定表压过 `type_override.json`，后者与 hanzi 冲突的 12 条已删。各表冲突 32 → 2（隷𨽻、𨽻𨽾，hanzi 没单独查）。
-  - 登记表按对定性：`v2.json` 组里新增 `pair_types`、`subgroups`、`split`、`context_from`，读口 `near_registry.pair_type()`。第四步的异体判断改按对取，不再看组类型；`NEAR_VARIANT_HOLD_PAIRS` 白名单取消。定性变了 31 对（异义→异体 17、异体→异义 13、新增 補𥙷）。
+  - 登记表按对定性：`v2.json` 组里新增 `pair_types`、`subgroups`、`split`、`context_from`，读口 `near_registry.pair_type()`。第四步的异体判断改按对取，不再看组类型；异体拦的范围不变（形近组里夹着的异体对仍只拦原来五对，试过全拦只多退放对的格）。定性变了 31 对（异义→异体 17、异体→异义 13、新增 補𥙷）。
   - `cp_bu3` 撤掉：補𥙷 是一般形近字，不再归成 補。书配置里还写着它的当没写。
   - 混用字（己已巳、日曰、戍戌、千干、冑胄、天夭）不再按字形定：看图方法给出的字不算数（`abstain:mixed`），只按文意；千干 上的 `stroke_veto` 不再跑。日曰 保留宽高比一路。
   - 异义组缺省允许走文意（只放开，不增加文意反对拦截）。xjz 拆成 22 小组；chuo、men 是同一部首族，不拆。

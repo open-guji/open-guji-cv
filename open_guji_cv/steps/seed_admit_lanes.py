@@ -594,7 +594,9 @@ def _group_flow_variant_weak_pass(ctx: RunContext, page: int, out: list, amap: d
     `iron_near_pair`、原因 near_form_guard，不新增原因码，`evidence.iron_near_pair={weak_group:True, partner, margin, ref}`）。
     整理本对位字＝放行字的不动；没有任何 margin 数的（freq 表、ctx 强证据）不动。回放：4 格（全唐文 092:160:3:9、111:41:4:11、脉经 6:23:12:13、脉经1 1:5:6:12），
     438 个 group_flow 异体放行（本机已有包）里别的撑字 margin 都 ≥0.10。"""
+    from ..groups import near_registry as _nr
     from .seed_admit_pick import is_variant_pair
+    in_near = _nr.load().in_near_group          # 形近组里夹着的异体对（愼慎 等）不在这道闸量过的范围里
     n = 0
     hits: list[str] = []
     for col in out:
@@ -602,7 +604,7 @@ def _group_flow_variant_weak_pass(ctx: RunContext, page: int, out: list, amap: d
             if not rec.admit or rec.channel != "group_flow" or rec.provenance == "human" or not rec.char or getattr(rec, "sub", None):
                 continue
             g = (rec.evidence or {}).get("group") or {}
-            partners = [c for c in (g.get("members") or "") if c != rec.char and is_variant_pair(rec.char, c)]
+            partners = [c for c in (g.get("members") or "") if c != rec.char and is_variant_pair(rec.char, c) and not in_near(rec.char, c)]
             if not partners:
                 continue
             ms = [sv.get("margin") for sv in g.get("solvers") or () if sv.get("char") == rec.char and sv.get("margin") is not None]

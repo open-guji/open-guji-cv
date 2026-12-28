@@ -575,8 +575,8 @@ def _consensus_fallback(match: PageMatch, amap: dict, *, consensus: bool = True,
 @lru_cache(maxsize=4096)
 def is_variant_pair(a: str, b: str) -> bool:
     """a、b 互为异体：登记表里这一对的定性是 variant（`near_registry.pair_type`，一对字只有一种定性，与它们同在哪几个组无关），且不是文意组对。
-    「异体对换成整理本形」各路（`tie_to_ref`、整理本通道取整理本形的后处理 `_variant_tie_pass`）与异体拦共用这一个判法，别各写一份。
-    2026-12-28 前按组判、同属 near 组的一律不算，愼慎 候𠋫 象𧰼 与 寇的几种写法因此漏拦，另有五对白名单补拦；改按对判后白名单取消。"""
+    「异体对换成整理本形」各路（`tie_to_ref`、整理本通道取整理本形的后处理 `_variant_tie_pass`）共用这一个判法，别各写一份。
+    「异体拦」另看 `is_variant_hold_pair`。"""
     if a == b:
         return False
     from ..groups import near_registry as _nr
@@ -586,15 +586,25 @@ def is_variant_pair(a: str, b: str) -> bool:
     return _nr.load().pair_type(a, b) == "variant"
 
 
-#: 异体拦用的判法，2026-12-28 起就是 `is_variant_pair`（原来多一张五对白名单）；名字留着，manager 在用
-is_variant_hold_pair = is_variant_pair
+# 定性是异体、却同在一个形近组里的对（愼慎、㓂寇、象𧰼 等 14 对）里，异体拦只拦这五对（只退不放；CV0 12-24 定，CV3 量过格数）。
+# 其余九对不拦：2026-12-28 按对定性后试过一律拦，史記 03＋殿本 01 有这些字的 65 页上多退 6 格、全是本来放对的，没拦到错放。
+# 要加对，先拿回放量「多退几格、拦住几处错放」。
+NEAR_VARIANT_HOLD_PAIRS = frozenset(frozenset(p) for p in ("賓賔", "宫宮", "塡填", "宼寇", "候𠉀"))
+
+
+def is_variant_hold_pair(a: str, b: str) -> bool:
+    """异体拦用的判法：`is_variant_pair`，但同在一个形近组里的对只认 `NEAR_VARIANT_HOLD_PAIRS`。"""
+    if not is_variant_pair(a, b):
+        return False
+    from ..groups import near_registry as _nr
+    return frozenset((a, b)) in NEAR_VARIANT_HOLD_PAIRS or not _nr.load().in_near_group(a, b)
 
 
 def variant_partners(ch: str) -> frozenset:
-    """`ch` 的登记异体伴字（`is_variant_pair` 同一个判法）。没有伴字 → 空集。
+    """`ch` 的登记异体伴字（`is_variant_hold_pair` 同一个判法）。没有伴字 → 空集。
     备用参校本补来的字用它判「这个字有没有异体，没法只凭参校本定形」。"""
     from ..groups import near_registry as _nr
-    return frozenset(m for m in _nr.load().variant_partners(ch) if is_variant_pair(ch, m))
+    return frozenset(m for m in _nr.load().variant_partners(ch) if is_variant_hold_pair(ch, m))
 
 
 def tie_to_ref(match: PageMatch, refs: dict, gap: float) -> tuple[PageMatch, int]:

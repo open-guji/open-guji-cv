@@ -52,6 +52,14 @@ def _pairs() -> tuple[frozenset, frozenset]:
     return frozenset(allp), frozenset(var)
 
 
+@lru_cache(maxsize=1)
+def _near_group_variants() -> frozenset:
+    """定性是异体、却同在一个形近组里的对（愼慎、㓂寇 等）。`ref_only_form` 量过的范围不含它们（2026-12-28 前按组判，它们算形近），照旧只记不拦。"""
+    from ..groups.near_registry import load
+    reg = load()
+    return frozenset(p for p in _pairs()[1] if reg.in_near_group(*sorted(p)))
+
+
 #: 库首位证据按「首位－次位（登记异体）」分差分段给权重（CV4 12-23 康熙03 曲线，协调者采纳；参数 `ref_only_form.gap_weights` 可覆盖）：
 #: [(上界, 权重)]，分差 < 上界取该权重；超过最后一段权重 1。<0.005 首位对约 55–60%；0.005–0.02 约 80%；0.02–0.03 约 93%；≥0.03 约 98%。
 GAP_WEIGHTS: tuple = ((0.005, 0.0), (0.02, 0.4), (0.03, 0.8))
@@ -131,6 +139,7 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
     不能当判别证据——只记 evidence.lib_rival_absent，不拦（CV4／协调者 12-23；某书×字对确有错放由 GM4 补对手形刻例）。"""
     from .seed_admit_common import _demote
     allp, var = _pairs()
+    var = var - _near_group_variants()
     if not allp:
         return 0
     align = align or {}

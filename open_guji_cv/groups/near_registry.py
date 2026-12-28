@@ -190,6 +190,11 @@ class NearRegistry:
         ts = {self.groups[g].pair_type(a, b) for g in set(self._by_char.get(a, ())) & set(self._by_char.get(b, ()))} - {None}
         return "near" if "near" in ts else "variant" if ts else None
 
+    def in_near_group(self, a: str, b: str) -> bool:
+        """a、b 同在某个形近（near）组里——哪怕这一对自己是异体（愼慎 在 tsh、㓂寇 在 kgc）。几处「异体对不许只凭整理本放」的拦法
+        （`is_variant_hold_pair`、`ref_only_form`、`_group_flow_variant_weak_pass`）量过的范围不含这类对，用它划开。"""
+        return any(g.type == "near" and g.related(a, b) for g in self.groups_of(a) if b in g.chars)
+
     def variant_partners(self, ch: str) -> frozenset:
         """登记为 `ch` 的异体的字（`pair_type` 为 variant）。"""
         return frozenset(c for g in self._by_char.get(ch, ()) for c in self.groups[g].chars
