@@ -11,8 +11,8 @@ table_cells: {
   v: 1, image_size: [W,H],
   cells: [ { strip, r, kind:"cell"|"band", quad, weak,
              tab, at:[表格行, 表格列],     # 都从 1 数，空格也占号（12-27 前是 row＝第几个有字格）
-             chars: [ { key(tkey), col_id, slot_id, box, order, col, seq, touch, cross, note, fp, sig? } … ],
-             lines: [ {line, n, kind, note_from?} … ], gap_solo } … ]     # 短行含空行，见 table_layout.md
+             chars: [ { key(tkey), col_id, slot_id, box, order, col, seq, touch, cross, note, seg?, fp, sig? } … ],
+             lines: [ {line, n, kind, note_from?, seg?} … ], gap_solo } … ]     # 短行含空行，见 table_layout.md
 }
 ```
 - **坐标右上原点**（`x_tr = W−1−x`），`box=[x0,y0,x1,y1]` 半开，同 `quad_page`。

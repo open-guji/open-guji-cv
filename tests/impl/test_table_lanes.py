@@ -111,3 +111,9 @@ def test_middle_big_char_under_small_lines_goes_last():
     find_lines([c], EM)
     assert [ln.seg for ln in c.lines] == [1] * 8 + [2]
     assert c.mid is not None and not c.U[205:].any()
+
+
+def test_layout_line_keeps_seg_only_when_not_one():
+    from open_guji_cv.products.kinds.table_layout import TableLine
+    assert TableLine(line=4, n=1, kind="main", seg=2).model_dump() == {"line": 4, "n": 1, "kind": "main", "seg": 2}
+    assert TableLine(line=1, n=2, kind="main").model_dump() == {"line": 1, "n": 2, "kind": "main"}
