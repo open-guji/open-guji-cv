@@ -58,6 +58,9 @@ NOT_IN_FP: dict[tuple[str, str], str] = {
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.end_absorb"):
         "把列首尾格框外紧邻连续墨并进格／框外整字打列旗（cv e85be10／ae3122a，WYG 汉书02线 P0-B；12-26 批 1 已将 end_ink_absorb 退役固定开）；"
         "参数 dump 恒带 end_ink_absorb_rev（seg.end_absorb.END_ABSORB_REV），改吸收判据须升这个号让各书判过期",
+    ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.varpitch"):
+        "只在 col_varpitch 开时为候选池生成列内变距格网候选（缺省 False＝关，参数不进 dump，故关时产物逐字节不变，已登 code_equiv）；"
+        "开着时参数 dump 带 varpitch_rev（seg.varpitch.VARPITCH_REV），改判据须升这个号才让开了的书判过期",
     ("open_guji_cv.steps.column_warp", "open_guji_cv.seg.head_extend"):
         "只在 head_extend>0 时把抬头列窗口上界再上提（cv ae3122a，WYG 汉书02线 P0-B，缺省 0＝关，参数缺省被 pop 出 dump，故关时产物逐字节不变，已登 code_equiv）；"
         "开着时参数 dump 带 head_extend_rev（seg.head_extend.HEAD_EXTEND_REV，cv d114f75），改上提判据须升这个号才让开了的书判过期",

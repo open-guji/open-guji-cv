@@ -1788,7 +1788,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (),
     "cut_glyph_line": (), "adopt_rel": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "page_map_overrides": (),
-    "use_dzg_runs_spec": (), "end_cell_fix": (),
+    "use_dzg_runs_spec": (), "end_cell_fix": (), "col_varpitch": (),
 }
 #: 缺省开的开关：开着不进 dump。
 _DROP_IF_ON = ("layout_tail_empty", "page_map_expect",
@@ -2166,6 +2166,11 @@ class RowSegmentParams(BaseModel):
     #: 书级开关；False＝关（缺省，不进参数哈希，产物逐字节不变）。
     #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：新通道（备选切法列，经 align_ref alt_select: admit 才进下游）；放行类，门槛不放宽；文渊阁组层已开，别的书未量。**
     alt_cut: bool = False
+    #: **列内变距格线候选**（`seg/varpitch.py`，缺省关）：在 `row_segment` 候选池多加一个「变距格网」候选
+    #: （格数沿用现选、首末由墨行定、格高软约束 `[0.8, 1.25]×hm`、相邻格高比 `≤1.25`、线代价＝行墨＋连通笔画切割量）；
+    #: 只在现选有坏格或穿字、且新候选四项打分 `(坏格, 劈字, 格高不匀, 穿字)` 都不比现选差（至少一项严格更好）时才替换。
+    #: 缺省 `False`＝不进参数 dump、零指纹影响；开着时 dump 带 `varpitch_rev`（`VARPITCH_REV`）。
+    col_varpitch: bool = False
     #: **不认小注的备选**（2026-11-19 脉经，GUJI-774）：主切法认出雙行小注（有 jiazhu_a/b 格）的列，另按同样格网、
     #: 不认雙行小注再切一份放进 `alt_columns`，下游照 `alt_cut` 的路按列挑。起因：脉经左右结构的大字（則何肺脉眩瞤）
     #: 中间有白缝，被认成雙行小注劈成 a/b（第 1 册 4 段、2–6 册数十段）；几何量（墨高、缝宽、连通体）和真小注重叠分不开，
@@ -2350,6 +2355,9 @@ class RowSegmentParams(BaseModel):
             d["cover_tpl_rev"] = importlib.import_module("open_guji_cv.impl.wenben.tpl_dp").REV
         if self.big_head:
             d["big_head_rev"] = _big_head.BIG_HEAD_REV   # 并格判据一改，只让开了的书判过期
+        if self.col_varpitch:
+            from ..seg.varpitch import VARPITCH_REV
+            d["varpitch_rev"] = VARPITCH_REV
         if not self.alt_cut:
             d.pop("alt_cut", None)
         else:
@@ -3187,6 +3195,34 @@ class RowSegmentStep(Step):
             if r is None:
                 out.append(ColumnCells(ok=False, error="弹性 DP 无解", **base))
                 continue
+            if (p.col_varpitch and lay_cuts is None and not human_col and auto_slots is None
+                    and getattr(r, "_explore", None) is not None):
+                from ..seg import varpitch as _vp
+                if _vp.is_eligible_column(r.cells, prior_flags):
+                    _occ_vp = occ if lay is not None else {c_.slot for c_ in r.cells if c_.kind != "blank"}
+
+                    def _vp_score(cells_):
+                        _ks = _split_chars(img, cells_, gate.period, INK_THRESHOLD)
+                        _km = _mask_misses(cells_, _occ_vp)
+                        return (_ks + _km, _ks, _uneven(cells_, gate.period), _cut_rows(img, cells_, INK_THRESHOLD))
+
+                    _s_cur = _vp_score(r.cells)
+                    if _s_cur[0] > 0 or _s_cur[3] > 0:
+                        _nb_vp = _vp.propose_varpitch_bounds(
+                            img, r.cells, gate.period, content_x=gc.content_x, flags=prior_flags)
+                        if _nb_vp is not None:
+                            _n_vp, _alt_vp, _grid_vp, _bnd_vp = r._explore
+                            _rv = _seg(_n_vp, _alt_vp, bounds=_nb_vp)
+                            if _rv is not None:
+                                _j_vp = getattr(r, "_junk", None)
+                                if _j_vp is not None:
+                                    _junk(_rv, *_j_vp)
+                                _s_new = _vp_score(_rv.cells)
+                                if _vp.should_replace(_s_cur, _s_new):
+                                    r = _rv
+                                    prior_flags = list(prior_flags) + [
+                                        f"col_varpitch：坏格／劈字／格高不匀／穿字 "
+                                        f"{'/'.join(map(str, _s_cur))}→{'/'.join(map(str, _s_new))}"]
             r_explore = getattr(r, "_explore", None)       # 主切法试切时的参数（`alt_k` 的 judge／nojudge 备选照着重切）
             r = _finalize(r)
             judged = bool(bnet_flags)                      # 这列被字间判官挪过线
