@@ -273,7 +273,7 @@ def test_ai_pin_probes_do_not_change_admit():
 
 def test_policy_mode_env_and_off(monkeypatch):
     monkeypatch.delenv("GUJI_ADMIT_POLICY_MODE", raising=False)
-    assert AP.policy_mode() == "engine_tight"
+    assert AP.policy_mode() == "engine"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "off")
     assert AP.policy_mode() == "off"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "shadow")
@@ -285,7 +285,7 @@ def test_policy_mode_env_and_off(monkeypatch):
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "engine")
     assert AP.policy_mode() == "engine"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "bogus")
-    assert AP.policy_mode() == "engine_tight"
+    assert AP.policy_mode() == "engine"
 
     rec = AdmitRec(id="b:1:1:1", slot=1, admit=False, char=None, channel=None)
     page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])])
