@@ -124,3 +124,10 @@ def test_provider_failure_or_not_registered_stops(tmp_path):
             el.lifted_on_page(g.BOOK, g.PAGE, ex, human, {g.CID: U})
     finally:
         el.register_provider(None)
+
+
+def test_rule_row_page_needs_lift_too():
+    """规则行（版心列 not_text 等）所在页同样要有新鲜的失效名单（总管 12-28：任何原因的排除行，书文有真字都不许静默变 □）。"""
+    from open_guji_cv.clustering.exclusion_lift import page_needs_lift
+    recs = {"01:119:1:1": {"origin": "rule", "reason": "not_text"}, "01:5:1:1": {"origin": "pipeline", "reason": "not_text"}}
+    assert page_needs_lift(recs, 119) and not page_needs_lift(recs, 5)
