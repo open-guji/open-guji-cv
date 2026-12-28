@@ -116,15 +116,15 @@ def test_manager_api_exports_wenyi_for():
     assert manager_api.wenyi_groups_for("殿本") == wenyi.wenyi_groups_for("殿本")
 
 def test_mixed_wenyi_groups_enable_context():
-    """反向护栏：wenyi.json 里所有 wenyi_kind==mixed 的字组，在登记表（自身或 parent）里必须开 context=true。
-    zhou 挂在待拆的 xjz 杂物筐下，暂列豁免（xjz 拆分后移除）。"""
+    """反向护栏：wenyi.json 里所有 wenyi_kind==mixed 的字组，在登记表（自身，或 parent 里的混用字小组）里必须
+    开 context=true、不配看图方法；全书通用的还要能按 parent 找到自带处理方式的小组。"""
     reg = NR.load()
-    exempt_pending_split = {"zhou"}
     bad = {}
     for gid, e in wenyi.entries().items():
-        if e.get("wenyi_kind") != "mixed" or gid in exempt_pending_split:
+        if e.get("wenyi_kind") != "mixed":
             continue
         tgt = e.get("parent") or gid
-        if tgt not in reg.groups or not reg.handling_of(tgt)["context"]:
+        h = reg.get(tgt).handling_for(e["chars"]) if tgt in reg.groups else None
+        if h is None or not h["context"] or (e["layer"] == "global" and h["methods"]):
             bad[gid] = tgt
-    assert not bad, f"mixed wenyi groups missing handling.context=true: {bad}"
+    assert not bad, f"mixed wenyi groups not context-only: {bad}"

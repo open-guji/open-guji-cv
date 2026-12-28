@@ -46,15 +46,14 @@ def context_pairs() -> dict[str, set[str]]:
 
 @lru_cache(maxsize=1)
 def _near_group_mates() -> dict[str, set[str]]:
-    """形近字组登记表（near_groups/v2.json 注册组里 registry.kind=near_form）的组友 {字: 同组其他字}；异体组 variant 与 p:* 单立对不算。"""
+    """形近字组登记表（near_groups/v2.json 注册组里 registry.kind=near_form）的组友 {字: 同组其他字}（拆了小组的只算同一小组）；异体组 variant 与 p:* 单立对不算。"""
     from . import near_registry as NR
     m: dict[str, set[str]] = {}
     for g in NR.load().groups.values():
         if not g.registered or (g.raw.get("registry") or {}).get("kind", "near_form") != "near_form":
             continue
-        mem = set(g.chars)
-        for c in mem:
-            m.setdefault(c, set()).update(mem - {c})
+        for c in g.chars:
+            m.setdefault(c, set()).update(d for d in g.chars if g.related(c, d))      # 拆了小组的组（xjz）只算同一小组
     return m
 
 

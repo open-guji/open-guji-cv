@@ -10,7 +10,7 @@
   这些格也单列为 `ai_pin`。
 - witness3 的库首位取 `evidence.lane.lib`（放行字＝`lane.ref` 时），其余通道取 glyph_match 候选首位。
 - `norm`：书级码位归一表 `{另一码位: 本书写的字}`（如三国志 `别→別`，用户 11-10 定「真归一」）；库首位和放行字都先过它再比，归一后相同的不算「不同」。不给就不归一。
-- 异体对用 `seed_admit_pick.is_variant_pair`，形近对用 `near_registry.groups_of(types="near")`，不另抄判法。
+- 异体对用 `seed_admit_pick.is_variant_pair`，形近对用 `near_registry.pair_type`，不另抄判法。
 - **tie_gap 不是通道**（产物里没有标记）：按 `推算 tie_gap` 列反推——放行字在候选里、cov 差 ≤ gap、放行字≠库首位、两字同属 near 组或 variant 组；
   标「推算」，不是产物事实。开关开没开看 `char_decide/_manifest.jsonl` 的 `param_parts`（没有 `match_ref_tie_gap` 键＝关）。
 - **同一列两个产物的格 id 序列必须一致才取库首位**；不一致的列（如脉经 4 的 glyph_match 从 slot 3 起、char_decide 从 slot 1 起）这些放行格计 `mismatch_cells`，不进 `with_top`，免得拿到别格的候选报出假差异。
@@ -49,9 +49,7 @@ class ChannelRow:
 def _pairs(a: str, b: str) -> tuple[bool, bool]:
     from ..groups import near_registry as nr
     from ..steps.seed_admit_pick import is_variant_pair
-    reg = nr.load()
-    near = bool({g.id for g in reg.groups_of(a, types="near")} & {g.id for g in reg.groups_of(b, types="near")})
-    return is_variant_pair(a, b), near
+    return is_variant_pair(a, b), nr.load().pair_type(a, b) == "near"
 
 
 def admit_stats(vol_dir: str | Path, ai_cells: set | None = None,

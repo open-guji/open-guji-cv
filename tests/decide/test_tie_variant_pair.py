@@ -257,14 +257,14 @@ def test_ref2_filled_char_with_variant_partner_is_held_even_when_lib_top_agrees(
     assert b.admit and c.admit and d.admit
 
 
-def test_near_variant_hold_whitelist_pairs_are_held_but_is_variant_pair_unchanged():
-    """同属 near 组的五对登记异体（賓賔 宫宮 塡填 宼寇 候𠉀）：异体拦要拦，`is_variant_pair` 总规则不变（near 优先）。"""
-    from open_guji_cv.steps.seed_admit_pick import NEAR_VARIANT_HOLD_PAIRS, is_variant_hold_pair, is_variant_pair, variant_partners
-    assert len(NEAR_VARIANT_HOLD_PAIRS) == 5
-    for a, b in ("賓賔", "宫宮", "塡填", "宼寇", "候𠉀"):
-        assert not is_variant_pair(a, b) and is_variant_hold_pair(a, b) and is_variant_hold_pair(b, a), (a, b)
+def test_variant_pair_inside_near_group_is_variant():
+    """同在一个形近组里的登记异体（賓賔 宫宮 塡填 宼寇 候𠉀，原五对白名单；愼慎 候𠋫 象𧰼 原来漏拦）：按对的定性判，就是异体。"""
+    from open_guji_cv.steps.seed_admit_pick import is_variant_hold_pair, is_variant_pair, variant_partners
+    for a, b in ("賓賔", "宫宮", "塡填", "宼寇", "候𠉀", "愼慎", "候𠋫", "象𧰼"):
+        assert is_variant_pair(a, b) and is_variant_pair(b, a) and is_variant_hold_pair(a, b), (a, b)
         assert b in variant_partners(a) and a in variant_partners(b), (a, b)
-    assert not is_variant_hold_pair("主", "王")                                    # 别的 near 对不受影响
+    for a, b in ("主王", "冠寇", "侯候", "侯𠋫", "補𥙷", "撫橅"):                      # 形近的不同字不算
+        assert not is_variant_hold_pair(a, b), (a, b)
 
 
 def test_near_variant_hold_pair_demotes_ref_form_to_review():

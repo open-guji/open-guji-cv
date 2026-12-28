@@ -135,15 +135,15 @@ def load_lib(db: str | Path, embed: Callable[[list], np.ndarray], cache: Path | 
 
 def partners(path: str | Path | None = None) -> dict:
     """形近字组登记表里的同组字：`{"near": {字: {同组字}}, "variant": {…}}`（日曰、己已巳两组不收）。"""
-    if path is None:
-        from ..cv_root import cv_root
-        path = cv_root() / "config" / "near_groups" / "v2.json"
+    from ..groups import near_registry
     out = {"near": collections.defaultdict(set), "variant": collections.defaultdict(set)}
-    for gid, g in json.loads(Path(path).read_text(encoding="utf-8"))["groups"].items():
-        if gid in EXCL_GROUPS or g.get("type") not in out:
+    for gid, g in near_registry.load(path).groups.items():
+        if gid in EXCL_GROUPS:
             continue
-        for a in g["chars"]:
-            out[g["type"]][a].update(b for b in g["chars"] if b != a and not folded(a, b))
+        for a in g.chars:
+            for b in g.chars:
+                if (t := g.pair_type(a, b)) and not folded(a, b):
+                    out[t][a].add(b)
     return out
 
 

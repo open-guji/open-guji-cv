@@ -852,8 +852,7 @@ def _variant_over_click(clicked: str | None, ai: str, canon) -> bool:
         return True
     if any(clicked in cs and ai in cs for cs in _wy.groups().values()):
         return False
-    reg = _nr.load()
-    if {g.id for g in reg.groups_of(clicked, types="near")} & {g.id for g in reg.groups_of(ai, types="near")}:
+    if _nr.load().pair_type(clicked, ai) == "near":
         return False
     return variant_edge(clicked, ai).tier == "T1"
 

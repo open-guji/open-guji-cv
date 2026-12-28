@@ -336,21 +336,21 @@ def test_glyph_near_stroke_veto_end_to_end(tmp_path, models, monkeypatch):
 
 def test_glyph_near_skips_stroke_veto_on_jys_per_handling(tmp_path, models, caplog):
     """Sheldon 11-27：己已巳 只做文意、不做字形区分——登记表 jys 的 `handling.methods` 为 []。书配置照旧给 jys 挂 stroke_veto 时
-    3b 过渡期警告、跳过并计数（`PageNear.skipped_methods`），jys 整组不跑；qg（ref zy，handling 含 stroke_veto）照跑。"""
+    3b 过渡期警告、跳过并计数（`PageNear.skipped_methods`），jys 整组不跑。
+    qg（千干，ref zy）12-28 起是混用字小组，也只按文意分：zy 组本身许 stroke_veto，小组的 handling 是 []，照样跳过。"""
     import logging
 
     from open_guji_cv.groups import near_registry as NR
 
     assert NR.handling_of("jys")["methods"] == [] and "stroke_veto" in NR.handling_of("zy")["methods"]
+    assert NR.load().get("zy").handling_for("千干")["methods"] == []
     mf = models["base"]
     ctx, _ = _e2e_setup(tmp_path, mf)
     with caplog.at_level(logging.WARNING, logger="open_guji_cv.groups.near_registry"):
         p = ctx.params_for(_glyph_near_step())
-    assert set(p.groups) == {"qg"}
-    assert p.methods_sha == f"qg:{NM.method_fingerprint('stroke_veto', _spec(mf, 'qg'))}"
+    assert not p.groups
     assert any("jys:stroke_veto" in r.getMessage() for r in caplog.records)
     pn = run_steps(ctx, 1, ["glyph_near"])["glyph_near"]
-    assert pn.skipped_methods == ["jys:stroke_veto"]
-    assert pn.model_dump()["skipped_methods"] == ["jys:stroke_veto"]
-    assert {r.group for v in pn.by_id_all().values() for r in v} == {"qg"}
-    assert set(pn.models) == {"stroke_veto:qg"}
+    assert pn.skipped_methods == ["jys:stroke_veto", "qg:stroke_veto"]
+    assert pn.model_dump()["skipped_methods"] == ["jys:stroke_veto", "qg:stroke_veto"]
+    assert not pn.by_id_all() and not pn.models

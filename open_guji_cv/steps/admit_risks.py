@@ -36,9 +36,10 @@ def _pairs() -> tuple[frozenset, frozenset]:
             cs = list(g.chars)
             for i, a in enumerate(cs):
                 for b in cs[i + 1:]:
-                    if a != b:
+                    t = g.pair_type(a, b)        # 按对的定性（不看组类型）；拆了小组的不同小组不算对
+                    if t:
                         allp.add(frozenset((a, b)))
-                        if g.type == "variant":
+                        if t == "variant":
                             var.add(frozenset((a, b)))
     except Exception:            # noqa: BLE001
         pass
@@ -405,12 +406,14 @@ CTX_OPPOSE_SHAPE_ONLY = frozenset({frozenset("刺剌")})
 
 @lru_cache(maxsize=1)
 def ctx_oppose_pairs() -> frozenset:
-    """上下文可以拦的字对（无序对）：近形登记表 `handling.context` 为真的组，加混用字组登记表（`wenyi.json`，用户定按文意判的，如天夭）。
+    """上下文可以拦的字对（无序对）：近形登记表 `handling.context` 为真、且是第四步方法里有文意或人定的组（`context_from`；缺省许文意的
+    不算，见下），加混用字组登记表（`wenyi.json`，用户定按文意判的，如天夭）。
     登记成异体的对、`VariantMap` 同语义的对不算：同义异体只按字形判（用户 12-23）；没登记的组缺省不拦（CV0／CV4 12-24）；
     `CTX_OPPOSE_SHAPE_ONLY` 里照刻形录的对也不算。"""
     from ..clustering.variants import VariantMap
     from ..groups import near_registry, wenyi
-    groups = [g.chars for g in near_registry.load().groups.values() if g.type != "variant" and g.handling["context"]]
+    groups = [g.chars for g in near_registry.load().groups.values()
+              if g.type != "variant" and g.handling["context"] and g.raw.get("context_from") != "default"]
     groups += wenyi.groups().values()
     sem, var = VariantMap.load().semantic, _pairs()[1]
     return frozenset(p for cs in groups for a in cs for b in cs if a != b

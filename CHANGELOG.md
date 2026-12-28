@@ -22,6 +22,12 @@
 ## [未发版]
 
 - PATCH（12-28，暂归一到期日；**指纹变更：无**，不改表与 Step）：新增 `config/provisional_expiry.json`，暂归一兜底表 141 组逐组登记谁定的、依据、到期日、退出条件（34 组没查到单独出处，已标明），分三批到期（2027-01-31／02-28／03-31）。到期只提醒复核。守卫 `tests/groups/test_provisional_expiry.py`；補𥙷 要从兜底表拿掉，不登记。
+- PATCH（12-28，形近字组登记表第三期：同一对字只有一种定性；**指纹变更：`glyph_match`、`glyph_near` 等读登记表的步及 `align_ref`、`group_decision`、`char_decide` 起过期**，步骤清单以 `scripts/check_fp_change.py` 为准；`config/` 语料有改，**要随新底库一起发**）：
+  - 字对关系表照抄 hanzi（397 行），永不并组表同步（多 仝全 勾句 祇祗 釆采 閒間）。两张人定表压过 `type_override.json`，后者与 hanzi 冲突的 12 条已删。各表冲突 32 → 2（隷𨽻、𨽻𨽾，hanzi 没单独查）。
+  - 登记表按对定性：`v2.json` 组里新增 `pair_types`、`subgroups`、`split`、`context_from`，读口 `near_registry.pair_type()`。第四步的异体判断改按对取，不再看组类型；`NEAR_VARIANT_HOLD_PAIRS` 白名单取消。定性变了 31 对（异义→异体 17、异体→异义 13、新增 補𥙷）。
+  - `cp_bu3` 撤掉：補𥙷 是一般形近字，不再归成 補。书配置里还写着它的当没写。
+  - 混用字（己已巳、日曰、戍戌、千干、冑胄、天夭）不再按字形定：看图方法给出的字不算数（`abstain:mixed`），只按文意；千干 上的 `stroke_veto` 不再跑。日曰 保留宽高比一路。
+  - 异义组缺省允许走文意（只放开，不增加文意反对拦截）。xjz 拆成 22 小组；chuo、men 是同一部首族，不拆。
 - PATCH（12-28，形近字表冲突检查；**指纹变更：无**，不改任何表与 Step）：新增 `scripts/check_near_conflicts.py`，列出字对关系表、永不并组表、登记表 v2、类型人定覆盖、混用字表之间的冲突（现 32 条：判 C 却当异体 17、判 V 却当异义 4、永不并组却当异体 1、异义对落在同一异体连通块 5、混用字还挂看图方法 4、混用字文意关着 1），快照 `doc/3-识字/near_conflicts.json`；守卫 `tests/guards/test_near_conflicts.py` 拦新增冲突（已知的在同目录基线文件，只减不增），并核对《形近字组登记表》《字组规范》里由脚本写入的数量。
 
 - PATCH（CV0 12-28；**指纹变更：`group_decision`、`char_decide` 起过期**）：切分类旧票（`v=seg_defect` 带字）过期不认字——投票后同一 u 另有字不同的记录，或身份账查得到投票后重切过的，不认票上的字，转待审（`feedback/stale_cut.py`）；只凭后写的 AI 记录判过期的，AI 字也不直接出、整格待审。票本身保留，普通定字票不受影响。回放殿本／康熙／脉经只变 1 格（殿本 28:6:8:6 馭→待审）。
@@ -60,8 +66,6 @@
   - 联动外部仓 PR：`open-guji/guji-manager#2505`（内部候选表按置信度排序不再强排 `ref` 第一）、`open-guji-core/guji-scada#13`（增采 `methods_sha`/`ckpt`/`charset` 与 `read_%` 指标保底同步）。
 ` 下追加条目。
 
-<<<<<<< HEAD
-=======
 - PATCH（CV3 12-27，开关清理批 6＋性质化＋遥测守护；**指纹变更：无**，`glyph_match`/`cell_traits`/`glyph_ocr`/`rare_candidates` 4 步 `params_hash` 逐位零变化〔`in_dump="always"` 补回原值〕；`corpus_pin` 去掉残留非步骤名 `glyph_agree`）：
   - 结合 D1＋`guji-jobs` 全量 22,168 条任务 `job.spec` 零覆写审计，退役 9 项字段并收成模块常量：`glyph_match.{same_cov,same_wmax,cell_budget_s}`（`never`）、`glyph_match.max_candidates=5`、`cell_traits.cellq_keep=0.3`、`glyph_ocr.topk=50`、`rare_candidates.{k=10,struct_rerank=False,struct_probe=""}`（`always`），重生成 `doc/3-识字/步骤与产物.md`。
   - 新增 CV3 性质驱动配置层 `core/read_properties.py`（`carrier`/`taboo_strokes`/`is_dictionary`，纯数据零 `code_hash` 影响）及单测 `tests/core/test_read_properties.py`。
@@ -72,7 +76,6 @@
 
 - PATCH（CV3 12-27，开关清理批 5；**指纹变更：无**，`params_hash` 逐位不变〔缺省关、`in_dump="never"`〕；代码 hash 随 `glyph_vis` 改动变，3e 缺省关、没开的书产物不变）：退役 `glyph_vis.accept_legacy`（全库零覆写的 A/B 开关，旧 vis1 答案看过前后文，Step 不再认），登记 `core/retired_params.py`，`vis_queue` 同步不再认 legacy，重生成 `doc/3-识字/步骤与产物.md`。依据：SCADA `read_steps`、D1 覆写扫描（Step 3 各开关逐册覆写统计，见 `doc/3-识字/开关性质化方案.md`）。
 
->>>>>>> cc23642 (CV3 开关清理批6＋性质化＋遥测守护：退役9项零覆写字段、新增read_properties、补env.pins与near_groups守护)
 ## [未发版]
 
 ## [0.12.50] - 2026-12-27
