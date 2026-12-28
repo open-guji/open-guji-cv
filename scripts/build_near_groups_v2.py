@@ -18,7 +18,13 @@
 - 剔除名单 `config/near_groups_drop.tsv` 里的对，没有手工／人裁／刻形（shape）来源的不收（同 `build_near_groups.py merge`）；
 - 单立字对组的类型**派生**（2026-11-30 Sheldon 同意，不再从「`near_groups.json` 的 src 有没有 variant」推）：这一对的
   `dict.class` 是 `same`（人定字对表判 V，或关系库里 ≥2 个字典家族认异体，或有刻本实证边）→ variant，其余 → near；
-  `config/near_groups/type_override.json` 是最后一层人工覆盖（2026-11-28 Sheldon：pair_clf 来的 侣侶 记 variant、凊淸 保持 near）；
+  再叠 `config/near_groups/type_override.json` 的人工覆盖（2026-11-28 Sheldon：pair_clf 来的 侣侶 记 variant、凊淸 保持 near）；
+  字对关系表（真源 hanzi 仓）与永不并组表已判的对以那两张表为准，压过 type_override（2026-12-28）；
+- **一对字只有一种定性**（2026-12-28）：组可以混类，对不可以。组内某对的定性与组的 `type` 不同，写进该组的 `pair_types`
+  （`decide_pair_types`：两张人定表 > 混用字＝near > type_override > near 组里归并成一个字的＝variant > 组类型，near 优先）；
+- **小组**（2026-12-28）：`config/near_groups/subgroups.json` 把凑在一起的大组拆成真正相关的小组（写进 `subgroups`，`split: true`，
+  不在同一小组的两个字当作没有关系）；`wenyi.json` 里带 `parent` 的全书混用组（冑胄 千干 戍戌）并成所属大组的一个小组，
+  自带「只按文意」的处理方式。大组的 id、判法、模型都不动；
 - 每个字对带两个派生字段（同日）：`dict`＝字典与人定怎么说（`pair_dict`），`scope`＝这对字为什么像、在多大范围内像
   （`pair_scope`：font 字体级／ids 结构级／books 只在 `scope_books` 这几部书的刻形里近／hand 人工登记／none）。
   证据来自人定字对表 `config/dicts/variants.pairkind.tsv`、关系库核心包 `config/hanzi/core/edges.tsv`（按来源家族去重，
@@ -55,6 +61,9 @@ ADMIT_METHODS = frozenset({"cnn_small", "rr_shape", "wu_shape", "hou_shape", "pa
 #: 第四步 group_flow 里看图的解法：`groups/flow.IMG_SOLVERS` 加 `near_p`（读 3b cnn_small 的校准 p）
 FLOW_IMG_EXTRA = frozenset({"near_p"})
 HANDLING = ROOT / "config" / "near_groups" / "handling.json"
+SUBGROUPS = ROOT / "config" / "near_groups" / "subgroups.json"
+#: 混用字小组的处理方式：只按文意，不配看图方法（用户 11-27、12-14、12-23 定）
+MIXED_HANDLING = {"methods": [], "context": True, "aspect": False, "action": "evidence", "threshold": None}
 PAIR_PREFIX = "p:"
 #: `dict.class` 的取值（字典与人定对一对字的说法，次序即 `n_pairs_by_class` 的次序）
 DICT_CLASSES = {"same": "同一个字：人定字对表判 V，或 ≥2 个字典家族认异体，或有刻本实证边",
@@ -75,7 +84,10 @@ DOC = ("形近字组登记表（scripts/build_near_groups_v2.py 生成，勿手�
        "shape＝config/near_groups/shape_pairs.json（第四步书级刻形判法的字对，只给 3b ref，现役护栏与分流不读）、"
        "pair_clf:<书>＝该书的按对分类器文件。"
        "type 只有 near（形近异义）与 variant（异体，同义异码）两类；fold＝组内异体 → 它归的字（near 组里的异体归并）。"
-       "单立字对组的 type 从该对的 dict.class 派生（same → variant，其余 near；type_override.json 人定覆盖）。"
+       "单立字对组的 type 从该对的 dict.class 派生（same → variant，其余 near；type_override.json 人定覆盖，字对关系表与永不并组表再盖）。"
+       "pair_types＝组内定性与组 type 不同的对（一对字全表只有一种定性，按对判断看它，不看组 type）；"
+       "subgroups＝组内的小组（混用字小组带 wenyi 与自己的 handling），split 为 true 时不在同一小组的两个字没有关系；"
+       "context_from＝handling.context 的来由（flow 第四步方法里有文意、hand 人定、default 缺省）。"
        "字对的派生字段：dict＝字典与人定怎么说（class 见 dict_classes；fams 认异体的字典家族、human 人定字对表 V／C、"
        "distinct 有永不并组负边、other 别的关系）；scope＝为什么像（见 scopes），scope 为 books 时 scope_books 列出是哪几部书。"
        "methods＝第四步 group_flow 的方法数组（按顺序）；handling＝本组处理方式：handling.methods 允许用的 3b 看图方法"
@@ -331,6 +343,84 @@ def read_type_override(path: Path) -> dict[str, str]:
     return out
 
 
+def read_decided(root: Path = ROOT) -> dict[str, str]:
+    """两张人定表对字对的判定 → {对: 类型}：字对关系表 V → variant、C → near；永不并组表 → near（与 V 打架时 near）。"""
+    from open_guji_cv.pair_kind import load_pair_kinds
+    cfg = Path(root) / "config"
+    out = {pair_key(*k): ("variant" if v == "V" else "near")
+           for k, v in load_pair_kinds(cfg / "dicts" / "variants.pairkind.tsv").items()}
+    for a, b in json.loads((cfg / "variants" / "never_group.json").read_text(encoding="utf-8"))["pairs"]:
+        out[pair_key(a, b)] = "near"
+    return out
+
+
+def read_subgroups(path: Path = SUBGROUPS) -> dict[str, list[str]]:
+    """人定小组 `config/near_groups/subgroups.json` → {注册组 id: [小组的字…]}。没有文件 → {}。"""
+    if not Path(path).exists():
+        return {}
+    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    return {gid: [str(x) for x in e["subgroups"]] for gid, e in (doc.get("groups") or {}).items()}
+
+
+def read_mixed(path: Path = ROOT / "config" / "near_groups" / "wenyi.json") -> dict[str, dict]:
+    """`wenyi.json` 里所有书通用的混用字组 → {组 id: {"chars": 字, "parent": 所属注册组或 None}}。"""
+    from open_guji_cv.groups import wenyi
+    return {gid: {"chars": "".join(e["chars"]), "parent": e.get("parent")} for gid, e in wenyi.entries(path).items()
+            if e.get("wenyi_kind") == "mixed" and e.get("layer") == "global"}
+
+
+def group_subgroups(groups: dict[str, dict], split: dict[str, list[str]], mixed: dict[str, dict]) -> None:
+    """就地写 `subgroups`／`split`。小组：{"chars": [按码位序], 混用字另带 "wenyi": 组 id 与 "handling"}。
+    拆了的组（`split`）每个成员都要落在某个小组里，否则报错。"""
+    for gid in sorted(set(split) | {m["parent"] for m in mixed.values() if m["parent"]}):
+        if gid not in groups:
+            raise ValueError(f"小组所属的组 {gid} 登记表里没有")
+        g, mem = groups[gid], set(groups[gid]["chars"])
+        subs = [{"chars": sorted(m["chars"]), "wenyi": wid, "handling": {**MIXED_HANDLING, "methods": []}}
+                for wid, m in sorted(mixed.items()) if m["parent"] == gid]
+        subs += [{"chars": sorted(cs)} for cs in split.get(gid, ())]
+        for x in subs:
+            if len(x["chars"]) < 2 or not set(x["chars"]) <= mem:
+                raise ValueError(f"组 {gid} 的小组 {''.join(x['chars'])} 不对：至少两个字，且都要是组员")
+        if len({tuple(x["chars"]) for x in subs}) != len(subs):
+            raise ValueError(f"组 {gid} 的小组有重复")
+        if gid in split:
+            left = mem - {c for x in subs for c in x["chars"]}
+            if left:
+                raise ValueError(f"组 {gid} 拆了小组，但 {''.join(sorted(left))} 不在任何小组里")
+            g["split"] = True
+        g["subgroups"] = subs
+
+
+def group_pairs(g: dict) -> list[str]:
+    """一组里算得上「一对」的字对（拆了小组的只算同一小组的）。"""
+    import itertools
+    sets = [x["chars"] for x in g["subgroups"]] if g.get("split") else [g["chars"]]
+    return sorted({pair_key(a, b) for cs in sets for a, b in itertools.combinations(sorted(set(cs)), 2)})
+
+
+def decide_pair_types(groups: dict[str, dict], decided: dict[str, str], override: dict[str, str], mixed: dict[str, dict]) -> None:
+    """就地写 `pair_types`：每对字全表只有一种定性（次序见模块头），与组 `type` 不同的才写。"""
+    mx = [set(m["chars"]) for m in mixed.values()]
+    where: dict[str, list[str]] = {}
+    for gid, g in groups.items():
+        for k in group_pairs(g):
+            where.setdefault(k, []).append(gid)
+    for k, gids in where.items():
+        gs = [groups[x] for x in gids]
+        if any(k[0] in m and k[1] in m for m in mx):
+            t = "near"
+        elif k in decided or k in override:
+            t = decided.get(k) or override[k]
+        elif any(g["type"] == "near" and g.get("fold") and g["fold"].get(k[0], k[0]) == g["fold"].get(k[1], k[1]) for g in gs):
+            t = "variant"
+        else:
+            t = "near" if any(g["type"] == "near" for g in gs) else "variant"
+        for g in gs:
+            if g["type"] != t:
+                g.setdefault("pair_types", {})[k] = t
+
+
 def _flow_img() -> frozenset:
     from open_guji_cv.groups.flow import IMG_SOLVERS
     return frozenset(IMG_SOLVERS) | FLOW_IMG_EXTRA
@@ -349,7 +439,8 @@ def default_handling(g: dict, methods: list | None = None, gid: str | None = Non
     - `methods`：注册组里有只吃字块图的方法（`shape_stage.shape_methods`）→ flow_shape（5a.2 字组看图判法，结构拆分 A4）；
       主数组里有搬进 3b 的只看图解法 → 各 `flow_solver.<解法>`（4d 清理，2026-11-28）；
       各组都许 pair_clf（5a.3 按书字对分类器，挂哪对由书的分类器文件定，A4）与 group_disc（同一份文件的多成员版，Q4）；别的看图方法要人定，写在 handling.json；
-    - `context`：第四步 group_flow 的方法（`methods`／`review_methods`／`form_methods`）里有文意 `ctx` → true；
+    - `context`：形近异义（near）组 → true（不同的字，缺省许按文意判；2026-12-28）；异体组看第四步 group_flow 的方法
+      （`methods`／`review_methods`／`form_methods`）里有没有文意 `ctx`；
     - `aspect`：false（现役宽高比只有 seed_admit `_fold_pass` 对日曰一组，日曰在 handling.json 里定 true）；
     - `action`：group_flow 有看图解法（`flow.IMG_SOLVERS`＋`near_p`），或 `methods` 里有现役会放行／改字的 3b 方法
       （`ADMIT_METHODS`）→ admit，否则 evidence；
@@ -361,7 +452,7 @@ def default_handling(g: dict, methods: list | None = None, gid: str | None = Non
         methods = (["flow_shape"] if gid and shape_methods(gid) else []) + flow_solvers(gid) + ["pair_clf", "group_disc"]
     ms = list(methods)
     admit = bool(flow & _flow_img()) or bool(set(ms) & ADMIT_METHODS)
-    return {"methods": ms, "context": "ctx" in flow, "aspect": False, "action": "admit" if admit else "evidence",
+    return {"methods": ms, "context": g.get("type") == "near" or "ctx" in flow, "aspect": False, "action": "admit" if admit else "evidence",
             "threshold": None}
 
 
@@ -406,7 +497,8 @@ def _handling(g: dict, over: dict | None, gid: str | None = None) -> dict:
 def build(reg: list[dict], pairs: dict[str, dict], book_pairs: dict[str, tuple[dict, dict]] | None = None,
           book_gn: dict[str, dict] | None = None, font_tau: float | None = None,
           type_override: dict[str, str] | None = None, handling: dict[str, dict] | None = None,
-          evidence: dict[str, dict] | None = None) -> dict:
+          evidence: dict[str, dict] | None = None, decided: dict[str, str] | None = None,
+          split: dict[str, list[str]] | None = None, mixed: dict[str, dict] | None = None) -> dict:
     """纯函数：注册组 ＋ 字对来源 ＋ 书级输入 → `near_groups/2` 整张表（dict，键序确定）。
 
     - `reg`：`registry_groups()` 的形状；`pairs`：{对: {"src": {标签}, …}}；
@@ -414,6 +506,8 @@ def build(reg: list[dict], pairs: dict[str, dict], book_pairs: dict[str, tuple[d
     - `type_override`：{对: 类型}，单立字对组的类型人定覆盖（只管 `p:` 组；对没进表就不起作用）；
     - `evidence`：{对: `repo_pair_evidence` 的形状}，字典、人定与字形证据；没给的对当「字典无关系、无额外字形证据」。
       每个字对由它派生 `dict`／`scope`（`scope_books`），单立字对组的类型由 `dict.class` 派生；
+    - `decided`：{对: 类型}，两张人定表的判定（`read_decided`），压过 `type_override`；
+    - `split`：{注册组: [小组的字…]}（`read_subgroups`）；`mixed`：全书混用字组（`read_mixed`）；
     - `handling`：{组 id: {键: 值}}，处理方式人定值（`read_handling`），盖过 `default_handling`；组 id 不在表里报错
       （书级输入并进来的单立字对组也可以写）。"""
     book_pairs = book_pairs or {}
@@ -421,6 +515,8 @@ def build(reg: list[dict], pairs: dict[str, dict], book_pairs: dict[str, tuple[d
     book_gn = book_gn or {}
     type_override = type_override or {}
     evidence = evidence or {}
+    decided = decided or {}
+    mixed = mixed or {}
     allp: dict[str, dict] = {}
     for k, e in pairs.items():
         _merge_pair(allp.setdefault(k, {}), e)
@@ -449,7 +545,7 @@ def build(reg: list[dict], pairs: dict[str, dict], book_pairs: dict[str, tuple[d
         gids = covering(key)
         if not gids:
             gid = PAIR_PREFIX + key
-            typ = type_override.get(key) or ("variant" if e["dict"]["class"] == "same" else "near")
+            typ = decided.get(key) or type_override.get(key) or ("variant" if e["dict"]["class"] == "same" else "near")
             groups[gid] = {"chars": [key[0], key[1]], "type": typ, "methods": [], "src": []}
             gids = [gid]
         for gid in gids:
@@ -480,8 +576,13 @@ def build(reg: list[dict], pairs: dict[str, dict], book_pairs: dict[str, tuple[d
     unknown = sorted(set(handling) - set(groups))
     if unknown:
         raise ValueError(f"handling 里的组 {unknown} 登记表里没有（组 id 写错了？）")
+    group_subgroups(groups, split or {}, mixed)
+    decide_pair_types(groups, decided, type_override, mixed)
     for gid, g in groups.items():
         g["handling"] = _handling(g, handling.get(gid), gid)
+        flow = {m for k in ("methods", "review_methods", "form_methods") for m in g.get(k) or ()}
+        if g["handling"]["context"]:
+            g["context_from"] = "hand" if "context" in handling.get(gid, {}) else "flow" if "ctx" in flow else "default"
 
     order = sorted(groups, key=lambda g: (g.startswith(PAIR_PREFIX), g))
     groups = {gid: dict(sorted(groups[gid].items())) for gid in order}
@@ -528,7 +629,8 @@ def build_from_repo(pair_clf: dict[str, Path] | None = None, glyph_near: dict[st
     keys = set(pairs) | {k for src, _ in bp.values() for k in src}
     return build(registry_groups(), pairs, bp, bg, font_tau=FONT_TAU,
                  type_override=read_type_override(ROOT / "config" / "near_groups" / "type_override.json"),
-                 handling=read_handling(HANDLING), evidence=repo_pair_evidence(keys, ROOT))
+                 handling=read_handling(HANDLING), evidence=repo_pair_evidence(keys, ROOT),
+                 decided=read_decided(ROOT), split=read_subgroups(), mixed=read_mixed())
 
 
 def dumps(table: dict) -> str:

@@ -1,10 +1,8 @@
-# cp_bu3 補𥙷（同义）
+# cp_bu3 補𥙷（已撤，2026-12-28）
 
-<!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
-> 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 補𥙷；类型 **同义**（`variant`）；归 `CODEPOINT_GROUPS`。
-> 3b 看图方法 `handling.methods`：**pair_clf group_disc**；文意 关、宽高 关、action `evidence`、门槛 —。
-> 第四步 group_flow 方法数组：`codepoint`（combine=first）。
-<!-- /登记表块 -->
+> 用户 2026-12-24 定：補𥙷 不是混用字，只是一般形近字，按字形和文意区分。注册组 cp_bu3（码位归一成 補）因此撤掉，
+> 改登记为单立形近对 `p:補𥙷`。册配置 `group_flow` 里还写着 cp_bu3 的照样能载入，当没写（`registry.RETIRED`）。
+> 书层 `codepoints` 里的「𥙷 → 補」不归本仓，要各书另撤。以下是撤掉前的记录。
 
 ## 字形差别
 補𥙷：同一个字的不同写法，sheldon 已在工作区 `config/codepoints.yaml` 定「𥙷 → 補」（暂归一，见 README 第二节「已有码位归一登记」里「组外异体对 45 对」一行；2026-10-26 全册任务 01 的定码位页）。

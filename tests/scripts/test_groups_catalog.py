@@ -11,7 +11,7 @@ from open_guji_cv.groups import near_registry as NR
 def _row(**kw):
     r = {"id": "xx", "name": "甲乙", "members": "乙甲", "kind": "不同义", "table": "GROUPS", "type": "near",
          "m3b": "—（不做字形区分）", "context": "开", "aspect": "关", "action": "evidence", "threshold": "—", "hnote": "",
-         "flow": "ctx", "combine": "agree", "files": "", "bank": "", "overlaps": "", "note": "", "card": False}
+         "flow": "ctx", "combine": "agree", "files": "", "bank": "", "overlaps": "", "note": "", "pairs": "", "card": False}
     r.update(kw)
     return r
 

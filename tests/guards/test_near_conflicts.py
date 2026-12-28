@@ -53,7 +53,7 @@ def _tables() -> cnc.Tables:
     return cnc.Tables(
         groups={"p:甲乙": {"chars": ["甲", "乙"], "type": "variant", "handling": OFF},
                 "p:丙丁": {"chars": ["丙", "丁"], "type": "near", "handling": OFF},
-                "fam": {"chars": ["子", "丑", "寅"], "type": "near", "fold": {"丑": "子"}, "handling": OFF, "src": ["registry"]},
+                "fam": {"chars": ["子", "丑", "寅"], "type": "near", "pair_types": {cnc.key(*"子丑"): "variant"}, "handling": OFF, "src": ["registry"]},
                 "mix": {"chars": ["天", "地"], "type": "near", "handling": WENYI, "src": ["registry"]}},
         kinds={cnc.key(*"甲乙"): ("V", "人定", ""), cnc.key(*"丙丁"): ("C", "人定", ""), cnc.key(*"子丑"): ("V", "人定", "")},
         never={cnc.key(*"丙丁")},
@@ -83,6 +83,7 @@ def _group(gid, chars, typ):
     (lambda t: t.kinds.update({cnc.key(*"丙寅"): ("V", "人定", "")}) or _group("p:丙寅", "丙寅", "near")(t), "v_but_near", "丙寅"),
     (lambda t: t.never.add(cnc.key(*"甲乙")), "never_but_variant", "甲乙"),
     (lambda t: t.never.add(cnc.key(*"子丑")), "never_but_v", "子丑"),
+    (lambda t: _group("p:子丑", "子丑", "near")(t), "two_types", "子丑"),
     (lambda t: _group("p:丙戊", "丙戊", "variant")(t) or _group("p:丁戊", "丁戊", "variant")(t), "near_in_variant_component", "丙丁"),
     (lambda t: t.groups["mix"].update(handling={"methods": ["pair_clf"], "context": True}), "mixed_image_methods", "天地"),
     (lambda t: t.groups["mix"].update(handling={"methods": [], "context": False}), "mixed_context_off", "天地"),

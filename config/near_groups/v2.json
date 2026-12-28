@@ -1,6 +1,6 @@
 {
  "format": "near_groups/2",
- "_doc": "形近字组登记表（scripts/build_near_groups_v2.py 生成，勿手改；读口 open_guji_cv/groups/near_registry.py，schema 与来源见 doc/3-识字/形近字组登记表.md）。groups 的键是组 id：注册字组表的组 id 照旧，其余字对单立 p:<两字>。src：registry＝注册字组表、hand＝config/near_groups/registry.json 的 veto_pairs／veto_pair_groups（手工核过的形近否决对，原 hand.json）、human＝config/confusable_human.json、font＝字体形近表 τ≥font_tau、near_groups＝config/near_groups.json、shape＝config/near_groups/shape_pairs.json（第四步书级刻形判法的字对，只给 3b ref，现役护栏与分流不读）、pair_clf:<书>＝该书的按对分类器文件。type 只有 near（形近异义）与 variant（异体，同义异码）两类；fold＝组内异体 → 它归的字（near 组里的异体归并）。单立字对组的 type 从该对的 dict.class 派生（same → variant，其余 near；type_override.json 人定覆盖）。字对的派生字段：dict＝字典与人定怎么说（class 见 dict_classes；fams 认异体的字典家族、human 人定字对表 V／C、distinct 有永不并组负边、other 别的关系）；scope＝为什么像（见 scopes），scope 为 books 时 scope_books 列出是哪几部书。methods＝第四步 group_flow 的方法数组（按顺序）；handling＝本组处理方式：handling.methods 允许用的 3b 看图方法（[]＝不做字形区分）、context 收尾走不走文意、aspect 4d 宽高比一路开不开、action admit（看图结论可放行／改字）或 evidence（只出证据）、threshold 组门槛（null 未定）；缺省规则见文档，人定值在 config/near_groups/handling.json。books＝按书覆盖（哪本书开哪些方法、用哪个模型文件）。",
+ "_doc": "形近字组登记表（scripts/build_near_groups_v2.py 生成，勿手改；读口 open_guji_cv/groups/near_registry.py，schema 与来源见 doc/3-识字/形近字组登记表.md）。groups 的键是组 id：注册字组表的组 id 照旧，其余字对单立 p:<两字>。src：registry＝注册字组表、hand＝config/near_groups/registry.json 的 veto_pairs／veto_pair_groups（手工核过的形近否决对，原 hand.json）、human＝config/confusable_human.json、font＝字体形近表 τ≥font_tau、near_groups＝config/near_groups.json、shape＝config/near_groups/shape_pairs.json（第四步书级刻形判法的字对，只给 3b ref，现役护栏与分流不读）、pair_clf:<书>＝该书的按对分类器文件。type 只有 near（形近异义）与 variant（异体，同义异码）两类；fold＝组内异体 → 它归的字（near 组里的异体归并）。单立字对组的 type 从该对的 dict.class 派生（same → variant，其余 near；type_override.json 人定覆盖，字对关系表与永不并组表再盖）。pair_types＝组内定性与组 type 不同的对（一对字全表只有一种定性，按对判断看它，不看组 type）；subgroups＝组内的小组（混用字小组带 wenyi 与自己的 handling），split 为 true 时不在同一小组的两个字没有关系；context_from＝handling.context 的来由（flow 第四步方法里有文意、hand 人定、default 缺省）。字对的派生字段：dict＝字典与人定怎么说（class 见 dict_classes；fams 认异体的字典家族、human 人定字对表 V／C、distinct 有永不并组负边、other 别的关系）；scope＝为什么像（见 scopes），scope 为 books 时 scope_books 列出是哪几部书。methods＝第四步 group_flow 的方法数组（按顺序）；handling＝本组处理方式：handling.methods 允许用的 3b 看图方法（[]＝不做字形区分）、context 收尾走不走文意、aspect 4d 宽高比一路开不开、action admit（看图结论可放行／改字）或 evidence（只出证据）、threshold 组门槛（null 未定）；缺省规则见文档，人定值在 config/near_groups/handling.json。books＝按书覆盖（哪本书开哪些方法、用哪个模型文件）。",
  "types": {
   "near": "形近异义（组内是不同的字；组内若另有某字的异体，`fold` 字段把异体归到它归的字）",
   "variant": "异体，同义异码（组内是同一个字的不同码位／写法）"
@@ -21,43 +21,43 @@
  },
  "font_tau": 0.988,
  "n_groups": 1345,
- "n_registry": 192,
- "n_pair_groups": 1153,
- "n_pairs": 1346,
+ "n_registry": 191,
+ "n_pair_groups": 1154,
+ "n_pairs": 1347,
  "n_by_type": {
-  "near": 462,
-  "variant": 883
+  "near": 469,
+  "variant": 876
  },
  "n_groups_by_src": {
   "font": 68,
   "hand": 33,
   "human": 39,
   "near_groups": 521,
-  "pairkind_v": 226,
-  "registry": 192,
-  "shape": 707
+  "pairkind_v": 235,
+  "registry": 191,
+  "shape": 708
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 33,
   "human": 43,
   "near_groups": 572,
-  "pairkind_v": 229,
-  "shape": 707
+  "pairkind_v": 238,
+  "shape": 708
  },
  "n_pairs_by_class": {
-  "same": 698,
-  "one": 162,
+  "same": 706,
+  "one": 160,
   "related": 61,
-  "veto": 102,
-  "none": 323
+  "veto": 101,
+  "none": 319
  },
  "n_pairs_by_scope": {
   "font": 130,
-  "ids": 498,
+  "ids": 499,
   "books": 95,
-  "hand": 506,
-  "none": 117
+  "hand": 507,
+  "none": 116
  },
  "books": [],
  "groups": {
@@ -691,6 +691,7 @@
     "邊"
    ],
    "combine": "first",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "book_knn",
@@ -858,6 +859,7 @@
     "剌"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "part_shape",
@@ -968,39 +970,6 @@
    },
    "src": [
     "pairkind_v",
-    "registry"
-   ],
-   "type": "variant"
-  },
-  "cp_bu3": {
-   "canon": "補",
-   "chars": [
-    "補",
-    "𥙷"
-   ],
-   "combine": "first",
-   "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
-    "context": false,
-    "aspect": false,
-    "action": "evidence",
-    "threshold": null
-   },
-   "methods": [
-    "codepoint"
-   ],
-   "name": "補𥙷",
-   "registry": {
-    "table": "CODEPOINT_GROUPS",
-    "kind": "variant",
-    "config_dir": null,
-    "overlaps": [],
-    "default_flow": false
-   },
-   "src": [
     "registry"
    ],
    "type": "variant"
@@ -2156,11 +2125,11 @@
     "濂濓": {
      "core": true,
      "dict": {
-      "class": "veto",
+      "class": "same",
       "fams": [
        "moe"
       ],
-      "human": "C",
+      "human": "V",
       "other": [
        "related",
        "spoof",
@@ -2175,7 +2144,8 @@
      ],
      "scope": "none",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -2188,6 +2158,7 @@
    },
    "src": [
     "near_groups",
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -3642,11 +3613,11 @@
     "耶𫆀": {
      "core": true,
      "dict": {
-      "class": "veto",
+      "class": "same",
       "fams": [
        "keben"
       ],
-      "human": "C",
+      "human": "V",
       "other": [
        "variant?"
       ]
@@ -3659,7 +3630,8 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -3672,6 +3644,7 @@
    },
    "src": [
     "near_groups",
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -4390,6 +4363,7 @@
     "太"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "pair_shape",
@@ -4500,6 +4474,7 @@
     "面"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "flow_shape",
@@ -4619,6 +4594,7 @@
     "傳"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "flow_shape",
@@ -4683,6 +4659,7 @@
     "逢"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "pair_clf",
@@ -4743,6 +4720,7 @@
     "橅"
    ],
    "combine": "first",
+   "context_from": "default",
    "handling": {
     "methods": [
      "flow_shape",
@@ -4750,7 +4728,7 @@
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "admit",
     "threshold": null
@@ -4761,7 +4739,7 @@
    "name": "撫橅",
    "registry": {
     "table": "SHAPE_GROUPS",
-    "kind": "variant",
+    "kind": "near_form",
     "config_dir": "config/groups/fu",
     "overlaps": [],
     "default_flow": true
@@ -4769,7 +4747,7 @@
    "src": [
     "registry"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "gai": {
    "canon": "葢",
@@ -4845,6 +4823,7 @@
     "名"
    ],
    "combine": "first",
+   "context_from": "default",
    "handling": {
     "methods": [
      "flow_shape",
@@ -4852,7 +4831,7 @@
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "admit",
     "threshold": null
@@ -4880,6 +4859,7 @@
     "宮"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "families": [
     "官",
     "宫宮"
@@ -4907,6 +4887,9 @@
     "ctx"
    ],
    "name": "官宫宮",
+   "pair_types": {
+    "宫宮": "variant"
+   },
    "pairs": {
     "官宫": {
      "core": true,
@@ -5002,6 +4985,7 @@
     "賔"
    ],
    "combine": "first",
+   "context_from": "default",
    "handling": {
     "methods": [
      "flow_shape",
@@ -5009,7 +4993,7 @@
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "admit",
     "threshold": null
@@ -5018,6 +5002,9 @@
     "ids"
    ],
    "name": "廣實賔賓宸",
+   "pair_types": {
+    "賓賔": "variant"
+   },
    "pairs": {
     "賓賔": {
      "dict": {
@@ -5121,6 +5108,7 @@
     "𠋫"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "families": [
     "侯",
     "候𠉀𠋫",
@@ -5149,6 +5137,11 @@
     "ctx"
    ],
    "name": "侯候𠉀𠋫俟",
+   "pair_types": {
+    "候𠉀": "variant",
+    "候𠋫": "variant",
+    "𠉀𠋫": "variant"
+   },
    "pairs": {
     "侯俟": {
      "core": false,
@@ -5186,11 +5179,11 @@
     "侯𠋫": {
      "core": true,
      "dict": {
-      "class": "same",
+      "class": "veto",
       "fams": [
        "hydzd"
       ],
-      "human": "V"
+      "human": "C"
      },
      "near": {
       "qtw": 0.988
@@ -5203,8 +5196,7 @@
       "qtw"
      ],
      "src": [
-      "near_groups",
-      "pairkind_v"
+      "near_groups"
      ]
     },
     "候𠉀": {
@@ -5228,6 +5220,7 @@
        "moe",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -5241,7 +5234,8 @@
      ],
      "scope": "none",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
@@ -5681,6 +5675,7 @@
     "申"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "flow_shape",
@@ -5849,6 +5844,7 @@
     "巳"
    ],
    "combine": "agree",
+   "context_from": "hand",
    "handling": {
     "methods": [],
     "context": true,
@@ -5996,6 +5992,7 @@
     "寇"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "families": [
     "冠",
     "寇冦宼㓂"
@@ -6023,6 +6020,14 @@
     "ctx"
    ],
    "name": "冠寇冦宼㓂",
+   "pair_types": {
+    "冦宼": "variant",
+    "冦寇": "variant",
+    "宼寇": "variant",
+    "㓂冦": "variant",
+    "㓂宼": "variant",
+    "㓂寇": "variant"
+   },
    "pairs": {
     "㓂寇": {
      "dict": {
@@ -6091,6 +6096,7 @@
     "圜"
    ],
    "combine": "first",
+   "context_from": "default",
    "handling": {
     "methods": [
      "flow_shape",
@@ -6098,7 +6104,7 @@
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "admit",
     "threshold": null
@@ -6394,6 +6400,7 @@
     "雨"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "pair_clf",
@@ -6625,6 +6632,7 @@
     "諭"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "flow_shape",
@@ -6686,6 +6694,7 @@
     "本"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "pair_clf",
@@ -6764,6 +6773,7 @@
     "闢"
    ],
    "combine": "first",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "book_knn",
@@ -6991,8 +7001,8 @@
       "sk": 0.9792
      },
      "ng_src": [
-      "lib:sk",
-      "variant"
+      "human",
+      "lib:sk"
      ],
      "scope": "ids",
      "src": [
@@ -7215,6 +7225,7 @@
     "自"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "pair_clf",
@@ -7333,12 +7344,13 @@
     "氐"
    ],
    "combine": "agree",
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -7363,12 +7375,13 @@
     "九"
    ],
    "combine": "agree",
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -7412,12 +7425,13 @@
     "鳥"
    ],
    "combine": "agree",
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -7461,12 +7475,13 @@
     "瑕"
    ],
    "combine": "agree",
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -7491,12 +7506,13 @@
     "堰"
    ],
    "combine": "agree",
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -7521,12 +7537,13 @@
     "言"
    ],
    "combine": "agree",
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -7551,12 +7568,13 @@
     "正"
    ],
    "combine": "agree",
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -7801,6 +7819,7 @@
     "舍"
    ],
    "combine": "first",
+   "context_from": "default",
    "handling": {
     "methods": [
      "flow_shape",
@@ -7808,7 +7827,7 @@
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "admit",
     "threshold": null
@@ -7970,6 +7989,7 @@
     "目"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "pair_clf",
@@ -8028,6 +8048,7 @@
     "八"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "rr_shape",
@@ -8133,6 +8154,7 @@
     "曰"
    ],
    "combine": "agree",
+   "context_from": "hand",
    "handling": {
     "methods": [],
     "context": true,
@@ -8253,6 +8275,7 @@
     "卜"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "flow_shape",
@@ -8607,6 +8630,7 @@
     "士"
    ],
    "combine": "first",
+   "context_from": "default",
    "handling": {
     "methods": [
      "flow_shape",
@@ -8614,7 +8638,7 @@
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "admit",
     "threshold": null
@@ -8813,6 +8837,7 @@
     "由"
    ],
    "combine": "first",
+   "context_from": "default",
    "handling": {
     "methods": [
      "flow_shape",
@@ -8820,7 +8845,7 @@
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "admit",
     "threshold": null
@@ -8886,6 +8911,7 @@
     "朱"
    ],
    "combine": "first",
+   "context_from": "default",
    "handling": {
     "methods": [
      "flow_shape",
@@ -8893,7 +8919,7 @@
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "admit",
     "threshold": null
@@ -8966,6 +8992,7 @@
     "士"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "flow_shape",
@@ -9035,6 +9062,7 @@
     "慎"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "families": [
     "塡填",
     "愼慎"
@@ -9061,6 +9089,10 @@
     "ctx"
    ],
    "name": "塡填愼慎",
+   "pair_types": {
+    "愼慎": "variant",
+    "塡填": "variant"
+   },
    "pairs": {
     "塡填": {
      "dict": {
@@ -9347,6 +9379,7 @@
     "間"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "flow_shape",
@@ -9413,6 +9446,7 @@
     "末"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "flow_shape",
@@ -9481,6 +9515,7 @@
     "鳴"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "wu_shape",
@@ -9535,6 +9570,7 @@
     "戍"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "pair_clf",
@@ -9632,6 +9668,22 @@
     "near_groups",
     "registry"
    ],
+   "subgroups": [
+    {
+     "chars": [
+      "戌",
+      "戍"
+     ],
+     "wenyi": "wushu",
+     "handling": {
+      "methods": [],
+      "context": true,
+      "aspect": false,
+      "action": "evidence",
+      "threshold": null
+     }
+    }
+   ],
    "type": "near"
   },
   "wyu": {
@@ -9640,6 +9692,7 @@
     "王"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "pair_shape",
@@ -9714,6 +9767,7 @@
     "必"
    ],
    "combine": "first",
+   "context_from": "default",
    "handling": {
     "methods": [
      "flow_shape",
@@ -9721,7 +9775,7 @@
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "admit",
     "threshold": null
@@ -9917,6 +9971,7 @@
     "齋"
    ],
    "combine": "first",
+   "context_from": "default",
    "handling": {
     "methods": [
      "flow_shape",
@@ -9924,7 +9979,7 @@
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "admit",
     "threshold": null
@@ -9950,7 +10005,7 @@
       "qtw": 0.9658
      },
      "ng_src": [
-      "variant"
+      "human"
      ],
      "scope": "ids",
      "src": [
@@ -10097,9 +10152,9 @@
       "sk": 0.9805
      },
      "ng_src": [
+      "human",
       "lib:qtw",
-      "lib:sk",
-      "variant"
+      "lib:sk"
      ],
      "scope": "ids",
      "src": [
@@ -10123,9 +10178,9 @@
       "sk": 0.9728
      },
      "ng_src": [
-      "variant"
+      "human"
      ],
-     "scope": "none",
+     "scope": "hand",
      "src": [
       "near_groups"
      ]
@@ -10161,10 +10216,159 @@
     "overlaps": [],
     "default_flow": true
    },
+   "split": true,
    "src": [
     "human",
     "near_groups",
     "registry"
+   ],
+   "subgroups": [
+    {
+     "chars": [
+      "冑",
+      "胄"
+     ],
+     "wenyi": "zhou",
+     "handling": {
+      "methods": [],
+      "context": true,
+      "aspect": false,
+      "action": "evidence",
+      "threshold": null
+     }
+    },
+    {
+     "chars": [
+      "冶",
+      "治"
+     ]
+    },
+    {
+     "chars": [
+      "住",
+      "往"
+     ]
+    },
+    {
+     "chars": [
+      "榮",
+      "滎"
+     ]
+    },
+    {
+     "chars": [
+      "冐",
+      "冑"
+     ]
+    },
+    {
+     "chars": [
+      "冐",
+      "胄"
+     ]
+    },
+    {
+     "chars": [
+      "祇",
+      "祗"
+     ]
+    },
+    {
+     "chars": [
+      "孰",
+      "熟"
+     ]
+    },
+    {
+     "chars": [
+      "窿",
+      "隆"
+     ]
+    },
+    {
+     "chars": [
+      "勾",
+      "句"
+     ]
+    },
+    {
+     "chars": [
+      "仝",
+      "全"
+     ]
+    },
+    {
+     "chars": [
+      "壙",
+      "曠"
+     ]
+    },
+    {
+     "chars": [
+      "偏",
+      "徧"
+     ]
+    },
+    {
+     "chars": [
+      "釆",
+      "采"
+     ]
+    },
+    {
+     "chars": [
+      "齊",
+      "齋"
+     ]
+    },
+    {
+     "chars": [
+      "前",
+      "翦"
+     ]
+    },
+    {
+     "chars": [
+      "揚",
+      "楊"
+     ]
+    },
+    {
+     "chars": [
+      "嘗",
+      "當"
+     ]
+    },
+    {
+     "chars": [
+      "卑",
+      "埤"
+     ]
+    },
+    {
+     "chars": [
+      "水",
+      "永"
+     ]
+    },
+    {
+     "chars": [
+      "章",
+      "草"
+     ]
+    },
+    {
+     "chars": [
+      "可",
+      "阿"
+     ]
+    },
+    {
+     "chars": [
+      "令",
+      "冷"
+     ]
+    }
    ],
    "type": "near"
   },
@@ -10369,6 +10573,7 @@
     "𧰼"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "families": [
     "彖",
     "象𧰼"
@@ -10396,6 +10601,9 @@
     "ctx"
    ],
    "name": "象彖𧰼",
+   "pair_types": {
+    "象𧰼": "variant"
+   },
    "pairs": {
     "彖象": {
      "core": true,
@@ -10498,6 +10706,7 @@
     "還"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "pair_shape",
@@ -10795,6 +11004,7 @@
     "二"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "flow_shape",
@@ -10851,6 +11061,7 @@
     "圖"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "flow_shape",
@@ -10906,6 +11117,7 @@
     "子"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "pair_clf",
@@ -10961,6 +11173,7 @@
     "會"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "flow_shape",
@@ -11316,6 +11529,7 @@
     "文"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "pair_clf",
@@ -11402,6 +11616,7 @@
     "干"
    ],
    "combine": "agree",
+   "context_from": "flow",
    "handling": {
     "methods": [
      "stroke_veto",
@@ -11537,6 +11752,22 @@
     "near_groups",
     "registry"
    ],
+   "subgroups": [
+    {
+     "chars": [
+      "千",
+      "干"
+     ],
+     "wenyi": "qg",
+     "handling": {
+      "methods": [],
+      "context": true,
+      "aspect": false,
+      "action": "evidence",
+      "threshold": null
+     }
+    }
+   ],
    "type": "near"
   },
   "p:㐫凶": {
@@ -11628,12 +11859,13 @@
     "㐲",
     "伏"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -11642,27 +11874,25 @@
    "pairs": {
     "㐲伏": {
      "dict": {
-      "class": "same",
+      "class": "veto",
       "fams": [
        "moe"
       ],
-      "human": "V",
+      "human": "C",
       "other": [
        "variant?"
       ]
      },
      "scope": "hand",
      "src": [
-      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
-    "pairkind_v",
     "shape"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:㑄侮": {
    "chars": [
@@ -12307,12 +12537,13 @@
     "㝢",
     "寓"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -12510,12 +12741,13 @@
     "㢮",
     "陁"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -12671,12 +12903,13 @@
     "㧾",
     "總"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -12703,19 +12936,20 @@
    "src": [
     "shape"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:㨂揀": {
    "chars": [
     "㨂",
     "揀"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -12724,27 +12958,25 @@
    "pairs": {
     "㨂揀": {
      "dict": {
-      "class": "same",
+      "class": "veto",
       "fams": [
        "moe"
       ],
-      "human": "V",
+      "human": "C",
       "other": [
        "variant?"
       ]
      },
      "scope": "hand",
      "src": [
-      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
-    "pairkind_v",
     "shape"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:㨗捷": {
    "chars": [
@@ -13036,12 +13268,13 @@
     "㫖",
     "者"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -13075,12 +13308,13 @@
     "㫪",
     "春"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -13108,7 +13342,7 @@
    "src": [
     "shape"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:㬥暴": {
    "chars": [
@@ -13233,12 +13467,13 @@
     "㮣",
     "木"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -13983,12 +14218,13 @@
     "䏊",
     "曨"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -14749,10 +14985,11 @@
     "䟽疎": {
      "core": true,
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "yitizi"
-      ]
+      ],
+      "human": "V"
      },
      "near": {
       "qtw": 0.9541
@@ -14762,14 +14999,16 @@
      ],
      "scope": "none",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:䠱躅": {
    "chars": [
@@ -15182,12 +15421,13 @@
     "七",
     "匕"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -15220,12 +15460,13 @@
     "七",
     "𠤎"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -15300,12 +15541,13 @@
     "三",
     "二"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -15332,12 +15574,13 @@
     "上",
     "土"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -15371,12 +15614,13 @@
     "且",
     "旦"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -15422,12 +15666,13 @@
     "丙",
     "内"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -15669,12 +15914,13 @@
     "中",
     "申"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -15708,12 +15954,13 @@
     "丹",
     "舟"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -15754,12 +16001,13 @@
     "主",
     "王"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -15793,12 +16041,13 @@
     "乂",
     "人"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -15835,12 +16084,13 @@
     "乃",
     "仍"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -15967,12 +16217,13 @@
     "乎",
     "平"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -16073,23 +16324,25 @@
    "pairs": {
     "乾漧": {
      "dict": {
-      "class": "veto",
+      "class": "same",
       "fams": [
        "hydzd",
        "moe"
       ],
-      "human": "C",
+      "human": "V",
       "other": [
        "variant?"
       ]
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -16185,12 +16438,13 @@
     "亍",
     "于"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -16227,12 +16481,13 @@
     "井",
     "并"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -16309,12 +16564,13 @@
     "交",
     "父"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -16392,12 +16648,13 @@
     "亮",
     "鳧"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -16434,12 +16691,13 @@
     "什",
     "仆"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -16556,12 +16814,13 @@
     "仆",
     "僕"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -16637,12 +16896,13 @@
     "今",
     "令"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -16676,12 +16936,13 @@
     "仕",
     "士"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -16718,12 +16979,13 @@
     "仙",
     "山"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -16760,12 +17022,13 @@
     "以",
     "苡"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -16792,12 +17055,13 @@
     "仰",
     "卬"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -16830,12 +17094,13 @@
     "仿",
     "彷"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -16863,7 +17128,7 @@
    "src": [
     "shape"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:休𫹎": {
    "chars": [
@@ -16909,12 +17174,13 @@
     "伺",
     "司"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -16958,12 +17224,13 @@
     "伽",
     "加"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -17003,12 +17270,13 @@
     "但",
     "問"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -17045,12 +17313,13 @@
     "但",
     "間"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -17087,12 +17356,13 @@
     "但",
     "閭"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -17129,12 +17399,13 @@
     "何",
     "河"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -17379,12 +17650,13 @@
     "來",
     "末"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -17469,12 +17741,13 @@
     "例",
     "列"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -17515,12 +17788,13 @@
     "侍",
     "待"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -17558,12 +17832,13 @@
     "侚",
     "徇"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -17719,12 +17994,13 @@
     "便",
     "更"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -17758,12 +18034,13 @@
     "促",
     "足"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -17848,12 +18125,13 @@
     "俘",
     "孚"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -17897,12 +18175,13 @@
     "俸",
     "奉"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -17985,12 +18264,13 @@
     "倡",
     "唱"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -18017,7 +18297,7 @@
    "src": [
     "shape"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:値值": {
    "chars": [
@@ -18107,12 +18387,13 @@
     "偁",
     "稱"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -18156,12 +18437,13 @@
     "偋",
     "𠌸"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -18244,12 +18526,13 @@
     "偲",
     "思"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -18539,12 +18822,13 @@
     "像",
     "象"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -18589,12 +18873,13 @@
     "僑",
     "喬"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -18671,12 +18956,13 @@
     "僧",
     "憎"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -18710,12 +18996,13 @@
     "儀",
     "義"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -18757,12 +19044,13 @@
     "儆",
     "敬"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -18796,12 +19084,13 @@
     "儋",
     "擔"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -18828,19 +19117,20 @@
    "src": [
     "shape"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:儗擬": {
    "chars": [
     "儗",
     "擬"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -18867,19 +19157,20 @@
    "src": [
     "shape"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:優憂": {
    "chars": [
     "優",
     "憂"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -18920,12 +19211,13 @@
     "優",
     "擾"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -18959,12 +19251,13 @@
     "儲",
     "諸"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -19036,12 +19329,13 @@
     "允",
     "充"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -19075,12 +19369,13 @@
     "允",
     "尢"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -19117,12 +19412,13 @@
     "元",
     "无"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -19156,12 +19452,13 @@
     "兄",
     "貺"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -19188,12 +19485,13 @@
     "充",
     "兗"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -19220,12 +19518,13 @@
     "克",
     "𠑽"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -19253,7 +19552,7 @@
    "src": [
     "shape"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:兌兑": {
    "chars": [
@@ -19345,12 +19644,13 @@
     "兒",
     "皃"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -19384,12 +19684,13 @@
     "兒",
     "見"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -19513,12 +19814,13 @@
     "兢",
     "競"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -19559,12 +19861,13 @@
     "兦",
     "匹"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -19601,12 +19904,13 @@
     "全",
     "金"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -19639,12 +19943,13 @@
     "公",
     "分"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -19678,12 +19983,13 @@
     "六",
     "大"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -19762,12 +20068,13 @@
     "共",
     "其"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -19794,12 +20101,13 @@
     "其",
     "具"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -19832,12 +20140,13 @@
     "其",
     "某"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -19871,12 +20180,13 @@
     "具",
     "異"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -20034,12 +20344,13 @@
     "冇",
     "有"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -20066,12 +20377,13 @@
     "冈",
     "罔"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -20137,12 +20449,13 @@
     "冊",
     "杞"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -20299,12 +20612,13 @@
     "冕",
     "冤"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -20425,12 +20739,13 @@
     "冡",
     "冢"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -20781,12 +21096,13 @@
     "冲",
     "沖"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -21058,12 +21374,13 @@
     "准",
     "淮"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -21196,12 +21513,13 @@
     "凊",
     "淸"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -21401,12 +21719,13 @@
     "几",
     "凡"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -21540,12 +21859,13 @@
     "刀",
     "刁"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -21630,12 +21950,13 @@
     "刖",
     "別"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -21669,12 +21990,13 @@
     "删",
     "剛"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -21792,12 +22114,13 @@
     "刪",
     "剛"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -22213,11 +22536,11 @@
    "pairs": {
     "助𦔳": {
      "dict": {
-      "class": "veto",
+      "class": "same",
       "fams": [
        "moe"
       ],
-      "human": "C",
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -22225,11 +22548,13 @@
      },
      "scope": "ids",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -22404,12 +22729,13 @@
     "動",
     "勤"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -22557,12 +22883,13 @@
     "匃",
     "匈"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -22635,12 +22962,13 @@
     "北",
     "比"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -22667,12 +22995,13 @@
     "十",
     "千"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -22699,12 +23028,13 @@
     "十",
     "干"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -22738,12 +23068,13 @@
     "千",
     "壬"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -22777,12 +23108,13 @@
     "卄",
     "廾"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -22812,12 +23144,13 @@
     "卑",
     "畢"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -22943,12 +23276,13 @@
     "卓",
     "車"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -23073,12 +23407,13 @@
     "卣",
     "鹵"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -23119,12 +23454,13 @@
     "卬",
     "卯"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -23165,12 +23501,13 @@
     "卬",
     "祁"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -23197,12 +23534,13 @@
     "卯",
     "卵"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -23282,12 +23620,13 @@
     "即",
     "帥"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -23314,12 +23653,13 @@
     "即",
     "郎"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -23395,12 +23735,13 @@
     "卻",
     "郤"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -23442,12 +23783,13 @@
     "卽",
     "郎"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -23474,12 +23816,13 @@
     "卿",
     "鄕"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -23516,12 +23859,13 @@
     "厎",
     "底"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -24213,12 +24557,13 @@
     "司",
     "同"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -24252,12 +24597,13 @@
     "合",
     "會"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -24284,12 +24630,13 @@
     "吉",
     "告"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -24364,12 +24711,13 @@
     "含",
     "舍"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -24507,12 +24855,13 @@
     "吾",
     "悟"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -24593,12 +24942,13 @@
     "呈",
     "里"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -24632,12 +24982,13 @@
     "哀",
     "衷"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -24671,12 +25022,13 @@
     "員",
     "貢"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -24919,12 +25271,13 @@
     "單",
     "憚"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -25211,12 +25564,13 @@
     "嚴",
     "巖"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -25257,12 +25611,13 @@
     "四",
     "因"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -25344,12 +25699,13 @@
     "回",
     "緒"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -25376,12 +25732,13 @@
     "因",
     "困"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -25454,12 +25811,13 @@
     "圅",
     "涌"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -25620,12 +25978,13 @@
     "圮",
     "圯"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -25658,12 +26017,13 @@
     "圻",
     "坼"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -25818,12 +26178,13 @@
     "埋",
     "理"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -25986,12 +26347,13 @@
     "堂",
     "臺"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -26223,12 +26585,13 @@
     "墆",
     "滯"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -26515,12 +26878,13 @@
     "壞",
     "壤"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -26547,12 +26911,13 @@
     "壬",
     "干"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -26586,12 +26951,13 @@
     "壬",
     "王"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -26675,12 +27041,13 @@
     "壯",
     "牡"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -26721,12 +27088,13 @@
     "壺",
     "壼"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -26894,12 +27262,13 @@
     "大",
     "犬"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -26936,16 +27305,14 @@
     "天",
     "夭"
    ],
+   "context_from": "hand",
    "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
+    "methods": [],
     "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null,
-    "note": "天夭：wenyi.json 登记为 global mixed 混用字组，对齐 context=true（2026-12-28 全唐文 061–120 实查 11/13 格从未跑 3a）"
+    "note": "天夭：wenyi.json 登记为 global mixed 混用字组（用户 12-23：完全不按字形分，直接按文义区分），不配看图方法（2026-12-28 去掉）"
    },
    "methods": [],
    "pairs": {
@@ -26976,12 +27343,13 @@
     "夫",
     "夬"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -27018,12 +27386,13 @@
     "夫",
     "失"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -27220,12 +27589,13 @@
     "奏",
     "秦"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -27303,12 +27673,13 @@
     "奕",
     "弈"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -27483,12 +27854,13 @@
     "奸",
     "好"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -27536,11 +27908,11 @@
    "pairs": {
     "妄𡚶": {
      "dict": {
-      "class": "veto",
+      "class": "same",
       "fams": [
        "hydzd"
       ],
-      "human": "C",
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -27548,11 +27920,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -27894,12 +28268,13 @@
     "嬴",
     "贏"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -27935,12 +28310,13 @@
     "字",
     "宇"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -27982,12 +28358,13 @@
     "季",
     "李"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -28111,12 +28488,13 @@
     "宂",
     "穴"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -28150,12 +28528,13 @@
     "宄",
     "究"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -28196,12 +28575,13 @@
     "宣",
     "直"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -28320,12 +28700,13 @@
     "富",
     "當"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -28359,12 +28740,13 @@
     "富",
     "童"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -28475,12 +28857,13 @@
     "寓",
     "萬"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -28598,12 +28981,13 @@
     "寖",
     "寢"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -28766,12 +29150,13 @@
     "實",
     "寶"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -28805,12 +29190,13 @@
     "實",
     "貫"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -28837,12 +29223,13 @@
     "専",
     "專"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -28929,12 +29316,13 @@
     "尢",
     "尤"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -28975,12 +29363,13 @@
     "尸",
     "戶"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -29007,12 +29396,13 @@
     "尸",
     "户"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -29039,12 +29429,13 @@
     "尸",
     "戸"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -29078,12 +29469,13 @@
     "尼",
     "足"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -29161,12 +29553,13 @@
     "山",
     "岀"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -29250,12 +29643,13 @@
     "岳",
     "嶽"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -29497,12 +29891,13 @@
     "嶪",
     "業"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -29593,11 +29988,11 @@
     "巂雟": {
      "core": true,
      "dict": {
-      "class": "veto",
+      "class": "same",
       "fams": [
        "moe"
       ],
-      "human": "C",
+      "human": "V",
       "other": [
        "simp",
        "variant?"
@@ -29615,14 +30010,16 @@
       "qtw"
      ],
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:巓巔": {
    "chars": [
@@ -29669,12 +30066,13 @@
     "巨",
     "臣"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -29711,12 +30109,13 @@
     "巽",
     "異"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -29750,12 +30149,13 @@
     "巿",
     "市"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -29786,12 +30186,13 @@
     "帀",
     "帶"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -29818,12 +30219,13 @@
     "帥",
     "師"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -29995,12 +30397,13 @@
     "幹",
     "斡"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -30080,12 +30483,13 @@
     "庚",
     "庾"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -30119,12 +30523,13 @@
     "庭",
     "廷"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -30257,12 +30662,13 @@
     "廣",
     "贋"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -30337,12 +30743,13 @@
     "廩",
     "稟"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -30385,12 +30792,13 @@
     "廬",
     "盧"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -30431,12 +30839,13 @@
     "延",
     "廷"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -30729,12 +31138,13 @@
     "廿",
     "甘"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -30768,12 +31178,13 @@
     "弱",
     "溺"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -31036,12 +31447,13 @@
     "彼",
     "披"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -31126,12 +31538,13 @@
     "往",
     "柱"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -31205,12 +31618,13 @@
     "待",
     "持"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -31289,12 +31703,13 @@
     "徒",
     "徙"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -31372,12 +31787,13 @@
     "復",
     "複"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -31463,12 +31879,13 @@
     "徹",
     "撤"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -31552,12 +31969,13 @@
     "志",
     "忘"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -31591,12 +32009,13 @@
     "志",
     "忠"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -31630,12 +32049,13 @@
     "忠",
     "潓"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -31662,12 +32082,13 @@
     "怙",
     "恬"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -31995,12 +32416,13 @@
     "悚",
     "束"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -32157,12 +32579,13 @@
     "悽",
     "淒"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -32199,12 +32622,13 @@
     "情",
     "靑"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -32283,12 +32707,13 @@
     "惜",
     "愔"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -32325,12 +32750,13 @@
     "惟",
     "推"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -32489,12 +32915,13 @@
     "意",
     "童"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -32614,12 +33041,13 @@
     "慨",
     "概"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -32734,12 +33162,13 @@
     "懍",
     "懷"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -32816,12 +33245,13 @@
     "戍",
     "成"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -33060,12 +33490,13 @@
     "戴",
     "載"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -33320,12 +33751,13 @@
     "折",
     "析"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -33446,12 +33878,13 @@
     "括",
     "栝"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -33493,12 +33926,13 @@
     "持",
     "特"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -33535,12 +33969,13 @@
     "按",
     "探"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -33608,12 +34043,13 @@
     "挺",
     "梃"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -33692,12 +34128,13 @@
     "换",
     "換"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -33778,12 +34215,13 @@
     "採",
     "棌"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -33860,12 +34298,13 @@
     "探",
     "揆"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -33947,12 +34386,13 @@
     "揀",
     "棟"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -34153,12 +34593,13 @@
     "搏",
     "摶"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -34318,12 +34759,13 @@
     "摳",
     "樞"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -34365,12 +34807,13 @@
     "摸",
     "模"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -34411,12 +34854,13 @@
     "摽",
     "標"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -34502,12 +34946,13 @@
     "撙",
     "樽"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -34583,12 +35028,13 @@
     "撲",
     "樸"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -34625,12 +35071,13 @@
     "撿",
     "檢"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -34664,12 +35111,13 @@
     "擇",
     "澤"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -34746,12 +35194,13 @@
     "擭",
     "獲"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -34887,12 +35336,13 @@
     "攢",
     "欑"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -34925,12 +35375,13 @@
     "支",
     "文"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -35002,12 +35453,13 @@
     "救",
     "敕"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -35217,12 +35669,13 @@
     "斑",
     "班"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -35389,12 +35842,13 @@
     "旨",
     "昔"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -35460,12 +35914,13 @@
     "早",
     "旱"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -35499,12 +35954,13 @@
     "早",
     "皁"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -35541,12 +35997,13 @@
     "旬",
     "甸"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -35620,12 +36077,13 @@
     "昂",
     "昴"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -35717,12 +36175,13 @@
     "明",
     "盟"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -35924,12 +36383,13 @@
     "春",
     "舂"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -36091,12 +36551,13 @@
     "晝",
     "書"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -36126,12 +36587,13 @@
     "晝",
     "畫"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -36175,12 +36637,13 @@
     "晞",
     "睎"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -36306,12 +36769,13 @@
     "晬",
     "睟"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -36382,12 +36846,13 @@
     "暕",
     "陳"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -36769,12 +37234,13 @@
     "曡",
     "謺"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -36801,12 +37267,13 @@
     "曰",
     "甲"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -36833,12 +37300,13 @@
     "曰",
     "目"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -36916,12 +37384,13 @@
     "更",
     "頁"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -36955,12 +37424,13 @@
     "書",
     "畫"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -37034,12 +37504,13 @@
     "曼",
     "蔓"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -37122,12 +37593,13 @@
     "月",
     "用"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -37249,12 +37721,13 @@
     "未",
     "禾"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -37287,12 +37760,13 @@
     "未",
     "米"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -37325,12 +37799,13 @@
     "未",
     "耒"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -37366,12 +37841,13 @@
     "末",
     "朱"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -37490,12 +37966,13 @@
     "朿",
     "束"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -37537,12 +38014,13 @@
     "朿",
     "東"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -37576,12 +38054,13 @@
     "朿",
     "柬"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -37615,12 +38094,13 @@
     "杜",
     "社"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -37647,12 +38127,13 @@
     "杞",
     "杷"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -37689,12 +38170,13 @@
     "杞",
     "祀"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -37731,12 +38213,13 @@
     "杞",
     "𣏌"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -37777,12 +38260,13 @@
     "束",
     "東"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -37816,12 +38300,13 @@
     "束",
     "柬"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -37855,12 +38340,13 @@
     "杪",
     "秒"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -37940,12 +38426,13 @@
     "東",
     "柬"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -37987,12 +38474,13 @@
     "杲",
     "果"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -38072,12 +38560,13 @@
     "析",
     "柝"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -38104,12 +38593,13 @@
     "果",
     "稟"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -38186,12 +38676,13 @@
     "柔",
     "矛"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -38218,12 +38709,13 @@
     "柢",
     "祗"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -38383,12 +38875,13 @@
     "柷",
     "祝"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -38418,12 +38911,13 @@
     "栗",
     "粟"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -38460,12 +38954,13 @@
     "根",
     "桹"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -38505,12 +39000,13 @@
     "梁",
     "粱"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -38801,12 +39297,13 @@
     "榖",
     "穀"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -38816,11 +39313,11 @@
     "榖穀": {
      "core": true,
      "dict": {
-      "class": "same",
+      "class": "veto",
       "fams": [
        "moe"
       ],
-      "human": "V",
+      "human": "C",
       "other": [
        "variant?"
       ]
@@ -38833,16 +39330,14 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups",
-      "pairkind_v"
+      "near_groups"
      ]
     }
    },
    "src": [
-    "near_groups",
-    "pairkind_v"
+    "near_groups"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:榷𣙜": {
    "chars": [
@@ -38972,12 +39467,13 @@
     "樵",
     "藮"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -39324,12 +39820,13 @@
     "死",
     "𭮀"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -39516,12 +40013,13 @@
     "殷",
     "設"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -39596,12 +40094,13 @@
     "毌",
     "母"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -39678,12 +40177,13 @@
     "氏",
     "紙"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -39749,12 +40249,13 @@
     "水",
     "氷"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -39788,12 +40289,13 @@
     "氷",
     "永"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -39830,12 +40332,13 @@
     "汗",
     "汙"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -39908,6 +40411,7 @@
     "汨",
     "汩"
    ],
+   "context_from": "hand",
    "handling": {
     "methods": [],
     "context": true,
@@ -39942,12 +40446,13 @@
     "決",
     "泱"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -40070,12 +40575,13 @@
     "沫",
     "沬"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -40109,12 +40615,13 @@
     "治",
     "沿"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -40148,12 +40655,13 @@
     "治",
     "洽"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -40191,12 +40699,13 @@
     "泉",
     "𭽖"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -40233,12 +40742,13 @@
     "法",
     "注"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -40271,12 +40781,13 @@
     "注",
     "註"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -40321,12 +40832,13 @@
     "泰",
     "秦"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -40360,12 +40872,13 @@
     "洄",
     "𭰁"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -40405,12 +40918,13 @@
     "洛",
     "𠗂"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -40437,7 +40951,7 @@
    "src": [
     "shape"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:浄淨": {
    "chars": [
@@ -40873,12 +41387,13 @@
     "潁",
     "穎"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -40912,12 +41427,13 @@
     "潁",
     "頴"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -41078,12 +41594,13 @@
     "潟",
     "瀉"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -41152,12 +41669,13 @@
     "濛",
     "蒙"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -41198,12 +41716,13 @@
     "濟",
     "齊"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -41435,12 +41954,13 @@
     "炎",
     "𤆌"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -41767,12 +42287,13 @@
     "熏",
     "薰"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -41979,12 +42500,13 @@
     "爪",
     "瓜"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -42111,12 +42633,13 @@
     "犄",
     "猗"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -42536,12 +43059,13 @@
     "猶",
     "獨"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -42653,12 +43177,13 @@
     "玉",
     "玊"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -42730,12 +43255,13 @@
     "瑳",
     "磋"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -42765,12 +43291,13 @@
     "璩",
     "瓌"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -42857,12 +43384,13 @@
     "甍",
     "舋"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -42942,12 +43470,13 @@
     "由",
     "白"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -43023,12 +43552,13 @@
     "畏",
     "長"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -43184,12 +43714,13 @@
     "番",
     "蕃"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -43265,12 +43796,13 @@
     "異",
     "翼"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -43300,12 +43832,13 @@
     "當",
     "賞"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -43509,12 +44042,13 @@
     "瘞",
     "里"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -43660,12 +44194,13 @@
     "白",
     "臼"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -43862,10 +44397,11 @@
     "皐臯": {
      "core": true,
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "yitizi"
-      ]
+      ],
+      "human": "V"
      },
      "near": {
       "qtw": 0.9835
@@ -43876,14 +44412,16 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:皷鼓": {
    "chars": [
@@ -44111,12 +44649,13 @@
     "目",
     "眄"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -44183,12 +44722,13 @@
     "眈",
     "耽"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -44299,12 +44839,13 @@
     "着",
     "著"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -44343,12 +44884,13 @@
     "睢",
     "雎"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -44390,12 +44932,13 @@
     "睦",
     "陸"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -44511,12 +45054,13 @@
     "瞻",
     "聸"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -44549,12 +45093,13 @@
     "瞻",
     "贍"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -44751,19 +45296,20 @@
     "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:祁邘": {
    "chars": [
     "祁",
     "邘"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -44790,12 +45336,13 @@
     "祁",
     "邛"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -44822,12 +45369,13 @@
     "祁",
     "邦"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -44854,12 +45402,13 @@
     "祁",
     "邱"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -44886,12 +45435,13 @@
     "祅",
     "祆"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -45017,12 +45567,13 @@
     "祖",
     "租"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -45059,12 +45610,13 @@
     "祖",
     "袓"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -45091,7 +45643,7 @@
    "src": [
     "shape"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:祗袛": {
    "chars": [
@@ -45136,12 +45688,13 @@
     "祫",
     "袷"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -45247,12 +45800,13 @@
     "祼",
     "裸"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -45485,12 +46039,13 @@
     "禕",
     "褘"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -45861,12 +46416,13 @@
     "稹",
     "積"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -45980,12 +46536,13 @@
     "穀",
     "縠"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -46114,12 +46671,13 @@
     "穎",
     "顥"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -46273,12 +46831,13 @@
     "窺",
     "規"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -46309,12 +46868,13 @@
     "窽",
     "竅"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -46341,12 +46901,13 @@
     "竝",
     "𡘋"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -46373,12 +46934,13 @@
     "章",
     "韋"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -46412,12 +46974,13 @@
     "童",
     "重"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -46535,12 +47098,13 @@
     "符",
     "苻"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -46582,12 +47146,13 @@
     "第",
     "苐"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -46921,12 +47486,13 @@
     "箕",
     "萁"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -46968,12 +47534,13 @@
     "管",
     "菅"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -47058,12 +47625,13 @@
     "箸",
     "著"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -47122,22 +47690,24 @@
    "pairs": {
     "節莭": {
      "dict": {
-      "class": "veto",
+      "class": "same",
       "fams": [
        "hydzd"
       ],
-      "human": "C",
+      "human": "V",
       "other": [
        "variant?"
       ]
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "variant"
@@ -47272,12 +47842,13 @@
     "簫",
     "蕭"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -47311,12 +47882,13 @@
     "簿",
     "薄"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -47359,12 +47931,13 @@
     "籍",
     "藉"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -47440,12 +48013,13 @@
     "米",
     "采"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -47850,12 +48424,13 @@
     "綱",
     "網"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -48049,12 +48624,13 @@
     "縛",
     "縳"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -48132,12 +48708,13 @@
     "績",
     "繽"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -48297,12 +48874,13 @@
     "纇",
     "類"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -48798,12 +49376,13 @@
     "翃",
     "翊"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -49393,12 +49972,13 @@
     "胎",
     "貽"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -49432,12 +50012,13 @@
     "胥",
     "骨"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -49563,12 +50144,13 @@
     "脯",
     "酺"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -49651,12 +50233,13 @@
     "膏",
     "骨"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -49762,12 +50345,13 @@
     "與",
     "興"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -49800,12 +50384,13 @@
     "與",
     "輿"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -50008,12 +50593,13 @@
     "艮",
     "良"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -50081,12 +50667,13 @@
     "艻",
     "芳"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -50197,12 +50784,13 @@
     "茶",
     "荼"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -50244,12 +50832,13 @@
     "草",
     "革"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -50331,12 +50920,13 @@
     "莘",
     "萃"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -50569,12 +51159,13 @@
     "萁",
     "蓂"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -50611,12 +51202,13 @@
     "葈",
     "葉"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -50924,12 +51516,13 @@
     "蔭",
     "隂"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -51370,12 +51963,13 @@
     "虯",
     "蚪"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -51526,12 +52120,13 @@
     "蟾",
     "贍"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -51688,12 +52283,13 @@
     "衞",
     "衡"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -51730,12 +52326,13 @@
     "衣",
     "表"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -51762,12 +52359,13 @@
     "表",
     "衷"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -52089,17 +52687,56 @@
    ],
    "type": "variant"
   },
-  "p:裦褎": {
+  "p:補𥙷": {
    "chars": [
-    "裦",
-    "褎"
+    "補",
+    "𥙷"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "補𥙷": {
+     "dict": {
+      "class": "veto",
+      "human": "C",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
+  "p:裦褎": {
+   "chars": [
+    "裦",
+    "褎"
+   ],
+   "context_from": "default",
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -52108,7 +52745,8 @@
    "pairs": {
     "裦褎": {
      "dict": {
-      "class": "none"
+      "class": "veto",
+      "human": "C"
      },
      "scope": "hand",
      "src": [
@@ -52307,12 +52945,13 @@
     "褎",
     "襃"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -52321,7 +52960,8 @@
    "pairs": {
     "褎襃": {
      "dict": {
-      "class": "none"
+      "class": "veto",
+      "human": "C"
      },
      "scope": "ids",
      "src": [
@@ -52332,7 +52972,7 @@
    "src": [
     "shape"
    ],
-   "type": "variant"
+   "type": "near"
   },
   "p:褒襃": {
    "chars": [
@@ -52484,12 +53124,13 @@
     "覯",
     "觀"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -52523,12 +53164,13 @@
     "覲",
     "觀"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -52605,12 +53247,13 @@
     "觧",
     "鮮"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -52652,12 +53295,13 @@
     "訏",
     "訐"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -52684,12 +53328,13 @@
     "訢",
     "訴"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -52719,12 +53364,13 @@
     "詀",
     "詁"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -52758,12 +53404,13 @@
     "詔",
     "諂"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -52790,12 +53437,13 @@
     "試",
     "詰"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -52898,12 +53546,13 @@
     "請",
     "講"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -52986,12 +53635,13 @@
     "諝",
     "謂"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -53214,12 +53864,13 @@
     "變",
     "𬽠"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -53260,12 +53911,13 @@
     "谼",
     "谿"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -53292,12 +53944,13 @@
     "谼",
     "豁"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -53482,12 +54135,13 @@
     "貝",
     "貞"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -53524,12 +54178,13 @@
     "貢",
     "質"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -53563,12 +54218,13 @@
     "責",
     "貴"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -53642,12 +54298,13 @@
     "買",
     "賈"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -53725,12 +54382,13 @@
     "賛",
     "贇"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -54158,12 +54816,13 @@
     "輨",
     "轄"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -54245,12 +54904,13 @@
     "辦",
     "辨"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -54338,12 +54998,13 @@
     "迥",
     "迴"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -54468,12 +55129,13 @@
     "迴",
     "𮞉"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -54684,12 +55346,13 @@
     "遙",
     "遥"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -54775,12 +55438,13 @@
     "邢",
     "邪"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -54903,12 +55567,13 @@
     "邰",
     "郃"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -55558,12 +56223,13 @@
     "鈎",
     "鈞"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -55650,12 +56316,13 @@
     "鉞",
     "鋮"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -55821,12 +56488,13 @@
     "錢",
     "餞"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -56122,12 +56790,13 @@
     "閈",
     "閉"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -56169,12 +56838,13 @@
     "閎",
     "閬"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -56208,12 +56878,13 @@
     "閎",
     "閼"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -56329,12 +57000,13 @@
     "閣",
     "閤"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -56375,12 +57047,13 @@
     "閬",
     "闐"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -56478,11 +57151,11 @@
     "閻𨶒": {
      "core": true,
      "dict": {
-      "class": "veto",
+      "class": "same",
       "fams": [
        "hydzd"
       ],
-      "human": "C",
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -56496,26 +57169,29 @@
      ],
      "scope": "none",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:闇闍": {
    "chars": [
     "闇",
     "闍"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -56549,12 +57225,13 @@
     "闔",
     "闥"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -56832,12 +57509,13 @@
     "陵",
     "陸"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -57138,13 +57816,14 @@
     "隷",
     "𨽹"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "family_clf",
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null,
@@ -57172,13 +57851,14 @@
     "隷",
     "𨽻"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "family_clf",
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null,
@@ -57226,7 +57906,8 @@
     "隷𨽾": {
      "core": false,
      "dict": {
-      "class": "none"
+      "class": "same",
+      "human": "V"
      },
      "near": {
       "qtw": 0.9812
@@ -57236,27 +57917,30 @@
      ],
      "scope": "ids",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:隸𨽹": {
    "chars": [
     "隸",
     "𨽹"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "family_clf",
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null,
@@ -57335,19 +58019,20 @@
     "near_groups",
     "pairkind_v"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:雕離": {
    "chars": [
     "雕",
     "離"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -57503,12 +58188,13 @@
     "雪",
     "雲"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -57662,12 +58348,13 @@
     "鞠",
     "鞫"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -57832,12 +58519,13 @@
     "頠",
     "顏"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -57988,12 +58676,13 @@
     "顧",
     "顯"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -58067,12 +58756,13 @@
     "飇",
     "飈"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -58191,12 +58881,13 @@
     "飭",
     "餝"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -58448,12 +59139,13 @@
     "騫",
     "鶱"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -58650,12 +59342,13 @@
     "鶚",
     "鷂"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -58953,12 +59646,13 @@
     "𠌤",
     "𠍴"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -58985,12 +59679,13 @@
     "𠌤",
     "𠎝"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -59017,12 +59712,13 @@
     "𠍴",
     "𠎝"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null
@@ -59063,31 +59759,35 @@
    "pairs": {
     "𤼲𤼵": {
      "dict": {
-      "class": "none"
+      "class": "same",
+      "human": "V"
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:𨽹𨽻": {
    "chars": [
     "𨽹",
     "𨽻"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "family_clf",
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null,
@@ -59115,13 +59815,14 @@
     "𨽹",
     "𨽾"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "family_clf",
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null,
@@ -59149,13 +59850,14 @@
     "𨽻",
     "𨽾"
    ],
+   "context_from": "default",
    "handling": {
     "methods": [
      "family_clf",
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null,

@@ -22,7 +22,7 @@ def _minimal_wenyi(groups: dict, overrides: list | None = None) -> dict:
 
 
 def test_real_repo_describe_inheritance_surfaces_known_gaps():
-    """实仓检查：无需重依赖即可报出 zhou→xjz 缺 context=true 与 p:天夭/parent 含 pair_clf 的现状。"""
+    """实仓检查：混用字组都只按文意（冑胄 千干 戍戌 走所属大组里的小组处理方式），一条警告都没有。"""
     rep = NR.describe_inheritance()
     assert rep["layers"]["global"]["status"] == "loaded"
     assert rep["layers"]["global"]["n_groups"] == len(NR.load())
@@ -32,17 +32,7 @@ def test_real_repo_describe_inheritance_surfaces_known_gaps():
     # 不传 book/ws 时不出 using_global_default 告警
     codes = {w["code"] for w in rep["warnings"]}
     assert "using_global_default" not in codes
-    assert "mixed_missing_context" in codes
-    assert "mixed_context_only_has_pair_clf" in codes
-
-    missing_ctx = {w["group"]: w["target"] for w in rep["warnings"] if w["code"] == "mixed_missing_context"}
-    assert missing_ctx == {"zhou": "xjz"}
-
-    pc_warns = {(w["group"], w["scope"]) for w in rep["warnings"] if w["code"] == "mixed_context_only_has_pair_clf"}
-    assert ("p:天夭", "group") in pc_warns
-    assert ("zhou", "parent") in pc_warns
-    assert ("qg", "parent") in pc_warns
-    assert ("wushu", "parent") in pc_warns
+    assert not codes & {"mixed_missing_context", "mixed_context_only_has_pair_clf"}, rep["warnings"]
 
 
 def test_book_without_override_reports_using_global_default_and_logs(caplog):

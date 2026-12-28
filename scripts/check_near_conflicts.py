@@ -30,6 +30,7 @@ KINDS = {
     "v_but_near": "字对关系表判 V（同义异体），登记表却当不同义（near）",
     "never_but_variant": "在永不并组表里，登记表却当同义",
     "never_but_v": "在永不并组表里，字对关系表却判 V",
+    "two_types": "同一对字在几个组里定性不一样（既算异体又算形近）",
     "near_in_variant_component": "登记表记不同义，两个字却能经别的同义对连到一起",
     "mixed_image_methods": "混用字（只按文意判），所用的登记表组还挂着看图方法",
     "mixed_context_off": "混用字（只按文意判），所用的登记表组文意关着",
@@ -80,13 +81,13 @@ def load_tables() -> Tables:
 
 
 def group_pairs(groups: dict) -> dict[str, dict[str, set]]:
-    """{对: {"same": {组…}, "near": {组…}}}：组内成员两两展开；near 组里 `fold` 归到同一个字的两形算 same。"""
+    """{对: {"same": {组…}, "near": {组…}}}：组内成员两两展开，按对的定性（`pair_types`）分；拆了小组的组只算同一小组的对。"""
     out: dict[str, dict[str, set]] = {}
     for gid, g in groups.items():
-        fold = g.get("fold") or {}
-        for a, b in itertools.combinations(sorted(set(g["chars"])), 2):
-            same = g["type"] == "variant" or fold.get(a, a) == fold.get(b, b)
-            out.setdefault(a + b, {"same": set(), "near": set()})["same" if same else "near"].add(gid)
+        for cs in ([x["chars"] for x in g["subgroups"]] if g.get("split") else [g["chars"]]):
+            for a, b in itertools.combinations(sorted(set(cs)), 2):
+                same = (g.get("pair_types") or {}).get(a + b, g["type"]) == "variant"
+                out.setdefault(a + b, {"same": set(), "near": set()})["same" if same else "near"].add(gid)
     return out
 
 
@@ -130,6 +131,8 @@ def find_conflicts(t: Tables) -> list[dict]:
 
     for p, v in pairs.items():
         kind = (t.kinds.get(p) or ("",))[0]
+        if v["same"] and v["near"]:
+            add(p, "two_types", v["same"] | v["near"], said(p))
         if v["same"]:
             if kind == "C":
                 add(p, "c_but_variant", v["same"], said(p))
@@ -148,7 +151,9 @@ def find_conflicts(t: Tables) -> list[dict]:
         gid = wid if wid in t.groups else w.get("parent")
         if gid not in t.groups:
             raise ValueError(f"混用字组 {wid} 在登记表里没有对应组（parent={gid!r}）")
-        h, name = t.groups[gid]["handling"], "".join(w["chars"])
+        name = "".join(w["chars"])           # 大组里的混用字小组自带处理方式
+        h = next((x["handling"] for x in t.groups[gid].get("subgroups") or () if x.get("handling") and set(w["chars"]) <= set(x["chars"])),
+                 t.groups[gid]["handling"])
         if h["methods"]:
             add(name, "mixed_image_methods", [gid], f"混用字组 {wid}；挂着 {' '.join(h['methods'])}")
         if not h["context"]:

@@ -4,6 +4,7 @@
 > 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 塡填愼慎；类型 **不同义**（`near`）；归 `SHAPE_GROUPS`；共用成员 shen。
 > 3b 看图方法 `handling.methods`：**pair_clf group_disc**；文意 开、宽高 关、action `evidence`、门槛 —。
 > 第四步 group_flow 方法数组：`ctx`（combine=agree）。
+> 按对：组内按对定性不同的：愼慎 同义、塡填 同义。
 <!-- /登记表块 -->
 
 ## 字形差别

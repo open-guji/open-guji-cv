@@ -10,6 +10,13 @@
     reg.by_type("near")                 # 按类型过滤：near（形近异义）／variant（异体，同义异码）；2026-11-28 起没有 fold
     reg.glyph_near_spec("guan", book="<书>")   # 转成 3b 书配置 groups.<组> 那种 dict
     reg.handling_of("jys")              # 本组处理方式 {methods, context, aspect, action, threshold}（2026-11-28）
+    reg.pair_type("愼", "慎")           # 这一对的定性 variant／near，没登记成一对 → None（2026-12-28）
+
+## 按对问定性一律用 `pair_type`（2026-12-28）
+
+组可以混类（宫宮官 组里 宫宮 是异体、宫官 是形近），一对字只有一种定性。`pair_type(a, b)` 先看组里写的 `pair_types`，没有才看组类型；
+拆了小组的组（`split`，如 43 字的 xjz）里不在同一小组的两个字不算一对。**别再拿「两个字同在某个 near 组／variant 组」当按对的判断。**
+`handling_for(组, 字…)`：这几个字全在组内某个自带处理方式的小组里（混用字 千干、冑胄、戍戌）就用小组的，否则用组的。
 
 ## 书配置引用登记表（`ref`）
 
@@ -93,6 +100,35 @@ class NearGroup:
         return "registry" in self.src
 
     @property
+    def subgroups(self) -> tuple:
+        return tuple(self.raw.get("subgroups") or ())
+
+    @property
+    def mixed_subsets(self) -> tuple:
+        """组内的混用字小组（只按文意分，不按字形分）→ (frozenset, …)。"""
+        return tuple(frozenset(x["chars"]) for x in self.subgroups if x.get("wenyi"))
+
+    def related(self, a: str, b: str) -> bool:
+        """两个组员算不算一对：拆了小组（`split`）的组只认同一小组。"""
+        if a == b or a not in self.chars or b not in self.chars:
+            return False
+        return not self.raw.get("split") or any(a in x["chars"] and b in x["chars"] for x in self.subgroups)
+
+    def pair_type(self, a: str, b: str) -> str | None:
+        """这一对在本组里的定性；不算一对 → None。"""
+        if not self.related(a, b):
+            return None
+        return (self.raw.get("pair_types") or {}).get(_pair_key(a, b), self.type)
+
+    def handling_for(self, chars) -> dict:
+        """这几个字该用的处理方式：全在某个自带处理方式的小组里 → 小组的，否则本组的。"""
+        cs = set(chars or ())
+        for x in self.subgroups:
+            if cs and x.get("handling") and cs <= set(x["chars"]):
+                return _handling(x["handling"])
+        return self.handling
+
+    @property
     def pairs(self) -> dict:
         return dict(self.raw.get("pairs") or {})
 
@@ -148,6 +184,17 @@ class NearRegistry:
         want = (types,) if isinstance(types, str) else types
         return [self.groups[g] for g in self._by_char.get(ch, ()) if want is None or self.groups[g].type in want]
 
+    def pair_type(self, a: str, b: str) -> str | None:
+        """a、b 这一对字的定性：`variant`（同一个字的不同写法）、`near`（形近的不同字），没登记成一对 → None。
+        生成脚本保证同一对在几个组里定性一致；旧版书级表没写 `pair_types`、几个组说法不一时算 near。"""
+        ts = {self.groups[g].pair_type(a, b) for g in set(self._by_char.get(a, ())) & set(self._by_char.get(b, ()))} - {None}
+        return "near" if "near" in ts else "variant" if ts else None
+
+    def variant_partners(self, ch: str) -> frozenset:
+        """登记为 `ch` 的异体的字（`pair_type` 为 variant）。"""
+        return frozenset(c for g in self._by_char.get(ch, ()) for c in self.groups[g].chars
+                         if c != ch and self.pair_type(ch, c) == "variant")
+
     def by_type(self, *types: str) -> list[NearGroup]:
         bad = set(types) - set(TYPES)
         if bad:
@@ -200,13 +247,13 @@ class NearRegistry:
             gid = self.registry_group_of(name, spec)
             if gid is None:
                 continue
-            allowed = set(self._ref_group(name, gid, book).handling["methods"])
+            allowed = set(self._ref_group(name, gid, book).handling_for(spec.get("chars"))["methods"])
             for m in sorted((spec.get("methods") or {})):
                 if m not in allowed:
                     bad.append((name, gid, m))
         if bad and (STRICT_METHODS if strict is None else strict):
             raise ValueError("glyph_near：书配置给形近字组挂了登记表 handling.methods 以外的方法（config/near_groups/handling.json）："
-                             + "；".join(f"组 {n}（登记表 {g}，允许 {sorted(self.get(g).handling['methods'])}）挂了 {m}"
+                             + "；".join(f"组 {n}（登记表 {g}，允许 {sorted(self.get(g).handling_for(groups[n].get('chars'))['methods'])}）挂了 {m}"
                                         for n, g, m in bad))
         return bad
 
@@ -310,6 +357,17 @@ def universal_groups(path: str | Path | None = None) -> dict:
 def handling_of(gid: str, over: dict | None = None, path: str | Path | None = None) -> dict:
     """同 `NearRegistry.handling_of`（`over`＝书级覆盖），读缺省（或 `path`）的表。"""
     return load(path).handling_of(gid, over)
+
+
+def pair_type(a: str, b: str, path: str | Path | None = None) -> str | None:
+    """同 `NearRegistry.pair_type`，读缺省（或 `path`）的表。"""
+    return load(path).pair_type(a, b)
+
+
+@lru_cache(maxsize=1)
+def mixed_subsets() -> dict:
+    """{注册组 id: (混用字小组 frozenset, …)}：组内这几个字只按文意分，字形方法给的字不能拿来在它们之间选（`flow.decide`）。进程内缓存。"""
+    return {gid: ms for gid, g in load().groups.items() if (ms := g.mixed_subsets)}
 
 
 def expand_refs(groups: dict, book: str | None = None, path: str | Path | None = None) -> dict:
@@ -442,6 +500,8 @@ def describe_inheritance(
         in_reg = tgt in reg.groups
         over = (handling_overrides or {}).get(tgt)
         h = reg.handling_of(tgt, over=over) if in_reg else None
+        if h is not None and parent and reg.get(tgt).handling_for(e.get("chars")) is not reg.get(tgt).handling:
+            h = {**reg.get(tgt).handling_for(e.get("chars")), **(over or {})}     # 所属大组里的混用字小组自带处理方式
         eff_ctx = bool(h["context"]) if h is not None else False
         eff_methods = list(h["methods"]) if h is not None else []
 

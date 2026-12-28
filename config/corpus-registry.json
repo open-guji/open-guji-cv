@@ -43,8 +43,8 @@
   },
   {
    "path": "config/dicts/variants.pairkind.tsv",
-   "size": 39325,
-   "sha256": "0a772e3be04b7081c846cda0987609d99f1ba5fbe69a1a6cd8857062276de443"
+   "size": 41926,
+   "sha256": "056843aaa278d2ba532f6780185352202492014befbad32fc8c6874f2654ba05"
   },
   {
    "path": "config/dicts/variants.tsv",
@@ -293,28 +293,33 @@
   },
   {
    "path": "config/near_groups/handling.json",
-   "size": 7100,
-   "sha256": "6c45edbdfd1685a81eb6dd78058c1fd83cd5a1ee7d04221d8a96fab181625632"
+   "size": 7177,
+   "sha256": "c18396222e134c7107c5aee150239125609c524bb3b66ea2030ba097bc1029e8"
   },
   {
    "path": "config/near_groups/registry.json",
-   "size": 83406,
-   "sha256": "36550fa5e33a7d848d682593767fbf8ff99b6a562aae4658816a38e0e073f4b1"
+   "size": 83099,
+   "sha256": "7d851427b0889121338b80724f94bd419f45ed27d5d35aea89392e6d7cb27c8b"
   },
   {
    "path": "config/near_groups/shape_pairs.json",
-   "size": 196027,
-   "sha256": "68549c9a48da4d8a7fc0cc6448d2f4e13029809e09e8b55e7ad6661fbe644c1a"
+   "size": 196283,
+   "sha256": "ad7d812dd81de5e746670319091407f83bfc3cfeeac804718a0a766182d82502"
+  },
+  {
+   "path": "config/near_groups/subgroups.json",
+   "size": 1012,
+   "sha256": "67517f376883dcf04169409a8f1baf134b860f7e5b376a117ee9590d54d9267e"
   },
   {
    "path": "config/near_groups/type_override.json",
-   "size": 57118,
-   "sha256": "73c1c601b4c4fc3b5f7377df8a92f132d4f8d708ab9d808772dc709c6793bd40"
+   "size": 55392,
+   "sha256": "454d0ea16edd93dbd7bf4a50642d1d79733bab61ff7170e18bd3cddf49c2e851"
   },
   {
    "path": "config/near_groups/v2.json",
-   "size": 866133,
-   "sha256": "a21d59bacdd22467ca0ef1268cdc87f01e45b05aa90c66e6bff00ba992b35971"
+   "size": 883136,
+   "sha256": "713c711ec32f7209545b391223b37545a64c9473d535dc8d060abf13e197965a"
   },
   {
    "path": "config/near_groups/wenyi.json",
@@ -333,8 +338,8 @@
   },
   {
    "path": "config/variants/never_group.json",
-   "size": 10631,
-   "sha256": "86d961ded54f23082fba27bc0fe0f6207f5f830887897e1a0321a84129ad78f6"
+   "size": 11599,
+   "sha256": "f87c64f0f8a4b7b85b3c59f0218a7d8a6ad7e27dcfa77e670b76593e90afb04e"
   },
   {
    "path": "config/variants/report.json",
