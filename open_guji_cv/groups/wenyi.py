@@ -183,6 +183,23 @@ def mixed_pairs_for(book: str | None = None, series: str | None = None, vol=None
     return frozenset(out)
 
 
+def active_mixed_groups(book: str | None = None, series: str | None = None, vol=None,
+                        path: str | Path | None = None, *,
+                        include_partial: bool = False) -> dict[str, frozenset[str]]:
+    """Return active mixed-group character sets for a book/series/vol after overrides.
+
+    Reads `wenyi_groups_for(book, series, vol, path)`. By default only includes groups whose
+    effective `wenyi_kind == "mixed"` (e.g. jys, ry, qg, wushu, p:天夭, plus any book/series
+    mixed groups once active in `wenyi.json`); pass `include_partial=True` to also include
+    `partial` groups (e.g. wm 未/末, or ry 日/曰 under 全唐文 override).
+    """
+    return {
+        g: frozenset(v["chars"])
+        for g, v in wenyi_groups_for(book, series, vol, path).items()
+        if include_partial or v["wenyi_kind"] == "mixed"
+    }
+
+
 def no_page_chars_for(book: str | None = None, series: str | None = None, vol=None,
                       path: str | Path | None = None) -> frozenset[str]:
     """这本书不出人工看图页的字（`human_page` 为 false 的组的成员）。"""

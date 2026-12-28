@@ -33,6 +33,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from ..utils.gap import PLACEHOLDERS
 from ..utils.image_io import imread as cv_imread
 
 FOLD = {"己": "己", "已": "己", "巳": "己", "曰": "日"}
@@ -50,6 +51,27 @@ def rank(lst, g) -> int | None:
         if eq(c, g):
             return i + 1
     return None
+
+
+def placeholder_top1_rate(cand_lists) -> float:
+    """Fraction of non-empty candidate lists whose rank-0 entry is in `PLACEHOLDERS` (〓/□/○).
+
+    Accepts an iterable of candidate sequences (each element either `(char, score, ...)` or a char string).
+    Returns a float ratio in `[0.0, 1.0]` rounded to 4 decimals (0.0 when input is empty).
+    """
+    total = 0
+    hits = 0
+    for cands in cand_lists:
+        if not cands:
+            continue
+        first = cands[0]
+        if not first:
+            continue
+        ch = first[0] if isinstance(first, (list, tuple)) else first
+        total += 1
+        if isinstance(ch, str) and ch in PLACEHOLDERS:
+            hits += 1
+    return round(hits / total, 4) if total else 0.0
 
 
 # ───────────────────────── 图像 ─────────────────────────
@@ -256,6 +278,8 @@ def compute(a, log=print) -> dict:
         cand50, _fo = rank_cell(s_rank, img.chars, img.pack.index, img.family, gp.topk, gp.fam_top, gp.fam_after)
         x = {"r_cand": rank([c for c, _ in cand50], g), "id": r["id"], "layer": r["layer"], "book": r["book_title"], "st": r["stratum"],
              "r_lib": rank(lib, g), "r_rare": rank(rare, g), "r_full": rank([c for c, _ in full], g),
+             "lib_ph_top1": bool(lib and lib[0] in PLACEHOLDERS),
+             "cand_ph_top1": bool(cand50 and cand50[0][0] in PLACEHOLDERS),
              # 原首位的 r5 余弦与它和第 2 名的差（2026-12-24：定「原分低于某值才许 font_rerank 换首位」的阈用）
              "s_top1": round(full[0][1], 5) if full else None,
              "s_gap12": round(full[0][1] - full[1][1], 5) if len(full) > 1 else None}
@@ -328,6 +352,7 @@ def build_report(a, st: dict) -> dict:
     rep: dict = {"n_rows": len(rows), "nonchar": {f"{k[0]}:{k[1]}": v for k, v in nonchar.items()},
                  "w": a.w, "lm": None if lm is None else f"{LM_NAME}@{LM_REV[:8]}",
                  "emb": getattr(img.pack, "version", None) or getattr(img.pack, "spec", None) and str(img.pack.spec),
+                 "placeholder_top1_rate": round(sum(1 for x in per if x.get("cand_ph_top1")) / len(per), 4) if per else 0.0,
                  "groups": {}}
 
     def summarize(name, xs):
@@ -342,7 +367,9 @@ def build_report(a, st: dict) -> dict:
                        "3b产线": [pct([x["r_rare"] for x in hp], k, len(hp)) for k in (1, 10)],
                        "3a/3b量的格数": [len(lc), len(hp)],
                        "r5全字表": [pct([x["r_full"] for x in xs], k, n) for k in (1, 10, 30, 50)],
-                       "glyph_candidate(产线3c)": [pct([x["r_cand"] for x in xs], k, n) for k in (1, 10, 30, 50)]}
+                       "glyph_candidate(产线3c)": [pct([x["r_cand"] for x in xs], k, n) for k in (1, 10, 30, 50)],
+                       "placeholder_top1_rate": round(sum(1 for x in xs if x.get("cand_ph_top1")) / n, 4),
+                       "lib_placeholder_top1_rate": round(sum(1 for x in lc if x.get("lib_ph_top1")) / len(lc), 4) if lc else 0.0}
         if "4b" in parts:
             fx = [x for x in xs if x["fixed_n"]]
             hasctx = [x for x in fx if "r_fixed_mlm" in x]
