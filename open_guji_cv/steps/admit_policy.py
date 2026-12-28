@@ -552,12 +552,16 @@ def _evaluate_engine(
     lib_opposes_pick = bool(sig.candidates.lib_top and pick.char and sig.candidates.lib_top != pick.char)
     text_only_ind = bool(ind_groups) and (ind_groups <= frozenset({"AI_JUDGMENT", "TEXT_REF"}))
 
+    _text_only_guard_soft = frozenset({"variant_tie", "ref_ctx_variant_form", "match_ref_nm_gap"})
     blocking_soft: Optional[PolicyRule] = None
     for rule in soft_rules:
         if _rule_hit(rule, sig, minus_gates, plus_gates):
             triggered.append(rule.id)
             can_ind_override = ind_n >= 2 and not (
-                rule.id == "near_form_risk" and not base_admit and text_only_ind and lib_opposes_pick
+                not base_admit and text_only_ind and (
+                    (rule.id == "near_form_risk" and lib_opposes_pick)
+                    or rule.id in _text_only_guard_soft
+                )
             )
             if rc in rule.exempt_sources or can_ind_override or _is_book_passed(rule):
                 overridden.append(rule.id)
@@ -900,7 +904,8 @@ def apply_policy_page(
 
         if eff_mode == "engine":
             before = (bool(rec.admit), rec.char, rec.channel)
-            after = (bool(engine_res.admit), engine_res.char, engine_res.channel)
+            new_char = engine_res.char if engine_res.admit else rec.char
+            after = (bool(engine_res.admit), new_char, engine_res.channel)
             if after != before:
                 rec.admit, rec.char, rec.channel = after
                 cnt["policy_changed"] += 1
@@ -908,7 +913,7 @@ def apply_policy_page(
         elif eff_mode == "engine_tight":
             if compat_res.admit and not engine_res.admit:
                 before = (bool(rec.admit), rec.char, rec.channel)
-                after = (False, engine_res.char, engine_res.channel)
+                after = (False, rec.char, engine_res.channel)
                 if after != before:
                     rec.admit, rec.char, rec.channel = after
                     cnt["policy_changed"] += 1

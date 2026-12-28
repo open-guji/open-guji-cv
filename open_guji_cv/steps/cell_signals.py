@@ -888,9 +888,11 @@ def _extract_tags(
 
     # Split overloaded "variant_tie" doubt by actual source so soft/combo demotions
     # are not silently escalated to Layer-1 HARD_VETO guard_variant_tie.
+    if "护栏:variant_tie" in doubts:
+        risks.add("risk:guard_variant_tie")
     if "variant_tie" in doubts:
         ev_vt = ev.get("variant_tie")
-        if cand.lib_guard == "variant_tie" or (isinstance(ev_vt, dict) and ev_vt.get("side") == "guard"):
+        if cand.lib_guard == "variant_tie" or "护栏:variant_tie" in doubts or (isinstance(ev_vt, dict) and ev_vt.get("side") == "guard"):
             risks.add("risk:guard_variant_tie")
         elif isinstance(ev_vt, dict) and ev_vt.get("kind") == "simp":
             risks.add("risk:simp_tie")

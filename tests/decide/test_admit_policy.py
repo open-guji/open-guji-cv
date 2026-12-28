@@ -1161,3 +1161,49 @@ def test_engine_tight_preserves_resolved_nonchar_rare_sparse_and_shift_ok():
     assert AP.decide_admit(CS.extract_cell_signals(r_rrs_neg), mode="engine_tight").admit is False
 
 
+def test_engine_preserves_held_char_and_blocks_text_only_guard_overrides():
+    """Phase 2 回归：mode=engine 不覆写待审格 char=None；护栏:variant_tie 必走 HARD_VETO；纯文本+AI 不得覆写 variant_tie/ref_ctx_variant_form/match_ref_nm_gap。"""
+    # 1. Held cell with char=None must stay None even when gm has lib_top
+    r_occ = AdmitRec(id="tbook:1:3:2", slot=2, admit=False, char=None, channel=None, doubts=["occluded"])
+    gm_occ = {"columns": [{"col": 3, "chars": [{"id": "tbook:1:3:2", "candidates": [["衡", 0.92]], "verdict": "unsure"}]}]}
+    page_occ = PageAdmit(page=1, columns=[ColumnAdmit(col=3, chars=[r_occ])])
+    AP.apply_policy_page(page_occ, mode="engine", gm=gm_occ, same_semantic_variant=lambda a, b: False)
+    assert r_occ.admit is False
+    assert r_occ.char is None
+
+    # 2. 护栏:variant_tie triggers HARD_VETO even when lib_verdict == "same"
+    r_gvt = AdmitRec(
+        id="tbook:1:1:1",
+        slot=1,
+        admit=False,
+        char="真",
+        channel=None,
+        doubts=["护栏:variant_tie", "库 unsure(cov=0.999)", "variant_tie"],
+    )
+    gm_gvt = {"candidates": [["眞", 0.9985], ["真", 0.9982]], "verdict": "same"}
+    align_gvt = {"align_char": "真", "align_op": "equal"}
+    ctx_gvt = {"char": "真", "source": "context", "margin": 0.9}
+    sig_gvt = CS.extract_cell_signals(r_gvt, gm_rec=gm_gvt, align_rec=align_gvt, ctx_rec=ctx_gvt, origins={})
+    assert "risk:guard_variant_tie" in sig_gvt.risks
+    res_gvt = AP.decide_admit(sig_gvt, mode="engine", current_admit=False, current_char="真")
+    assert res_gvt.admit is False
+    assert res_gvt.reason_code == "hold:guard_variant_tie"
+
+    # 3. Pure text+AI (ind_groups == {AI_JUDGMENT, TEXT_REF}) cannot override variant_tie/ref_ctx_variant_form/match_ref_nm_gap
+    for doubt, top, alt, c1, c2 in (
+        ("match_ref_nm_gap", "干", "千", 0.9983, 0.9905),
+        ("ref_ctx_variant_form", "昵", "眤", 0.9646, 0.9614),
+        ("variant_tie", "奥", "奧", 0.9532, 0.9516),
+    ):
+        rec = AdmitRec(id="tbook:1:1:15", slot=15, admit=False, char=alt, channel=None, doubts=[doubt])
+        gm = {"candidates": [[top, c1], [alt, c2]], "verdict": "unsure"}
+        align = {"align_char": alt, "align_op": "equal"}
+        ctx = {"char": alt, "source": "context", "margin": 0.77}
+        sig = CS.extract_cell_signals(rec, gm_rec=gm, align_rec=align, ctx_rec=ctx)
+        assert sig.groups_for(alt) == frozenset({"AI_JUDGMENT", "TEXT_REF"})
+        res = AP.decide_admit(sig, mode="engine", current_admit=False, current_char=alt)
+        assert res.admit is False, (doubt, res)
+        assert res.reason_code == f"hold:{doubt}", (doubt, res)
+
+
+
