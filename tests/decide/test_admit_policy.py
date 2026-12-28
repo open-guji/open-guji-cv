@@ -1040,8 +1040,8 @@ def test_engine_honors_non_locked_overrides_and_blocks_locked_overrides():
 
 def test_engine_tight_blocks_1_to_0_and_suppresses_0_to_1():
     """阶段 1 缺省 engine_tight：必落 1->0 收紧、绝不放行 0->1 翻转，并保留 decision_trace 供复核；compat 可一键回退。"""
-    r_hold = _rec("1:1:1", admit=True, char="問", channel="match_ref", doubts=["near_pair_noref"])
-    r_prom = _rec("1:1:2", admit=False, char="天", channel="match_ref", doubts=[])
+    r_hold = AdmitRec(id="1:1:1", slot=1, admit=True, char="問", channel="match_ref", doubts=["near_pair_noref"])
+    r_prom = AdmitRec(id="1:1:2", slot=1, admit=False, char="天", channel="match_ref", doubts=[])
     gm = {"columns": [{"col": 1, "chars": [{"id": "1:1:2", "verdict": "same", "char": "天", "cov": 0.99, "gap": 0.05, "candidates": [["天", 0.99]], "matched_id": "lib:1"}]}]}
     align = {"chars": [{"id": "1:1:2", "ref_char": "天"}]}
     origins = {"lib:1": "human"}
@@ -1060,7 +1060,7 @@ def test_engine_tight_blocks_1_to_0_and_suppresses_0_to_1():
     assert r_prom.evidence["decision_trace"]["agree"] is False
 
     # Same 0->1 cell IS promoted in full mode="engine"
-    r_prom_full = _rec("1:1:2", admit=False, char="天", channel="match_ref", doubts=[])
+    r_prom_full = AdmitRec(id="1:1:2", slot=1, admit=False, char="天", channel="match_ref", doubts=[])
     page_full = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_prom_full])])
     cnt_f = AP.apply_policy_page(page_full, mode="engine", gm=gm, align=align, origins=origins)
     assert r_prom_full.admit is True
@@ -1068,8 +1068,8 @@ def test_engine_tight_blocks_1_to_0_and_suppresses_0_to_1():
     assert cnt_f["policy_changed"] == 1
 
     # Instant rollback with mode="compat" leaves both untouched
-    r_hold_c = _rec("1:1:1", admit=True, char="問", channel="match_ref", doubts=["near_pair_noref"])
-    r_prom_c = _rec("1:1:2", admit=False, char="天", channel="match_ref", doubts=[])
+    r_hold_c = AdmitRec(id="1:1:1", slot=1, admit=True, char="問", channel="match_ref", doubts=["near_pair_noref"])
+    r_prom_c = AdmitRec(id="1:1:2", slot=1, admit=False, char="天", channel="match_ref", doubts=[])
     page_compat = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_hold_c, r_prom_c])])
     cnt_c = AP.apply_policy_page(page_compat, mode="compat", gm=gm, align=align, origins=origins)
     assert r_hold_c.admit is True
