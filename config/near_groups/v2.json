@@ -20,13 +20,13 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 1341,
+ "n_groups": 1343,
  "n_registry": 192,
- "n_pair_groups": 1149,
- "n_pairs": 1342,
+ "n_pair_groups": 1151,
+ "n_pairs": 1344,
  "n_by_type": {
   "near": 461,
-  "variant": 880
+  "variant": 882
  },
  "n_groups_by_src": {
   "font": 68,
@@ -35,7 +35,7 @@
   "near_groups": 521,
   "pairkind_v": 226,
   "registry": 192,
-  "shape": 703
+  "shape": 705
  },
  "n_pairs_by_src": {
   "font": 78,
@@ -43,20 +43,20 @@
   "human": 43,
   "near_groups": 572,
   "pairkind_v": 229,
-  "shape": 703
+  "shape": 705
  },
  "n_pairs_by_class": {
   "same": 697,
-  "one": 161,
+  "one": 162,
   "related": 61,
   "veto": 102,
-  "none": 321
+  "none": 322
  },
  "n_pairs_by_scope": {
   "font": 130,
   "ids": 498,
   "books": 95,
-  "hand": 502,
+  "hand": 504,
   "none": 117
  },
  "books": [],
@@ -20100,6 +20100,38 @@
    ],
    "type": "near"
   },
+  "p:冊卌": {
+   "chars": [
+    "冊",
+    "卌"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "冊卌": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "variant"
+  },
   "p:冊杞": {
    "chars": [
     "冊",
@@ -26909,10 +26941,11 @@
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
-    "threshold": null
+    "threshold": null,
+    "note": "天夭：wenyi.json 登记为 global mixed 混用字组，对齐 context=true（2026-12-28 全唐文 061–120 实查 11/13 格从未跑 3a）"
    },
    "methods": [],
    "pairs": {
@@ -55226,6 +55259,45 @@
       "fams": [
        "moe",
        "yitizi"
+      ],
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "variant"
+  },
+  "p:醜魗": {
+   "chars": [
+    "醜",
+    "魗"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "醜魗": {
+     "dict": {
+      "class": "one",
+      "fams": [
+       "moe"
       ],
       "other": [
        "related",
