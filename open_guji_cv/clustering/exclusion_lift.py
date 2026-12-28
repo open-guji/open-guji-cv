@@ -36,6 +36,16 @@ class ExclusionLiftError(RuntimeError):
     """排除失效名单缺、坏或过旧：停下，不放开也不猜。"""
 
 
+#: 现算入口：manager 插件加载时注册（`register_provider`），cv 不引用 manager 代码。名单缺、过旧、名单已变时调它重算一次再读；
+#: 没注册（没装 manager）或重算后仍读不了，照旧报错停下。参数是排除名单路径，要把新名单写到 `lift_path(excl_path)`。
+PROVIDER = None
+
+
+def register_provider(fn) -> None:
+    global PROVIDER
+    PROVIDER = fn
+
+
 def lift_path(excl_path: str | Path) -> Path:
     return Path(excl_path).with_name(LIFT_REL)
 
@@ -90,7 +100,16 @@ def lifted_on_page(book_id: str, page: int, excl_path: str | Path, records: dict
     （或名单行的格号本身）。本页没有人裁排除行 → 空，不读文件。"""
     if not page_needs_lift(records, page):
         return frozenset(), []
-    d = read_lift(excl_path)
+    try:
+        d = read_lift(excl_path)
+        if d is None:
+            raise ExclusionLiftError("missing")
+    except ExclusionLiftError:
+        if PROVIDER is None:
+            d = read_lift(excl_path)
+        else:
+            PROVIDER(excl_path)                 # 开跑时现算（缺、过旧、名单变了都重算一次）
+            d = read_lift(excl_path)
     if d is None:
         raise ExclusionLiftError(f"{book_id} 第 {page} 页有人裁排除行，但 {lift_path(excl_path)} 不存在。请先用 manager 现算排除失效名单再跑")
     pre = f"{book_id}:"
