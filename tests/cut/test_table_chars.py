@@ -23,7 +23,7 @@ def _two_cell_page():
 
 def test_adapter_synthetic_columns_and_patches():
     g, grid = _two_cell_page()
-    pc, patches = table_page_chars("tbook", 7, g, grid, col_x={1: 12.0})
+    pc, patches, _ = table_page_chars("tbook", 7, g, grid, col_x={1: 12.0})
     cols = [c.col for c in pc.columns]
     assert cols and all(is_table_col(c) for c in cols)
     assert cols == sorted(cols) and len(cols) == 2                      # 两个有字格各一条短列

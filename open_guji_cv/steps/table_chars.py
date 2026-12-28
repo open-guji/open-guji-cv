@@ -1,4 +1,4 @@
-"""表格页适配器 Step（缺省关，不在任何缺省管线里）：`table_grid` → 表的行列和单元格 `table_layout`、合成列字框 `table_char_index` 与字块 `table_char_patch`。
+"""表格页适配器 Step（缺省关，不在任何缺省管线里）：`table_grid` → 表的行列、单元格、格内短行和空行 `table_layout`、合成列字框 `table_char_index` 与字块 `table_char_patch`。
 
 设计：doc/formats/table_cells.md 第 5、5a 节；算法在 `impl/table/table_chars.py`（只读 border_detect_gate 产物里的
 `table_grid`——该开关 `border_detect_gate.table_grid` 开着且页被 `page_kinds.table` 点名才有）。
@@ -34,12 +34,14 @@ class TableCharsParams(BaseModel):
 @register_step
 class TableCharsStep(Step):
     spec = StepSpec(
-        id="table_chars", title="表格页字框适配（合成列）", version="1.1", unit="page",
+        id="table_chars", title="表格页字框适配（合成列）", version="1.2", unit="page",
         consumes=("raw_page", "border_detect_gate_manifest"), produces=("table_char_index", "table_layout", "table_char_patch"),
         params=TableCharsParams,
         code_deps=("open_guji_cv.impl.table.table_chars", "open_guji_cv.impl.table.table_cut",
                    "open_guji_cv.impl.table.grid", "open_guji_cv.impl.table.page_rows",
-                   "open_guji_cv.impl.table.layout", "open_guji_cv.clustering.ids", "open_guji_cv.core.table_cols"),
+                   "open_guji_cv.impl.table.layout", "open_guji_cv.impl.table.lanes", "open_guji_cv.impl.seg_block",
+                   "open_guji_cv.impl.free.free_blocks",
+                   "open_guji_cv.clustering.ids", "open_guji_cv.core.table_cols"),
     )
 
     def _grid(self, ctx: RunContext, page: int) -> dict | None:
@@ -53,12 +55,12 @@ class TableCharsStep(Step):
         res = None if not grid else table_page_chars(ctx.book.id, page, _gray(ctx.raw_page(page)), grid)
         if res is None:
             return {"table_char_index": PageChars(page=page, columns=[]), "table_layout": PageTableLayout(page=page)}
-        pc, patches = res
+        pc, patches, cut = res
         pc = pc.model_copy(update={"table_src": self._src(ctx, page)})
         for key, img in patches.items():
             ctx.cache.put(ctx.book.id, "table_char_patch", key, img)
         return {"table_char_index": pc,
-                "table_layout": PageTableLayout(page=page, image_size=grid.get("image_size"), tables=layout_of(grid))}
+                "table_layout": PageTableLayout(page=page, image_size=grid.get("image_size"), tables=layout_of(grid, cut))}
 
     def _src(self, ctx: RunContext, page: int) -> dict:
         """重画所需的三样：原图文件 sha256、代码指纹与版本、参数（步参数＋切格参数）。"""
