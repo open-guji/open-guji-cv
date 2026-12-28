@@ -208,8 +208,30 @@ def compute(a, log=print) -> dict:
                                  if getattr(a, k, None) is not None})
     ffiles, GC = [], None
     if gp.font_rerank == "max":                    # 同产线 glyph_candidate.run：前 k 名分换成逐字体最大余弦（3c 候选路；裸 r_full 不动）
+        from open_guji_cv.clustering import font_emb_cache as FEC
         from open_guji_cv.steps import glyph_candidate as GC
         ffiles = GC.font_files(gp.font_rerank_fonts)
+        if ffiles:
+            uniq_chars: list[str] = []
+            seen_ch: set[str] = set()
+            k_rerank = gp.font_rerank_k
+            for r in rows:
+                sv = S.get(r["id"])
+                if sv is None:
+                    continue
+                n_top = min(k_rerank, len(sv))
+                top_idx = np.argpartition(-sv, n_top - 1)[:n_top] if len(sv) > n_top else np.arange(len(sv))
+                for j in top_idx:
+                    ch = img.chars[int(j)]
+                    if ch not in seen_ch:
+                        seen_ch.add(ch)
+                        uniq_chars.append(ch)
+            t_warm = time.time()
+            n_miss = FEC.warm_font_embs(
+                GC._load(), uniq_chars, ffiles, flush=True,
+                progress=lambda d, tot: log(f"  font_rerank 预热 {d}/{tot} 字 ({time.time() - t_warm:.1f}s)"),
+            )
+            log(f"  font_rerank 预热完成：共 {len(uniq_chars)} 字，新算 {n_miss} 字 ({time.time() - t_warm:.1f}s)")
     per: list[dict] = []
     for i, r in enumerate(rows):
         g = r["expected"]["char"]

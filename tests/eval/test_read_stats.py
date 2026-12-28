@@ -103,3 +103,42 @@ def test_read_3e_stats(tmp_path):
     assert s[("read_3e", "trigger.near_split")].value == 0.25
     assert s[("read_3e", "cache_hit_rate")].value == 0.5
     assert s[("read_3e", "calls")].value == 1
+
+
+def test_read_3a_and_3b_optional_stats(tmp_path):
+    v = tmp_path / "01"
+    _w(v, "glyph_match", 1, [
+        {"id": "a", "verdict": "same", "char": "天", "agree": {"cands": {"天": {"n": 5}}}},
+        {"id": "b", "verdict": "unsure", "candidates": [["𠚩", 0.7]], "agree": {"cands": {"𠚩": {"n": 0}}}},
+        {"id": "c", "verdict": "none"},
+        {"id": "d", "verdict": "diff"},
+    ])
+    dn = v / "glyph_near"
+    dn.mkdir(parents=True)
+    (dn / "p0001.json").write_text(json.dumps({"glyph_near": {
+        "page": 1,
+        "methods_sha": "abc123def456",
+        "columns": [{"col": 1, "chars": [
+            {"id": "a", "group": "g1", "methods": [
+                {"method": "cnn_small:g1", "sims": {"宫": 0.9, "官": 0.1}, "evidence": {}},
+                {"method": "rr_shape:g1", "sims": {"宫": 0.8, "官": 0.2}, "evidence": {"char": "宫", "why": "agree"}},
+            ]},
+            {"id": "b", "group": "g1", "methods": [
+                {"method": "cnn_small:g1", "sims": {"宫": 0.6, "官": 0.4}, "evidence": {}},
+                {"method": "rr_shape:g1", "sims": {}, "evidence": {"char": None, "why": "abstain:low_margin"}},
+            ]},
+            {"id": "c", "group": "g1", "methods": [
+                {"method": "cnn_small:g1", "sims": {"宫": 0.3, "官": 0.7}, "evidence": {}},
+                {"method": "rr_shape:g1", "sims": {"宫": 0.9, "官": 0.1}, "evidence": {"char": "宫", "why": "agree"}},
+            ]},
+        ]}],
+    }}), encoding="utf-8")
+    s = read_stats(v)
+    assert s[("read_3a", "abstain_rate")].value == 0.25
+    assert s[("read_3a", "lib_miss_rate")].value == 0.5
+    assert s[("read_3b", "abstain_rate.cnn_small:g1")].value == 0.0
+    assert s[("read_3b", "abstain_rate.rr_shape:g1")].value == round(1 / 3, 6)
+    assert s[("read_3b", "agree_rate")].value == 0.5  # cell a agrees (宫==宫), cell c disagrees (官!=宫)
+    assert s[("read_3b", "methods_sha")].unit == "text"
+    assert s[("read_3b", "methods_sha")].text == "abc123def456"
+
