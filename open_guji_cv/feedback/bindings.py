@@ -664,6 +664,16 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
         if p is None and render is not None:
             p = render(k)                     # 缓存没有就现切（见 `_patch_renderer`）
         return p
+
+    # 只在比得了的时候才取现格字块图（2026-12-28）：`_fp_diff` 要锚里有字块指纹、`_similar` 要锚里有当时的图，
+    # 另一侧没有时两者都回 None、不看现格图。以前不管有没有都先 `_patch`，冷机（执行机不带 cache/）上缓存没有就现切，
+    # 一张要整页列图重画（脉经 05 首页 142 张 1,541 秒），结果却用不上。判定不变，只少切图。
+    def _fp_wants(evid_):
+        return bool(evid_ and evid_.get("fp") and evid_.get("fp_of", "char_patch") == "char_patch")
+
+    def _old_img(anchor_):
+        return bool(anchor_ and (anchor_.get("content_png")
+                                 or (anchor_.get("content_sha") and patch_path(book, anchor_["content_sha"]).exists())))
     _hist_box: list = []
 
     def _hist():
@@ -778,7 +788,7 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
             # 本来就带 u 写的 AI 钉格号与 u 同源，照旧。人裁（含会员票）不走这条。
             no_img = _lv == "ai" and ((ev.target.anchor or {}).get("u") is None
                                       or (ev.id.endswith("~u") and umap is not None))
-            d0 = _fp_diff(evid, _patch(col, slot, sub)) if same and not no_img else None
+            d0 = _fp_diff(evid, _patch(col, slot, sub)) if same and not no_img and _fp_wants(evid) else None
             if d0 is not None:
                 row["fp_diff"] = round(d0, 1)
                 row["bound"] = ev.target.key
@@ -788,7 +798,7 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
                 rows.append(row)
                 continue
             sim = (_similar(anchor, book, _patch(col, slot, sub))
-                   if anchor is not None and same and not no_img else None)
+                   if anchor is not None and same and not no_img and _old_img(anchor) else None)
             row["sim"] = None if sim is None else round(sim, 4)
             if sim is not None:
                 # 没有框、但有当时的图：同编号现格的图还像 → 仍有效；不像 → 回待审
@@ -839,7 +849,7 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
                     row["prev_iou"] = round(piou, 3)
                     rows.append(row)
                     continue
-        d1 = _fp_diff(evid, _patch(*best))
+        d1 = _fp_diff(evid, _patch(*best)) if _fp_wants(evid) else None
         if d1 is not None:
             # 有当时的图指纹：相同/近似才认，其余回待审（几何只负责找候选格）
             row["fp_diff"] = round(d1, 1)
@@ -850,7 +860,7 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
             row["status"] = same
             rows.append(row)
             continue
-        sim = _similar(anchor, book, _patch(*best))
+        sim = _similar(anchor, book, _patch(*best)) if _old_img(anchor) else None
         row["sim"] = None if sim is None else round(sim, 4)
         contained = _inside(cur_idx[best][0], ab) >= 0.9 and inside == 1   # 格缩了（夹注只剩半边等）
         if (best_iou >= IOU_OK or contained) and inside <= 1 and (sim is None or sim >= SIM_OK):
