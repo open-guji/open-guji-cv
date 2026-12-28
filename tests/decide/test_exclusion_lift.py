@@ -203,3 +203,20 @@ def test_u_moved_to_other_id_while_old_id_has_cell_stops(tmp_path):
     _write_lift(tmp_path, cells=[{"id": pre + "3", "u": 7}, {"id": pre + "2", "u": 9}])
     ok, _ = el.lifted_on_page(g.BOOK, g.PAGE, ex, recs, {pre + "4": 7, pre + "3": 9}, cur_ids={pre + "3", pre + "4"})
     assert ok == {pre + "3", pre + "4"}
+
+
+def test_volume_matched_by_number(tmp_path):
+    """名单里册号写成 030:／vol30:，本册叫 30：照样认（CV0 12-29，殿本 14 格被静默排除成空）。"""
+    ex = tmp_path / "crop_exclusions.jsonl"
+    ex.write_text("", encoding="utf-8")
+    recs = {"030:5:1:2": {"origin": "human", "reason": "figure"}}
+    for listed in ("030:5:1:2", "vol30:5:1:2", "v2:030:5:1:2"):
+        _write_lift(tmp_path, cells=[{"id": listed, "u": 7}])
+        assert el.lifted_on_page("30", 5, ex, recs, {"30:5:1:2": 7}, {"30:5:1:2"}) == (frozenset({"30:5:1:2"}), [])
+        assert el.page_token("char_decide", "30", 5, ex)
+        with pytest.raises(el.ExclusionLiftError):                      # 认上册了就照原规矩：u 对不上而格还在 → 停页
+            el.lifted_on_page("30", 5, ex, recs, {"30:5:1:2": 8}, {"30:5:1:2"})
+    unknown: list[str] = []
+    _write_lift(tmp_path, cells=[{"id": "卷首:5:1:2", "u": 7}, {"id": "31:5:1:2", "u": 7}])
+    assert el.lifted_on_page("30", 5, ex, recs, {"30:5:1:2": 7}, {"30:5:1:2"}, unknown) == (frozenset(), [])
+    assert unknown == ["卷首:5:1:2"]                                     # 别册正常略过；认不出的册号交调用方记日志

@@ -147,7 +147,10 @@ def _exclusion_lift(ctx, page: int, path: str) -> frozenset[str]:
         umap, cur_ids = lift_umap(ctx, page)
     except Exception:  # noqa: BLE001 —— 账读不了当没有：名单格还在的页照样停
         umap, cur_ids = {}, None
-    ok, gone = lifted_on_page(ctx.book.id, page, path, recs, umap, cur_ids)
+    unknown: list[str] = []
+    ok, gone = lifted_on_page(ctx.book.id, page, path, recs, umap, cur_ids, unknown)
+    if unknown:
+        ctx.log(f"seed_admit p{page}: 排除失效名单里 {len(unknown)} 项认不出册号、没有处理：{','.join(unknown)}")
     if ok or gone:
         ctx.log(f"seed_admit p{page}: 排除失效名单——放开 {len(ok)} 格{f'；现行切分没有这个格号、跳过 {len(gone)} 格：' + ','.join(gone) if gone else ''}")
     return ok
