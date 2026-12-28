@@ -26937,15 +26937,12 @@
     "夭"
    ],
    "handling": {
-    "methods": [
-     "pair_clf",
-     "group_disc"
-    ],
+    "methods": [],
     "context": true,
     "aspect": false,
     "action": "evidence",
     "threshold": null,
-    "note": "天夭：wenyi.json 登记为 global mixed 混用字组，对齐 context=true（2026-12-28 全唐文 061–120 实查 11/13 格从未跑 3a）"
+    "note": "天夭：wenyi.json 登记为 global mixed 混用字组，对齐 context=true、methods=[]（只按文意判、不做字形区分；2026-12-28 全唐文 061–120 实查 11/13 格从未跑 3a）"
    },
    "methods": [],
    "pairs": {

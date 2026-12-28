@@ -27,7 +27,7 @@
   "p:隸𨽹": {"methods": ["family_clf", "pair_clf", "group_disc"], "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"},
   "p:𨽹𨽻": {"methods": ["family_clf", "pair_clf", "group_disc"], "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"},
   "p:𨽹𨽾": {"methods": ["family_clf", "pair_clf", "group_disc"], "note": "隷隸𨽾𨽻𨽹 刻形字族（全唐文）：字族 K 类分类器 family_clf＋两两 pair_clf；𨽻𨽹 样本少当弃权类，只出证据不放字（2026-12-06）"},
-  "p:天夭": {"context": true, "note": "天夭：wenyi.json 登记为 global mixed 混用字组，对齐 context=true（2026-12-28 全唐文 061–120 实查 11/13 格从未跑 3a）"},
+  "p:天夭": {"methods": [], "context": true, "aspect": false, "action": "evidence", "note": "天夭：wenyi.json 登记为 global mixed 混用字组，对齐 context=true、methods=[]（只按文意判、不做字形区分；2026-12-28 全唐文 061–120 实查 11/13 格从未跑 3a）"},
   "li": {"methods": ["flow_shape", "flow_solver.ids", "family_clf", "pair_clf", "group_disc"], "note": "隸𨽾：殿本 IDS 模板判法；全唐文字族 K 类分类器 family_clf 同挂（2026-12-06，隷隸𨽾𨽻𨽹 扩充）"}
  }
 }

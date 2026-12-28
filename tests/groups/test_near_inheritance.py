@@ -22,7 +22,7 @@ def _minimal_wenyi(groups: dict, overrides: list | None = None) -> dict:
 
 
 def test_real_repo_describe_inheritance_surfaces_known_gaps():
-    """实仓检查：无需重依赖即可报出 zhou→xjz 缺 context=true 与 p:天夭/parent 含 pair_clf 的现状。"""
+    """实仓检查：无需重依赖即可报出 zhou→xjz 缺 context=true 与 parent 含 pair_clf 的现状；p:天夭 已清掉 pair_clf/group_disc。"""
     rep = NR.describe_inheritance()
     assert rep["layers"]["global"]["status"] == "loaded"
     assert rep["layers"]["global"]["n_groups"] == len(NR.load())
@@ -39,7 +39,7 @@ def test_real_repo_describe_inheritance_surfaces_known_gaps():
     assert missing_ctx == {"zhou": "xjz"}
 
     pc_warns = {(w["group"], w["scope"]) for w in rep["warnings"] if w["code"] == "mixed_context_only_has_pair_clf"}
-    assert ("p:天夭", "group") in pc_warns
+    assert ("p:天夭", "group") not in pc_warns
     assert ("zhou", "parent") in pc_warns
     assert ("qg", "parent") in pc_warns
     assert ("wushu", "parent") in pc_warns
