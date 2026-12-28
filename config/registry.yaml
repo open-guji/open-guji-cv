@@ -130,6 +130,11 @@ entries:
     scope: 待查
     readers: [clustering/near_route.py, scripts/build_near_groups.py]
     owner: CV3
+  - path: provisional_expiry.json
+    scope: 来自书:殿本
+    readers: [tests/groups/test_provisional_expiry.py, guji-manager near_policy.py（guji policy near）, guji-scada near_metrics.py]
+    owner: CV4
+    note: 暂归一兜底表（groups/registry.py PROVISIONAL）逐组的出处与到期日；Step 不读，不进底库清单
   - path: pua/
     scope: 来自书:殿本
     readers: [utils/pua_v2_codes.py]
