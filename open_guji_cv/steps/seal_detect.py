@@ -85,6 +85,8 @@ SMALL_SCORE = 0.2
 #: vol28 新 p192、vol40 新 p173）。大印的墨点密度不跟着缩放：试过整页缩放回原尺度，卷端大印（vol28 新 p103）反而测不出
 FRAME_W_REF = 1650.0
 SCALE_TOL = 0.15
+#: `frame_scale` 的合理范围 [1/K_MAX, K_MAX]：版框宽读错（左右竖线读到一起等）时 k 可到 30–40，页图放大几十倍，单页吃 8 GB（康熙 05 p2 k=43.4）；超出范围当读不到版框，按 1 算。
+K_MAX = 4.0
 #: 版框上边往下一条（高 GRID）的墨点密度（每 GRID² 个数）≥ 这个数才是大印。殿本 vol04–99 新图源普查：真大印 19.7–124
 #: （最淡的是 vol75 p1、vol74 p1 卷首印 19.7、24.3），正文页误判的 0–13.9（vol29 p158 顶格抬头字）
 TOP_BAND = 16.0
@@ -303,10 +305,12 @@ def big_seal_hit(gray: np.ndarray, *, min_score: float, min_cover: float, width_
 
 
 def frame_scale(square) -> float:
-    """页图相对殿本原扫描的放大倍数（原尺度版框宽 `FRAME_W_REF` ÷ 本页版框宽）；读不到版框或差不到 `SCALE_TOL` 为 1。"""
+    """页图相对殿本原扫描的放大倍数（原尺度版框宽 `FRAME_W_REF` ÷ 本页版框宽）；读不到版框、差不到 `SCALE_TOL`、或超出 [1/`K_MAX`, `K_MAX`]（版框宽读错）为 1。"""
     if square is None or square[2] <= square[0]:
         return 1.0
     k = FRAME_W_REF / (square[2] - square[0])
+    if not (1.0 / K_MAX <= k <= K_MAX):      # 版框宽明显不合理（读错），不据此缩放，也不放大页图
+        return 1.0
     return k if abs(k - 1) > SCALE_TOL else 1.0
 
 

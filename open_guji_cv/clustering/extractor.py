@@ -2525,7 +2525,7 @@ def has_stroke(patch: np.ndarray) -> bool:
 # 3) 其余命中原 is_end_cell_junk 的临界列端扁横：不再硬置空丢 patch_key，留框 "suspect_keep" 并打
 #    `tail_junk_suspect` 旗（cell_traits 记 blank=0.6，供下游 glyph_match/整理本裁决）。
 TAIL_FAR_FRAME_RATIO = 0.80   # 离真实版框带 ≥ 0.80 × 格高 → 直接留正常 char
-TAIL_SUSPECT_MIN_INK = 25     # 留框待审最小有效连通块面积（px；纯白纸／微尘噪点仍判 blank）
+TAIL_SUSPECT_MIN_INK = TAIL_JUNK_MIN_INK  # 留框待审最小有效连通块面积（px）：与 frame_guard=False／has_stroke／is_head_cell_junk 同用 60px，防微尘噪点（30–41px）误留 tail_junk_suspect
 TAIL_CONSENSUS_NEAR = 0.18    # 显式传 dist_to_frame + is_consensus_frame 时的贴框上限（× 格高）
 TAIL_JUNK_SUSPECT_FLAG = "tail_junk_suspect"
 
@@ -2546,6 +2546,73 @@ def _dist_to_frame(patch: np.ndarray, patch_y0: float, frame_ref: float, *, bott
     if not ys0:
         return None
     return max(0.0, frame_ref - max(ys1)) if bottom else max(0.0, min(ys0) - frame_ref)
+
+
+def _is_edge_corner_frame_sliver(
+    lab: np.ndarray,
+    H_p: int,
+    W: int,
+    valid_ids: Sequence[int],
+    valid: Sequence[tuple[int, int, int, int, int]],
+    cell_h: float,
+) -> bool:
+    """判定列端格里的有效墨块是否只剩贴边内框角线（L 形空心框角）。
+
+    覆盖两类 `#2956` 单竖条判据漏掉的残渣（如全唐文 040:54:c9 列尾左下角虚线竖框＋底横）：
+    1) 断开的角线：全部有效连通块均为贴左右边细竖条或贴上下边扁横条，竖横各 ≥1 块且整体外接框极空；
+    2) 相连的空心 L 角：单/多块合围外接框同时贴一边竖沿与一边横沿、极空，且 ≥88% 有效墨落在两条细贴边带内。
+    仅用于把裸放的 ``"char"`` 降为 ``"suspect_keep"``（不硬置空，绝不误伤真「一」／实心字）。
+    """
+    ux0 = min(v[0] for v in valid)
+    uy0 = min(v[1] for v in valid)
+    ux1 = max(v[0] + v[2] for v in valid)
+    uy1 = max(v[1] + v[3] for v in valid)
+    tot_ink = sum(v[4] for v in valid)
+    if tot_ink >= 0.15 * max(1, (ux1 - ux0) * (uy1 - uy0)):
+        return False
+    mx = max(4, int(round(0.10 * W)))
+    my = max(4, int(round(0.10 * H_p)))
+    has_v = False
+    has_h = False
+    all_vh = True
+    for x, y, w, h, _a in valid:
+        is_v = (x <= mx or x + w >= W - mx) and w <= 0.15 * W and h >= 1.5 * w
+        is_h = (y <= my or y + h >= H_p - my) and h < TAIL_JUNK_W2W_H * cell_h and w >= 1.5 * h
+        if is_v:
+            has_v = True
+        elif is_h:
+            has_h = True
+        else:
+            all_vh = False
+            break
+    if all_vh and has_v and has_h:
+        return True
+    rh, rw = uy1 - uy0, ux1 - ux0
+    if rh < 16 or rw < 16:
+        return False
+    v_sides = [s for s, ok in (("L", ux0 <= mx), ("R", ux1 >= W - mx)) if ok]
+    h_sides = [s for s, ok in (("T", uy0 <= my), ("B", uy1 >= H_p - my)) if ok]
+    if not v_sides or not h_sides:
+        return False
+    t = max(8, int(round(0.10 * min(W, cell_h))))
+    roi_valid = np.isin(lab[uy0:uy1, ux0:ux1], valid_ids)
+    tot = int(roi_valid.sum())
+    if tot <= 0:
+        return False
+    for vs in v_sides:
+        for hs in h_sides:
+            mask = np.zeros((rh, rw), dtype=bool)
+            if vs == "L":
+                mask[:, :min(rw, t)] = True
+            else:
+                mask[:, max(0, rw - t):] = True
+            if hs == "T":
+                mask[:min(rh, t), :] = True
+            else:
+                mask[max(0, rh - t):, :] = True
+            if int((roi_valid & mask).sum()) >= 0.88 * tot:
+                return True
+    return False
 
 
 def end_cell_verdict(
@@ -2573,23 +2640,28 @@ def end_cell_verdict(
     binary = (patch < BINARY_THRESHOLD_PATCH).astype(np.uint8)
     if not binary.any():
         return "blank"
-    W = patch.shape[1]
-    n, _lab, st, _ = cv2.connectedComponentsWithStats(binary, 8)
+    H_p, W = patch.shape[:2]
+    n, lab, st, _ = cv2.connectedComponentsWithStats(binary, 8)
     if not frame_guard:
         for k in range(1, n):
             if int(st[k, 4]) >= TAIL_JUNK_MIN_INK and int(st[k, 3]) >= 4:
                 return "char"
         return "blank"
+    valid_ids: list[int] = []
     valid: list[tuple[int, int, int, int, int]] = []
     for k in range(1, n):
         x, y, w, h, area = (int(st[k, 0]), int(st[k, 1]), int(st[k, 2]), int(st[k, 3]), int(st[k, 4]))
         if area >= TAIL_SUSPECT_MIN_INK and h >= 4:
+            valid_ids.append(k)
             valid.append((x, y, w, h, area))
     if not valid:
         return "blank"
-    # 贴左右边沿的细竖条残渣（如断框竖线、18×42 窄条）即便离上下框带 ≥0.8×cell_h 或高度 ≥0.35×cell_h，也不应裸放为无旗 char
+    # 贴左右边沿的细竖条残渣（如断框竖线、18×42 窄条）或贴边 L 形空心角线（竖框＋横框残段）
+    # 即便离上下框带 ≥0.8×cell_h 或高度 ≥0.35×cell_h，也不应裸放为无旗 char
     if all((x <= 4 or x + w >= W - 4) and w <= 0.25 * W and h >= 1.5 * w
            for x, _y, w, h, _a in valid):
+        return "suspect_keep"
+    if _is_edge_corner_frame_sliver(lab, H_p, W, valid_ids, valid, cell_h):
         return "suspect_keep"
     if any(v[3] >= TAIL_JUNK_W2W_H * cell_h for v in valid):
         return "char"

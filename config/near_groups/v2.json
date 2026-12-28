@@ -20,44 +20,44 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 1341,
+ "n_groups": 1345,
  "n_registry": 192,
- "n_pair_groups": 1149,
- "n_pairs": 1341,
+ "n_pair_groups": 1153,
+ "n_pairs": 1346,
  "n_by_type": {
-  "near": 466,
-  "variant": 875
+  "near": 462,
+  "variant": 883
  },
  "n_groups_by_src": {
   "font": 68,
   "hand": 33,
   "human": 39,
   "near_groups": 521,
-  "pairkind_v": 218,
+  "pairkind_v": 226,
   "registry": 192,
-  "shape": 703
+  "shape": 707
  },
  "n_pairs_by_src": {
   "font": 78,
   "hand": 33,
   "human": 43,
   "near_groups": 572,
-  "pairkind_v": 221,
-  "shape": 703
+  "pairkind_v": 229,
+  "shape": 707
  },
  "n_pairs_by_class": {
-  "same": 690,
-  "one": 167,
+  "same": 698,
+  "one": 162,
   "related": 61,
   "veto": 102,
-  "none": 321
+  "none": 323
  },
  "n_pairs_by_scope": {
   "font": 130,
   "ids": 498,
   "books": 95,
-  "hand": 502,
-  "none": 116
+  "hand": 506,
+  "none": 117
  },
  "books": [],
  "groups": {
@@ -8435,6 +8435,27 @@
     "top1"
    ],
    "name": "慎愼",
+   "pairs": {
+    "愼慎": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "moe",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "simp",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
    "registry": {
     "table": "GROUPS",
     "kind": "variant",
@@ -8445,6 +8466,7 @@
     "default_flow": true
    },
    "src": [
+    "pairkind_v",
     "registry"
    ],
    "type": "variant"
@@ -9051,6 +9073,25 @@
       "human": "V",
       "other": [
        "related",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    },
+    "愼慎": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "moe",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "simp",
        "variant?"
       ]
      },
@@ -11601,24 +11642,27 @@
    "pairs": {
     "㐲伏": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "moe"
       ],
+      "human": "V",
       "other": [
        "variant?"
       ]
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:㑄侮": {
    "chars": [
@@ -12680,24 +12724,27 @@
    "pairs": {
     "㨂揀": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "moe"
       ],
+      "human": "V",
       "other": [
        "variant?"
       ]
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:㨗捷": {
    "chars": [
@@ -20053,6 +20100,38 @@
    ],
    "type": "near"
   },
+  "p:冊卌": {
+   "chars": [
+    "冊",
+    "卌"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "冊卌": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "variant"
+  },
   "p:冊杞": {
    "chars": [
     "冊",
@@ -21388,6 +21467,7 @@
        "unihan",
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "simp",
@@ -21402,12 +21482,14 @@
      ],
      "scope": "none",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
    "type": "variant"
   },
@@ -26859,10 +26941,11 @@
      "pair_clf",
      "group_disc"
     ],
-    "context": false,
+    "context": true,
     "aspect": false,
     "action": "evidence",
-    "threshold": null
+    "threshold": null,
+    "note": "天夭：wenyi.json 登记为 global mixed 混用字组，对齐 context=true（2026-12-28 全唐文 061–120 实查 11/13 格从未跑 3a）"
    },
    "methods": [],
    "pairs": {
@@ -29386,10 +29469,11 @@
    "pairs": {
     "嵷嵸": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "moe"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -29397,14 +29481,16 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:嶪業": {
    "chars": [
@@ -40456,24 +40542,27 @@
    "pairs": {
     "涅𣵀": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "hydzd"
       ],
+      "human": "V",
       "other": [
        "related"
       ]
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:涙淚": {
    "chars": [
@@ -43526,6 +43615,46 @@
    ],
    "type": "variant"
   },
+  "p:發𤼲": {
+   "chars": [
+    "發",
+    "𤼲"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "發𤼲": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe"
+      ],
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "variant"
+  },
   "p:白臼": {
    "chars": [
     "白",
@@ -44601,10 +44730,11 @@
    "pairs": {
     "礡礴": {
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -44612,11 +44742,13 @@
      },
      "scope": "hand",
      "src": [
+      "pairkind_v",
       "shape"
      ]
     }
    },
    "src": [
+    "pairkind_v",
     "shape"
    ],
    "type": "near"
@@ -55184,6 +55316,45 @@
    ],
    "type": "variant"
   },
+  "p:醜魗": {
+   "chars": [
+    "醜",
+    "魗"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "醜魗": {
+     "dict": {
+      "class": "one",
+      "fams": [
+       "moe"
+      ],
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "variant"
+  },
   "p:醤醬": {
    "chars": [
     "醤",
@@ -55872,10 +56043,11 @@
     "鐡鐵": {
      "core": true,
      "dict": {
-      "class": "one",
+      "class": "same",
       "fams": [
        "yitizi"
       ],
+      "human": "V",
       "other": [
        "related",
        "variant?"
@@ -55889,14 +56061,16 @@
      ],
      "scope": "none",
      "src": [
-      "near_groups"
+      "near_groups",
+      "pairkind_v"
      ]
     }
    },
    "src": [
-    "near_groups"
+    "near_groups",
+    "pairkind_v"
    ],
-   "type": "near"
+   "type": "variant"
   },
   "p:鑚鑽": {
    "chars": [
@@ -58856,6 +59030,38 @@
    "methods": [],
    "pairs": {
     "𠍴𠎝": {
+     "dict": {
+      "class": "none"
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
+   "src": [
+    "shape"
+   ],
+   "type": "near"
+  },
+  "p:𤼲𤼵": {
+   "chars": [
+    "𤼲",
+    "𤼵"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "𤼲𤼵": {
      "dict": {
       "class": "none"
      },

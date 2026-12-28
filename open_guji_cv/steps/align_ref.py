@@ -257,7 +257,7 @@ def slots_from_decision(dec, match=None, ocr=None
     src = match if match is not None else dec
     dmap = {r.id: r for cc in dec.columns for r in cc.chars} if dec else {}
     for cc in sorted(src.columns, key=lambda c: c.col):
-        if not cc.ok or is_table_col(cc.col):      # 表格列（≥100000）无整理本行可对，不进对位
+        if not cc.ok or is_table_col(cc.col):      # 表格列（≥1000000）无整理本行可对，不进对位
             continue
         # ⚠️ **按阅读顺序**，不是 (slot, sub)（2026-09-06 修，同 context_decide）。
         # 夹注 a/b 是两行小字，(slot, sub) 排出来交错成「兩採淮進鹽本政」，
@@ -401,7 +401,7 @@ def slots_from_evidence(match, ocr, rare: dict[str, list[str]] | None = None
     if src is None:
         return slots
     for cc in sorted(src.columns, key=lambda c: c.col):
-        if not cc.ok or is_table_col(cc.col):      # 表格列（≥100000）无整理本行可对，不进对位
+        if not cc.ok or is_table_col(cc.col):      # 表格列（≥1000000）无整理本行可对，不进对位
             continue
         # ⚠️ **按阅读顺序**，不是 (slot, sub)（2026-09-06 修，同 context_decide）。
         # 夹注 a/b 是两行小字，(slot, sub) 排出来交错成「兩採淮進鹽本政」，

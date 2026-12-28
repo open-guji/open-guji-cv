@@ -45,3 +45,25 @@ def is_ref_missing(ch) -> bool:
         return False
     return any(c in GAP_SET or c in GAP_OTHER_BOX or 0x1000 <= ord(c) <= 0x109F
                or 0xE000 <= ord(c) <= 0xF8FF or ord(c) >= 0xF0000 for c in ch)
+
+
+#: Candidate-list placeholder characters (U5) that should not be treated as real OCR/library
+#: characters when selecting top-ranked candidates. Kept distinct from GAP_SET / is_ref_missing
+#: because ○ is valid punctuation in reference texts.
+PLACEHOLDERS: frozenset[str] = frozenset({GAP_PUA, GAP_LACUNA, "○"})
+
+
+def top_real_cand(cands) -> str | None:
+    """Return the first non-placeholder candidate character from `cands`, or None if empty/all placeholders.
+
+    Accepts candidate entries shaped as `(char, score, ...)` / `[char, score, ...]` or bare character strings.
+    """
+    if not cands:
+        return None
+    for item in cands:
+        if not item:
+            continue
+        ch = item[0] if isinstance(item, (list, tuple)) else item
+        if isinstance(ch, str) and ch and ch not in PLACEHOLDERS:
+            return ch
+    return None

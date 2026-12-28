@@ -675,9 +675,8 @@ def _dangling_count(book: str, log) -> tuple[int, int, int, int] | None:
 def _warn_revgate_loud(book: str, gone: int, log=None) -> None:
     """页表 rev 闸丢掉事件时醒目报一次（每进程每册一次，写 stderr；2026-12-22 CV0：康熙 03 丢 185 条人裁只在普通日志里）。
     给了 ``log`` 就分开报（GM2 12-24，EXE1 殿本跑单日志吓人）：**裁定真悬空**（人裁被丢、同事件／同 u 没有别的行顶着）和**顶替字不同**才报
-    「人裁可能丢失」，``GUJI_REVGATE_STRICT=1`` 也只在这两类>0 时报错让出包单失败；全有同字顶替、或只剩切分意见类的只提示一行。
+    「人裁可能丢失」，这两类>0 时记进 ``REVGATE_LOST``（``check_revgate_strict`` 按它停单）；全有同字顶替、或只剩切分意见类的只提示一行。
     算不出悬空（没给 log／读不了）按老口径：全算丢。只报不改产物。"""
-    strict = os.environ.get("GUJI_REVGATE_STRICT", "").strip() in ("1", "true", "on")
     split = _dangling_count(book, log)
     if split is not None and split[0] == 0 and split[1] == 0:
         if book not in _REVGATE_WARNED:
@@ -690,14 +689,25 @@ def _warn_revgate_loud(book: str, gone: int, log=None) -> None:
                 f"{split[3]} 条切分意见类不计）")
     else:
         what = f"{gone} 条事件"
-    if strict:
-        raise RuntimeError(f"页表 rev 闸丢了 {book} 的 {what}（锚里 rev 与册 yaml source_rev 不符）；"
-                           "GUJI_REVGATE_STRICT=1 不许静默丢人裁，先补锚（guji decision reanchor）或核 source_rev")
+    REVGATE_LOST[book] = what
     if book in _REVGATE_WARNED:
         return
     _REVGATE_WARNED.add(book)
     print(f"⚠⚠ 人裁可能丢失：{book} 有 {what}因页表 rev 与册 yaml 的 source_rev 不符没被采信"
-          "（含人裁时这些格不会按人裁放行）；核对补锚／source_rev，正式出包前设 GUJI_REVGATE_STRICT=1 拦下", file=sys.stderr)
+          "（含人裁时这些格不会按人裁放行）；核对补锚／source_rev，正式出包单带参数 char_decide.revgate_strict=true 拦下", file=sys.stderr)
+
+
+#: 本进程里页表 rev 闸丢了真悬空／顶替字不同人裁的册 → 一句话说明（`_warn_revgate_loud` 记，`check_revgate_strict` 读）。
+REVGATE_LOST: dict[str, str] = {}
+
+
+def check_revgate_strict(book: str, strict: bool) -> None:
+    """``char_decide.revgate_strict`` 开着且本册丢了人裁 → 抛错让单失败。旧环境变量 ``GUJI_REVGATE_STRICT`` 设着也抛错，不让它悄悄失效。"""
+    if os.environ.get("GUJI_REVGATE_STRICT", "").strip() in ("1", "true", "on"):
+        raise RuntimeError("环境变量 GUJI_REVGATE_STRICT 已删除、设它不起作用：去掉它，改用步骤参数 char_decide.revgate_strict=true")
+    if strict and book in REVGATE_LOST:
+        raise RuntimeError(f"页表 rev 闸丢了 {book} 的 {REVGATE_LOST[book]}（锚里 rev 与册 yaml source_rev 不符）；"
+                           "char_decide.revgate_strict 不许静默丢人裁，先补锚（guji decision reanchor）或核 source_rev")
 
 
 #: 页表 rev 闸丢掉的本册**人裁级**事件 id（`human_chars` 读时记；char_decide 写进 `char_decide/_revgate_dropped.json`，只进内部产物）。
@@ -854,7 +864,9 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                 stale_follow_rename: bool = False, skipped: dict[str, dict] | None = None,
                 nochar: dict[str, dict] | None = None, seeds: dict[str, dict] | None = None,
                 ai_veto: dict[str, dict] | None = None, voided: dict[str, dict] | None = None,
-                human_at: dict[str, dict] | None = None, restored: dict[str, dict] | None = None) -> dict[str, str]:
+                human_at: dict[str, dict] | None = None, restored: dict[str, dict] | None = None,
+                stale_cut: dict[str, dict] | None = None,
+                u_unverified: dict[str, str] | None = None) -> dict[str, str]:
     """人在定字台上定过的字 → `{裸 id: 字}`，同一位**后到覆盖**。
 
     只有字形（2026-09-26 取消读法）。唯一的例外是**老事件**里的 己/已/巳：当时允许「看着像 X、
@@ -975,6 +987,11 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
     pins_gone = removed_pin_events(_log_root(_log))
     # 作废记档（u 收口）：原事件不删，这里跳过
     voided_ids = voided_event_ids(_log_root(_log))
+    # 切分类旧票带的字：投票后同一 u 另有字不同的记录、或重切过的不认（`stale_cut`，CV0 12-28）
+    from .stale_cut import StaleCutVotes
+    stale_votes = StaleCutVotes(book, evs, counts_as_pin, event_level, skip=pins_gone | voided_ids, feedback_root=_log_root(_log))
+    stale_at: dict[str, dict] = {}
+    u_conflict: dict[str, dict] = {}        # 现格号 → 票上 u 与格 u 不同的那条裁定
     superseded: set[str] = set()
     no_patch: list[str] = []
     # 库内审阅改标的新字（`stale_human_rules` 的 relabel 范围用）
@@ -1102,6 +1119,12 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
             if key is None and (bound.get(e.id) or {}).get("why") == "no_patch":
                 no_patch.append(e.target.key)
             n_bound[0] += 1
+            row = bound.get(e.id) or {}
+            if row.get("why") in ("u_conflict", "u_unverifiable"):      # 票上的 u 不是这格的 u：这条不认，这格转待审（`bindings._u_check`）
+                u_conflict[row["bound"]] = {"why": row["why"], "event": e.id, "ts": e.ts, "shape": ch,
+                                            "ticket_u": row.get("ticket_u"), "cell_u": row.get("cell_u")}
+            elif key is not None and row.get("u_check") == "unverified" and u_unverified is not None:
+                u_unverified[key] = e.id
             if key is None:
                 n_bound[1] += 1
                 # 挂错格 / 切开合并 / 格没了：不采信，回待审（`lost` 记下，见 docstring）
@@ -1110,6 +1133,10 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
                     lost[e.target.key] = {"char": ch, "status": row.get("status"),
                                           "event": e.id, "ts": e.ts}
                 continue
+        stale_why = stale_votes.why(e)
+        if stale_why is not None:       # 切分类旧票的字过期（`stale_cut`）：不认字；没有别的钉时调用方转待审
+            stale_at[key] = {"event": e.id, "ts": e.ts, "shape": ch, **stale_why}
+            continue
         seed = is_seed_event(e)
         if seed and (lv_of.get(key) == "human" or key in skip_at or key in nochar_at
                      or (key in out and (lv_of.get(key) == "ai" or key not in seed_at))):
@@ -1153,6 +1180,17 @@ def human_chars(book: str, log=None, stale: dict[str, str] | None = None,
         nochar.update(nochar_at)
     if ai_veto is not None:
         ai_veto.update(ai_veto_at)
+    for k, v in stale_at.items():       # 只凭后写的 AI 记录判过期的：AI 字也不出，整格待审
+        if v.get("hold") and lv_of.get(k) != "human":
+            out.pop(k, None)
+    for k, v in u_conflict.items():
+        stale_at.setdefault(k, v)
+    stale_at = {k: v for k, v in stale_at.items() if k not in out and k not in skip_at and k not in nochar_at}
+    if stale_cut is not None:
+        stale_cut.update(stale_at)
+    if stale_at:
+        _logger.warning("human_chars(%s)：%d 格的切分类旧票已过期（投票后另有不同字的记录或重切过），不认票上的字：%s",
+                        book, len(stale_at), ", ".join(list(stale_at)[:8]))
     miss = sorted({k for k in no_patch if k not in out})
     # 2026-11-10 用户定：默认放行，只设上限——每册 ≤ LOST_HUMAN_DEFAULT_MAX 条落空直接丢（事件不删，只是这轮没采信），
     # 记 warning；超过上限报错拦下，确认要丢再设 GUJI_ALLOW_LOST_HUMAN=1。

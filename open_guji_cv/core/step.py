@@ -17,6 +17,7 @@ import numpy as np
 from pydantic import BaseModel
 
 from .spec import GateSpec, ProductKindSpec, StepSpec, page_key
+from .table_cols import is_table_col
 from ..utils.image_io import imread
 
 if TYPE_CHECKING:
@@ -557,7 +558,7 @@ class RunContext:
         return self._product(kind_id, page)
 
     def _merged_char_index(self, page: int) -> Any:
-        """`char_index`（cell_shrink，正文列）并上 `table_char_index`（表格页适配器，合成列≥100000）。统一读口：
+        """`char_index`（cell_shrink，正文列）并上 `table_char_index`（表格页适配器，合成列≥1000000）。统一读口：
         下游各步照旧 `ctx.product("char_index", page)`。表格产物缺席或空表＝原样返回正文那份（同一个对象）；
         没有正文列（整页表）＝只返回表格那份；半文半表＝两边列合并，并写 `col_x`（正文列右沿 x_tr，取字框最小 x0）
         与表带的 `strip_x`，下游按 `clustering.col_order` 排读序。"""
@@ -701,7 +702,7 @@ class RunContext:
 
     def materialize(self, kind_id: str, key: str) -> Path:
         if kind_id == "char_patch" and _is_table_key(key) and self._table_chars_on():
-            kind_id = "table_char_patch"          # 表格字块（列≥100000）由 table_chars 产、缓存在自己的目录
+            kind_id = "table_char_patch"          # 表格字块（列≥1000000）由 table_chars 产、缓存在自己的目录
         step = self.producer(kind_id)
         self._page_fetch(kind_id, key, self.cache_stamp(kind_id, key))
 
@@ -754,7 +755,7 @@ class RunContext:
         找不到同键的不比）；产出它的 cell_shrink 正在跑、或这页本进程清过一次，不比。读不到 char_index 当没有。"""
         import re as _re
         m = _re.match(r"^p(\d{4})c(\d+)s(\d+)$", key)
-        if not m or int(m.group(2)) >= 100000 or key[:5] in self._shape_purged:
+        if not m or is_table_col(int(m.group(2))) or key[:5] in self._shape_purged:
             return False
         if getattr(self, "step_id", None) == self.producer("char_patch").spec.id:
             return False
@@ -805,10 +806,10 @@ def image_stamp(sha: str, images: dict[str, str] | None, kind_id: str) -> str:
 
 
 def _is_table_key(key: str) -> bool:
-    """字块键 p0012c110105s3：列号≥100000（表格页合成列，clustering/ids 同口径）。"""
+    """字块键 p0012c1020301s4：表格页合成列（`core.table_cols`）。"""
     import re as _re
     m = _re.match(r"^p\d{4}c(\d+)s", key)
-    return bool(m) and int(m.group(1)) >= 100000
+    return bool(m) and is_table_col(int(m.group(1)))
 
 
 # ── Step 基类 ─────────────────────────────────────────────────────────

@@ -14,6 +14,8 @@ import os
 import numpy as np
 
 SRC = "model:stroke-owner-v3"          # v3（2026-12-25）：分法同 v2（只挪一横、一点一横），表行改写挪过的格界，整字列用折线
+from ..core import stroke_moves
+
 REV = 1          # 出表算法修订号：改了判据就加一，看过的页下次重看
 REF_TOP = 50     # 「像不像该有的字」看认字模型前这么多名；排在更后的概率都不到千分之一
 REF_VARIANT_SOURCES = frozenset({"yitizi", "local:pairkind"})
@@ -27,6 +29,8 @@ def reader():
     from open_guji_cv.clustering.normalize import normalize_patch
     cnn = shared()
     require_checkpoint(cnn)
+    if not cnn.available:     # 没装 torch 时 topk_batch 静默返回空表：直接报错，别出空表
+        raise RuntimeError("笔画归属要用认字模型，但本机没装 torch（装 `.[torch]`，再 guji model fetch）")
     classes = tuple(sorted(shared_classes()))
     last: list = [None, None]
 
@@ -313,12 +317,19 @@ def _worker(page: int) -> tuple[int, list[dict] | None, str]:
         return page, None, str(e)
 
 
+def _had_moves(ctx, page: int) -> bool:
+    """本页现有的 `row_segment` 产物带笔画归属备选列、且整理本对位已经跑过（没跑过的不能记空）。"""
+    from open_guji_cv.core.spec import page_key
+    if not ctx.store.path(ctx.book.id, "align_ref", page_key(page)).exists():
+        return False
+    return bool(stroke_moves.flagged_cols(ctx.store.read_raw(ctx.book.id, "row_segment", page_key(page))))
+
+
 def build(book: str, pages: list[int], jobs: int = 1, log=print) -> list[int]:
     """看 `pages` 里输入变过的页，更新本册的表。返回表变了、要从 row_segment 重跑的页。"""
-    from ..core import stroke_moves
     ctx = _ctx(book)
     have = stroke_moves.load(book)
-    todo, keys = [], {}
+    todo, keys, gone = [], {}, {}
     for pg in pages:
         try:
             keys[pg] = input_key(ctx, pg)
@@ -326,8 +337,14 @@ def build(book: str, pages: list[int], jobs: int = 1, log=print) -> list[int]:
             continue
         if keys[pg] and (have.get(pg) or {}).get("in") != keys[pg]:
             todo.append(pg)
+        elif not keys[pg] and pg not in have and _had_moves(ctx, pg):
+            gone[pg] = {"page": pg, "in": "", "rows": []}   # 现在没有对位字可看：记一条空的，丢表防护才放行
+    dropped = stroke_moves.update(book, gone) if gone else []
+    if gone:        # 这些页没有 rows 变化，但上一版产物里还带着备选列，要重跑才去得掉
+        dropped = sorted(gone)
+        log(f"  笔画归属：{len(gone)} 页上一版按表挪过、现在没有对位字，记空：{','.join(map(str, sorted(gone)))}")
     if not todo:
-        return []
+        return dropped
     if jobs > 1 and len(todo) > 1:
         import multiprocessing as mp
         with mp.get_context("spawn").Pool(min(jobs, len(todo)), _worker_init, (book,)) as pool:
@@ -341,4 +358,4 @@ def build(book: str, pages: list[int], jobs: int = 1, log=print) -> list[int]:
     changed = stroke_moves.update(book, {pg: {"page": pg, "in": keys[pg], "rows": rows} for pg, rows, _ in got if rows is not None})
     n = sum(len(rows or []) for _, rows, _ in got)
     log(f"  笔画归属：看了 {len(todo) - len(bad)} 页，要挪格界的 {n} 列，表变了 {len(changed)} 页")
-    return changed
+    return sorted({*changed, *dropped})

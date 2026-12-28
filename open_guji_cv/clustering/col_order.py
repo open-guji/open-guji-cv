@@ -1,4 +1,4 @@
-"""第四步按读序排「列」的唯一入口（表格页列号 ≥100000 之后，不能再直接 `sorted(cols, key=col)`）。
+"""第四步按读序排「列」的唯一入口（表格页列号 ≥1000000 之后，不能再直接 `sorted(cols, key=col)`）。
 
 没有表格列的页（所有正文页）＝按列号升序，与旧写法逐位相同；有表格列（半文半表页）时按
 `clustering.ids.page_col_rank` 的版面位置序排，调用方能给坐标（`col_x`／`strip_x`，右上原点 x_tr）就传，
@@ -13,7 +13,7 @@ from .ids import page_col_rank
 from ..core.table_cols import is_table_col
 
 
-#: 本页的列位置（`PageChars.col_x`／`strip_x`，doc/formats/table_cells.md 5a）：(正文列号→x_tr, 带号→x_tr)；
+#: 本页的列位置（`PageChars.col_x`／`strip_x`，doc/formats/table_cells.md 5a）：(正文列号→x_tr, 竖栏键→x_tr)；
 #: 页级入口（`page_pos`）设、`sort_cols`／`last_col` 没传坐标时读。没设（正文页、纯表格页、没有字段）＝None，行为同旧。
 _PAGE_POS: ContextVar[tuple[dict[int, float], dict[int, float]] | None] = ContextVar("col_order_page_pos", default=None)
 

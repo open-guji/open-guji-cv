@@ -42,7 +42,7 @@ def test_near_groups_are_corpus_items_and_steps_registered():
     paths = {i["path"] for i in CP.collect(Path("/nonexistent-ws")) if i["root"] == "repo"}
     for name in ("v2", "shape_pairs", "type_override", "handling", "wenyi", "registry"):
         assert f"config/near_groups/{name}.json" in paths
-    assert {"group_decision", "glyph_agree", "glyph_near", "glyph_analyzer"} <= CP.CORPUS_STEPS
+    assert {"group_decision", "glyph_near", "glyph_analyzer"} <= CP.CORPUS_STEPS and "glyph_agree" not in CP.CORPUS_STEPS
     assert "cell_state" not in CP.CORPUS_STEPS      # 核过：cell_state 不读登记表
 
 

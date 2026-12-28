@@ -114,3 +114,17 @@ def test_wenyi_groups_for_override_order(tmp_path):
 def test_manager_api_exports_wenyi_for():
     from open_guji_cv import manager_api
     assert manager_api.wenyi_groups_for("殿本") == wenyi.wenyi_groups_for("殿本")
+
+def test_mixed_wenyi_groups_enable_context():
+    """反向护栏：wenyi.json 里所有 wenyi_kind==mixed 的字组，在登记表（自身或 parent）里必须开 context=true。
+    zhou 挂在待拆的 xjz 杂物筐下，暂列豁免（xjz 拆分后移除）。"""
+    reg = NR.load()
+    exempt_pending_split = {"zhou"}
+    bad = {}
+    for gid, e in wenyi.entries().items():
+        if e.get("wenyi_kind") != "mixed" or gid in exempt_pending_split:
+            continue
+        tgt = e.get("parent") or gid
+        if tgt not in reg.groups or not reg.handling_of(tgt)["context"]:
+            bad[gid] = tgt
+    assert not bad, f"mixed wenyi groups missing handling.context=true: {bad}"

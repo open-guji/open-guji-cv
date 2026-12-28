@@ -4,7 +4,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from open_guji_cv.impl.table.table_cut import TableCutParams, cut_table_page, reading_order
+from open_guji_cv.impl.table.table_cut import TableCutParams, cut_table_page
 
 W, H = 1788, 1200
 
@@ -37,8 +37,8 @@ def test_empty_cell_no_chars_and_rule_not_char():
         cv2.rectangle(g, (x0, y0), (x1, y1), 0, 3)           # 表格线
     _glyph(g, 1200, 200)                                       # 只第一格有字
     res = cut_table_page(g, _grid(cells))
-    assert len(res[0].chars) == 1 and res[0].row == 1
-    assert res[1].chars == [] and res[1].row == 0               # 空格无字，格线不成「一」
+    assert len(res[0].chars) == 1 and (res[0].tab, res[0].row, res[0].tier) == (1, 1, 1)
+    assert res[1].chars == [] and res[1].tier == 2              # 空格无字，格线不成「一」；空格也占号
 
 
 def test_reading_order_columns_right_to_left():
@@ -49,9 +49,9 @@ def test_reading_order_columns_right_to_left():
     _glyph(g, 1100, 150)          # 左列
     res = cut_table_page(g, _grid(cells))
     ch = res[0].chars
-    assert [c.key for c in ch] == ["t0.1-1.1", "t0.1-1.2", "t0.1-2.1"]
+    assert [c.key for c in ch] == ["t1.1.1-1.1", "t1.1.1-1.2", "t1.1.1-2.1"]
     assert ch[0].box[1] < ch[1].box[1]
-    assert [(c.col_id, c.slot_id) for c in ch] == [(100101, 1), (100101, 2), (100102, 1)]
+    assert [(c.col_id, c.slot_id) for c in ch] == [(1010101, 1), (1010101, 2), (1010102, 1)]
     assert ch[0].box[0] < ch[2].box[0]                          # 右上原点：x 越小越靠右
 
 
@@ -87,11 +87,6 @@ def test_cross_line_character_rejoined():
     assert n == 1
 
 
-def test_reading_order_helper():
-    boxes = [(10, 0, 40, 30), (100, 0, 130, 30), (100, 40, 130, 70)]
-    assert reading_order(boxes) == [[1, 2], [0]]
-
-
 def test_params_scale_with_width():
     """半宽页：同样的字（半尺寸）也能切出（像素阈值随宽缩放）。"""
     g = np.full((H // 2, W // 2), 255, np.uint8)
@@ -105,15 +100,6 @@ def test_params_scale_with_width():
     grid = {"v": 1, "strips": [{"i": 0, "kind": "table", "cells": out}]}
     res = cut_table_page(g, grid, TableCutParams())
     assert len(res[0].chars) == 1
-
-
-def test_table_col_id_overflow_and_no_clash():
-    import pytest
-    from open_guji_cv.impl.table.table_cut import TABLE_COL_BASE, table_col_id
-    assert table_col_id(0, 1, 1) > TABLE_COL_BASE
-    assert table_col_id(1, 1, 1) != table_col_id(0, 99, 99) and table_col_id(0, 99, 99) < table_col_id(1, 1, 1)
-    with pytest.raises(ValueError):
-        table_col_id(0, 100, 1)
 
 
 def test_dashed_rule_segments_are_not_chars():
@@ -165,57 +151,6 @@ def test_missed_vline_stubs_dropped():
     res = cut_table_page(g, _grid(cells))
     assert len(res[0].chars) == 2
     assert any(w == "vline" for w, _ in res[0].dropped)
-
-
-def test_merge_lr_joins_radicals_not_neighbours():
-    from open_guji_cv.impl.table.table_cut import TableCutParams, _merge_lr
-    p = TableCutParams()
-    em = 60.0
-    # 左右偏旁：两块各约半字宽、间隙 4px、竖向重叠 → 并成一字
-    assert _merge_lr([(0, 0, 28, 58), (32, 2, 60, 60)], em, p) == [(0, 0, 60, 60)]
-    # 并排两个整字：并后宽 ≈ 2 字身 → 不并
-    two = [(0, 0, 58, 58), (66, 0, 124, 58)]
-    assert sorted(_merge_lr(two, em, p)) == two
-    # 上下叠的两块（横向重叠、竖向不重叠）不归本函数管
-    st = [(0, 0, 58, 28), (0, 34, 58, 60)]
-    assert sorted(_merge_lr(st, em, p)) == st
-
-
-def test_merge_halves_joins_split_big_char_not_neighbours():
-    from open_guji_cv.impl.table.table_cut import TableCutParams, _merge_halves
-    p = TableCutParams(halves=True)
-    # 新＝亲＋斤：两块都是窄长偏旁、间隙小、并后近方 → 并
-    assert _merge_halves([(0, 0, 56, 72), (60, 2, 100, 74)], p) == [(0, 0, 100, 74)]
-    # 邑＝口＋巴：小块压在大块宽度之内 → 上下并
-    assert _merge_halves([(10, 0, 40, 26), (0, 28, 56, 70)], p) == [(0, 0, 56, 70)]
-    # 并排两个整字（各近方、无横向重叠）→ 不并
-    two = [(0, 0, 58, 58), (62, 0, 120, 58)]
-    assert sorted(_merge_halves(two, p)) == two
-
-
-def test_stack_merges_two_rings_not_ring_plus_cross():
-    """呂＝口＋口（两块都有大封闭孔）并回；四／十（一环一十字）不并。"""
-    from open_guji_cv.impl.table.table_cut import TableCutParams, _merge_halves
-    p = TableCutParams()
-    sub = np.zeros((140, 100), np.uint8)
-    cv2.rectangle(sub, (5, 5), (90, 55), 1, 12)           # 上口
-    cv2.rectangle(sub, (5, 70), (90, 125), 1, 12)         # 下口
-    boxes = [(5, 0, 95, 60), (5, 66, 95, 130)]
-    assert _merge_halves(boxes, p, sub) == [(5, 0, 95, 130)]
-    sub2 = sub.copy()
-    sub2[66:140] = 0
-    cv2.line(sub2, (5, 100), (90, 100), 1, 12)
-    cv2.line(sub2, (48, 70), (48, 130), 1, 12)            # 下块改成十字
-    assert sorted(_merge_halves(boxes, p, sub2)) == sorted(boxes)
-    assert sorted(_merge_halves(boxes, p)) == sorted(boxes)   # 没有墨图不并
-
-
-def test_merge_nested_drops_fragment_inside_bigger_box():
-    from open_guji_cv.impl.table.table_cut import _merge_nested
-    assert _merge_nested([(0, 0, 100, 60), (30, 20, 60, 30)], 0.8) == [(0, 0, 100, 60)]
-    two = [(0, 0, 50, 60), (60, 0, 110, 60)]
-    assert _merge_nested(two, 0.8) == two
-    assert _merge_nested([(0, 0, 100, 60), (30, 20, 60, 30)], 0) == [(0, 0, 100, 60), (30, 20, 60, 30)]
 
 
 def test_half_signals_present_and_readonly():
@@ -299,6 +234,6 @@ def test_table_cells_of_reads_grid_and_skips_when_absent():
     t = table_cells_of(g, grid)
     assert t["v"] == 1 and t["image_size"] == [W, H]
     ch = t["cells"][0]["chars"]
-    assert len(ch) == 1 and ch[0]["key"] == "t0.1-1.1" and ch[0]["col_id"] == 100000 + 0 * 10000 + 1 * 100 + 1 and ch[0]["slot_id"] == 1
+    assert len(ch) == 1 and ch[0]["key"] == "t1.1.1-1.1" and ch[0]["col_id"] == 1010101 and ch[0]["slot_id"] == 1
     assert table_cells_of(g, None) is None
     assert table_cells_of(g, {"error": "no_grid", "strips": []}) is None

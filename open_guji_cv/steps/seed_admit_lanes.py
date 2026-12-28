@@ -538,12 +538,19 @@ def _ai_veto_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
     for col in out:
         for rec in col.chars or []:
             h = cells.get(rec.id)
+            if h is not None and h.get("u_unverified"):     # 编号核不了的裁定：只记，不降级
+                rec.evidence = {**(rec.evidence or {}), "u_unverified": h["u_unverified"]}
+                continue
             if h is None or rec.provenance == "human" or rec.channel == "human" or "excluded" in (rec.doubts or []):
                 continue
-            rec.evidence = {**(rec.evidence or {}), "ai_not_a_char": {k: h.get(k) for k in ("event", "shape", "why", "prev") if h.get(k)}}
-            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["vision_flag", "ai_not_a_char"]))
+            stale = bool(h.get("stale_cut"))        # 过期的切分类旧票（`feedback/stale_cut.py`），不是 AI 否决
+            conflict = h.get("why") in ("u_conflict", "u_unverifiable")  # 票上的 u 不是（或核不了是不是）这格的 u（`feedback/bindings._u_check`）
+            tag = h["why"] if conflict else "stale_cut_vote" if stale else "ai_not_a_char"
+            rec.evidence = {**(rec.evidence or {}), tag: {k: h.get(k) for k in ("event", "shape", "why", "later", "prev", "ticket_u", "cell_u")
+                                                     if h.get(k)}}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + (["human_unbound"] if conflict else ["seg_defect"] if stale else ["vision_flag", "ai_not_a_char"])))
             if rec.admit:
-                _demote(rec, "ai_not_a_char")
+                _demote(rec, tag)
                 hits.append(f"{rec.id}「{rec.char}」")
                 rec.admit, rec.channel, rec.provenance = False, None, ""
                 n += 1

@@ -19,6 +19,14 @@ from .cell_detectors import (  # noqa: F401  —— W2-CV-S1 搬迁，向后兼�
     FLAT_BAR_THICK_AR,
     FLAT_BAR_THICK_INK,
     FLAT_BAR_THIN_H,
+    NORMAL_FLAT_AR_HI,
+    NORMAL_FLAT_AR_LO,
+    NORMAL_FLAT_CHARS,
+    NORMAL_FLAT_MIN_H_REL,
+    ORDINAL_MAX_AR,
+    ORDINAL_MIN_H_REL,
+    ORDINAL_NUM_CHARS,
+    ORDINAL_PREV_CHARS,
     SCRATCH_FLAG,
     SEG_BOX_CRITERIA,
     SEG_BOX_FRAME_H,
@@ -76,6 +84,8 @@ from .cell_detectors import (  # noqa: F401  —— W2-CV-S1 搬迁，向后兼�
     foreign_holds,
     header_formula_lines,
     ink_mark_facts,
+    is_normal_flat_glyph,
+    is_ordinal_char,
     jiazhu_uneven_spans,
     page_geom_flags,
     quality_hold_heads,
@@ -522,13 +532,85 @@ def _blank_ink_pass(p: "SeedAdmitParams", out: list, mmap: dict, coord: dict, co
 
 
 
+def _rec_slot(rec) -> int | None:
+    """从 AdmitRec（或其替身）取整数 slot；缺失时从 `book:page:col:slot[ab]` id 解析。"""
+    s = getattr(rec, "slot", None)
+    if isinstance(s, int) and not isinstance(s, bool):
+        return s
+    parts = str(getattr(rec, "id", "") or "").split(":")
+    if len(parts) >= 4:
+        tail = parts[3].rstrip("ab")
+        if tail.isdigit():
+            return int(tail)
+    return None
+
+
+def _prev_admitted_in_lane(out: list) -> dict[str, object]:
+    """每列各车道（`sub or ""`）内按 slot 排序，返回 `{rec.id: prev_rec}`（仅相邻 slot 且 prev 已放行）。"""
+    out_map: dict[str, object] = {}
+    for col in out or []:
+        lanes: dict[str, list[tuple[int, object]]] = {}
+        for rec in getattr(col, "chars", None) or []:
+            sl = _rec_slot(rec)
+            if sl is None:
+                continue
+            sub = getattr(rec, "sub", None) or ""
+            lanes.setdefault(sub, []).append((sl, rec))
+        for lane in lanes.values():
+            lane.sort(key=lambda t: t[0])
+            for i in range(1, len(lane)):
+                prev_sl, prev_rec = lane[i - 1]
+                cur_sl, cur_rec = lane[i]
+                if cur_sl == prev_sl + 1 and getattr(prev_rec, "admit", False):
+                    out_map[cur_rec.id] = prev_rec
+    return out_map
+
+
+def _char_lane_geom(ctx: RunContext, page: int) -> dict[str, tuple[float, float, float]]:
+    """读取 `char_index` 的每格 `(w, h, lane_median_h)`（缺产物返回空表，不报错）。"""
+    try:
+        ci = ctx.product("char_index", page)
+    except Exception:                     # noqa: BLE001
+        return {}
+    geom: dict[str, tuple[float, float, float]] = {}
+    for c in _view_columns(ctx, page, ci):
+        lanes: dict[str, list] = {}
+        for x in _g(c, "chars") or []:
+            if _g(x, "cell_type") == "char":
+                lanes.setdefault(_g(x, "sub") or "", []).append(x)
+        for lane in lanes.values():
+            dims = []
+            for x in lane:
+                w = float(_g(x, "width") or 0.0)
+                h = float(_g(x, "height") or 0.0)
+                bb = _g(x, "bbox_page")
+                if bb and (w <= 0 or h <= 0):
+                    w = float(bb[2]) - float(bb[0])
+                    h = float(bb[3]) - float(bb[1])
+                if w > 0 and h > 0:
+                    dims.append((str(_g(x, "id")), w, h))
+            if not dims:
+                continue
+            hs = sorted(h for _, _, h in dims)
+            mh = hs[len(hs) // 2]
+            if mh <= 0:
+                continue
+            for cid, w, h in dims:
+                geom[cid] = (w, h, mh)
+    return geom
+
+
 def _seg_box_pass(ctx: RunContext, page: int, out: list, kinds,
                   bad: dict[str, list[str]]) -> int:
     """字框几何闸（只降级，`SeedAdmitParams.seg_box_check`）。→ 降级格数。碎格、框线扁条、墨点、一字劈两框、过高框一律送审：
     doubt 码 `seg_defect`（待审原因归 seg_defect），`evidence.seg_box` 记判据、能对上 SEG_KINDS 的写 `evidence.seg_kind`。人裁不动。
+    U8 校准：仅命中 `frame_line`／`split_pair`（不含 tall／speck／sliver）且字为正常扁字（一二三九）或序数上下文（其三／其五／第X／卷X）、
+    同时满足宽高比 ∈ (1.6, 3.0] 且框高 ≥ 0.7×中位数时豁免，不误伤正常扁字。
     `bad`：4c `cell_state` 产物里存的判据（`seg_box_bad` 的结果）；必给，不再现算。"""
     if not bad:
         return 0
+    prev_map = _prev_admitted_in_lane(out)
+    geom: dict[str, tuple[float, float, float]] | None = None
     n = 0
     hits: list[str] = []
     for col in out:
@@ -536,6 +618,15 @@ def _seg_box_pass(ctx: RunContext, page: int, out: list, kinds,
             why = bad.get(rec.id)
             if not why or is_user_pin(rec):
                 continue
+            if rec.char and set(why) <= {"frame_line", "split_pair"}:
+                prev = prev_map.get(rec.id)
+                is_cand = rec.char in NORMAL_FLAT_CHARS or (prev is not None and is_ordinal_char(getattr(prev, "char", None), rec.char))
+                if is_cand:
+                    if geom is None:
+                        geom = _char_lane_geom(ctx, page)
+                    g = geom.get(rec.id)
+                    if g is not None and is_normal_flat_glyph(g[0], g[1], g[2]):
+                        continue
             ev = {**(rec.evidence or {}), "seg_box": list(why)}
             kind = next((SEG_BOX_KIND[w] for w in why if w in SEG_BOX_KIND), None)
             if kind:
@@ -592,6 +683,7 @@ def _flat_bar_pass(ctx: RunContext, page: int, out: list, chars: str = FLAT_BAR_
     bad.update(vbar_defects(_g(ci, "columns"), vcand))
     if not bad:
         return 0
+    prev_map = _prev_admitted_in_lane(out)
     cand = cand | vcand
     n = 0
     hits: list[str] = []
@@ -599,6 +691,10 @@ def _flat_bar_pass(ctx: RunContext, page: int, out: list, chars: str = FLAT_BAR_
         for rec in col.chars or []:
             why = bad.get(rec.id)
             if not why or rec.id not in cand:
+                continue
+            # U8: 序数上下文（其三／其五／第X／卷X）仅豁免 thick_bar，绝不豁免 thin／lane_end／narrow／long_bar／vbar
+            prev = prev_map.get(rec.id)
+            if why == ["thick_bar"] and prev is not None and is_ordinal_char(getattr(prev, "char", None), rec.char):
                 continue
             rec.evidence = {**(rec.evidence or {}), "flat_bar": list(why), "seg_kind": "frame_residue"}
             rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect", "flat_bar"]))
@@ -826,11 +922,12 @@ def _small_box_pass(ctx: RunContext, page: int, out: list) -> int:
     ref = {str(_g(x, "id")): _g(x, "align_char") for x in (_g(ar, "chars") or []) if _g(x, "align_char")}
     ref.update({str(_g(x, "id")): _g(x, "ref_char") for x in (_g(ar, "coord") or []) if _g(x, "ref_char")})
     alt_ref = {str(_g(x, "id")): _g(x, "ref_char") for x in (_g(_g(ar, "alt_draft") or {}, "coord") or []) if _g(x, "ref_char")} if alt else {}
+    all_chars = {rec.id: rec.char for col in out for rec in (col.chars or []) if rec.admit and rec.char}
     cols = _view_columns(ctx, page, ci)
     main_cols = [c for c in cols if _g(c, "col") not in alt]
     alt_cols = [c for c in cols if _g(c, "col") in alt]
-    bad = small_box_defects(main_cols, cand, ref.get, cand.get)
-    bad.update(small_box_defects(alt_cols, cand, lambda i: alt_ref.get(i) or ref.get(i), cand.get))
+    bad = small_box_defects(main_cols, cand, ref.get, cand.get, all_char_of=all_chars.get)
+    bad.update(small_box_defects(alt_cols, cand, lambda i: alt_ref.get(i) or ref.get(i), cand.get, all_char_of=all_chars.get))
     if not bad:
         return 0
     n = 0
@@ -860,7 +957,8 @@ NOREF_BAR_CHARS = "一二三"
 def _noref_bar_pass(ctx: RunContext, page: int, out: list) -> int:
     """无整理本字的「一二三」闸（只降级，恒开、不分书，CV4 2026-12-25，CV0 定）：已放行、放行字是 一／二／三、align_ref 这一位没有整理本字
     （chars 与 coord、备选对位都没有同字的；整理本字与放行字不同的也算没背书）的格退回待审：doubt `seg_defect`＋`no_ref_bar`（待审原因仍归 seg_defect，不新增原因码），
-    `evidence.no_ref_bar` 记放行字。豁免：`lone_yi` 通道（孤立「一」下接「卷」，自带上下文证据）、用户裁定的人裁钉（`pin_level == "human"`）。
+    `evidence.no_ref_bar` 记放行字。豁免：`lone_yi` 通道（孤立「一」下接「卷」，自带上下文证据）、用户裁定的人裁钉（`pin_level == "human"`）、
+    以及序数上下文（其三／第X／卷X，前一格已放行且几何正常；U8）。
     整理本这一位是同字的格不判（整理本同意的「一」是真字）。读不到 align_ref 当没有整理本——不在这里放行任何一格，只可能多退。→ 降级格数。"""
     cand = [rec for col in out for rec in (col.chars or [])
             if rec.admit and rec.char and rec.char in NOREF_BAR_CHARS and rec.channel != "lone_yi" and not _scratch_pin_exempt(rec)]
@@ -877,10 +975,21 @@ def _noref_bar_pass(ctx: RunContext, page: int, out: list) -> int:
     for x in list(_g(ar, "coord") or []) + list(_g(_g(ar, "alt_draft") or {}, "coord") or []):
         if _g(x, "ref_char"):
             ref.setdefault(str(_g(x, "id")), set()).add(_g(x, "ref_char"))
+    prev_map = _prev_admitted_in_lane(out)
+    geom: dict[str, tuple[float, float, float]] | None = None
     hits: list[str] = []
     for rec in cand:
         if rec.char in ref.get(rec.id, ()):       # 整理本这一位同字（逐字对位或页钉坐标）：真字，不判
             continue
+        prev = prev_map.get(rec.id)
+        if prev is not None and is_ordinal_char(getattr(prev, "char", None), rec.char):
+            ev_now = rec.evidence or {}
+            if not ev_now.get("flat_bar") and not ev_now.get("small_box"):
+                if geom is None:
+                    geom = _char_lane_geom(ctx, page)
+                g = geom.get(rec.id)
+                if g is None or (g[1] / g[2] >= SMALL_BOX_SLIVER and g[0] / g[1] <= ORDINAL_MAX_AR):
+                    continue
         rec.evidence = {**(rec.evidence or {}), "no_ref_bar": {"char": rec.char, "channel": rec.channel}, "seg_kind": "bar_unbacked"}
         rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect", "no_ref_bar"]))
         _demote(rec, "noref_bar")
@@ -889,6 +998,301 @@ def _noref_bar_pass(ctx: RunContext, page: int, out: list) -> int:
     if hits:
         ctx.log(f"seed_admit p{page}: 无整理本字一二三闸 {len(hits)} 格退回待审（doubt seg_defect／no_ref_bar）：{'；'.join(hits)}")
     return len(hits)
+
+
+# ── U6: seal 通道自动放行护栏（seal_channel_guard）───────────────────────────────────────────────────
+#: 全唐文 104:106:8:19..22（藏章被认成「宜其窒惕」且与邻列重复）、097:170:9:22（无非印章高置信证据的「一」）。
+SEAL_GUARD_MIN_COV = 0.95
+SEAL_DUP_MIN_RUN = 2
+
+
+def _is_seal_flagged_text_rec(rec) -> bool:
+    """是否带字的 seal 通道／印章遮挡标记格（跳过 char is None 的盖章空栏 nonchar 判定格与已排除格）。"""
+    if not getattr(rec, "admit", False) or getattr(rec, "char", None) is None:
+        return False
+    doubts = set(getattr(rec, "doubts", None) or ())
+    if "excluded" in doubts:
+        return False
+    ev = getattr(rec, "evidence", None) or {}
+    return getattr(rec, "channel", None) == "seal" or bool(ev.get("occluded")) or ("lane_seal" in doubts)
+
+
+def seal_dup_run_ids(out: list, *, min_run: int = SEAL_DUP_MIN_RUN, adj_cols: int = 2) -> dict[str, dict]:
+    """检测 seal 标记格中与邻列（或同列非 seal 正文）重复的连续片段（长度 ≥ `min_run`）。
+    例：QTW 104:106:8:19..22 印章格「宜其窒惕」与邻列 6–7 正文「宜其窒惕」连续重复。纯函数。"""
+    cols = list(out or [])
+    if not cols:
+        return {}
+    # 收集每列非 seal 已放行正文串（按阅读序）
+    col_texts: list[tuple[int, str]] = []
+    col_by_num: dict[int, list] = {}
+    for col in cols:
+        cnum = getattr(col, "col", 0)
+        recs = list(getattr(col, "chars", None) or [])
+        recs.sort(key=lambda r: (_rec_slot(r) if _rec_slot(r) is not None else 0, getattr(r, "sub", None) or ""))
+        col_by_num[cnum] = recs
+        txt = "".join(
+            r.char for r in recs
+            if getattr(r, "admit", False) and getattr(r, "char", None) and not _is_seal_flagged_text_rec(r)
+        )
+        col_texts.append((cnum, txt))
+    col_texts.sort(key=lambda t: t[0])
+
+    hits: dict[str, dict] = {}
+    for cnum, recs in col_by_num.items():
+        # 邻列（|Δcol| <= adj_cols，含跨两列拼接的正文句，如 col 6 + col 7 的「宜其窒惕」）＋本列非 seal 正文
+        near_parts: list[tuple[tuple[int, ...], str]] = []
+        near_entries = [(c, t) for c, t in col_texts if abs(c - cnum) <= adj_cols and t]
+        for c, t in near_entries:
+            near_parts.append(((c,), t))
+        for i in range(len(near_entries) - 1):
+            c1, t1 = near_entries[i]
+            c2, t2 = near_entries[i + 1]
+            if c1 != cnum and c2 != cnum:
+                near_parts.append(((c1, c2), t1 + t2))
+        if not near_parts:
+            continue
+
+        # 按车道拆出连续的 seal 标记字格片段（相邻 slot）
+        lanes: dict[str, list] = {}
+        for r in recs:
+            if _is_seal_flagged_text_rec(r):
+                lanes.setdefault(getattr(r, "sub", None) or "", []).append(r)
+        for lane in lanes.values():
+            runs: list[list] = []
+            for r in lane:
+                sl = _rec_slot(r)
+                if runs and sl is not None and _rec_slot(runs[-1][-1]) is not None and sl == _rec_slot(runs[-1][-1]) + 1:
+                    runs[-1].append(r)
+                else:
+                    runs.append([r])
+            for run in runs:
+                if len(run) < min_run:
+                    continue
+                run_text = "".join(r.char for r in run)
+                # 最长公共连续子串 matching 任一邻列正文（长度 >= min_run）
+                n = len(run)
+                for src_cols, txt in near_parts:
+                    i = 0
+                    while i < n:
+                        best_len = 0
+                        for j in range(n, i + min_run - 1, -1):
+                            if run_text[i:j] in txt:
+                                best_len = j - i
+                                break
+                        if best_len >= min_run:
+                            frag = run_text[i:i + best_len]
+                            for r in run[i:i + best_len]:
+                                prev_hit = hits.get(r.id)
+                                if prev_hit is None or len(frag) > len(prev_hit["run_text"]):
+                                    hits[r.id] = {
+                                        "why": "dup_run",
+                                        "run_text": frag,
+                                        "matched_cols": list(src_cols),
+                                    }
+                            i += best_len
+                        else:
+                            i += 1
+    return hits
+
+
+def _seal_has_high_conf_evidence(rec, mmap: dict | None = None, amap: dict | None = None,
+                                 min_cov: float = SEAL_GUARD_MIN_COV) -> bool:
+    """seal 标记字格是否具备独立高置信非印章证据：
+    1) 整列题列套语验证通过（`evidence.lane.title_formula == True`）；或
+    2) `align_ref` 逐字对位 `equal` 同字 且 `glyph_match` `same`、无护栏、cov ≥ `min_cov` 且同字。"""
+    lane_ev = ((getattr(rec, "evidence", None) or {}).get("lane") or {})
+    if isinstance(lane_ev, dict) and lane_ev.get("title_formula") is True:
+        return True
+    ch = getattr(rec, "char", None)
+    if not ch:
+        return False
+    al = (amap or {}).get(rec.id)
+    align_eq = bool(al and len(al) >= 2 and al[0] == ch and al[1] == "equal")
+    m = (mmap or {}).get(rec.id)
+    if m is None:
+        return False
+    cands = getattr(m, "candidates", None) or ()
+    top_ch = getattr(m, "char", None) or (cands[0][0] if cands else None)
+    cov = float(getattr(m, "cov", 0.0) or 0.0)
+    lib_strong = (
+        getattr(m, "verdict", None) == "same"
+        and cov >= min_cov
+        and getattr(m, "guard", None) is None
+        and top_ch == ch
+    )
+    return align_eq and lib_strong
+
+
+def _seal_channel_guard_pass(ctx: RunContext, page: int, out: list,
+                             mmap: dict | None = None, amap: dict | None = None) -> int:
+    """seal 通道自动放行护栏（U6，只降级，恒开）：
+    已放行、非用户人裁钉（`is_user_pin`）、带字（非 `nonchar` 盖章空栏）的 seal 通道／印章标记格：
+      (a) 与邻列（或同列非 seal 正文）形成 ≥2 字连续重复片段（如 104:106:8:19..22「宜其窒惕」）→ 退回待审；
+      (b) 缺乏独立高置信非印章证据（非题列套语、非 align_ref equal ＋ 库 same cov≥0.95 无护栏）→ 退回待审。
+    统一记 doubt `seg_defect`＋`seal_channel_guard`，`evidence.seal_channel_guard` 写原因详情。→ 降级格数。"""
+    dup_hits = seal_dup_run_ids(out)
+    n = 0
+    hits: list[str] = []
+    for col in out or []:
+        for rec in getattr(col, "chars", None) or []:
+            if not _is_seal_flagged_text_rec(rec) or is_user_pin(rec):
+                continue
+            detail = dup_hits.get(rec.id)
+            if detail is None and not _seal_has_high_conf_evidence(rec, mmap=mmap, amap=amap):
+                detail = {"why": "low_evidence", "channel": rec.channel}
+            if detail is None:
+                continue
+            rec.evidence = {**(rec.evidence or {}), "seal_channel_guard": detail, "seg_kind": "seal_channel_guard"}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect", "seal_channel_guard"]))
+            _demote(rec, "seal_channel_guard")
+            hits.append(f"{rec.id}「{rec.char}」{detail['why']}")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: seal 通道护栏 {len(hits)} 格退回待审（doubt seg_defect／seal_channel_guard）：{'；'.join(hits)}")
+    return n
+
+
+# ── U7: u 跳号幽灵格检测（ghost_u_jump）──────────────────────────────────────────────────────────────
+#: 同列同车道连续三格 (prev, cur, next) 均有数字 u：|next.u - prev.u| <= 2 且 |cur.u - prev.u| > 100，
+#: 且 cur 非锚定/人裁、缺参校对位或可疑 → 降为待审 seg_defect / ghost_u_jump。
+#: **按车道 `(sub or "")` 分组**：双行夹注的 a/b 子格在身份账中常分批顺排，绝不跨车道混排，避免误报正常 a/b 子格。
+GHOST_U_ADJ_MAX = 2
+GHOST_U_JUMP_MIN = 100
+GHOST_WEAK_COV = 0.85
+GHOST_SUSPICIOUS_CHARS = frozenset("一二三丨丶丿乚□〓")
+GHOST_SUSPICIOUS_CHANNELS = frozenset({None, "seal", "context", "coord_fallback", "lone_yi", "match_solo"})
+GHOST_SUSPICIOUS_DOUBTS = frozenset({"seg_defect", "flat_bar", "small_box", "no_ref_bar", "occluded"})
+
+
+def _parse_numeric_u(val) -> int | None:
+    if isinstance(val, bool) or val is None:
+        return None
+    if isinstance(val, int):
+        return val if val > 0 else None
+    if isinstance(val, str):
+        s = val.strip()
+        if s.startswith("u") and s[1:].isdigit():
+            v = int(s[1:])
+            return v if v > 0 else None
+        if s.isdigit():
+            v = int(s)
+            return v if v > 0 else None
+    return None
+
+
+def _cell_u(rec, umap: dict | None) -> int | None:
+    if umap and rec.id in umap:
+        v = _parse_numeric_u(umap[rec.id])
+        if v is not None:
+            return v
+    ev = getattr(rec, "evidence", None) or {}
+    if isinstance(ev, dict) and "u" in ev:
+        return _parse_numeric_u(ev.get("u"))
+    return None
+
+
+def _is_ghost_suspicious(rec, mmap: dict | None = None) -> bool:
+    ev = getattr(rec, "evidence", None) or {}
+    ch = getattr(rec, "char", None)
+    if ch is None or ch in GHOST_SUSPICIOUS_CHARS:
+        return True
+    if getattr(rec, "channel", None) in GHOST_SUSPICIOUS_CHANNELS:
+        return True
+    doubts = set(getattr(rec, "doubts", None) or ())
+    if doubts & GHOST_SUSPICIOUS_DOUBTS:
+        return True
+    cov = ev.get("cov")
+    if cov is not None and float(cov) < GHOST_WEAK_COV:
+        return True
+    m = (mmap or {}).get(rec.id)
+    if m is not None and getattr(m, "verdict", None) != "same" and float(getattr(m, "cov", 0.0) or 0.0) < GHOST_WEAK_COV:
+        return True
+    return False
+
+
+def ghost_u_jump_ids(out: list, umap: dict | None = None,
+                     amap: dict | None = None, coord: dict | None = None,
+                     mmap: dict | None = None, *,
+                     adj_max: int = GHOST_U_ADJ_MAX,
+                     jump_min: int = GHOST_U_JUMP_MIN) -> dict[str, dict]:
+    """检测同列同车道连续三格 `(prev, cur, next)` 中的 u 跳号幽灵格 → `{cur.id: detail}`。
+    实锤例：QTW 087:112:5:7 日(21917)→112:5:8 剖(37545)→112:5:9 問(21918)；
+    107:1:1:9 十(9)→1:1:10 一(29099)→1:1:11 五(10)。纯函数。"""
+    hits: dict[str, dict] = {}
+    for col in out or []:
+        lanes: dict[str, list[tuple[int, object, int]]] = {}
+        for rec in getattr(col, "chars", None) or []:
+            u = _cell_u(rec, umap)
+            sl = _rec_slot(rec)
+            if u is None or sl is None:
+                continue
+            lanes.setdefault(getattr(rec, "sub", None) or "", []).append((sl, rec, u))
+        for lane in lanes.values():
+            if len(lane) < 3:
+                continue
+            lane.sort(key=lambda t: t[0])
+            for i in range(1, len(lane) - 1):
+                prev_sl, prev_rec, prev_u = lane[i - 1]
+                cur_sl, cur_rec, cur_u = lane[i]
+                next_sl, next_rec, next_u = lane[i + 1]
+                if not (cur_sl == prev_sl + 1 and next_sl == cur_sl + 1):
+                    continue
+                gap = abs(next_u - prev_u)
+                jump = abs(cur_u - prev_u)
+                if not (gap <= adj_max and jump > jump_min):
+                    continue
+                if is_user_pin(cur_rec) or "excluded" in (getattr(cur_rec, "doubts", None) or ()):
+                    continue
+                ev = getattr(cur_rec, "evidence", None) or {}
+                if isinstance(ev, dict) and ev.get("anchored"):
+                    continue
+                al = (amap or {}).get(cur_rec.id)
+                has_ref_eq = bool(al and len(al) >= 2 and al[0] and al[1] == "equal" and (cur_rec.char is None or al[0] == cur_rec.char))
+                co = (coord or {}).get(cur_rec.id)
+                has_coord = bool(co and cur_rec.char and co == cur_rec.char)
+                has_ref = has_ref_eq or has_coord
+                if has_ref and not _is_ghost_suspicious(cur_rec, mmap=mmap):
+                    continue
+                hits[cur_rec.id] = {
+                    "u": cur_u,
+                    "prev_id": prev_rec.id,
+                    "prev_u": prev_u,
+                    "next_id": next_rec.id,
+                    "next_u": next_u,
+                    "gap": gap,
+                    "jump": jump,
+                    "has_ref": has_ref,
+                }
+    return hits
+
+
+def _ghost_u_jump_pass(ctx: RunContext, page: int, out: list,
+                       umap: dict | None = None, amap: dict | None = None,
+                       coord: dict | None = None, mmap: dict | None = None) -> int:
+    """u 跳号幽灵格闸（U7，只降级，恒开）：将 `ghost_u_jump_ids` 命中的格（人裁钉除外）退回待审，
+    记 doubt `seg_defect`＋`ghost_u_jump`、`evidence.ghost_u_jump` 详情。→ 降级格数。"""
+    flagged = ghost_u_jump_ids(out, umap=umap, amap=amap, coord=coord, mmap=mmap)
+    if not flagged:
+        return 0
+    n = 0
+    hits: list[str] = []
+    for col in out or []:
+        for rec in getattr(col, "chars", None) or []:
+            info = flagged.get(rec.id)
+            if info is None:
+                continue
+            rec.evidence = {**(rec.evidence or {}), "ghost_u_jump": info, "seg_kind": "ghost_u_jump"}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["seg_defect", "ghost_u_jump"]))
+            if rec.admit:
+                _demote(rec, "ghost_u_jump")
+                hits.append(f"{rec.id}「{rec.char}」(u={info['u']}, {info['prev_u']}→{info['next_u']})")
+                rec.admit, rec.channel, rec.provenance = False, None, ""
+                n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: u 跳号幽灵格闸 {len(hits)} 格退回待审（doubt seg_defect／ghost_u_jump）：{'；'.join(hits)}")
+    return n
 
 
 def near_agree_pass(ctx: RunContext, page: int, out: list, p: SeedAdmitParams) -> int:
@@ -964,7 +1368,7 @@ ALT_NOREF_CHANNELS = frozenset({"iron", "match_solo", "coord_fallback", "group_f
 
 
 def table_hold_pass(ctx: RunContext, page: int, res) -> int:
-    """表格页格（列号 ≥100000，`core.table_cols`）一律不自动放行：表格格没有整理本行可对（`align_ref` 不对位它们），
+    """表格页格（列号 ≥1000000，`core.table_cols`）一律不自动放行：表格格没有整理本行可对（`align_ref` 不对位它们），
     不看整理本的通道（iron／match_solo／group_flow／context…）在表格里没有「读序连续」这个前提，宁可送审。
     已放行、非人裁的退回待审（`evidence.table_hold`＝放行时的通道，不加疑问码；待审原因由 `char_decide_reasons` 按
     无整理本页（`ref_by_design`）落）。人裁不动。→ 降级格数。正文列没有这个列号，逐字节不变。"""

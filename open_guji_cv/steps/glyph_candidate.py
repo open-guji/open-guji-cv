@@ -154,30 +154,16 @@ _FONT_EMB: dict = {}
 
 
 def _char_font_embs(L: dict, ch: str, files: list[str]):
-    """一个字在各字体档下的单位化向量 (n, 256)；进程内缓存，字体渲染不出的档跳过。"""
-    import numpy as np
-    key = (ch, tuple(files))
-    v = _FONT_EMB.get(key)
+    """一个字在各字体档下的单位化向量 (n, 256)；L1 进程内存 + L2 盘缓存，字体渲染不出的档跳过。"""
+    from ..clustering import font_emb_cache as FEC
+    st = FEC.get_store(files)
+    v = st.get(ch)
     if v is None:
-        import torch
-        from ..clustering.synth import render_char
-        ims = []
-        for fp in files:
-            try:
-                im = render_char(ch, fp, size=64)
-            except Exception:  # noqa: BLE001 —— 这个字体没这个字：跳过
-                continue
-            if im is not None and im.any():
-                ims.append(im.astype(np.uint8))
-        if ims:
-            net, dev = L["cnn"]._net, L["cnn"]._dev
-            with torch.no_grad():
-                x = torch.tensor(np.stack(ims)[:, None].astype(np.float32), device=dev)
-                e, _, _ = net(x)
-                v = (e / (e.norm(dim=1, keepdim=True) + 1e-9)).cpu().numpy()
-        else:
-            v = np.zeros((0, 256), np.float32)
-        _FONT_EMB[key] = v
+        ims = FEC._render_char_imgs(ch, files)
+        net, dev = L["cnn"]._net, L["cnn"]._dev
+        v = FEC._embed_fixed_batch(net, dev, ims)
+        st.put(ch, v)
+    _FONT_EMB[(ch, tuple(files))] = v
     return v
 
 
@@ -267,7 +253,7 @@ class GlyphCandidateStep(Step):
         needs=("model",),
         code_deps=("open_guji_cv.clustering.cnn_candidates", "open_guji_cv.clustering.emb_pack",
                    "open_guji_cv.clustering.normalize", "open_guji_cv.clustering.bar_rules", "open_guji_cv.hanzi.db", "open_guji_cv.clustering.uni_ocr",
-                   "open_guji_cv.clustering.font_candidates", "open_guji_cv.clustering.synth"),
+                   "open_guji_cv.clustering.font_candidates", "open_guji_cv.clustering.font_emb_cache", "open_guji_cv.clustering.synth"),
         enabled_by="enabled",
     )
 
@@ -331,6 +317,20 @@ class GlyphCandidateStep(Step):
             q = L["cnn"].embed(imgs)
             sims = q @ L["mat"].T
             files = font_files(p.font_rerank_fonts) if p.font_rerank == "max" else []
+            if files:
+                from ..clustering import font_emb_cache as FEC
+                uniq_ch: list[str] = []
+                seen_ch: set[str] = set()
+                for s_row in sims:
+                    sa = np.asarray(s_row)
+                    n_top = min(p.font_rerank_k, len(sa))
+                    ti = np.argpartition(-sa, n_top - 1)[:n_top] if len(sa) > n_top else np.arange(len(sa))
+                    for j in ti:
+                        ch = L["chars"][int(j)]
+                        if ch not in seen_ch:
+                            seen_ch.add(ch)
+                            uniq_ch.append(ch)
+                FEC.warm_font_embs(L, uniq_ch, files, flush=True)
             for qi, ((col, r), s) in enumerate(zip(queue, sims)):
                 s = np.asarray(s)
                 s_rank = font_rerank_sims(L, q[qi], s, p.font_rerank_k, files, p.font_rerank_keep_top1) if files else s

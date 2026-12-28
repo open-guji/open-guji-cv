@@ -395,7 +395,7 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     "guji_book.quantangwen.jiazhu_split": ("a0bdb376848116f288d3f912c64b98d6c834ded95b28d297e5fae5ca588f26a0", (
         ("open_guji_cv.impl.keben.jiazhu_split", "e7c605b8247e14f4aae7c90c1e05be0a8b01cb32dbdbf2a9e6cb5e7086fcc82b"),
         ("open_guji_cv.feedback.seg_overrides", "81f5eb066e4d8fca8df69f95ef375ffb3196ccd30e850a35c099ee9648733fd0"))),
-    # 不是拆分、是 seed_admit／cell_state／group_decision 三步新加 code_dep clustering.col_order（第四步读序排列：表格页列号 ≥100000 的 `sort_cols`／`last_col`，
+    # 不是拆分、是 seed_admit／cell_state／group_decision 三步新加 code_dep clustering.col_order（第四步读序排列：表格页列号 ≥1000000 的 `sort_cols`／`last_col`，
     # 半文半表页读 char_index 的 col_x／strip_x；正文页走旧排序、逐位不变；CV4 2026-12-22，cv dev 本提交）：
     # 两块都还是这一版时合回 seed_admit_prep 一项（规范哈希），三步指纹不变；之后哪块真改了照常过期。
     # 证据：后汉书06 char_decide 6 页、cell_state 12 页、group_decision 12 页对 0aed1b354 逐字节同（scripts/code_equiv.py check，ENTRIES 里 seed_admit／cell_state／group_decision 三行）。

@@ -50,24 +50,11 @@ from ..products.kinds.chars import CharRec, PageChars
 from ..products.kinds.recog import ColumnRare, PageRare, RareCand, RareRec
 
 
-class RareCandidatesParams(BaseModel):
-    #: 每格出几个候选（`rare_panel.rare_for_batch` 的 k）
-    k: int = 10
-    struct_rerank: bool = False
-    """融合后按部件袋头一致性重排前 30 名（`ids_struct.struct_rerank`）。缺省关：
-    效果要先用 `scripts/eval_struct_rerank.py` 量（2026-09-21，M0 #3）。
-    2026-12-21 扫描：不能缺省开——要 `struct_probe` 检查点（缺省空），没有检查点开了无效，效果也没量过；有检查点并量过的书在书层开。"""
-    struct_probe: str = ""
-    """结构头探针 checkpoint 路径（`scripts/probe_struct_heads.py` 训出来的那份）。
-    空 = 不用探针。给了就把它的内容哈希并进 `model_fingerprint`（见下），换探针产物才过期。
+#: 开关清理 12-27（CV3 批 6）：以下原为 RareCandidatesParams 字段，全库零覆写，收成常量。
+RARE_K = 10
 
-    ⚠️ **补声明**（2026-09-21）：这个字段被 `model_post_init` 与 `run_page` 用了三处，
-    但类里一直没有它——`RareCandidatesParams()` 直接抛
-    `AttributeError: 'RareCandidatesParams' object has no attribute 'struct_probe'`，
-    Step5-b 对谁都起不来（不止某本书）。pydantic 的 `model_post_init` 在校验之后跑，
-    所以这个错只在**构造实例**时炸，import 阶段完全看不出来——`python -c "import …"`
-    过得去，跑批才死。缺省 `""` 而不是 `None`：与 `struct_rerank` 同风格，且
-    `p.struct_probe or None` 那处本就按假值处理。"""
+
+class RareCandidatesParams(BaseModel):
     model_fingerprint: str = ""
     """候选栈的外部状态指纹（checkpoint + 外部模板集 + 模板字体集），**由
     `model_post_init` 自动填**，yaml 里不用写。它参与 `params_hash`，从而进产物
@@ -111,11 +98,6 @@ class RareCandidatesParams(BaseModel):
         if not self.model_fingerprint:
             from ..clustering.cnn_candidates import full_fingerprint
             fp = full_fingerprint()
-            if self.struct_probe:
-                import hashlib
-                from pathlib import Path
-                pp = Path(self.struct_probe)
-                fp += ":probe=" + (hashlib.sha1(pp.read_bytes()).hexdigest()[:12] if pp.exists() else "missing")
             object.__setattr__(self, "model_fingerprint", fp)
         if not self.db_font_fingerprint:
             from ..clustering.glyph_fp import font_domain_fingerprint
@@ -176,8 +158,8 @@ class RareCandidatesStep(Step):
         img = np.full((64, 64), 255, np.uint8)
         img[8:56, 30:34] = 0
         img[30:34, 8:56] = 0
-        rare_for_batch([img], p.k, corpus, ctx.book.id, struct_rerank=p.struct_rerank,
-                       struct_probe=p.struct_probe or None, real_proto=book_real_proto(ctx.book.font),
+        rare_for_batch([img], RARE_K, corpus, ctx.book.id, struct_rerank=False,
+                       struct_probe=None, real_proto=book_real_proto(ctx.book.font),
                        gw_enabled=book_gw_variant(ctx.book.font))
         # 笔画证据（`font.stroke_evidence`，缺省关）的检测网络与骨架索引不在这里预热：
         # 开着的书由各 worker 第一页时各自加载（约 1 秒，内存峰值多约 450 MB）。
@@ -243,9 +225,9 @@ class RareCandidatesStep(Step):
         if imgs and not Path(corpus).exists():
             ctx.log(f"Step5-b 跳过：本册没有可用字表语料（{corpus} 不存在），不出生僻字候选")
             imgs = []
-        hits_list = rare_for_batch(imgs, p.k, corpus, ctx.book.id,
-                                   struct_rerank=p.struct_rerank,
-                                   struct_probe=p.struct_probe or None,
+        hits_list = rare_for_batch(imgs, RARE_K, corpus, ctx.book.id,
+                                   struct_rerank=False,
+                                   struct_probe=None,
                                    real_proto=real_proto,
                                    gw_enabled=gw_enabled,
                                    stroke=book_stroke_evidence(ctx.book.font)) if imgs else []

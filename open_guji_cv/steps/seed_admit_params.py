@@ -89,6 +89,7 @@ class SeedAdmitParams(BaseModel):
     #    段相似度下限（见 note_lexicon.MIN_SIM）
     note_fingerprint: str = ""          # 自动填：词表变了产物过期
     use_human_verdicts: bool = True     # 人裁过的位直接采信人裁字形（最高优先级）
+    revgate_strict: bool = False        # 页表 rev 闸丢了真悬空／顶替字不同的人裁就报错停单（原环境变量 GUJI_REVGATE_STRICT，12-28 改参数）。只拦不改产物：不进指纹
     # ── `human_unbound_review`（护栏／通道，2026-11-23 CV4 起恒开、不再是参数）
     # 人裁绑丢闸（2026-10-20，GUJI-697，Sheldon 定：**人裁永远是最高优先级，新放行不许顶掉旧人裁**）。
     #

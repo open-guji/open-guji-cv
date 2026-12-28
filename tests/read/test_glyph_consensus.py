@@ -74,13 +74,13 @@ def test_defaults_not_in_param_dump():
     from open_guji_cv.steps.glyph_match import GlyphMatchParams
     base = GlyphMatchParams(db_path="/nonexistent.db", db_fingerprint="x", borrow_fingerprint="")
     d = base.model_dump()
-    for k in ("consensus_count", "consensus_family_guard", "same_cov", "same_wmax"):
+    for k in ("consensus_count", "consensus_family_guard"):
         assert k not in d
+    assert not {"same_cov", "same_wmax"} & set(GlyphMatchParams.model_fields)   # 12-27 批 6 退役
     on = GlyphMatchParams(db_path="/nonexistent.db", db_fingerprint="x", consensus_count="human+auto",
-                          consensus_family_guard="rival", same_cov=0.995, same_wmax=12)
+                          consensus_family_guard="rival")
     d = on.model_dump()
     assert d["consensus_count"] == "human+auto" and d["consensus_family_guard"] == "rival"
-    assert d["same_cov"] == 0.995 and d["same_wmax"] == 12
 
 
 def test_count_scopes(tmp_path):

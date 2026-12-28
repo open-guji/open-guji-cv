@@ -26,7 +26,6 @@
         skip_half: null         # 夹注 a/b 半格不问；null＝跟书配置 seed_admit.group_flow_llm_skip_half
         max_per_page: 20        # 每页最多几格没命中缓存的（要问／待问）；超出记 skipped:cap；0＝不限
         accept_models: []       # 读缓存时另认哪些模型值（对话判的写 session:<名>）；空＝只认 model
-        accept_legacy: false    # 认 rekey 来的旧 vis1 答案（看过前后文，仅供 A/B）
 
 **阈值缺省是拍的**（`trig_near_margin`、`trig_a_margin`、`max_per_page`）：待殿本、全唐文各数一册触发量后再定。
 
@@ -116,9 +115,6 @@ class GlyphVisParams(BaseModel):
     """缺省拍的，同上。0＝不限。"""
     #: 读缓存时另认哪些模型值（对话判的写 `session:<名>`）；空＝只认 `model`
     accept_models: list[str] = []
-    #: 认 rekey 来的旧 vis1 答案（看过前后文，只供 A/B）
-    accept_legacy: bool = False
-    """只供 A/B，不能缺省开：旧 vis1 答案看过前后文，不是只看图，混进来会让证据口径不纯（2026-12-21）。"""
 
     def model_post_init(self, _ctx) -> None:
         from ..groups.vis_img import PROMPTS
@@ -322,11 +318,7 @@ class GlyphVisStep(Step):
                 continue
             v.img_sha = sha = V.img_sha(patch)
             got = store.lookup(sha, psha, t["cands"], models)
-            legacy = False
-            if got is None and p.accept_legacy:
-                lg = store.lookup_legacy(sha)
-                if lg is not None and (lg.get("other") or lg.get("char") in t["cands"]):
-                    got, legacy = lg, True
+            legacy = False      # 旧 vis1 答案（看过前后文）不认：accept_legacy 已退役（CV3 12-27）
             if got is not None:
                 ans = answer_of(got)
                 v.status, v.cache_hit, v.legacy = "hit", True, legacy

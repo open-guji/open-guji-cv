@@ -36,7 +36,7 @@ PAGE_PARAMS: dict[str, dict[str, str]] = {
                       "expected_cols_pages": "by_page", "column_grid_pages": "pages"},
     "border_detect_gate": {"body_pages": "pages", "table_pages": "pages", "cover_pages": "pages",
                            "juanti_pages": "pages", "guanxian_pages": "pages",
-                           "table_grid_cross_band_pages": "pages",
+                           "table_grid_cross_band_pages": "pages", "table_cols": "by_page",
                            "expected_cols_pages": "by_page"},
     "column_geometry": {"expected_cols_pages": "by_page", "table_cols": "by_page",
                         "period_prior_pages": "pages"},

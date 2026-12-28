@@ -536,6 +536,77 @@ def _u_cell(ev, u_inv: dict, cur_idx: dict):
     return c if c is not None and c in cur_idx else None
 
 
+#: 账里旧框有这么大比例落在某个现格里，才算那格是它（账里框可能是字框，比现格小，故用包含率不用 IoU）
+U_BOX_INSIDE = 0.6
+def _old_u_by_cell(old_boxes: list, cur_idx: dict) -> dict[tuple, set]:
+    """账里旧一版切分的 `[(u, 框)]` → 现格 `{(列, 格, 子格): {落进来的 u}}`。旧框大多对不上现行格网
+    （换过页图，坐标不同）→ 整页不反查。"""
+    from .rulings import FRAME_IOU, FRAME_SHARE
+    out: dict[tuple, set] = {}
+    hit = sum(1 for _u, box in old_boxes if any(_iou(box, bb) >= FRAME_IOU for bb, _k in cur_idx.values()))
+    if not old_boxes or hit < FRAME_SHARE * len(old_boxes):
+        return out                      # 坐标对不上（换过页图），一格都不反查
+    for u, box in old_boxes:
+        best, share = None, 0.0
+        for c, (bb, _kind) in cur_idx.items():
+            v = _inside(box, bb)
+            if v > share:
+                best, share = c, v
+        if best is not None and share >= U_BOX_INSIDE:
+            out.setdefault(best, set()).add(u)
+    return out
+
+
+def _u_check(rows: list, events: list, umap: dict, cur_idx: dict, old_boxes: list, page_in_ledger: bool) -> None:
+    """按框（或格号）绑上的裁定，票上的 u 与那一格的 u 不同 → 不采信、转待审（CV0 12-28，脉经 1:11 u969）。
+
+    格的 u 先取现行账 `umap`；这格账里没有，再用旧一版切分的框反查（`old_boxes`，须同一张图）。两条都查不出时：
+    整页都不在账里而这页以前进过账（`page_in_ledger` 且 `umap` 空）→ 也转待审（`why="u_unverifiable"`，补账后自己恢复）；
+    其余照旧绑，行上记 `u_check="unverified"`，由 `seed_admit` 写进产物。只核人裁（AI 钉照旧只报 `rebound_u_mismatch`），
+    只在 `u_prefer`（按 u 认）的读口跑。"""
+    from .events import is_user_ruling
+    now: dict[tuple, set] = {}
+    for key, u in umap.items():
+        k = parse_cell_key(key)
+        if k is not None:
+            now.setdefault(k[2:], set()).add(int(u))
+    old = None
+    ev_by_id = {e.id: e for e in events}
+    for r in rows:
+        e_ = ev_by_id.get(r["event"])
+        if e_ is None or r.get("anchor") == "u" or not r.get("bound") or r.get("status") not in USE_STATUSES:
+            continue
+        anchor = e_.target.anchor or {}
+        u = anchor.get("u")
+        if isinstance(u, bool) or not isinstance(u, int):
+            continue
+        if not is_user_ruling(e_):
+            continue
+        cell = parse_cell_key(r["bound"])[2:]
+        have = now.get(cell)
+        if not have:
+            if old is None:
+                old = _old_u_by_cell(old_boxes, cur_idx)
+            have = old.get(cell)
+        if have and u not in have:
+            r.update(status="review", why="u_conflict", warn="rebound_u_mismatch", ticket_u=u, cell_u=sorted(have))
+        elif not have and not umap and page_in_ledger:
+            r.update(status="review", why="u_unverifiable", ticket_u=u)
+        elif not have or len(have) > 1:
+            r["u_check"] = "unverified"
+
+
+def _ledger_old(book: str, page: int) -> tuple[bool, list]:
+    """(这页以前进过账没有, 这页账里最后一版带框记录)。读不出按没账算。"""
+    try:
+        from ..core.workspace import feedback_root
+        from .rulings import UidLedger
+        led = UidLedger(feedback_root())
+        return led.has_page(book, page), led.last_boxes(book, page)
+    except Exception:
+        return False, []
+
+
 def page_umap(book: str, page: int, events: list, cells_sha: str | None) -> dict[str, int]:
     """本页现行切分的 {格号: u}（字格身份账 `<feedback>/uid/<册>.jsonl`，按 (页, cells_sha) 查）。
     本页没有带 `anchor.u` 的事件、没账、账里没有这次切分 → {}（行为与不认 u 时完全一样）。"""
@@ -593,6 +664,16 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
         if p is None and render is not None:
             p = render(k)                     # 缓存没有就现切（见 `_patch_renderer`）
         return p
+
+    # 只在比得了的时候才取现格字块图（2026-12-28）：`_fp_diff` 要锚里有字块指纹、`_similar` 要锚里有当时的图，
+    # 另一侧没有时两者都回 None、不看现格图。以前不管有没有都先 `_patch`，冷机（执行机不带 cache/）上缓存没有就现切，
+    # 一张要整页列图重画（脉经 05 首页 142 张 1,541 秒），结果却用不上。判定不变，只少切图。
+    def _fp_wants(evid_):
+        return bool(evid_ and evid_.get("fp") and evid_.get("fp_of", "char_patch") == "char_patch")
+
+    def _old_img(anchor_):
+        return bool(anchor_ and (anchor_.get("content_png")
+                                 or (anchor_.get("content_sha") and patch_path(book, anchor_["content_sha"]).exists())))
     _hist_box: list = []
 
     def _hist():
@@ -707,7 +788,7 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
             # 本来就带 u 写的 AI 钉格号与 u 同源，照旧。人裁（含会员票）不走这条。
             no_img = _lv == "ai" and ((ev.target.anchor or {}).get("u") is None
                                       or (ev.id.endswith("~u") and umap is not None))
-            d0 = _fp_diff(evid, _patch(col, slot, sub)) if same and not no_img else None
+            d0 = _fp_diff(evid, _patch(col, slot, sub)) if same and not no_img and _fp_wants(evid) else None
             if d0 is not None:
                 row["fp_diff"] = round(d0, 1)
                 row["bound"] = ev.target.key
@@ -717,7 +798,7 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
                 rows.append(row)
                 continue
             sim = (_similar(anchor, book, _patch(col, slot, sub))
-                   if anchor is not None and same and not no_img else None)
+                   if anchor is not None and same and not no_img and _old_img(anchor) else None)
             row["sim"] = None if sim is None else round(sim, 4)
             if sim is not None:
                 # 没有框、但有当时的图：同编号现格的图还像 → 仍有效；不像 → 回待审
@@ -768,7 +849,7 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
                     row["prev_iou"] = round(piou, 3)
                     rows.append(row)
                     continue
-        d1 = _fp_diff(evid, _patch(*best))
+        d1 = _fp_diff(evid, _patch(*best)) if _fp_wants(evid) else None
         if d1 is not None:
             # 有当时的图指纹：相同/近似才认，其余回待审（几何只负责找候选格）
             row["fp_diff"] = round(d1, 1)
@@ -779,7 +860,7 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
             row["status"] = same
             rows.append(row)
             continue
-        sim = _similar(anchor, book, _patch(*best))
+        sim = _similar(anchor, book, _patch(*best)) if _old_img(anchor) else None
         row["sim"] = None if sim is None else round(sim, 4)
         contained = _inside(cur_idx[best][0], ab) >= 0.9 and inside == 1   # 格缩了（夹注只剩半边等）
         if (best_iou >= IOU_OK or contained) and inside <= 1 and (sim is None or sim >= SIM_OK):
@@ -816,6 +897,10 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
             boxed = r.get("box_bound") if r.get("anchor") == "u" else r.get("bound")
             if boxed and boxed != ukey:
                 r["status"], r["why"], r["warn"], r["u_bound"] = "review", "shift_u_mismatch", "rebound_u_mismatch", ukey
+
+    if u_prefer and umap is not None and any(isinstance((e.target.anchor or {}).get("u"), int) for e in events):
+        in_ledger, old_boxes = _ledger_old(book, page)
+        _u_check(rows, events, umap, cur_idx, old_boxes, in_ledger)
 
     if strict:
         _col_shift_gate(rows)
@@ -953,6 +1038,10 @@ def page_bindings(book: str, page: int, events: list, store=None, cache=None, gl
     u_prefer = by_u == "prefer"
     if umap:
         sig += ("|up" if u_prefer else "") + f"|u:{len(umap)}:{hash(tuple(sorted(umap.items()))) & 0xffffffff:x}"
+    if by_u:                  # 旧框反查用的账行变了也要重算
+        old = _ledger_old(book, page)[1]
+        if old:
+            sig += f"|old:{len(old)}:{hash(tuple(sorted(old))) & 0xffffffff:x}"
     if not refresh and f.exists():
         try:
             d = json.loads(f.read_text(encoding="utf-8"))

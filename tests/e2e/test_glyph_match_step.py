@@ -80,7 +80,7 @@ def test_library_change_does_not_stale_but_is_reported_as_drift(tmp_path, monkey
     step = STEPS["glyph_match"]
     monkeypatch.setattr(type(step), "_matcher", lambda self, p: _StubMatcher())
 
-    eng.ctx.params["glyph_match"] = GlyphMatchParams(db_fingerprint="aaaa", font_tier=False)
+    eng.ctx.params["glyph_match"] = GlyphMatchParams(db_fingerprint="aaaa")
     fp_a, _, _ = eng.fingerprint(step, 1)
     eng.run(steps=["glyph_match"], pages=[1])
     assert eng.store.manifest(bk.id, "glyph_match").get("p0001").soft == {"db_fingerprint": "aaaa"}
@@ -88,7 +88,7 @@ def test_library_change_does_not_stale_but_is_reported_as_drift(tmp_path, monkey
     assert row["drift"] == 0
     before = row["pages"][1]["status"]     # 样页的上游闸不一定全新鲜，只比前后
 
-    eng.ctx.params["glyph_match"] = GlyphMatchParams(db_fingerprint="bbbb", font_tier=False)
+    eng.ctx.params["glyph_match"] = GlyphMatchParams(db_fingerprint="bbbb")
     fp_b, _, _ = eng.fingerprint(step, 1)
     assert fp_a and fp_a == fp_b, "库指纹变了，Step 指纹不该跟着变（软参数）"
     row = eng.status(pages=[1], steps=["glyph_match"])["steps"]["glyph_match"]
@@ -127,7 +127,7 @@ def test_products_carry_per_instance_evidence(tmp_path, monkeypatch, ws, fixture
     ctx, _ = run_keben_from_raw(tmp_path, monkeypatch, book=bk, gray=fixture_page)
     step = STEPS["glyph_match"]
     monkeypatch.setattr(type(step), "_matcher", lambda self, p: _StubMatcher())
-    ctx.params["glyph_match"] = GlyphMatchParams(db_fingerprint="testfp", font_tier=False)
+    ctx.params["glyph_match"] = GlyphMatchParams(db_fingerprint="testfp")
 
     d = step.run_page(ctx, 1)["glyph_match"]
     same = [r for cc in d.columns for r in cc.chars if r.verdict == "same"]
@@ -187,13 +187,10 @@ def test_diff_verdict_still_reports_best_candidate():
     assert empty.match(np.zeros((8, 8), np.uint8)).candidates == []
 
 
-def test_cell_budget_default_off_keeps_params_hash():
-    """每格预算缺省 0 = 关：不进 model_dump，旧产物的参数指纹逐位不变；开了才进指纹。"""
-    soft = STEPS["glyph_match"].spec.soft_params
-    a = GlyphMatchParams(db_fingerprint="aaaa")
-    assert "cell_budget_s" not in a.model_dump(mode="json")
-    assert params_hash(a, soft) == params_hash(GlyphMatchParams(db_fingerprint="aaaa", cell_budget_s=0), soft)
-    assert params_hash(a, soft) != params_hash(GlyphMatchParams(db_fingerprint="aaaa", cell_budget_s=20), soft)
+def test_cell_budget_retired():
+    """cell_budget_s 已于 12-27（CV3 批 6）退役：不在模型字段与 model_dump 里。"""
+    assert "cell_budget_s" not in GlyphMatchParams.model_fields
+    assert "cell_budget_s" not in GlyphMatchParams(db_fingerprint="aaaa").model_dump(mode="json")
 
 
 def test_match_deadline_raises_timeout():

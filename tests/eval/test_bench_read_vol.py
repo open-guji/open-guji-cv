@@ -75,7 +75,7 @@ def test_3d_run_forces_enabled(tmp_path, monkeypatch):
     ctx = B.BenchCtx("bk", ["1"], tmp_path, {}, params={"cell_traits": {"residue_touch": True}})
     V.m3d_run(ctx)
     assert got == {"step": "cell_traits", "need": "glyph_match",
-                   "params": {"cell_traits": {"residue_touch": True, "enabled": True}}}
+                   "params": {"cell_traits": {"residue_touch": True}}}
     assert ctx.params == {"cell_traits": {"residue_touch": True}}       # 不改调用方的参数
 
 

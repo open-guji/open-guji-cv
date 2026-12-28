@@ -15,7 +15,18 @@
 """
 from __future__ import annotations
 
-from .seed_admit_cell_state import _flat_bar_pass, _jiazhu_uneven_pass, _noref_bar_pass, _scratch_suspect_pass, _seg_box_pass, _small_box_pass, _tall_box_pass, near_agree_pass
+from .seed_admit_cell_state import (
+    _flat_bar_pass,
+    _ghost_u_jump_pass,
+    _jiazhu_uneven_pass,
+    _noref_bar_pass,
+    _scratch_suspect_pass,
+    _seal_channel_guard_pass,
+    _seg_box_pass,
+    _small_box_pass,
+    _tall_box_pass,
+    near_agree_pass,
+)
 from .seed_admit_groups import gated_shape_pass
 from .seed_admit_lanes import (
     _group_flow_variant_weak_pass,
@@ -36,7 +47,7 @@ _score.install(globals())     # 证据计分一期：块里各遍的变化记进
 
 #: 块名 → 说明；`seed_admit_post` 按块名调用
 GATE_BLOCKS = {
-    "C2": "holds 阶段（11 道）：iron_near_pair → near_pair_noref → group_flow_variant_weak → jiazhu_uneven → seg_box → flat_bar → scratch_suspect → tall_box → small_box → noref_bar → near_agree",
+    "C2": "holds 阶段（13 道）：iron_near_pair → near_pair_noref → group_flow_variant_weak → jiazhu_uneven → seg_box → flat_bar → scratch_suspect → tall_box → small_box → noref_bar → seal_channel_guard → ghost_u_jump → near_agree",
     "C1": "checks 阶段：stroke_veto → pair_form → ref_error → ref_simplified → variant_tie → simp_tie → ref_diff_hold",
 }
 
@@ -146,9 +157,27 @@ def holds_downgrade_block(ctx, page, p, *, out, mmap, mmap_raw, amap, dmap, csta
     d_nb = _noref_bar_pass(ctx, page, out)
     n_auto -= d_nb
     n_review += d_nb
+    # U6: seal 通道自动放行护栏（降，恒开）：重复片段／缺独立高置信非印章证据的 seal 通道带字格送审，归 seg_defect
+    d_sg = _seal_channel_guard_pass(ctx, page, out, mmap=mmap, amap=amap)
+    n_auto -= d_sg
+    n_review += d_sg
+    # U7: u 跳号幽灵格闸（降，恒开）：同列同车道 |next.u - prev.u| <= 2 且 |cur.u - prev.u| > 100 且无锚定/人裁/强参校背书 → 送审，归 seg_defect
+    d_gu = _ghost_u_jump_pass(ctx, page, out, umap=_resolve_page_umap(ctx, page, p), amap=amap,
+                              coord=_coord_refs(ctx, page, coord_cache), mmap=mmap)
+    n_auto -= d_gu
+    n_review += d_gu
     if p.near_agree_veto:
         # 3b 近字组结论冲突闸（降，CV4 12-22，缺省开、不分书）：放行字与 3b 该近字组的 agree 结论是同组另一个字 → 送审，落 near_form_guard
         d_na = near_agree_pass(ctx, page, out, p)
         n_auto -= d_na
         n_review += d_na
     return n_auto, n_review
+
+
+def _resolve_page_umap(ctx, page: int, p) -> dict | None:
+    """安全读取本页 `{格号: u}` 映射（缺 store/账/环境变量时返回 None，不阻断收尾）。"""
+    try:
+        from .seed_admit_groups import _uid_map
+        return _uid_map(p, ctx, page)
+    except Exception:                     # noqa: BLE001
+        return None

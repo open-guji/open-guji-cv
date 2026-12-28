@@ -1,9 +1,123 @@
 # Changelog
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
-本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下追加条目。
+本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` - seal_detect：`frame_scale` 的 k 设合理范围 [1/4, 4]，版框宽读错（左右竖线读到一起）时按 1 算，不再把页图放大几十倍（康熙字典 05 p2 k=43.4 单页 8 GB）；范围内逐值不变，康熙 05、全上古文 021 实跑逐字节相同。
+下追加条目。
+
+- 按框绑上的人裁，票上的编号 u 与那一格的不同就转待审（`why=u_conflict`／`u_unverifiable`）；核不了的记进产物 `evidence.u_unverified`。身份账框按 `[x, y, w, h]` 读（此前切分票的重切判据读错格式、基本没生效），换过页图的账框不互相比。影响定字（char_decide、group_decision 指纹变）。
+- DOC（CV3 12-28）：补记本机算力 21 跑 `read-*` 基准刷新（cv `0.12.50+830404480`，全部带齐 `env.pins`、零退化，`read-3c-cands` 殿本 `95.5→95.7`），并记录全唐文 `font_rerank: max` 冷缓存 >600s 超时 vs 关闭 26.0s（>23×）实测及 35 份配置冗余缺省清单（见 `doc/3-识字/开关性质化方案.md`）。
+
+- PATCH（CV3 12-27，开关清理批 7＋`read_3e` 遥测；**指纹变更：无**，`glyph_match` `params_hash` 与 `font_tier` 分量逐位零变化〔`in_dump="always"` 补回 `family_fp: 69d105d241c6`〕）：
+  - 退役 `glyph_match.font_tier`（D1＋`guji-jobs` 22,168 条任务零覆写、缺省恒开），分级查库固定为开；库内无 `font:` 条目时直接走单档（免白复制整库矩阵），同步更新 `glyph_rules.py`、2 个脚本及 7 个测试，重生成 `doc/3-识字/步骤与产物.md`。
+  - `eval/read_stats.py` 补齐 `read_3e` 段（`trigger_rate`、`trigger.<记号>`、`cache_hit_rate`、`calls`；`cost_usd` 不在 `PageVis` 暂不出），补单测 `test_read_3e_stats`。
+  - 补核 `NCR-E391E0` 既有实验结论：殿本 `宇→字` 可被 `consensus_family_guard="top"` 拦截（5→4），但会丢覆盖 1.79 点且 `same 精度` 96.29→95.88，不缺省开。
+
+- PATCH（CV3 12-27，`read_properties` 接入配置层＋SCADA 17 份快照全量核查；**指纹变更：无**，未声明 `read_properties:` 的册逐位不变）：
+  - `core/book_config.py`（`effective_book_dict`／`params_provenance`）与 `core/config_keys.py` 接入 `read_properties:`（显式 `params` 永远优先），补集成单测。
+  - 补记 SCADA 全部 17 份快照核查结论至 `doc/3-识字/开关性质化方案.md`（含 `NCR-E391E0` 3 例根因 `宇→字`/`渺→𣺌`/`戼→亞`、`CAND-EMPTY` 实时 27 格明细、`lib-selfcheck` 分型召回等）；外部 PR `open-guji/guji-manager#2505` 与 `open-guji-core/guji-scada#13` 已合并；另用 R2 令牌验证 `tests/read` + `eval` + `guards` 共 **461 passed, 9 skipped**。
 
 ## [未发版]
+
+- PATCH（CV0 12-28；**指纹变更：`group_decision`、`char_decide` 起过期**）：切分类旧票（`v=seg_defect` 带字）过期不认字——投票后同一 u 另有字不同的记录，或身份账查得到投票后重切过的，不认票上的字，转待审（`feedback/stale_cut.py`）；只凭后写的 AI 记录判过期的，AI 字也不直接出、整格待审。票本身保留，普通定字票不受影响。回放殿本／康熙／脉经只变 1 格（殿本 28:6:8:6 馭→待审）。
+- PATCH（CV0 12-28，清开关；**指纹变更：无**，`code_equiv` 登记后 0 步变）：环境变量 `GUJI_REVGATE_STRICT` 改成步骤参数 `char_decide.revgate_strict`（缺省关，不进指纹）；旧变量设着直接报错。交单里原来带 `--env GUJI_REVGATE_STRICT=1` 的，改成参数。严格检查只在 `char_decide` 跑时做。
+- PATCH（CV3 12-28，`font_rerank` 盘缓存提速＋`read_properties` 审计脚本＋`read_3a`/`read_3b` 遥测补齐；**指纹变更：`glyph_candidate` 代码哈希变化**〔输出与改前逐位一致，无算法变更〕）：
+  - 新增 `clustering/font_emb_cache.py`（L1 进程内存 + L2 `cache_root()/font_rerank_embs/` float32 盘缓存，键含 `(r5 权重指纹, 字体集合指纹, torch 版本)`，固定 `batch_size=8` 实测 `t1`/`t4` 均与单字调用 **0.0 位级相同**，`GUJI_FONT_EMB_CACHE=0` 可关），接入 `steps/glyph_candidate.py` 与 `eval/cands_bench.py`（整批预热＋进度日志）。根因定位：全唐文 `read-3c-cands` 1,838 格共 **33,523** 个去重字 × 8 套字体 = ~268k 次 CPU 前向（冷算约 1,097s，进程退出即丢）。实测 `995ejelvk0` 前 60 格（1,406 去重字，10.53 MB 缓存）：冷算 **53.31s**（预热 48.4s）→ 热缓存 **2.42s**（预热 **0.0s**，提速 **22.0×**），`r_cand` 50/50 逐格完全一致。
+  - 新增只读审计脚本 `scripts/audit_read_properties.py` 与单测 `tests/core/test_audit_read_properties.py`（修 `.gemini` 等隐藏祖先路径误过滤），实测本机 18 份配置中 94 个第 3 步键有 68 个（72.3%）可安全收敛。
+  - `eval/read_stats.py` 补齐 `read_3a`（`abstain_rate`、`lib_miss_rate`〔按 `agree` 顶格 `n==0`〕）与 `read_3b`（`abstain_rate.<方法>`、`agree_rate`、`methods_sha`），补单测 `test_read_3a_and_3b_optional_stats`。
+
+- 表格定线（`impl/table/grid.py`、`page_rows.py`）：表带边上的窄条落在图外时按没有线算，不再报错退出（史記第 12 册 10 页）。缺省输出不变。**指纹变更：table_chars 起过期**（不在缺省管线、缺省关）。
+
+- PATCH（12-28，表格处理第 2b 期：换原图重跑、修错；开关仍缺省关。**指纹变更：table_chars 起过期**〔不在缺省管线、缺省关〕；其余步骤指纹不变，开着 `table_grid` 的册要重跑表格页）：
+  - 四页测试集在原图上：横竖线全对 1/4 → 4/4，喂实际格框短行全对的格 84/103 → 103/103；网图分数不变。调参的 7 页 81/102 → 94/102。**没看过的 9 页只从 76/138 到 80/138（58%）**，还不能开。
+  - 竖栏正中间的大字（侯者年表的年数、侯名）自成一段：`table_layout` 的 `lines[]` 多一个可选字段 `seg`（1 不写）。
+  - 版框粗边不再当竖线；很窄的小注行按行宽切字；跨格线并字按两条短行自己的字身封顶。
+  - 没做成：「廿六」「十一」挤成一字高的数字、单格大字劈开、小字分上下几排的分段，见设计文档第二节末。
+- PATCH（12-27，表格处理第 2 期：格内短行、空行、大小字；开关仍缺省关。**指纹变更：table_chars 起过期**〔不在缺省管线、缺省关；`table_pre` 自己的指纹没变，读它的产物，要跟着重跑〕；其余步骤产物不变）：
+  - 短行改为整竖栏一起定（新 `impl/table/lanes.py`），再由新的 `impl/seg_block.segment_block` 一条短行切成字。四页测试集短行字数全对的格：喂标准格框 59/103 → 103/103，喂实际格框 63/103 → 103/103；字框 IoU≥0.75 从 70.5% 到 94.1%，多余框从 20.9% 到 0.4%。**没看过的 7 页只有 76/102**，侯者年表式的格还不能用。
+  - 格内空行占短行号，记在 `table_layout` 的 `lines`（`n: 0`），不进 `table_char_index`；30/30，不误报。`strips[].stops` 是空行后重新起头的短行号，供标点层插制表符。
+  - 分正文和注：注字 `step3_kind` 写 `jiazhu_solo`，一行里正文转注的标 `mixed`；四页按字对 98.5%。
+  - `table_cut` 删掉旧的空白切并回路径和只供它用的 48 个参数。自由版式没有接 `segment_block`，`cell_cut`、`impl/free` 未动。
+- PATCH（12-27，表格处理第 1 期：定线、列号、半文半表页；开关仍缺省关。**指纹变更：table_chars、table_pre 起过期**〔两步都不在缺省管线、缺省关〕；`border_detect_gate`、`char_decide` 产物不变，已登 `code_equiv`；没点名表格的页产物逐字节不变）：
+  - 点名的表格页改为整页一起定横竖线（新 `impl/table/page_rows.py`，`table_grid` 多 `rows_by`、带上多 `tab`／`row`）。四页测试集横竖线全对从 0/4 到 4/4，格框 IoU≥0.9 从 47/144 到 138/144；没看过的 8 页横线 226/240、不多，7/8 页全对。**开着 `table_grid` 的册要显式重跑表格页**（线检代码不进该闸指纹，`tests/guards/code_deps_registry.py` 有登记）。
+  - 表格字列号换成七位 `块×1000000＋表格行×10000＋表格列×100＋短行`，空格也占号；编码只在 `core/table_cols.py`，`cell_signals`、`core/step` 写死的 100000 改为引用；单位键、字块键放宽到七位。`PageChars.strip_x` 的键改为块×100＋表格行。旧表格产物不迁移，要重跑。
+  - 半文半表页（`page_kinds.table_cols`）在 `table_grid` 开着时也出 `table_grid`，只在点名的列里找；正文列与列号不动。
+  - 新产物 `table_layout`（步骤 `table_chars` 1.1，`doc/formats/table_layout.md`）：表的行列数、线、单元格。
+  - 整页点名为表却有竖栏没认成表的，记页旗 `table_strip_missed`。
+- PATCH（12-27，表格页测试集与 bench；**指纹变更：无**）：新增 bench `table-grid`、`table-cut`（`eval/benches/table.py`、`eval/table_metrics.py`，金标在 open-guji-dataset `table/`）；设计 `doc/design/表格处理-CV1到4步.md`。算法未动。
+
+- PATCH（CV3 12-27，开关清理批 6＋性质化＋遥测守护；**指纹变更：无**，`glyph_match`/`cell_traits`/`glyph_ocr`/`rare_candidates` 4 步 `params_hash` 逐位零变化〔`in_dump="always"` 补回原值〕；`corpus_pin` 去掉残留非步骤名 `glyph_agree`）：
+  - 结合 D1＋`guji-jobs` 全量 22,168 条任务 `job.spec` 零覆写审计，退役 9 项字段并收成模块常量：`glyph_match.{same_cov,same_wmax,cell_budget_s}`（`never`）、`glyph_match.max_candidates=5`、`cell_traits.cellq_keep=0.3`、`glyph_ocr.topk=50`、`rare_candidates.{k=10,struct_rerank=False,struct_probe=""}`（`always`），重生成 `doc/3-识字/步骤与产物.md`。
+  - 新增 CV3 性质驱动配置层 `core/read_properties.py`（`carrier`/`taboo_strokes`/`is_dictionary`，纯数据零 `code_hash` 影响）及单测 `tests/core/test_read_properties.py`。
+  - `eval/bench.py` 归一化写入 `env.pins`／`env.pins_missing`，`eval/benches/read.py` 补 `"cov-only"`／`"n/a"` 哨兵（清 `TEL-BENCH-PINS-READ`），新增 `tests/eval/test_bench_read_pins.py`。
+  - 新增 `tests/guards/test_near_groups_fingerprint.py`（`config/near_groups/v2.json` sha 进指纹与 `CORPUS_STEPS`／`UNPINNED_LIVE_ITEMS` 同步守护）。
+  - 修 `eval/read_stats.py` 与 `eval/benches/read_vol.py` 读 `read_3d` 漏看 `char_decide` 的问题，去掉 `read_vol.py` 注入已退役 `cell_traits.enabled`；更新 `doc/3-识字/数据定义.md` 与 `doc/3-识字/开关性质化方案.md`。
+  - 联动外部仓 PR：`open-guji/guji-manager#2505`（内部候选表按置信度排序不再强排 `ref` 第一）、`open-guji-core/guji-scada#13`（增采 `methods_sha`/`ckpt`/`charset` 与 `read_%` 指标保底同步）。
+` 下追加条目。
+
+<<<<<<< HEAD
+=======
+- PATCH（CV3 12-27，开关清理批 6＋性质化＋遥测守护；**指纹变更：无**，`glyph_match`/`cell_traits`/`glyph_ocr`/`rare_candidates` 4 步 `params_hash` 逐位零变化〔`in_dump="always"` 补回原值〕；`corpus_pin` 去掉残留非步骤名 `glyph_agree`）：
+  - 结合 D1＋`guji-jobs` 全量 22,168 条任务 `job.spec` 零覆写审计，退役 9 项字段并收成模块常量：`glyph_match.{same_cov,same_wmax,cell_budget_s}`（`never`）、`glyph_match.max_candidates=5`、`cell_traits.cellq_keep=0.3`、`glyph_ocr.topk=50`、`rare_candidates.{k=10,struct_rerank=False,struct_probe=""}`（`always`），重生成 `doc/3-识字/步骤与产物.md`。
+  - 新增 CV3 性质驱动配置层 `core/read_properties.py`（`carrier`/`taboo_strokes`/`is_dictionary`，纯数据零 `code_hash` 影响）及单测 `tests/core/test_read_properties.py`。
+  - `eval/bench.py` 归一化写入 `env.pins`／`env.pins_missing`，`eval/benches/read.py` 补 `"cov-only"`／`"n/a"` 哨兵（清 `TEL-BENCH-PINS-READ`），新增 `tests/eval/test_bench_read_pins.py`。
+  - 新增 `tests/guards/test_near_groups_fingerprint.py`（`config/near_groups/v2.json` sha 进指纹与 `CORPUS_STEPS`／`UNPINNED_LIVE_ITEMS` 同步守护）。
+  - 修 `eval/read_stats.py` 与 `eval/benches/read_vol.py` 读 `read_3d` 漏看 `char_decide` 的问题，去掉 `read_vol.py` 注入已退役 `cell_traits.enabled`；更新 `doc/3-识字/数据定义.md` 与 `doc/3-识字/开关性质化方案.md`。
+  - 联动外部仓 PR：`open-guji/guji-manager#2505`（内部候选表按置信度排序不再强排 `ref` 第一）、`open-guji-core/guji-scada#13`（增采 `methods_sha`/`ckpt`/`charset` 与 `read_%` 指标保底同步）。
+
+- PATCH（CV3 12-27，开关清理批 5；**指纹变更：无**，`params_hash` 逐位不变〔缺省关、`in_dump="never"`〕；代码 hash 随 `glyph_vis` 改动变，3e 缺省关、没开的书产物不变）：退役 `glyph_vis.accept_legacy`（全库零覆写的 A/B 开关，旧 vis1 答案看过前后文，Step 不再认），登记 `core/retired_params.py`，`vis_queue` 同步不再认 legacy，重生成 `doc/3-识字/步骤与产物.md`。依据：SCADA `read_steps`、D1 覆写扫描（Step 3 各开关逐册覆写统计，见 `doc/3-识字/开关性质化方案.md`）。
+
+>>>>>>> cc23642 (CV3 开关清理批6＋性质化＋遥测守护：退役9项零覆写字段、新增read_properties、补env.pins与near_groups守护)
+## [未发版]
+
+## [0.12.50] - 2026-12-27
+
+> 底库 `b51` 不变（自 `v0.12.49` 起 71 个底库文件 0 改动）。**指纹变更（对 `v0.12.49`）：`column_geometry`、`row_segment`、`cell_shrink`、`cell_traits`、`glyph_vis`、`column_gate`、`cut_gate` 起过期**（共 7 步，全 6 种版式 `default, keben, wenben, free, print, plain`；已出 v0.1 的册只标过期、不自动重跑）。
+
+- PATCH（CV2 12-27，`#2988` `d4a62c534`；**指纹变更：`column_geometry`、`row_segment`、`cell_shrink`、`column_gate`、`cut_gate` 起过期**，0 新开关）：
+  - `seg/end_rule.py`：`frame_rows()` 支持单边外框横线（内侧 `run >= 0.8` 且外侧白边 `raw <= 0.05`）；`edge_band()` 放行首条框线前细小竖向角桩（`< 8%` 框宽，跨线笔画仍拒）。
+  - `impl/keben/row_boundaries.py`：新增 `_snap_thin_stem_to_gap()`，将落在细竖笔/笔锋（`<= 6% col_w`）上的 DP 内切线吸附进邻近纯零墨缝隙（`>= max(10, 0.08*P)`，距离 `<= 0.25*P`，保持 `[lo_ratio*P, hi_ratio*P]`）。同步更新 `tests/fixtures/cutline/manifest.json`（仅 `p58_c4` 界 20：`2257.0 → 2265.0`）。
+
+- FEAT（CV2 12-27，`#2987` `b3ba32836`；**指纹变更：无**）：`scripts/build_seg_gold.py` 新增只读辅助指标 `max_edge_page_real` 与 `empty_only_shift`（不改分层/安全闸规则），同步输出至 `compare` 与 `stats`（含 `--json`）。
+
+- PATCH（CV2 12-27，`#2986` `a483709e5`；**指纹变更：`row_segment` 起过期**，0 新开关）：`steps/row_segment.py` 的 `_despeckle` 擦除范围收窄至印框（`seal_y0..seal_y1`）行内，防止误伤印外正文墨画（史記 10 册重印 `p2` 30 列全保留 `n == ref`，恢复 `撰`/`駰`/`解`/`遷`/`正義`/`裴`/`隱`）。
+
+- PATCH（CV2 12-27，`#2985` `43b49d6bd`；**指纹变更：`row_segment` 起过期**，0 新开关）：扩展 `_clear_seal_top_residue`，清理 `_despeckle` 后印框内的竖向印边条、多段偏心顶部印角与尾部孤立印边短桩（修复史記 `38:2:c1`、`38:2:c7` 等重印卷端列）。
+
+- PATCH（CV2 12-27，`#2984` `a707ecd10`；**指纹变更：`row_segment` 起过期**，0 新开关）：`steps/row_segment_coltext.py` 的 `choose()` 计算墨量分母时排除被印框遮盖的槽（`n_eff`），修复实图 `060:3:c1` 因遮盖槽拖低分母被误丢弃的问题。
+
+- PATCH（CV3 12-27，`c6b6c1c5d`，开关清理批 5；**指纹变更：`glyph_vis` 代码 hash 变**，`params_hash` 逐位不变〔缺省关、`in_dump="never"`〕，3e 缺省关、没开的书产物不变）：退役 `glyph_vis.accept_legacy`（全库零覆写的 A/B 开关，旧 vis1 答案看过前后文，Step 不再认），登记 `core/retired_params.py`，`vis_queue` 同步不再认 legacy，重生成 `doc/3-识字/步骤与产物.md`，并新增 `doc/3-识字/开关性质化方案.md`。依据：SCADA `read_steps`、D1 覆写扫描。
+
+- PATCH（CV2 12-27，`#2983` `89edc51e8`；**指纹变更：`cell_traits` 起过期**，0 新开关）：`clustering/extractor.py` 的 `end_cell_verdict` 新增 `_is_edge_corner_frame_sliver` 识别空心角部 L 形内框碎条并标为 `suspect_keep`（修复 `QTW 040:54:c9`）；`scripts/build_seg_gold.py` 的 `_derive_review_flags` 同步传播 `tail_junk_suspect`。
+
+- PATCH（CV2 12-27，`#2982` `8d7304a94`；**指纹变更：`row_segment`、`cell_shrink`、`cell_traits` 起过期**，0 新开关）：`steps/row_segment_coltext.py` / `row_segment_pagemap.py` 提取 `seal_mask()` 并在 `_end_gap` 中跳过印框遮盖槽；`clustering/extractor.py` 将 `TAIL_SUSPECT_MIN_INK` 恢复为 `TAIL_JUNK_MIN_INK`（`60px`），避免小污点误标 `tail_junk_suspect`。
+
+## [0.12.49] - 2026-12-27
+
+> 底库 `b51` 不变（自 `v0.12.48` 起 71 个底库文件 0 改动）。**指纹变更（对 `v0.12.48`）：`column_warp`、`column_band`、`column_end`、`column_geometry`、`row_segment`、`cell_shrink`、`char_decide`、`column_crop`、`column_gate`、`cut_gate` 起过期**（共 10 步，全 6 种版式 `default, keben, wenben, free, print, plain`；已出 v0.1 的册只标过期、不自动重跑）。
+
+- PATCH（CV2 12-27，`#2980` `1eed650fb`；**指纹变更：`row_segment`、`cell_shrink` 起过期**）：
+  - R5-1（`cell_shrink.ink_trim_box`）：扁字去墨点后若边缘因去点露出空白（`gap[i] > g0[i]`），保留 `min(out[i], max(0, gap[i] - p.max_px))`（兼顾 `TIGHT_MARGIN` 与 `keep_px`），不再整段清零留白（实测 `96mid1ogzk/99:40:1:8b`「一」由 `h=75, ink=0.103` 收至 `h=22, ink=0.3446`；对称处理竖扁字）。
+  - R5-4（`row_segment_pagemap._halves`）：缺失或空殆知阁语料目录时抛出清晰的 `FileNotFoundError` / `ValueError`，指明 `corpus/daizhige` 与 `[0-9][0-9][0-9][0-9].jsonl`。
+
+- PATCH（CV2 12-27，`#2979` `1ff3088ab`；**指纹变更：`row_segment` 起过期**，0 新开关）：修复史記（`988g3f0wsu`）两处 `row_segment` 边界：新增 `jiazhu_split.half_left_edge` 供 `adopt_half_tails` 切单半行右半字（修复 `20:64:3:15a`「照」被从中间腰斩）；新增 `_unmerge_trial_ok` 守卫 `layout_unmerge`（拒掉使 `scores[:3]` 变差或 `(bad, split)` 不变却拉长最大非空格高的试切，修复 `42:18:8:13a/b` 吞「是」字头）。
+
+- PATCH（CV2 12-27，`#2978` `44b5919d9`；**指纹变更：`row_segment` 起过期**，0 新开关）：修复全唐文两处真实单点：新增 `_restore_layout_body_slots` 恢复满列漏槽（`055:p188` `c1/c2` `21→22`）；新增 `_page_manual_seals` / `_blank_page_manual_seals` 在空白页清空手动印框（`source=='manual'`）内碎格（`055:p98` `c8/c9` `5→1`）。
+
+- PATCH（CV4 12-27，`#2977` `ae57171b6`；**指纹变更：无**）：`scripts/build_seg_gold.py` 增加 `--shift-space {col,page}`（缺省 `page`）并双报 `max_edge_col`、`max_edge_page`、`origin_shift_only`；新增 `scripts/render_seg_diff.py`（严格右上原点 `raw_page_px@top-right -> PIL top-left` 坐标变换与并排差异渲染）。
+
+- PATCH（CV2 12-27，`#2976` `6dfb47a62`；**指纹变更：`row_segment` 起过期**，同步影响共享 `code_deps` 的 `column_geometry`、`column_gate`，0 新开关）：`whole_char_cells()` 增加共识护栏，不再把 `layout_prior=notes` 与 `jiazhu_net`（`>= P_ADD`）达成共识的双行小注格摘回整字。
+
+- PATCH（CV2 12-27，`#2975` `285390bc3`；**指纹变更：`column_warp`、`column_band`、`column_end`、`column_geometry`、`column_crop`、`column_gate` 起过期**，0 新常量/开关）：`impl/keben/column.py` 底部 `second_layer` 的 `margin_profile` 回退在 `glued and hint is not None and j > hint + THIRD_NEAR_INNER` 时改用 `THIRD_MARGIN_T`（`0.95`），修复 `96mid1ogzk/03:97:9`「士→十」底横误裁。
+
+- FEAT（CV2 12-26，`#2973` `5ced71da4`；**指纹变更：无**）：新增三书分层切分金标语料构建器 `scripts/build_seg_gold.py`（`sample` / `stats`）、纯合成单测 `tests/eval/test_build_seg_gold.py` 与方案文档 `doc/2-切字/三书大金标切分集方案.md`。
+
+- PATCH（CV4 12-27，`97f6729fc` / `b3aae9116` / `d3728d872` / `309c4890f` / `e68d979f9` / `e308e531c`；**指纹变更：`char_decide` 起过期**）：
+  - `97f6729fc`：修引擎问题 `#A/#C/#D`（印框留白、不确定 `GLYPH_LIB_IND`、`ind=1` `pair_clf` 召回）及借库来源查询。
+  - `b3aae9116`：新增纯 JSON 单调校准打分卡 `CalibratedScorecard`（`admit_scorer.py`）、45 维 `CellSignals` 特征（`policy_features.py`）、LOGO 训练脚本（`scripts/train_admit_scorer.py`），并在 `config/gold_books.yaml` 增录 `candidate_gold`（全唐文 `995ejelvk0`、史記文渊阁 `988g3f0wsu`）。
+  - `d3728d872`：折叠 PAV 平台、缺省 `l2=0.001`、解包 `context_decision`、保护纯文本 `near_form` 召回。
+  - `309c4890f`：接入可选只读 shadow `CalibratedScorecard`，新增 `ai_lib` / `split_ref` 探针，豁免三方一致的 `split_pair`。
+  - `e68d979f9`：随仓附带 `config/admit_scorer_v2_char.json`（`thr=0.005`，登记入 `config/registry.yaml`），新增可选待审高危排序。
+  - `e308e531c`：修复 `DEC.SCORER_SHADOW_AGREE_RATE` 稀疏写入的分母偏差。
 
 ## [0.12.48] - 2026-12-26
 

@@ -514,3 +514,31 @@ RETIRED.update({
     "row_segment.jiazhu_seam_prior": Retired(0.0, "never", "1.59", "0.12.47", _RS_B7_DEAD),
     "row_segment.jiazhu_tail_widen": Retired(0.0, "never", "1.59", "0.12.47", _RS_B7_DEAD),
 })
+
+_GV_B8 = "开关清理 12-27（CV3 批 5）：全库零覆写的 A/B 开关；旧 vis1 答案看过前后文、不是只看图，混进来让证据口径不纯，Step 不再认（缓存里 legacy 记录仍在，只是不读）"
+RETIRED.update({
+    "glyph_vis.accept_legacy": Retired(False, "never", "0.1", "0.12.50", _GV_B8),
+})
+
+_CV3_B6_DEAD = "开关清理 12-27（CV3 批 6）：全库 D1＋guji-jobs 22,168 条任务零覆写、缺省关/空的开关，收成模块常量"
+_CV3_B6_CONST = "开关清理 12-27（CV3 批 6）：全库 D1＋guji-jobs 22,168 条任务零覆写的恒值参数，收成模块常量（always＝指纹补回原值逐位不变）"
+RETIRED.update({
+    # glyph_match (3 never + 1 always)
+    "glyph_match.same_cov": Retired(None, "never", "1.1", "0.12.50", _CV3_B6_DEAD),
+    "glyph_match.same_wmax": Retired(None, "never", "1.1", "0.12.50", _CV3_B6_DEAD),
+    "glyph_match.cell_budget_s": Retired(0.0, "never", "1.1", "0.12.50", _CV3_B6_DEAD),
+    "glyph_match.max_candidates": Retired(5, "always", "1.1", "0.12.50", _CV3_B6_CONST),
+    # cell_traits (1 always)
+    "cell_traits.cellq_keep": Retired(0.3, "always", "0.1", "0.12.50", _CV3_B6_CONST),
+    # glyph_ocr (1 always)
+    "glyph_ocr.topk": Retired(50, "always", "0.1", "0.12.50", _CV3_B6_CONST),
+    # rare_candidates (3 always)
+    "rare_candidates.k": Retired(10, "always", "1.0", "0.12.50", _CV3_B6_CONST),
+    "rare_candidates.struct_rerank": Retired(False, "always", "1.0", "0.12.50", _CV3_B6_CONST),
+    "rare_candidates.struct_probe": Retired("", "always", "1.0", "0.12.50", _CV3_B6_CONST),
+})
+
+_CV3_B7_FT = "开关清理 12-27（CV3 批 7）：全库 D1＋guji-jobs 22,168 条任务零覆写、缺省恒开的分级查库开关，固定为开（库无 font: 条目时自动走单档；always＝指纹补回原 family_fp 逐位不变）"
+RETIRED.update({
+    "glyph_match.font_tier": Retired({"family_fp": "69d105d241c6"}, "always", "1.1", "0.12.50", _CV3_B7_FT),
+})

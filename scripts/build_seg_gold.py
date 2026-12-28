@@ -543,7 +543,9 @@ def _compute_diff_summary(
                 "max_dy_page": None,
                 "max_edge_col": None,
                 "max_edge_page": None,
+                "max_edge_page_real": None,
                 "origin_shift_only": False,
+                "empty_only_shift": False,
                 "n_old": 0,
                 "n_new": len(new_cells or []),
                 "min_iou": None,
@@ -560,7 +562,9 @@ def _compute_diff_summary(
                 "max_dy_page": None,
                 "max_edge_col": None,
                 "max_edge_page": None,
+                "max_edge_page_real": None,
                 "origin_shift_only": False,
+                "empty_only_shift": False,
                 "n_old": len(old_cells),
                 "n_new": 0,
                 "min_iou": None,
@@ -598,7 +602,9 @@ def _compute_diff_summary(
                 "max_dy_page": None,
                 "max_edge_col": None,
                 "max_edge_page": None,
+                "max_edge_page_real": None,
                 "origin_shift_only": False,
+                "empty_only_shift": False,
                 "n_old": n_old,
                 "n_new": n_new,
                 "min_iou": None,
@@ -611,8 +617,11 @@ def _compute_diff_summary(
     max_dy_col = 0.0
     max_dx_page = 0.0
     max_dy_page = 0.0
+    max_dx_page_real = 0.0
+    max_dy_page_real = 0.0
     has_col_pair = False
     has_page_pair = False
+    has_real_page_pair = False
     min_iou: float | None = None
 
     for oc, nc in zip(old_cells, new_cells):
@@ -626,16 +635,30 @@ def _compute_diff_summary(
         obp, nbp = oc["bbox_page"], nc["bbox_page"]
         if obp is not None and nbp is not None:
             has_page_pair = True
-            max_dx_page = max(max_dx_page, abs(nbp[0] - obp[0]), abs(nbp[2] - obp[2]))
-            max_dy_page = max(max_dy_page, abs(nbp[1] - obp[1]), abs(nbp[3] - obp[3]))
+            dx_p = max(abs(nbp[0] - obp[0]), abs(nbp[2] - obp[2]))
+            dy_p = max(abs(nbp[1] - obp[1]), abs(nbp[3] - obp[3]))
+            max_dx_page = max(max_dx_page, dx_p)
+            max_dy_page = max(max_dy_page, dy_p)
+            if not (oc["cell_type"] == "empty" and nc["cell_type"] == "empty"):
+                has_real_page_pair = True
+                max_dx_page_real = max(max_dx_page_real, dx_p)
+                max_dy_page_real = max(max_dy_page_real, dy_p)
 
     max_edge_col_r = _round_or_none(max(max_dx_col, max_dy_col), 2) if has_col_pair else None
     max_edge_page_r = _round_or_none(max(max_dx_page, max_dy_page), 2) if has_page_pair else None
+    max_edge_page_real_r = (
+        _round_or_none(max(max_dx_page_real, max_dy_page_real), 2) if has_real_page_pair else None
+    )
     origin_shift_only = bool(
         max_edge_col_r is not None
         and max_edge_page_r is not None
         and max_edge_col_r > tiny_px
         and max_edge_page_r <= tiny_px
+    )
+    empty_only_shift = bool(
+        max_edge_page_r is not None
+        and max_edge_page_r > tiny_px
+        and (max_edge_page_real_r is None or max_edge_page_real_r <= tiny_px)
     )
 
     return (
@@ -646,7 +669,9 @@ def _compute_diff_summary(
             "max_dy_page": _round_or_none(max_dy_page, 2) if has_page_pair else None,
             "max_edge_col": max_edge_col_r,
             "max_edge_page": max_edge_page_r,
+            "max_edge_page_real": max_edge_page_real_r,
             "origin_shift_only": origin_shift_only,
+            "empty_only_shift": empty_only_shift,
             "n_old": n_old,
             "n_new": n_new,
             "min_iou": _round_or_none(min_iou, 4),
@@ -766,7 +791,7 @@ def _derive_review_flags(
 ) -> list[str]:
     flags = set(external_flags)
     all_cells = (old_cells or []) + (new_cells or [])
-    if any("tail_junk" in c["flags"] for c in all_cells):
+    if any("tail_junk" in c["flags"] or "tail_junk_suspect" in c["flags"] for c in all_cells):
         flags.add("tail_junk_suspect")
     if any("edge_frame_only" in c["flags"] for c in all_cells):
         flags.add("edge_frame_only")
@@ -996,12 +1021,16 @@ def cmd_compare(args: argparse.Namespace) -> int:
     n_origin_only = sum(
         1 for r in ordered if (r.get("diff_summary") or {}).get("origin_shift_only") is True
     )
+    n_empty_only = sum(
+        1 for r in ordered if (r.get("diff_summary") or {}).get("empty_only_shift") is True
+    )
     print(
         f"Wrote {written} records ({pages_compared} pages compared, shift_space={args.shift_space}) -> {out_path.name} "
         f"| gold_verified={tiers[TIER_GOLD_VERIFIED]} (preserved={n_preserved}) "
         f"auto_consensus={tiers[TIER_AUTO_CONSENSUS]} "
         f"needs_review={tiers[TIER_NEEDS_REVIEW]} "
-        f"origin_shift_only={n_origin_only}"
+        f"origin_shift_only={n_origin_only} "
+        f"empty_only_shift={n_empty_only}"
     )
     return 0
 
@@ -1147,14 +1176,18 @@ def _compute_stats(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
     by_stratum: dict[str, list[dict[str, Any]]] = defaultdict(list)
     review_buckets: Counter[str] = Counter()
     origin_shift_only = 0
+    empty_only_shift = 0
 
     for rec in records:
         bid = str(rec.get("book_id", "unknown"))
         vol = _norm_vol(rec.get("vol", "unknown"))
         by_book[bid].append(rec)
         by_vol[f"{bid}:{vol}"].append(rec)
-        if (rec.get("diff_summary") or {}).get("origin_shift_only") is True:
+        ds = rec.get("diff_summary") or {}
+        if ds.get("origin_shift_only") is True:
             origin_shift_only += 1
+        if ds.get("empty_only_shift") is True:
+            empty_only_shift += 1
         strata = rec.get("strata") or []
         for s in strata:
             by_stratum[str(s)].append(rec)
@@ -1170,6 +1203,8 @@ def _compute_stats(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
     overall = _tier_summary(records)
     overall["origin_shift_only"] = origin_shift_only
     overall["origin_shift_only_pct"] = _pct(origin_shift_only, len(records))
+    overall["empty_only_shift"] = empty_only_shift
+    overall["empty_only_shift_pct"] = _pct(empty_only_shift, len(records))
 
     return {
         "overall": overall,
@@ -1199,7 +1234,8 @@ def cmd_stats(args: argparse.Namespace) -> int:
         f"gold_verified={ov[TIER_GOLD_VERIFIED]} ({ov['gold_verified_pct']:.2f}%) | "
         f"auto_consensus={ov[TIER_AUTO_CONSENSUS]} ({ov['auto_consensus_pct']:.2f}%) | "
         f"needs_review={ov[TIER_NEEDS_REVIEW]} ({ov['needs_review_pct']:.2f}%) | "
-        f"origin_shift_only={ov['origin_shift_only']} ({ov['origin_shift_only_pct']:.2f}%)"
+        f"origin_shift_only={ov['origin_shift_only']} ({ov['origin_shift_only_pct']:.2f}%) | "
+        f"empty_only_shift={ov['empty_only_shift']} ({ov['empty_only_shift_pct']:.2f}%)"
     )
 
     print("\nBy book:")

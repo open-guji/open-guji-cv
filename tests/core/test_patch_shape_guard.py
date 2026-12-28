@@ -74,8 +74,8 @@ def test_unknown_key_table_key_and_running_producer_skipped(tmp_path):
     ctx.cache.put("01", "char_patch", "p0172c06s9", np.zeros((5, 5), np.uint8))       # char_index 里没有同键格（备选列、并格等）
     ctx.materialize = lambda kind, key: ctx.cache.path("01", kind, key)
     assert ctx.image("char_patch", "p0172c06s9").shape == (5, 5) and ctx.logs == []
-    ctx.cache.put("01", "char_patch", "p0012c110105s3", np.zeros((5, 5), np.uint8))   # 表格页合成列
-    assert ctx.image("char_patch", "p0012c110105s3").shape == (5, 5) and ctx.logs == []
+    ctx.cache.put("01", "char_patch", "p0012c1020301s3", np.zeros((5, 5), np.uint8))   # 表格页合成列
+    assert ctx.image("char_patch", "p0012c1020301s3").shape == (5, 5) and ctx.logs == []
     ctx2 = _ctx(tmp_path / "b", step_id="cell_shrink")                                 # 产出它的步自己在跑：产物还是旧的，不核
     _put(ctx2, K4, *BOX[K3])
     ctx2.materialize = lambda kind, key: ctx2.cache.path("01", kind, key)

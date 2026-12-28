@@ -402,6 +402,8 @@ class GlyphDB:
             "INSERT OR IGNORE INTO sources (source_id, edition_tag, created_at)"
             " VALUES (?,?,?)", (source_id, edition, _now()))
         shape = shape or char
+        if bbox is None:     # 新入庫一律帶頁圖框（GM2 12-28 查出中心庫 bbox 幾乎全空）；拿不到的計數，調用處報出，不靜默
+            self.n_no_bbox = getattr(self, "n_no_bbox", 0) + 1
         sem = semantic or char
         cp = ord(shape) if len(shape) == 1 else None
         raw = cv2.imdecode(np.frombuffer(patch_png, np.uint8),

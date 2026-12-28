@@ -501,7 +501,7 @@ PIN_FIELDS: tuple[str, ...] = (
 CORPUS_STEPS: frozenset[str] = frozenset({
     "glyph_match", "rare_candidates", "context_decide", "align_ref", ADMIT_STEP_ACTIVE,
     # 读形近字组登记表（config/near_groups/，2026-12-22 起进底库清单）。cell_state 核过不读登记表，不列。
-    "group_decision", "glyph_agree", "glyph_near", "glyph_analyzer",
+    "group_decision", "glyph_near", "glyph_analyzer",
 })
 
 #: 登记表目录：旧底库（清单里一条 near_groups 都没有）遇到它们只提示，不当作「清单之外新增」的普通提醒、更不拒跑

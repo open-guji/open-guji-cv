@@ -109,3 +109,26 @@ def test_roster_column_skipped_all_criteria():
     # Non-roster column still flags all criteria.
     assert len(seg_box_defects(cols, PER, RW, cell_cols=[{"col": COL, "ok": True, "period": PER, "flags": [], "cells": []}])) == 5
 
+
+def test_u8_seg_box_pass_exempts_normal_flat_keeps_tall_and_thin():
+    """U8：_seg_box_pass 对正常扁字（一二三九，ar ∈ (1.6, 3.0]、h ≥ 0.7×中位）仅命中 frame_line/split_pair 时豁免；
+    tall（叠字并框）、speck 与极扁框线仍拦。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_cell_state import _seg_box_pass
+
+    ci = {"columns": [{"col": 1, "chars": [
+        {"id": "b:1:1:1", "cell_type": "char", "width": 100.0, "height": 50.0},
+        {"id": "b:1:1:2", "cell_type": "char", "width": 110.0, "height": 50.0},   # ar=2.2, h=1.0*mh → 豁免
+        {"id": "b:1:1:3", "cell_type": "char", "width": 100.0, "height": 50.0},
+        {"id": "b:1:1:4", "cell_type": "char", "width": 100.0, "height": 180.0},  # tall → 仍拦
+        {"id": "b:1:1:5", "cell_type": "char", "width": 100.0, "height": 8.0},    # 极扁 frame_line → 仍拦
+    ]}]}
+    ctx = NS(product=lambda kind, page: ci, log=lambda m: None)
+    r_ok = NS(id="b:1:1:2", slot=2, sub=None, char="一", admit=True, channel="match_ref", provenance="match", doubts=[], evidence={})
+    r_tall = NS(id="b:1:1:4", slot=4, sub=None, char="一", admit=True, channel="match_ref", provenance="match", doubts=[], evidence={})
+    r_thin = NS(id="b:1:1:5", slot=5, sub=None, char="一", admit=True, channel="match_ref", provenance="match", doubts=[], evidence={})
+    bad = {"b:1:1:2": ["split_pair"], "b:1:1:4": ["tall"], "b:1:1:5": ["frame_line"]}
+    n = _seg_box_pass(ctx, 1, [NS(chars=[r_ok, r_tall, r_thin])], ["all"], bad)
+    assert n == 2 and r_ok.admit and not r_tall.admit and not r_thin.admit
+
+

@@ -88,6 +88,7 @@ def read_stats(vol_dir: str | Path, pages: list[int] | None = None) -> dict[tupl
     fa = files("glyph_match")
     if fa:
         verd, ref_n, ref_bad = Counter(), 0, 0
+        agree_n = agree_miss = 0
         for f in fa:
             ref = {}
             fr = vol / "align_ref" / f.name
@@ -103,25 +104,77 @@ def read_stats(vol_dir: str | Path, pages: list[int] | None = None) -> dict[tupl
                 if v == "same" and r:
                     ref_n += 1
                     ref_bad += c.get("char") != r
+                ag = c.get("agree")
+                if isinstance(ag, dict) and isinstance(ag.get("cands"), dict):
+                    cands = c.get("candidates") or []
+                    top_ch = c.get("char") or (cands[0][0] if cands else None)
+                    if top_ch and top_ch in ag["cands"]:
+                        agree_n += 1
+                        if int((ag["cands"][top_ch] or {}).get("n") or 0) == 0:
+                            agree_miss += 1
         n = sum(verd.values())
         out[("read_3a", "cells")] = Stat(n, "count")
         for k in ("same", "unsure", "diff"):
             out[("read_3a", f"{k}_rate")] = Stat(_rate(verd.get(k, 0), n))
+        out[("read_3a", "abstain_rate")] = Stat(_rate(verd.get("none", 0) + verd.get("abstain", 0), n))
         out[("read_3a", "ref_disagree_rate")] = Stat(_rate(ref_bad, ref_n), detail={"same_with_ref": ref_n})
+        if agree_n:
+            out[("read_3a", "lib_miss_rate")] = Stat(_rate(agree_miss, agree_n), detail={"with_agree": agree_n})
     else:
         n = 0
 
-    # ---- 3b（分母＝3a 的格数；一格多组按格去重算触发率，按组各算各的）
+    # ---- 3b（分母＝3a 的格数；一格多组按格去重算触发率，按组各算各的；方法弃权率与两两一致率按方法输出算）
     fb = files("glyph_near")
     if fb and n:
         trig_cells, by_group = set(), Counter()
+        m_tot, m_abs = Counter(), Counter()
+        agree_pairs = tot_pairs = 0
+        methods_sha = ""
         for f in fb:
-            for c in _cells(f, "glyph_near"):
+            raw = json.loads(f.read_text(encoding="utf-8"))
+            page_d = raw.get("glyph_near", raw)
+            if not methods_sha and page_d.get("methods_sha"):
+                methods_sha = str(page_d["methods_sha"])
+            for c in _doc_cells(page_d, _alt_use(f)):
                 trig_cells.add(c.get("id"))
                 by_group[c.get("group") or "?"] += 1
+                picks: list[str] = []
+                for mo in c.get("methods") or []:
+                    mname = str(mo.get("method") or "?")
+                    m_tot[mname] += 1
+                    ev = mo.get("evidence") or {}
+                    sims = mo.get("sims") or {}
+                    if ev.get("error"):
+                        abstained = True
+                        pick = None
+                    elif "char" in ev:
+                        pick = ev.get("char")
+                        abstained = pick is None
+                    elif sims:
+                        pick = max(sims.items(), key=lambda kv: kv[1])[0]
+                        abstained = False
+                    else:
+                        pick = None
+                        abstained = True
+                    if abstained:
+                        m_abs[mname] += 1
+                    elif pick is not None:
+                        picks.append(str(pick))
+                if len(picks) >= 2:
+                    for i in range(len(picks)):
+                        for j in range(i + 1, len(picks)):
+                            tot_pairs += 1
+                            if picks[i] == picks[j]:
+                                agree_pairs += 1
         out[("read_3b", "trigger_rate")] = Stat(_rate(len(trig_cells), n))
         for g, k in sorted(by_group.items()):
             out[("read_3b", f"trigger_rate.{g}")] = Stat(_rate(k, n))
+        for mname, tot in sorted(m_tot.items()):
+            out[("read_3b", f"abstain_rate.{mname}")] = Stat(_rate(m_abs[mname], tot), detail={"n": tot})
+        if tot_pairs:
+            out[("read_3b", "agree_rate")] = Stat(_rate(agree_pairs, tot_pairs), detail={"pairs": tot_pairs})
+        if methods_sha:
+            out[("read_3b", "methods_sha")] = Stat(None, "text", text=methods_sha)
 
     # ---- 3c（稀疏产物：页顶层 `trigger{rule, ids, alt_ids, n_cells}`，没有就是全格；读口约定见 3c 按需触发规则第十节。
     #      只有触发集合里的格应有记录，没触发的不算缺也不算空；分母＝应有记录的格）
@@ -159,15 +212,17 @@ def read_stats(vol_dir: str | Path, pages: list[int] | None = None) -> dict[tupl
             out[("read_3c", "triggered_rate")] = Stat(_rate(trig_n, cells_n))
             out[("read_3c", "missing_rate")] = Stat(_rate(missing, trig_n))
 
-    # ---- 3d（放行格另报，需要 seed_admit 产物）
+    # ---- 3d（放行格另报，优先读 char_decide，回落 seed_admit）
     fd = files("cell_traits")
     if fd:
         rows, keys = [], set()
         for f in fd:
             adm = {}
-            fs = vol / "seed_admit" / f.name
-            if fs.is_file():
-                adm = {c["id"]: bool(c.get("admit")) for c in _cells(fs, "seed_admit")}
+            for _step in ("char_decide", "seed_admit"):
+                fs = vol / _step / f.name
+                if fs.is_file():
+                    adm = {c["id"]: bool(c.get("admit")) for c in _cells(fs, _step)}
+                    break
             for c in _cells(f, "cell_traits"):
                 s = {k: float(v) for k, v in (c.get("scores") or {}).items() if v is not None}
                 keys |= set(s)
@@ -179,7 +234,29 @@ def read_stats(vol_dir: str | Path, pages: list[int] | None = None) -> dict[tupl
             if a:
                 out[("read_3d", f"bright_admitted.{k}")] = Stat(_rate(sum(s.get(k, 0) >= BRIGHT for s in a), len(a)))
 
-    # ---- 收尾
+    # ---- 3e（看图大模型，无产物不出键；cost_usd 不在 PageVis 里暂不出）
+    fe = files("glyph_vis")
+    if fe:
+        trig_n = hits = calls = 0
+        marks = Counter()
+        for f in fe:
+            d = json.loads(f.read_text(encoding="utf-8"))
+            d = d.get("glyph_vis", d)
+            u = d.get("usage") or {}
+            calls += int(u.get("calls") or 0)
+            for col in d.get("columns") or []:
+                for r in col.get("chars") or []:
+                    trig_n += 1
+                    if r.get("cache_hit"):
+                        hits += 1
+                    for mk in r.get("trigger") or []:
+                        marks[mk] += 1
+        out[("read_3e", "trigger_rate")] = Stat(_rate(trig_n, n)) if n else Stat(None)
+        for mk, k in sorted(marks.items()):
+            out[("read_3e", f"trigger.{mk}")] = Stat(_rate(k, n)) if n else Stat(None)
+        out[("read_3e", "cache_hit_rate")] = Stat(_rate(hits, trig_n))
+        out[("read_3e", "calls")] = Stat(calls, "count")
+
     ff = files("glyph_analyzer")
     if ff:
         tot = nc = has_p = 0

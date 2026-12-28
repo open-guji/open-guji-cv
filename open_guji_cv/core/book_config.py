@@ -375,6 +375,15 @@ def effective_book_dict(book_yaml: Path, *, apply_override: bool = True) -> dict
                 has_roster=has_roster,
                 filter_retired=True,
             )
+    if d.get("read_properties"):
+        from .read_properties import load_read_properties, merge_into_params as merge_read_props
+        try:
+            rp = load_read_properties(d["read_properties"])
+        except ValueError as e:
+            raise BookConfigError(str(e)) from None
+        d["read_properties"] = rp
+        if rp:
+            d["params"] = merge_read_props(d.get("params") or {}, rp)
     return expand_book_placeholders(d, str(d.get("id") or Path(book_yaml).stem))
 
 
@@ -421,11 +430,16 @@ def params_provenance(book_yaml: Path, pipeline_params: dict | None = None,
     from .page_kinds import load_page_kinds, to_params
     merged_sp: dict = {}
     sp_src = ""
+    merged_rp: dict = {}
+    rp_src = ""
     title = ""
     for name, layer in ls:
         if layer.get("seg_properties"):
             merged_sp = merge(merged_sp, layer["seg_properties"])
             sp_src = name
+        if layer.get("read_properties"):
+            merged_rp = merge(merged_rp, layer["read_properties"])
+            rp_src = name
         if layer.get("title"):
             title = str(layer["title"])
         # 页型表 `page_kinds` 翻成的三个参数记在同一层，来源标「（page_kinds）」；同层写了老写法的在它之上
@@ -451,6 +465,11 @@ def params_provenance(book_yaml: Path, pipeline_params: dict | None = None,
         for sid, kv in expand_seg_properties(merged_sp, book_title=title, has_roster=has_roster, filter_retired=True).items():
             for k, v in kv.items():
                 out.setdefault(f"{sid}.{k}", (v, f"{sp_src}（seg_properties）"))
+    if merged_rp:
+        from .read_properties import expand_read_properties
+        for sid, kv in expand_read_properties(merged_rp).items():
+            for k, v in kv.items():
+                out.setdefault(f"{sid}.{k}", (v, f"{rp_src}（read_properties）"))
     return dict(sorted(out.items()))
 
 
