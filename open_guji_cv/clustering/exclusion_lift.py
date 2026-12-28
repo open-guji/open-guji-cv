@@ -99,11 +99,13 @@ def page_needs_lift(records: dict[str, dict], page: int) -> bool:
 
 
 def lifted_on_page(book_id: str, page: int, excl_path: str | Path, records: dict[str, dict],
-                   umap: dict[str, int] | None, cur_ids: set[str] | None = None) -> tuple[frozenset[str], list[str]]:
+                   umap: dict[str, int] | None, cur_ids: set[str] | None = None,
+                   unknown: list | None = None) -> tuple[frozenset[str], list[str]]:
     """本页要放开的格号 → (放开的 id, 跳过的 id)。
 
     `umap`＝本页现行切分的 {格号: u}（字格身份账）；按 u 对：名单项的 u 在本页现行格里找到才放开，且那格得是名单里真有排除行的格
     （或名单行的格号本身）。本页没有人裁排除行 → 空，不读文件。
+    册号按数值认（`core.exclusion_lift_token.own_id`）；册号认不出（不是数字、又不是本册）而页号对得上的项追加进 ``unknown``，由调用方记日志。
     `cur_ids`＝现行切分里的全部格号：对不上 u 而格号不在其中的项跳过（列进第二个返回值），不停本页；不给就一律停。"""
     if not page_needs_lift(records, page):
         return frozenset(), []
@@ -119,7 +121,7 @@ def lifted_on_page(book_id: str, page: int, excl_path: str | Path, records: dict
             d = read_lift(excl_path)
     if d is None:
         raise ExclusionLiftError(f"{book_id} 第 {page} 页有人裁排除行，但 {lift_path(excl_path)} 不存在。请先用 manager 现算排除失效名单再跑")
-    pre = f"{book_id}:"
+    from ..core.exclusion_lift_token import own_id, vol_key
     inv: dict[int, list[str]] = {}
     for k, u in (umap or {}).items():
         if isinstance(u, int) and not isinstance(u, bool):
@@ -129,8 +131,13 @@ def lifted_on_page(book_id: str, page: int, excl_path: str | Path, records: dict
     gone: list[str] = []
     moved: list[tuple[str, str]] = []
     for c in d["cells"]:
-        iid = c["id"]
-        if not iid.startswith(pre) or _page_of_id(iid) != page:
+        if _page_of_id(c["id"]) != page:
+            continue
+        iid = own_id(c["id"], book_id)
+        if iid is None:
+            vol = str(c["id"]).removeprefix("v2:").split(":")[0]
+            if unknown is not None and not vol_key(vol).isdigit():
+                unknown.append(c["id"])
             continue
         u = c.get("u")
         keys = inv.get(u) if isinstance(u, int) and not isinstance(u, bool) else None
