@@ -186,3 +186,20 @@ def test_umap_borrowed_by_position_for_alt_trial(tmp_path, monkeypatch):
     umap, ids = seed_admit_lift.lift_umap(_Ctx(cells), g.PAGE)
     assert umap == {pre + "3": 7, pre + "4": 8}          # 重切过的状态（old+p）不借
     assert ids == {pre + "1", pre + "3", pre + "4"}
+
+
+def test_u_moved_to_other_id_while_old_id_has_cell_stops(tmp_path):
+    """拆格后名单项的 u 挪到了别的格号、原格号还有格（三国志07:163:1:3）：停本页，不静默把原格抹成 □。"""
+    ex = tmp_path / "crop_exclusions.jsonl"
+    ex.write_text("", encoding="utf-8")
+    pre = f"{g.BOOK}:{g.PAGE}:1:"
+    _write_lift(tmp_path, cells=[{"id": pre + "3", "u": 7}])
+    recs = {g.CID: _human_row()}
+    with pytest.raises(el.ExclusionLiftError, match="现在在"):
+        el.lifted_on_page(g.BOOK, g.PAGE, ex, recs, {pre + "4": 7, pre + "3": 9}, cur_ids={pre + "3", pre + "4"})
+    # 原格号已经没有格了：照 u 放开新格号
+    assert el.lifted_on_page(g.BOOK, g.PAGE, ex, recs, {pre + "4": 7}, cur_ids={pre + "4"}) == (frozenset({pre + "4"}), [])
+    # 原格号被名单里另一项按 u 放开了：没有格会被抹掉，不停
+    _write_lift(tmp_path, cells=[{"id": pre + "3", "u": 7}, {"id": pre + "2", "u": 9}])
+    ok, _ = el.lifted_on_page(g.BOOK, g.PAGE, ex, recs, {pre + "4": 7, pre + "3": 9}, cur_ids={pre + "3", pre + "4"})
+    assert ok == {pre + "3", pre + "4"}

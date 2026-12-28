@@ -149,7 +149,7 @@ def _exclusion_lift(ctx, page: int, path: str) -> frozenset[str]:
         umap, cur_ids = {}, None
     ok, gone = lifted_on_page(ctx.book.id, page, path, recs, umap, cur_ids)
     if ok or gone:
-        ctx.log(f"seed_admit p{page}: 排除失效名单——放开 {len(ok)} 格{'；现行切分没有这个格号、跳过 ' + ','.join(gone[:5]) if gone else ''}")
+        ctx.log(f"seed_admit p{page}: 排除失效名单——放开 {len(ok)} 格{f'；现行切分没有这个格号、跳过 {len(gone)} 格：' + ','.join(gone) if gone else ''}")
     return ok
 
 
