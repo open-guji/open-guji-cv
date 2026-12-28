@@ -26,7 +26,10 @@ from open_guji_cv.eval.gold_book_bench import wilson_ci
 from open_guji_cv.eval.policy_features import (
     FEATURE_SCHEMA_VERSION,
     FEATURE_SPECS,
+    SUPPORTED_SCHEMA_VERSIONS,
     feature_signs,
+    feature_signs_for,
+    schema_specs,
 )
 from open_guji_cv.steps.admit_scorer import CalibratedScorecard, score_features
 
@@ -86,6 +89,7 @@ def _prepare_matrix(
     X_rows: Sequence[Mapping[str, float]],
     y_correct: Sequence[int | bool | float],
     sample_weights: Optional[Sequence[float]],
+    feature_names_sorted: Sequence[str] = _SORTED_FEATURE_NAMES,
 ) -> tuple[list[list[float]], list[float], list[float]]:
     n = len(X_rows)
     if n == 0:
@@ -100,7 +104,7 @@ def _prepare_matrix(
     sw: list[float] = []
     for i, row in enumerate(X_rows):
         vec: list[float] = []
-        for fname in _SORTED_FEATURE_NAMES:
+        for fname in feature_names_sorted:
             raw = row.get(fname, 0.0)
             val = float(raw) if (raw is not None and not isinstance(raw, bool) and math.isfinite(float(raw))) else 0.0
             vec.append(val)
@@ -341,6 +345,7 @@ def fit_monotonic_scorecard(
     X_rows: Sequence[Mapping[str, float]],
     y_correct: Sequence[int | bool | float],
     *,
+    schema_version: str = FEATURE_SCHEMA_VERSION,
     l2: float = 0.001,
     sample_weights: Optional[Sequence[float]] = None,
     target_max_error: float = 0.002,
@@ -348,11 +353,16 @@ def fit_monotonic_scorecard(
     _force_pure_python: bool = False,
 ) -> CalibratedScorecard:
     """Fit a box-constrained monotonic logistic scorecard + PAV isotonic calibration."""
+    if schema_version not in SUPPORTED_SCHEMA_VERSIONS:
+        raise ValueError(
+            f"Unsupported schema_version {schema_version!r}; expected one of {sorted(SUPPORTED_SCHEMA_VERSIONS)}"
+        )
     if l2 < 0.0 or not math.isfinite(float(l2)):
         raise ValueError(f"l2 must be finite and >= 0, got {l2!r}")
-    X, y, sw = _prepare_matrix(X_rows, y_correct, sample_weights)
-    sign_map = feature_signs()
-    signs = [sign_map[name] for name in _SORTED_FEATURE_NAMES]
+    feat_names = tuple(sorted(spec.name for spec in schema_specs(schema_version)))
+    X, y, sw = _prepare_matrix(X_rows, y_correct, sample_weights, feature_names_sorted=feat_names)
+    sign_map = feature_signs_for(schema_version)
+    signs = [sign_map[name] for name in feat_names]
 
     if _HAS_SCIPY and not _force_pure_python:
         bias, w_list = _fit_logistic_scipy(X, y, sw, signs, float(l2))
@@ -374,9 +384,9 @@ def fit_monotonic_scorecard(
             meta_dict[str(k)] = str(v)
 
     return CalibratedScorecard(
-        schema_version=FEATURE_SCHEMA_VERSION,
+        schema_version=schema_version,
         bias=bias,
-        weights=tuple(zip(_SORTED_FEATURE_NAMES, w_list)),
+        weights=tuple(zip(feat_names, w_list)),
         calib_x=calib_x,
         calib_y=calib_y,
         threshold_p_error=float(target_max_error),
@@ -446,6 +456,7 @@ def leave_one_group_out_cv(
     rows: Sequence[Mapping[str, Any]],
     group_key: str = "book",
     *,
+    schema_version: str = FEATURE_SCHEMA_VERSION,
     l2: float = 0.001,
     target_max_error: float = 0.002,
     _force_pure_python: bool = False,
@@ -479,6 +490,7 @@ def leave_one_group_out_cv(
         card = fit_monotonic_scorecard(
             train_X,
             train_y,
+            schema_version=schema_version,
             l2=l2,
             sample_weights=train_sw,
             target_max_error=target_max_error,
@@ -501,7 +513,7 @@ def leave_one_group_out_cv(
 
     overall = _evaluate_predictions(all_oof_preds, target_max_error=target_max_error)
     return {
-        "schema_version": FEATURE_SCHEMA_VERSION,
+        "schema_version": schema_version,
         "group_key": group_key,
         "l2": l2,
         "target_max_error": target_max_error,
@@ -533,6 +545,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--out-model-json", required=True, help="Output CalibratedScorecard JSON path")
     parser.add_argument("--out-cv-json", default=None, help="Optional output LOGO CV report JSON path")
     parser.add_argument("--group-key", default="book", help="Grouping field for LOGO CV (default: book)")
+    parser.add_argument(
+        "--schema",
+        choices=sorted(SUPPORTED_SCHEMA_VERSIONS),
+        default=FEATURE_SCHEMA_VERSION,
+        help="Feature schema version (default: v1; v2 adds dual-dimension identity-vs-variant-form features)",
+    )
     parser.add_argument("--l2", type=float, default=0.001, help="L2 regularization strength (default: 0.001)")
     parser.add_argument(
         "--target-error",
@@ -550,6 +568,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     card = fit_monotonic_scorecard(
         X_rows,
         y_rows,
+        schema_version=args.schema,
         l2=args.l2,
         sample_weights=sw_rows,
         target_max_error=args.target_error,
@@ -557,7 +576,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     model_path = card.save_json(args.out_model_json)
     print(
-        f"saved model={model_path} fp={card.fingerprint()[:16]} "
+        f"saved model={model_path} schema={args.schema} fp={card.fingerprint()[:16]} "
         f"n={len(rows)} l2={args.l2} thr={args.target_error}"
     )
 
@@ -565,6 +584,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         cv_report = leave_one_group_out_cv(
             rows,
             group_key=args.group_key,
+            schema_version=args.schema,
             l2=args.l2,
             target_max_error=args.target_error,
         )

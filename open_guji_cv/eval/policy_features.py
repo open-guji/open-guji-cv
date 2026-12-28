@@ -15,30 +15,47 @@ from typing import Mapping, Optional
 
 from ..steps.admit_scorer import (
     FEATURE_SCHEMA_VERSION,
+    FEATURE_SCHEMA_VERSION_V2,
     FEATURE_SPECS,
+    FEATURE_SPECS_V2,
+    SUPPORTED_SCHEMA_VERSIONS,
     FeatureSpec,
     extract_feature_vector,
+    extract_feature_vector_for,
+    extract_feature_vector_v2,
     feature_signs,
+    feature_signs_for,
+    schema_specs,
 )
 from ..steps.cell_signals import CellSignals
 
 
+def feature_names_for(schema_version: str = FEATURE_SCHEMA_VERSION) -> tuple[str, ...]:
+    """Return ordered canonical feature names for `schema_version` (`'v1'` or `'v2'`)."""
+    return tuple(spec.name for spec in schema_specs(schema_version))
+
+
 def feature_names() -> tuple[str, ...]:
-    """Return ordered canonical feature names matching `FEATURE_SPECS`."""
-    return tuple(spec.name for spec in FEATURE_SPECS)
+    """Return ordered canonical feature names matching `FEATURE_SPECS` (v1)."""
+    return feature_names_for(FEATURE_SCHEMA_VERSION)
 
 
-def feature_groups() -> dict[str, tuple[str, ...]]:
-    """Group canonical feature names by `FeatureSpec.group`."""
+def feature_groups_for(schema_version: str = FEATURE_SCHEMA_VERSION) -> dict[str, tuple[str, ...]]:
+    """Group canonical feature names by `FeatureSpec.group` for `schema_version`."""
     grouped: dict[str, list[str]] = {}
-    for spec in FEATURE_SPECS:
+    for spec in schema_specs(schema_version):
         grouped.setdefault(spec.group, []).append(spec.name)
     return {k: tuple(v) for k, v in grouped.items()}
 
 
-def validate_feature_vector(vec: Mapping[str, float]) -> None:
-    """Validate that `vec` has exact `FEATURE_SPECS` keys and finite float values."""
-    expected = set(feature_names())
+def feature_groups() -> dict[str, tuple[str, ...]]:
+    """Group canonical feature names by `FeatureSpec.group` (v1)."""
+    return feature_groups_for(FEATURE_SCHEMA_VERSION)
+
+
+def validate_feature_vector(vec: Mapping[str, float], *, schema_version: str = FEATURE_SCHEMA_VERSION) -> None:
+    """Validate that `vec` has exact feature keys for `schema_version` and finite float values."""
+    expected = set(feature_names_for(schema_version))
     actual = set(vec.keys())
     if actual != expected:
         missing = sorted(expected - actual)
@@ -57,26 +74,37 @@ def extract_labeled_row(
     char: Optional[str] = None,
     rail_block: Optional[str] = None,
     sample_weight: float = 1.0,
+    schema_version: str = FEATURE_SCHEMA_VERSION,
 ) -> dict[str, object]:
     """Build a JSON-serializable training/evaluation row for `scripts/train_admit_scorer.py`."""
     return {
         "cell_id": sig.cell_id,
         "book": str(book),
+        "schema_version": schema_version,
         "y_correct": 1 if bool(y_correct) else 0,
         "sample_weight": float(sample_weight),
         "rail_block": rail_block,
-        "features": extract_feature_vector(sig, char=char),
+        "features": extract_feature_vector_for(sig, schema_version, char=char),
     }
 
 
 __all__ = [
     "FEATURE_SCHEMA_VERSION",
+    "FEATURE_SCHEMA_VERSION_V2",
+    "SUPPORTED_SCHEMA_VERSIONS",
     "FeatureSpec",
     "FEATURE_SPECS",
+    "FEATURE_SPECS_V2",
+    "schema_specs",
     "feature_signs",
+    "feature_signs_for",
     "feature_names",
+    "feature_names_for",
     "feature_groups",
+    "feature_groups_for",
     "extract_feature_vector",
+    "extract_feature_vector_v2",
+    "extract_feature_vector_for",
     "validate_feature_vector",
     "extract_labeled_row",
 ]

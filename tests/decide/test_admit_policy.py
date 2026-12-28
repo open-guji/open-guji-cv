@@ -905,3 +905,131 @@ def test_shadow_scorer_reverse_disagreement_writes_trace(monkeypatch):
     sc = r_reverse_disagree.evidence["decision_trace"]["scorer"]
     assert sc["rail"] is None
     assert sc["p_err"] <= sc["thr"]
+
+
+def test_policy_rules_align_with_doubt_to_risk_and_scorer_partitions():
+    """契约锁死：_DOUBT_TO_RISK 全量标签以及 admit_scorer 硬护栏/组合集合与 POLICY_RULES 零漂移。"""
+    from open_guji_cv.steps import admit_scorer as SC
+
+    pol_tags = {r.signal_tag for r in AP.POLICY_RULES if r.signal_tag}
+    doubt_tags = set(CS._DOUBT_TO_RISK.values())
+    assert not (doubt_tags - pol_tags), f"_DOUBT_TO_RISK 漏登 POLICY_RULES: {sorted(doubt_tags - pol_tags)}"
+
+    pol_hard = {
+        r.signal_tag
+        for r in AP.POLICY_RULES
+        if r.action in (AP.PolicyAction.LOCKED_HOLD, AP.PolicyAction.HARD_VETO) and r.signal_tag
+    }
+    pol_combo = {
+        r.signal_tag
+        for r in AP.POLICY_RULES
+        if r.action == AP.PolicyAction.COMBO_RULE and r.signal_tag
+    }
+    assert SC._HARD_OR_LOCKED_RISK_TAGS == pol_hard
+    assert SC._COMBO_RISK_TAGS == pol_combo
+
+
+def test_soft_variant_tie_not_hard_vetoed_while_guard_variant_tie_is():
+    """_variant_tie_pass 软降级不再触发 rail_block='hold:guard_variant_tie'，而 guard='variant_tie' 仍触发。"""
+    card = AP.load_shadow_scorecard("bundled")
+
+    r_soft = AdmitRec(
+        id="b:1:1:1",
+        slot=1,
+        admit=False,
+        char="㣲",
+        doubts=["variant_tie"],
+        evidence={"variant_tie": {"char": "㣲", "lib_top": "微", "gap": 0.0023, "channel": "match_replace"}},
+    )
+    r_guard = AdmitRec(
+        id="b:1:1:2",
+        slot=2,
+        admit=False,
+        char="㣲",
+        doubts=["variant_tie"],
+        evidence={"variant_tie": {"side": "guard", "char": "㣲", "lib_top": "微"}},
+    )
+    page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_soft, r_guard])])
+    AP.apply_policy_page(page, mode="compat", scorecard=card)
+
+    assert r_soft.evidence["decision_trace"]["scorer"]["rail"] is None
+    assert r_guard.evidence["decision_trace"]["scorer"]["rail"] == "hold:guard_variant_tie"
+
+
+def test_default_variant_and_jp_callbacks_and_final_gate_ctx_wiring(monkeypatch):
+    """default_pair_kind / default_jp_new_forms 正常加载，且 SeedAdmitStep._final_gate 透传 context_decision 与 context_layered。"""
+    pk_fn = AP.default_pair_kind()
+    jp_set = AP.default_jp_new_forms()
+    assert pk_fn is not None and pk_fn("㣲", "微") == "V"
+    assert jp_set is not None and "関" in jp_set
+
+    from types import SimpleNamespace
+    from open_guji_cv.steps.seed_admit import SeedAdmitStep
+    from open_guji_cv.steps import char_decide_reasons as CDR
+
+    captured: dict = {}
+    monkeypatch.setattr(AP, "policy_mode", lambda: "compat")
+    monkeypatch.setattr(AP, "apply_policy_page", lambda res, **kw: captured.update(kw) or {})
+    monkeypatch.setattr(
+        CDR,
+        "_dump",
+        lambda _ctx, kind, _page: (
+            {"context_decision": {"columns": []}}
+            if kind == "context_decision"
+            else ({"columns": [{"col": 1, "chars": []}]} if kind == "context_layered" else None)
+        ),
+    )
+    monkeypatch.setattr(
+        SeedAdmitStep,
+        "_score_risks",
+        lambda self, *a, **kw: {"align": {}, "gm": {}, "origins": {}, "counts": None, "ctx_layered": None},
+    )
+    dummy_ctx = SimpleNamespace(params_for=lambda _s: SimpleNamespace(admit_rules={}), log=lambda _m: None)
+    dummy_res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[])])
+    SeedAdmitStep()._final_gate(dummy_ctx, 1, dummy_res)
+
+    assert captured["ctx"] == {"columns": [{"col": 1, "chars": []}]}
+    assert captured["ctx_decide"] == {"columns": []}
+
+
+def test_engine_honors_non_locked_overrides_and_blocks_locked_overrides():
+    """engine 模式必须尊重书级非锁定 pass 覆写，同时绝对拒绝 LOCKED_HOLD 覆写并统计 1->0 / 0->1。"""
+    # 1. SOFT_RISK can be overridden by book legacy_overrides={"near_pair_noref": "pass"}
+    r_soft = AdmitRec(id="1:1:1", slot=1,
+        admit=True,
+        char="問",
+        channel="match_ref",
+        doubts=["near_pair_noref"],
+    )
+    page_soft = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_soft])])
+    cnt_hold = AP.apply_policy_page(page_soft, mode="engine")
+    assert r_soft.admit is False
+    assert cnt_hold["policy_1_to_0"] == 1
+    assert cnt_hold["policy_changed"] == 1
+    assert r_soft.evidence["decision_trace"]["agree"] is False
+
+    r_pass = AdmitRec(id="1:1:2", slot=1,
+        admit=True,
+        char="問",
+        channel="match_ref",
+        doubts=["near_pair_noref"],
+    )
+    page_pass = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_pass])])
+    cnt_pass = AP.apply_policy_page(page_pass, mode="engine", legacy_overrides={"near_pair_noref": "pass"})
+    assert r_pass.admit is True
+    assert cnt_pass["policy_disagree"] == 0
+
+    # 2. LOCKED_HOLD (e.g. ai_veto, vis_ruling) must NEVER be overridden even if pass is passed
+    r_locked = AdmitRec(id="1:1:3", slot=1,
+        admit=True,
+        char="字",
+        channel="match_ref",
+        doubts=["ai_veto"],
+    )
+    page_locked = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_locked])])
+    cnt_locked = AP.apply_policy_page(page_locked, mode="engine", legacy_overrides={"ai_veto": "pass"})
+    assert r_locked.admit is False
+    assert cnt_locked["policy_1_to_0"] == 1
+    assert r_locked.evidence["decision_trace"]["shadow"] is False
+    assert r_locked.evidence["decision_trace"]["compat"] is True
+

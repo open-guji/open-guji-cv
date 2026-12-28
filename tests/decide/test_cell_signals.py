@@ -728,3 +728,124 @@ def test_w15_seg_box_split_pair_three_way_agree_exempt():
     ).risks
 
 
+def test_variant_tie_doubt_split_by_actual_source():
+    """variant_tie 疑问码按实际来源拆分成 guard/simp/ref2/soft，禁止把软降级误升格成 HARD_VETO。"""
+    # 1. Hard guard from tie_to_ref (guard="variant_tie" or evidence.variant_tie.side="guard")
+    r_guard_m = AdmitRec(id="b:1:1:1", slot=1, admit=False, char="㣲", doubts=["variant_tie"])
+    s_guard_m = CS.extract_cell_signals(r_guard_m, gm_rec={"guard": "variant_tie", "candidates": [["微", 0.96], ["㣲", 0.958]]})
+    assert "risk:guard_variant_tie" in s_guard_m.risks
+
+    r_guard_ev = AdmitRec(
+        id="b:1:1:2",
+        slot=2,
+        admit=False,
+        char="㣲",
+        doubts=["variant_tie"],
+        evidence={"variant_tie": {"side": "guard", "char": "㣲", "lib_top": "微"}},
+    )
+    assert "risk:guard_variant_tie" in CS.extract_cell_signals(r_guard_ev).risks
+
+    # 2. _simp_tie_pass -> SOFT_RISK risk:simp_tie
+    r_simp = AdmitRec(
+        id="b:1:1:3",
+        slot=3,
+        admit=False,
+        char="萬",
+        doubts=["variant_tie"],
+        evidence={"variant_tie": {"kind": "simp", "char": "萬", "lib_top": "万"}},
+    )
+    s_simp = CS.extract_cell_signals(r_simp)
+    assert "risk:simp_tie" in s_simp.risks
+    assert "risk:guard_variant_tie" not in s_simp.risks
+
+    # 3. _ref_conv_pass via="ref2" -> COMBO_RULE risk:ref_conv
+    r_ref2 = AdmitRec(
+        id="b:1:1:4",
+        slot=4,
+        admit=False,
+        char="吳",
+        doubts=["variant_tie"],
+        evidence={"variant_tie": {"via": "ref2", "char": "吳", "lib_top": "吳"}},
+    )
+    s_ref2 = CS.extract_cell_signals(r_ref2)
+    assert "risk:ref_conv" in s_ref2.risks
+    assert "risk:guard_variant_tie" not in s_ref2.risks
+
+    # 4. _variant_tie_pass (soft) -> SOFT_RISK risk:variant_tie
+    r_soft = AdmitRec(
+        id="b:1:1:5",
+        slot=5,
+        admit=False,
+        char="㣲",
+        doubts=["variant_tie"],
+        evidence={"variant_tie": {"char": "㣲", "lib_top": "微", "gap": 0.0023, "channel": "match_replace"}},
+    )
+    s_soft = CS.extract_cell_signals(r_soft)
+    assert "risk:variant_tie" in s_soft.risks
+    assert "risk:guard_variant_tie" not in s_soft.risks
+
+
+def test_ai_not_a_char_and_ref_error_table_normalize_to_policy_tags():
+    """_ai_veto_pass 和 _ref_error_pass 的实际 doubt/trail/evidence 键归一到 PolicyRule 标签。"""
+    r_ai_dbt = AdmitRec(id="b:1:1:1", slot=1, admit=False, char="一", doubts=["ai_not_a_char"])
+    r_ai_tr = AdmitRec(
+        id="b:1:1:2",
+        slot=2,
+        admit=False,
+        char="一",
+        evidence={"trail_base": [True, "一", "match_ref"], "trail": [["ai_not_a_char", "-", "一", None]]},
+    )
+    r_ai_ev = AdmitRec(id="b:1:1:3", slot=3, admit=False, char="一", evidence={"ai_not_a_char": {"event": "e1"}})
+    assert "risk:ai_veto" in CS.extract_cell_signals(r_ai_dbt).risks
+    assert "risk:ai_veto" in CS.extract_cell_signals(r_ai_tr).risks
+    assert "risk:ai_veto" in CS.extract_cell_signals(r_ai_ev).risks
+
+    r_re_dbt = AdmitRec(id="b:1:1:4", slot=4, admit=False, char="甲", doubts=["ref_error_table"])
+    r_re_tr = AdmitRec(
+        id="b:1:1:5",
+        slot=5,
+        admit=False,
+        char="甲",
+        evidence={"trail_base": [True, "甲", "match_ref"], "trail": [["ref_error_table", "-", "甲", None]]},
+    )
+    r_re_ev = AdmitRec(id="b:1:1:6", slot=6, admit=False, char="甲", evidence={"ref_error_table": {"wrong": "甲", "true": "乙"}})
+    assert "risk:ref_error" in CS.extract_cell_signals(r_re_dbt).risks
+    assert "risk:ref_error" in CS.extract_cell_signals(r_re_tr).risks
+    assert "risk:ref_error" in CS.extract_cell_signals(r_re_ev).risks
+
+
+def test_variant_form_snapshot_enrichment_via_callbacks():
+    """pair_kind_fn / same_semantic_variant / jp_new_forms / form_policy 正确填充到 CandidateSnapshot。"""
+    rec = AdmitRec(
+        id="mj:1:1:1",
+        slot=1,
+        admit=True,
+        char="㣲",
+        channel="match_replace",
+        provenance="match",
+        evidence={"follow_ref": {"from": "微", "ref": "㣲", "via": "variants"}},
+    )
+    sig = CS.extract_cell_signals(
+        rec,
+        gm_rec={"candidates": [["微", 0.962], ["㣲", 0.9597]], "verdict": "unsure"},
+        align_rec={"align_char": "㣲"},
+        pair_kind_fn=lambda a, b: "V" if {a, b} == {"微", "㣲"} else None,
+        same_semantic_variant=lambda a, b: {a, b} == {"微", "㣲"},
+        jp_new_forms=frozenset({"関"}),
+    )
+    assert sig.candidates.lib_top_pair_kind == "V"
+    assert sig.candidates.lib_top_same_variant is True
+    assert sig.candidates.ref_lib_pair_kind == "V"
+    assert sig.candidates.form_policy == "follow_ref_variants"
+    assert sig.candidates.jp_new_form_conflict is False
+
+    rec_jp = AdmitRec(id="mj:1:1:2", slot=2, admit=False, char="関", doubts=["variant_tie"])
+    sig_jp = CS.extract_cell_signals(
+        rec_jp,
+        gm_rec={"candidates": [["闗", 0.95], ["関", 0.94]]},
+        align_rec={"align_char": "関"},
+        pair_kind_fn=lambda a, b: "V" if {a, b} == {"関", "闗"} else None,
+        jp_new_forms=frozenset({"関"}),
+    )
+    assert sig_jp.candidates.jp_new_form_conflict is True
+    assert sig_jp.candidates.lib_top_pair_kind == "V"
