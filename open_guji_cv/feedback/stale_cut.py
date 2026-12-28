@@ -17,9 +17,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ..core.ruling_pos import IOU_SAME, _iou
+from ..core.ruling_pos import _iou
 from ..utils.cjk_compat import fold_compat
 from .rulings import ledger_box, same_frame
+
+
+#: 账框多是字框（墨的外接框），切字收边、去噪就会缩几个像素（IoU 0.5～0.85 很常见，那不是重切）；
+#: 低于这个才算格子真的换了内容
+IOU_RECUT = 0.5
 
 
 def _u_of(e) -> int | None:
@@ -85,7 +90,7 @@ class StaleCutVotes:
         same = [b for b, row in after if same_frame(row0, row)]
         if after and not same:
             return None                     # 换过页图：两份框不能比
-        return any(_iou(box, b) < IOU_SAME for b in same)
+        return any(_iou(box, b) < IOU_RECUT for b in same)
 
     def why(self, e) -> dict | None:
         """这张票上的字不该认时返回原因；否则 None。"""
