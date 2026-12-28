@@ -154,15 +154,15 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     "open_guji_cv.impl.free.free_cells": ("41c317228adfb062a3bb6cca51fc138f69b8d1d2c15bfbac94e387199f350e4a", (
         ("open_guji_cv.impl.free.free_cells", "41c317228adfb062a3bb6cca51fc138f69b8d1d2c15bfbac94e387199f350e4a"),
         ("open_guji_cv.impl.free.free_span", "41c317228adfb062a3bb6cca51fc138f69b8d1d2c15bfbac94e387199f350e4a"))),
-    # 不是拆分、是 cell_shrink 新加 code_dep seg.frame_strip（字块圆圈／八角框剥除，cell_shrink.frame_strip 缺省关、不调；CV2 #2753 2026-12-08）：
-    # 两块都还是这一版时合回 cell_shrink 一项（规范哈希，上面 ENTRIES 已把加开关后的换算回来），指纹与 v0.10.38 相同；之后哪块真改了照常过期
-    # （证据：殿本康熙字典第 3 册 29 页 cell_shrink 对 v0.10.38 逐字节同，KX 2026-12-08）
-    "open_guji_cv.steps.cell_shrink": ("cd306dde3cda1976288661015364573371021e9a5b1f4befae8b060138d4293d", (
-        ("open_guji_cv.steps.cell_shrink", "cd306dde3cda1976288661015364573371021e9a5b1f4befae8b060138d4293d"),
-        ("open_guji_cv.seg.frame_strip", "4c952e461ae1454269593719ae119d6124c35217bf1abbe07a3a70814d44f704"),
-        # 再加 code_dep seg.frame_detect（整列找书名框／圈按轮廓抹线，cell_shrink.frame_detect 缺省关、不调；CV2 c8e5d624 2026-12-10）：
-        # 证据：殿本康熙字典第 3 册全 88 页 cell_shrink 对 65c0cf37 逐字节同（KX 2026-12-10，scripts/code_equiv.py check）
-        ("open_guji_cv.seg.frame_detect", "7921ec1b6489b908f95a699ed6ad112880f177c152642fe2d4123bc273b393ee"))),
+    # （原 2026-12-08 一条 cell_shrink＋frame_strip＋frame_detect 合回 cd306dde… 的登记早已因 cell_shrink 后续真改动失效，键同名、dict 只留一条，这里替换。）
+    # 2026-12-28 Stage 2-B 模块化拆分（纯搬家、零行为变化、params_hash 逐位不变）：把参数/校验/序列化去键常量搬进 cell_shrink_params、
+    # 框线/界行/内框/骑线/列端重裁与整列找框辅助函数搬进 cell_shrink_frame；cell_shrink.py 保持全部 151 个顶层符号 re-export。
+    # 证据：汉书 01/02/26（wenben）＋脉经 01（keben）16 个真页（3,537 张 char_patch）run_page 对 origin/dev JSON 与 patch SHA-256 逐字节相同（0 diff）；
+    # 6 种代表册 × 45 步 code_hash 0 diff。三块都还是这一版时合回拆分前 origin/dev 规范哈希 282d62bf…，各书不过期；之后哪块真改了照常过期。
+    "open_guji_cv.steps.cell_shrink": ("282d62bf20e3a81f94ec91a9d565ece5f7ef9c9db840bb5d9d5bb778f0156b23", (
+        ("open_guji_cv.steps.cell_shrink", "b4c2ea59799b32b8960f0f3b62a4ef4385ce337b7fd041145628687d2bb4dc02"),
+        ("open_guji_cv.steps.cell_shrink_params", "a149d0c195081b9eb781f018ec111c0fe0b80fcf58b4fa5a01c4a76a78ed6d3e"),
+        ("open_guji_cv.steps.cell_shrink_frame", "a9fc5545d86982309ad8e705746938ad75aa2320c9f67ef06742c04c3d8235c4"))),
     # 不是拆分、是 cell_shrink 新加 code_dep seg.patch_line（字块上下缘版框线残渣擦除，cell_shrink.patch_line_erase 缺省关、不调；CV2 12-17，T3 带框线）：
     # 以 seg.frame_detect 为锚合回（cell_shrink 那项 SPLITS 的块表早随 cell_shrink 哈希换算而对不上，各块在指纹里是分开的）；两块都还是这一版时
     # 合回 frame_detect 一项（同位置、同名同哈希），cell_shrink 指纹与 v0.11.23 相同；之后哪块真改了照常过期
