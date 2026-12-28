@@ -87,9 +87,9 @@ def read_lift(excl_path: str | Path, now: datetime | None = None) -> dict | None
 
 
 def page_needs_lift(records: dict[str, dict], page: int) -> bool:
-    """本页有人裁排除行（口径同 `exclusions._is_human_row`）：这样的页才要求有新鲜的失效名单。"""
+    """本页有人裁排除行（口径同 `exclusions._is_human_row`）或规则行（origin=rule，如版心列 not_text）：这样的页才要求有新鲜的失效名单。"""
     from .exclusions import _is_human_row, _page_of
-    return any(_is_human_row(v) and _page_of(k) == page for k, v in records.items())
+    return any((_is_human_row(v) or str(v.get("origin") or "") == "rule") and _page_of(k) == page for k, v in records.items())
 
 
 def lifted_on_page(book_id: str, page: int, excl_path: str | Path, records: dict[str, dict],
