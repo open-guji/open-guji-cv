@@ -12,8 +12,9 @@
       {"schema": 1, "made_at": "2026-12-28T15:40:00Z", "exclusions_sha256": "<crop_exclusions.jsonl 字节的 sha256>",
        "cells": [{"id": "vol05:148:2:14", "u": 123456, "why": "text_char"}, …]}
 
-- **按册＋u 对**：cv 用字格身份账查本页现行切分的 {格号: u}，`u` 对上才放开；对不上（没有 u、账里没这页、u 不在本页）**不猜格号**，
-  这格照旧按名单排除，记进格上 `exclusion_lift_unmatched`（Step7 日志也报数）。
+- **按册＋u 对**：cv 用字格身份账查本页现行切分的 {格号: u}，`u` 对上才放开；账里没有这一遍的切分状态（备选切法试算、定字后换过列）时，
+  从同一次切分的别的状态按格的位置对过来（`steps/seed_admit_lift.py`）。对不上（没有 u、账里没这页、u 不在本页）**不猜格号**：
+  名单这个格号在现行切分里还有格 → 本页停下（照旧排除会把真字抹成 □）；现行切分里没有这个格号 → 排除行挡不到任何格，记日志跳过。
 - **读不到、坏了、过旧就停**（`ExclusionLiftError`）：本页有人裁排除行时，文件缺、读不了、`exclusions_sha256` 与现名单不符（名单后来变了）、
   `made_at` 比 `MAX_AGE_H` 小时更早，都报错停下——不放开会抹字，放开又会让插图、印章落成字，所以不猜。
   本页没有人裁排除行时不读也不要文件（其余页、其余书不受影响）。
@@ -97,11 +98,12 @@ def page_needs_lift(records: dict[str, dict], page: int) -> bool:
 
 
 def lifted_on_page(book_id: str, page: int, excl_path: str | Path, records: dict[str, dict],
-                   umap: dict[str, int] | None) -> tuple[frozenset[str], list[str]]:
-    """本页要放开的格号 → (放开的 id, 对不上的 id)。
+                   umap: dict[str, int] | None, cur_ids: set[str] | None = None) -> tuple[frozenset[str], list[str]]:
+    """本页要放开的格号 → (放开的 id, 跳过的 id)。
 
     `umap`＝本页现行切分的 {格号: u}（字格身份账）；按 u 对：名单项的 u 在本页现行格里找到才放开，且那格得是名单里真有排除行的格
-    （或名单行的格号本身）。本页没有人裁排除行 → 空，不读文件。"""
+    （或名单行的格号本身）。本页没有人裁排除行 → 空，不读文件。
+    `cur_ids`＝现行切分里的全部格号：对不上 u 而格号不在其中的项跳过（列进第二个返回值），不停本页；不给就一律停。"""
     if not page_needs_lift(records, page):
         return frozenset(), []
     try:
@@ -123,6 +125,7 @@ def lifted_on_page(book_id: str, page: int, excl_path: str | Path, records: dict
             inv.setdefault(u, []).append(k)
     ok: set[str] = set()
     bad: list[str] = []
+    gone: list[str] = []
     for c in d["cells"]:
         iid = c["id"]
         if not iid.startswith(pre) or _page_of_id(iid) != page:
@@ -131,12 +134,14 @@ def lifted_on_page(book_id: str, page: int, excl_path: str | Path, records: dict
         keys = inv.get(u) if isinstance(u, int) and not isinstance(u, bool) else None
         if keys and len(keys) == 1:
             ok.add(keys[0])
+        elif cur_ids is not None and iid not in cur_ids:
+            gone.append(iid)             # 现行切分没有这个格号（三国志07:20:1:2，该列无格）：排除行挡不到任何格，不停本页
         else:
             bad.append(iid)              # 没 u、账里没这页、u 不在本页或对到多格：不猜格号
-    if bad:                              # 书文是真字的排除格对不上 u：照旧排除就会抹成 □，所以停下这一册，不静默（总管 12-28，全唐文 012／001）
+    if bad:                              # 书文是真字的排除格对不上 u：照旧排除就会抹成 □，所以本页停下，不静默（总管 12-28，全唐文 012／001）
         raise ExclusionLiftError(f"{book_id} 第 {page} 页排除失效名单里 {len(bad)} 格对不上 u（没 u、u 不在本页账里或对到多格）：{bad[:6]}。"
                                  "这些格书文现为真字，照旧排除会被抹成 □；请书线核格号／补 u 后再跑")
-    return frozenset(ok), bad
+    return frozenset(ok), gone
 
 
 def page_token(step_id: str, book_id: str, page: int, excl_path: str | Path | None) -> str | None:
