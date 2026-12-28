@@ -333,3 +333,177 @@ def test_book_config_invalid_seg_properties_raises(tmp_path: Path):
     _write_yaml(tmp_path, "t01.yaml", {**BASE_BOOK, "seg_properties": {"edition": "invalid"}})
     with pytest.raises(bc.BookConfigError, match="不支持的值"):
         load_book("t01", tmp_path / "books")
+
+
+def test_stage1a_properties_orthogonality_and_no_none_values():
+    """Stage 1-A 新增的 11 项属性：默认展开空、零 None 值（防 merge() 静默丢键）、彼此及与旧 7 项零键重叠。"""
+    legacy_keys = {
+        "edition",
+        "edition_tier",
+        "rhythm",
+        "frame_layers",
+        "ink_source",
+        "has_raised_head",
+        "headed_frame",
+    }
+    new_keys = [
+        "frame_style",
+        "warp_style",
+        "band_guard",
+        "jiazhu_style",
+        "layout_prior_mode",
+        "gate_profile",
+        "has_patch_line",
+        "roster_profile",
+        "boundary_net_profile",
+        "alt_cells_mode",
+        "period_policy",
+    ]
+    assert set(sp.BOOK_PROPERTIES) == legacy_keys | set(new_keys)
+
+    # 任何 bundle 都不允许出现 None 值，避免 book_config.merge() 将其当作删键
+    seen_by_prop: dict[str, set[tuple[str, str]]] = {}
+    for pname, pdef in sp.BOOK_PROPERTIES.items():
+        assert sp.expand_seg_properties({pname: pdef.default}) == {} or pname == "rhythm"
+        if pname in new_keys:
+            assert sp.expand_seg_properties({pname: pdef.default}) == {}
+        keys: set[tuple[str, str]] = set()
+        for val, bundle in pdef.bundles.items():
+            for sid, kv in bundle.items():
+                for k, v in kv.items():
+                    assert v is not None, f"{pname}={val!r}: {sid}.{k} 不能为 None"
+                    keys.add((sid, k))
+        seen_by_prop[pname] = keys
+
+    # 所有 11 项新属性两两不重叠，且与旧 7 项完全不重叠
+    legacy_fields = set().union(*(seen_by_prop[k] for k in legacy_keys))
+    for i, k1 in enumerate(new_keys):
+        assert not (seen_by_prop[k1] & legacy_fields), f"{k1} 与旧 7 项重叠: {seen_by_prop[k1] & legacy_fields}"
+        for k2 in new_keys[i + 1 :]:
+            assert not (seen_by_prop[k1] & seen_by_prop[k2]), f"{k1} 与 {k2} 重叠: {seen_by_prop[k1] & seen_by_prop[k2]}"
+
+
+def test_shared_layout_constants_match_step_models():
+    """`SHARED_LAYOUT_*` 常量块必须与 `column_geometry` / `cut_gate` 模型字段及缺省完全一致。"""
+    import open_guji_cv.steps  # noqa: F401
+    from open_guji_cv.core.step import STEPS
+
+    assert sp.SHARED_LAYOUT_STEPS == ("column_geometry", "cut_gate")
+    assert sp.SHARED_LAYOUT_FIELDS == (
+        "expected_cols",
+        "expected_cols_pages",
+        "count_mode",
+        "table_cols",
+    )
+    assert len(sp.SHARED_LAYOUT_PARAM_PAIRS) == 8
+    for name in sp.SHARED_LAYOUT_FIELDS:
+        defs = {}
+        for sid in sp.SHARED_LAYOUT_STEPS:
+            fields = STEPS[sid].spec.params.model_fields
+            assert name in fields, f"{sid} 缺少共享布局字段 {name}"
+            defs[sid] = fields[name].default
+        assert defs["column_geometry"] == defs["cut_gate"], f"共享布局字段 {name} 缺省不一致: {defs}"
+
+
+def test_field_groups_cover_all_live_cv2_fields():
+    """`FIELD_GROUPS` 五桶必须两两互斥、并集等于 CV2 7 步全部存活字段，且 `properties >= 95`。"""
+    import open_guji_cv.steps  # noqa: F401
+    from open_guji_cv.core.step import STEPS
+
+    cv2_steps = (
+        "row_segment",
+        "cell_shrink",
+        "cut_gate",
+        "column_geometry",
+        "column_band",
+        "column_warp",
+        "column_end",
+    )
+    live = {(sid, k) for sid in cv2_steps for k in STEPS[sid].spec.params.model_fields}
+
+    expected_buckets = {"properties", "shared_layout", "page_declarations", "plumbing", "core_knobs"}
+    assert set(sp.FIELD_GROUPS) == expected_buckets
+
+    # 互斥校验
+    seen: dict[tuple[str, str], str] = {}
+    for bucket, pairs in sp.FIELD_GROUPS.items():
+        assert len(pairs) == len(set(pairs)), f"{bucket} 内有重复字段"
+        for pair in pairs:
+            assert pair not in seen, f"{pair} 同时出现在 {seen[pair]} 与 {bucket}"
+            seen[pair] = bucket
+
+    union = set(seen)
+    assert union == live, f"missing={sorted(live - union)}, extra={sorted(union - live)}"
+
+    # `properties` 必须精确等于 BOOK_PROPERTIES 展开集合，且 >= 95
+    from_props = {
+        (sid, k)
+        for pdef in sp.BOOK_PROPERTIES.values()
+        for bundle in pdef.bundles.values()
+        for sid, kv in bundle.items()
+        for k in kv
+    }
+    assert set(sp.FIELD_GROUPS["properties"]) == from_props
+    assert len(sp.FIELD_GROUPS["properties"]) >= 95
+    assert set(sp.FIELD_GROUPS["shared_layout"]) == set(sp.SHARED_LAYOUT_PARAM_PAIRS)
+
+
+def test_stage1a_expand_bundles_and_auto_suggest():
+    """抽验 Stage 1-A 各代表书簇的展开值与审计脚本自动推荐结果。"""
+    import sys
+
+    scripts_dir = str(Path(__file__).resolve().parents[2] / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import audit_seg_properties as asp
+
+    shiji_props = {
+        "frame_style": "inner_only",
+        "warp_style": "wyg_top1",
+        "jiazhu_style": "no_pair_check",
+        "layout_prior_mode": "pins",
+        "gate_profile": "hold_08",
+        "roster_profile": "shiji",
+        "boundary_net_profile": "shiji_v1",
+    }
+    ex = sp.expand_seg_properties(shiji_props)
+    assert ex["cell_shrink"]["inner_frame_only"] is True
+    assert ex["column_warp"]["top_layers"] == 1
+    assert ex["row_segment"]["jiazhu_pair_check"] is False
+    assert ex["row_segment"]["page_map"] == "pins"
+    assert ex["row_segment"]["page_map_pins"] == "page_pins.jsonl"
+    assert ex["cut_gate"]["quality_hold_cell"] == 0.8
+    assert ex["row_segment"]["roster_seal_despeckle"] == 6
+    assert ex["row_segment"]["roster_seal_trim_extra"] == 4
+    assert ex["row_segment"]["roster_top_dash"] is True
+    assert ex["row_segment"]["boundary_net"] == "boundary_net_shiji_v1"
+    assert ex["row_segment"]["boundary_net_p"] == 0.05
+    assert ex["row_segment"]["boundary_net_swap"] == 2
+    assert asp.auto_suggest_properties({}, ex) == sp.load_seg_properties(shiji_props)
+
+    qtw_props = {
+        "frame_style": "inner_local",
+        "jiazhu_style": "qtw_halftone",
+        "layout_prior_mode": "qtw_lenient",
+        "gate_profile": "qtw_batch",
+    }
+    qex = sp.expand_seg_properties(qtw_props)
+    assert qex["cell_shrink"]["inner_frame_local"] is True
+    assert qex["row_segment"]["jiazhu_edge_trim"] == 0.15
+    assert qex["row_segment"]["layout_tail_empty"] is False
+    assert qex["cut_gate"]["tall_cell_ratio"] == 1.25
+    assert asp.auto_suggest_properties({}, qex) == sp.load_seg_properties(qtw_props)
+
+    other_props = {
+        "band_guard": "dianben_solid",
+        "has_patch_line": True,
+        "alt_cells_mode": "maijing",
+        "period_policy": "body_only",
+    }
+    oex = sp.expand_seg_properties(other_props)
+    assert oex["column_band"]["stroke_guard_rows"] == 0.5
+    assert oex["cell_shrink"]["patch_line_erase"] == {}
+    assert oex["row_segment"]["cut_judge_scale"] == 0.7
+    assert oex["column_geometry"]["period_prior_tol_kinds"] == ["body"]
+    assert asp.auto_suggest_properties({}, oex) == sp.load_seg_properties(other_props)
+

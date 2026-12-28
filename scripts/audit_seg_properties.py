@@ -212,6 +212,150 @@ def auto_suggest_properties(
     if rs.get("big_head") is True and cb.get("first_valley") is True:
         props["headed_frame"] = True
 
+    cw = explicit_cv2.get("column_warp") or {}
+
+    # frame_style
+    if cs.get("inner_frame_only") is True and cs.get("inner_frame_cross_stop") is True:
+        props["frame_style"] = "inner_cross_stop"
+    elif cs.get("inner_frame_only") is True:
+        props["frame_style"] = "inner_only"
+    elif cs.get("inner_frame_local") is True:
+        props["frame_style"] = "inner_local"
+    elif (
+        cs.get("inner_frame_fit2") is False
+        and cs.get("inner_frame_snap") is False
+        and rs.get("cut_judge") == "unet"
+    ):
+        props["frame_style"] = "dianben_legacy"
+
+    # warp_style
+    if cw.get("top_layers") == 1 and not isinstance(cw.get("top_layers"), bool):
+        props["warp_style"] = "wyg_top1"
+    elif cw.get("edge_expand") == 0.03 and cw.get("edge_expand_min") == 0.012:
+        props["warp_style"] = "maijing_expand"
+    elif cw.get("rebinarize") is True:
+        props["warp_style"] = "kangxi_rebin"
+    elif cw.get("det_warp") is False:
+        props["warp_style"] = "dianben_nodet"
+
+    # band_guard
+    if cb.get("stroke_guard_rows") == 0.5:
+        props["band_guard"] = "dianben_solid"
+    elif cb.get("stroke_guard_inner_ink") == 0.1:
+        props["band_guard"] = "quanshanggu_inner"
+
+    # jiazhu_style
+    if (
+        rs.get("jiazhu_single_head") is True
+        and rs.get("jiazhu_span_t") == 0.82
+        and rs.get("jiazhu_dense_rows") is True
+        and rs.get("nested_pair_gate") == 0.5
+        and rs.get("nested_note_split") is True
+    ):
+        props["jiazhu_style"] = "maijing_dense"
+    elif (
+        rs.get("jiazhu_single_head") is True
+        and rs.get("jiazhu_half_a") is True
+        and rs.get("jiazhu_edge_trim") == 0.15
+    ):
+        props["jiazhu_style"] = "qtw_halftone"
+    elif rs.get("jiazhu_single_head") is True and rs.get("jiazhu_half_a") is True:
+        props["jiazhu_style"] = "qtw"
+    elif rs.get("jiazhu_pair_check") is False:
+        props["jiazhu_style"] = "no_pair_check"
+
+    # layout_prior_mode
+    if (
+        rs.get("layout_tail_empty") is False
+        and rs.get("page_map_expect") is False
+        and rs.get("layout_off_always") is True
+        and rs.get("layout_off_tol") == 1
+        and rs.get("body_slots_tol") == 1.0
+        and rs.get("frame_edge_near") == 0.3
+    ):
+        props["layout_prior_mode"] = "qtw_lenient"
+    elif (
+        rs.get("frame_edge_near") == 0.35
+        and rs.get("body_slots_tol") == -100
+        and rs.get("head_frag_fold") == 0.3
+    ):
+        props["layout_prior_mode"] = "quanshanggu_loose"
+    elif rs.get("page_map") == "pins" and rs.get("page_map_pins") == "page_pins.jsonl":
+        props["layout_prior_mode"] = "pins"
+    elif rs.get("page_map") == "strict":
+        props["layout_prior_mode"] = "strict"
+    elif rs.get("use_dzg_runs_spec") is True:
+        props["layout_prior_mode"] = "wyg_runs_spec"
+    elif "cut_blob_settle" in rs and rs.get("cut_blob_settle") == 0 and not isinstance(rs.get("cut_blob_settle"), bool):
+        props["layout_prior_mode"] = "dianben_body"
+
+    # gate_profile
+    qhc = cg.get("quality_hold_cell")
+    if (
+        qhc == 0.8
+        and cg.get("seam_mask") is True
+        and cg.get("cell_quality") == "cellq_v2"
+    ):
+        props["gate_profile"] = "hold_08"
+    elif (
+        qhc == 0
+        and not isinstance(qhc, bool)
+        and cg.get("seam_mask") is True
+        and cg.get("cell_quality") == "cellq_v2"
+    ):
+        props["gate_profile"] = "score_only"
+    elif (
+        cg.get("cut_inward_gap_exempt") is False
+        and cg.get("cut_inward_gap_blob") is False
+    ):
+        props["gate_profile"] = "dianben"
+    elif (
+        cg.get("tall_cell_ratio") == 1.25
+        and cg.get("split_pair_ratio") == 0.6
+        and cg.get("side_clip_min") == 0.3
+    ):
+        props["gate_profile"] = "qtw_batch"
+
+    # has_patch_line
+    if "patch_line_erase" in cs and sp._same_param_value(cs.get("patch_line_erase"), {}):
+        props["has_patch_line"] = True
+
+    # roster_profile
+    if (
+        rs.get("roster_seal_despeckle") == 6
+        and rs.get("roster_seal_trim_extra") == 4
+        and rs.get("roster_top_dash") is True
+    ):
+        props["roster_profile"] = "shiji"
+    elif rs.get("roster_glyph_refine") is True:
+        props["roster_profile"] = "maijing_refine"
+    elif rs.get("roster_em") == 135:
+        props["roster_profile"] = "hanshu_em"
+    elif rs.get("roster_em") == 118:
+        props["roster_profile"] = "sanguozhi_em"
+
+    # boundary_net_profile
+    if (
+        rs.get("boundary_net") == "boundary_net_shiji_v1"
+        and rs.get("boundary_net_p") == 0.05
+        and rs.get("boundary_net_swap") == 2
+    ):
+        props["boundary_net_profile"] = "shiji_v1"
+    elif rs.get("boundary_net") == "boundary_net_shiji_v1":
+        props["boundary_net_profile"] = "maijing_v1"
+
+    # alt_cells_mode
+    if (
+        rs.get("cut_judge_scale") == 0.7
+        and rs.get("adopt_rel") == 0.15
+        and rs.get("alt_cells_first") is True
+    ):
+        props["alt_cells_mode"] = "maijing"
+
+    # period_policy
+    if sp._same_param_value(geo.get("period_prior_tol_kinds"), ["body"]):
+        props["period_policy"] = "body_only"
+
     return sp.load_seg_properties(props)
 
 
@@ -517,10 +661,20 @@ def audit_target(
     key_red_pct = round(100.0 * (before_keys - after_keys) / before_keys, 2) if before_keys else 0.0
     line_red_pct = round(100.0 * (before_lines - after_lines) / before_lines, 2) if before_lines else 0.0
 
+    fg_counts = {name: len(pairs) for name, pairs in sp.FIELD_GROUPS.items()}
+    fg_total = sum(fg_counts.values())
+    fg_props = fg_counts.get("properties", 0)
+    fg_pct = round(100.0 * fg_props / fg_total, 2) if fg_total else 0.0
+
     return {
         "target": label,
         "properties_mode": "cli" if props_override is not None else "auto",
         "properties_override": dict(props_override) if props_override is not None else None,
+        "field_groups": {
+            "total_live_fields": fg_total,
+            "property_coverage_pct": fg_pct,
+            "counts": fg_counts,
+        },
         "summary": {
             "books": len(books),
             "before_keys": before_keys,
@@ -564,6 +718,14 @@ def _format_text_report(report: Mapping[str, Any]) -> str:
         + (f" | step_errors: {s['step_error_books']} books" if s["step_error_books"] else ""),
         f"  retired_dropped: {s['retired_dropped']} | retired_conflicts: {s['retired_conflicts']}",
     ]
+    fg = report.get("field_groups")
+    if fg:
+        c = fg["counts"]
+        lines.append(
+            f"  Field groups ({fg['total_live_fields']} live CV2 fields, "
+            f"properties={c['properties']}/{fg['total_live_fields']} [{fg['property_coverage_pct']:.1f}%]): "
+            + ", ".join(f"{k}={v}" for k, v in c.items())
+        )
     if report["property_profiles"]:
         lines.append("  Property profiles:")
         for prof, cnt in list(report["property_profiles"].items())[:5]:
