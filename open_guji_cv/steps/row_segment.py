@@ -1788,7 +1788,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (),
     "cut_glyph_line": (), "adopt_rel": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "page_map_overrides": (),
-    "use_dzg_runs_spec": (),
+    "use_dzg_runs_spec": (), "end_cell_fix": (),
 }
 #: 缺省开的开关：开着不进 dump。
 _DROP_IF_ON = ("layout_tail_empty", "page_map_expect",
@@ -2141,6 +2141,14 @@ class RowSegmentParams(BaseModel):
     #: 书级开关；False＝关（缺省，不进参数哈希，关时产物逐字节不变）。
     #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只康熙字典（大字头并格）用；别的书没有大字头，开了会把正常大字并格；放康熙字典书层。**
     big_head: bool = False
+    #: **列端吸收／补格 Rule A**（2026-12-28，WYG 晋书钉归因 `sim.py`；`seg/end_absorb.plan_end_cell_fix`）：
+    #: 对无抬头、非空全为整宽 `char` 的纯正文列，首末格框外连续墨 e ∈ [0.25h, 1.3h] 时，
+    #: 若 h+e+3 ≤ 1.45×字距则吸收延框；否则若 e ≥ 0.5×字距则在首格前／末格后补一格（高约 1 字距）。
+    #: 晋书 177 钉撤钉实测修 13/125、弄坏 0；三国志／汉书列尾缺格 9 列同类。
+    #: **缺省关（False）**：不进参数哈希，关时产物逐字节不变；
+    #: 实测洁净页（全唐文／四库总目／史记／ZM 1,071 纯正文列）命中 24 列中 20 列为假阳性（19 列为 p1/p2 大印散点，1 列版框线残边；18/20 紧邻 `layout_frame_junk` 已标空之格），
+    #: 仅 4 列为真修（史记 25:143:1、41:59:2/4、01:63:8）。故禁止缺省开，勿对未去印噪的 p1/p2 页开启。
+    end_cell_fix: bool = False
     #: **空栏列出空格网**（2026-11-30 CV2，CV0 定做通用修法；脉经第 1 册 p8 空栏页）：弹性 DP 无解、而列图内容窗里没有字墨
     #: （最大连通墨 < `BLANK_COL_MAX_CC`×ref_w²、墨总量 < `BLANK_COL_MAX_INK`×ref_w²）的列，不报「弹性 DP 无解」，按版框上下
     #: 等分 n 格、全记空，列旗 `blank_column`。空栏页（只有界行、无字）页级字距是瞎估的（p8 估 70，真值≈158），DP 必然无解。
@@ -2333,6 +2341,9 @@ class RowSegmentParams(BaseModel):
         d["thin_strip_rev"] = THIN_STRIP_REV
         from ..seg.end_absorb import END_ABSORB_REV   # 不进 code_deps：修订号记进 dump（end_ink_absorb 已收成固定开）
         d["end_ink_absorb_rev"] = END_ABSORB_REV
+        if self.end_cell_fix:
+            from ..seg.end_absorb import END_CELL_FIX_REV
+            d["end_cell_fix_rev"] = END_CELL_FIX_REV
         if self.cover_tpl_dp:
             # 不进 code_deps（keben 步的 code_deps 不许含 impl.wenben，test_wenben_impl）：开着时才把修订号记进 dump，DP 出法一改只让开了的书判过期
             import importlib
@@ -4197,7 +4208,8 @@ def _apply_thin_strip(pc: PageCells, ctx, p: "RowSegmentParams", page: int, wins
 
 def _apply_end_absorb(pc: PageCells, ctx, p: "RowSegmentParams", page: int, wins: PageWindows, manual_cols: set) -> PageCells:
     """`end_ink_absorb`（已收成固定开）：首格上边外／尾格下边外紧邻的连续墨并进格（吸收），或框外是整字时打列旗（`seg.end_absorb`）。
-    只挪首格 y0／尾格 y1，不增减格；骑线格、人钉列、职名列（roster）、抬头格不动。"""
+    开 `p.end_cell_fix` 时，纯正文整宽列改走 Rule A（`seg.end_absorb.plan_end_cell_fix`）：≥0.25h 吸收（上限 1.45×字距），
+    装不下且 ≥0.5×字距则补格；骑线格、人钉列、职名列（roster）、抬头格不动。"""
     from ..seg import end_absorb as _ea
     page_w = wins.page_size[0]
     cols, changed = [], False
@@ -4212,18 +4224,65 @@ def _apply_end_absorb(pc: PageCells, ctx, p: "RowSegmentParams", page: int, wins
             continue
         if img.ndim == 3:
             img = img.mean(axis=2)
-        plan = _ea.plan_column(img, cc.cells, cc.period or pc.period)
+        period = cc.period or pc.period
+        use_cell_fix = bool(p.end_cell_fix and _ea.is_end_cell_fix_eligible(cc.cells, period))
+        plan = (_ea.plan_end_cell_fix(img, cc.cells, period) if use_cell_fix
+                else _ea.plan_column(img, cc.cells, period))
         if not plan:
             cols.append(cc)
             continue
         wrec = wins.column(cc.col)
         mapper = ColumnMapper.of(page_w, wrec) if wrec is not None else None
         cells, flags = None, list(cc.flags)
+        n_body_slots = cc.n_body_slots
+        boundaries = None
+        idx_shift = 0
         H = img.shape[0]
-        for i, end, act, e in plan:
+        for orig_i, end, act, e in plan:
+            i = orig_i + idx_shift
             c = cc.cells[i] if cells is None else cells[i]
             if act == "overrun":
                 flags.append(f"end_overrun:{end}:{c.slot}{c.sub or ''}:{e}")
+                continue
+            if act == "insert":
+                if end == "head":
+                    ny0, ny1 = max(0.0, c.y0 - period), c.y0
+                else:
+                    ny0, ny1 = c.y1, min(float(H), c.y1 + period)
+                if ny1 <= ny0:
+                    continue
+                if cells is None:
+                    cells = list(cc.cells)
+                if boundaries is None:
+                    boundaries = list(cc.boundaries)
+                if end == "head":
+                    new_slot, new_pos, new_order = c.slot, c.pos, c.order
+                    for k in range(i, len(cells)):
+                        ck = cells[k]
+                        cells[k] = ck.model_copy(update=dict(slot=ck.slot + 1, pos=ck.pos + 1, order=ck.order + 1))
+                    ins_at = i
+                    if boundaries and ny0 < boundaries[0]:
+                        boundaries.insert(0, ny0)
+                else:
+                    new_slot, new_pos, new_order = c.slot + 1, c.pos + 1, c.order + 1
+                    for k in range(i + 1, len(cells)):
+                        ck = cells[k]
+                        cells[k] = ck.model_copy(update=dict(slot=ck.slot + 1, pos=ck.pos + 1, order=ck.order + 1))
+                    ins_at = i + 1
+                    if boundaries and ny1 > boundaries[-1]:
+                        boundaries.append(ny1)
+                new_cell = CellRec(
+                    slot=new_slot, pos=new_pos, y0=ny0, y1=ny1, x0=c.x0, x1=c.x1,
+                    kind="char", sub=None, order=new_order,
+                    ink_ratio=_box_ink_ratio(img, c.x0, ny0, c.x1, ny1, INK_THRESHOLD),
+                    quad_page=(None if mapper is None else
+                               [(round(x, 2), round(y, 2)) for x, y in mapper.quad_tr(c.x0, ny0, c.x1, ny1)]),
+                    flags=["end_cell_fix", f"end_cell_insert:{end}"],
+                )
+                cells.insert(ins_at, new_cell)
+                idx_shift += 1
+                n_body_slots += 1
+                flags.append(f"end_cell_insert:{end}:{c.slot}:{e}")
                 continue
             if cells is None:
                 cells = list(cc.cells)
@@ -4239,6 +4298,9 @@ def _apply_end_absorb(pc: PageCells, ctx, p: "RowSegmentParams", page: int, wins
                 flags=[*c.flags, "end_absorb"]))
             flags.append(f"end_absorb:{end}:{c.slot}{c.sub or ''}:{e}")
         upd = {"flags": flags} if cells is None else {"cells": cells, "flags": flags}
+        if boundaries is not None:
+            upd["n_body_slots"] = n_body_slots
+            upd["boundaries"] = boundaries
         cols.append(cc.model_copy(update=upd))
         changed = True
     return pc.model_copy(update=dict(columns=cols)) if changed else pc
