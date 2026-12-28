@@ -1,7 +1,13 @@
 """性质驱动切分配置层 `seg_properties`（纯数据与纯函数）。
 
-目标：让册／书／组配置只声明书级正交性质（版本、版式节奏、版框层数、底图墨源、
-有无抬头、字头是否带框），由代码统一展开成各步的基线参数；**显式 `params` 永远优先**。
+目标：让册／书／组配置只声明书级正交性质（原有 7 项：版本、版本档位、版式节奏、
+版框层数、底图墨源、有无抬头、字头是否带框；Stage 1-A 扩展 11 项：内框拟合、
+射影二值化、界行保护、夹注规则族、格位表模式、放行闸策略、补纸线、职名页档位、
+切界网络、备选格尺度、周期先验适用页型），由代码统一展开成各步的基线参数；
+**显式 `params` 永远优先**。
+
+同时导出 `SHARED_LAYOUT_*` 纯常量块（`column_geometry`／`cut_gate` 共享的 4 项布局字段）
+与 `FIELD_GROUPS`（CV2 7 步全部 182 个存活字段的互斥分类）。
 
 设计约束：
 - 仅依赖 `core` 内部纯数据模块（`page_kinds`、`seg_profile`、懒加载 `retired_params`），
@@ -206,12 +212,322 @@ BOOK_PROPERTIES: dict[str, PropertyDef] = {
             },
         },
     ),
+    # ── Stage 1-A：以下 11 项均为严格基于底表/group/book_defaults 实测簇的正交性质 ──
+    # 所有取值组合彼此零键重叠、且与上方 7 项零键重叠，默认取值展开均为空 dict（100% 向后兼容）。
+    "frame_style": PropertyDef(
+        name="frame_style",
+        default="standard",
+        allowed=("standard", "inner_only", "inner_cross_stop", "inner_local", "dianben_legacy"),
+        description="内框拟合模式（底表-全字段.tsv）：standard（缺省）／inner_only（文渊阁 840+殿本 94=934 册）／inner_cross_stop（文渊阁七史 237 册）／inner_local（全唐文 248 册）／dianben_legacy（殿本早期 5 册，含 cut_judge=unet）",
+        bundles={
+            "standard": {},
+            "inner_only": {
+                "cell_shrink": {
+                    "inner_frame_only": True,
+                },
+            },
+            "inner_cross_stop": {
+                "cell_shrink": {
+                    "inner_frame_only": True,
+                    "inner_frame_cross_stop": True,
+                },
+            },
+            "inner_local": {
+                "cell_shrink": {
+                    "inner_frame_local": True,
+                },
+            },
+            "dianben_legacy": {
+                "cell_shrink": {
+                    "inner_frame_fit2": False,
+                    "inner_frame_snap": False,
+                },
+                "row_segment": {
+                    "cut_judge": "unet",
+                },
+            },
+        },
+    ),
+    "warp_style": PropertyDef(
+        name="warp_style",
+        default="default",
+        allowed=("default", "wyg_top1", "maijing_expand", "kangxi_rebin", "dianben_nodet"),
+        description="列图射影与二值化（底表-全字段.tsv & v28.yaml）：default（缺省）／wyg_top1（三史+史記 145 册）／maijing_expand（脈經 6 册）／kangxi_rebin（康熙字典 40 册）／dianben_nodet（殿本早期 5 册）",
+        bundles={
+            "default": {},
+            "wyg_top1": {
+                "column_warp": {
+                    "top_layers": 1,
+                },
+            },
+            "maijing_expand": {
+                "column_warp": {
+                    "edge_expand": 0.03,
+                    "edge_expand_min": 0.012,
+                },
+            },
+            "kangxi_rebin": {
+                "column_warp": {
+                    "rebinarize": True,
+                },
+            },
+            "dianben_nodet": {
+                "column_warp": {
+                    "det_warp": False,
+                },
+            },
+        },
+    ),
+    "band_guard": PropertyDef(
+        name="band_guard",
+        default="default",
+        allowed=("default", "dianben_solid", "quanshanggu_inner"),
+        description="界行笔画保护（底表-全字段.tsv）：default（缺省）／dianben_solid（殿本总目 99 册 stroke_guard_rows=0.5）／quanshanggu_inner（全上古 24 册 stroke_guard_inner_ink=0.1）",
+        bundles={
+            "default": {},
+            "dianben_solid": {
+                "column_band": {
+                    "stroke_guard_rows": 0.5,
+                },
+            },
+            "quanshanggu_inner": {
+                "column_band": {
+                    "stroke_guard_inner_ink": 0.1,
+                },
+            },
+        },
+    ),
+    "jiazhu_style": PropertyDef(
+        name="jiazhu_style",
+        default="standard",
+        allowed=("standard", "qtw", "qtw_halftone", "maijing_dense", "no_pair_check"),
+        description="夹注规则族（底表-全字段.tsv & 属性映射表.md）：standard（缺省）／qtw（全唐文 248 册）／qtw_halftone（全唐文 188 册 001–060、121–248）／maijing_dense（脈經 5–6 册密排小注）／no_pair_check（史記 42+全上古 24=66 册）",
+        bundles={
+            "standard": {},
+            "qtw": {
+                "row_segment": {
+                    "jiazhu_single_head": True,
+                    "jiazhu_half_a": True,
+                },
+            },
+            "qtw_halftone": {
+                "row_segment": {
+                    "jiazhu_single_head": True,
+                    "jiazhu_half_a": True,
+                    "jiazhu_edge_trim": 0.15,
+                },
+            },
+            "maijing_dense": {
+                "row_segment": {
+                    "jiazhu_single_head": True,
+                    "jiazhu_span_t": 0.82,
+                    "jiazhu_dense_rows": True,
+                    "nested_pair_gate": 0.5,
+                    "nested_note_split": True,
+                },
+            },
+            "no_pair_check": {
+                "row_segment": {
+                    "jiazhu_pair_check": False,
+                },
+            },
+        },
+    ),
+    "layout_prior_mode": PropertyDef(
+        name="layout_prior_mode",
+        default="standard",
+        allowed=(
+            "standard",
+            "pins",
+            "strict",
+            "qtw_lenient",
+            "quanshanggu_loose",
+            "dianben_body",
+            "wyg_runs_spec",
+        ),
+        description="格位表与页级映射模式（底表-全字段.tsv & v28.yaml）：standard（缺省）／pins（三史+史記 135 册）／strict（全唐文 105+殿本 49=154 册）／qtw_lenient（全唐文 188–248 册）／quanshanggu_loose（全上古 24–100 册）／dianben_body（殿本 99 册）／wyg_runs_spec（wenyuange@28）",
+        bundles={
+            "standard": {},
+            "pins": {
+                "row_segment": {
+                    "page_map": "pins",
+                    "page_map_pins": "page_pins.jsonl",
+                },
+            },
+            "strict": {
+                "row_segment": {
+                    "page_map": "strict",
+                },
+            },
+            "qtw_lenient": {
+                "row_segment": {
+                    "layout_tail_empty": False,
+                    "page_map_expect": False,
+                    "layout_off_always": True,
+                    "layout_off_tol": 1,
+                    "body_slots_tol": 1.0,
+                    "frame_edge_near": 0.3,
+                },
+            },
+            "quanshanggu_loose": {
+                "row_segment": {
+                    "frame_edge_near": 0.35,
+                    "body_slots_tol": -100,
+                    "head_frag_fold": 0.3,
+                },
+            },
+            "dianben_body": {
+                "row_segment": {
+                    "cut_blob_settle": 0,
+                },
+            },
+            "wyg_runs_spec": {
+                "row_segment": {
+                    "use_dzg_runs_spec": True,
+                },
+            },
+        },
+    ),
+    "gate_profile": PropertyDef(
+        name="gate_profile",
+        default="default",
+        allowed=("default", "score_only", "hold_08", "dianben", "qtw_batch"),
+        description="切分放行闸策略（底表-全字段.tsv & v28.yaml）：default（缺省 0.9）／score_only（759 册只打分）／hold_08（三史+史記 145 册 0.8）／dianben（殿本 99 册关内收豁免）／qtw_batch（全唐文 061–120 批 60 册）",
+        bundles={
+            "default": {},
+            "score_only": {
+                "cut_gate": {
+                    "quality_hold_cell": 0,
+                    "seam_mask": True,
+                    "cell_quality": "cellq_v2",
+                },
+            },
+            "hold_08": {
+                "cut_gate": {
+                    "quality_hold_cell": 0.8,
+                    "seam_mask": True,
+                    "seam_band_erase": True,
+                    "cell_quality": "cellq_v2",
+                },
+            },
+            "dianben": {
+                "cut_gate": {
+                    "cut_inward_gap_exempt": False,
+                    "cut_inward_gap_blob": False,
+                },
+            },
+            "qtw_batch": {
+                "cut_gate": {
+                    "tall_cell_ratio": 1.25,
+                    "split_pair_ratio": 0.6,
+                    "side_clip_min": 0.3,
+                },
+            },
+        },
+    ),
+    "has_patch_line": PropertyDef(
+        name="has_patch_line",
+        default=False,
+        allowed=(False, True),
+        description="是否开启补纸线擦除 patch_line_erase（v28.yaml 三史 103 册：前漢書 53、後漢書 32、三國志 18）",
+        bundles={
+            False: {},
+            True: {
+                "cell_shrink": {
+                    "patch_line_erase": {},
+                },
+            },
+        },
+    ),
+    "roster_profile": PropertyDef(
+        name="roster_profile",
+        default="default",
+        allowed=("default", "shiji", "maijing_refine", "hanshu_em", "sanguozhi_em"),
+        description="职名页参数档（底表-全字段.tsv & 988g3f0wsu/config/book_defaults.yaml）：default（缺省）／shiji（史記 42 册）／maijing_refine（脈經 6+全唐文/殿本/史記各 1=9 册）／hanshu_em（前漢書 41 册）／sanguozhi_em（三國志 14 册）",
+        bundles={
+            "default": {},
+            "shiji": {
+                "row_segment": {
+                    "roster_seal_despeckle": 6,
+                    "roster_seal_trim_extra": 4,
+                    "roster_top_dash": True,
+                    "roster_title_dp": True,
+                },
+            },
+            "maijing_refine": {
+                "row_segment": {
+                    "roster_glyph_refine": True,
+                },
+            },
+            "hanshu_em": {
+                "row_segment": {
+                    "roster_em": 135,
+                },
+            },
+            "sanguozhi_em": {
+                "row_segment": {
+                    "roster_em": 118,
+                },
+            },
+        },
+    ),
+    "boundary_net_profile": PropertyDef(
+        name="boundary_net_profile",
+        default="none",
+        allowed=("none", "shiji_v1", "maijing_v1"),
+        description="切界网络档位（底表-全字段.tsv & 988g3f0wsu/config/book_defaults.yaml）：none（缺省）／shiji_v1（史記 42 册）／maijing_v1（脈經 5 册）",
+        bundles={
+            "none": {},
+            "shiji_v1": {
+                "row_segment": {
+                    "boundary_net": "boundary_net_shiji_v1",
+                    "boundary_net_p": 0.05,
+                    "boundary_net_swap": 2,
+                },
+            },
+            "maijing_v1": {
+                "row_segment": {
+                    "boundary_net": "boundary_net_shiji_v1",
+                },
+            },
+        },
+    ),
+    "alt_cells_mode": PropertyDef(
+        name="alt_cells_mode",
+        default="default",
+        allowed=("default", "maijing"),
+        description="备选格与判官尺度（底表-全字段.tsv）：default（缺省）／maijing（脈經 6 册基础配置：cut_judge_scale=0.7、adopt_rel=0.15、alt_cells_first=True）",
+        bundles={
+            "default": {},
+            "maijing": {
+                "row_segment": {
+                    "cut_judge_scale": 0.7,
+                    "adopt_rel": 0.15,
+                    "alt_cells_first": True,
+                },
+            },
+        },
+    ),
+    "period_policy": PropertyDef(
+        name="period_policy",
+        default="all",
+        allowed=("all", "body_only"),
+        description="周期先验回拉适用页型（底表-全字段.tsv）：all（缺省全页）／body_only（前漢書 53 册基础配置：period_prior_tol_kinds=['body']）",
+        bundles={
+            "all": {},
+            "body_only": {
+                "column_geometry": {
+                    "period_prior_tol_kinds": ["body"],
+                },
+            },
+        },
+    ),
 }
 
-#: 权威属性名元组（6 项正交性质 + `edition_tier` 档位）
+#: 权威属性名元组（原有 6 项正交性质 + `edition_tier` + Stage 1-A 新增 11 项正交性质）
 PROPERTY_NAMES: tuple[str, ...] = tuple(BOOK_PROPERTIES)
 
-#: 逻辑上的 6 组正交属性（供文档与报表核对）
+#: 逻辑上的原有 6 组正交属性（供文档与报表向后兼容核对）
 CORE_PROPERTY_GROUPS: tuple[str, ...] = (
     "edition",
     "rhythm",
@@ -220,6 +536,117 @@ CORE_PROPERTY_GROUPS: tuple[str, ...] = (
     "has_raised_head",
     "headed_frame",
 )
+
+#: `column_geometry` 与 `cut_gate` 共享的 4 项版式布局字段（纯元数据常量，不改任何 Step）。
+SHARED_LAYOUT_STEPS: tuple[str, ...] = ("column_geometry", "cut_gate")
+SHARED_LAYOUT_FIELDS: tuple[str, ...] = (
+    "expected_cols",
+    "expected_cols_pages",
+    "count_mode",
+    "table_cols",
+)
+SHARED_LAYOUT_PARAM_PAIRS: tuple[tuple[str, str], ...] = tuple(
+    sorted((sid, name) for name in SHARED_LAYOUT_FIELDS for sid in SHARED_LAYOUT_STEPS)
+)
+
+#: 由 `BOOK_PROPERTIES` 展开覆盖的全部 `(step_id, param_name)`（去重排序，100/182）
+_PROPERTY_COVERED_PAIRS: tuple[tuple[str, str], ...] = tuple(
+    sorted(
+        {
+            (sid, k)
+            for pdef in BOOK_PROPERTIES.values()
+            for bundle in pdef.bundles.values()
+            for sid, kv in bundle.items()
+            for k in kv
+        }
+    )
+)
+
+#: CV2 7 步全部 182 个存活字段的互斥分类（用于覆盖率审计与收敛追踪，零 steps 导入）。
+FIELD_GROUPS: dict[str, tuple[tuple[str, str], ...]] = {
+    "properties": _PROPERTY_COVERED_PAIRS,
+    "shared_layout": SHARED_LAYOUT_PARAM_PAIRS,
+    "page_declarations": (
+        ("column_end", "strip_layers"),
+        ("column_geometry", "chars_per_line"),
+        ("column_geometry", "juanshou_pages"),
+        ("column_geometry", "period_hold"),
+        ("column_geometry", "period_hold_tol"),
+        ("column_geometry", "period_prior_pages"),
+        ("row_segment", "layout_off_pages"),
+        ("row_segment", "n_body_slots"),
+        ("row_segment", "n_raised"),
+        ("row_segment", "roster_cols"),
+        ("row_segment", "roster_pages"),
+        ("row_segment", "roster_title_anchor"),
+    ),
+    "plumbing": (
+        ("row_segment", "alt_cuts"),
+        ("row_segment", "alt_cuts_fingerprint"),
+        ("row_segment", "col_slots"),
+        ("row_segment", "col_slots_fingerprint"),
+        ("row_segment", "col_slots_version"),
+        ("row_segment", "judge_fingerprint"),
+        ("row_segment", "layout_fingerprint"),
+        ("row_segment", "layout_prior"),
+        ("row_segment", "manual_cells_fingerprint"),
+        ("row_segment", "manual_nogeom"),
+        ("row_segment", "manual_repage"),
+        ("row_segment", "mem_gb"),
+        ("row_segment", "page_map_fingerprint"),
+        ("row_segment", "page_map_overrides"),
+        ("row_segment", "page_map_ref"),
+        ("row_segment", "page_map_ref_file"),
+        ("row_segment", "roster_glyph_db"),
+        ("row_segment", "roster_glyph_fingerprint"),
+        ("row_segment", "roster_ref_corpus"),
+        ("row_segment", "roster_ref_fingerprint"),
+        ("row_segment", "roster_ref_pins"),
+    ),
+    "core_knobs": (
+        ("cell_shrink", "end_dash_row"),
+        ("cell_shrink", "end_rule_trim"),
+        ("cell_shrink", "frame_detect"),
+        ("cell_shrink", "ink_marks"),
+        ("cell_shrink", "inner_frame_cross_max_w"),
+        ("cell_shrink", "manual_ink_fit"),
+        ("cell_shrink", "side_rule_trim"),
+        ("column_band", "inner_bar_span"),
+        ("column_band", "side_cut"),
+        ("column_band", "side_cut_keep_blobs"),
+        ("column_band", "stroke_guard"),
+        ("column_band", "stroke_guard_narrow"),
+        ("column_band", "stroke_guard_narrow_reach"),
+        ("column_geometry", "col_kind_relax"),
+        ("column_geometry", "fishtail_relative"),
+        ("column_warp", "edge_expand_flat_bar"),
+        ("cut_gate", "cut_inward_max_px"),
+        ("cut_gate", "foreign_ink"),
+        ("cut_gate", "height_dev_hi"),
+        ("cut_gate", "height_dev_lo"),
+        ("cut_gate", "ink_threshold"),
+        ("cut_gate", "quality_calib"),
+        ("cut_gate", "quality_col_flag"),
+        ("cut_gate", "quality_flag_min"),
+        ("cut_gate", "quality_hold_col_min"),
+        ("cut_gate", "quality_hold_col_n"),
+        ("cut_gate", "side_clip_cells"),
+        ("cut_gate", "tier"),
+        ("row_segment", "blank_column_grid"),
+        ("row_segment", "col_varpitch"),
+        ("row_segment", "cut_repair"),
+        ("row_segment", "end_cell_fix"),
+        ("row_segment", "jiazhu_cut_cost"),
+        ("row_segment", "no_table_raise_guard"),
+        ("row_segment", "period_frame_check"),
+        ("row_segment", "roster_grid_slots"),
+        ("row_segment", "roster_seal_despeckle_near"),
+        ("row_segment", "short_cell_veto"),
+        ("row_segment", "straddle_merge"),
+        ("row_segment", "stroke_moves"),
+        ("row_segment", "tall_cell_veto"),
+    ),
+}
 
 
 @dataclass(frozen=True)
