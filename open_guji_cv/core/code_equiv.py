@@ -317,13 +317,16 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         ("open_guji_cv.seg.warp", "5e750f4a8781a7ca6ea8a6916d330d7a27719a91fafb4814aa2e62a8bc5af353"),
         ("open_guji_cv.seg.profile", "508270c9484b07c734e3c671f123093ecdd2405c0851340e5d0deb3437cd6609"),
         ("open_guji_cv.impl.keben.column", "4465ac6dfe85c0eaba56e06d75c260285f7fd5a02cef69cc5787ba8e0caae3dd"))),
-    # 不是拆分、是 row_segment 新加 code_dep seg.guanxian_cut（官衔页名单列列内切分，只在页型 guanxian 的页调；CV2 2026-12-25）：
-    # 两块都还是这一版（row_segment 经 ENTRIES 换算回 f2c6fba8…）时合回 row_segment 一项，指纹不变；之后哪块真改了照常过期
-    # （证据：史記03、史記12、汉书32 的 6 页正文 row_segment／cut_gate 对 origin/dev 逐字节同，scripts/code_equiv.py check）
-    # （原有一条 row_segment＋seg.end_ink 合回 e17848… 的登记早已对不上现行哈希，键同名、dict 只能留一条，换掉）
-    "open_guji_cv.steps.row_segment": ("f2c6fba834240622e7ac6b100dcd108a665a17c9a878e21e14b4c29e88ee3871", (
-        ("open_guji_cv.steps.row_segment", "f2c6fba834240622e7ac6b100dcd108a665a17c9a878e21e14b4c29e88ee3871"),
-        ("open_guji_cv.seg.guanxian_cut", "d13a787aa5940dad3320fcb516f4c6513794db8440288ab774449b3eda538a66"))),
+    # （原 2026-12-25 一条 row_segment＋seg.guanxian_cut 合回 f2c6fba8… 的登记已因 row_segment 后续真改动失效，键同名、dict 只留一条，这里替换。）
+    # 2026-12-28 Stage 2-A 模块化拆分（纯搬家、零行为变化、params_hash 逐位不变）：把参数/校验与路径工具搬进 row_segment_params、
+    # 印章/去印点/框线残渣/书名列拟合搬进 row_segment_seal、人钉整列格换算/细条挪缝/列端墨吸收/配页小工具搬进 row_segment_manual；
+    # row_segment.py 保持全部 190 个顶层符号 re-export。证据：QTW/SJ/SKZM/ZM 16 个真页（含 keben/wenben）run_page 对 origin/dev JSON SHA-256 逐字节相同（0 diff）；
+    # 6 种代表册 × 45 步 code_hash 0 diff。四块都还是这一版时合回拆分前 origin/dev 规范哈希 146474cb…，各书不过期；之后哪块真改了照常过期。
+    "open_guji_cv.steps.row_segment": ("146474cb2fc9b3918af58e029ea3d67d7f66d6e3235b09fd36b72efe85d9dda2", (
+        ("open_guji_cv.steps.row_segment", "38c8495e363cb76e64168c6a6e1c50763f87e9cd673528704913b16114a3fc9c"),
+        ("open_guji_cv.steps.row_segment_params", "f6be2d9ebfced1780b985a43b5243fd223254e5b4607071628b7759e5914dc84"),
+        ("open_guji_cv.steps.row_segment_seal", "f07f3cad5db6551e493743a3e399d78cba4312b09decb2308bfe54aad97c2a39"),
+        ("open_guji_cv.steps.row_segment_manual", "cf7bb0a8b3ced16a02d16c4b76dfd8f1eb80f4aac4c78debbafc90d861c48ab1"))),
     # 不是拆分、是 glyph_match 新加了一个 code_dep（判决规则表 glyph_rules）：两块都还是这一版时合回 glyph_match 一项
     "open_guji_cv.steps.glyph_match": ("fe823292dd35a88d6d8394f814c215819c784bb1d6fa87f905d12d88171edb32", (
         ("open_guji_cv.steps.glyph_match", "fe823292dd35a88d6d8394f814c215819c784bb1d6fa87f905d12d88171edb32"),

@@ -70,7 +70,7 @@ def test_blank_page_manual_seals_clears_seal_junk_including_partial_ink(monkeypa
         def to_page_tr(self, x, y):
             return self.ox + x, y
 
-    monkeypatch.setattr("open_guji_cv.steps.row_segment.ColumnMapper", SimpleNamespace(of=lambda pw, w: _FakeMapper(w.col)))
+    monkeypatch.setattr("open_guji_cv.steps.row_segment_seal.ColumnMapper", SimpleNamespace(of=lambda pw, w: _FakeMapper(w.col)))
 
     # Seal covers c8 & c9 (x=1400..1800) and y=1500..1950.
     seals = [(1400.0, 1500.0, 1800.0, 1950.0, None)]
@@ -126,7 +126,7 @@ def test_blank_page_manual_seals_skips_text_page_and_manual_col(monkeypatch):
         def to_page_tr(self, x, y):
             return self.ox + x, y
 
-    monkeypatch.setattr("open_guji_cv.steps.row_segment.ColumnMapper", SimpleNamespace(of=lambda pw, w: _FakeMapper(w.col)))
+    monkeypatch.setattr("open_guji_cv.steps.row_segment_seal.ColumnMapper", SimpleNamespace(of=lambda pw, w: _FakeMapper(w.col)))
     seals = [(1400.0, 1500.0, 1800.0, 1950.0, None)]
     wins = SimpleNamespace(column=lambda c: SimpleNamespace(col=c))
     white = lambda _c: np.full((2000, 200), 255, dtype=np.uint8)
