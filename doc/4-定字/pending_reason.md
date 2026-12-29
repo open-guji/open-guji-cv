@@ -18,6 +18,7 @@
 - `form_src`：这一格放字（或默认字）的来源，`human`（人裁）｜`code_table`（私用码表）｜`group`（字组流程放行）｜`ref`（整理本，provenance=align／context 或通道带 ref）｜`lib`（字形库）；没放字（□、空）为 None。
 - 过渡期两边都算，用 ai-team `domain/CV/A24/decide-bench/diff_pending_reason.py` 出逐格差异表（GM4 方案）；一两轮后 manager 切到读产物。
 - 与 manager 暂不同：列级无参照（`reference_profile` 的 `col_none`，cv #2018）manager 还按整页；两边口径对齐前，这类格可能有差异。
+- **策略引擎 `engine` 拦截兜底（`v0.12.56` 起，`#3038`）**：当 `engine` 将 `compat=True` 的格拦截为 `admit=False` 时，`evidence["decision_trace"]["reason"]` 必写 `hold:<rule>` 并同步追加 `<rule>` 到 `rec.doubts`；`char_decide_reasons.classify()` 在落入 `"unknown"` 前读取 `decision_trace` 并映射至既有 CV4 枚举——含 `"variant"` 且有参校字 → `variant_pair`（V01），其余 → `near_form_guard`（N01），零 manager 契约漂移。详情见 [策略引擎.md](策略引擎.md)。
 
 ## 第四步名下的原因（yaml owner＝CV4）
 

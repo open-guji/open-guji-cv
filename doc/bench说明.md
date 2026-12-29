@@ -408,6 +408,7 @@
 
 - **量什么**：4 定字收尾：哪些格自动放行、哪些交人审。
 - **主指标**：wrong_admit＝自动放行却放错的格数，必须为 0（另看放行率）。（越低越好）
+- **策略引擎查准指标（`#3046` 起）**：产物含 `evidence.decision_trace` 时，`metrics` 额外输出扁平计数 `policy_traced`、`policy_agree`、`policy_1_to_0`、`policy_0_to_1`、`policy_1_to_0_reason`、`policy_0_to_1_reason`；`extra["policy_audit"]` 输出按原因 × outcome 查准矩阵（`1_to_0_by_reason_outcome`、`0_to_1_by_reason_outcome`），`score.py` 终端打印 `【策略引擎】` 汇总表。详见 [4-定字/策略引擎.md](4-定字/策略引擎.md)。
 - **护栏**（变坏就判 regressed）：`wrong_admit`、`missing_rate`、`flip_worse`
 - **涉及的 Step**：`align_ref`、`context_decide`、`cell_state`、`group_decision`、`char_decide`
 - **负责**：CV4；**耗时档**：heavy
