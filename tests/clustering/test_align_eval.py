@@ -72,3 +72,68 @@ def test_top_confusions_reports_replace_only(tmp_path):
     index = build_ngram_index(CORPUS)
     confusions = top_confusions(tmp_path, CORPUS, index)
     assert any(k.endswith(f"→{CORPUS[offset + 3]}") for k, _n in confusions)
+
+
+def test_wildcard_single_char_matches_and_multi_wildcard_skipped():
+    from open_guji_cv.clustering.align_eval import anchor_page_diag
+    corpus = "天地玄黃宇宙洪荒日月盈昃辰宿列張寒來暑往秋收冬藏閏餘成歲律呂調陽"
+    wc_corpus = corpus[:10] + "〓" + corpus[11:]
+    idx_plain = build_ngram_index(wc_corpus)
+    idx_wc = build_ngram_index(wc_corpus, wildcard="〓")
+    # 含 〓 的片段：无通配时仅前后段可命中；开通配后跨 〓 的 8-gram 也投进正确偏移
+    d_plain = anchor_page_diag(corpus[:20], idx_plain)
+    d_wc = anchor_page_diag(corpus[:20], idx_wc, wildcard="〓")
+    assert d_wc.anchored and d_wc.offset == 0
+    assert d_wc.n_votes > d_plain.n_votes
+    # 双通配 n-gram 不进索引，避免高误配
+    wc2 = corpus[:8] + "〓〓" + corpus[10:]
+    idx_wc2 = build_ngram_index(wc2, wildcard="〓")
+    assert not any(k.count("〓") > 1 for k in idx_wc2)
+
+
+def test_variant_map_folds_for_anchor_without_mutating_offset():
+    from open_guji_cv.clustering.align_eval import anchor_page_diag
+    corpus = "天地玄黃宇宙洪荒日月為霜金生麗水玉出崑岡劍號巨闕珠稱夜光"
+    query = corpus.replace("為", "爲")
+    vmap = {"為": "爲"}
+    idx = build_ngram_index(corpus, variant_map=vmap)
+    d_no = anchor_page_diag(query, build_ngram_index(corpus))
+    d_yes = anchor_page_diag(query, idx, variant_map=vmap)
+    assert d_yes.anchored and d_yes.offset == 0
+    assert d_yes.n_votes > d_no.n_votes
+
+
+def test_pool_radius_override_merges_split_clusters():
+    from open_guji_cv.clustering.align_eval import anchor_page_diag
+    fill = "甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥"
+    head = "".join(fill[(i * 7) % len(fill)] + fill[(i * 3) % len(fill)] for i in range(120))
+    a = "天地玄黃宇宙洪荒日月盈昃辰宿列張寒來暑往秋收冬藏閏餘成歲律呂調陽雲騰致雨露結爲霜金生麗水玉出崑岡"
+    extra = "劍號巨闕珠稱夜光果珍李柰菜重芥薑"  # 16 字偏移差
+    b = "海鹹河淡鱗潛羽翔龍師火帝鳥官人皇始制文字乃服衣裳推位讓國有虞陶唐弔民伐罪周發殷湯坐朝問道垂拱平章"
+    corpus = head + a + extra + b + head[::-1]
+    noisy = "".join("〇" if i % 10 == 0 else ch for i, ch in enumerate(a + b))
+    idx = build_ngram_index(corpus)
+    assert not anchor_page_diag(noisy, idx).anchored
+    d_r24 = anchor_page_diag(noisy, idx, pool_radius=24)
+    assert d_r24.anchored and corpus[d_r24.offset:d_r24.offset + 4] == a[:4]
+
+
+def test_anchor_page_fallback_diag_rescues_with_6gram_and_rejects_noise():
+    from open_guji_cv.clustering.align_eval import anchor_page_fallback_diag
+    corpus = (
+        "天地玄黃宇宙洪荒日月盈昃辰宿列張寒來暑往秋收冬藏閏餘成歲律呂調陽"
+        "雲騰致雨露結爲霜金生麗水玉出崑岡劍號巨闕珠稱夜光果珍李柰菜重芥薑"
+    )
+    # 每 7 字错 1 字：8-gram 一个都命不中，6-gram 可稳定命中
+    noisy = "".join("〇" if i % 7 == 3 else ch for i, ch in enumerate(corpus))
+    idx8 = build_ngram_index(corpus, 8)
+    d_only8, g_only8 = anchor_page_fallback_diag(noisy, corpus, idx8)
+    assert not d_only8.anchored and g_only8 == 8
+    d_fb, g_fb = anchor_page_fallback_diag(noisy, corpus, idx8, fallback_grams=(6,))
+    assert d_fb.anchored and g_fb == 6 and d_fb.offset == 0
+    # 无关噪声依然拒绝
+    d_noise, g_noise = anchor_page_fallback_diag(
+        "九九八七六五四三二一零壹貳參肆伍陸柒捌玖", corpus, idx8, fallback_grams=(6,)
+    )
+    assert not d_noise.anchored and g_noise == 8
+
