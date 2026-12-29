@@ -161,6 +161,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "feedback_write_lock": ("core.feedback_lock", "feedback_write_lock"),
     "bindings_usable": ("feedback.bindings", "usable"),
     "load_exclusions": ("clustering.exclusions", "load_exclusions"),
+    "register_exclusion_lift_provider": ("clustering.exclusion_lift", "register_provider"),   # 排除失效名单现算入口（GM3 12-28，CV0 2049）
     "default_path": ("clustering.exclusions", "default_path"),
     "Kind": ("feedback.events", "Kind"),
     "make_event": ("feedback.events", "make_event"),

@@ -36,6 +36,11 @@ def _row(sha=None, origin="gate", evidence=("not_text", "banxin_col:題")):
 def _run(tmp_path, monkeypatch, row, page_sha=NOW):
     products, cache, ex = tmp_path / "products", tmp_path / "cache", tmp_path / "crop_exclusions.jsonl"
     ex.write_text(json.dumps(row, ensure_ascii=False) + "\n" if row else "", encoding="utf-8")
+    if row and row.get("origin") in ("human", "rule", "gate", "pipeline") and not (ex.parent / "exclusion_lift.json").exists():       # 人裁排除行要有新鲜的排除失效名单（空表＝没有要放开的格），见 exclusion_lift.py
+        from datetime import datetime, timezone
+        from open_guji_cv.clustering import exclusion_lift as _el
+        _el.lift_path(ex).write_text(json.dumps({"schema": 1, "made_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                                 "exclusions_sha256": _el.file_sha(ex), "cells": []}), encoding="utf-8")
     monkeypatch.setenv("GUJI_PRODUCTS_DIR", str(products))
     monkeypatch.setenv("GUJI_CACHE_DIR", str(cache))
     monkeypatch.setattr(lookup, "human_chars", lambda book, log=None, stale=None, bind=None, lost=None, **_kw: {})
