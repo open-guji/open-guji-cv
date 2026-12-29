@@ -7,12 +7,11 @@
 - `POLICY_RULES`：100% 覆盖 `admit_rules.RISKS`（76 条，含 6 条 `LOCKED`）、`CHANNEL_HOLDS`（8 条）、`PLANNED`（6 条）；
   模块导入时断言 `LOCKED_HOLD` 不可覆盖且无豁免源，id 唯一；
 - 选字（`pick_char`）与放行（`decide_admit`）彻底解耦；
-- 模式开关 `policy_mode()` 读取 `GUJI_ADMIT_POLICY_MODE`（`off|shadow|compat|engine_tight|engine`，缺省 `"compat"`）：
+- 模式开关 `policy_mode()` 读取 `GUJI_ADMIT_POLICY_MODE`（`off|shadow|compat|engine_tight|engine`，缺省 `"engine"`）：
   - `"off"`：完全跳过，产物不写 `decision_trace`；
   - `"shadow"` / `"compat"`：与 `admit_score.final_gate` 100% 逐格等价，仅在有 trail / probes / risks / 分歧 / 未放行的格写紧凑 `evidence.decision_trace`；
   - `"engine_tight"`：启用 4 层声明式策略裁决，仅落 `1→0` 收紧，`0→1` 候选记 `policy_suppressed_0_to_1` 与 `decision_trace` 备审；
-  - `"engine"`：启用完整 4 层声明式策略裁决（`LOCKED_HOLD` → `HARD_VETO` → `COMBO_RULE` → `SOFT_RISK` vs `SUPPORT`，含 `0→1` 放宽）；设 `GUJI_ADMIT_POLICY_MODE=engine` 打开。v0.12.52～.54 之间缺省曾是 `engine`（#3001），两书 A/B 里只见多拦、
-    没见挡住错字，v0.12.55 改回 `compat`。
+  - `"engine"`（缺省）：启用完整 4 层声明式策略裁决（`LOCKED_HOLD` → `HARD_VETO` → `COMBO_RULE` → `SOFT_RISK` vs `SUPPORT`，含 `0→1` 放宽）；已完成 `replace_align` 降为探针、早期通道疑问不误拦已放行格与 `engine` 拦截原因/兜底 `pending_reason` 修复；设 `GUJI_ADMIT_POLICY_MODE=compat` 或 `engine_tight` 可一键回退。
 """
 from __future__ import annotations
 
@@ -30,7 +29,7 @@ from .admit_scorer import CalibratedScorecard, ScoreTrace, score_cell
 from .cell_signals import CellSignals, RulingClass, build_page_signals, independent_count, independent_groups
 
 VALID_MODES: frozenset[str] = frozenset({"off", "shadow", "compat", "engine_tight", "engine"})
-DEFAULT_MODE = "compat"
+DEFAULT_MODE = "engine"
 DECISION_TRACE_KEY = "decision_trace"
 
 _U: frozenset[RulingClass] = frozenset({"user"})
@@ -199,6 +198,8 @@ POLICY_RULES: tuple[PolicyRule, ...] = (
     _r("ref_diff_hold", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 332, signal_tag="risk:ref_diff_hold", exempt=_U),
     _r("iron_near_pair", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 333, signal_tag="risk:iron_near_pair", exempt=_U),
     _r("near_pair_noref", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 334, signal_tag="risk:near_pair_noref", exempt=_U),
+    _r("iron_noref", PolicyAction.SOFT_RISK, RuleLayer.CHANNEL, 372, signal_tag="risk:iron_noref", exempt=_U,
+       note="CV0 12-29 铁证无整理本、无第二证据"),
     _r("group_flow_variant_weak", PolicyAction.SOFT_RISK, RuleLayer.GROUP, 335, signal_tag="risk:group_flow_variant_weak", exempt=_U),
     _r("iron_vs_coord_risk", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 337, legacy_gate="", signal_tag="risk:iron_vs_coord", exempt=_U, note="W9 SKZM 金标 P0：铁律与坐标冲突（未达双独立不得放）"),
     _r("near_form_risk", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 338, legacy_gate="", signal_tag="risk:near_form", exempt=_U, note="W9 SKZM 金标 P0：形近疑问（未达双独立不得放）"),
@@ -242,7 +243,6 @@ POLICY_RULES: tuple[PolicyRule, ...] = (
     _r("ref_lib_variant_indirect", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 384, legacy_gate="", signal_tag="risk:ref_lib_variant_indirect", exempt=_U, note="DOUBT_TO_RISK"),
     _r("ref_lib_variant_unsure", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 385, legacy_gate="", signal_tag="risk:ref_lib_variant_unsure", exempt=_U, note="DOUBT_TO_RISK"),
     _r("ref_unsure_cov", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 386, legacy_gate="", signal_tag="risk:ref_unsure_cov", exempt=_U, note="DOUBT_TO_RISK"),
-    _r("replace_align", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 387, legacy_gate="", signal_tag="risk:replace_align", exempt=_U, note="DOUBT_TO_RISK"),
     _r("replace_form", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 388, legacy_gate="", signal_tag="risk:replace_form", exempt=_U, note="DOUBT_TO_RISK"),
     _r("variant_indirect", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 389, legacy_gate="", signal_tag="risk:variant_indirect", exempt=_U, note="DOUBT_TO_RISK"),
 
@@ -272,6 +272,7 @@ POLICY_RULES: tuple[PolicyRule, ...] = (
     _r("edge_clip_suspect", PolicyAction.PROBE_ONLY, RuleLayer.GEOM, 512, legacy_gate="", signal_tag="probe:edge_clip_suspect", note="W12：尾行/首行裁边断画且存在分歧，只记不拦"),
     _r("ai_lib_in_lib_channel", PolicyAction.PROBE_ONLY, RuleLayer.CHANNEL, 513, legacy_gate="", signal_tag="probe:ai_lib_in_lib_channel", note="W15：依赖字形库通道由 ai/auto/voided 刻例支撑，只记不拦"),
     _r("split_ref_lib_oppose", PolicyAction.PROBE_ONLY, RuleLayer.CHANNEL, 514, legacy_gate="", signal_tag="probe:split_ref_lib_oppose", note="W15：split_ref 放行字与字形库首位相反，只记不拦"),
+    _r("replace_align", PolicyAction.PROBE_ONLY, RuleLayer.FORM_PAIR, 515, legacy_gate="", signal_tag="probe:replace_align", note="参校 replace 来历标记，只记不拦"),
 )
 
 
@@ -303,7 +304,7 @@ def covered_legacy_gates(rules: tuple[PolicyRule, ...] = POLICY_RULES) -> frozen
 
 
 def policy_mode() -> str:
-    """读取 `GUJI_ADMIT_POLICY_MODE`（合法值 `off|shadow|compat|engine_tight|engine`，缺省 `"compat"`）。"""
+    """读取 `GUJI_ADMIT_POLICY_MODE`（合法值 `off|shadow|compat|engine_tight|engine`，缺省 `"engine"`）。"""
     raw = (os.environ.get("GUJI_ADMIT_POLICY_MODE") or "").strip().lower()
     if not raw:
         return DEFAULT_MODE
@@ -453,8 +454,18 @@ def _evaluate_engine(
     legacy_overrides: Optional[dict[str, str]] = None,
 ) -> DecisionResult:
     """严格 4 层求值：LOCKED_HOLD → HARD_VETO → COMBO_RULE → SOFT_RISK vs SUPPORT。"""
-    minus_gates = frozenset(name for name, act, _c, _ch in sig.legacy_trail if act == "-")
-    plus_gates = frozenset(name for name, act, _c, _ch in sig.legacy_trail if act == "+")
+    _locked_gates = frozenset(
+        r.legacy_gate for r in rules if r.action == PolicyAction.LOCKED_HOLD and r.legacy_gate
+    ) | frozenset(r.id for r in rules if r.action == PolicyAction.LOCKED_HOLD)
+    _last_gate_act: dict[str, str] = {}
+    _locked_minus: set[str] = set()
+    for _name, _act, _c, _ch in sig.legacy_trail:
+        if _act in ("-", "+"):
+            _last_gate_act[_name] = _act
+            if _act == "-" and _name in _locked_gates:
+                _locked_minus.add(_name)
+    minus_gates = frozenset(name for name, act in _last_gate_act.items() if act == "-") | _locked_minus
+    plus_gates = frozenset(name for name, act in _last_gate_act.items() if act == "+")
     ordered = sorted(rules, key=lambda r: (r.priority, r.id))
     pass_overrides: frozenset[str] = frozenset(
         k for k, v in (legacy_overrides or {}).items()
@@ -717,7 +728,7 @@ def decide_admit(
     )
 
 
-_LOW_SIGNAL_PROBES: frozenset[str] = frozenset({"probe:lib_origin_no_origin"})
+_LOW_SIGNAL_PROBES: frozenset[str] = frozenset({"probe:lib_origin_no_origin", "probe:replace_align"})
 
 
 def _should_write_trace(sig: CellSignals, compat_admit: bool, shadow_admit: bool) -> bool:
@@ -913,6 +924,12 @@ def apply_policy_page(
             if after != before:
                 rec.admit, rec.char, rec.channel = after
                 cnt["policy_changed"] += 1
+            if compat_res.admit and not engine_res.admit and engine_res.reason_code.startswith("hold:"):
+                _hid = engine_res.reason_code[5:]
+                _cur_d = list(rec.doubts or ())
+                if _hid and _hid not in _cur_d:
+                    _cur_d.append(_hid)
+                    rec.doubts = _cur_d
             target_admit = bool(engine_res.admit)
         elif eff_mode == "engine_tight":
             if compat_res.admit and not engine_res.admit:
@@ -921,6 +938,12 @@ def apply_policy_page(
                 if after != before:
                     rec.admit, rec.char, rec.channel = after
                     cnt["policy_changed"] += 1
+                if engine_res.reason_code.startswith("hold:"):
+                    _hid = engine_res.reason_code[5:]
+                    _cur_d = list(rec.doubts or ())
+                    if _hid and _hid not in _cur_d:
+                        _cur_d.append(_hid)
+                        rec.doubts = _cur_d
             elif not compat_res.admit and engine_res.admit:
                 cnt["policy_suppressed_0_to_1"] += 1
             target_admit = bool(compat_res.admit and engine_res.admit)
@@ -962,6 +985,8 @@ def apply_policy_page(
                 "hits": hits,
                 "pick": pick.char,
             }
+            if not engine_res.admit and engine_res.reason_code:
+                trace["reason"] = engine_res.reason_code
             if sc_trace is not None:
                 trace["scorer"] = sc_trace.to_compact_dict()
             ev = dict(rec.evidence or {})

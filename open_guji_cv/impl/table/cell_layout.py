@@ -140,10 +140,8 @@ def pick(m: np.ndarray, boxes: list[Box], p: np.ndarray) -> list[int]:
     if not boxes:
         return []
     keep = [i for i in range(len(boxes)) if p[i] >= P_MIN] or list(range(len(boxes)))
-    yy, xx = np.nonzero(m)
-    M = np.array([(xx >= x0) & (xx < x1) & (yy >= y0) & (yy < y1) for x0, y0, x1, y1 in (boxes[i] for i in keep)], np.float32)
-    ink = M.sum(1)
-    clash = M @ M.T > CLASH * np.minimum.outer(ink, ink)
+    ink, both = _shared(m, np.array([boxes[i] for i in keep]))
+    clash = both > CLASH * np.minimum.outer(ink, ink)
     np.fill_diagonal(clash, False)
     val = ink * p[keep]
     comp = _components(clash)
@@ -151,6 +149,16 @@ def pick(m: np.ndarray, boxes: list[Box], p: np.ndarray) -> list[int]:
     for g in comp:
         out += _best_set(g, clash, val)
     return sorted(keep[i] for i in out)
+
+
+def _shared(m: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """每个框里的墨数，每两个框共有的墨数。"""
+    s = np.pad(m.astype(np.int64), ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+    x0, y0, x1, y1 = b.T
+    a, c = np.maximum.outer(x0, x0), np.maximum.outer(y0, y0)
+    d, e = np.maximum(np.minimum.outer(x1, x1), a), np.maximum(np.minimum.outer(y1, y1), c)
+    both = s[e, d] - s[c, d] - s[e, a] + s[c, a]
+    return np.diag(both).copy(), both
 
 
 def _components(adj: np.ndarray) -> list[list[int]]:
@@ -210,6 +218,7 @@ MID_GAP, MID_GAP_BY = 0.3, 1.8    # 中线上的字，左右至少空这么多�
 MID_BIG = 1.3        # 或者比别的字大这么多倍
 BIG_BY = 1.3         # 大字比小字（取第 30 百分位）大这么多倍
 BIG_SPAN = 4.0       # 这样的大字最多占三条短行宽
+MID_ODD, MID_ODD_LONG = 1.2, 1.6   # 中线上一条里只挑出几个字的：比这一条别的字大这么多倍才算数（后者给三个字以上的短行）
 MID_SAME = 0.25      # 和两边一样大的，离中线不超过这么多字身
 ROW_GAP_MID = 0.1    # 中间上下有两个大字时的
 ROW_FAR = 0.45       # 中间有大字时，两排空出这么多字身就算两段
@@ -279,6 +288,18 @@ def _gaps(row: list[Box], mid: float) -> list[float]:
     return [max(0, q[0] - p[2]) for p, q in zip(row, row[1:]) if (_cx(p) < mid) == (_cx(q) < mid)]
 
 
+def _large(side: np.ndarray) -> np.ndarray:
+    """一格里的大字：比小字（取第 30 百分位）大 `BIG_BY` 倍的；「曰」「一」这类扁字多，小字的尺寸被拉低时，改按大小两堆分，两堆的
+    中位数也要差这么多倍。"""
+    out = side >= BIG_BY * float(np.percentile(side, 30))
+    v = np.sort(side)
+    if len(v) < 4:
+        return out
+    k = max(range(1, len(v)), key=lambda i: i * (len(v) - i) * (np.log(v[i:]).mean() - np.log(v[:i]).mean()) ** 2)
+    two = side >= v[k]
+    return two if np.median(v[k:]) >= BIG_BY * np.median(v[:k]) and two.sum() < out.sum() else out
+
+
 def _middle_boxes(boxes: list[Box], width: float, em: float) -> list[Box]:
     """夹在小字中间的大字（侯名、年数）。它和两边小字各说各的，不连读。三种样子：
 
@@ -289,7 +310,7 @@ def _middle_boxes(boxes: list[Box], width: float, em: float) -> list[Box]:
         return []
     side = np.array([_side(b) for b in boxes])
     cx = np.array([_cx(b) for b in boxes])
-    big = side >= BIG_BY * float(np.percentile(side, 30))
+    big = _large(side)
     if big.any() and not big.all():
         lo, hi = min(b[0] for b, g in zip(boxes, big) if g), max(b[2] for b, g in zip(boxes, big) if g)
         inn = (cx > lo) & (cx < hi)
@@ -318,9 +339,20 @@ def _middle_boxes(boxes: list[Box], width: float, em: float) -> list[Box]:
         if any(0 <= max(b[1] - q[3], q[1] - b[3]) + 0.2 * em <= 0.6 * em for q in mid):
             mid.append(b)
     if mid:
-        n = max(len(c) for c in _columns(rest))
+        n, line = max(len(c) for c in _columns(rest)), [b for b, k in zip(boxes, near) if k]
+        plain = float(np.median([_side(b) for b in mid])) < 1.4 * size
         # 疏排的竖行正好有一条在中线上：和别的行一样满，不是大字
-        return [] if len(mid) == near.sum() == n > 1 and float(np.median([_side(b) for b in mid])) < 1.4 * size and len(_columns(mid)) == 1 else mid
+        if plain and len(mid) == len(line) == n > 1 and len(_columns(line)) == 1:
+            return []
+        other = [_side(b) for b in line if b not in mid]
+        # 只有几个字碰巧离两边远，字又不比这一条别的字大：不拆开这一条
+        if plain and other and np.median([_side(b) for b in mid]) < (MID_ODD_LONG if n > 2 else MID_ODD) * np.median(other):
+            if len(line) >= max(2, n - (n > 3)) and len(_columns(line)) == 1:
+                return []
+            for q in _stacks(line, em):
+                if 0 < sum(b in mid for b in q) < len(q) <= n:
+                    mid = [b for b in mid if b not in q]
+        return mid
     if float(np.abs(cx[near] - width / 2).max()) > MID_SAME * em:
         return []
     r, l = (_columns([b for b in rest if (_cx(b) > width / 2) == k]) for k in (True, False))
@@ -360,7 +392,12 @@ def arrange(boxes: list[Box], width: float, em: float, left: float = 0.0) -> lis
             rows.append(Row(sorted(bl[0], key=lambda b: -_cx(b)), "h" if len(bl[0]) > 1 else "v"))
         else:
             rows += [Row(c) for c in _columns([b for q in bl for b in q])]
-    # 居中大字：比同段小字高的排在前面，否则排在后面
+    return put_big(rows, stacks, em)
+
+
+def put_big(rows: list[Row], stacks: list[list[Box]], em: float) -> list[Row]:
+    """居中大字插进小字的短行里：比同段小字高的排在前面，否则排在后面。"""
+    rows = list(rows)
     for g in stacks:
         y, big = min(b[1] for b in g), [Row(c, big=True) for c in _columns(g)]
         before = [i for i, r in enumerate(rows) if min(b[1] for b in r.boxes) < y + 0.3 * em]

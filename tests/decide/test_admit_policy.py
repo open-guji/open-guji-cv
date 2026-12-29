@@ -164,7 +164,10 @@ def test_compat_and_shadow_zero_diff_vs_final_gate():
         # 有 trail / 未放行 / probe 的格写入紧凑 decision_trace
         for idx in (1, 2, 3, 4):
             dt = recs[idx].evidence["decision_trace"]
-            assert set(dt) == {"mode", "compat", "shadow", "agree", "ind", "ind_n", "hits", "pick"}
+            expected_keys = {"mode", "compat", "shadow", "agree", "ind", "ind_n", "hits", "pick"}
+            if not dt["shadow"]:
+                expected_keys.add("reason")
+            assert set(dt) == expected_keys
             assert dt["mode"] == mode
             assert dt["compat"] is recs[idx].admit
             assert dt["ind_n"] == len(dt["ind"])
@@ -273,7 +276,7 @@ def test_ai_pin_probes_do_not_change_admit():
 
 def test_policy_mode_env_and_off(monkeypatch):
     monkeypatch.delenv("GUJI_ADMIT_POLICY_MODE", raising=False)
-    assert AP.policy_mode() == "compat"
+    assert AP.policy_mode() == "engine"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "off")
     assert AP.policy_mode() == "off"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "shadow")
@@ -285,7 +288,7 @@ def test_policy_mode_env_and_off(monkeypatch):
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "engine")
     assert AP.policy_mode() == "engine"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "bogus")
-    assert AP.policy_mode() == "compat"
+    assert AP.policy_mode() == "engine"
 
     rec = AdmitRec(id="b:1:1:1", slot=1, admit=False, char=None, channel=None)
     page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])])
@@ -1231,8 +1234,8 @@ def test_engine_preserves_held_char_and_blocks_text_only_guard_overrides():
 
 
 @pytest.mark.parametrize("cell_id", ["keben:2:1:1", "wenben:61:3:9"])
-def test_default_mode_never_flips_admission(monkeypatch, cell_id):
-    """缺省（不设环境变量）只记 trace、不改放行：engine 会拦的带风险放行格，缺省下原样放行。"""
+def test_default_mode_is_engine_with_compat_rollback(monkeypatch, cell_id):
+    """缺省（不设环境变量）已切至 engine：带实质风险（如 variant_tie）的格拦截并写 reason/doubts；设 compat 可一键回退。"""
     monkeypatch.delenv("GUJI_ADMIT_POLICY_MODE", raising=False)
 
     def page():
@@ -1241,9 +1244,103 @@ def test_default_mode_never_flips_admission(monkeypatch, cell_id):
         return PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])]), rec
 
     res, rec = page()
-    AP.apply_policy_page(res, mode="engine")
-    assert rec.admit is False          # 这个格 engine 确实会拦，下面的断言才有意义
-
-    res, rec = page()
     AP.apply_policy_page(res)
-    assert (rec.admit, rec.char, rec.channel) == (True, "千", "match_ref")
+    assert rec.admit is False
+    assert rec.evidence["decision_trace"]["reason"] == "hold:variant_tie"
+
+    monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "compat")
+    res_c, rec_c = page()
+    AP.apply_policy_page(res_c)
+    assert (rec_c.admit, rec_c.char, rec_c.channel) == (True, "千", "match_ref")
+
+
+def test_replace_align_and_early_doubts_do_not_overhold_admitted_cells():
+    """replace_align 降为 probe；早期通道拒绝/来历疑问不回溯打回已放行格，但待审格仍保留 risk 标签。"""
+    for d in ("replace_align", "match_ref_diff", "ref_lib_variant", "context_page_end", "iron_vs_ref"):
+        rec = AdmitRec(id="keben:2:1:5", slot=5, admit=True, char="甲", channel="rare_ref", doubts=[d])
+        sig = CS.extract_cell_signals(rec)
+        if d == "replace_align":
+            assert "probe:replace_align" in sig.probes
+            assert "risk:replace_align" not in sig.risks
+        else:
+            assert f"risk:{d}" not in sig.risks
+        res = AP.decide_admit(sig, mode="engine", current_admit=True, current_char="甲", current_channel="rare_ref")
+        assert res.admit is True, (d, res)
+
+    # 待审格（admit=False）仍保留早期疑问 risk 标签（replace_align 始终只作 probe）
+    rec_p = AdmitRec(id="keben:2:1:6", slot=6, admit=False, char="甲", channel=None, doubts=["replace_align", "ref_lib_variant"])
+    sig_p = CS.extract_cell_signals(rec_p)
+    assert "probe:replace_align" in sig_p.probes
+    assert "risk:ref_lib_variant" in sig_p.risks
+
+
+def test_engine_hold_sets_trace_reason_doubt_and_pending_reason(monkeypatch):
+    """engine/engine_tight 把 compat=True 拦成 False 时必须写入 decision_trace.reason、rec.doubts，且 classify 不落 unknown。"""
+    from open_guji_cv.steps import char_decide_reasons as CDR
+
+    rec = AdmitRec(id="keben:1:1:2", slot=1, admit=True, char="甲", channel="match_solo", doubts=[])
+    align = {"chars": [], "coord": [], "coord_conflict_ids": ["keben:1:1:2"]}
+    page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])])
+    AP.apply_policy_page(page, mode="engine", align=align, same_semantic_variant=lambda a, b: False)
+    assert rec.admit is False
+    dt = rec.evidence["decision_trace"]
+    assert dt["reason"] == "hold:coord_conflict"
+    assert "coord_conflict" in rec.doubts
+
+    c = CDR.Cell(id=rec.id, char=rec.char, ref=None, doubts=list(rec.doubts), evidence=dict(rec.evidence))
+    ctx = CDR.build_context([c])
+    assert CDR.classify(c, ctx) in CDR.final_reasons_set()
+    # 即使没有任何 RULES 命中，也必须回退到 near_form_guard 而非 unknown
+    monkeypatch.setattr(CDR, "RULES", {})
+    assert CDR.classify(c, ctx) == "near_form_guard"
+
+    # compat shadow 模式下也应记 reason 供 1->0 原因统计，且不改 doubts
+    rec2 = AdmitRec(id="keben:1:1:3", slot=1, admit=True, char="甲", channel="match_solo", doubts=[])
+    page2 = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec2])])
+    AP.apply_policy_page(
+        page2,
+        mode="compat",
+        align={"chars": [], "coord": [], "coord_conflict_ids": ["keben:1:1:3"]},
+        same_semantic_variant=lambda a, b: False,
+    )
+    assert rec2.admit is True
+    assert rec2.evidence["decision_trace"]["reason"] == "hold:coord_conflict"
+    assert "coord_conflict" not in rec2.doubts
+
+
+def test_superseded_non_locked_minus_gate_cleared_while_locked_stays():
+    """同一非锁定门先 '-' 后 '+' 时应不再作为活跃 minus_gates 拦截；LOCKED_HOLD 仍永久拦截。"""
+    import dataclasses
+
+    r_sup = AdmitRec(
+        id="tbook:1:2:1",
+        slot=1,
+        admit=True,
+        char="甲",
+        channel="rare_ref",
+        evidence={
+            "trail_base": [True, "甲", "rare_ref"],
+            "trail": [["rare_ref_sparse", "-", "甲", None], ["rare_ref_sparse", "+", "甲", "rare_ref"]],
+        },
+    )
+    sig_sup = CS.extract_cell_signals(r_sup, gm_rec={"candidates": [["甲", 0.99]], "verdict": "same"}, align_rec={"align_char": "甲", "align_op": "equal"})
+    # 清除 trail "-" 引起的 stale risk 后，仅验证 minus_gates 不再拦截：
+    sig_no_stale = dataclasses.replace(sig_sup, risks=sig_sup.risks - {"risk:rare_ref_sparse"})
+    assert AP.decide_admit(sig_no_stale, mode="engine", current_admit=True).admit is True
+
+    r_lock = AdmitRec(
+        id="tbook:1:2:2",
+        slot=2,
+        admit=True,
+        char="甲",
+        channel="match_ref",
+        evidence={
+            "trail_base": [True, "甲", "match_ref"],
+            "trail": [["ai_veto", "-", "甲", None], ["ai_veto", "+", "甲", "match_ref"]],
+        },
+    )
+    sig_lock = CS.extract_cell_signals(r_lock, gm_rec={"candidates": [["甲", 0.99]], "verdict": "same"}, align_rec={"align_char": "甲", "align_op": "equal"})
+    res_lock = AP.decide_admit(sig_lock, mode="engine", current_admit=True)
+    assert res_lock.admit is False
+    assert res_lock.reason_code == "hold:ai_veto"
+

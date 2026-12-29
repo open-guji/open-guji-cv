@@ -5,7 +5,7 @@ CV4 P3a-2（2026-11-28，Sheldon 定：收尾总是最后，直接给放行／�
 （align_ref／glyph_match／cell_shrink／row_segment／border_detect_gate／字形库）、同一个优先级顺序。
 
 - **只写第四步名下的原因**（enum 副本 `ops/pending_reasons.json` 里 `owner == "CV4"` 的值，见 `FINAL_PENDING_REASONS`）。
-  按优先级第一个命中的原因若归别人（切分 S、遮挡 D、库刻例 L02／L04、复审 X02–X04……），这格写 `None`：
+  按优先级第一个命中的原因若归别人（切分 S、遮挡 D、库刻例 L02／L04、复审 X02–X03……），这格写 `None`：
   manager 自判类照旧覆盖，缺或 `unknown` 回退 `reasons_for_pending` 反推；过渡期两边都算，出差异表。
 - 已放行的格、排除名单上的格一律 `None`。`form_src`（选形来源）每个非排除格都写。
 - 不放行、不改字，只读本页的产物与 `PageAdmit`（`stamp_page`）；写进 `AdmitRec` 的三个字段（缺省 None，None 不落盘）。
@@ -489,9 +489,8 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
     "stage_missing": lambda c, x: bool(c.stage_gap),
     "ruling_conflict": lambda c, x: bool(c.codes & {"src_code_conflict", "seed_wenyi_conflict"}),
     "vision_flagged": lambda c, x: "vision_flag" in c.codes,
-    # 复审类（machine_changed／recheck）只在待审单上有字段（recheck／note），收尾产物里没有：永不中
+    # 复审类（machine_changed）只在待审单上有字段（recheck／note），收尾产物里没有：永不中
     "machine_changed": lambda c, x: False,
-    "recheck": lambda c, x: False,
     "manual_cells_remapped": lambda c, x: PIN_REMAPPED_DOUBT in c.codes,
     "seg_defect": lambda c, x: c.src == SELFCHECK_SRC or (bool(c.codes & {"seg_defect"}) and not c.strong_agree)
         or JIAZHU_UNEVEN in c.codes or (c.wide and not c.strong_agree and not c.top_clear)
@@ -681,6 +680,15 @@ def classify(c: Cell, ctx: Context) -> str:
         if r == "lib_unrecognized" and c.bleed and lib_unrecognized_kind(c, ctx) == "lib_diff":
             return "seg_defect"
         return r
+    dt = (c.evidence or {}).get("decision_trace")
+    if (
+        isinstance(dt, dict)
+        and dt.get("mode") in ("engine", "engine_tight")
+        and dt.get("compat") is True
+        and dt.get("shadow") is False
+        and str(dt.get("reason") or "").startswith("hold:")
+    ):
+        return "variant_pair" if c.has_ref and "variant" in str(dt.get("reason")) else "near_form_guard"
     return "unknown"
 
 

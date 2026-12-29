@@ -10,7 +10,7 @@
 - `C1`（checks 阶段，原 `checks_phase` 里 stroke_veto…ref_diff_hold 一段）：笔画反向护栏、字形对改放、参校错表、简体字闸、
   异体对近平分、简笔俗字平分、机器≠参校通道拦。
 - `C2`（holds 阶段，原 `holds_phase` 里 iron_near_pair…near_agree 一段，现共 11 道闸）：铁证近形对近平手、差一横字对无参照、字组异体弱证据、夹注不齐、
-  字框几何、扁条、细长竖条旗、一框吞两字、过小框、无整理本字的一二三、3b 近字组结论冲突。**次序固定**：iron_near_pair → near_pair_noref → group_flow_variant_weak → jiazhu_uneven → seg_box → flat_bar → scratch_suspect → tall_box → small_box → noref_bar → near_agree；
+  字框几何、扁条、细长竖条旗、一框吞两字、过小框、无整理本字的一二三、3b 近字组结论冲突。**次序固定**：iron_near_pair → near_pair_noref → iron_noref → group_flow_variant_weak → jiazhu_uneven → seg_box → flat_bar → scratch_suspect → tall_box → small_box → noref_bar → near_agree；
   jiazhu_uneven、seg_box 对未放行格也写 doubts／evidence，不能改成「已降过就跳过」。
 """
 from __future__ import annotations
@@ -32,6 +32,7 @@ from .seed_admit_lanes import (
     _group_flow_variant_weak_pass,
     _iron_near_pair_pass,
     _near_pair_noref_pass,
+    _iron_noref_pass,
     _pair_form_pass,
     _ref_conv_pass,
     _ref_diff_hold_pass,
@@ -47,7 +48,7 @@ _score.install(globals())     # 证据计分一期：块里各遍的变化记进
 
 #: 块名 → 说明；`seed_admit_post` 按块名调用
 GATE_BLOCKS = {
-    "C2": "holds 阶段（13 道）：iron_near_pair → near_pair_noref → group_flow_variant_weak → jiazhu_uneven → seg_box → flat_bar → scratch_suspect → tall_box → small_box → noref_bar → seal_channel_guard → ghost_u_jump → near_agree",
+    "C2": "holds 阶段（14 道）：iron_near_pair → near_pair_noref → iron_noref → group_flow_variant_weak → jiazhu_uneven → seg_box → flat_bar → scratch_suspect → tall_box → small_box → noref_bar → seal_channel_guard → ghost_u_jump → near_agree",
     "C1": "checks 阶段：stroke_veto → pair_form → ref_error → ref_simplified → variant_tie → simp_tie → ref_diff_hold",
 }
 
@@ -122,6 +123,12 @@ def holds_downgrade_block(ctx, page, p, *, out, mmap, mmap_raw, amap, dmap, csta
         d_np = _near_pair_noref_pass(ctx, page, out, amap, frozenset(frozenset(q) for q in p.iron_near_pair_pairs))
         n_auto -= d_np
         n_review += d_np
+    if p.iron_noref_hold:
+        # 铁证单证据闸（降，CV0 12-29，缺省开、不分书）：iron 放行、整理本与坐标对位都不撑 → 送审，疑问码 iron_noref
+        d_nr = _iron_noref_pass(ctx, page, out, amap, _coord_refs(ctx, page, coord_cache) if any(
+            r.admit and r.channel == "iron" for col in out for r in col.chars or []) else {})
+        n_auto -= d_nr
+        n_review += d_nr
     if p.group_flow_variant_weak_margin > 0:
         # 字组放行异体弱证据闸（降，CV4 12-22，缺省开、不分书）：group_flow 放的字在组里有登记异体伴字、整理本不撑、解法 margin 太小 → 送审，疑问码 iron_near_pair
         d_gw = _group_flow_variant_weak_pass(ctx, page, out, amap, p.group_flow_variant_weak_margin)

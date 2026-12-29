@@ -289,3 +289,34 @@ def test_index_structure_ignores_empty_cells(tmp_path):
     p.write_text("".join(_json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     assert index_structure(p) == {"1": [(1, 0), (1, 2)]}
     assert index_structure(p, cell_types=None) == {"1": [(1, 0), (1, 1), (1, 2)]}
+
+
+def test_label_page_variant_fold_preserves_unfolded_gold_and_op():
+    from open_guji_cv.clustering.align_eval import build_ngram_index
+    from open_guji_cv.clustering.align_label import label_page
+    corpus = "天地玄黃宇宙洪荒日月為霜金生麗水玉出崑岡劍號巨闕珠稱夜光"
+    page_text = corpus.replace("為", "爲")
+    slots = [(1, i + 1, ch) for i, ch in enumerate(page_text)]
+    vmap = {"為": "爲"}
+    idx = build_ngram_index(corpus, variant_map=vmap)
+    labs, ok = label_page("1", slots, "b", corpus, idx, variant_map=vmap)
+    assert ok
+    by_id = {x.instance_id: x for x in labs}
+    pos = corpus.index("為") + 1
+    lab = by_id[f"b:1:1:{pos}"]
+    # 返回的 gold 保留参校本原字「為」，不写归一字；因原字不同，op 仍记 replace 供 lib_gate 把关
+    assert lab.hyp == "爲" and lab.char == "為" and lab.op == "replace"
+
+
+def test_label_page_skips_wildcard_gold():
+    from open_guji_cv.clustering.align_eval import build_ngram_index
+    from open_guji_cv.clustering.align_label import label_page
+    corpus = "天地玄黃宇宙洪荒日月盈昃辰宿列張寒來暑往秋收冬藏"
+    wc_corpus = corpus[:10] + "〓" + corpus[11:]
+    slots = [(1, i + 1, ch) for i, ch in enumerate(corpus)]
+    idx = build_ngram_index(wc_corpus, wildcard="〓")
+    labs, ok = label_page("1", slots, "b", wc_corpus, idx, wildcard="〓")
+    assert ok
+    assert all(x.char != "〓" for x in labs)
+    assert len(labs) == len(corpus) - 1
+

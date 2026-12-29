@@ -599,6 +599,30 @@ def _near_pair_noref_pass(ctx: RunContext, page: int, out: list, amap: dict, pai
         ctx.log(f"seed_admit p{page}: 差一横字对无整理本对位 {len(hits)} 格退回待审（doubt iron_near_pair）：{'；'.join(hits)}")
     return n
 
+def _iron_noref_pass(ctx: RunContext, page: int, out: list, amap: dict, coord_refs: dict) -> int:
+    """铁证单证据闸（只降级，CV0 2026-12-29；`SeedAdmitParams.iron_noref_hold`，缺省开）。→ 降级格数。
+
+    已放行、通道 `iron`、非人裁、整理本没有对位字的格，坐标对位字也不是放行字 → 退回待审（疑问码 `iron_noref`）。
+    这样的格只有字库比对一条证据。盲看 44 格错 7（手当子、人当亼、下当卜等，多是库里没有这个字形，拿最像的顶上）。
+    文意步在这类格上几乎都弃权，顶不了第二证据。"""
+    n = 0
+    hits: list[str] = []
+    for col in out:
+        for rec in col.chars or []:
+            if not rec.admit or not rec.char or rec.provenance == "human" or rec.channel != "iron":
+                continue
+            if (amap.get(rec.id) or (None,))[0] or coord_refs.get(rec.id) == rec.char:
+                continue
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["iron_noref"]))
+            _demote(rec, "iron_noref")
+            hits.append(f"{rec.id}「{rec.char}」")
+            rec.admit, rec.channel, rec.provenance = False, None, ""
+            n += 1
+    if hits:
+        ctx.log(f"seed_admit p{page}: 铁证无整理本对位、无第二证据 {len(hits)} 格退回待审（doubt iron_noref）：{'；'.join(hits)}")
+    return n
+
+
 def _group_flow_variant_weak_pass(ctx: RunContext, page: int, out: list, amap: dict, margin: float) -> int:
     """字组放行（`group_flow`）的异体弱证据闸（只降级，CV4 2026-12-22，脉经1 1:5:6:12 原图刻「敘」被放成「叙」；`SeedAdmitParams.group_flow_variant_weak_margin`，缺省 0.10，0 关）。→ 降级格数。
 

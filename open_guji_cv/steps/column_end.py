@@ -120,7 +120,7 @@ class ColumnEndStep(Step):
         consumes=("column_windows", "column_raw", "column_bands", "column_banded"),
         produces=("column_ends", "column_image"),
         params=ColumnEndParams,
-        code_deps=("open_guji_cv.seg.warp", "open_guji_cv.seg.profile", "open_guji_cv.impl.keben.column", "open_guji_cv.impl.keben.border",
+        code_deps=("open_guji_cv.seg.warp", "open_guji_cv.seg.profile", "open_guji_cv.seg.char_bar", "open_guji_cv.impl.keben.column", "open_guji_cv.impl.keben.border",
                    "open_guji_cv.seg.polyline", "open_guji_cv.seg.frame_types", "open_guji_cv.impl.keben.column_triage"),
         # 双线版框剥第二道读册配置（2026-09-26）——改 yaml 要让列图过期
         book_deps=("frame_layers", "outer_gap"),

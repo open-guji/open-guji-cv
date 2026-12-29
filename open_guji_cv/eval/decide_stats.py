@@ -176,6 +176,7 @@ def decide_stats(vol_dir: str | Path, ai_cells: set | None = None) -> dict[tuple
         # 策略引擎 decision_trace 聚合（缺键时省略不伪造 0）
         signal_hits: Counter[str] = Counter()
         policy_hits: Counter[str] = Counter()
+        policy_1_to_0_reasons: Counter[str] = Counter()
         for r in cells:
             dt = (r.get("evidence") or {}).get("decision_trace")
             if not isinstance(dt, dict):
@@ -184,10 +185,14 @@ def decide_stats(vol_dir: str | Path, ai_cells: set | None = None) -> dict[tuple
                 signal_hits[str(sname)] += 1
             for hname in set(dt.get("hits") or ()):
                 policy_hits[str(hname)] += 1
+            if dt.get("compat") is True and dt.get("shadow") is False and dt.get("reason"):
+                policy_1_to_0_reasons[str(dt["reason"])] += 1
         for sname, cnt in sorted(signal_hits.items()):
             out[("decide_evidence", f"signal_hit.{sname}")] = Stat(cnt, "cells", n)
         for hname, cnt in sorted(policy_hits.items()):
             out[("decide_evidence", f"policy_hit.{hname}")] = Stat(cnt, "cells", n)
+        for rname, cnt in sorted(policy_1_to_0_reasons.items()):
+            out[("decide_evidence", f"policy_1_to_0_reason.{rname}")] = Stat(cnt, "cells", n)
         # 放行证据账（evidence.ledger，char_decide_reasons.build_ledger）：仅对 admit=True 且带 ledger 的格统计精确类 c
         ledgers = [
             led for r in adm

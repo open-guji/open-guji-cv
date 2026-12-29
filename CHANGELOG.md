@@ -3,7 +3,20 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下追加条目。
 
-## [未发版]
+## [0.12.56] - 2026-12-29
+
+> 紧接 `v0.12.55`。**放行缺省模式切至 `engine`**（`admit_policy.DEFAULT_MODE = "engine"`，可设 `GUJI_ADMIT_POLICY_MODE=compat` 秒级回退）。**要配新底库 `b54`**（`variants.pairkind.tsv`、`shape_pairs.json`、`v2.json` 更新了 `夶𡘋`、`傅𫝊`），钉了底库的册升级后须改钉。指纹变更：`column_warp`、`char_decide`、`cell_state`、`group_decision`、`table_chars`、`table_order` 起过期。
+
+- PATCH（CV4 12-29，#3042，**放行缺省模式切至 `engine`**；**指纹变更：`char_decide`、`cell_state`、`group_decision` 起过期**）：`admit_policy.DEFAULT_MODE` 从 `compat` 切为 `engine`（保留 `GUJI_ADMIT_POLICY_MODE=compat|engine_tight` 秒级回退；不改 `SeedAdmitParams` / `params_hash`）。清理信息性疑问误拦：`replace_align` 移至 `PROBE_ONLY`（`probe:replace_align`）；24 个早期通道/来历疑问码（`match_ref_diff`、`variant_indirect`、`ref_lib_variant*`、`context_*` 等）在格已正式放行（`admit=True`）时不再回溯打成 `SOFT_RISK`。`96mid1ogzk/01` 默认 `engine` 金丝雀（`#32776`）对 `compat`（`#32770`）：`wrong_admit=0/1,094`、`admit_rate=0.9104`（放对 `996` vs `997`，`-0.09 pp`）、`final_top1_ok=0.9452`、`c4_marked_admitted: 2 → 0`。
+- PATCH（CV4 12-29，#3038，`engine` 拦截原因与 `pending_reason` 补齐；**指纹变更：`char_decide` 起过期**）：`evidence["decision_trace"]` 在 `engine` 拦截时必写 `reason=hold:<rule>` 并写入 `rec.doubts`；`char_decide_reasons.classify()` 对 `hold:*` 映射到既有 CV4 枚举（`variant_pair` / `near_form_guard`，零 manager 契约漂移）；`_evaluate_engine()` 清理已被后续 `+` 覆盖的非锁定 `minus_gates`（`LOCKED_HOLD` 仍永久锁定）；`eval/decide_stats.py` 汇总 `policy_1_to_0_reason.*`。
+- PATCH（CV2 12-29，「一二三」与首末字的横；**指纹变更：`column_warp` 起过期**（`column_warp`／`column_band` 只是代码哈希变，产物不变））：丢横的三条路各补一处。① 笔画归属：该是一二三的格直接数横，不问认字模型（`stroke_owner.bar_count`；出表修订号 2，跑过的页会重看）；② 2c 抹版框线时，要抹的行里孤零零居中、紧接着里面又是一道横的是「二三」的横，留下（新 `seg/char_bar.py`）；③ 同样的横落在首末格外面时并进格（`end_absorb.bar_outside`）。另外第四步换备选时，挪过横的格若已有裁定、裁的字正是整理本字，裁定跟着换过去，不再因补回一横后框变高而判「人裁会丢」不换（後漢書 17:5:8「民三」；`char_decide` 起也过期）。三史与史記 145 册看图找出 131 处真切错；数字与做法见 `doc/2-切字/笔画归属.md`「一二三专项」。
+
+- PATCH（形近字线 12-29，用户定；**要配新底库**；**指纹变更：代码 0 步；册改钉新底库后读语料的步起过期**）：补登 傅𫝊（不同字，`shape_pairs.json`、字对关系表 C 一行，真源 hanzi 仓）。用户 12-29 定 𫝊、傳 同义，傅 是另一个字；原来只登了 傅傳、傳𫝊，约 30 个 傅／𫝊 待审格没有规则管。登记表 1,430 → 1,431 组。
+- PATCH（CV2 12-29，表格：认出字以后重分正文和注；居中大字认得更准；**指纹变更：`table_chars`、`table_order` 起过期**，两步都缺省关、没有书开）：`table_order` 按「集解」「索隱」「師古曰」这类起头字分正文和注，金标页上分对的字 98.8%（照字大小分是 90%）；`cell_layout` 认居中大字时，小字里扁字多也不误判。做法见 `doc/design/表格处理-CV1到4步.md` 5.8
+- PATCH（CV2 12-29，表格：中间一条疏排短行不再拆开；**指纹变更同上一条**）：切字时不再把正好在竖栏中线上的一条疏排短行拆成居中大字（漢書 08、09 冊备选页短行全对的格 88%→95%、96%）；`table_order` 先读居中的「六世」「濟北」，验收页整格次序一样的 96.8%→97.6%。
+- PATCH（CV0 12-29，铁证单证据闸；收紧，只放→审）：`seed_admit.iron_noref_hold`（缺省开）。`iron` 放行而整理本与坐标对位都没有这个字的格留待审（疑问码 `iron_noref`）。盲看 44 格错 7；11 册约 34 万放行格里这样的格 78 个。**指纹变更：char_decide／cell_state／group_decision 起过期**（随下一版）；出过 v0.1 的册不为此重跑。
+
+- PATCH（CV2 12-29，表格：认出字以后再定一次格内读序；挑框提速；**指纹变更：`table_chars` 起过期**（代码哈希，切出来的框和读序不变），这步缺省关、没有书开）：新 Step `table_order`（缺省关、不在缺省管线，产物 `table_order`），上下两排对得齐、横竖分不出的格按哪种读法连得成话来定，模型 `table_read_order_v1`（R2）。验收 80 页喂金标框和字，整格次序一样的格 94.7%→96.5%。`cell_layout.pick` 算框与框共有墨数改用积分图，结果相同。做法见 `doc/design/表格处理-CV1到4步.md` 5.8
 
 ## [0.12.55] - 2026-12-28
 
