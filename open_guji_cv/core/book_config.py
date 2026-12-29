@@ -218,9 +218,21 @@ def group_data_root(ws: Path | None = None) -> Path | None:
     return r if r.is_dir() else None
 
 
+#: 组配置顶层可写 `shared_models: <N>`：这版组配置配哪一套组共用模型（`config/group/models/v<N>`）。书升组版本就一起带上，
+#: 不用每本书再写 `groups.model`。只给 `group_model_refs` 看，不进生效配置。
+SHARED_MODELS_KEY = "shared_models"
+
+
 def group_model_refs(defaults: dict) -> list[tuple[str, int]]:
-    """书在 `groups.model` 里点名要用的组共用模型：`[("wenyuange", 1)]`；不带版本的只登记、不列。"""
-    return [parse_group_ref(x, "groups.model") for x in book_groups(defaults)["model"] if "@" in x]
+    """本书用的组共用模型 `[("wenyuange", 1)]`，前面的盖过后面的：书在 `groups.model` 里点名的，再是所钉组配置写的
+    `shared_models`。不带版本的只登记、不列；书点名了同一组就只用书点的那一套。"""
+    gs = book_groups(defaults)
+    out = [parse_group_ref(x, "groups.model") for x in gs["model"] if "@" in x]
+    if gs["config"] is not None and gs["config"][0] not in {n for n, _ in out}:
+        n = _read_group(*gs["config"])[0].get(SHARED_MODELS_KEY)
+        if n is not None:
+            out.append((gs["config"][0], n))
+    return out
 
 
 def group_models_path(name: str, version: int, root: Path | None = None) -> Path:
@@ -229,7 +241,7 @@ def group_models_path(name: str, version: int, root: Path | None = None) -> Path
 
 
 def group_model_roots(ws: Path | None = None) -> list[Path]:
-    """本书点了名的组共用模型目录；没点名返回空。点了名而本机没有 → 报错（悄悄退回会换判法）。"""
+    """本书用的组共用模型目录（`group_model_refs`）；没有返回空。点了名而本机没有 → 报错（悄悄退回会换判法）。"""
     from .workspace import active_branch, borrowed_root, data_root
     d = data_root(ws)
     if d is None or not (Path(d) / "config" / "book_defaults.yaml").is_file():
@@ -238,13 +250,13 @@ def group_model_roots(ws: Path | None = None) -> list[Path]:
     for name, ver in group_model_refs(load_defaults(Path(d) / "books" / "_.yaml")):
         p = group_models_path(name, ver, borrowed_root(group_ws(name), active_branch(ws)))
         if not p.is_dir():
-            raise BookConfigError(f"书配置点了组共用模型 {name}@{ver}，但本机没有 {p}：先 guji db pull")
+            raise BookConfigError(f"书配置或所钉的组配置点了组共用模型 {name}@{ver}，但本机没有 {p}：先 guji db pull")
         out.append(p)
     return out
 
 
 def data_roots(ws: Path | None = None) -> list[Path]:
-    """相对数据文件的查找根，先本书、再点名的组共用模型、后所属组：`[数据目录, 组模型…, 组副本]`（没有的不列）。前面的盖过后面的。"""
+    """相对数据文件的查找根，先本书、再用到的组共用模型、后所属组：`[数据目录, 组模型…, 组副本]`（没有的不列）。前面的盖过后面的。"""
     from .workspace import data_root
     out = [d for d in (data_root(ws), *group_model_roots(ws), group_data_root(ws)) if d is not None]
     return out
@@ -279,8 +291,7 @@ def check_group_layer(d: dict, where: str) -> None:
             raise BookConfigError(f"{where} 的 params.group_decision.handling.*.methods 不许写在组里（methods 只许书里收紧）")
 
 
-def load_group(name: str, version: int, root: Path | None = None) -> dict:
-    """读组配置（去掉 `meta:`），查禁写键。副本缺了报错。"""
+def _read_group(name: str, version: int, root: Path | None = None) -> tuple[dict, Path]:
     p = group_config_path(name, version, root)
     if not p.is_file():
         raise BookConfigError(
@@ -289,7 +300,16 @@ def load_group(name: str, version: int, root: Path | None = None) -> dict:
     d = load_yaml_cached(p) or {}
     if not isinstance(d, dict):
         raise BookConfigError(f"{p} 顶层应是映射")
-    d = {k: v for k, v in d.items() if k != "meta"}
+    n = d.get(SHARED_MODELS_KEY)
+    if n is not None and (not isinstance(n, int) or isinstance(n, bool) or n < 1):
+        raise BookConfigError(f"{p} 的 {SHARED_MODELS_KEY}: 要是正整数（组共用模型第几套），收到 {n!r}")
+    return d, p
+
+
+def load_group(name: str, version: int, root: Path | None = None) -> dict:
+    """读组配置（去掉 `meta:` 与 `shared_models:`），查禁写键。副本缺了报错。"""
+    d, p = _read_group(name, version, root)
+    d = {k: v for k, v in d.items() if k not in ("meta", SHARED_MODELS_KEY)}
     check_group_layer(d, f"组配置 {name}@{version}（{p}）")
     return d
 
