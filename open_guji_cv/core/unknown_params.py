@@ -25,12 +25,6 @@ _EXTERNAL: dict[str, tuple[str, ...]] = {
     "char_decide": ("pure_meaning_pairs", "ref_carved_pairs", "in_name_ok_words"),
 }
 
-#: 早删掉的键，各书写的值不一、登不进公共退役表（那张表要一个固定值）：只提示、不停。
-#: 全唐文册 yaml 还写着这三个，`group_flow_ref_alias` 交单 params 也常带。
-_DEAD: dict[str, tuple[str, ...]] = {
-    "char_decide": ("group_flow_ref_alias", "ji_yi_si_review", "ji_yi_si_ctx_rule"),
-}
-
 _WARNED: set[str] = set()
 
 
@@ -44,6 +38,12 @@ class UnknownParamError(ValueError):
     """配置里有 cv 不认的参数键。消息直接给人看。"""
 
 
+def _dropped(sid: str) -> list[str]:
+    """早删、只提示的键（`retired_params.DROPPED`）。"""
+    from .retired_params import DROPPED
+    return [k.split(".", 1)[1] for k in DROPPED if k.startswith(sid + ".")]
+
+
 def accepted(sid: str) -> set[str]:
     """这一步认得的键。"""
     from .pipeline import FIELD_COPIES, LEGACY_PARAM_COPIES
@@ -54,7 +54,7 @@ def accepted(sid: str) -> set[str]:
         step = STEPS.get(s)
         return set(step.spec.params.model_fields) if step and step.spec.params else set()
 
-    out = fields(sid) | set(_ALIASES.get(sid, ())) | set(_EXTERNAL.get(sid, ())) | set(_DEAD.get(sid, ()))
+    out = fields(sid) | set(_ALIASES.get(sid, ())) | set(_EXTERNAL.get(sid, ())) | set(_dropped(sid))
     out |= {k.split(".", 1)[1] for k in RETIRED if k.startswith(sid + ".")}
     step = STEPS.get(sid)
     if step and step.spec.params:        # 参数类所在模块自己的退役表（char_decide、row_segment）；不 import steps，免得 core 反向依赖
@@ -87,7 +87,7 @@ def check(layers: list[tuple[str, dict]], book_id: str = "") -> None:
     from .pipeline import rehome_params
     for name, layer in layers:
         for sid, kv in rehome_params(layer or {}).items():
-            for k in _DEAD.get(sid, ()):
+            for k in _dropped(sid):
                 if isinstance(kv, dict) and kv.get(k) is not None:
                     _warn_once(f"册 {book_id}：{sid}.{k}（{name}）早已删掉、不生效，请从配置里去掉")
     bad = unknown_keys(layers)

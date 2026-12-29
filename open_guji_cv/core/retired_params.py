@@ -156,6 +156,15 @@ RETIRED.update({
 })
 
 
+#: 早删、没有固定值的键（各书写的值不一，进不了上面的表）：写了只提示、不停跑（`core/unknown_params.py`）。
+#: 删掉时起就不再生效，这里只为旧配置不被「不认键」拦下。`"步.字段"` → 出处。
+DROPPED: dict[str, str] = {
+    "char_decide.group_flow_ref_alias": "0.10.0 删（#2158 清理形近字组旧代码）。注意：全唐文册配置还写着 {間:閒}，自那版起不生效",
+    "char_decide.ji_yi_si_review": "并进 group_flow（group_flow-S6）后删；库里只见 true",
+    "char_decide.ji_yi_si_ctx_rule": "并进 group_flow（group_flow-S6）后删；库里只见 true",
+}
+
+
 class RetiredParamError(ValueError):
     """配置里写了退役参数的非登记值。消息直接给人看。"""
 
