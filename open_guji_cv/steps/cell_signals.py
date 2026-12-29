@@ -83,7 +83,6 @@ _REF_ONLY_PROBE_MAP: dict[str, str] = {
 _DOUBT_TO_RISK: dict[str, str] = {
     "excluded": "risk:excluded",
     "near_form": "risk:near_form",
-    "replace_align": "risk:replace_align",
     "solo_ctx_veto": "risk:solo_ctx_veto",
     "solo_coord_dissent": "risk:solo_coord_dissent",
     "solo_self_exemplar": "risk:solo_self_exemplar",
@@ -193,6 +192,35 @@ _TRAIL_DEMOTE_ALIASES: dict[str, str] = {
     "ai_not_a_char": "ai_veto",
     "ref_error_table": "ref_error",
 }
+
+#: 早期通道尝试或纯来历说明留下的疑问码：若格已被后续通道正式放行（admit=True）且未落 trail "-"，
+#: engine 不得把这些历史标签当成拦截型 SOFT_RISK 回溯打回待审；待审格（admit=False）仍保留全量 risk 标签。
+_EARLY_CHANNEL_DOUBTS: frozenset[str] = frozenset({
+    "match_ref_diff",
+    "variant_indirect",
+    "ref_lib_variant",
+    "ref_lib_variant_indirect",
+    "ref_lib_variant_unsure",
+    "ref_ctx_lib_dissent",
+    "ref_hint_dissent",
+    "ref_unsure_cov",
+    "ref_lib_coord_dissent",
+    "context_page_end",
+    "context_lib_dissent",
+    "context_vs_ref",
+    "context_garble_guard",
+    "context_guard",
+    "context_blank_cell",
+    "context_tall_cell",
+    "iron_vs_ref",
+    "iron_vs_ctx",
+    "iron_confusable_ref",
+    "iron_ex_missing",
+    "solo_ctx_veto",
+    "solo_coord_dissent",
+    "replace_form",
+    "pure_meaning_pair",
+})
 
 
 def _get(obj: Any, key: str, default: Any = None) -> Any:
@@ -865,6 +893,7 @@ def _extract_tags(
     trail: tuple[tuple[str, str, Optional[str], Optional[str]], ...],
     target_char: Optional[str],
     *,
+    admit: bool = False,
     same_semantic_variant: Optional[Callable[[str, str], bool]] = None,
 ) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
     supports: set[str] = set()
@@ -882,6 +911,11 @@ def _extract_tags(
     resolved_nonchar = source.channel in ("seal", "blank_ink") and target_char is None
     for d in doubts:
         if d == "blank_ink" and resolved_blank_ink:
+            continue
+        if d == "replace_align":
+            probes.add("probe:replace_align")
+            continue
+        if admit and d in _EARLY_CHANNEL_DOUBTS:
             continue
         tag = _DOUBT_TO_RISK.get(d)
         if tag:
@@ -1262,6 +1296,7 @@ def extract_cell_signals(
     )
     supports, risks, probes = _extract_tags(
         source, geom, cand, ev, doubts, trail, target_char,
+        admit=bool(_get(rec, "admit")),
         same_semantic_variant=same_semantic_variant,
     )
 
