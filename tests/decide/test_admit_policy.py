@@ -1386,3 +1386,86 @@ def test_ref_lib_diff_early_doubt_and_policy_section():
     assert extra["policy_audit"]["1_to_0_by_reason_outcome"] == {"hold:variant_tie": {"拦住·首选对": 1}}
     assert extra["policy_audit"]["0_to_1_by_reason_outcome"] == {"admit:dual_independent": {"放对": 1}}
 
+
+def test_mixed_admit_gates_and_ref_lib_coord_conflict():
+    """near_knn 等混合通道 '+' 放行不再落 hold:no_support；coord_conflict 仅在强 ref_lib 一致时豁免。"""
+    # 1. near_knn '+' admits; later '-' re-holds
+    r_knn_ok = AdmitRec(
+        id="tbook:1:4:1",
+        slot=1,
+        admit=True,
+        char="荷",
+        channel="near_knn",
+        evidence={"trail_base": [False, "荷", None], "trail": [["near_knn", "+", "荷", "near_knn"]]},
+    )
+    sig_knn_ok = CS.extract_cell_signals(r_knn_ok)
+    res_knn_ok = AP.decide_admit(sig_knn_ok, mode="engine", current_admit=True)
+    assert res_knn_ok.admit is True
+
+    r_knn_rev = AdmitRec(
+        id="tbook:1:4:2",
+        slot=2,
+        admit=False,
+        char="荷",
+        channel=None,
+        evidence={
+            "trail_base": [False, "荷", None],
+            "trail": [["near_knn", "+", "荷", "near_knn"], ["near_knn", "-", "荷", None]],
+        },
+    )
+    sig_knn_rev = CS.extract_cell_signals(r_knn_rev)
+    res_knn_rev = AP.decide_admit(sig_knn_rev, mode="engine", current_admit=False)
+    assert res_knn_rev.admit is False
+
+    # 2. coord_conflict overridden ONLY for strong ref_lib (same, gap >= 0.03, base_admit=True)
+    r_rl_strong = AdmitRec(
+        id="tbook:1:4:3",
+        slot=3,
+        admit=True,
+        char="棘",
+        channel="ref_lib",
+        doubts=["coord_conflict"],
+    )
+    sig_rl_strong = CS.extract_cell_signals(
+        r_rl_strong,
+        gm_rec={"candidates": [["棘", 0.96], ["刺", 0.90]], "verdict": "same"},
+        align_rec={"align_char": "棘", "align_op": "equal"},
+        coord_conflict=True,
+    )
+    assert AP.decide_admit(sig_rl_strong, mode="engine", current_admit=True).admit is True
+
+    # 3. coord_conflict MUST still hold when verdict != same, gap < 0.03, channel != ref_lib, or base_admit=False
+    sig_rl_tiny = CS.extract_cell_signals(
+        r_rl_strong,
+        gm_rec={"candidates": [["棘", 0.96], ["刺", 0.955]], "verdict": "same"},
+        align_rec={"align_char": "棘", "align_op": "equal"},
+        coord_conflict=True,
+    )
+    assert AP.decide_admit(sig_rl_tiny, mode="engine", current_admit=True).admit is False
+
+    sig_rl_diff = CS.extract_cell_signals(
+        r_rl_strong,
+        gm_rec={"candidates": [["棘", 0.96], ["刺", 0.80]], "verdict": "diff"},
+        align_rec={"align_char": "棘", "align_op": "equal"},
+        coord_conflict=True,
+    )
+    assert AP.decide_admit(sig_rl_diff, mode="engine", current_admit=True).admit is False
+
+    assert AP.decide_admit(sig_rl_strong, mode="engine", current_admit=False).admit is False
+
+    r_mr = AdmitRec(
+        id="tbook:1:4:4",
+        slot=4,
+        admit=True,
+        char="棘",
+        channel="match_ref",
+        doubts=["coord_conflict"],
+    )
+    sig_mr = CS.extract_cell_signals(
+        r_mr,
+        gm_rec={"candidates": [["棘", 0.96], ["刺", 0.80]], "verdict": "same"},
+        align_rec={"align_char": "棘", "align_op": "equal"},
+        coord_conflict=True,
+    )
+    assert AP.decide_admit(sig_mr, mode="engine", current_admit=True).admit is False
+

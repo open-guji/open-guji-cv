@@ -466,6 +466,7 @@ def _evaluate_engine(
                 _locked_minus.add(_name)
     minus_gates = frozenset(name for name, act in _last_gate_act.items() if act == "-") | _locked_minus
     plus_gates = frozenset(name for name, act in _last_gate_act.items() if act == "+")
+    base_admit = bool(sig.legacy_trail_base[0]) if sig.legacy_trail_base is not None else bool(current_admit)
     ordered = sorted(rules, key=lambda r: (r.priority, r.id))
     pass_overrides: frozenset[str] = frozenset(
         k for k, v in (legacy_overrides or {}).items()
@@ -513,11 +514,28 @@ def _evaluate_engine(
             )
 
     # Layer 2: HARD_VETO（仅显式 exempt_sources、特定几何 support 或书级非锁定 pass 覆写可豁免）
+    # 数据驱动修复（QTW 004 5/5 放对 + SKZM 01 1/1 误拦）：
+    # seed_admit_cell.py 规定 coord_conflict 只拦 match_ref；若后续 ref_lib 以强字形库一致
+    # （verdict=same、gap>=0.03、lib_top==ref==pick、base_admit=True）正当放行，不回溯误拦。
+    ref_lib_strong_coord_exempt = bool(
+        base_admit
+        and sig.source.channel == "ref_lib"
+        and pick.char
+        and sig.candidates.lib_top == pick.char
+        and sig.candidates.ref.char == pick.char
+        and sig.candidates.lib_verdict == "same"
+        and (sig.candidates.lib_gap is None or sig.candidates.lib_gap >= 0.03)
+    )
     for rule in hard_rules:
         if _rule_hit(rule, sig, minus_gates, plus_gates):
             triggered.append(rule.id)
             sup_exempt = _GEOM_SUPPORT_EXEMPT.get(rule.id)
-            if rc in rule.exempt_sources or (sup_exempt and sup_exempt in sig.supports) or _is_book_passed(rule):
+            if (
+                rc in rule.exempt_sources
+                or (sup_exempt and sup_exempt in sig.supports)
+                or (rule.id == "coord_conflict" and ref_lib_strong_coord_exempt)
+                or _is_book_passed(rule)
+            ):
                 overridden.append(rule.id)
                 continue
             return DecisionResult(
@@ -552,6 +570,18 @@ def _evaluate_engine(
         "symbol_ref_blank_admit": "symbol_ref_blank",
         "symbol_shape_admit": "symbol_shape",
     }
+    _mixed_admit_gates: tuple[str, ...] = (
+        "rare_ref_sparse",
+        "rr_shape",
+        "wu_shape",
+        "hou_shape",
+        "part_shape",
+        "pair_shape",
+        "book_knn",
+        "near_knn",
+        "p_ref",
+        "fold",
+    )
     trail_plus_supports: list[str] = []
     for sr in support_rules:
         if _rule_hit(sr, sig, minus_gates, plus_gates):
@@ -560,10 +590,10 @@ def _evaluate_engine(
             if gate and gate in plus_gates:
                 trail_plus_supports.append(sr.id)
 
-    if "rare_ref_sparse" in plus_gates:
-        trail_plus_supports.append("rare_ref_sparse")
+    for mg in _mixed_admit_gates:
+        if mg in plus_gates:
+            trail_plus_supports.append(mg)
 
-    base_admit = bool(sig.legacy_trail_base[0]) if sig.legacy_trail_base is not None else bool(current_admit)
     lib_opposes_pick = bool(sig.candidates.lib_top and pick.char and sig.candidates.lib_top != pick.char)
     text_only_ind = bool(ind_groups) and (ind_groups <= frozenset({"AI_JUDGMENT", "TEXT_REF"}))
 
