@@ -228,6 +228,13 @@ def _strokes(b: np.ndarray, length: int, longest: int, thick: int) -> np.ndarray
     n, lab, st, _ = cv2.connectedComponentsWithStats(cv2.morphologyEx(b, cv2.MORPH_OPEN, np.ones((1, length), np.uint8)), connectivity=8)
     keep = (st[:, 2] <= longest) & (st[:, 4] >= STROKE_K * thick * st[:, 2])
     keep[0] = False
+    if keep.any():                                          # 同一高度左右不远还有扁的一段：是虚线、断线
+        x, y, w, h = (cv2.connectedComponentsWithStats(b, connectivity=8)[2][1:, k] for k in range(4))
+        flat = (h <= 1.2 * thick) & (w >= h) & (w >= 0.3 * length)
+        for i in np.flatnonzero(keep):
+            a, c, d, e = st[i, :4]
+            gap = np.maximum(x - a - d, a - x - w)
+            keep[i] = not (flat & (gap > 0) & (gap <= 2 * length) & (np.abs(y + h / 2 - c - e / 2) <= 0.6 * thick)).any()
     return keep[lab]
 
 

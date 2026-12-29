@@ -288,3 +288,14 @@ def test_strip_band_keeps_an_uneven_last_stroke():
     assert out[107:114, 20:130].all() and not out[:, 180:290].any()
     ink[106:114, 20:290] = True                 # 一样厚，长过 `longest`
     assert not _strip_band(ink, poly, 14, 21, 9, 150)[106:114, 30:280].any()
+
+
+def test_strip_band_drops_a_dash_of_a_broken_rule():
+    """虚线、断线的一段够厚也够长，可是同一高度左右不远还有别的段：是线，照去。"""
+    from open_guji_cv.impl.table.table_cut import _strip_band
+    ink, poly = np.zeros((120, 400), bool), np.ones((120, 400), np.uint8)
+    poly[:4] = poly[-4:] = 0
+    ink[106:114, 150:240] = True
+    assert _strip_band(ink, poly, 14, 21, 9, 150)[106:114, 160:230].all()      # 单独一段是末横
+    ink[106:113, 100:135] = ink[107:114, 255:290] = True
+    assert not _strip_band(ink, poly, 14, 21, 9, 150)[106:114, 160:230].any()
