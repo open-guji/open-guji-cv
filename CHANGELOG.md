@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（CV0 12-29，铁证单证据闸；收紧，只放→审）：`seed_admit.iron_noref_hold`（缺省开）。`iron` 放行而整理本与坐标对位都没有这个字的格留待审（疑问码 `iron_noref`）。盲看 44 格错 7；11 册约 34 万放行格里这样的格 78 个。**指纹变更：char_decide／cell_state／group_decision 起过期**（随下一版）；出过 v0.1 的册不为此重跑。
 - PATCH（GM 12-28，`rare_ref` 补库首选反对闸；**指纹变更：无**，重跑的页才生效）：`seed_admit.rare_ref_top_oppose_hold`（缺省开）。字形库高把握另认一字、且不支持整理本字时，`rare_ref` 不再放整理本字，留待审；判官与门槛同 `witness3_top_oppose_hold`。起因：已上线书文里抽到整理本错字（抱／枹、狠／狼、誅／誄）是这条通道放的。装新版不要求马上重跑：并进三史「定稿后统一重跑一次」那趟，免得重跑两遍（三史会多约 700 格待审）。CV0 已签；拦下的格走看图放行条文（ai-team domain/GM/整理本错字追根-1228/）。
 - PATCH（12-29，切分线，SCADA ILK-11「夹注未决」；缺省关，**指纹变更：无**，漢書 20 四页逐字节相同，已登 code_equiv）：`row_segment.jiazhu_seam_median`（×列距，缺省 0＝关，建议 0.1）接回 12-26 因零册覆写退役的 `jiazhu_seam_prior`（算法 `jiazhu_split.seam_prior_snap` 未改）：缝离本列中位缝太远、原缝压墨、中位缝旁更干净时挪过去。漢書 20 四页、三國志 01 四页、後漢書 11 四页重放只动 2 处（東｜故、禽｜遂），看图都改对。
 

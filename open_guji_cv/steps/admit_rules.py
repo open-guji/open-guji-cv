@@ -82,6 +82,7 @@ RISKS: dict[str, str] = {
     #   C-2 块（A 表「C-2 holds 块」「iron_near_pair／near_pair_noref」）
     "iron_near_pair": HOLD,
     "near_pair_noref": HOLD,
+    "iron_noref": HOLD,
     "group_flow_variant_weak": HOLD,
     "jiazhu_uneven": HOLD,
     "seg_box": HOLD,

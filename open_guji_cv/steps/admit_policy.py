@@ -198,6 +198,8 @@ POLICY_RULES: tuple[PolicyRule, ...] = (
     _r("ref_diff_hold", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 332, signal_tag="risk:ref_diff_hold", exempt=_U),
     _r("iron_near_pair", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 333, signal_tag="risk:iron_near_pair", exempt=_U),
     _r("near_pair_noref", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 334, signal_tag="risk:near_pair_noref", exempt=_U),
+    _r("iron_noref", PolicyAction.SOFT_RISK, RuleLayer.CHANNEL, 372, signal_tag="risk:iron_noref", exempt=_U,
+       note="CV0 12-29 铁证无整理本、无第二证据"),
     _r("group_flow_variant_weak", PolicyAction.SOFT_RISK, RuleLayer.GROUP, 335, signal_tag="risk:group_flow_variant_weak", exempt=_U),
     _r("iron_vs_coord_risk", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 337, legacy_gate="", signal_tag="risk:iron_vs_coord", exempt=_U, note="W9 SKZM 金标 P0：铁律与坐标冲突（未达双独立不得放）"),
     _r("near_form_risk", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 338, legacy_gate="", signal_tag="risk:near_form", exempt=_U, note="W9 SKZM 金标 P0：形近疑问（未达双独立不得放）"),

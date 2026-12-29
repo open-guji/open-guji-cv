@@ -180,6 +180,7 @@ _DOUBT_TO_RISK: dict[str, str] = {
     "ref_diff_hold": "risk:ref_diff_hold",
     "iron_near_pair": "risk:iron_near_pair",
     "near_pair_noref": "risk:near_pair_noref",
+    "iron_noref": "risk:iron_noref",
     "group_flow_variant_weak": "risk:group_flow_variant_weak",
     "near_agree": "risk:near_agree",
     "rare_ref_wenyi": "risk:rare_ref_wenyi",
