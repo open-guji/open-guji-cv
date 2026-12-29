@@ -438,8 +438,11 @@ def export(g,declared=False,cross_band=False,x_ranges=None,like=()):
                 for _ in range(2): y=ln['y'](x); x=xv(V[side],y)
                 pts.append([round(TR(x),1),round(float(y),1)])
             poly=np.array([[W-1-p[0],p[1]] for p in pts],np.int32)
-            msk=np.zeros((H,W),np.uint8); cv2.fillPoly(msk,[poly],1); msk=cv2.erode(msk,np.ones((13,13),np.uint8))
-            tx=(thick&msk&(1-near)).astype(np.uint8)
+            bx,by,bw,bh=cv2.boundingRect(poly); bx0,by0=max(0,bx-8),max(0,by-8); at=np.s_[by0:max(by0,by+bh+8),bx0:max(bx0,bx+bw+8)]   # 只看这一格的范围
+            msk=np.zeros(thick[at].shape,np.uint8)
+            if not msk.size: msk,at=np.zeros((1,1),np.uint8),np.s_[:1,:1]
+            else: cv2.fillPoly(msk,[poly-np.array([bx0,by0],np.int32)],1); msk=cv2.erode(msk,np.ones((13,13),np.uint8))
+            tx=(thick[at]&msk&(1-near[at])).astype(np.uint8)
             n,_,stt,_=cv2.connectedComponentsWithStats(tx,connectivity=8)
             ink_n=int(sum(1 for i in range(1,n) if stt[i,4]>=40))
             weak=bool(min(hl_[j]['score'],hl_[j+1]['score'])<0.7)
