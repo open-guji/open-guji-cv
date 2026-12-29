@@ -165,7 +165,8 @@ def holds_downgrade_block(ctx, page, p, *, out, mmap, mmap_raw, amap, dmap, csta
     n_auto -= d_nb
     n_review += d_nb
     # U6: seal 通道自动放行护栏（降，恒开）：重复片段／缺独立高置信非印章证据的 seal 通道带字格送审，归 seg_defect
-    d_sg = _seal_channel_guard_pass(ctx, page, out, mmap=mmap, amap=amap)
+    d_sg = _seal_channel_guard_pass(ctx, page, out, mmap=mmap, amap=amap,
+                                    cmap=_coord_refs(ctx, page, coord_cache))
     n_auto -= d_sg
     n_review += d_sg
     # U7: u 跳号幽灵格闸（降，恒开）：同列同车道 |next.u - prev.u| <= 2 且 |cur.u - prev.u| > 100 且无锚定/人裁/强参校背书 → 送审，归 seg_defect
