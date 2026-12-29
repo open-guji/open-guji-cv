@@ -396,6 +396,38 @@ def _is_pua(ch: str) -> bool:
     return 0xE000 <= o <= 0xF8FF or 0xF0000 <= o <= 0x10FFFF
 
 
+@lru_cache(maxsize=8)
+def _wit_index_ex(wit_text: str, gram: int, fold_variants: bool):
+    from ..clustering.align_eval import build_ngram_index
+    from .align_ref import _variant_fold_map
+    vmap = _variant_fold_map() if fold_variants else None
+    return build_ngram_index(wit_text, gram, variant_map=vmap)
+
+
+def _wit_anchor_args(p, wit):
+    """把 `AlignRefParams` 的锚定放宽/异体/退级参数透传给补缺证人；全默认时走原有 `wit.index`。"""
+    pr = getattr(p, "anchor_pool_radius", 0) or None
+    fv = bool(getattr(p, "anchor_fold_variants", False))
+    fg = int(getattr(p, "anchor_fallback_gram", 0) or 0)
+    mvf = getattr(p, "anchor_min_vote_frac", 0.0) or None
+    md = getattr(p, "anchor_min_dominance", 0.0) or None
+    if not (pr or fv or fg or mvf or md):
+        return wit.index, {}
+    from ..clustering.align_eval import GRAM
+    from .align_ref import _variant_fold_map
+    idx = _wit_index_ex(wit.text, GRAM, fv) if fv else wit.index
+    kw: dict = {
+        "pool_radius": pr,
+        "min_vote_frac": mvf,
+        "min_dominance": md,
+        "variant_map": _variant_fold_map() if fv else None,
+    }
+    if fg > 0 and fg != GRAM:
+        kw["fallback_grams"] = (fg,)
+        kw["fallback_indexes"] = {fg: _wit_index_ex(wit.text, fg, fv)}
+    return idx, kw
+
+
 def fill_witness(ar, book: str, page: int, slots, p, witnesses) -> tuple[list[AlignRec], dict[str, str]]:
     """`page_fill: 3`：补缺本（`use: fill`，形态 text）按页读法补「主参校本没给字」的格（KX 第 3 册 ref_gap，2026-12-17）。
 
@@ -403,7 +435,7 @@ def fill_witness(ar, book: str, page: int, slots, p, witnesses) -> tuple[list[Al
     对位里这一位是 delete／被采信闸挡掉；同文书局光盘版保留了这些字形，抽看 38 格和图相符。做法：
     本页格按阅读顺序（夹注先 a 后 b）连成串，在补缺本上 8-gram 锚定后 difflib（归一层，同 `clustering.witness_cells`），
     只对 `ar.chars`／`ar.coord` 里没有字的格取补缺本读法；邻格（前后各 `flow_window`）里机器字＝补缺本字至少 `flow_min_same` 格才认
-    （对位本身可信），读法与机器字不等的还要左右紧邻两格都相同（孤立的不一致才像异体字形，成串的多半是错位）；补缺本读到私用码或缺字占位（〓□▣…）的位不补。多份补缺本按配置顺序，第一份给出的字为准。
+    （对位本身可信），读法与机器字不等的还要左右紧邻两格都相同（孤立的不一致才像异体字形，成串的多半是错位）；补缺本读到私用码或缺字占位（〓□▣…）的位不补。多份补缺本按配置顺序，第一份给出实字的为准（前一份只是占位/私用码时不阻挡后一份补齐）。
     输出口径同 `fill_flow`：等字 → `AlignRec`（`src=page_fill:<label>`），不等 → `replace`（调用方转 `ref_hint`），不进放行。"""
     from ..clustering.variants import VariantMap
     from ..clustering.witness_cells import witness_readings
@@ -420,7 +452,8 @@ def fill_witness(ar, book: str, page: int, slots, p, witnesses) -> tuple[list[Al
     kinds: dict[str, str] = {}
     done: set[int] = set()
     for wit in witnesses:
-        rd = witness_readings(list(zip(ids, mach)), wit.text, wit.index, normalize=vm.normalize_text)
+        widx, wkw = _wit_anchor_args(p, wit)
+        rd = witness_readings(list(zip(ids, mach)), wit.text, widx, normalize=vm.normalize_text, **wkw)
         if not rd:
             continue
         same = [rd.get(i) == mach[k] for k, i in enumerate(ids)]
@@ -435,13 +468,15 @@ def fill_witness(ar, book: str, page: int, slots, p, witnesses) -> tuple[list[Al
                 continue
             if rc != mach[k] and not ((k == 0 or same[k - 1]) and (k == len(seq) - 1 or same[k + 1])):
                 continue        # 不等的读法要被相同格贴身夹住（同采信闸对 replace 的口径）；字头、圈内字这类孤立格补缺本读法多半是错位
-            done.add(k)
             if rc in PLACEHOLDERS or _is_pua(rc):
-                kinds[cid] = "blank"
-                continue
+                kinds.setdefault(cid, "blank")
+                continue        # 前一份证人只是占位/私用码时不标 done，让下一份证人有机会补出实字
+            done.add(k)
             op = "equal" if rc == mach[k] else "replace"
             if op == "replace":
                 kinds[cid] = "diff"
+            else:
+                kinds.pop(cid, None)
             out.append(AlignRec(id=cid, col=int(cid.split(":")[2]), slot=_slot(cid), sub=_sub(cid),
                                 align_char=rc, align_op=op, ref_run=1, src=f"page_fill:{getattr(wit, 'label', '') or wit.name}"))
     return out, kinds
@@ -456,7 +491,7 @@ def second_opinion(ar, book: str, page: int, slots, p, witnesses) -> dict[str, t
     `flow_min_same` 格才认；补缺本字≠机器字的还要左右紧邻两格相同（孤立不一致才像异体字形）；读到私用码／缺字占位的位不给。
     只对 `ar.chars`／`ar.coord` 里已有主参校本字（且不是缺字占位、不是本补缺本自己补的 `page_fill:*`）、补缺本读法**字面不同**的格出
     `{格 id: (补缺本字, label, 邻格相同数, 邻格数)}`。**只作候选（调用方写 `ar.ref_fill`）**：不动 `chars`／`coord`／`ref_hint`／`cell_ref_kind`，
-    准入不读 `ref_fill`，所以放行集合不变。多份补缺本按配置顺序，第一份给出的字为准。"""
+    准入不读 `ref_fill`，所以放行集合不变。多份补缺本按配置顺序，第一份给出实字的为准。"""
     from ..clustering.variants import VariantMap
     from ..clustering.witness_cells import witness_readings
     seq = _reading_order(slots)
@@ -476,7 +511,8 @@ def second_opinion(ar, book: str, page: int, slots, p, witnesses) -> dict[str, t
     vm = VariantMap.load()
     out: dict[str, tuple[str, str, int, int]] = {}
     for wit in witnesses:
-        rd = witness_readings(list(zip(ids, mach)), wit.text, wit.index, normalize=vm.normalize_text)
+        widx, wkw = _wit_anchor_args(p, wit)
+        rd = witness_readings(list(zip(ids, mach)), wit.text, widx, normalize=vm.normalize_text, **wkw)
         if not rd:
             continue
         same = [rd.get(i) == mach[k] for k, i in enumerate(ids)]
@@ -495,8 +531,7 @@ def second_opinion(ar, book: str, page: int, slots, p, witnesses) -> dict[str, t
             if rc != mach[k] and not ((k == 0 or same[k - 1]) and (k == len(seq) - 1 or same[k + 1])):
                 continue
             if rc in PLACEHOLDERS or _is_pua(rc):
-                out[cid] = ("", label, 0, 0)       # 占位：记下「这位已被第一份补缺本占用」，最后剔除
-                continue
+                continue        # 前一份证人是占位/私用码时不占用，让后一份证人继续给第二意见
             if rc == main[cid]:
                 out[cid] = ("", label, 0, 0)       # 与主参校本一致：没有第二意见，也不让后面的补缺本越位
                 continue
