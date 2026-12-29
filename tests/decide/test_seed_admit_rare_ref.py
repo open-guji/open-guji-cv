@@ -425,3 +425,21 @@ def test_rare_ref_holds_fold_pending_in_group():
     n, r = run("日", "曰", fp=False)
     assert n == 1 and r.char == "日"
     assert sa._fold_hold(SimpleNamespace(evidence={"fold_pending": {"group": "ry"}}), "目") is False
+
+
+def test_rare_ref_top_oppose_hold():
+    """库首选高把握另认一字、整理本字分低很多 → 不放；写 false 退回旧行为；缺省不进参数 dump。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.clustering.variants import VariantMap
+    from open_guji_cv.steps.seed_admit_lanes import _rare_ref_top_oppose
+
+    assert SeedAdmitParams().rare_ref_top_oppose_hold is True
+    assert "rare_ref_top_oppose_hold" not in SeedAdmitParams().model_dump()
+    assert "rare_ref_top_oppose_hold" in SeedAdmitParams(rare_ref_top_oppose_hold=False).model_dump()
+    vmap = VariantMap.load(None)
+    m = NS(candidates=[("枹", 0.988), ("抱", 0.961)], verdict="unsure")
+    rec = NS(evidence={})
+    assert _rare_ref_top_oppose(rec, "抱", m, (0.97, 0.02, vmap)) is True
+    assert rec.evidence["lane_skip"]["why"] == "top_oppose" and rec.evidence["lane_skip"]["lane"] == "rare_ref"
+    assert _rare_ref_top_oppose(NS(evidence={}), "抱", m, None) is False
+    assert _rare_ref_top_oppose(NS(evidence={}), "枹", m, (0.97, 0.02, vmap)) is False
