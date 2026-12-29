@@ -85,3 +85,21 @@ def test_note_frame_line_is_measured_by_the_half_column():
 
 def test_yue_and_ri_are_one_shape():
     assert "日" in gen.same_words("曰") and "曰" in gen.same_words("日")
+
+
+def test_ruling_follows_the_cell_whose_bar_comes_back():
+    """后漢書 17:5:8:18：这格裁过「三」，主切法缺顶横。补回顶横后框高了，备选那遍按框认不到裁定——裁的正是整理本字就照抄；裁成别的字的不抄。"""
+    from open_guji_cv.products.kinds.recog import AdmitRec, ColumnAdmit, PageAdmit
+    from open_guji_cv.steps.seed_admit_altcut import _stroke_ruling_kept, keep_unmoved
+
+    def page(**kw):
+        return PageAdmit(page=5, n_auto=0, n_review=0, columns=[ColumnAdmit(col=8, chars=[AdmitRec(id="17:5:8:18", slot=18, **kw)])])
+    main = page(admit=True, char="三", channel="human", provenance="human")
+    alt = page(admit=False, char=None, channel=None)
+    assert keep_unmoved(alt, main, {8: {"17", "18"}}, {8: {"17": "民", "18": "三"}}) == 1
+    assert alt.columns[0].chars[0].char == "三" and alt.columns[0].chars[0].admit
+    wrong = page(admit=True, char="二", channel="human", provenance="human")
+    alt = page(admit=False, char=None, channel=None)
+    assert keep_unmoved(alt, wrong, {8: {"17", "18"}}, {8: {"18": "三"}}) == 0 and alt.columns[0].chars[0].char is None
+    r = wrong.columns[0].chars[0]
+    assert not _stroke_ruling_kept(r, {"18"}, {"18": "三"}) and _stroke_ruling_kept(r, {"17"}, None)
