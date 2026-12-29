@@ -70,7 +70,7 @@ def _load(name: str):
     start = np.flatnonzero(np.concatenate([[True], chars[1:] != chars[:-1]]))
     vec = z["vec"].astype(np.float32)
     vec /= np.linalg.norm(vec, axis=1, keepdims=True)
-    return net, vec, start, [norm(str(c)) for c in chars[start]]
+    return net, vec, start, [str(c) for c in chars[start]]
 
 
 def _patch(m: np.ndarray, b: Box) -> np.ndarray | None:
@@ -82,8 +82,8 @@ def _patch(m: np.ndarray, b: Box) -> np.ndarray | None:
     return None if k is None or k.shape != (64, 64) else (k > 0).astype(np.uint8)
 
 
-def read(name: str, views: list[tuple[np.ndarray, Box]]) -> list[Read]:
-    """`(格图, 框)` 一批 → 每框最像的 `TOP` 个字。空框、认不了的给空表。"""
+def read(name: str, views: list[tuple[np.ndarray, Box]], raw: bool = False) -> list[Read]:
+    """`(格图, 框)` 一批 → 每框最像的 `TOP` 个字（异体归一；`raw`：写原来的字形）。空框、认不了的给空表。"""
     from ...clustering.sim_cnn import embed
     out: list[Read] = [[] for _ in views]
     ks = [_patch(m, b) for m, b in views]
@@ -96,10 +96,10 @@ def read(name: str, views: list[tuple[np.ndarray, Box]]) -> list[Read]:
         s = np.maximum.reduceat(e[a:a + 256] @ vec.T, start, axis=1)
         few = np.argpartition(-s, 8, axis=1)[:, :8]
         for i, row, js in zip(ix[a:a + 256], s, few, strict=True):
-            got: dict[str, float] = {}
+            got: dict[str, tuple[str, float]] = {}
             for j in sorted(js, key=lambda j: -row[j]):
-                got.setdefault(chars[j], float(row[j]))
-            out[i] = list(got.items())[:TOP]
+                got.setdefault(norm(chars[j]), (chars[j], float(row[j])))
+            out[i] = [(c if raw else k, s) for k, (c, s) in got.items()][:TOP]
     return out
 
 
