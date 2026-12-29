@@ -266,12 +266,14 @@ def numbers(m: np.ndarray, em: float, boxes: list[Box], reads: list[Read], look,
         if not new or not ink:
             continue
         got = look(r, new)
+        top = reads[min(g, key=lambda k: boxes[k][1])]
+        first = bool(top) and top[0][0] == ONE                    # 头上新拆出一个「一」：多半是格线残段、「月」「年」的头一横，不要
         ways: list[dict[str, tuple[float, tuple]]] = [{"": (0.0, ())}] + [{} for _ in cuts[1:]]
         for (a, b), k in sorted(seg.items(), key=lambda t: t[0][1]):
             w = float(r[new[k][1]:new[k][3], new[k][0]:new[k][2]].sum()) / ink
             for st, (v, way) in ways[a].items():
                 for c, s in got[k]:
-                    to = _next(st, c)
+                    to = _next(st, c) if a or c != ONE or first else None
                     if to and s >= (NUM_ONE if c == ONE else NUM_EACH) and v + w * s > ways[b].get(to, (0.0,))[0]:
                         ways[b][to] = (v + w * s, (*way, k))
         if not ways[-1]:

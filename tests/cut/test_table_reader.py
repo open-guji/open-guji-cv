@@ -239,6 +239,19 @@ def test_clear_year_keeps_its_top_stroke():
         assert len(reader.numbers(_number_cell(), 45.0, wrong, [[("聚", 0.6), ("十", 0.5)], [("月", s)]], _number_look)) == n
 
 
+def test_no_new_one_on_top_of_a_number():
+    """「月」头上一横不拆成「一」；这叠最上面一块原来就认成「一」的，照断。"""
+    m = np.zeros((170, 90), bool)
+    m[5:85, 25:65] = True
+
+    def look(r, bs):
+        return [[("一", 0.95)] if y0 <= 2 and 24 <= y1 <= 32 else [("月", 0.95)] if 24 <= y0 <= 32 and y1 >= 76 else [("聚", 0.3)] for _, y0, _, y1 in bs]
+    old = [(25, 5, 65, 45), (25, 45, 65, 85)]
+    assert reader.numbers(m, 45.0, old, [[("聚", 0.5), ("十", 0.4)], [("月", 0.5)]], look) == old
+    got = reader.numbers(m, 45.0, old, [[("一", 0.5)], [("月", 0.5)]], look)
+    assert len(got) == 2 and got[0][3] <= 37 and got[1][3] == 85
+
+
 def test_lone_block_is_split_only_when_tall_and_clear_of_the_line():
     """「士」断成「十一」：够两个字高、又离下边远才断；「一」贴着下边的是格线，矮的多半是「七」。"""
     def look(r, bs):
