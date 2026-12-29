@@ -210,6 +210,8 @@ def _merge_parts(boxes: list[Box], p: TableCutParams) -> list[Box]:
 
 # ───────── 去线 ─────────
 
+STROKE_K = 0.6       # 横画平均至少这么多倍 `band_thick` 厚，才不当线
+
 def _line_kernel(length: int, k: float, vertical: bool) -> np.ndarray:
     t = int(np.ceil(length * abs(k))) + 1
     ker = np.zeros((length, 2 * t + 1) if vertical else (2 * t + 1, length), np.uint8)
@@ -221,7 +223,15 @@ def _line_kernel(length: int, k: float, vertical: bool) -> np.ndarray:
     return ker
 
 
-def _strip_band(ink: np.ndarray, poly: np.ndarray, band: int, length: int, thick: int) -> np.ndarray:
+def _strokes(b: np.ndarray, length: int, longest: int, thick: int) -> np.ndarray:
+    """横画：一横长 `length`–`longest`、平均厚过 `STROKE_K` × `thick`。粗细不匀的（「五」的末笔）只有几截够粗，按整横的平均量。"""
+    n, lab, st, _ = cv2.connectedComponentsWithStats(cv2.morphologyEx(b, cv2.MORPH_OPEN, np.ones((1, length), np.uint8)), connectivity=8)
+    keep = (st[:, 2] <= longest) & (st[:, 4] >= STROKE_K * thick * st[:, 2])
+    keep[0] = False
+    return keep[lab]
+
+
+def _strip_band(ink: np.ndarray, poly: np.ndarray, band: int, length: int, thick: int, longest: int = 0) -> np.ndarray:
     """格边带里去细长线残段：长 ≥ length、垂直方向厚 ≤ thick 的横、竖线。粗细在整格的墨上量：「五」的末笔有一截在带里，只量那一截会当成线；
     格外的不算，不然粗版框探进格里的一点边也成了笔画。"""
     inner = cv2.erode(poly, np.ones((2 * band + 1, 2 * band + 1), np.uint8))
@@ -230,6 +240,8 @@ def _strip_band(ink: np.ndarray, poly: np.ndarray, band: int, length: int, thick
     for lng_k, fat_k in (((1, length), (thick, 1)), ((length, 1), (1, thick))):
         lng = cv2.morphologyEx(b, cv2.MORPH_OPEN, np.ones(lng_k, np.uint8))
         fat = cv2.dilate(cv2.morphologyEx(whole, cv2.MORPH_OPEN, np.ones(fat_k, np.uint8)), np.ones((3, 3), np.uint8))
+        if longest and lng_k[0] == 1:
+            fat |= cv2.dilate(_strokes(whole, length, longest, thick).astype(np.uint8), np.ones((3, 3), np.uint8))
         lines = cv2.dilate(((lng > 0) & (fat == 0)).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
         out &= ~lines
     return out
@@ -261,7 +273,7 @@ def _strip_rules(ink: np.ndarray, length: int, thick: int, slopes: tuple) -> np.
 def _clean_cell(ink: np.ndarray, poly: np.ndarray, p: TableCutParams, W: int) -> np.ndarray:
     """窗内一格的墨：去格边带里的细线残段、格内长直线，按 quad 内缩，去碎点。`poly`＝窗内格掩膜（0/1）。"""
     S = lambda v: _px(v, W)
-    sub = _strip_band(ink, poly, S(p.band), S(p.band_len), S(p.band_thick))
+    sub = _strip_band(ink, poly, S(p.band), S(p.band_len), S(p.band_thick), S(p.rule_len))
     sub = _strip_rules(sub, S(p.rule_len), S(p.rule_thick), p.rule_slopes)
     sub = np.ascontiguousarray(sub & (_inset(poly, p, W) > 0))
     return drop_specks(sub, _area_px(p.min_area, W)) if sub.any() else sub

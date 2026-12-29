@@ -274,3 +274,17 @@ def test_strip_band_ignores_the_frame_outside_the_cell():
     ink[40:80, 100:140] = True
     out = _strip_band(ink, poly, 14, 21, 11)
     assert not out[104:110].any() and out[40:80, 100:140].all()
+
+
+def test_strip_band_keeps_an_uneven_last_stroke():
+    """「三」的末横贴着格子下边、粗细不匀，没有一处够厚：按整横的平均厚度量，留下；薄的线照去，太长的也照去。"""
+    from open_guji_cv.impl.table.table_cut import _strip_band
+    ink, poly = np.zeros((120, 400), bool), np.ones((120, 400), np.uint8)
+    poly[:4] = poly[-4:] = 0
+    for x in range(20, 130):
+        ink[106 + (x // 8) % 2:114, x] = True   # 末横，厚 7–8，长 110
+    ink[108:112, 180:290] = True                # 线，厚 4
+    out = _strip_band(ink, poly, 14, 21, 9, 150)
+    assert out[107:114, 20:130].all() and not out[:, 180:290].any()
+    ink[106:114, 20:290] = True                 # 一样厚，长过 `longest`
+    assert not _strip_band(ink, poly, 14, 21, 9, 150)[106:114, 30:280].any()

@@ -134,7 +134,7 @@ def drop_remnants(U: np.ndarray, em: float, top: int, bot: int, width: int, band
         ya, yb = (y[i] + h[i], y[i] + h[i] + int(SPECK * em)) if mid - top < bot - mid else (max(0, y[i] - int(SPECK * em)), y[i])
         keep[i] = bool(np.isin(lab[ya:yb, x[i]:x[i] + w[i]], np.flatnonzero(keep)).any())
     for i in range(1, n):                                    # 「二」「三」的末笔贴着下边、头一笔贴着上边，不是线
-        if h[i] <= FLAT * em and w[i] >= 3 * h[i] and (keep[i] or y[i] + h[i] / 2 > (top + bot) / 2):
+        if h[i] <= 1.5 * FLAT * em and w[i] >= 3 * h[i] and (keep[i] or y[i] + h[i] / 2 > (top + bot) / 2):
             over = _strokes_over(i, x, y, w, h, area, em)
             if len(over):
                 keep[i] = keep[over] = True
