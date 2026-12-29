@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（CV2 12-28，表格格内切字换做法；**指纹变更：`table_chars` 起过期**，这步缺省关、没有书开）：先出一池候选字框、由判官（`impl/table/one_char`，模型 `table_one_char_v1`）挑、再定读序（`impl/table/cell_layout`），步骤参数 `table_chars.judge`，写空退回旧法。史記、漢書没看过的 80 页上，字框和读序都对的格 82.6%→95.3%，多余框 4.9%→0.6%。短行可带 `dir: "h"`（横写）。定线补三处（`page_rows`：夹在中间看不见线的一栏、贴版框的假线、只看见两条线的页）。`seg_block` 提速约 7 倍、输出逐位不变。bench `table-grid`、`table-cut` 加漢書、分调参／验收两组、新指标 `cell_read_ok`、`cell_boxes_ok`。见 `doc/design/表格处理-CV1到4步.md` 5.7。
+
 ## [0.12.53] - 2026-12-28
 
 > 紧接 `v0.12.52`；底库仍是 **`b52`**，不用再改钉。**指纹变更（对 `v0.12.52`）**：`char_decide`、`group_decision` 起过期（备选切法选列一条）；本来就要按 `v0.12.52` 重算的册直接钉本版，只算一次。

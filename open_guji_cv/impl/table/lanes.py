@@ -92,6 +92,8 @@ class Line:
     note_from: int = 0       # mixed：第几个字起是注（从 1），0＝不是 mixed
     rows: tuple[int, ...] = ()   # 同格各行对齐的横缝（U 的行号）
     seg: int = 1             # 格内第几段：竖栏正中间的大字和两边小字不连读，记 2
+    dir: str = "v"           # h＝横写的整行（从右到左）
+    free: bool = False       # 位置和别的短行不成一套（居中大字、横写的行）：编号时不看它隔多远
 
     @property
     def mid(self) -> float:
@@ -426,6 +428,8 @@ def number_lines(cells: list[CellInk], em: float) -> dict[tuple[int, int], dict]
             for i in range(1, len(c.lines)):
                 a, b = c.lines[i - 1], c.lines[i]
                 if c.mid is not None and b.seg > 1:               # 压在小字上的大字，不按位置编号
+                    continue
+                if a.free or b.free or any(a.mid < o.mid < b.mid for o in c.lines if o.free):      # 中间隔着大字，不是空行
                     continue
                 extra = max(0.0, a.u1 - a.u0 - em, b.u1 - b.u0 - em) / 2      # 大字占得宽，中心距天然大
                 if b.mid - a.mid - extra >= BLANK_K * pitch and not near[i - 1]:

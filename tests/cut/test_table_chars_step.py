@@ -32,7 +32,7 @@ def _ctx_with_table(tmp_path, *, enabled=True, body=True):
     from open_guji_cv.products.store import ProductStore
     from tests.cut.test_table_chars import _two_cell_page
     g, grid = _two_cell_page()
-    book = make_book("tb", params={"table_chars": {"enabled": enabled}})
+    book = make_book("tb", params={"table_chars": {"enabled": enabled, "judge": ""}})
     pipe = Pipeline(id="t", title="t", steps=["border_detect", "cell_shrink", "table_chars"])
     ctx = RunContext(book, ProductStore(tmp_path / "products"), ImageCache(tmp_path / "cache"),
                      log=lambda s: None, pipeline=pipe)
@@ -95,4 +95,4 @@ def test_table_src_recorded_and_dropped_when_none(tmp_path):
     ctx, _ = _ctx_with_table(tmp_path)
     src = STEPS["table_chars"].run_page(ctx, 1)["table_char_index"].table_src
     assert set(src) == {"img_sha256", "code", "version", "params"} and len(src["code"]) == 16
-    assert set(src["params"]) == {"step", "cut"} and src["version"] == "1.2"
+    assert set(src["params"]) == {"step", "cut"} and src["version"] == "1.3"

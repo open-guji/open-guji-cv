@@ -1120,6 +1120,14 @@
    "sha256": "483cc434cb5c3b478bdc4da619b6e1ec395c998edeb8ca169cbd0a929b71d386",
    "level": "global",
    "owner": "global"
+  },
+  {
+   "kind": "table_one_char",
+   "path": "models/table_one_char_v1/model.pt",
+   "size": 345015,
+   "sha256": "0b998fae08a1625e27d816a14f62ee3c0dfa3768371ea4aac2563274d2da3d31",
+   "level": "group",
+   "owner": "wenyuange"
   }
  ]
 }
