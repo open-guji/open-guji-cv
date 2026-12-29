@@ -77,4 +77,4 @@ layouts:
     params:
       border_detect_gate: {table_grid: true}
       table_chars: {enabled: true}
-      table_order: {enabled: true, reader: table_reader_v1}
+      table_order: {enabled: true, reader: table_reader_v2}
