@@ -26,11 +26,14 @@ EDGE = 0.30            # 往两头按栏距外推时的下限（没有另一头�
 WEAK_X = 0.12
 CLEAR = 0.30           # 往两头外推的线，有线墨处上下都空着的比例下限；大字、密注里凑出来的假线到不了
 V_RUN = 0.80           # 竖线的沿线连续率下限
+V_DASH = 0.65          # 断断续续的竖线：连续率到它、又几乎不穿字（DASH_X）也算
 V_W = 14               # 竖线的粗细上限（页宽 1788 下的像素，取沿线中位数）；粗版框的边不是竖线，旁边的细内框线才是
 SEEN = 0.55            # 单栏连续率不到它＝这一栏没看见
 FAIR = 0.33            # 虚线（断断续续、墨淡）的整页连续率下限；要正好落在等距位置上才算
 DASH, DASH_X = 0.35, 0.01   # 断断续续的虚线：连续率够不上 SEEN，但一点不穿字；只用来认邻块旁边的虚线栏
 STRAY = 7              # 某栏的线比「别的栏在这一行＋这一栏在邻近几行」说的位置差出这么多像素，是贴到了字的长横上
+TRACE, TRACE_BY = 0.18, 3.0  # 邻栏几乎印没了的线：在各条线的位置上连续率平均够 TRACE，又是两线正中间处的 TRACE_BY 倍
+RUN_OUT = 6            # 已有这么多条等距的线，头尾才凭残迹一路补到版框
 PITCH_TOL = 0.12       # 等距的容差（栏距的倍数）
 
 
@@ -111,7 +114,20 @@ def _unstray(rows: list[dict], xm, sl: float, xc: float, again, spans_all, sc) -
     加上这一栏在上下几行里惯常的高低差（页面弯、栏间错开）。差得远、
     两头又不到边的（真横线通到栏边，字的笔画不通），回到该在的位置近处重找；那里有线墨就用，没有就当没看见。"""
     n = len(xm)
-    if n < 2 or len(rows) < 4:
+    if len(rows) < 4:
+        return
+    if n < 2:                                              # 只有一栏：没有别的栏可对，看它是不是在上下两条的正中
+        y = [r["raw"][0][0] for r in rows]
+        p = float(np.median(np.diff(y)))
+        for k in range(1, len(y) - 1):
+            want, near2 = (y[k - 1] + y[k + 1]) / 2, abs(y[k + 1] - y[k - 1] - 2 * p) <= 0.1 * p
+            if near2 and rows[k]["raw"][0][2] >= FAIR and abs(y[k] - want) > max(sc(STRAY), 0.07 * p) and not spans_all(0, rows[k]["raw"][0]):
+                q = again(0, want)
+                if q[2] < DASH:                            # 那里只剩残迹：就用正中
+                    q = (want, *q[1:])
+                rows[k]["raw"][0] = q
+                rows[k]["y"] += q[0] - y[k]
+                y[k] = q[0]
         return
     Y = np.array([[q[0] - sl * (x - xc) if q[2] >= WEAK else np.nan for q, x in zip(r["raw"], xm)] for r in rows])
     if np.isnan(Y).all(1).any():
@@ -154,8 +170,12 @@ def _pitch(ys) -> float | None:
 
 def _best_at(y, cand, look, p):
     """等距位置 y 上最像线的候选；曲线上没峰的，直接到那里去量。"""
-    c = [c for c in cand if abs(c["y"] - y) <= PITCH_TOL * p]
-    return max([*c, look(int(round(y)))], key=lambda c: c["score"] - c["cross"])
+    c = [*(c for c in cand if abs(c["y"] - y) <= PITCH_TOL * p), look(int(round(y)))]
+    best = max(c, key=lambda c: c["score"] - c["cross"])
+    if best["cross"] >= WEAK_X * best["score"]:            # 贴到了字上：在容差里上下挪一点，有不穿字的就用它
+        c = [q for q in (*c, *(look(int(round(y + d * PITCH_TOL * p))) for d in (-0.7, 0.7))) if q["cross"] < WEAK_X * q["score"]]
+        best = max(c, key=lambda c: c["score"] - abs(c["y"] - y) / p) if c else best
+    return best
 
 
 def _on_pitch(rows, cand, p) -> list[dict]:
@@ -200,6 +220,15 @@ def _fill(rows, cand, look, p, lo, hi, bottom) -> list[dict]:
                 break
             out.append(c)
             y = c["y"]
+        if len(ys) >= RUN_OUT:                             # 外头几条都只剩残迹：到版框正好整数个栏距、每个位置上都有一点、又不穿字，一起补
+            end = lo if d < 0 else hi
+            got = []
+            while lo < y + d < hi:
+                got.append(_best_at(y + d, cand, look, p))
+                y = got[-1]["y"]
+            if len(got) >= 2 and all(ok(c, TRACE) and lo < c["y"] < hi for c in got) and abs(end - y) < 1.25 * p \
+                    and np.median([c["clear"] for c in got]) >= 2 * CLEAR:
+                out += got
     for c in out:
         c["sure"] = False
     return out
@@ -220,7 +249,8 @@ def _width(solid: np.ndarray, ys, xs) -> float:
 
 def page_vlines(ink: np.ndarray, ft: int, fb: int, peaks: list[tuple[float, float, float]]) -> list[tuple[float, float, float]]:
     """竖线：`peaks`＝低门槛找来的候选 `[(版框中高处 x, 斜率, 占有率)…]`，逐条微调到最贴线墨的位置，再看沿线连续率和穿字率。
-    真竖线连续率 0.82 以上、穿字率 0.013 以下；字的竖笔凑成的不到 0.6，粗版框边穿字率 0.15 以上（四页金标和八页调参页）。"""
+    真竖线连续率 0.82 以上、穿字率 0.013 以下；字的竖笔凑成的不到 0.6，粗版框边穿字率 0.15 以上（四页金标和八页调参页）。
+    断续的竖线低到 0.7，但不穿字：205 页里连续率 0.55–0.8 的 6 条候选全是真线（2026-12-29）。"""
     H, W = ink.shape
     sc = _sc(W)
     core = _core(ink)
@@ -245,7 +275,7 @@ def page_vlines(ink: np.ndarray, ft: int, fb: int, peaks: list[tuple[float, floa
         xs = np.clip(np.round(xb + sb * (ys - yc)).astype(int), m, W - m - 1)
         run = float(np.mean([ink[y, a - 2:a + 3].any() for y, a in zip(ys, xs)]))
         cross = float(np.mean([core[y, a - sc(12):a - sc(5)].any() and core[y, a + sc(6):a + sc(13)].any() for y, a in zip(ys, xs)]))
-        if run >= V_RUN and cross < CROSS and _width(solid, ys[::8], xs[::8]) <= sc(V_W):
+        if (run >= V_RUN and cross < CROSS or run >= V_DASH and cross < DASH_X) and _width(solid, ys[::8], xs[::8]) <= sc(V_W):
             found.append((float(xb), float(sb), run))
     out: list[tuple[float, float, float]] = []
     for v in sorted(found, key=lambda v: -v[2]):
@@ -283,14 +313,23 @@ def groups(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]]) -> l
 
     def joins(i, g):
         rows = page_rows(ink, ft, fb, [spans[k] for k in g])
-        hit, xm = 0, (spans[i][0] + spans[i][1]) / 2
+        hit, xm, trace = 0, (spans[i][0] + spans[i][1]) / 2, []
         k = 0 if g[0] > i else -1
         gm = (spans[g[k]][0] + spans[g[k]][1]) / 2
         for r in rows:
             y, sl = r["per"][k][:2]
             _, _, run, cross, _ = refine(ink, core, spans[i][0] + sc(6), spans[i][1] - sc(6), y + sl * (xm - gm), sl, sc, sc(12))
             hit += (run >= SEEN and cross < CROSS) or (run >= DASH and cross < DASH_X)
-        return bool(rows) and hit >= 0.5 * len(rows)
+            trace.append((run, cross))
+        if rows and hit >= 0.5 * len(rows):
+            return True
+        if len(rows) < RUN_OUT:
+            return False
+        d = float(np.median(np.diff([r["per"][k][0] for r in rows]))) / 2           # 淡得只剩残迹：和两线正中间处比
+        mid = [refine(ink, core, spans[i][0] + sc(6), spans[i][1] - sc(6), r["per"][k][0] + d + r["per"][k][1] * (xm - gm), r["per"][k][1], sc, sc(12))[2]
+               for r in rows[:-1]]
+        run, cross = np.mean(trace, axis=0)
+        return bool(run >= max(TRACE, TRACE_BY * float(np.mean(mid))) and cross < CROSS / 2)
     for g in out:
         for step in (-1, 1):
             i = (g[0] if step < 0 else g[-1]) + step
@@ -322,6 +361,29 @@ def groups(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]]) -> l
             out[k:k + 2] = [[*g, g[-1] + 1, *h]]
         else:
             k += 1
+    return out
+
+
+def group_rows(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]]) -> list[dict]:
+    """一块表的横线：几栏一起定（`page_rows`）。一起定出来的寥寥无几，而其中一栏自己就有一长串等距的，用那一栏的，别的栏照它推。"""
+    rows = page_rows(ink, ft, fb, spans)
+    if len(spans) < 2 or len(rows) >= RUN_OUT:
+        return rows
+    own = [page_rows(ink, ft, fb, [s]) for s in spans]
+    i = max(range(len(spans)), key=lambda k: len(own[k]))
+    if len(own[i]) < max(RUN_OUT, 2 * len(rows)) or not _pitch([r["per"][0][0] for r in own[i]]):
+        return rows
+    sc, core = _sc(ink.shape[1]), _core(ink)
+    sl = float(np.median([r["per"][0][1] for r in own[i]]))
+    xm = [(a + b) / 2 for a, b in spans]
+    out = []
+    for r in own[i]:
+        y0, per = r["per"][0][0], []
+        for k, (a, b) in enumerate(spans):
+            y = y0 + sl * (xm[k] - xm[i])
+            q = refine(ink, core, a + sc(6), b - sc(6), y, sl, sc, sc(12))
+            per.append(r["per"][0] if k == i else (q[0], q[1], round(q[2], 3), False) if q[2] >= SEEN else (y, sl, round(q[2], 3), True))
+        out.append({**r, "per": per})
     return out
 
 

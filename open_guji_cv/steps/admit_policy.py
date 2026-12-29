@@ -209,6 +209,7 @@ POLICY_RULES: tuple[PolicyRule, ...] = (
     _r("coord_fallback_top_oppose_hold", PolicyAction.SOFT_RISK, RuleLayer.CHANNEL, 352, signal_tag="risk:coord_fallback_top_oppose", exempt=_U, note="CHANNEL_HOLDS"),
     _r("rare_ref_wenyi_hold", PolicyAction.SOFT_RISK, RuleLayer.CONTEXT, 353, signal_tag="risk:rare_ref_wenyi", exempt=_U, note="CHANNEL_HOLDS"),
     _r("rare_ref_variant_hold", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 354, signal_tag="risk:rare_ref_variant", exempt=_U, note="CHANNEL_HOLDS"),
+    _r("rare_ref_top_oppose_hold", PolicyAction.SOFT_RISK, RuleLayer.CHANNEL, 357, signal_tag="risk:rare_ref_top_oppose", exempt=_U, note="CHANNEL_HOLDS"),
     _r("context_variant_tie", PolicyAction.SOFT_RISK, RuleLayer.CONTEXT, 355, signal_tag="risk:context_variant_tie", exempt=_U, note="CHANNEL_HOLDS"),
     _r("follow_ref_skip_simplified", PolicyAction.SOFT_RISK, RuleLayer.FORM_PAIR, 356, signal_tag="risk:follow_ref_skip_simplified", exempt=_U, note="CHANNEL_HOLDS"),
     # PLANNED SOFT_RISK
