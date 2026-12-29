@@ -220,3 +220,17 @@ def test_volume_matched_by_number(tmp_path):
     _write_lift(tmp_path, cells=[{"id": "卷首:5:1:2", "u": 7}, {"id": "31:5:1:2", "u": 7}])
     assert el.lifted_on_page("30", 5, ex, recs, {"30:5:1:2": 7}, {"30:5:1:2"}, unknown) == (frozenset(), [])
     assert unknown == ["卷首:5:1:2"]                                     # 别册正常略过；认不出的册号交调用方记日志
+
+
+def test_alt_cut_shift_releases_both_numbers(tmp_path):
+    """备选切法同列格号平移：u 落到别的号上时原号一并放开，不停页（后汉书18 p119，CV0 12-29）；主切法列照旧停。"""
+    ex = tmp_path / "crop_exclusions.jsonl"
+    ex.write_text("", encoding="utf-8")
+    recs = {f"30:5:1:{s}": {"origin": "rule", "reason": "not_text"} for s in (5, 6)}
+    _write_lift(tmp_path, cells=[{"id": "30:5:1:5", "u": 7}, {"id": "30:5:1:6", "u": 8}])
+    umap, ids = {"30:5:1:3": 7, "30:5:1:4": 8}, {f"30:5:1:{s}" for s in range(-2, 7)}
+    ok, gone = el.lifted_on_page("30", 5, ex, recs, umap, ids, alt_cols=frozenset({1}))
+    assert ok == {"30:5:1:3", "30:5:1:4", "30:5:1:5", "30:5:1:6"} and gone == []
+    for cols in (frozenset(), frozenset({2})):
+        with pytest.raises(el.ExclusionLiftError, match="现在在"):
+            el.lifted_on_page("30", 5, ex, recs, umap, ids, alt_cols=cols)
