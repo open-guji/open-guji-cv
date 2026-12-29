@@ -1128,6 +1128,14 @@
    "sha256": "0b998fae08a1625e27d816a14f62ee3c0dfa3768371ea4aac2563274d2da3d31",
    "level": "group",
    "owner": "wenyuange"
+  },
+  {
+   "kind": "table_read_order",
+   "path": "models/table_read_order_v1/pairs.npz",
+   "size": 1928696,
+   "sha256": "29fc2b228ab8dda383aa080e931cbac83c8d67bab416f7c7e816739be9fd0692",
+   "level": "group",
+   "owner": "wenyuange"
   }
  ]
 }

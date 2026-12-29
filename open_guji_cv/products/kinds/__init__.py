@@ -17,3 +17,4 @@ from . import group_decision  # noqa: F401  —— 第四步 4d 字组原料（2
 from . import decide_gate  # noqa: F401  —— 第四步出口 gate 检测结果（只检测，2026-11-28）
 from . import table_pre  # noqa: F401  —— 表格格放行前筛证据（2026-12-22，缺省关）
 from . import table_layout  # noqa: F401  —— 表格页的表、线与单元格（2026-12-27，缺省关）
+from . import table_order  # noqa: F401  —— 表格格内读序的改动（2026-12-29，缺省关）
