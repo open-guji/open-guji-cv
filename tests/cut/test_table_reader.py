@@ -239,6 +239,18 @@ def test_clear_year_keeps_its_top_stroke():
         assert len(reader.numbers(_number_cell(), 45.0, wrong, [[("聚", 0.6), ("十", 0.5)], [("月", s)]], _number_look)) == n
 
 
+def test_lone_block_is_split_only_when_tall_and_clear_of_the_line():
+    """「士」断成「十一」：够两个字高、又离下边远才断；「一」贴着下边的是格线，矮的多半是「七」。"""
+    def look(r, bs):
+        return [[("一", 0.95)] if b[3] - b[1] <= 14 and b[1] > 20 else [("十", 0.95)] if b[1] == 0 and 20 < b[3] < 40 else [("聚", 0.6)] for b in bs]
+    m = np.zeros((120, 90), bool)
+    m[10:56, 25:65] = True
+    one, reads = [(25, 10, 65, 56)], [[("士", 0.8), ("十", 0.6)]]
+    assert len(reader.numbers(m, 45.0, one, reads, look, 110)) == 2
+    assert reader.numbers(m, 45.0, one, reads, look, 60) == one
+    assert reader.numbers(m, 60.0, one, reads, look, 110) == one
+
+
 def test_how_numbers_read():
     def ok(t):
         s = ""

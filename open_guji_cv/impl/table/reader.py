@@ -49,7 +49,7 @@ SPAN, BOLD = 0.45, 0.1      # 「一」至少这么多字身宽、这么多字�
 NUM_OK, NUM_EACH, NUM_ONE, NUM_GAIN = 0.72, 0.58, 0.75, 0.05      # 一叠数字整体断开：平均、每块、「一」至少这么像；原来也读得通的，好这么多才换
 NUM_MOST, NUM_STEP = 0.6, 0.75      # 一叠里这么多块像数字才试；切点比别处密，隔 `NUM_STEP` × `STEP` 个字身一刀
 NUM_SURE, NUM_LOSS = 0.85, 0.1       # 这么像一个数字、「年」「月」的块不再拆；原来读不通的，也不能比原来差过 `NUM_LOSS`
-NUM_TALL = 5.0       # 「二十五月」一叠最高多少字身
+NUM_LONE, NUM_TALL = 0.85, 5.0       # 单独一块至少多高才当两个数字叠着断；「二十五月」一叠最高多少字身
 TOP = 3              # 每块留几个最像的字
 KEEP = 8             # 连的时候每个切点留几种读法
 
@@ -235,8 +235,9 @@ def _next(state: str, c: str) -> str | None:
     return "f" if c == FIRST and state == "" else None
 
 
-def numbers(m: np.ndarray, em: float, boxes: list[Box], reads: list[Read], look) -> list[Box]:
-    """竖着叠紧的年月数（「三十五月」）：笔画上下挨着，一刀一刀看都像别的字。整叠照数的读法断一遍，断得通、又比原来像，就换。"""
+def numbers(m: np.ndarray, em: float, boxes: list[Box], reads: list[Read], look, bot: int | None = None) -> list[Box]:
+    """竖着叠紧的年月数（「三十五月」）：笔画上下挨着，一刀一刀看都像别的字。整叠照数的读法断一遍，断得通、又比原来像，就换。
+    只有一块的从严：够两个字高才断；末了断出的「一」贴着格子下边 `bot` 的，是格线（「十」和格线连成了「士」）。"""
     out, done = list(boxes), set()
     for i in range(len(boxes)):
         if i in done:
@@ -248,7 +249,7 @@ def numbers(m: np.ndarray, em: float, boxes: list[Box], reads: list[Read], look)
             state = None if state is None or not reads[k] else _next(state, reads[k][0][0])
         like = sum(any(c in NUMERAL for c, _ in reads[k]) for k in g)
         x0, y0, x1, y1 = _hull([boxes[k] for k in g])
-        if state and (len(g) == 1 or min(reads[k][0][1] for k in g) >= DIGIT) or like < NUM_MOST * len(g) or y1 - y0 < FLAT * em:
+        if state and (len(g) == 1 or min(reads[k][0][1] for k in g) >= DIGIT) or like < NUM_MOST * len(g) or y1 - y0 < (NUM_LONE if len(g) == 1 else FLAT) * em:
             continue
         r = m[y0:y1, x0:x1].copy()
         for k, q in enumerate(boxes):
@@ -279,7 +280,8 @@ def numbers(m: np.ndarray, em: float, boxes: list[Box], reads: list[Read], look)
         old = sum(float(m[boxes[k][1]:boxes[k][3], boxes[k][0]:boxes[k][2]].sum()) / ink * (reads[k][0][1] if reads[k] else 0.0) for k in g)
         # 清清楚楚的一个「年」「月」，不能把头上一横拆出去
         apart = any(reads[k] and reads[k][0][0] in NUMERAL and reads[k][0][1] >= NUM_SURE and sum(boxes[k][1] < (new[j][1] + new[j][3]) / 2 + y0 < boxes[k][3] for j in ks) > 1 for k in g)
-        if not apart and v >= NUM_OK and v > old + (NUM_GAIN if state else -NUM_LOSS):
+        low = len(g) == 1 and new[ks[-1]][3] - new[ks[-1]][1] < SHORT * 2 * em and (m.shape[0] if bot is None else bot) - y1 < LOW * em
+        if not apart and not low and v >= NUM_OK and v > old + (NUM_GAIN if state else -NUM_LOSS):
             gone = {boxes[k] for k in g}
             out = [q for q in out if q not in gone] + [(new[k][0] + x0, new[k][1] + y0, new[k][2] + x0, new[k][3] + y0) for k in ks]
     return out
@@ -418,7 +420,7 @@ def recut_cells(name: str, pairs: str, em: float, cells: list[tuple[np.ndarray, 
         got = beside(m, em, got, [said[b] for b in got], look)
         fresh = [b for b in got if b not in said]
         said.update(zip(fresh, look(m, fresh), strict=True))
-        got = numbers(m, em, got, [said[b] for b in got], look)
+        got = numbers(m, em, got, [said[b] for b in got], look, bot)
         got += missed(m, em, got, look, top, bot)
         out.append(_turn(m, got)[1] if turned else got)
     return out
