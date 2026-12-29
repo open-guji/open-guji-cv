@@ -520,7 +520,7 @@ def resolve_params(pipeline: Pipeline, book, overrides: dict[str, dict] | None =
     （写 `null` = 去掉下层的值）< 调用方覆盖 `overrides`（CLI `--params`／控制台表单；写 `null` = 去掉下层的值）。没在任何一层出现的 Step 不进表，
     `RunContext.params_for` 按 Step 默认＋册配置补。"""
     from .unknown_params import check as check_unknown
-    check_unknown(base_param_layers(pipeline, book)
+    check_unknown((base_param_layers(pipeline, book) if pipeline is not None else [])
                   + [("册配置", getattr(book, "params", None) or {}),
                      ("运行覆盖（--params／交单 params）", overrides or {})],
                   str(getattr(book, "id", "")))     # 不认的键停跑（`core/unknown_params.py`）
