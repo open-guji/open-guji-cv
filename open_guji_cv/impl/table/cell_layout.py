@@ -287,6 +287,18 @@ def _gaps(row: list[Box], mid: float) -> list[float]:
     return [max(0, q[0] - p[2]) for p, q in zip(row, row[1:]) if (_cx(p) < mid) == (_cx(q) < mid)]
 
 
+def _large(side: np.ndarray) -> np.ndarray:
+    """一格里的大字：比小字（取第 30 百分位）大 `BIG_BY` 倍的；「曰」「一」这类扁字多，小字的尺寸被拉低时，改按大小两堆分，两堆的
+    中位数也要差这么多倍。"""
+    out = side >= BIG_BY * float(np.percentile(side, 30))
+    v = np.sort(side)
+    if len(v) < 4:
+        return out
+    k = max(range(1, len(v)), key=lambda i: i * (len(v) - i) * (np.log(v[i:]).mean() - np.log(v[:i]).mean()) ** 2)
+    two = side >= v[k]
+    return two if np.median(v[k:]) >= BIG_BY * np.median(v[:k]) and two.sum() < out.sum() else out
+
+
 def _middle_boxes(boxes: list[Box], width: float, em: float) -> list[Box]:
     """夹在小字中间的大字（侯名、年数）。它和两边小字各说各的，不连读。三种样子：
 
@@ -297,7 +309,7 @@ def _middle_boxes(boxes: list[Box], width: float, em: float) -> list[Box]:
         return []
     side = np.array([_side(b) for b in boxes])
     cx = np.array([_cx(b) for b in boxes])
-    big = side >= BIG_BY * float(np.percentile(side, 30))
+    big = _large(side)
     if big.any() and not big.all():
         lo, hi = min(b[0] for b, g in zip(boxes, big) if g), max(b[2] for b, g in zip(boxes, big) if g)
         inn = (cx > lo) & (cx < hi)

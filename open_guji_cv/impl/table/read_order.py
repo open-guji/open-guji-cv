@@ -4,12 +4,15 @@
 读对了是话，读错了不是。这里把 `cell_layout.arrange` 排出来的一种和另外几种摆法都列出来，按「前后字连着写」的常见程度挑。
 
 只在差得够多（`KEEP`）时才改掉看位置定的那种；没见过的字对只记到 `LOW` 为止，认错一两个字不至于翻盘。
+注从哪个字起也在这里看（`note_from`）：表里的注都是「集解」「索隱」「師古曰」起头，比照字的大小分准得多——两边是小字、中间一个大年数的格，
+小字也是正文。
 计数模型：`models/<名>/pairs.npz`，史記、漢書不含表格的各冊全文＋备选页金标表格，建法见 `scripts/table_order/`。
 """
 from __future__ import annotations
 
 import functools
 import math
+import re
 
 import numpy as np
 
@@ -20,6 +23,7 @@ KEEP = 8.0            # 别的摆法要比看位置定的高出这么多（自�
 LOW = -1.0            # 一个字对最多扣这么多
 MAX_BANDS = 5         # 分成更多排的，只试「都算一段」和「各排一段」
 NEAR = 0.6            # 离竖栏中线不超过这么多字身的，试着当居中的字
+NAME_BY = 1.12        # 夹在注中间的侯名，比注大这么多倍以上
 BOS, EOS = "^", "$"    # 一段话的头、尾
 END = 0.03            # 随便一处正好是尾的机会
 
@@ -130,3 +134,43 @@ def reorder(rows: list[Row], said: dict[Box, str], width: float, em: float, pair
         val.append(v)
     k = int(np.argmax(val))
     return (ways[k], val[k] - val[0]) if val[k] - val[0] > KEEP else (rows, 0.0)
+
+
+# 起头的字：书名，或「某某曰」。「曰」常认成「日」，一并认
+_WHO = ("師古|如淳|孟康|晉灼|臣瓚|應劭|服[虔䖍]|蘇林|韋昭|張晏|李奇|文穎|鄧展|鄭氏|徐廣|裴駰|劉攽|劉敞|宋祁")
+NOTE = re.compile(f"集[解觧]|索[隱隠隐𨼆]|正義曰|一[云作]|(?:{_WHO})[曰日]")
+
+
+def names_first(rows: list[Row], said: dict[Box, str]) -> list[Row]:
+    """大字的侯名在中间、注从右边起头绕到左边的格：先读侯名，再读注（切字时照高低把右边那条注排在前面）。
+    切字时没认出中间是大字的，这里既然知道最右边一条是注，就按「中间几条比两边大」再找一次。"""
+    if rows[0].big or not NOTE.match("".join(said[b] for r in rows if not r.big for b in r.boxes)):
+        return rows
+    if any(r.big for r in rows):
+        return [r for r in rows if r.big] + [r for r in rows if not r.big]
+    size = [[_side(b) for b in r.boxes] for r in rows]
+    best, at = 0.0, None
+    for i in range(1, len(rows) - 1):
+        for j in range(i + 1, len(rows)):
+            inn, out = sum(size[i:j], []), sum(size[:i] + size[j:], [])
+            r = float(np.median(inn) / np.median(out))
+            v = math.log(r) * math.sqrt(len(inn) * len(out)) if r >= NAME_BY else 0.0     # 差得多、两边字数又都够的
+            if v > best and min(np.median(x) for x in size[i:j]) > np.median(out):
+                best, at = v, (i, j)
+    if at is None:
+        return rows
+    i, j = at
+    return [Row(r.boxes, r.dir, True, r.p) for r in rows[i:j]] + rows[:i] + rows[j:]
+
+
+def notes(rows: list[Row], said: dict[Box, str]) -> dict[Box, bool] | None:
+    """每个框是不是注；整格没有起头的字是 None。注从起头的字起，到格尾或下一个居中大字为止（大字后面另起一年，又是正文）。"""
+    order = [(b, r.big) for r in rows for b in r.boxes]
+    starts = {m.start() for m in NOTE.finditer("".join(c if len(c) == 1 else "□" for c in (said[b] for b, _ in order)))}
+    if not starts:
+        return None
+    out, on = {}, False
+    for i, (b, big) in enumerate(order):
+        on = (on and not big) or i in starts
+        out[b] = on
+    return out

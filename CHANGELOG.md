@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（CV2 12-29，表格：认出字以后重分正文和注；居中大字认得更准；**指纹变更：`table_chars`、`table_order` 起过期**，两步都缺省关、没有书开）：`table_order` 按「集解」「索隱」「師古曰」这类起头字分正文和注，金标页上分对的字 98.8%（照字大小分是 90%）；`cell_layout` 认居中大字时，小字里扁字多也不误判。做法见 `doc/design/表格处理-CV1到4步.md` 5.8
+
 - PATCH（CV2 12-29，表格：认出字以后再定一次格内读序；挑框提速；**指纹变更：`table_chars` 起过期**（代码哈希，切出来的框和读序不变），这步缺省关、没有书开）：新 Step `table_order`（缺省关、不在缺省管线，产物 `table_order`），上下两排对得齐、横竖分不出的格按哪种读法连得成话来定，模型 `table_read_order_v1`（R2）。验收 80 页喂金标框和字，整格次序一样的格 94.7%→96.5%。`cell_layout.pick` 算框与框共有墨数改用积分图，结果相同。做法见 `doc/design/表格处理-CV1到4步.md` 5.8
 
 - PATCH（CV0 12-28，用户催发；**指纹变更：char_decide 起过期**）：放行缺省模式改回 `compat`（`admit_policy.DEFAULT_MODE`；v0.12.52～.54 之间是 `engine`，#3001）。史記、全唐文 A/B 里 `engine` 只见多拦（字不变、没见挡住错字）。要打开设 `GUJI_ADMIT_POLICY_MODE=engine`。
