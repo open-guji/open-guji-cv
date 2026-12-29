@@ -194,3 +194,38 @@ def test_long_stroke_near_a_dashed_line_does_not_pull_the_line():
     _, r = _rows(g)
     left = min(r, key=lambda s: -s[2])
     assert _near(left[3], ROWS)
+
+
+def _broken(g, y, x0, x1, on=30, off=60):
+    """只剩残迹的横线：每 `on+off` 像素留 `on`。"""
+    g[y:y + 3, x0:x1] = 255
+    for x in range(x0 + 10, x1 - on, on + off):
+        g[y:y + 3, x:x + on] = 0
+
+
+def test_nearly_erased_strip_joins_its_neighbour():
+    """邻栏的横线几乎印没了、只在线该在的地方留着一点点：并进这张表，位置照邻栏推。"""
+    g = _page()
+    for y in ROWS:
+        _broken(g, y, 52, 900)
+    t, r = _rows(g)
+    assert [x[:3] for x in r] == [("table", 1, 1), ("table", 1, 2)]
+    assert all(_near(x[3], ROWS, 6) for x in r)
+
+
+def test_broken_vertical_line_counts_when_it_never_crosses_text():
+    g = _page()
+    for y in range(72, H - 72, 40):                                                 # 竖线断断续续，剩七成
+        g[y:y + 12, 900:903] = 255
+    _, r = _rows(g)
+    assert [x[2] for x in r] == [1, 2]
+
+
+def test_stray_row_in_a_single_strip_returns_to_the_middle():
+    """只有一栏时，某条淡线贴到了旁边的长横上：回到上下两条的正中近处重找。"""
+    g = _page(vx=())
+    y = ROWS[4]
+    _broken(g, y, 52, W - 52, 30, 40)
+    g[y - 20:y - 12, 300:1500] = 0
+    _, r = _rows(g)
+    assert len(r) == 1 and _near(r[0][3], ROWS, 6)
