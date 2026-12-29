@@ -39,6 +39,7 @@ from .lanes import (
     note_lines,
     number_lines,
 )
+from .reader import recut_cells
 
 Box = tuple[int, int, int, int]      # x0, y0, x1, y1（左上原点，半开）
 
@@ -81,6 +82,8 @@ class TableCutParams:
     signals: bool = True         # 每个字框附「可能切半」信号（sig）；只读，不改框
     edge_band: float = 0.2237    # 框边信号：框内四边各取这么宽的带看有没有墨（半页宽 %，2px）
     judge: str = ""              # 判官模型名（`one_char`）：给了就先出候选框、由判官挑，再定读序（`cell_layout`）；空＝先定短行再切字（`lanes`）
+    reader: str = ""             # 小字形库名（`reader`）：判官切完，认不出是什么字的换切点再认；空＝不认。只跟着 `judge` 用
+    pairs: str = "table_read_order_v1"     # 上一条用的连写计数（`read_order`）
     out_pad: float = 0.35        # 框外连通墨信号：取窗时框四周各放大这么多倍框边长
 
 
@@ -344,12 +347,13 @@ def _cut_judged(work: list[_Work], em: float, p: TableCutParams, W: int) -> None
             more, q = restack(m, em, lambda bs, m=m: one_char.score(p.judge, [one_char.view(m, b, em) for b in bs]))
             boxes, pr = boxes + more, np.concatenate([pr, q])
             idx = pick(m, boxes, pr)
-        res.append((boxes, idx))
-    for w, m, (boxes, idx) in zip(work, ms, res, strict=True):
+        res.append([boxes[i] for i in idx])
+    if p.reader:
+        res = recut_cells(p.reader, p.pairs, em, list(zip(ms, res, strict=True)))
+    for w, m, got in zip(work, ms, res, strict=True):
         w.rec.chars, w.ci.lines = [], []
-        if not boxes:
+        if not got:
             continue
-        got = [boxes[i] for i in idx]
         dt = cv2.distanceTransform(w.mask, cv2.DIST_L2, 3)
         n = m.shape[1]
         for i, row in enumerate(arrange(got, w.width, em, n - w.width), 1):

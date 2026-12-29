@@ -11,7 +11,7 @@
   不是开关。点名横线跨带降级的页（`table_grid_cross_band_pages`）照册配置来。
 - `table-cut` 跑两遍：标准格框（只量切字）、实际线检的格框（两步连着，指标带 `e2e_` 前缀）。
 - 金标分两组：`tune` 调参页、`test` 验收页。缺省两组都跑，主指标算全部，另报 `test_` 前缀的主指标；`--arg split=test` 只跑一组。
-  `--arg judge=` 换判官模型，写空的走旧法（先定短行再切字）。
+  `--arg judge=` 换判官模型，写空的走旧法（先定短行再切字）；`--arg reader=` 换小字形库，写空的切完不认字。
 - 半文半表页只比表框以内；正文列不归这里管。
 - 原图与金标不是同一张（`input.image_sha256` 不同）时照跑，但在 `img_mismatch` 报页数、在 `reason` 写明：
   尺寸不同的先按页宽比例换到金标画布。
@@ -23,7 +23,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from ...steps.table_chars import JUDGE
+from ...steps.table_chars import JUDGE, READER
 from .. import table_metrics as tm
 from ..bench import BenchCtx, BenchResult, BenchSpec, Guard, register, vol_fn
 from .cut_gate_cell import raw_path
@@ -59,11 +59,11 @@ def split_of(it: dict) -> str:
     return it.get("split") or "tune"
 
 
-def predict(gray, it: dict, cross_band: bool = False, cut: bool = True, judge: str = JUDGE) -> dict:
+def predict(gray, it: dict, cross_band: bool = False, cut: bool = True, judge: str = JUDGE, reader: str = READER) -> dict:
     """一页现跑：线检、切字两遍，都换成 `table_metrics` 的写法。"""
     from ...gates.border_detect_gate import _table_grid_of
     from ...impl.table.table_cut import TableCutParams, cut_table_page
-    p = TableCutParams(judge=judge)
+    p = TableCutParams(judge=judge, reader=reader if judge else "")
     W, gw = gray.shape[1], it["input"]["width"]
     k, exp = gw / W, it["expected"]
     flags: list[str] = []
@@ -96,7 +96,7 @@ def _run(ctx: BenchCtx, cut: bool) -> Path:
             continue                                                    # 打分时记 missing
         if vol not in cross:
             cross[vol] = _cross_pages(ctx, vol)
-        o = predict(_gray(img), it, page in cross[vol], cut, ctx.args.get("judge", JUDGE))
+        o = predict(_gray(img), it, page in cross[vol], cut, ctx.args.get("judge", JUDGE), ctx.args.get("reader", READER))
         o["sha_ok"] = hashlib.sha256(Path(img).read_bytes()).hexdigest() == it["input"].get("image_sha256")
         (pred / f"{vol}-{page:04d}.json").write_text(json.dumps(o, ensure_ascii=False), encoding="utf-8")
     return pred
