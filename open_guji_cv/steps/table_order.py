@@ -115,7 +115,7 @@ def _cell(tab: int, cell, got: dict[int, list], said: dict[str, str], em: float,
             rows.append(Row(boxes, ln.dir or "v", ln.seg == 2))
     words = {b: said.get(i, UNKNOWN) for b, i in rid.items()}
     new, gain = read_order.reorder(rows, words, width, em, pairs)
-    new = read_order.names_first(new, words)
+    new = read_order.labels_first(read_order.names_first(new, words), words)
     note = read_order.notes(new, words)
     if note is None:
         note = small if bare else dict.fromkeys(small, False)

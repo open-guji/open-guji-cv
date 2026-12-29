@@ -95,6 +95,18 @@ def test_name_in_the_middle_reads_before_its_note():
     assert _read(got, said) == "重侯師古曰音丈" and [r.big for r in got[:3]] == [True, True, False]
 
 
+def test_label_in_the_middle_reads_first():
+    """居中的「六世」「濟北」先读；居中的年数照高低排，不动。"""
+    small = [ro.Row([(300, 0, 340, 40)]), ro.Row([(0, 0, 40, 40)])]
+    for text, moved in (("六世", True), ("濟北", True), ("十二", False)):
+        big = ro.Row([(150, 0, 200, 50), (150, 60, 200, 110)], big=True)
+        rows = [small[0], big, small[1]]
+        said = {**dict(zip(big.boxes, text, strict=True)), small[0].boxes[0]: "侯", small[1].boxes[0]: "嗣"}
+        got = ro.labels_first(rows, said)
+        assert (got == [big, *small]) if moved else (got is rows)
+        assert ro.labels_first(got, said) is got
+
+
 def _one_line(kinds, text):
     """一条竖行的格：`kinds` 是切字时给的 (kind, note_from)。"""
     cell = TableCell(at=[1, 1], quad=[[600, 0], [1000, 0], [1000, 900], [600, 900]],

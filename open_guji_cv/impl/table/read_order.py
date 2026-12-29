@@ -141,6 +141,15 @@ _WHO = ("師古|如淳|孟康|晉灼|臣瓚|應劭|服[虔䖍]|蘇林|韋昭|張
 NOTE = re.compile(f"集[解觧]|索[隱隠隐𨼆]|正義曰|一[云作]|(?:{_WHO})[曰日]")
 
 
+LABEL = re.compile("[一二三四五六七八九十]+世|[^一二三四五六七八九十廿卅元年]{2,3}")
+
+
+def labels_first(rows: list[Row], said: dict[Box, str]) -> list[Row]:
+    """居中的「六世」「濟北」标的是这一格是第几世、哪一国，先读它，再读两边的字；居中的年数（史記）还照高低排。"""
+    first = [r for r in rows if r.big and LABEL.fullmatch("".join(said[b] for b in r.boxes))]
+    return rows if rows[:len(first)] == first else [*first, *(r for r in rows if r not in first)]
+
+
 def names_first(rows: list[Row], said: dict[Box, str]) -> list[Row]:
     """大字的侯名在中间、注从右边起头绕到左边的格：先读侯名，再读注（切字时照高低把右边那条注排在前面）。
     切字时没认出中间是大字的，这里既然知道最右边一条是注，就按「中间几条比两边大」再找一次。"""

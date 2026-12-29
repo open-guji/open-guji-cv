@@ -63,6 +63,17 @@ def test_arrange_big_name_between_small_columns():
     assert [r.boxes for r in rows if not r.big] == [right[:3], right[3:], left]
 
 
+def test_arrange_keeps_a_loose_middle_column_whole():
+    """漢書 9 冊 58 頁一格，五条疏排的短行，中间一条正好在中线上，有的字窄、离两边远：不能只挑出那几个字当居中大字。"""
+    cols = [[(470, 26, 532, 96), (459, 109, 523, 176), (477, 181, 525, 213), (470, 224, 527, 291)],
+            [(364, 23, 422, 85), (359, 92, 443, 162), (368, 169, 433, 220), (381, 238, 430, 277)],
+            [(270, 21, 319, 79), (254, 89, 336, 140), (266, 156, 318, 212), (256, 223, 338, 295)],
+            [(178, 15, 239, 96), (182, 106, 230, 139), (175, 153, 226, 212), (185, 216, 243, 296)],
+            [(84, 28, 137, 72), (83, 82, 160, 148)]]
+    rows = cl.arrange([b for c in cols for b in c], 600, 70.0)
+    assert _seq(rows) == [("v", False, c) for c in cols]
+
+
 def test_patch_two_channels_centered():
     m = _draw([_box(100, 100), _box(150, 100)])
     p = one_char.patch(m, _box(100, 100))
