@@ -164,7 +164,10 @@ def test_compat_and_shadow_zero_diff_vs_final_gate():
         # 有 trail / 未放行 / probe 的格写入紧凑 decision_trace
         for idx in (1, 2, 3, 4):
             dt = recs[idx].evidence["decision_trace"]
-            assert set(dt) == {"mode", "compat", "shadow", "agree", "ind", "ind_n", "hits", "pick"}
+            expected_keys = {"mode", "compat", "shadow", "agree", "ind", "ind_n", "hits", "pick"}
+            if not dt["shadow"]:
+                expected_keys.add("reason")
+            assert set(dt) == expected_keys
             assert dt["mode"] == mode
             assert dt["compat"] is recs[idx].admit
             assert dt["ind_n"] == len(dt["ind"])
