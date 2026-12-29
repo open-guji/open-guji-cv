@@ -1,14 +1,11 @@
 # Changelog
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
-本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
-
-- PATCH（CV2 12-29，用户令：笔画归属与「一二三」清旧代码、理文档；**指纹变更：无**，`cell_shrink` 已登记等价）：删没人用的手工出表与点漏脚本 `scripts/read_alt_cells.py`，连同 `stroke_owner` 里只给它用的 `lost_strokes`、`orphan_strokes`、`page_frame_bands` 等函数和常量（出表由管线自动跑，要单独出表用 `guji-cv stroke-moves <册>`）；`frame_as_bar` 去掉按直线方向猜的老路。`doc/2-切字/笔画归属.md` 重写成现行做法，v1–v4 的评测记录搬到 `doc/archive/research/`。
-
-` 下追加条目。
+本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下追加条目。
 
 ## [未发版]
 
+- PATCH（CV2 12-29，用户令：笔画归属与「一二三」清旧代码、理文档；**指纹变更：无**，`cell_shrink` 已登记等价）：删没人用的手工出表与点漏脚本 `scripts/read_alt_cells.py`，连同 `stroke_owner` 里只给它用的 `lost_strokes`、`orphan_strokes`、`page_frame_bands` 等函数和常量（出表由管线自动跑，要单独出表用 `guji-cv stroke-moves <册>`）；`frame_as_bar` 去掉按直线方向猜的老路。`doc/2-切字/笔画归属.md` 重写成现行做法，v1–v4 的评测记录搬到 `doc/archive/research/`。
 - PATCH（形近字线 12-29，用户定；**要配新底库**；**指纹变更：代码 0 步；册改钉新底库后读语料的步起过期**）：用户把 𮤚 加进 闗關 组，隱、隐 加进 隠𨼆 组，并要求多字的组合并。字对关系表补 關𮤚、闗𮤚、関關（V），登记表 1,434 组；登记表新加派生字段 `families`：同字字对连起来 3 字以上的家族 65 个（横跨 157 组），只给选字页、训练取候选写法用，判法、组 id、模型不变。另：`groups/pair_thresholds.py` 与 `build_pair_clf.py --per-pair-thresholds` 按对定给字门槛（用户 12-29 定异义从严、异形放宽），判字代码不变，等组共用模型重建发布后生效。
 - PATCH（CV2 12-29，表格第十三轮：照左右邻格数数、连着字的末横不抹；**指纹变更：`table_chars`、`table_order` 起过期**，缺省关、没有书开）：年表、月表同一横栏的数一格比一格多一，叠紧认不通的借左右邻格的数来断、来认（`impl/table/count`）；「王」「五」「四」离格线近的末横，连着字又不在格边上的留下（`table_cut._joined`），格边定在末横上的看线在哪儿给回（`_last_strokes`）；上下两格挨着的两个字，合起来不更像一个字就不并（`_one_across`）。设计 5.18。
 - PATCH（CV2 12-29，表格第十二轮：不凭空多出「一」；**指纹变更：`table_chars` 起过期**，缺省关、没有书开）：虚线、断线的一段不再当成「二」「三」的末横留下（`table_cut._strokes`）；年月数整叠重断时，头上不新拆出「一」，免得「月」变成「一月」（`reader.numbers`）。设计 5.17。
