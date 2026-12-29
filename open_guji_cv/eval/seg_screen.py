@@ -149,6 +149,17 @@ def edge_frame_only(gray: np.ndarray, col_cells, ink_threshold: int = 128) -> li
     return out
 
 
+def tail_frame_short(col_cells, lay_row: dict | None) -> int | None:
+    """末格只框住下版框线（记空、带 `frame_line`）、其余格全满，而格位表说末格有字 → 末格格号；否则 None。
+    判据同切分时的重排（`seg/tail_frame.eligible`，2026-12-29）：这样的列少分了一格。"""
+    from ..seg.tail_frame import eligible
+    cs = sorted(col_cells.cells, key=lambda c: float(c.y0))
+    if not lay_row or not cs or cs[-1].kind != "blank" or "frame_line" not in (cs[-1].flags or []):
+        return None
+    slot = int(cs[-1].slot)
+    return slot if eligible(cs, len(cs) - 1, {int(x) for x in lay_row.get("slots") or []}, slot) else None
+
+
 # ── ②c 一页多列格位表回退（QTW 11-10 验收：表整页错一列时，错的列都打 layout_off／layout_unmerge 退回几何切，
 #        格号不从墨来，②b 比格号集合抓不到）──────────────────────────────────────────
 
@@ -802,6 +813,7 @@ def ref_ok_col(conf: dict, col: int, frac: float = REF_OK_COL) -> bool:
 
 DRIFT_RUN = 5              # 连续这么多格对不上参校字（B／b／n，其中有没放行的 b）：整列错一格
 DRIFT_PAIR_TOTAL = 3       # 连续两格 b／n 之外，全列 b／n 还要 ≥ 这么多才报 pair（单处两格多是两个形近字挨着）
+DRIFT_NOREF_MIN = 20       # 整列没配到参校字、又放行过半的长列不查；短列多是题名／版心，照报
 DRIFT_PAGE = 3             # 一页报出 ≥ 这么多列就是整页的事（透印、版式、对位整页没对上），降成提示
 DRIFT_SKIP_TEXT = ("○", "考證")   # 考證页、考證列：整理本没有对应文字，格态全是 N／n，不查
 
@@ -850,7 +862,8 @@ def jiazhu_ref_mismatch(adm_col, states: str) -> bool:
 
 
 def align_drift(states: str, text: str = "", run: int = DRIFT_RUN) -> list[str]:
-    """一列格态串（`cell_states`）里的整列错位迹象：
+    """一列格态串（`cell_states`）里的整列错位迹象（整列一个参校字都没配到、又放行过半的长列没有对位可言，不报，12-29 三史看图。
+    12-29 还试过「run 里多半已放行就不算」：三史 25 列里 23 列是误报，但会漏史記 20:108:3 那种硬放行的真劈，没用）：
     - split：没配到参校字的格（n）挨着没放行的对不上格（b）——一个参校字跨两格（劈）；
     - pair：连续 ≥2 格没放行且对不上（b／n），全列这种格 ≥ DRIFT_PAIR_TOTAL——劈或并之后的那一段（有 split 只记 split）；
     - run：连续 ≥ run 格对不上（B／b／n）且其中有 b——整列错一格、放行器硬放了几格。
@@ -862,6 +875,8 @@ def align_drift(states: str, text: str = "", run: int = DRIFT_RUN) -> list[str]:
     与真劈并在格态上分不开，剩下的误报要靠看图。"""
     import re
     if any(t in text for t in DRIFT_SKIP_TEXT):
+        return []
+    if len(states) >= DRIFT_NOREF_MIN and not set(states) & set("OoBbR") and 2 * states.count("n") < len(states):
         return []
     hits = []
     if any(ch == "n" and "b" in (states[i - 1:i] + states[i + 1:i + 2]) for i, ch in enumerate(states)):
