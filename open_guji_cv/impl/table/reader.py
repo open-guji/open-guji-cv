@@ -243,7 +243,7 @@ def missed(m: np.ndarray, em: float, boxes: list[Box], look, top: int = 0, bot: 
         left[y0:y1, x0:x1] = False
     if left.sum() < 30:
         return []
-    tries: list[tuple[float, Box]] = []
+    tries: list[tuple[bool, float, Box]] = []                    # 认成「一」的排最后：「二」的一画不能抢在整个「二」前头
     n, whole = cv2.connectedComponents(m.astype(np.uint8), connectivity=8)
     size, held = np.bincount(whole.ravel(), minlength=n), np.zeros(n, int)
     for x0, y0, x1, y1 in boxes:
@@ -270,10 +270,10 @@ def missed(m: np.ndarray, em: float, boxes: list[Box], look, top: int = 0, bot: 
                 new.append(q)
         said = look(ink, new)
         two = [b for q, got in zip(new, said, strict=True) for b in beside(ink, em, [q], [got], look) if b != q]      # 漏的是左右挨着的两个字
-        tries += [(got[0][1], q) for q, got in zip(new + two, said + look(ink, two), strict=True)
-                  if got and _worth(q, *got[0], m.shape[1], em, top, bot)]
+        tries += [(got[0][0] != ONE, got[0][1], q) for q, got in zip(new + two, said + look(ink, two), strict=True)
+                  if got and _worth(q, *got[0], m.shape[1], em, top, bot, alone=not boxes)]
     out: list[Box] = []
-    for _, q in sorted(tries, reverse=True):
+    for *_, q in sorted(tries, reverse=True):
         if all(min(q[2], o[2]) <= max(q[0], o[0]) or min(q[3], o[3]) <= max(q[1], o[1]) for o in out):
             out.append(q)
     return out
@@ -286,12 +286,13 @@ def _is_rule(b: Box, r: Read, others: list[Box], em: float, top: int, bot: int) 
     return not any(o != b and min(b[2], o[2]) > max(b[0], o[0]) and max(b[1] - o[3], o[1] - b[3]) < em for o in others)
 
 
-def _worth(b: Box, c: str, s: float, width: int, em: float, top: int, bot: int) -> bool:
-    """漏掉的这一块认成 `c`、像到 `s`，该不该补。认成「一」的要够宽、够厚，离格子上下边够远，不然多半是格线残段。"""
+def _worth(b: Box, c: str, s: float, width: int, em: float, top: int, bot: int, alone: bool) -> bool:
+    """漏掉的这一块认成 `c`、像到 `s`，该不该补。认成「一」的要够宽、够厚，离格子上下边够远，不然多半是格线残段；整格没有别的字
+    （`alone`），还得是居中的大字。"""
+    big = abs((b[0] + b[2]) / 2 - width / 2) <= MID * em and max(b[2] - b[0], b[3] - b[1]) >= em
     if c != ONE:
-        big = c in DIGITS and abs((b[0] + b[2]) / 2 - width / 2) <= MID * em and max(b[2] - b[0], b[3] - b[1]) >= em
-        return c not in SCRAP and s >= (DIGIT if big else CLEAR)
-    return s >= DIGIT and b[2] - b[0] >= max(SPAN * em, 2 * (b[3] - b[1])) and b[3] - b[1] >= max(BOLD * em, 0.1 * (b[2] - b[0])) and b[1] - top >= RIM * em and bot - b[3] >= RIM * em
+        return c not in SCRAP and s >= (DIGIT if big and c in DIGITS else CLEAR)
+    return s >= DIGIT and (big or not alone) and b[2] - b[0] >= max(SPAN * em, 2 * (b[3] - b[1])) and b[3] - b[1] >= max(BOLD * em, 0.1 * (b[2] - b[0])) and b[1] - top >= RIM * em and bot - b[3] >= RIM * em
 
 
 def _turn(m: np.ndarray, boxes: list[Box]) -> tuple[np.ndarray, list[Box]]:
