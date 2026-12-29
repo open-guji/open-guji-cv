@@ -505,6 +505,20 @@ class BlobCache:
             if n % 2000 == 0 or (n == len(missing) and n >= 2000):   # 大批量时报进度，免得像卡住
                 print(f"  取图 {n}/{len(missing)}（{n / max(time.time() - t0, 1e-6):.0f} 张/秒）",
                       file=sys.stderr, flush=True)
+        if absent and ext == "txt" and os.environ.get("GUJI_GITHUB_FALLBACK", "1") != "0":
+            # R2 没有的语料/模型/字体文件，去私有 GitHub 副本找（github_fallback.py；R2 仍是第一来源）
+            from .github_fallback import GithubFallback
+            gh = GithubFallback()
+            still = []
+            for sha in absent:
+                data = gh.fetch(sha)
+                if data is None:
+                    still.append(sha)
+                else:
+                    self.put(sha, data)
+            if len(still) < len(absent):
+                print(f"  R2 缺的 {len(absent) - len(still)} 个文件已从 GitHub 备用仓取回", file=sys.stderr, flush=True)
+            absent = still
         if absent:
             print(f"  ！R2 上找不到 {len(absent)} 张图（已跳过，本地缺这些文件）：{', '.join(absent[:5])}…",
                   file=sys.stderr, flush=True)
