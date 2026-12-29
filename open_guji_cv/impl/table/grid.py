@@ -282,10 +282,15 @@ def _page_wide(ink,ft,fb,x_ranges=None,like=()):
     for r in (x_ranges or [None]):                         # 隔着正文列的两段表各找各的，不连成一块
         idx=[i for i,s in enumerate(strips) if _in_ranges(s,[r] if r else None)]
         gs+=[[idx[k] for k in g] for g in PR.groups(ink,ft,fb,[(strips[i]["ix0"],strips[i]["ix1"]) for i in idx])]
+    alone=not gs and bool(like) and not x_ranges           # 自己一块也没认出来、邻页却是同一张表：整页当一块，照邻页的样子对
+    if alone:                                              # 图边补出来的窄条是版心，不算栏
+        n=len(strips); core=[i for i,q in enumerate(strips) if q["x1"]-q["x0"]>=sc(130) or not (i==0 and q["a"][2]==0 or i==n-1 and q["b"][2]==0)]
+        gs=[core] if core else []
     if not gs: return None
     kinds=["body"]*len(strips); hs=[[] for _ in strips]; grp=[None]*len(strips)
     for n,g in enumerate(reversed(gs),1):
         rows=PR.group_rows(ink,ft,fb,[(strips[i]["ix0"],strips[i]["ix1"]) for i in g],like)
+        if alone and len(rows) not in {len(q) for q in like}: continue     # 对不上，照旧不是表
         if not rows: continue                              # 正文里几个「一」凑成的块，整块一量就没有横线了
         for j,i in enumerate(g):
             kinds[i]="table"; grp[i]=n
