@@ -134,13 +134,13 @@ def _reads(lines: list[OrderLine] | None, cell, got: dict[int, list], two: Two, 
     ids = [i for ln in lines for i in ln.ids] if lines else [r.id for ln in cell.lines for r in got.get(ln.line, [])]
     ids = [i for i in ids if i in two]
     out = []
-    for i, c in zip(ids, settle.settle([two[i][2] for i in ids], pairs), strict=True):
+    for i, c in zip(ids, settle.settle([settle.firm(two[i][2], settle.agreed(*two[i][:2])) for i in ids], pairs), strict=True):
         a, b, m = two[i]
         if not c:
             continue
         rest = [s for k, s in m.items() if k != c]
         out.append(OrderRead(id=i, char=settle.form(c, a, b), gap=round(m[c] - max(rest), 3) if rest else 9.0,
-                             same=bool(a and b) and read_order.norm(a[0][0]) == read_order.norm(b[0][0])))
+                             same=settle.agreed(a, b) == c))
     return out
 
 

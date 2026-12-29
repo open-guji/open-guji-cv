@@ -130,6 +130,21 @@ def test_numeral_bars_kept_and_merged():
     assert hs[0] <= 14 and hs[1] >= 40 and hs[2] >= 70   # 一、二、三 各一个字框，高度递增
 
 
+def test_thin_last_stroke_of_san_is_kept():
+    """「三」的末笔薄得像虚线、又贴着下边：不在版框边上、只有一段，留着；末一栏下边的内框线照去。"""
+    def page(y):
+        g = _page()
+        _glyph(g, 1300, y - 200)
+        for d, t in ((44, 11), (24, 11), (0, 5)):
+            _bar(g, 1100, y - d, t=t)
+        return g
+    cells = [(1000, 100, 1500, 500), (1000, 500, 1500, 900)]
+    chars = cut_table_page(page(480), _grid(cells), TableCutParams())[0]
+    assert not chars.dropped and max(c.box[3] for c in chars.chars) >= 484
+    last = cut_table_page(page(880), _grid(cells), TableCutParams())[1]
+    assert len(last.dropped) == 1
+
+
 def test_dash_drop_recorded():
     g = _page()
     cells = [(1000, 100, 1700, 500)]

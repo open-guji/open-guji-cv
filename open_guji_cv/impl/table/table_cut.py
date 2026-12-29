@@ -74,6 +74,9 @@ class TableCutParams:
     vline_n: int = 3
     dash_h: float = 0.8949  # 虚线段：横向、厚 ≤ 此、长 ≥ dash_w、长宽比 ≥ 5（带窗里横向虚线一段一段被当字）。年数「一二三」的横画厚 10–12，不能删（12-22 抽 90 个被删框，厚 9–12 的都是真笔画） （8px）
     dash_w: float = 5.0336  # （45px）
+    rim_h: float = 1.2304  # 紧贴版框的内框线段（离头栏上边、末栏下边 `rim_near` 以内）可以厚到这么多；年数的横画离得远些 （11px）
+    rim_near: float = 3.1320  # （28px）
+    dash_rim: float = 4.4743  # 头栏上边、末栏下边这么近的虚线段是内框线，直接去；别处要排成一行才去 （40px）
     cross_gap: float = 2.4609  # 跨格线并回：上下间隙上限 （22px）
     cross_gap_lr: float = 1.5660  # 左右间隙上限 （14px）
     cross_big: float = 1.8  # 跨线并回时，碎块任一边超过页内字框边长中位数的这个倍数就不并（碎块自己已是多字并块）
@@ -268,12 +271,26 @@ def _inset(poly: np.ndarray, p: TableCutParams, W: int) -> np.ndarray:
     return cv2.erode(poly, np.ones((k, k), np.uint8))
 
 
-def _drop_dashes(sub: np.ndarray, p: TableCutParams, W: int) -> tuple[np.ndarray, list[Box]]:
-    """格里横向虚线的一段一段（薄、长）：去掉并返回各段的框。「一」厚过 `dash_h`，不会当虚线。"""
+def _drop_dashes(sub: np.ndarray, p: TableCutParams, W: int, frame: tuple[np.ndarray | None, np.ndarray | None] | None = None
+                 ) -> tuple[np.ndarray, list[Box]]:
+    """格里横向虚线的一段一段（薄、长）：去掉并返回各段的框。「一」厚过 `dash_h`，不会当虚线；「三」的末笔有时薄得和虚线一样，
+    所以分地方：`frame`＝(头一栏的上边, 末一栏的下边) 在窗里逐列的 y（不是头尾栏的给 None），离它们 `dash_rim` 以内的是内框线；
+    别处要好几段排成一行（漏检的横栏线）才算。`frame` 不给（没定出横栏的带）时不分地方，都去。"""
     n, lab, st, _ = cv2.connectedComponentsWithStats(sub.astype(np.uint8), connectivity=8)
     x, y, w, h = (st[:, k] for k in range(4))
-    bad = (h <= _px(p.dash_h, W)) & (w >= _px(p.dash_w, W)) & (w >= 5 * h)
-    bad[0] = False
+    long = (w >= _px(p.dash_w, W)) & (w >= 5 * h)
+    long[0] = False
+    bad = long & (h <= _px(p.dash_h, W))
+    if frame is not None and long.any():
+        cx, cy = x + w // 2, y + h / 2
+        off = np.min([np.full(n, np.inf), *(np.abs(cy - e[np.clip(cx, 0, len(e) - 1)]) for e in frame if e is not None)], axis=0)
+        rim = bad & (off <= _px(p.dash_rim, W)) | long & (h <= _px(p.rim_h, W)) & (off <= _px(p.rim_near, W))
+        bad |= rim
+        for i in np.flatnonzero(bad & ~rim):
+            row = bad & (np.abs(cy - cy[i]) <= _px(p.dash_h, W) + 0.02 * np.abs(cx - cx[i]))
+            if row.sum() >= 3 and w[row].sum() >= 0.15 * sub.shape[1]:
+                rim[row] = True
+        bad &= rim
     return (sub & ~bad[lab] if bad.any() else sub), [(int(x[i]), int(y[i]), int(x[i] + w[i]), int(y[i] + h[i])) for i in np.flatnonzero(bad)]
 
 
@@ -629,7 +646,10 @@ def cut_table(gray: np.ndarray, grid: dict, p: TableCutParams | None = None, ink
             win = np.ascontiguousarray(ink[Y0:Y1, X0:X1])
             m = np.zeros(win.shape, np.uint8)
             cv2.fillPoly(m, [q - np.array([X0, Y0], np.int32)], 1)
-            sub, dash = _drop_dashes(_clean_cell(win, m, p, W), p, W)
+            at = np.arange(X1 - X0)
+            up, dn = (np.interp(at, *(e[np.argsort(e[:, 0])] - np.array([X0, Y0])).T) for e in (q[:2], q[2:]))
+            frame = None if st.get("kind") == "band" else (up if c is st["cells"][0] else None, dn if c is st["cells"][-1] else None)
+            sub, dash = _drop_dashes(_clean_cell(win, m, p, W), p, W, frame)
             rec.dropped += [("dash", (W - (X0 + b[2]), Y0 + b[1], W - (X0 + b[0]), Y0 + b[3])) for b in dash]
             right = q[np.argsort(q[:, 0])[2:]]                          # 右边两个角
             right = right[np.argsort(right[:, 1])]
