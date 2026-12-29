@@ -23,7 +23,7 @@ def _cells_with_alt(cells):
     from open_guji_cv.products.kinds.cells import CellRec
     c1 = next(c for c in cells.columns if c.ok and len(c.cells) > 3)
     moved = c1.model_copy(update={"cells": [
-        CellRec(**{**b.model_dump(), "y0": b.y0 + 3, "y1": b.y1 + 3}) for b in c1.cells]})
+        CellRec(**{**b.model_dump(), "y0": b.y0 + 30, "y1": b.y1 + 30}) for b in c1.cells]})
     return cells.model_copy(update={"alt_columns": [moved]})
 
 

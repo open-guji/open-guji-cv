@@ -8,13 +8,11 @@
 ## [0.12.52] - 2026-12-28
 
 > 底库出新版 **`b52`**（形近字组登记表按对定性、字对关系表照 hanzi），钉了底库的册升到本版要改钉。
-> **指纹变更（对 `v0.12.50`）**：`column_geometry`、`row_segment`、`column_gate`、`cut_gate`（切字开关清理）起过期；`glyph_match`、`glyph_near`、`glyph_ocr`、`glyph_candidate`、`glyph_candidate_late`、`glyph_analyzer`、`glyph_final`、`rare_candidates`、`cell_traits`、`align_ref`、`cell_state`、`group_decision`、`char_decide`、`decide_gate`、`table_pre`、`table_chars` 起过期。
+> **指纹变更（对 `v0.12.51`）**：`column_geometry`、`row_segment`、`column_gate`、`cut_gate`（切字开关清理）起过期；`glyph_match`、`glyph_near`、`glyph_ocr`、`glyph_candidate`、`glyph_candidate_late`、`glyph_analyzer`、`glyph_final`、`rare_candidates`、`cell_traits`、`align_ref`、`cell_state`、`group_decision`、`char_decide`、`decide_gate`、`table_pre`、`table_chars` 起过期。
 
 - PATCH（12-28，形近字线）：册配置 `params:` 里的列表支持加减写法 `{"+": [甲], "-": [乙]}`，在下层列表上加减，不必整份抄（漢書 `group_flow_exclude` 因整键覆盖漏了组里的 ry）；减的项下层没有、下层没写这个列表都报错。没用新写法的书生效配置逐字节不变。**旧 cv 见到这种写法会拒跑，书配置要用须先钉到本版。**
 
 - PATCH（12-28，形近字线）：配置组可放共用模型 `config/group/models/v<N>/config/groups/…`，书在 `groups: {model: [<组>@<N>]}` 点名才用；没点名的同组书查找路径与指纹不变。`ids_online.bank_path` 同样认。指纹 0 步变（ids_online 与 stages 合算已登 code_equiv）。
-
-- seal_detect：`frame_scale` 的 k 设合理范围 [1/4, 4]，版框宽读错（左右竖线读到一起）时按 1 算，不再把页图放大几十倍（康熙字典 05 p2 k=43.4 单页 8 GB）；范围内逐值不变，康熙 05、全上古文 021 实跑逐字节相同。
 
 - 按框绑上的人裁，票上的编号 u 与那一格的不同就转待审（`why=u_conflict`／`u_unverifiable`）；核不了的记进产物 `evidence.u_unverified`。身份账框按 `[x, y, w, h]` 读（此前切分票的重切判据读错格式、基本没生效），换过页图的账框不互相比。影响定字（char_decide、group_decision 指纹变）。
 
@@ -81,6 +79,15 @@
   - 联动外部仓 PR：`open-guji/guji-manager#2505`（内部候选表按置信度排序不再强排 `ref` 第一）、`open-guji-core/guji-scada#13`（增采 `methods_sha`/`ckpt`/`charset` 与 `read_%` 指标保底同步）。
 
 - PATCH（CV3 12-27，开关清理批 5；**指纹变更：无**，`params_hash` 逐位不变〔缺省关、`in_dump="never"`〕；代码 hash 随 `glyph_vis` 改动变，3e 缺省关、没开的书产物不变）：退役 `glyph_vis.accept_legacy`（全库零覆写的 A/B 开关，旧 vis1 答案看过前后文，Step 不再认），登记 `core/retired_params.py`，`vis_queue` 同步不再认 legacy，重生成 `doc/3-识字/步骤与产物.md`。依据：SCADA `read_steps`、D1 覆写扫描（Step 3 各开关逐册覆写统计，见 `doc/3-识字/开关性质化方案.md`）。
+
+## [0.12.51] - 2026-12-28
+
+- PATCH（只含提速与一处内存修复；**指纹变更：无**，0 步过期，各册可直接换版；出过 v0.1 的册不用重跑）。
+  - `frame_detect.detect_shuming` 书名框检测提速约 3.5–4 倍，输出逐项不变。
+  - 字形比对嵌入缓存：末尾 0 字节的行原先永远不中，改按定宽取键。
+  - 绑定表：冷机不再现切用不上的字块图（脉经 05 的 8 页 1,606→240 秒，产物逐字节相同）。
+  - `cell_state`、`column_geometry` 按页并行。
+  - `seal_detect` 的 `frame_scale` 限在 [1/4, 4]：版框宽读错时不再放大到单页 8 GB。
 
 ## [0.12.50] - 2026-12-27
 
