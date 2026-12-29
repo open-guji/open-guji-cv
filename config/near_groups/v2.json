@@ -23,7 +23,7 @@
  "n_groups": 1434,
  "n_registry": 191,
  "n_pair_groups": 1243,
- "n_pairs": 1436,
+ "n_pairs": 1438,
  "n_by_type": {
   "near": 542,
   "variant": 892
@@ -35,7 +35,7 @@
   "near_groups": 521,
   "pairkind_v": 251,
   "registry": 191,
-  "shape": 794
+  "shape": 796
  },
  "n_pairs_by_src": {
   "font": 78,
@@ -43,10 +43,10 @@
   "human": 43,
   "near_groups": 572,
   "pairkind_v": 254,
-  "shape": 794
+  "shape": 796
  },
  "n_pairs_by_class": {
-  "same": 722,
+  "same": 724,
   "one": 160,
   "related": 66,
   "veto": 113,
@@ -54,9 +54,9 @@
  },
  "n_pairs_by_scope": {
   "font": 140,
-  "ids": 533,
+  "ids": 534,
   "books": 95,
-  "hand": 549,
+  "hand": 550,
   "none": 119
  },
  "books": [],
@@ -1604,6 +1604,25 @@
     "codepoint"
    ],
    "name": "懷懐",
+   "pairs": {
+    "懐懷": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "yitizi"
+      ],
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "ids",
+     "src": [
+      "shape"
+     ]
+    }
+   },
    "registry": {
     "table": "CODEPOINT_GROUPS",
     "kind": "variant",
@@ -1612,7 +1631,8 @@
     "default_flow": false
    },
    "src": [
-    "registry"
+    "registry",
+    "shape"
    ],
    "type": "variant"
   },
@@ -5657,6 +5677,27 @@
     "freq"
    ],
    "name": "既旣",
+   "pairs": {
+    "既旣": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "yitizi"
+      ],
+      "other": [
+       "related",
+       "simp",
+       "variant?"
+      ]
+     },
+     "scope": "hand",
+     "src": [
+      "shape"
+     ]
+    }
+   },
    "registry": {
     "table": "GROUPS",
     "kind": "variant",
@@ -5665,7 +5706,8 @@
     "default_flow": true
    },
    "src": [
-    "registry"
+    "registry",
+    "shape"
    ],
    "type": "variant"
   },
