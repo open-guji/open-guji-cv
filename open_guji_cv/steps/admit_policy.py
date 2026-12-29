@@ -455,8 +455,18 @@ def _evaluate_engine(
     legacy_overrides: Optional[dict[str, str]] = None,
 ) -> DecisionResult:
     """严格 4 层求值：LOCKED_HOLD → HARD_VETO → COMBO_RULE → SOFT_RISK vs SUPPORT。"""
-    minus_gates = frozenset(name for name, act, _c, _ch in sig.legacy_trail if act == "-")
-    plus_gates = frozenset(name for name, act, _c, _ch in sig.legacy_trail if act == "+")
+    _locked_gates = frozenset(
+        r.legacy_gate for r in rules if r.action == PolicyAction.LOCKED_HOLD and r.legacy_gate
+    ) | frozenset(r.id for r in rules if r.action == PolicyAction.LOCKED_HOLD)
+    _last_gate_act: dict[str, str] = {}
+    _locked_minus: set[str] = set()
+    for _name, _act, _c, _ch in sig.legacy_trail:
+        if _act in ("-", "+"):
+            _last_gate_act[_name] = _act
+            if _act == "-" and _name in _locked_gates:
+                _locked_minus.add(_name)
+    minus_gates = frozenset(name for name, act in _last_gate_act.items() if act == "-") | _locked_minus
+    plus_gates = frozenset(name for name, act in _last_gate_act.items() if act == "+")
     ordered = sorted(rules, key=lambda r: (r.priority, r.id))
     pass_overrides: frozenset[str] = frozenset(
         k for k, v in (legacy_overrides or {}).items()
@@ -915,6 +925,12 @@ def apply_policy_page(
             if after != before:
                 rec.admit, rec.char, rec.channel = after
                 cnt["policy_changed"] += 1
+            if compat_res.admit and not engine_res.admit and engine_res.reason_code.startswith("hold:"):
+                _hid = engine_res.reason_code[5:]
+                _cur_d = list(rec.doubts or ())
+                if _hid and _hid not in _cur_d:
+                    _cur_d.append(_hid)
+                    rec.doubts = _cur_d
             target_admit = bool(engine_res.admit)
         elif eff_mode == "engine_tight":
             if compat_res.admit and not engine_res.admit:
@@ -923,6 +939,12 @@ def apply_policy_page(
                 if after != before:
                     rec.admit, rec.char, rec.channel = after
                     cnt["policy_changed"] += 1
+                if engine_res.reason_code.startswith("hold:"):
+                    _hid = engine_res.reason_code[5:]
+                    _cur_d = list(rec.doubts or ())
+                    if _hid and _hid not in _cur_d:
+                        _cur_d.append(_hid)
+                        rec.doubts = _cur_d
             elif not compat_res.admit and engine_res.admit:
                 cnt["policy_suppressed_0_to_1"] += 1
             target_admit = bool(compat_res.admit and engine_res.admit)
@@ -964,6 +986,8 @@ def apply_policy_page(
                 "hits": hits,
                 "pick": pick.char,
             }
+            if not engine_res.admit and engine_res.reason_code:
+                trace["reason"] = engine_res.reason_code
             if sc_trace is not None:
                 trace["scorer"] = sc_trace.to_compact_dict()
             ev = dict(rec.evidence or {})

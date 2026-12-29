@@ -64,6 +64,70 @@ class _Rec:
         self.id, self.bbox_page = i, box
 
 
+def _notes(text, big=()):
+    """每条短行一个字，`big` 是居中大字的下标；返回当成注的字。"""
+    rows = [ro.Row([(-100 * i, 0, 80 - 100 * i, 80)], big=i in big) for i in range(len(text))]
+    got = ro.notes(rows, {r.boxes[0]: c for r, c in zip(rows, text, strict=True)})
+    return got if got is None else "".join(c for r, c in zip(rows, text, strict=True) if got[r.boxes[0]])
+
+
+def test_note_starts_at_the_commentator():
+    assert _notes("重侯擔師古曰擔音丁甘反") == "師古曰擔音丁甘反"
+    assert _notes("沅陵索隠縣近長沙") == "索隠縣近長沙"
+    assert _notes("孟康日音俱") == "孟康日音俱"                            # 「曰」认成「日」
+    assert _notes("周史曰十年齊君晉君死") is None
+
+
+def test_note_ends_at_the_next_big_number():
+    assert _notes("侯唊元年如淳曰唊音頰一四年侯唊薨", big=(10,)) == "如淳曰唊音頰"
+
+
+def test_name_in_the_middle_reads_before_its_note():
+    rows = [ro.Row([(-100 * i, 0, 80 - 100 * i, 80)], big=c in "重侯") for i, c in enumerate("師古曰重侯音丈")]
+    said = {r.boxes[0]: c for r, c in zip(rows, "師古曰重侯音丈", strict=True)}
+    assert _read(ro.names_first(rows, said), said) == "重侯師古曰音丈"
+    said = {r.boxes[0]: c for r, c in zip(rows, "元年春七侯立薨", strict=True)}
+    assert ro.names_first(rows, said) is rows
+    # 切字时没认出是大字，只是比两边的注大一圈
+    rows = [ro.Row([(-100 * i, 0, (100 if c in "重侯" else 80) - 100 * i, 80)]) for i, c in enumerate("師古曰重侯音丈")]
+    said = {r.boxes[0]: c for r, c in zip(rows, "師古曰重侯音丈", strict=True)}
+    got = ro.names_first(rows, said)
+    assert _read(got, said) == "重侯師古曰音丈" and [r.big for r in got[:3]] == [True, True, False]
+
+
+def test_label_in_the_middle_reads_first():
+    """居中的「六世」「濟北」先读；居中的年数照高低排，不动。"""
+    small = [ro.Row([(300, 0, 340, 40)]), ro.Row([(0, 0, 40, 40)])]
+    for text, moved in (("六世", True), ("濟北", True), ("十二", False)):
+        big = ro.Row([(150, 0, 200, 50), (150, 60, 200, 110)], big=True)
+        rows = [small[0], big, small[1]]
+        said = {**dict(zip(big.boxes, text, strict=True)), small[0].boxes[0]: "侯", small[1].boxes[0]: "嗣"}
+        got = ro.labels_first(rows, said)
+        assert (got == [big, *small]) if moved else (got is rows)
+        assert ro.labels_first(got, said) is got
+
+
+def _one_line(kinds, text):
+    """一条竖行的格：`kinds` 是切字时给的 (kind, note_from)。"""
+    cell = TableCell(at=[1, 1], quad=[[600, 0], [1000, 0], [1000, 900], [600, 900]],
+                     lines=[TableLine(line=1, n=len(text), kind=kinds[0], note_from=kinds[1])])
+    got = {1: [_Rec(f"b:1:1010101:{j + 1}", (100, 110 * j, 180, 110 * j + 80)) for j in range(len(text))]}
+    return cell, got, {r.id: c for r, c in zip(got[1], text, strict=True)}
+
+
+def test_step_corrects_main_and_note():
+    pairs = _pairs("天地")
+    cell, got, said = _one_line(("main", None), "重侯師古曰")
+    (out,) = _cell(1, cell, got, said, 80, pairs)
+    assert out.gain == 0 and out.lines[0].note == 3
+    cell, got, said = _one_line(("note", None), "二年五月")                # 小字的正文，切字时当成注
+    (out,) = _cell(1, cell, got, said, 80, pairs)
+    assert out.lines[0].note is None
+    assert _cell(1, cell, got, said, 80, pairs, bare=True) == []           # 注没有起头字的册：照切字时的
+    cell, got, said = _one_line(("mixed", 3), "重侯師古曰")                # 本来就对，不记
+    assert _cell(1, cell, got, said, 80, pairs) == []
+
+
 def test_step_records_ids_in_reading_order():
     left = 1000                                                          # 左边线，右上原点
     cell = TableCell(at=[2, 3], quad=[[600, 0], [1000, 0], [1000, 200], [600, 200]],

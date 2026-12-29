@@ -232,6 +232,33 @@ def test_trail_untracked_and_policy_trace_metrics(tmp_path):
     assert rows["BOOK.bk3.1.DEC.POLICY_HIT_REF_ONLY_FORM"]["value"] == 1
 
 
+def test_policy_1_to_0_reason_breakdown(tmp_path):
+    """compat=True & shadow=False 且带 decision_trace.reason 时，decide_stats 输出 policy_1_to_0_reason.<reason>。"""
+    b = tmp_path / "bk_p10"
+    (b / "char_decide").mkdir(parents=True)
+    chars = [
+        {"id": "bk:1:1:1", "slot": 1, "admit": True, "char": "甲", "channel": "match_solo", "evidence": {
+            "decision_trace": {"mode": "compat", "compat": True, "shadow": False, "agree": False, "reason": "hold:coord_conflict"},
+        }},
+        {"id": "bk:1:1:2", "slot": 2, "admit": True, "char": "乙", "channel": "match_ref", "evidence": {
+            "decision_trace": {"mode": "compat", "compat": True, "shadow": False, "agree": False, "reason": "hold:variant_tie"},
+        }},
+        {"id": "bk:1:1:3", "slot": 3, "admit": True, "char": "丙", "channel": "match_ref", "evidence": {
+            "decision_trace": {"mode": "compat", "compat": True, "shadow": False, "agree": False, "reason": "hold:variant_tie"},
+        }},
+        {"id": "bk:1:1:4", "slot": 4, "admit": False, "char": "丁", "channel": None, "evidence": {
+            "decision_trace": {"mode": "compat", "compat": False, "shadow": False, "agree": True, "reason": "hold:variant_tie"},
+        }},
+    ]
+    (b / "char_decide" / "p0001.json").write_text(
+        json.dumps({"char_decide": {"page": 1, "columns": [{"col": 1, "chars": chars}]}}),
+        "utf-8",
+    )
+    st = ds.decide_stats(b)
+    assert st[("decide_evidence", "policy_1_to_0_reason.hold:variant_tie")].value == 2
+    assert st[("decide_evidence", "policy_1_to_0_reason.hold:coord_conflict")].value == 1
+
+
 def test_w15_probes_and_shadow_scorer_stats(tmp_path):
     """W15 SCADA 指标：缺 decision_trace/scorer 时严格 None+MISSING，存在时准确计数与比率。"""
     # Case 1: no decision_trace at all -> all 4 metrics None + MISSING
