@@ -149,6 +149,38 @@ def _eq_count(ref, col: int) -> int:
     return sum(1 for r in (getattr(ref, "chars", None) or []) if r.col == col and r.align_op == "equal")
 
 
+def _x_share(a, b) -> float:
+    """两框横向重叠占较窄那个的比例。"""
+    return max(0.0, min(a[2], b[2]) - max(a[0], b[0])) / max(1.0, min(a[2] - a[0], b[2] - b[0]))
+
+
+def _merged_lost(chars_main, chars_alt, ref_main, ref_alt, col: int) -> int:
+    """主切法这一列把几个字并进一格、丢掉的字数（有参照文字作证的）。
+
+    主切一个字格纵向罩住备选两个以上上下叠着的字格，这几格在备选那份里都配上了参照字、至少一个是 equal，
+    且备选整列 equal 的字比主切法多——每组记（格数 − 1）。待审数看不见丢掉的字（脉经 3:14:9「日中」、
+    5:46:6「爲未」并成一格，两遍待审数一样）。整理本缺字、合文、夹注左右两半不会同时满足这几条。"""
+    if _eq_count(ref_alt, col) <= _eq_count(ref_main, col):
+        return 0
+    op = {r.id: r.align_op for r in (getattr(ref_alt, "chars", None) or [])
+          if r.col == col and getattr(r, "align_char", None) and r.align_op in ("equal", "replace")}
+
+    def boxes(chars):
+        cc = next((c for c in (getattr(chars, "columns", None) or []) if c.col == col), None)
+        return [r for r in (cc.chars if cc else []) if getattr(r, "bbox_page", None)]
+    alts = boxes(chars_alt)
+    lost = 0
+    for m in boxes(chars_main):
+        b = m.bbox_page
+        group = sorted((a for a in alts
+                        if b[1] < (a.bbox_page[1] + a.bbox_page[3]) / 2 < b[3] and _x_share(a.bbox_page, b) > 0.5),
+                       key=lambda a: a.bbox_page[1])
+        if (len(group) >= 2 and all(a.id in op for a in group) and any(op[a.id] == "equal" for a in group)
+                and any(_x_share(x.bbox_page, y.bbox_page) > 0.5 for x, y in zip(group, group[1:]))):
+            lost += len(group) - 1
+    return lost
+
+
 #: 模型切的备选列（`ColumnCells.origin == "model"`）：至少这么大比例的格和整理本逐字相合，整理本才算能作证
 ALT_MODEL_EQ_SHARE = 1 / 3
 
@@ -948,11 +980,13 @@ def _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_a
             by_text = ea >= em + ALT_TEXT_EQ_GAIN and ra <= rm and ka <= km
         # 待审只少 1 格时，字形背书多出 backed_gain 也换（缺省 0 关）
         by_backed = backed_gain > 0 and ra <= rm - 1 and ba >= bm + backed_gain and ka <= km
-        if not by_text and not by_backed and not (
+        # 主切法并格丢了字（参照文字作证）：备选待审不多、背书与冲突不输就换，不再要求待审少 2 格、墨高一致
+        by_merge = ra <= rm and ba >= bm and ka <= km and _merged_lost(chars_main, chars_alt, ref_main, ref_alt, col) > 0
+        if not by_text and not by_backed and not by_merge and not (
                 ra <= rm - ALT_ADMIT_MIN_GAIN and (ba >= bm or not ALT_REQUIRE_BACKED) and ka <= km):
             _t(col, "gain")
             continue
-        if cv_a is not None and cv_m is not None and (cv_a > cv_m * ALT_CV_RATIO or cv_a > ALT_CV_MAX):
+        if not by_merge and cv_a is not None and cv_m is not None and (cv_a > cv_m * ALT_CV_RATIO or cv_a > ALT_CV_MAX):
             # 墨高变异只在两种切法读字差不多时有用：备选整列待审少很多、背书与冲突都不输、对上整理本的字也不少，就放宽
             strong = (ra <= rm - ALT_CV_STRONG_GAIN and ba >= bm and ka <= km
                       and _eq_count(ref_alt, col) >= _eq_count(ref_main, col))
@@ -965,7 +999,7 @@ def _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_a
         if require_matched and _unmatched(alt, col, ref_alt) > _unmatched(main, col, ref_main):
             _t(col, "unmatched")
             continue
-        _t(col, "pick")
+        _t(col, "pick:merge" if by_merge else "pick")
         out.append(col)
     return out
 
