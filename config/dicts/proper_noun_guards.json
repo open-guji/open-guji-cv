@@ -1,0 +1,139 @@
+{
+  "schema": "proper_noun_guards/v1",
+  "version": "1.0.0",
+  "description": "Cross-book and QTW-verified proper-noun protection guards (U15). Read-only dictionary consumed by scripts/proper_noun_check.py to block or flag proposed rewrites and pending cards that would corrupt attested person names, place names, monastic/official titles, or Buddhist proper nouns.",
+  "guards": [
+    {
+      "id": "jia_xuyi",
+      "category": "person_name",
+      "canonical": "賈虛已",
+      "protected_pos": [2],
+      "confusable_wrong": ["己", "巳"],
+      "context_regex": "賈虛已",
+      "negative_patterns": ["虛己以", "虛己待", "虛己納", "虛己而", "父虛巳"],
+      "book_scope": ["*"],
+      "source_evidence": "QTW 061-120 verified person name (賈虛已, 已 U+5DF2; distinct from ordinary humility term 虛己 and distinct from 父虛巳).",
+      "notes": "Protects final 已 (U+5DF2) in the Tang person name 賈虛已 against blind normalization to 己 (U+5DF1) or 巳 (U+5DF3)."
+    },
+    {
+      "id": "fu_xusi",
+      "category": "person_name",
+      "canonical": "父虛巳",
+      "protected_pos": [2],
+      "confusable_wrong": ["已", "己"],
+      "context_regex": "父虛巳",
+      "negative_patterns": ["虛己以", "虛己待", "虛己納", "賈虛已"],
+      "book_scope": ["qtw"],
+      "source_evidence": "QTW epitaph/biography attested wording (父虛巳, 巳 U+5DF3); distinct from 賈虛已 (已) and ordinary 虛己 (己).",
+      "notes": "Protects final 巳 (U+5DF3) in 父虛巳 against rewriting to 已 (U+5DF2) or 己 (U+5DF1). Scoped to QTW where this exact father-name attestation is confirmed."
+    },
+    {
+      "id": "cheng_yi_person",
+      "category": "person_name",
+      "canonical": "成已",
+      "protected_pos": [1],
+      "confusable_wrong": ["己", "巳"],
+      "context_regex": "成已",
+      "negative_patterns": ["成[已己]成物", "成[已己]仁也", "成[已己]之道", "成[已己]以", "成[已己]之"],
+      "book_scope": ["qtw"],
+      "source_evidence": "QTW verified person name (成已, 已 U+5DF2); negative patterns exclude the Confucian self-cultivation phrase 成己 (e.g. 成己成物, 成己仁也).",
+      "notes": "Protects 已 (U+5DF2) in QTW person name 成已 without blocking correction of the Confucian phrase 成己."
+    },
+    {
+      "id": "fan_ju",
+      "category": "person_name",
+      "canonical": "范雎",
+      "protected_pos": [1],
+      "confusable_wrong": ["睢"],
+      "context_regex": "范雎",
+      "negative_patterns": ["睢陽", "睢水", "睢州", "睢園", "睢河", "睢縣", "睢寧", "恣睢"],
+      "book_scope": ["*"],
+      "source_evidence": "config/dicts/twin_rules.json (fan_sui_to_ju): Qin chancellor Fan Ju (范雎, 雎 U+96CE); QTW 5 hits, 0 FP.",
+      "notes": "Protects 雎 (U+96CE) in 范雎 against confusion with eye-radical 睢 (U+7762) used in place names such as 睢陽/睢水/睢州."
+    },
+    {
+      "id": "suiyang",
+      "category": "place_name",
+      "canonical": "睢陽",
+      "protected_pos": [0],
+      "confusable_wrong": ["雎"],
+      "context_regex": "睢陽",
+      "negative_patterns": ["雎鳩", "關雎", "范雎"],
+      "book_scope": ["*"],
+      "source_evidence": "config/dicts/twin_rules.json (ju_yang_to_sui): Suiyang prefecture (睢陽, 睢 U+7762); QTW verified.",
+      "notes": "Protects 睢 (U+7762) in place name 睢陽 against confusion with bird-radical 雎 (U+96CE)."
+    },
+    {
+      "id": "suishui",
+      "category": "place_name",
+      "canonical": "睢水",
+      "protected_pos": [0],
+      "confusable_wrong": ["雎"],
+      "context_regex": "睢水",
+      "negative_patterns": ["雎鳩", "關雎", "范雎"],
+      "book_scope": ["*"],
+      "source_evidence": "config/dicts/twin_rules.json (fan_sui_to_ju protect_patterns): Sui River (睢水, 睢 U+7762).",
+      "notes": "Protects 睢 (U+7762) in river name 睢水 against confusion with 雎 (U+96CE)."
+    },
+    {
+      "id": "suizhou",
+      "category": "place_name",
+      "canonical": "睢州",
+      "protected_pos": [0],
+      "confusable_wrong": ["雎"],
+      "context_regex": "睢州",
+      "negative_patterns": ["雎鳩", "關雎", "范雎"],
+      "book_scope": ["*"],
+      "source_evidence": "config/dicts/twin_rules.json (fan_sui_to_ju protect_patterns): Suizhou prefecture (睢州, 睢 U+7762).",
+      "notes": "Protects 睢 (U+7762) in prefecture name 睢州 against confusion with 雎 (U+96CE)."
+    },
+    {
+      "id": "li_zhi",
+      "category": "person_name",
+      "canonical": "李祇",
+      "protected_pos": [1],
+      "confusable_wrong": ["祗", "袛", "示"],
+      "context_regex": "李祇",
+      "negative_patterns": ["敬祗", "祗畏", "祗命", "祗奉", "祗承", "祗候", "祗懼", "祗肅", "巴祗", "頌祗"],
+      "book_scope": ["*"],
+      "source_evidence": "QTW 061-120 verified Tang imperial prince name: 嗣吳王李祇 (祇 U+7947, not respect-verb 祗 U+7957).",
+      "notes": "Protects 祇 (U+7947) in 李祇 (including 嗣吳王李祇) against rewriting to 祗 (U+7957) or 袛 (U+889B); respect-verb 祗 compounds are excluded."
+    },
+    {
+      "id": "du_weina",
+      "category": "title",
+      "canonical": "都維那",
+      "protected_pos": [2],
+      "confusable_wrong": ["郍", "哪", "耶"],
+      "context_regex": "都維那",
+      "negative_patterns": ["阿那含", "刹那", "剎那", "哪堪"],
+      "book_scope": ["*"],
+      "source_evidence": "config/dicts/twin_rules.json (na_duweina): Buddhist monastic administrator title 都維那 (karmadana; QTW verified).",
+      "notes": "Protects 那 (U+90A3) in monastic title 都維那 against corruption to 郍 (U+90CD) or similar forms."
+    },
+    {
+      "id": "luohou",
+      "category": "deity_buddhist",
+      "canonical": "羅睺",
+      "protected_pos": [1],
+      "confusable_wrong": ["喉", "候", "猴", "侯"],
+      "context_regex": "羅睺",
+      "negative_patterns": ["咽喉", "喉舌", "喉嚨", "封侯", "諸侯", "候鳥"],
+      "book_scope": ["*"],
+      "source_evidence": "config/dicts/twin_rules.json (luo_hou_to_hou): Rahu / Rahula (羅睺 / 羅睺羅; QTW PR #739).",
+      "notes": "Protects 睺 (U+777A) in Buddhist deity/disciple name 羅睺 (including 羅睺羅) against rewriting to 喉/候/侯/猴."
+    },
+    {
+      "id": "jibin",
+      "category": "place_name",
+      "canonical": "罽賓",
+      "protected_pos": [0],
+      "confusable_wrong": ["罰", "羇", "羈", "罷"],
+      "context_regex": "罽賓",
+      "negative_patterns": ["賞罰", "刑罰", "罰罪", "罰金", "罰款", "罰則"],
+      "book_scope": ["*"],
+      "source_evidence": "config/dicts/twin_rules.json (fa_bin_to_ji_bin): ancient region Kapisha/Kashmir (罽賓; QTW PR #740, 090:42:1:16).",
+      "notes": "Protects 罽 (U+7F7D) in place name 罽賓 against confusion with visually similar 罰 (U+7F70) or 羈/羇/罷."
+    }
+  ]
+}
