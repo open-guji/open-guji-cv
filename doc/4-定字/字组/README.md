@@ -38,17 +38,17 @@
 
 | 项 | 现数 |
 |---|---|
-| 组 | 1,345＝注册 191（SHAPE_GROUPS 49、GROUPS 55、CODEPOINT_GROUPS 78、OPT_IN_GROUPS 9）＋单立字对 1,154 |
-| 类型 | variant 876（注册 139）、near 469（注册 52；文意关着 0） |
-| 字对 | 1,347（去重，同一对可有几个来源） |
+| 组 | 1,429＝注册 191（SHAPE_GROUPS 49、GROUPS 55、CODEPOINT_GROUPS 78、OPT_IN_GROUPS 9）＋单立字对 1,238 |
+| 类型 | variant 889（注册 139）、near 540（注册 52；文意关着 0） |
+| 字对 | 1,431（去重，同一对可有几个来源） |
 | 来源 1 手工否决对 | 33 对 |
 | 来源 2 字体自动表 | 14,703 对，取 τ≥0.988 的 78 对 |
 | 来源 3 人裁表 | 43 对 |
 | 来源 4 形近字组表 | 572 对 |
-| 来源 7 刻形判法字对 | 708 对 |
-| 来源 8 字对关系表 | V 238 对（全部收进）；C 159 对不作来源，只定 `dict.class` |
-| `dict.class` | same 706、one 160、related 61、veto 101、none 319 |
-| `scope` | font 130、ids 499、books 95、hand 507、none 116 |
+| 来源 7 刻形判法字对 | 792 对 |
+| 来源 8 字对关系表 | V 251 对（全部收进）；C 169 对不作来源，只定 `dict.class` |
+| `dict.class` | same 719、one 160、related 66、veto 112、none 374 |
+| `scope` | font 140、ids 533、books 95、hand 547、none 116 |
 | 各表互相冲突 | 2 条，清单见 `doc/3-识字/near_conflicts.json` |
 <!-- near-counts:end -->
 
