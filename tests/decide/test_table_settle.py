@@ -36,7 +36,18 @@ def test_words_break_a_tie_but_not_a_clear_reading():
     y, z = ro.norm("年"), ro.norm("罕")
     first = {ro.norm("元"): 2.0}
     assert st.settle([first, {z: 2.0, y: 1.99}], p)[1] == y
-    assert st.settle([first, {z: 2.3, y: 1.99}], p)[1] == z                     # 看得清清楚楚的，不照常见的话改
+    assert st.settle([first, {z: 3.5, y: 1.99}], p)[1] == z
+
+
+def test_char_both_banks_are_sure_of_is_not_changed_by_context():
+    """书影上清清楚楚写错的字，照写。"""
+    p = _pairs("元年")
+    y, z = ro.norm("年"), ro.norm("罕")
+    a, b = [("罕", 0.95), ("年", 0.9)], [("罕", 0.9), ("年", 0.75)]
+    m = st.merge(a, b)
+    assert st.agreed(a, b) == z and st.agreed(a, [("年", 0.9)]) == ""
+    assert st.settle([{ro.norm("元"): 2.0}, st.firm(m, z)], p)[1] == z
+    assert st.settle([{ro.norm("元"): 2.0}, m], p)[1] == y
 
 
 def test_blank_place_keeps_the_count():

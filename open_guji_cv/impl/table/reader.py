@@ -37,6 +37,7 @@ WIDE, SIDE = 1.25, 0.35      # 宽过这么多字身的才试左右分；分开�
 PLAIN = 0.8          # 左右分开的两边，都要像到这个程度
 CLEAR = 0.88         # 补漏的，要像到这个程度
 DIGIT, MID = 0.8, 0.5        # 居中的大数字（中心离格子中线不到 `MID` 个字身）和「一」，像到这个程度就补
+DIM, AHEAD, ALONE = 0.78, 0.08, (0.6, 1.25)     # 一个字大小（长宽都在这几个字身之间）、比第二像的高出 `AHEAD` 的，像到 `DIM` 就补
 LARGE = 2.2          # 补的框最大几个字身（居中的「一」「八」很宽）
 BARE = 0.5           # 一块墨有这么多没被框住，算漏了
 JOIN = (0.1, 0.4)    # 隔开不到这么多字身的墨算一块；「八」两笔离得远，松紧各试一次
@@ -44,7 +45,7 @@ RIM = 0.3            # 离格子上下边不到这么多字身的一横，多半
 FLOOR = 0.5          # 整格的墨都挤在离下边这么多字身里，是格线残段
 DUST = 0.05          # 整格的墨不到这么多个字身见方，是残点
 LOW, HIGH, FINE = 0.2, 0.4, 0.13     # 有字的格里认成「一」的一横：离下边不到 `LOW`，或离上边不到 `HIGH`、又薄过 `FINE`（字身的倍数），是格线残段
-SPAN, BOLD = 0.45, 0.11      # 「一」至少这么多字身宽、这么多字身厚
+SPAN, BOLD = 0.45, 0.1      # 「一」至少这么多字身宽、这么多字身厚
 TOP = 3              # 每块留几个最像的字
 KEEP = 8             # 连的时候每个切点留几种读法
 
@@ -271,7 +272,7 @@ def missed(m: np.ndarray, em: float, boxes: list[Box], look, top: int = 0, bot: 
         said = look(ink, new)
         two = [b for q, got in zip(new, said, strict=True) for b in beside(ink, em, [q], [got], look) if b != q]      # 漏的是左右挨着的两个字
         tries += [(got[0][0] != ONE, got[0][1], q) for q, got in zip(new + two, said + look(ink, two), strict=True)
-                  if got and _worth(q, *got[0], m.shape[1], em, top, bot, alone=not boxes)]
+                  if got and _worth(q, got, m.shape[1], em, top, bot, alone=not boxes)]
     out: list[Box] = []
     for *_, q in sorted(tries, reverse=True):
         if all(min(q[2], o[2]) <= max(q[0], o[0]) or min(q[3], o[3]) <= max(q[1], o[1]) for o in out):
@@ -286,12 +287,15 @@ def _is_rule(b: Box, r: Read, others: list[Box], em: float, top: int, bot: int) 
     return not any(o != b and min(b[2], o[2]) > max(b[0], o[0]) and max(b[1] - o[3], o[1] - b[3]) < em for o in others)
 
 
-def _worth(b: Box, c: str, s: float, width: int, em: float, top: int, bot: int, alone: bool) -> bool:
-    """漏掉的这一块认成 `c`、像到 `s`，该不该补。认成「一」的要够宽、够厚，离格子上下边够远，不然多半是格线残段；整格没有别的字
+def _worth(b: Box, r: Read, width: int, em: float, top: int, bot: int, alone: bool) -> bool:
+    """漏掉的这一块认成 `r`，该不该补。一个字大小、比第二像的明显更像的，要求低一点。认成「一」的要够宽、够厚，离格子上下边够远，不然多半是格线残段；整格没有别的字
     （`alone`），还得是居中的大字。"""
-    big = abs((b[0] + b[2]) / 2 - width / 2) <= MID * em and max(b[2] - b[0], b[3] - b[1]) >= em
+    c, s = r[0]
+    w, h = (b[2] - b[0]) / em, (b[3] - b[1]) / em
+    big = abs((b[0] + b[2]) / 2 - width / 2) <= MID * em and max(w, h) >= 1
     if c != ONE:
-        return c not in SCRAP and s >= (DIGIT if big and c in DIGITS else CLEAR)
+        lone = ALONE[0] <= min(w, h) and max(w, h) <= ALONE[1] and s - (r[1][1] if len(r) > 1 else 0) >= AHEAD
+        return c not in SCRAP and s >= (DIGIT if big and c in DIGITS else DIM if lone else CLEAR)
     return s >= DIGIT and (big or not alone) and b[2] - b[0] >= max(SPAN * em, 2 * (b[3] - b[1])) and b[3] - b[1] >= max(BOLD * em, 0.1 * (b[2] - b[0])) and b[1] - top >= RIM * em and bot - b[3] >= RIM * em
 
 
