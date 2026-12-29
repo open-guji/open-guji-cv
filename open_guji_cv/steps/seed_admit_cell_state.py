@@ -1003,8 +1003,6 @@ def _noref_bar_pass(ctx: RunContext, page: int, out: list) -> int:
 # ── U6: seal 通道自动放行护栏（seal_channel_guard）───────────────────────────────────────────────────
 #: 全唐文 104:106:8:19..22（藏章被认成「宜其窒惕」且与邻列重复）、097:170:9:22（无非印章高置信证据的「一」）。
 SEAL_GUARD_MIN_COV = 0.95
-#: 字形本身看得清的下限：库首位＝整理本字且 cov 到这条线，整理本同字才可作放行依据（印区格库几乎从不判 same）
-SEAL_GUARD_LEGIBLE_COV = 0.85
 SEAL_DUP_MIN_RUN = 2
 
 
@@ -1099,13 +1097,10 @@ def seal_dup_run_ids(out: list, *, min_run: int = SEAL_DUP_MIN_RUN, adj_cols: in
 
 
 def _seal_has_high_conf_evidence(rec, mmap: dict | None = None, amap: dict | None = None,
-                                 min_cov: float = SEAL_GUARD_MIN_COV, cmap: dict | None = None) -> bool:
-    """seal 标记字格是否具备独立高置信非印章证据，任一成立即可：
-    1) 整列题列套语验证通过（`evidence.lane.title_formula == True`）；
-    2) `align_ref` 逐字对位 `equal` 同字 且 `glyph_match` `same`、无护栏、cov ≥ `min_cov` 且同字；
-    3) 整理本同字（`align_ref` `equal` 或逐位参校本 `coord`）且字形本身看得清：库首位就是这个字、
-       cov ≥ `SEAL_GUARD_LEGIBLE_COV`、判定不是 `diff`、无护栏。两路整理本任一给了别的字则不成立。
-    库首位不是整理本字（多为印章、墨点糊住字形）时，整理本单独不放行。"""
+                                 min_cov: float = SEAL_GUARD_MIN_COV) -> bool:
+    """seal 标记字格是否具备独立高置信非印章证据：
+    1) 整列题列套语验证通过（`evidence.lane.title_formula == True`）；或
+    2) `align_ref` 逐字对位 `equal` 同字 且 `glyph_match` `same`、无护栏、cov ≥ `min_cov` 且同字。"""
     lane_ev = ((getattr(rec, "evidence", None) or {}).get("lane") or {})
     if isinstance(lane_ev, dict) and lane_ev.get("title_formula") is True:
         return True
@@ -1113,31 +1108,28 @@ def _seal_has_high_conf_evidence(rec, mmap: dict | None = None, amap: dict | Non
     if not ch:
         return False
     al = (amap or {}).get(rec.id)
-    al_ch = al[0] if al else None
-    align_eq = bool(al and len(al) >= 2 and al_ch == ch and al[1] == "equal")
-    co_ch = (cmap or {}).get(rec.id)
+    align_eq = bool(al and len(al) >= 2 and al[0] == ch and al[1] == "equal")
     m = (mmap or {}).get(rec.id)
-    if m is None or getattr(m, "guard", None) is not None:
+    if m is None:
         return False
     cands = getattr(m, "candidates", None) or ()
     top_ch = getattr(m, "char", None) or (cands[0][0] if cands else None)
     cov = float(getattr(m, "cov", 0.0) or 0.0)
-    verdict = getattr(m, "verdict", None)
-    if top_ch != ch:
-        return False
-    if align_eq and verdict == "same" and cov >= min_cov:
-        return True
-    ref_conflict = (al_ch is not None and al_ch != ch) or (co_ch is not None and co_ch != ch)
-    return (align_eq or co_ch == ch) and not ref_conflict and verdict != "diff" and cov >= SEAL_GUARD_LEGIBLE_COV
+    lib_strong = (
+        getattr(m, "verdict", None) == "same"
+        and cov >= min_cov
+        and getattr(m, "guard", None) is None
+        and top_ch == ch
+    )
+    return align_eq and lib_strong
 
 
 def _seal_channel_guard_pass(ctx: RunContext, page: int, out: list,
-                             mmap: dict | None = None, amap: dict | None = None,
-                             cmap: dict | None = None) -> int:
+                             mmap: dict | None = None, amap: dict | None = None) -> int:
     """seal 通道自动放行护栏（U6，只降级，恒开）：
     已放行、非用户人裁钉（`is_user_pin`）、带字（非 `nonchar` 盖章空栏）的 seal 通道／印章标记格：
       (a) 与邻列（或同列非 seal 正文）形成 ≥2 字连续重复片段（如 104:106:8:19..22「宜其窒惕」）→ 退回待审；
-      (b) 缺乏独立高置信非印章证据（见 `_seal_has_high_conf_evidence`）→ 退回待审。
+      (b) 缺乏独立高置信非印章证据（非题列套语、非 align_ref equal ＋ 库 same cov≥0.95 无护栏）→ 退回待审。
     统一记 doubt `seg_defect`＋`seal_channel_guard`，`evidence.seal_channel_guard` 写原因详情。→ 降级格数。"""
     dup_hits = seal_dup_run_ids(out)
     n = 0
@@ -1147,7 +1139,7 @@ def _seal_channel_guard_pass(ctx: RunContext, page: int, out: list,
             if not _is_seal_flagged_text_rec(rec) or is_user_pin(rec):
                 continue
             detail = dup_hits.get(rec.id)
-            if detail is None and not _seal_has_high_conf_evidence(rec, mmap=mmap, amap=amap, cmap=cmap):
+            if detail is None and not _seal_has_high_conf_evidence(rec, mmap=mmap, amap=amap):
                 detail = {"why": "low_evidence", "channel": rec.channel}
             if detail is None:
                 continue

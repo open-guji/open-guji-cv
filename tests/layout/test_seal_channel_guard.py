@@ -123,35 +123,9 @@ def test_seal_with_independent_high_conf_evidence_or_title_formula_kept():
         unsure_verdict.id: ("荒", "equal"),
     }
     n = _seal_channel_guard_pass(_ctx(), 106, out, mmap=mmap, amap=amap)
-    assert n == 2
-    assert ok_lib.admit and ok_formula.admit
-    # 字形看得清（库首位＝整理本字、cov≥0.85）时整理本同字算依据，不要求库判 same
-    assert weak_cov.admit and unsure_verdict.admit
-    assert not guard_hit.admit and not replace_only.admit
-
-
-def test_illegible_glyph_not_released_by_reference_alone():
-    """看不清的格不能只凭整理本放行：库首位是别的字（097:170:9:22 整理本「一」、库首位「吐」）、
-    cov 不到线、库判 diff、两路整理本打架，都仍退审；只有逐位参校本同字且看得清的放行。"""
-    other_top = _rec(9, 22, "一", book="097", page=170)
-    low_cov = _rec(9, 1, "冀", book="097", page=170)
-    diff = _rec(9, 2, "裨", book="097", page=170)
-    conflict = _rec(9, 3, "歲", book="097", page=170)
-    coord_only = _rec(9, 4, "若", book="097", page=170)
-    out = [ColumnAdmit(col=9, chars=[other_top, low_cov, diff, conflict, coord_only])]
-    mmap = {
-        other_top.id: _match("吐", cov=0.81, verdict="diff"),
-        low_cov.id: _match("冀", cov=0.80, verdict="unsure"),
-        diff.id: _match("裨", cov=0.90, verdict="diff"),
-        conflict.id: _match("歲", cov=0.95, verdict="unsure"),
-        coord_only.id: _match("若", cov=0.92, verdict="unsure"),
-    }
-    amap = {other_top.id: ("一", "equal"), conflict.id: ("嵗", "replace")}
-    cmap = {other_top.id: "一", low_cov.id: "冀", diff.id: "裨", conflict.id: "歲", coord_only.id: "若"}
-    n = _seal_channel_guard_pass(_ctx(), 170, out, mmap=mmap, amap=amap, cmap=cmap)
     assert n == 4
-    assert coord_only.admit
-    assert not any(r.admit for r in (other_top, low_cov, diff, conflict))
+    assert ok_lib.admit and ok_formula.admit
+    assert not weak_cov.admit and not guard_hit.admit and not replace_only.admit and not unsure_verdict.admit
 
 
 def test_blank_nonchar_and_user_pin_exempt_but_ai_pin_and_occluded_checked():
