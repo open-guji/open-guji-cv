@@ -478,6 +478,11 @@ class RowSegmentParams(BaseModel):
     #: 只改原本报错的列，其余列逐字节不变。2026-11-30 起缺省开（CV0 定；四书 cut-2d A/B 指标全同）。没写的书与写 false 的书
     #: 不进参数哈希（不过期）；书层显式写 true 才进哈希——有空栏列要重切的册写 true 让它过期。
     blank_column_grid: bool = True
+    #: **末格框线列重排**（2026-12-29，SCADA 三史字块格高离群／对位串错，`seg/tail_frame.py`）：末格只框住下版框线、其余格全满、
+    #: 格位表（整理本）却说末格有字的列，一定少分了一格——要么整列下滑丢了列首字，要么两字并一格（三史 66 列逐列看图全错）。
+    #: 格数不变，按首末墨重排，劈字＋格高不匀不许变多；排不出更好的只打旗 `tail_frame_left`。
+    #: 缺省开；没写键的书、写 false 的书不进参数哈希（不过期），书层显式写 true 才进哈希并带 `tail_frame_rev`。
+    tail_frame_regrid: bool = True
     #: **切点修整串一键开**（2026-11-18 A22 统一优化 U2）：史記 r76–r80 定下、脉经照抄的五个切点开关一组开，
     #: 没单写的项取 `CUT_REPAIR` 里的值（单写了的照单写的）。2026-11-30 起缺省开（CV2 切字开关盘点）；书层写 false 关，开关本身不进参数哈希（展开的各项进）。
     cut_repair: bool = True
@@ -700,6 +705,11 @@ class RowSegmentParams(BaseModel):
             # 写 false 的只在算指纹时去键：普通 dump 留着，重建参数时才不会落回缺省开。
             if self.blank_column_grid or hashing:
                 d.pop("blank_column_grid", None)
+        if "tail_frame_regrid" in self.model_fields_set and self.tail_frame_regrid:
+            from ..seg.tail_frame import TAIL_FRAME_REV
+            d["tail_frame_rev"] = TAIL_FRAME_REV
+        elif self.tail_frame_regrid or hashing:      # 同 blank_column_grid：缺省开、没写键不过期；写 false 的普通 dump 留着
+            d.pop("tail_frame_regrid", None)
         if self.stroke_moves or hashing:
             d.pop("stroke_moves", None)       # 指纹走按页键（core/stroke_moves.token）；写 false 的普通 dump 留着，重建时不落回缺省开
         if self.jiazhu_net == "jiazhu_net_v3" or hashing:
