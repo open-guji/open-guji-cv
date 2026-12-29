@@ -280,34 +280,36 @@ def test_rebuild_derived_cache_hits_and_is_identical(db, tmp_path, monkeypatch):
     assert derived(tmp_path / "a.sqlite") == derived(tmp_path / "b.sqlite") == derived(tmp_path / "c.sqlite")
 
 
-def test_export_carries_u_and_omits_it_when_unset(db, tmp_path):
-    """实例的字格永久编号 u（12-29）：盖了号的行导出带 u、重建后还在、再导出逐字节同；没盖号的行不写 u 键。"""
+def test_u_goes_to_sidecar_and_survives_rebuild(db, tmp_path):
+    """字格永久编号 u（12-29）：不写进 instances/*.jsonl（旧版 cv 重建会报错、也别动库字档指纹），
+    另存旁车 instance_u.jsonl；重建读回、再导出逐字节同；库里没号时不写旁车、instances 与以前逐字节同。"""
     import json
 
-    from open_guji_cv.clustering.glyph_db import (export_store,
+    from open_guji_cv.clustering.glyph_db import (U_SIDECAR, export_store,
                                                   rebuild_from_store)
     ids = seed_glyphs(db)
     a = tmp_path / "a"
     export_store(db, a)
+    assert not (a / U_SIDECAR).exists()
     before = {f.name: f.read_bytes() for f in (a / "instances").glob("*.jsonl")}
-    assert before and all(b'"u"' not in b for b in before.values())
 
     stamped = ids["甲"][0]
     db.conn.execute("UPDATE instances SET u = 4242 WHERE instance_id = ?", (stamped,))
     db.conn.commit()
     b = tmp_path / "b"
     export_store(db, b)
-    rows = {r["instance_id"]: r for f in (b / "instances").glob("*.jsonl")
-            for r in map(json.loads, f.read_text(encoding="utf-8").splitlines())}
-    assert rows[stamped]["u"] == 4242
-    assert all("u" not in r for i, r in rows.items() if i != stamped)
+    for name, data in before.items():
+        assert (b / "instances" / name).read_bytes() == data, name
+    side = [json.loads(x) for x in (b / U_SIDECAR).read_text(encoding="utf-8").splitlines()]
+    assert side == [{"instance_id": stamped, "u": 4242}]
 
     rebuild_from_store(b, tmp_path / "new.sqlite")
     db2 = GlyphDB(tmp_path / "new.sqlite")
     try:
+        got = db2.conn.execute("SELECT u FROM instances WHERE instance_id = ?", (stamped,)).fetchone()[0]
         c = tmp_path / "c"
         export_store(db2, c)
     finally:
         db2.close()
-    for f in (b / "instances").glob("*.jsonl"):
-        assert f.read_bytes() == (c / "instances" / f.name).read_bytes(), f.name
+    assert got == 4242
+    assert (c / U_SIDECAR).read_bytes() == (b / U_SIDECAR).read_bytes()
