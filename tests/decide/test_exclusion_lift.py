@@ -19,6 +19,12 @@ pytestmark = pytest.mark.usefixtures("seed_admit_switches_off")
 U = 424242
 
 
+@pytest.fixture(autouse=True)
+def _no_leaked_provider(monkeypatch):
+    """同一进程里别的测试加载过 manager 的话，它注册的现算入口会留着，「缺、过旧就停」的几条就不报错了：每条从没注册开始。"""
+    monkeypatch.setattr(el, "PROVIDER", None)
+
+
 def _write_lift(tmp_path, cells=None, age_h=0.0, sha=None, raw=None):
     ex = tmp_path / "crop_exclusions.jsonl"
     p = el.lift_path(ex)
