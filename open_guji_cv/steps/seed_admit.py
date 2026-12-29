@@ -782,7 +782,8 @@ class SeedAdmitStep(Step):
             # 选定备选列后再按备选框的质量拦截降审（选列时没压，见 ALT_HOLD_DEFER）；没开 cut_gate.quality_hold_alt 就没有 alt_quality，此处 0
             from ..products.alt_id import alt_cols_map
             s_cols = {c: m[c] for c, a in alt_cols_map(res.alt_cols).items() if c in (m := stroke_alt_cols(_cells, a))}
-            d_ku = keep_unmoved(res, main, s_cols)
+            s_refs = {c: m[c] for c, a in alt_cols_map(res.alt_cols).items() if c in s_cols and c in (m := stroke_ref_cols(_cells, a))}
+            d_ku = keep_unmoved(res, main, s_cols, s_refs)
             res.n_auto += d_ku
             res.n_review -= d_ku
             d_ah = alt_hold_pass(ctx, page, res, alt_cols_map(res.alt_cols), True)

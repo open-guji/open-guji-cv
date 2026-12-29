@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from ...seg.char_bar import char_bar_kept
 from ...seg.frame_types import BorderDetectionResult
 from ...seg.profile import column_row_profile, column_text_band, denoise_column
 from ...seg.warp import ColumnWindow, page_column_windows, warp_column
@@ -560,6 +561,8 @@ def trim_ends(denoised: np.ndarray, band: tuple[int, int], no_rules: np.ndarray,
                     t -= 1
                 if h - t > bot_px:
                     bot_px, bot_case = h - t, bot_case + "i"
+    text = no_rules[:, lo:hi] < ink_threshold
+    top_px, bot_px = char_bar_kept(text, top_px), char_bar_kept(text[::-1], bot_px)
     out = no_rules.copy()
     if top_px:
         out[:top_px] = 255

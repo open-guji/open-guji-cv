@@ -10,6 +10,8 @@
 - e 连到查不动（> `REACH`×格高）不是一截字（大块墨），不动不打旗。
 
 量法（与扫描脚本一致）：框边外逐行取格宽中间 70% 的墨占比 c；c ≥ `BAND_FRAC`（0.6）当版框带停；c > 0.01 记 e、空行连续超 `GAP` 行停。
+首末格外不够 0.4 格高的墨，若是「二」「三」的一横（`seg.char_bar`：孤零零、居中，格里紧接着又是一横）也吸收（2026-12-29；三國志 07:6:7「三」的顶横、
+漢書 49:58:7「三」的底横），延框后格高 ≤ `BAR_MAX_PERIOD`×列字距。
 夹注末格（a／b 两半）各自量各自延；夹注首格、抬头格不动。人钉列由 `_apply_manual_cells` 整列替换，不经此处。
 坐标：列图（拉直后）坐标；墨用列图 Otsu 二值。
 """
@@ -17,8 +19,10 @@ from __future__ import annotations
 
 import numpy as np
 
+from .char_bar import char_bar_kept
+
 #: 判据一改就加一：只让开了 `end_ink_absorb` 的书判过期（模块不进 code_deps，同 thin_strip_rev）。
-END_ABSORB_REV = 2
+END_ABSORB_REV = 3
 MIN_RATIO = 0.4
 REACH = 1.3
 BAND_FRAC = 0.6
@@ -27,6 +31,7 @@ X_MARGIN = 0.15
 PAD = 3
 MAX_PERIOD = 1.25
 MIN_CELLS = 4
+BAR_MAX_PERIOD = 1.45
 
 #: Rule A（`row_segment.end_cell_fix`，缺省关）判据修订号与阈值（WYG `sim.py` 12-28）。
 #: 改判据须升此号，只让开了 `end_cell_fix` 的书判过期；不影响缺省关的基线 `END_ABSORB_REV`。
@@ -138,6 +143,13 @@ def plan_end_cell_fix(
     return out
 
 
+def bar_outside(ink: np.ndarray, y0: float, y1: float, end: str, period: float) -> int:
+    """首末格外紧挨着的那道横（字的一横）离格边多远（行）；没有或延框会超过 `BAR_MAX_PERIOD`×字距回 0。`ink`＝文字带内的墨。"""
+    px = int(round(y0)) if end == "head" else ink.shape[0] - int(round(y1))
+    e = px - char_bar_kept((ink if end == "head" else ink[::-1]).astype(bool), px)
+    return e if 0 < e and y1 - y0 + e + PAD <= BAR_MAX_PERIOD * period else 0
+
+
 def plan_column(img: np.ndarray, cells, period: float) -> list[tuple[int, str, str, int]]:
     """一列的首尾处理清单 [(格下标, 'head'|'tail', 'absorb'|'overrun', e)]。`cells`＝CellRec 列表（有 kind、sub、slot、raised、y0/y1/x0/x1）。
     首：最小 y0 的非抬头、非夹注 char 格；尾：y1 最大的格（char 或夹注 a／b，a／b 各自量）。人钉格、骑线格不动（调用方筛）。"""
@@ -153,6 +165,9 @@ def plan_column(img: np.ndarray, cells, period: float) -> list[tuple[int, str, s
         c = cells[top]
         e = overrun_len(ink, c.x0, c.y0, c.x1, c.y1, "head")
         act = decide(c.y1 - c.y0, e, period)
+        if act is None:
+            e = bar_outside(ink[:, max(0, int(c.x0)):int(c.x1)], c.y0, c.y1, "head", period)
+            act = "absorb" if e else None
         if act:
             out.append((top, "head", act, e))
     ymax = max(cells[i].y1 for i in live)
@@ -164,6 +179,9 @@ def plan_column(img: np.ndarray, cells, period: float) -> list[tuple[int, str, s
             continue
         e = overrun_len(ink, c.x0, c.y0, c.x1, c.y1, "tail")
         act = decide(c.y1 - c.y0, e, period if c.kind == "char" else jz_period)
+        if act is None and c.kind == "char" and not c.sub:
+            e = bar_outside(ink[:, max(0, int(c.x0)):int(c.x1)], c.y0, c.y1, "tail", period)
+            act = "absorb" if e else None
         if act:
             out.append((i, "tail", act, e))
     return out

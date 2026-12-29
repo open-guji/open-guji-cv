@@ -256,9 +256,17 @@ def _stroke_gain(moved: set[str], hits_main: set[str], hits_alt: set[str]) -> bo
     return hits_main <= hits_alt and any(i.rsplit(":", 1)[-1] in moved for i in hits_alt - hits_main)
 
 
-def keep_unmoved(res: PageAdmit, main: PageAdmit, cols: dict[int, set[str]]) -> int:
+def _stroke_ruling_kept(r, moved: set[str], said: dict[str, str] | None) -> bool:
+    """只挪一道横的列：主切法这格的人裁换过去还在不在（`keep_unmoved` 会照抄）。没挪过的格在；挪过的格，裁的字正是出表时比的整理本字也在——
+    格还是那一格，只是把少的那道横补回来（后漢書 17:5:8:18 裁「三」，主切法缺顶横，补上后框高了一截，裁定按框对不上）。"""
+    key = f"{r.slot}{r.sub or ''}"
+    return key not in moved or bool(r.char) and (said or {}).get(key) == r.char
+
+
+def keep_unmoved(res: PageAdmit, main: PageAdmit, cols: dict[int, set[str]], refs: dict[int, dict[str, str]] | None = None) -> int:
     """选中了「只挪一道横」的备选的列（`cols`：列 → 挪过界线的格号）：没挪过的格照抄主切法那遍的结果。切法没给它添证据也没减证据，
-    而备选那遍少读几样（生僻字候选等），会把原来放行的邻格白白退回待审。就地改 `res`，→ 放行数的变化。"""
+    而备选那遍少读几样（生僻字候选等），会把原来放行的邻格白白退回待审。就地改 `res`，→ 放行数的变化。
+    挪过的格只照抄人裁（`refs`＝`stroke_ref_cols`，见 `_stroke_ruling_kept`），备选那遍自己认到人裁的不动。"""
     d = 0
     for col in res.columns:
         cm = main.column(col.col)
@@ -267,7 +275,8 @@ def keep_unmoved(res: PageAdmit, main: PageAdmit, cols: dict[int, set[str]]) -> 
         was = {r.id: r for r in cm.chars}
         for i, r in enumerate(col.chars):
             m = was.get(r.id)
-            if m is not None and f"{r.slot}{r.sub or ''}" not in cols[col.col]:
+            if m is not None and (f"{r.slot}{r.sub or ''}" not in cols[col.col] or m.admit and _is_human(m) and not _is_human(r)
+                                  and _stroke_ruling_kept(m, cols[col.col], (refs or {}).get(col.col))):
                 d += int(m.admit) - int(r.admit)
                 cloned = m.model_copy(deep=True)            # 后面还有几道会就地改放行，不能连主切法那遍一起改
                 from . import admit_score as _score
@@ -955,7 +964,11 @@ def _pick_alt_cols_inner(cand, main, alt, ref_main, ref_alt, chars_main, chars_a
                 win, why = False, f"model_loose:{','.join(bad)}"
             if win and (bad := _swallowed_cells(chars_main, chars_alt, col, _ref_hits(ref_main, col, libs[0], _by_coord(ref_alt, col)))):
                 win, why = False, f"model_swallowed:{','.join(bad)}"
-            if win and (bad := _human_lost(main, alt, col, chars_main, chars_alt)):
+            bad = _human_lost(main, alt, col, chars_main, chars_alt) if win else []
+            if bad and col in (stroke_cols or {}):
+                kept = {r.id for r in main.column(col).chars if _stroke_ruling_kept(r, stroke_cols[col], (stroke_refs or {}).get(col))}
+                bad = [i for i in bad if i not in kept]
+            if bad:
                 win, why = False, f"model_human_lost:{','.join(bad)}"
             _t(col, why)
             if win:
