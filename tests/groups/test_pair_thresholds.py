@@ -1,0 +1,93 @@
+"""按对定给字门槛（`groups.pair_thresholds`）：异义从严、异形放宽，判字代码不变。数据自己造。"""
+import json
+import math
+
+import numpy as np
+
+from open_guji_cv.groups import pair_clf as PC
+from open_guji_cv.groups import pair_thresholds as PT
+
+
+def _data(n_a, n_b, sep, seed=0, dim=16, folds=4):
+    r = np.random.default_rng(seed)
+    X = r.normal(0, 0.15, (n_a + n_b, dim))
+    X[:, 1] += 1.0
+    X[n_a:, 0] += sep
+    X /= np.linalg.norm(X, axis=1, keepdims=True)
+    y = np.arange(n_a + n_b) >= n_a
+    return X, y, r.integers(0, folds, n_a + n_b)
+
+
+def test_threshold_rules():
+    p = np.array([0.99, 0.97, 0.9, 0.6, 0.02, 0.4, 0.95])
+    y = np.array([True, True, True, False, False, True, True])      # 0.6 判乙错（把握 0.6）、0.4 判甲错（把握 0.6）
+    t = PT.pick_threshold(p, y, "diff")
+    assert math.isclose(t, max(math.log(0.9 / 0.1), math.log(0.6 / 0.4) + PT.MARGIN_DIFF))
+    s = PT.pick_threshold(p, y, "same")
+    assert s < t                                                      # 异形比异义松
+    assert PT.pick_threshold(p[:3], y[:3], "same") == math.inf        # 不到 4 格不定
+
+
+def test_clean_pair_both_kinds_give_and_finalize():
+    X, y, f = _data(80, 60, 2.0)
+    rec = PC.build_pair("甲", "乙", X, y, f)
+    for kind in ("diff", "same"):
+        r = PT.rethreshold_pair(rec, X, y, f, kind)
+        assert r["tier"] == 3 and r["th"]["kind"] == kind and r["p_min"] < PT.NO_GIVE
+        assert r["th"]["nested"]["give_err"] == 0
+
+
+def test_same_kind_is_looser_on_noisy_pair():
+    X, y, f = _data(150, 150, 0.6, seed=3)
+    rec = PC.build_pair("甲", "乙", X, y, f)
+    d = PT.rethreshold_pair(rec, X, y, f, "diff")
+    s = PT.rethreshold_pair(rec, X, y, f, "same")
+    if s["p_min"] < PT.NO_GIVE:
+        assert s["p_min"] <= d["p_min"]
+
+
+def test_inseparable_same_pair_is_stopped():
+    X, y, f = _data(120, 120, 0.02, seed=5)
+    rec = dict(PC.build_pair("甲", "乙", X, y, f), tier=2)
+    r = PT.rethreshold_pair(rec, X, y, f, "same")
+    assert r["p_min"] == PT.NO_GIVE and r["tier"] == 2 and "why" in r["th"]
+
+
+def test_too_few_per_form_gives_nothing():
+    X, y, f = _data(40, 6, 2.0)
+    rec = dict(PC.build_pair("甲", "乙", X, y, f), tier=2)
+    r = PT.rethreshold_pair(rec, X, y, f, "same")
+    assert r["p_min"] == PT.NO_GIVE
+
+
+def test_untouched_tiers_and_unknown_kind():
+    rec = {"a": "甲", "b": "乙", "tier": 1, "w": [0.0]}
+    X, y, f = _data(10, 10, 2.0)
+    assert PT.rethreshold_pair(rec, X, y, f, "same") is rec
+    assert PT.rethreshold_pair({"tier": 2}, X, y, f, None) == {"tier": 2}
+
+
+def test_rethreshold_model_and_judge_reads_new_p_min(tmp_path):
+    X, y, f = _data(80, 60, 2.0)
+    ids = [f"{int(f[i])}:c{i}" for i in range(len(y))]
+    ex = {"甲乙": {i: ("乙" if y[k] else "甲") for k, i in enumerate(ids)}}
+    emb = {i: X[k] for k, i in enumerate(ids)}
+    fold_of = lambda i: int(i.split(":")[0])
+    m = PC.build(ex, emb, fold_of)
+    m2 = PT.rethreshold(m, ex, emb, fold_of, lambda a, b: "same")
+    assert m2["thresholds"] == "per_pair/1" and "th" in m2["pairs"][PC.pair_key("甲", "乙")]
+    assert m["pairs"] is not m2["pairs"] and "th" not in m["pairs"][PC.pair_key("甲", "乙")]
+    ev = PC.judge(m2, PC.pair_key("甲", "乙"), X[-1])
+    assert ev.get("char") == "乙"
+
+
+def test_kind_from_registry(tmp_path):
+    reg = {"groups": {"g1": {"pairs": {"傳𫝊": {"dict": {"class": "same"}}}},
+                      "g2": {"pairs": {"傅傳": {"dict": {"class": "veto"}}}},
+                      "g3": {"pairs": {"傳𫝊": {"dict": {"class": "same"}}}}}}
+    p = tmp_path / "v2.json"
+    p.write_text(json.dumps(reg, ensure_ascii=False), encoding="utf-8")
+    k = PT.kind_from_registry(str(p))
+    assert k("𫝊", "傳") == "same" and k("傳", "傅") == "diff" and k("甲", "乙") is None
+    real = PT.kind_from_registry()
+    assert real("傅", "傳") == "diff" and real("傳", "𫝊") == "same"
