@@ -86,7 +86,7 @@ def test_upside_down_cell_is_turned_before_reading(monkeypatch):
     monkeypatch.setattr(reader, "read", lambda name, views: [[("淮", 0.9)] if r[8, 12] else [("聚", 0.4)] for r, _ in views])   # 正着才认得
     monkeypatch.setattr(reader, "recut", lambda r, em, bs, *_: calls.append(bs) or bs)
     assert reader.recut_cells("x", "y", 45.0, [(m, [b])]) == [[b]]
-    assert calls == [tb]
+    assert calls == [[b], tb, tb]                               # 正着、倒着都试拆一遍再比，定了倒的再拆
 
 
 def test_rule_scrap_is_not_split_off_as_one():
@@ -272,3 +272,28 @@ def test_how_numbers_read():
         return bool(s)
     assert all(ok(t) for t in ("五", "十", "二十", "十二", "三十五月", "一月", "正月", "廿三"))
     assert not any(ok(t) for t in ("二一", "一十", "月五", "十十", "三十五五", "五正"))
+
+
+def _halves(whole, half):
+    def look(r, boxes):
+        return [[(q[0][0], half if q[0][0] != "聚" else whole)] for q in _look(r, boxes)]
+    return look
+
+
+def test_two_glued_characters_need_less_gain():
+    """高得像两个字的整块，拆开两半各像一个字：好一点就换；整块已经挺像一个字的不拆。"""
+    box = [(10, 5, 50, 85)]
+    assert len(reader.recut(_cell(), 45.0, box, [[("聚", 0.5)]], _halves(0.5, 0.58), _pairs())) == 2
+    assert reader.recut(_cell(), 45.0, box, [[("聚", 0.62)]], _halves(0.5, 0.65), _pairs()) == box
+
+
+def test_glued_block_that_cuts_upright_is_not_turned(monkeypatch):
+    """粘成一块的正着认不出、倒过来碰巧像点什么，可是正着拆开就认得出：不倒。"""
+    up = _cell()
+
+    def look(name, views):
+        return [[(c, p) if c != "聚" else ("暢", 0.43)] if m[7, 12] else [("率", 0.7)] for m, b in views for c, p in _look(m[5:, 10:], [(0, b[1] - 5, 1, b[3] - 5)])[0]]
+    monkeypatch.setattr(reader, "read", look)
+    monkeypatch.setattr(reader, "load_pairs", lambda _: _pairs())
+    got = reader.recut_cells("x", "y", 45.0, [(up, [(10, 5, 50, 85)])])[0]
+    assert len(got) == 2 and abs(min(b[3] for b in got) - 45) <= 3

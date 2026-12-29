@@ -31,6 +31,7 @@ STACK = 4.0          # 一叠最高多少字身
 MEAN = 0.27          # 拆开以后平均每块至少这么多字身高，再碎就是把一个字拆成了笔画
 FAIR = 0.5           # 拆多了的，每块至少这么像一个字
 GAIN = 0.15          # 新切法要比原来好这么多才换
+PAIR = (0.85, 1.05, 0.5, 0.03, 0.6)    # 两个字粘成一块的：高过宽、高过字身的这么多倍，拆开后各至少这么像，好这么多就换；整块看着已经这么像一个字的不算
 SAY = 0.02           # 「连得成话」的分量：一个字的对数机会乘这个数，再和「像不像」相加
 USUAL, CAP = 4.0, 4.0        # 对数机会加上 `USUAL`，截在正负 `CAP` 之间
 EDGE, NONE, THIN = 0.9, 0.6, 0.2      # 整格的框都挤在离格边这么多字身里、都不到这么像一个字（或窄过这么多字身），是格线残段
@@ -238,7 +239,9 @@ def recut(m: np.ndarray, em: float, boxes: list[Box], reads: list[Read], look, p
             w = float(r[max(0, a[1] - y0):a[3] - y0, max(0, a[0] - x0):a[2] - x0].sum()) / ink
             old = _extend(old, pairs, reads[k][:TOP] or [("", 0.0)], w, k)
         v, _, ks = ways[-1][0]
-        if ks and v > max(w[0] for w in old) + GAIN and _sound([got[k] for k in ks], len(g), (y1 - y0) / em):
+        # 一整块高得像两个字、拆成两块又各像一个字的（「膠東」「來朝」），好一点就换
+        two = len(g) == 1 and len(ks) == 2 and y1 - y0 > max(PAIR[0] * (x1 - x0), PAIR[1] * em) and min(got[k][0][1] if got[k] else 0.0 for k in ks) >= PAIR[2] and old[0][0] < PAIR[4]
+        if ks and v > max(w[0] for w in old) + (PAIR[3] if two else GAIN) and _sound([got[k] for k in ks], len(g), (y1 - y0) / em):
             gone = {boxes[k] for k in g}
             out = [q for q in out if q not in gone] + [(new[k][0] + x0, new[k][1] + y0, new[k][2] + x0, new[k][3] + y0) for k in ks]
     return out
@@ -322,14 +325,27 @@ def _untail(low: float, r: np.ndarray, x0: int, y0: int, x1: int, y1: int) -> Bo
     return x0 + int(x.min()), y0 + int(y.min()), x0 + int((x + w).max()), y0 + int((y + h).max())
 
 
+def _first_stack(bs: list[Box], ks, em: float) -> list[int]:
+    """`ks` 里最右边一行最上头那块，和它底下叠着的。"""
+    ks = list(ks)
+    if not ks:
+        return []
+    right = max(bs[k][0] + bs[k][2] for k in ks)
+    i = min(ks, key=lambda i: (bs[i][0] + bs[i][2] < right - 0.8 * em, bs[i][1]))
+    return [ks[k] for k in _stack([bs[k] for k in ks], ks.index(i), em, NUM_TALL)]
+
+
 def by_count(name: str, em: float, cells: list[tuple], at: list[tuple]) -> dict[int, list[Box]]:
     """年数、月数一格比一格多一：自己认不通的，把几种数各照着断一遍，挑和左右邻格接得上的（`count`）。
     `cells`：`(格图, 框, 读出来的, 上边, 下边)`。换了的才给。"""
     heads, ways = [], []
     for _, bs, rs, _, _ in cells:
-        right = max((b[0] + b[2] for b in bs), default=0)
-        g = _stack(bs, min(range(len(bs)), key=lambda i: (bs[i][0] + bs[i][2] < right - 0.8 * em, bs[i][1])), em, NUM_TALL) if bs else []
+        g = _first_stack(bs, range(len(bs)), em)
         got = count.parse([rs[k][0][0] if rs[k] else "" for k in g])
+        if g and not got and not any(c in NUMERAL for k in g for c, _ in rs[k][:2]):         # 右边先写国名（「代」「西魏」），数在它左边一行
+            x0 = min(bs[k][0] for k in g)
+            if left := _first_stack(bs, [k for k in range(len(bs)) if k not in g and bs[k][2] <= x0 + SHORT * em], em):
+                g, got = left, count.parse([rs[k][0][0] if rs[k] else "" for k in left])
         sure = got and min(rs[k][0][1] for k in g[:got[2]]) >= count.TRUST and (
             got[2] == len(g) or bool(rs[g[got[2]]]) and rs[g[got[2]]][0][1] >= count.CLEAR and rs[g[got[2]]][0][0] not in NUMERAL | GLUED)
         heads.append((g, got, sure))
@@ -491,7 +507,11 @@ def recut_cells(name: str, pairs: str, em: float, cells: list[tuple[np.ndarray, 
         if turned:                                              # 多数认不出：倒过来认认看
             m2, b2 = _turn(m, bs)
             r2 = look(m2, b2)
-            turned = _mean(r2) > _mean(rs) + 0.1
+            if _mean(r2) > _mean(rs) + 0.1:                     # 两字粘成一块的，正着拆开就认得出：正倒都拆了再比
+                up, down = (_mean(look(q, recut(q, em, b, r, look, load_pairs(pairs)))) for q, b, r in ((m, bs, rs), (m2, b2, r2)))
+                turned = down > up
+            else:
+                turned = False
             if turned:
                 m, bs, rs, top, bot = m2, b2, r2, m.shape[0] - bot, m.shape[0] - top
         got = recut(m, em, bs, rs, look, load_pairs(pairs))

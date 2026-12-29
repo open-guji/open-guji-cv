@@ -49,6 +49,18 @@ def test_stack_is_cut_the_way_neighbours_count(monkeypatch):
     assert reader.by_count("x", 45.0, _cells(), at) == {}
 
 
+def test_number_left_of_a_state_name(monkeypatch):
+    """最右一行是国名（「代」），数写在它左边：照样借邻格的数断开。"""
+    cells = _cells()
+    m, bs, rs, top, bot = cells[1]
+    wide = np.zeros((120, 160), bool)
+    wide[:, :90], wide[5:60, 100:150] = m, True
+    cells[1] = (wide, [*bs, (100, 5, 150, 60)], [*rs, [(n("代"), 0.95)]], top, bot)
+    monkeypatch.setattr(reader, "like", _like(0.9))
+    got = reader.by_count("x", 45.0, cells, [(1, 1, 2), (1, 2, 2), (1, 3, 2)])
+    assert list(got) == [1] and len(got[1]) == 4 and (100, 5, 150, 60) in got[1]
+
+
 def test_nudge_only_picks_among_candidates():
     marks = [{n("二"): 2.0, n("三"): 2.1}, {n("十"): 2.5}]
     got = count.nudge(marks, (20, False))
