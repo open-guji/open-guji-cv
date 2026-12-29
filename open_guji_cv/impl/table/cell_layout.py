@@ -140,10 +140,8 @@ def pick(m: np.ndarray, boxes: list[Box], p: np.ndarray) -> list[int]:
     if not boxes:
         return []
     keep = [i for i in range(len(boxes)) if p[i] >= P_MIN] or list(range(len(boxes)))
-    yy, xx = np.nonzero(m)
-    M = np.array([(xx >= x0) & (xx < x1) & (yy >= y0) & (yy < y1) for x0, y0, x1, y1 in (boxes[i] for i in keep)], np.float32)
-    ink = M.sum(1)
-    clash = M @ M.T > CLASH * np.minimum.outer(ink, ink)
+    ink, both = _shared(m, np.array([boxes[i] for i in keep]))
+    clash = both > CLASH * np.minimum.outer(ink, ink)
     np.fill_diagonal(clash, False)
     val = ink * p[keep]
     comp = _components(clash)
@@ -151,6 +149,16 @@ def pick(m: np.ndarray, boxes: list[Box], p: np.ndarray) -> list[int]:
     for g in comp:
         out += _best_set(g, clash, val)
     return sorted(keep[i] for i in out)
+
+
+def _shared(m: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """每个框里的墨数，每两个框共有的墨数。"""
+    s = np.pad(m.astype(np.int64), ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+    x0, y0, x1, y1 = b.T
+    a, c = np.maximum.outer(x0, x0), np.maximum.outer(y0, y0)
+    d, e = np.maximum(np.minimum.outer(x1, x1), a), np.maximum(np.minimum.outer(y1, y1), c)
+    both = s[e, d] - s[c, d] - s[e, a] + s[c, a]
+    return np.diag(both).copy(), both
 
 
 def _components(adj: np.ndarray) -> list[list[int]]:
@@ -360,7 +368,12 @@ def arrange(boxes: list[Box], width: float, em: float, left: float = 0.0) -> lis
             rows.append(Row(sorted(bl[0], key=lambda b: -_cx(b)), "h" if len(bl[0]) > 1 else "v"))
         else:
             rows += [Row(c) for c in _columns([b for q in bl for b in q])]
-    # 居中大字：比同段小字高的排在前面，否则排在后面
+    return put_big(rows, stacks, em)
+
+
+def put_big(rows: list[Row], stacks: list[list[Box]], em: float) -> list[Row]:
+    """居中大字插进小字的短行里：比同段小字高的排在前面，否则排在后面。"""
+    rows = list(rows)
     for g in stacks:
         y, big = min(b[1] for b in g), [Row(c, big=True) for c in _columns(g)]
         before = [i for i, r in enumerate(rows) if min(b[1] for b in r.boxes) < y + 0.3 * em]
