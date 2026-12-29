@@ -11,8 +11,8 @@
 - page_pitch（2026-11-12）：正文格高对本页中位（整列偏 >10%，或单格 ≥1.5／≤0.6 倍），职名列不查；value＝列中位比；
 - half_width（2026-11-12）：夹注半格宽对本册半格宽中位出 0.7–1.4 倍，或同号 a/b 宽差 >30%；
 - cut_through（F6，2026-11-13）：格线劈字，相邻两格分界按连通块量切割量、±0.4 格内挪得开且 U-Net 裁判认挪后更对才报（没 torch 不跑，summary 注明），一条线一行，value＝强｜中｜弱（弱＝挪不到 1/3 格高，manager 当提示）；
-- geo_ref_ok（2026-11-13，史記 R011／R013）：cell_size／page_pitch／half_width 离群、但参校字落在字形匹配前 3 名且上下邻格无反证的格
-  （整列偏则本列有参校字的格 ≥85% 证实），不进上面三张表，只记在这里备查——写本扁字、大字、夹注一行偏宽是字形本来如此；
+- geo_ref_ok（2026-11-13，史記 R011／R013；block_tall 12-29 三史接上）：cell_size／page_pitch／half_width／block_tall 离群、但参校字落在字形匹配前 3 名且上下邻格无反证的格
+  （整列偏则本列有参校字的格 ≥85% 证实），不进这几张表，只记在这里备查——写本扁字、大字、夹注一行偏宽是字形本来如此；
   `ref_check=False` 关掉豁免（照旧全报）；
 - block_tall（2026-11-13）：cell_shrink 字块高 ≥ 本格 row_segment 格高 1.35 倍（且多 24px 以上），字块连上了格外的墨（长竖线、印章、邻字）；
   列末格不查，一格一行，value＝倍数；
@@ -286,6 +286,9 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
                 if last is not None and (ch.slot, ch.sub) == (last.slot, last.sub):
                     continue              # 列末字格吃下面的空格位，字块照样收墨
                 r = ss.block_tall(ch.height, hmap.get((ch.slot, ch.sub), 0.0))
+                if r and _ref_ok(cc.col, {"slot": ch.slot, "sub": ch.sub}):
+                    _exempt(cc.col, "block_tall", [{"slot": ch.slot, "sub": ch.sub, "ratio": r}])
+                    continue              # 参校字证实且邻格无反证：格线压过了长笔、字块收全了，不是并格（三史 12-29）
                 if r:
                     rows["block_tall"].append((book, page, cc.col, r,
                                                f"{ch.slot}{ch.sub or ''} 字块高 {ch.height:.0f}px 格高 "

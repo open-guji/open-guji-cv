@@ -30,6 +30,7 @@ V_W = 14               # 竖线的粗细上限（页宽 1788 下的像素，取�
 SEEN = 0.55            # 单栏连续率不到它＝这一栏没看见
 FAIR = 0.33            # 虚线（断断续续、墨淡）的整页连续率下限；要正好落在等距位置上才算
 DASH, DASH_X = 0.35, 0.01   # 断断续续的虚线：连续率够不上 SEEN，但一点不穿字；只用来认邻块旁边的虚线栏
+STRAY = 7              # 某栏的线比「别的栏在这一行＋这一栏在邻近几行」说的位置差出这么多像素，是贴到了字的长横上
 PITCH_TOL = 0.12       # 等距的容差（栏距的倍数）
 
 
@@ -91,6 +92,44 @@ def refine(ink: np.ndarray, core: np.ndarray, x0: int, x1: int, y: float, sl: fl
     clear = float(np.mean([o and not ink[a - sc(11):a - sc(4), x].any() and not ink[a + sc(5):a + sc(12), x].any() for o, a, x in zip(on, yy, xs)]))
     cross = float(np.mean([core[a - sc(10):a - sc(3), x].any() and core[a + sc(4):a + sc(11), x].any() for a, x in zip(yy, xs)]))
     return float(yb), float(sb), hrow, cross, clear
+
+
+def _to_ends(ink: np.ndarray, x0: int, x1: int, q, sc) -> bool:
+    """`refine` 找到的这条线，靠两头各一成的地方都有线墨。"""
+    H, m = ink.shape[0], sc(3)
+    x0, x1 = max(x0, 0), min(x1, ink.shape[1])
+    e = max(2, (x1 - x0) // 10)
+    for a, b in ((x0, x0 + e), (x1 - e, x1)):
+        n = [ink[max(0, y - m):min(H, y + m + 1), x].any() for x in range(a, b) for y in (int(round(q[0] + q[1] * (x - (x0 + x1) / 2))),)]
+        if np.mean(n) < 0.3:
+            return False
+    return True
+
+
+def _unstray(rows: list[dict], xm, sl: float, xc: float, again, spans_all, sc) -> None:
+    """窄栏里「二」「三」的末笔又长又平，紧挨着淡虚线时线会贴到它身上。每栏每行该在哪，由两头说定：同一行别的栏的位置，
+    加上这一栏在上下几行里惯常的高低差（页面弯、栏间错开）。差得远、
+    两头又不到边的（真横线通到栏边，字的笔画不通），回到该在的位置近处重找；那里有线墨就用，没有就当没看见。"""
+    n = len(xm)
+    if n < 2 or len(rows) < 4:
+        return
+    Y = np.array([[q[0] - sl * (x - xc) if q[2] >= WEAK else np.nan for q, x in zip(r["raw"], xm)] for r in rows])
+    if np.isnan(Y).all(1).any():
+        return
+    R = Y - np.nanmedian(Y, axis=1, keepdims=True)
+    for k, r in enumerate(rows):
+        near = [j for j in range(max(0, k - 4), min(len(rows), k + 5)) if j != k]
+        hab = np.array([np.median(v) if len(v := R[near, i][~np.isnan(R[near, i])]) >= 3 else np.nan for i in range(n)])
+        base = Y[k] - hab                                  # 各栏各自说的「这一行在哪」
+        for i in range(n):
+            o = np.array([b for j, b in enumerate(base) if j != i and r["raw"][j][2] >= DASH and not np.isnan(b)])
+            if np.isnan(base[i]) or not len(o) or np.ptp(o) > sc(STRAY):
+                continue                                   # 别的栏也没看清，或自己都说不拢，不凭它们改
+            want = float(np.median(o) + hab[i])
+            if abs(Y[k, i] - want) <= sc(STRAY) or spans_all(i, r["raw"][i]):
+                continue
+            q = again(i, want + sl * (xm[i] - xc))
+            r["raw"][i] = q if q[2] >= DASH else (*q[:2], 0.0, *q[3:])
 
 
 def _peaks(S, thr, nms, lo, hi):
@@ -345,6 +384,7 @@ def page_rows(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]]) -
             y = np.interp(xm[i], [xm[i - 1], xm[i + 1]], [q[i - 1][0], q[i + 1][0]])
             if abs(q[i][0] - y) > sc(9) and q[i][2] < min(q[i - 1][2], q[i + 1][2]) and min(q[i - 1][2], q[i + 1][2]) >= SEEN:
                 q[i] = (*q[i][:2], 0.0, *q[i][3:])
+    _unstray(rows, xm, sl, xc, lambda i, y: refine(ink, core, *sp[i], y, sl, sc, sc(5)), lambda i, q: _to_ends(ink, *sp[i], q, sc), sc)
     out = []
     for r in rows:
         # 没看见的栏：由看见的栏拟合的整页线推位置；都是虚线、没有一栏算看见的，用虚线够像样的栏

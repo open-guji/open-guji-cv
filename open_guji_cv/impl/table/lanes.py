@@ -63,6 +63,7 @@ MID_OWN = 0.1            # 别的短行最多有这么多倍字身伸进大字�
 MID_LOSS = 0.1           # 单独拿出来，总罚分最多多这么点
 FLAT, EDGE = 0.2, 0.35   # 横条厚不到、离格上下边不到这么多倍字身，且旁边没有别的笔画，是线不是「一」
 SPECK = 0.35             # 比这么多字身小的碎块，离别的字也超过这么远，是污点
+STROKE = 0.06            # 笔画的平均粗细至少这么多字身；格线、虚线细得多
 
 
 @dataclass
@@ -100,12 +101,25 @@ class Line:
         return (self.u0 + self.u1) / 2
 
 
+def _last_stroke(i: int, x, y, w, h, area, em: float) -> bool:
+    """第 i 块是「二」「三」的末笔：够粗（格线细得多）、一个字宽，上面不远处正中有一道更短的横，同一高度左右没有别的横段（虚线才有）。"""
+    if not (0.55 * em <= w[i] <= 1.4 * em and area[i] >= STROKE * em * w[i]):
+        return False
+    flat = (h <= FLAT * em) & (w >= 3 * h)
+    flat[0] = flat[i] = False
+    cx = x + w / 2
+    up = flat & (area >= STROKE * em * w) & (w >= 0.3 * em) & (w <= w[i]) & (np.abs(cx - cx[i]) <= 0.25 * w[i])
+    gap = y[i] - (y + h)
+    side = flat & (np.abs(y + h / 2 - y[i] - h[i] / 2) <= 0.1 * em) & (np.maximum(x, x[i]) - np.minimum(x + w, x[i] + w[i]) <= 0.5 * em)
+    return bool((up & (gap > 0) & (gap <= 0.8 * em)).any() and not side.any())
+
+
 def drop_remnants(U: np.ndarray, em: float, top: int, bot: int, width: int, band: int, thin: int) -> np.ndarray:
     """去掉贴着格边的薄片（虚线、断线的碎段）和离字很远的污点。`top`、`bot`、`width`：格在 U 里的上下界和宽。"""
     n, lab, st, _ = cv2.connectedComponentsWithStats(U.astype(np.uint8), connectivity=8)
     keep = np.ones(n, bool)
     keep[0] = False
-    x, y, w, h = (st[:, k] for k in range(4))
+    x, y, w, h, area = (st[:, k] for k in range(5))
     near_h = (y + h <= top + band + thin / 2) | (y >= bot - band - thin / 2)
     near_v = (x + w <= band + thin / 2) | (x >= width - band - thin / 2)
     keep &= ~((h <= thin) & near_h) & ~((w <= thin) & (h <= 2.5 * em) & near_v)
@@ -116,6 +130,8 @@ def drop_remnants(U: np.ndarray, em: float, top: int, bot: int, width: int, band
             continue
         ya, yb = (y[i] + h[i], y[i] + h[i] + int(SPECK * em)) if mid - top < bot - mid else (max(0, y[i] - int(SPECK * em)), y[i])
         keep[i] = bool(np.isin(lab[ya:yb, x[i]:x[i] + w[i]], np.flatnonzero(keep)).any())
+    for i in np.flatnonzero(~keep & (y + h / 2 > (top + bot) / 2)):
+        keep[i] = i > 0 and _last_stroke(i, x, y, w, h, area, em)
     big = [i for i in range(1, n) if keep[i] and max(w[i], h[i]) >= SPECK * em]
     for i in range(1, n):
         if keep[i] and max(w[i], h[i]) < SPECK * em:
