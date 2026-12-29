@@ -60,10 +60,13 @@ def _embed_full_chunks(net, patches: list, keys: list[bytes], d: Path, model_sha
             if E.ndim != 2 or E.shape[1] != 128 or len(K) != len(E):
                 K = E = None
             else:
-                store = {bytes(k): i for i, k in enumerate(K)}
+                # 按定宽 20 字节取键：`bytes(K[i])` 会去掉末尾的 0 字节（numpy S 型），sha1 末位是 0 的行（约 1/256）永远对不上、每次重算
+                raw, w = K.tobytes(), K.dtype.itemsize
+                store = {raw[i * w:(i + 1) * w]: i for i in range(len(K))}
     except Exception:  # noqa: BLE001
         K = E = None
         store = {}
+    from ..core import perf
     out = np.empty((len(patches), 128), dtype=np.float32)
     miss = []
     for i, k in enumerate(keys):
@@ -72,6 +75,8 @@ def _embed_full_chunks(net, patches: list, keys: list[bytes], d: Path, model_sha
             miss.append(i)
         else:
             out[i] = E[j]
+    perf.count("lib_emb.rows_hit", len(keys) - len(miss))
+    perf.count("lib_emb.rows_miss", len(miss))
     if miss:
         new_rows = []
         for s0 in range(0, len(miss), batch):
@@ -119,8 +124,11 @@ def embed_lib_cached(net, model_path: str, patches: list, batch: int = 512) -> n
        库尾不满一批的那几行照原样当一批现算（批大小不同末位会差，见 `_embed_full_chunks`）。
     读写失败一律退回现算。"""
     import os
+
+    from ..core import perf
     d = _lib_emb_dir()
     if d is None or not len(patches):
+        perf.count("lib_emb.no_cache_dir" if d is None else "lib_emb.empty")
         return embed(net, patches, batch)
     try:
         import torch
@@ -136,16 +144,22 @@ def embed_lib_cached(net, model_path: str, patches: list, batch: int = 512) -> n
             E = np.load(f)
             if E.shape == (len(patches), 128) and E.dtype == np.float32:
                 os.utime(f)
+                perf.count("lib_emb.table_hit")
                 return E
     except Exception:  # noqa: BLE001
+        perf.count("lib_emb.key_error")
         return embed(net, patches, batch)
-    try:
-        full = len(patches) - len(patches) % batch
-        head = _embed_full_chunks(net, patches[:full], keys[:full], d, msha, batch) if full else np.zeros((0, 128), np.float32)
-        tail = embed(net, patches[full:], batch) if full < len(patches) else np.zeros((0, 128), np.float32)
-        E = np.concatenate([head, tail]).astype(np.float32)
-    except Exception:  # noqa: BLE001
-        E = embed(net, patches, batch)
+    perf.count("lib_emb.table_miss")
+    perf.count("lib_emb.lib_rows", len(patches))
+    with perf.span("lib_emb.compute"):     # 整表没命中时的现算／逐行取（耗时进 perf_step.spans，查小单冷算用）
+        try:
+            full = len(patches) - len(patches) % batch
+            head = _embed_full_chunks(net, patches[:full], keys[:full], d, msha, batch) if full else np.zeros((0, 128), np.float32)
+            tail = embed(net, patches[full:], batch) if full < len(patches) else np.zeros((0, 128), np.float32)
+            E = np.concatenate([head, tail]).astype(np.float32)
+        except Exception:  # noqa: BLE001
+            perf.count("lib_emb.rows_error")
+            E = embed(net, patches, batch)
     try:
         d.mkdir(parents=True, exist_ok=True)
         tmp = f.with_suffix(f".{os.getpid()}.tmp")
@@ -156,7 +170,7 @@ def embed_lib_cached(net, model_path: str, patches: list, batch: int = 512) -> n
         for q in old:
             q.unlink(missing_ok=True)
     except Exception:  # noqa: BLE001
-        pass
+        perf.count("lib_emb.save_error")
     return E
 
 

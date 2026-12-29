@@ -137,6 +137,22 @@ def test_compute_page_passes_patch_stamp_to_cache(monkeypatch):
     assert got and set(got) == {"S"}
 
 
+
+def test_compute_page_skips_patch_when_nothing_to_compare(monkeypatch):
+    """锚里既无字块指纹、也无当时的图：比不了，不取也不现切现格字块图（冷机一张要整页列图重画）；有指纹才取。"""
+    monkeypatch.setattr(B, "_cells_versions", lambda *a, **k: [("current", 0.0, float("inf"), _cells({(1, 1, ""): (0, 0, 10, 10)}))])
+    got, cut = [], []
+    cache = NS(get=lambda *a, **k: got.append(a) or None)
+    bare = _ev("v:1:1:1", 1, anchor={"bbox": [0, 0, 10, 10]})
+    nobox = _ev("v:1:1:1", 2, anchor=None, ts="2026-09-10T00:00:00Z")
+    rows = B.compute_page("v", 1, [bare, nobox], store=object(), cache=cache, glyph_db=None,
+                          render=lambda k: cut.append(k))
+    assert not got and not cut
+    assert rows[0]["status"] == "valid" and rows[0]["bound"] == "v:1:1:1"
+    fp = _ev("v:1:1:1", 3, anchor={"bbox": [0, 0, 10, 10], "evidence": {"fp": "x"}})
+    B.compute_page("v", 1, [fp], store=object(), cache=cache, glyph_db=None, render=lambda k: cut.append(k))
+    assert got and cut
+
 def test_rebind_library_shapes_respects_stale_marks(monkeypatch):
     """字形库里被撤下（human_stale）的人裁，重绑时不再顶上；撤下之后再裁的照常生效（vol01 182:9:15a，11-13）。"""
     import open_guji_cv.feedback.lookup as L

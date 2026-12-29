@@ -180,3 +180,25 @@ def test_lib_embedding_row_cache_bitwise(weights, tmp_path, monkeypatch):
     calls.clear()
     S.embed_lib_cached(net, path, pool[1:65], batch=B)    # 整表键没见过，但 64 行都在逐行缓存里：不现算
     assert calls == []
+
+
+def test_lib_embedding_row_cache_keys_ending_in_zero(weights, tmp_path, monkeypatch):
+    """逐行缓存的键是 20 字节 sha1，存成 numpy S20；读回时不能按 `bytes(K[i])` 取（会去掉末尾的 0 字节，
+    约 1/256 的行永远对不上、每次重算）。这里把所有键都造成以 0 结尾，换序后应全部命中、不再现算。"""
+    import hashlib
+
+    from open_guji_cv.clustering import lib_emb_cache as S
+    from open_guji_cv.clustering import sim_cnn as SC
+    monkeypatch.setenv("GUJI_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("GUJI_LIB_EMB_CACHE", raising=False)
+    monkeypatch.setattr(S, "_row_key", lambda x: hashlib.sha1(np.ascontiguousarray(x).tobytes()).digest()[:18] + b"\0\0")
+    path = str(weights)
+    net = SC.load_net(path)
+    B = 16
+    pool = [_glyph(i) for i in range(32)]
+    real = S.embed
+    S.embed_lib_cached(net, path, pool, batch=B)
+    calls = []
+    monkeypatch.setattr(S, "embed", lambda n, ps, batch=512: calls.append(len(ps)) or real(n, ps, batch))
+    got = S.embed_lib_cached(net, path, pool[16:] + pool[:16], batch=B)    # 整表键变了，逐行应全中
+    assert calls == [] and np.array_equal(got, real(net, pool[16:] + pool[:16], B))
