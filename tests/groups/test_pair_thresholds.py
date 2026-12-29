@@ -116,3 +116,30 @@ def test_config_layers_and_record(tmp_path):
                 {"pairs": {"甲乙": {"rate_same": 1.5}}}, {"default": {"min_per_form": 1}}):
         with pytest.raises(ValueError):
             PT.check_config(bad)
+
+
+def test_rethreshold_preserves_extra_bar6():
+    """带 extra='bar6' 的对：传 extra_emb 时按拼接特征重定门槛；不传 extra_emb 时保留原条目不丢特征。"""
+    X, y, f = _data(60, 60, 0.05, seed=7)
+    r = np.random.default_rng(11)
+    EX = r.normal(0.0, 0.2, (len(y), 6))
+    EX[y, 0] += 3.0
+    ids = [f"{int(f[i])}:c{i}" for i in range(len(y))]
+    ex = {"夶𡘋": {i: ("𡘋" if y[k] else "夶") for k, i in enumerate(ids)}}
+    emb = {i: X[k] for k, i in enumerate(ids)}
+    ex_emb = {i: EX[k] for k, i in enumerate(ids)}
+    fold_of = lambda i: int(i.split(":")[0])
+    rec = dict(PC.build_pair("夶", "𡘋", X, y, f, extra_name=PC.EXTRA_BAR6, extra_X=EX), tier=2)
+    m = {"version": 3, "sim_model": "test", "pairs": {PC.pair_key("夶", "𡘋"): rec}, "context": []}
+
+    # 不传 extra_emb：不降级覆盖
+    m_skip = PT.rethreshold(m, ex, emb, fold_of, lambda a, b: "diff")
+    assert m_skip["pairs"][PC.pair_key("夶", "𡘋")] == rec
+
+    # 传 extra_emb：使用 6 维附加特征，按册留出显著优于纯嵌入
+    m_bar = PT.rethreshold(m, ex, emb, fold_of, lambda a, b: "diff", extra_emb=ex_emb)
+    out = m_bar["pairs"][PC.pair_key("夶", "𡘋")]
+    assert out["extra"] == PC.EXTRA_BAR6 and out["th"]["nested"]["give"] > 0
+    assert out["th"]["nested"]["give_err"] == 0
+    assert out["tier"] == 3 and out["p_min"] < PT.NO_GIVE
+
