@@ -9,6 +9,7 @@
 | 2c 列端字 | `column_end`（刻本） | `column_banded`、`column_bands`、`column_windows`、`borders` | `column_ends`、列图 `column_image`（上下端抹框） |
 | 列几何 | `column_geometry`（刻本） | 2a–2c 产物 | 文字带、格线范围、页级字距；结构性不切的列（页型 skip、非正文列位、表格列） |
 | 2d 字间切分 | 刻本 `row_segment`／现代 `row_segment_runs`／自由版式 `cell_cut`＋`free_to_cells`（转标准字格） | `column_image`、`column_bands`、`column_ends`、版式先验、人定切分 | `cells`（字格＋类型＋读序） |
+| 表格格内切字 | `table_chars`（只有 `grid_table` 版式放） | 原图、版面闸里的 `table_grid` | `char_index` 里的表格合成列、`table_layout`；做法见 [表格处理](../design/表格处理-CV1到4步.md) 第五节 |
 | 2e 字框压缩 | `cell_shrink` | `cells`、`column_image`、`column_bands` | `char_index`（紧框＋flags）、`char_patch`（字块图） |
 | 出口闸 | `cut_gate`（挂 `cell_shrink`，刻本）；现代 `column_gate` | 2a–2e 全部产物 | `gate_manifest`、`row_segment_gate_manifest`；只出裁决，不挡中间步 |
 
