@@ -15,7 +15,9 @@ from pydantic import BaseModel, model_serializer
 
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
+from ..impl.table.grid import export
 from ..impl.table.layout import layout_of
+from ..impl.table.page_rows import common_shapes, same_shape, shapes
 from ..impl.table.table_chars import table_page_chars
 from ..impl.table.table_cut import TableCutParams
 from ..products.kinds.chars import PageChars
@@ -33,6 +35,9 @@ class TableCharsParams(BaseModel):
     """切字用的判官模型名（`impl/table/one_char`）；空＝不用判官，先定短行再切字的旧法。步没开时不进参数 dump。"""
     reader: str = READER
     """小字形库名（`impl/table/reader`）：切完认一遍，认不出的换切点再认；空＝不认。只跟着 `judge` 用。步没开时不进参数 dump。"""
+    borrow: int = 8
+    """整页是表的页，拿前后各这么多页的横线位置来对本页的（`impl/table/page_rows._as_like`）：同一张表各页栏高一样，本页的线印得太淡、漏了的照邻页补。
+    0＝不借。邻页还没过 `border_detect_gate` 的当没有；点了 `table_grid_cross_band_pages` 的列式表不要开；邻页不进本页的过期判断（同 `align_ref.anchor_neighbor`）。步没开时不进参数 dump。"""
 
     @model_serializer(mode="wrap")
     def _drop_default(self, handler):
@@ -41,13 +46,14 @@ class TableCharsParams(BaseModel):
             d.pop("enabled", None)
             d.pop("judge", None)
             d.pop("reader", None)
+            d.pop("borrow", None)
         return d
 
 
 @register_step
 class TableCharsStep(Step):
     spec = StepSpec(
-        id="table_chars", title="表格页字框适配（合成列）", version="1.7", unit="page",
+        id="table_chars", title="表格页字框适配（合成列）", version="1.8", unit="page",
         consumes=("raw_page", "border_detect_gate_manifest"), produces=("table_char_index", "table_layout", "table_char_patch"),
         params=TableCharsParams,
         code_deps=("open_guji_cv.impl.table.table_chars", "open_guji_cv.impl.table.table_cut",
@@ -63,7 +69,28 @@ class TableCharsStep(Step):
         if not ctx.params_for(self).enabled:   # type: ignore[attr-defined]
             return None
         m = ctx.product("border_detect_gate_manifest", page)
-        return getattr(m, "table_grid", None)
+        grid = getattr(m, "table_grid", None)
+        whole = grid and m.page_type == "table"            # 半文半表页的线不借
+        return (self._borrowed(ctx, page, grid) if whole else None) or grid
+
+    def _borrowed(self, ctx: RunContext, page: int, grid: dict) -> dict | None:
+        """邻页共有的样子和本页的不一样，照它重定一遍本页的线；不用借、借不到都是 None。"""
+        r = ctx.params_for(self).borrow   # type: ignore[attr-defined]
+        if not r:
+            return None
+        near = []
+        for q in (*range(max(1, page - r), page), *range(page + 1, page + r + 1)):
+            try:
+                near.append(shapes(getattr(ctx.product("border_detect_gate_manifest", q), "table_grid", None)))
+            except FileNotFoundError:
+                continue
+        like = common_shapes(near)
+        own = shapes(grid)
+        tabs = {s.get("tab") for s in grid["strips"] if s["kind"] == "table"}
+        if not like or len(own) == len(tabs) and all(any(same_shape(a, b) for b in like) for a in own):
+            return None
+        got = export(_gray(ctx.raw_page(page)), declared=True, like=like)
+        return None if got.get("error") else got
 
     def _cut(self, ctx: RunContext) -> TableCutParams:
         p = ctx.params_for(self)

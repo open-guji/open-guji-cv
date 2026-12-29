@@ -198,7 +198,7 @@ AUDITED: dict[str, ParallelAudit] = {
              "（2026-10-21；vol09 20 页串行／4 进程产物逐页相同）。"),
     "table_chars": ParallelAudit(
         mem_gb=1.0,
-        note="表格格内切字（2026-12-29）：run_page 只读本页原图与本页 border_detect_gate_manifest（`table_grid`），写的只有本页键的字块图"
+        note="表格格内切字（2026-12-29）：run_page 只读本页原图与本页、前后各 `borrow` 页的 border_detect_gate_manifest（`table_grid`，别的步早写好的），写的只有本页键的字块图"
              "（`cache.put` 原子写）；模块级状态只有判官、小字形库、连写计数、异体表的 lru_cache（`one_char`、`reader`、`read_order`），"
              "加载后只读，每个 worker 各载一份；一格一批、不跨页。史記 13 冊 5 页串行／4 进程产物文件逐字节相同，单进程峰值 0.77 GB（2026-12-29）。"),
 }
