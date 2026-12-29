@@ -91,7 +91,7 @@ def test_two_solid_rows_give_the_pitch_when_frames_agree():
     g = _page(rows=want[:2])
     for y in want[2:]:
         for x in range(60, W - 120, 100):
-            g[y:y + 3, x:x + 30] = 0
+            g[y:y + 3, x:x + 35] = 0
     _, r = _rows(g)
     assert all(_near(x[3], want) for x in r)
 
@@ -242,3 +242,56 @@ def test_stray_row_in_a_single_strip_returns_to_the_middle():
     g[y - 20:y - 12, 300:1500] = 0
     _, r = _rows(g)
     assert len(r) == 1 and _near(r[0][3], ROWS, 6)
+
+
+# ---- 借邻页的横线位置（`like`）----
+
+NARROW = [180 + 92 * i for i in range(26)]                 # 26 条、栏距 92
+
+
+def _shape(rows):
+    return PR.shapes(export(_page(rows=rows), declared=True))[0]
+
+
+def _worn(rows, keep):
+    """只有 `keep` 这几条还看得见，也断断续续（七成有墨），别的印没了。"""
+    g = _page(rows=[])
+    for i in keep:
+        for x in range(60, W - 60, 50):
+            g[rows[i]:rows[i] + 3, x:x + 35] = 0
+    return g
+
+
+def test_worn_page_takes_rows_from_its_neighbours():
+    g = _worn(NARROW, (3, 4, 5, 6, 12, 19, 20, 21, 23))
+    like = [_shape(NARROW)]
+    assert not all(_near(x[3], NARROW) for x in _rows(g)[1])                        # 自己定不全
+    _, r = _rows(g, like=like)
+    assert all(_near(x[3], NARROW, 8) for x in r)
+
+
+def test_other_layouts_are_not_borrowed():
+    fine = [int(200 + 100 * i) for i in range(23)]                                  # 邻页栏数多一倍，本页印得清楚
+    g = _page()
+    assert _rows(g, like=[_shape(fine)])[1] == _rows(g)[1]
+    odd = [250 + 170 * i for i in range(12)]                                        # 合不上
+    assert _rows(g, like=[_shape(odd)])[1] == _rows(g)[1]
+
+
+def test_shape_needs_two_neighbours_that_agree():
+    a, b = [0.1, 0.3, 0.5, 0.7, 0.9], [0.12, 0.32, 0.52, 0.72, 0.92]
+    c = [0.1, 0.3, 0.55, 0.7, 0.9]
+    assert PR.same_shape(a, b) and not PR.same_shape(a, c) and not PR.same_shape(a, a[:4])
+    assert len(PR.common_shapes([[a], [b], [c]])) == 1
+    assert PR.common_shapes([[a, a], [c]]) == []
+
+
+def test_last_strip_runs_to_the_open_page_side():
+    """订口一侧没有版框，横线一直画到图边：最后一栏也要出格；版框外的白边不算一栏。"""
+    full = _page(vx=(500, 900, 1300))
+    g = full[:, 300:]                                                               # 左边切在一栏当中，没有版框
+    t, r = _rows(np.ascontiguousarray(g))
+    assert [x[0] for x in r] == ["table"] * 4 and all(_near(x[3], ROWS) for x in r)
+    wide = np.full((H, W + 200), 255, np.uint8)
+    wide[:, 200:] = full
+    assert len(_rows(wide)[1]) == 4
