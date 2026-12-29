@@ -264,7 +264,9 @@ def _page_wide(ink,ft,fb,x_ranges=None):
     V=PR.page_vlines(ink,ft,fb,occ_peaks(thv[ft:fb],0.12,sc(10)))
     sl=float(np.median([v[1] for v in V])) if V else 0.0
     # 版框两侧、点名范围两侧没线的，补一条伪线（score=0），免得边上的字没有带
-    fl,fr=frame_cols(ink,ft,fb); real=[v[0] for v in V]
+    fl,fr=frame_cols(ink,ft,fb)
+    V=[v for v in V if v[2]>=PR.V_RUN or min(abs(v[0]-fl),abs(v[0]-fr))>=sc(50)]   # 贴着版框的断续线是内框线的残段
+    real=[v[0] for v in V]
     ends=[x for x,out in ((fl,any(v<fl for v in real)),(fr,any(v>fr for v in real))) if not out]   # 外侧已有真线的，那条「版框」是密排小字凑的
     for x in (*ends,*(x for r in x_ranges or () for x in r)):
         if 2<x<W-2 and not any(abs(v[0]-x)<sc(50) for v in V): V.append((float(x),sl,0.0))
@@ -280,7 +282,7 @@ def _page_wide(ink,ft,fb,x_ranges=None):
     if not gs: return None
     kinds=["body"]*len(strips); hs=[[] for _ in strips]; grp=[None]*len(strips)
     for n,g in enumerate(reversed(gs),1):
-        rows=PR.page_rows(ink,ft,fb,[(strips[i]["ix0"],strips[i]["ix1"]) for i in g])
+        rows=PR.group_rows(ink,ft,fb,[(strips[i]["ix0"],strips[i]["ix1"]) for i in g])
         if not rows: continue                              # 正文里几个「一」凑成的块，整块一量就没有横线了
         for j,i in enumerate(g):
             kinds[i]="table"; grp[i]=n
