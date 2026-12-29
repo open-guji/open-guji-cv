@@ -243,3 +243,40 @@ def test_bar6_features_and_optional_fusion(tmp_path):
     # 空白图不除零、不崩溃
     assert np.all(PC.bottom_bar_features(np.full((32, 32), 255, dtype=np.uint8), norm=np.full((64, 64), 255, dtype=np.uint8)) == 0.0)
 
+
+
+def test_runtime_p_min_override(tmp_path):
+    """stages.pair.p_min（2026-12-29，门槛可灵活控制）：按对改给字门槛、"off" 停用；只动门槛不升档；没写时指纹与行为不变。"""
+    X, y, f = _data(80, 60, 2.0)
+    rec3 = PC.build_pair("甲", "乙", X, y, f)
+    assert rec3["tier"] == 3
+    K = PC.pair_key("甲", "乙")
+    path = _model(tmp_path, {K: rec3})
+    inp = GS.StageInput("b:1:1:1", "甲", (), [("甲", 0.99)], None, X[-1])
+    p = PC.judge(PC.load(path), K, X[-1])["p"]
+    conf = max(p, 1 - p)
+    base_cfg = {"model": str(path), "final": True}
+    assert GS.stage_pair(inp, GS.StagesConfig.from_any({"pair": base_cfg}), None)[1] == "乙"
+    hi = GS.StagesConfig.from_any({"pair": {**base_cfg, "p_min": {"乙甲": min(0.999999, conf + (1 - conf) / 2)}}})
+    assert hi.pair_p_min == ((K, min(0.999999, conf + (1 - conf) / 2)),)
+    assert GS.stage_pair(inp, hi, None)[1] is None                                     # 门槛抬过这格的把握：不给字
+    off = GS.StagesConfig.from_any({"pair": {**base_cfg, "p_min": {"甲乙": "off"}}})
+    ev, char, _ = GS.stage_pair(inp, off, None)
+    assert char is None and ev["pair"][0]["tier"] == 2 and "char" not in ev["pair"][0]
+    assert PC.load(path)["pairs"][K]["tier"] == 3                                    # 原模型没被改
+    # 只动门槛不升档：档 2 的对降门槛也不终判
+    rec2 = dict(rec3, tier=2)
+    p2 = _model(tmp_path, {K: rec2}, name="t2.json")
+    lo = GS.StagesConfig.from_any({"pair": {"model": str(p2), "final": True, "p_min": {"甲乙": 0.5}}})
+    ev, char, _ = GS.stage_pair(inp, lo, None)
+    assert char is None and ev["pair"][0].get("char") == "乙"
+    # 校验
+    for bad, msg in (({"甲": 0.9}, "两个字"), ({"甲乙": 0.3}, r"\[0.5, 1\)"), ({"甲乙": True}, r"\[0.5, 1\)"),
+                     ({"丙丁": 0.9}, "分类器里没有")):
+        with pytest.raises(ValueError, match=msg):
+            GS.StagesConfig.from_any({"pair": {**base_cfg, "p_min": bad}})
+    # 指纹：没写或写空与原来相同，写了不同
+    base = GS.stages_fingerprint({"pair": base_cfg})
+    assert GS.stages_fingerprint({"pair": {**base_cfg, "p_min": {}}}) == base
+    assert GS.stages_fingerprint({"pair": {**base_cfg, "p_min": {"甲乙": None}}}) == base           # null＝撤掉覆盖
+    assert GS.stages_fingerprint({"pair": {**base_cfg, "p_min": {"甲乙": 0.99}}}) != base

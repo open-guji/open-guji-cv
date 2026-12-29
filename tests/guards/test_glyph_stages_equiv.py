@@ -25,7 +25,8 @@ def test_current_stages_code_maps_to_registered_old():
     mods = gs.STAGES_CODE_MODS
     # 2026-12-22 zh 移出 㑹（registry.json、DATA_SHA、FAMILIES）是真改动，开 stages 的册该合算码段会变，不登等价；链上的历史根仍由下一条守
     # 2026-12-28 ids_online 读口加配置组共用模型（没点名的书逐值不变）登记换算回改前的 cedd86cb…
-    assert gs._code_sha(*mods) in {"fbced2adde554dc7", "cedd86cb21f67819", gs.composite_hash(mods, gs._read_module)[:16]}
+    # 2026-12-29 加 stages.pair.p_min 运行时门槛（没写的书逐值不变）登记换算回改前的 7f1af259…
+    assert gs._code_sha(*mods) in {"fbced2adde554dc7", "cedd86cb21f67819", "7f1af2598b5919c7", gs.composite_hash(mods, gs._read_module)[:16]}
 
 
 def test_frozen_history_of_old_stages_key():

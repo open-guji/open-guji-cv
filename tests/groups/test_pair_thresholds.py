@@ -3,6 +3,7 @@ import json
 import math
 
 import numpy as np
+import pytest
 
 from open_guji_cv.groups import pair_clf as PC
 from open_guji_cv.groups import pair_thresholds as PT
@@ -91,3 +92,27 @@ def test_kind_from_registry(tmp_path):
     assert k("𫝊", "傳") == "same" and k("傳", "傅") == "diff" and k("甲", "乙") is None
     real = PT.kind_from_registry()
     assert real("傅", "傳") == "diff" and real("傳", "𫝊") == "same"
+
+
+def test_config_layers_and_record(tmp_path):
+    """门槛设置逐层覆盖：缺省 → 种类 → 字组 → 字对；字对层收 p_min（钉死）和 off；用到的参数记进 th.params。"""
+    cfg = {"default": {"margin_diff": 3.0}, "kinds": {"same": {"rate_same": 0.03}},
+           "groups": {"g1": {"margin_same": 0.2}}, "pairs": {"乙甲": {"margin_same": 0.1}}}
+    PT.check_config(cfg)
+    p = PT.params_for(cfg, "甲", "乙", "same", ("g1",))
+    assert p["margin_diff"] == 3.0 and p["rate_same"] == 0.03 and p["margin_same"] == 0.1
+    assert PT.params_for(cfg, "丙", "丁", "same", ("g1",))["margin_same"] == 0.2
+    assert PT.params_for(None, "甲", "乙", "diff") == PT.defaults()
+    X, y, f = _data(80, 60, 2.0)
+    rec = PC.build_pair("甲", "乙", X, y, f)
+    r = PT.rethreshold_pair(rec, X, y, f, "diff", PT.params_for(cfg, "甲", "乙", "diff"))
+    assert r["th"]["params"]["margin_diff"] == 3.0
+    assert "params" not in PT.rethreshold_pair(rec, X, y, f, "diff")["th"]           # 不给设置＝同加这一层之前
+    off = PT.rethreshold_pair(rec, X, y, f, "same", {**PT.defaults(), "off": True})
+    assert off["p_min"] == PT.NO_GIVE and off["tier"] == 2
+    pin = PT.rethreshold_pair(rec, X, y, f, "diff", {**PT.defaults(), "p_min": 0.97})
+    assert pin["p_min"] == 0.97 and pin["th"]["pinned"] and pin["tier"] == 3
+    for bad in ({"x": {}}, {"kinds": {"foo": {}}}, {"pairs": {"甲": {}}}, {"default": {"p_min": 0.9}},
+                {"pairs": {"甲乙": {"rate_same": 1.5}}}, {"default": {"min_per_form": 1}}):
+        with pytest.raises(ValueError):
+            PT.check_config(bad)

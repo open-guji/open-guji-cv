@@ -14,6 +14,12 @@
   的停用（不给字，只留证据），外层一格也给不出的也不给；异义对外层有错的不升终判。
 - 终判（档 3）：外层给字至少 `pair_clf.FINAL_MIN_GIVE` 格，且异义零错、异形错率不超过 `RATE_SAME`。
 
+**门槛参数可逐层配置**（用户 12-29 12:33 PST：沿用现行算法，门槛要能灵活控制）：建模时给一份门槛设置（`build_pair_clf
+--th-config`），按 缺省 → 种类（`kinds.diff`／`kinds.same`）→ 字组（`groups.<登记表组号>`）→ 字对（`pairs.<两字>`）逐层覆盖，
+后面的盖前面的。可配的键见 `PARAM_KEYS`；字对层另收 `p_min`（钉死门槛，不按留出算）和 `off`（停用，不给字）。
+每对用到的参数写进模型里该对的 `th.params`，查得到当时怎么定的。运行时还可以在 `glyph_match.stages.pair.p_min` 再盖一层
+（见 `steps/glyph_stages.py`），那一层只动给字门槛、不升终判。
+
 量法与五部史书上的数在 ai-team `domain/CV/形近字/算法对比-1229/按对定门槛/`：按册留出 异义放 29.6%→33.2%、错 3→0；
 异形放 14.6%→45.5%，错率约 1%。
 """
@@ -33,13 +39,71 @@ STOP_SAME = 0.03           # 异形：外层留出给字错率超过此就停用
 MIN_PER_FORM_TH = 8        # 每形刻例少于此数不给字
 NO_GIVE = 0.999999         # 不给字时写的 p_min（judge 实际给不出字）
 
+#: 门槛设置里可配的键 → 缺省值（就是上面几个常数）
+PARAM_KEYS = ("margin_diff", "floor_diff", "rate_same", "margin_same", "stop_same", "min_per_form")
+LAYER_KEYS = ("default", "kinds", "groups", "pairs")
+
+
+def defaults() -> dict:
+    return {"margin_diff": MARGIN_DIFF, "floor_diff": FLOOR_DIFF, "rate_same": RATE_SAME, "margin_same": MARGIN_SAME,
+            "stop_same": STOP_SAME, "min_per_form": MIN_PER_FORM_TH}
+
+
+def check_config(cfg: dict | None) -> dict:
+    """门槛设置校验：只收已知的层和键，数值要在合理范围内。返回原样（None→{}）。"""
+    cfg = dict(cfg or {})
+    bad = set(cfg) - set(LAYER_KEYS) - {"$comment", "v"}
+    if bad:
+        raise ValueError(f"门槛设置不认识的层：{sorted(bad)}（只收 {LAYER_KEYS}）")
+
+    def one(where: str, d: dict, pair: bool) -> None:
+        if not isinstance(d, dict):
+            raise ValueError(f"门槛设置 {where} 要是对象")
+        ok = set(PARAM_KEYS) | ({"p_min", "off"} if pair else set()) | {"$comment"}
+        if set(d) - ok:
+            raise ValueError(f"门槛设置 {where} 不认识的键：{sorted(set(d) - ok)}")
+        for k in ("floor_diff", "rate_same", "stop_same", "p_min"):
+            if k in d and not (0.0 <= float(d[k]) < 1.0):
+                raise ValueError(f"门槛设置 {where}.{k} 要在 [0, 1) 之间：{d[k]}")
+        if "p_min" in d and float(d["p_min"]) < 0.5:
+            raise ValueError(f"门槛设置 {where}.p_min 不能低于 0.5：{d['p_min']}")
+        if "min_per_form" in d and int(d["min_per_form"]) < 2:
+            raise ValueError(f"门槛设置 {where}.min_per_form 至少 2：{d['min_per_form']}")
+
+    one("default", cfg.get("default") or {}, False)
+    for k, d in (cfg.get("kinds") or {}).items():
+        if k not in ("diff", "same"):
+            raise ValueError(f"门槛设置 kinds 只收 diff、same：{k}")
+        one(f"kinds.{k}", d, False)
+    for k, d in (cfg.get("groups") or {}).items():
+        one(f"groups.{k}", d, False)
+    for k, d in (cfg.get("pairs") or {}).items():
+        if len(k) != 2:
+            raise ValueError(f"门槛设置 pairs 的键要是两个字：{k}")
+        one(f"pairs.{k}", d, True)
+    return cfg
+
+
+def params_for(cfg: dict | None, a: str, b: str, kind: str, groups=()) -> dict:
+    """一对字最终用的参数：缺省 → kinds → groups（`groups` 为该对所在的登记表组号，几组都盖，按给的次序）→ pairs。"""
+    cfg = cfg or {}
+    out = defaults()
+    layers = [cfg.get("default") or {}, (cfg.get("kinds") or {}).get(kind) or {}]
+    layers += [(cfg.get("groups") or {}).get(g) or {} for g in groups]
+    pk = PC.pair_key(a, b)
+    layers += [d for k, d in (cfg.get("pairs") or {}).items() if PC.pair_key(k[0], k[1]) == pk]
+    for d in layers:
+        out.update({k: v for k, v in d.items() if k != "$comment"})
+    return out
+
 
 def _logit(p: float) -> float:
     return math.log(p / (1.0 - p))
 
 
-def pick_threshold(p: np.ndarray, y: np.ndarray, kind: str) -> float:
-    """折外概率 → 门槛（对数几率）。`kind` 为 "diff"（异义）或 "same"（异形）。给不出时返回 inf。"""
+def pick_threshold(p: np.ndarray, y: np.ndarray, kind: str, prm: dict | None = None) -> float:
+    """折外概率 → 门槛（对数几率）。`kind` 为 "diff"（异义）或 "same"（异形）。给不出时返回 inf。`prm` 缺省＝`defaults()`。"""
+    prm = prm or defaults()
     m = ~np.isnan(p)
     p, y = p[m], y[m]
     if len(p) < 4:
@@ -48,14 +112,14 @@ def pick_threshold(p: np.ndarray, y: np.ndarray, kind: str) -> float:
     lg = np.log(conf / (1 - conf))
     err = (p >= 0.5) != y
     if kind == "diff":
-        return max(_logit(FLOOR_DIFF), (float(lg[err].max()) if err.any() else 0.0) + MARGIN_DIFF)
+        return max(_logit(float(prm["floor_diff"])), (float(lg[err].max()) if err.any() else 0.0) + float(prm["margin_diff"]))
     o = np.argsort(-lg)
     ce = np.cumsum(err[o])
     n = np.arange(1, len(lg) + 1)
-    ok = np.nonzero(ce <= RATE_SAME * n)[0]
+    ok = np.nonzero(ce <= float(prm["rate_same"]) * n)[0]
     if not len(ok):
         return math.inf
-    return float(lg[o][ok.max()]) + MARGIN_SAME
+    return float(lg[o][ok.max()]) + float(prm["margin_same"])
 
 
 def _oof(X: np.ndarray, y: np.ndarray, fold: np.ndarray) -> np.ndarray:
@@ -70,20 +134,21 @@ def _oof(X: np.ndarray, y: np.ndarray, fold: np.ndarray) -> np.ndarray:
     return out
 
 
-def _nested(X: np.ndarray, y: np.ndarray, fold: np.ndarray, kind: str) -> dict:
+def _nested(X: np.ndarray, y: np.ndarray, fold: np.ndarray, kind: str, prm: dict | None = None) -> dict:
     """外层按折留出；门槛只用外层训练部分的内层折外分数定。返回 {n, give, give_err}。"""
+    prm = prm or defaults()
     n = g = ge = 0
     folds = np.unique(fold)
     for f in folds:
         tr = np.nonzero(fold != f)[0]
         te = np.nonzero(fold == f)[0]
         n += len(te)
-        if min(int(y[tr].sum()), int((~y[tr]).sum())) < MIN_PER_FORM_TH:
+        if min(int(y[tr].sum()), int((~y[tr]).sum())) < int(prm["min_per_form"]):
             continue
         inner = fold[tr]
         if len(np.unique(inner)) < 2:
             continue
-        t = pick_threshold(_oof(X[tr], y[tr], inner), y[tr], kind)
+        t = pick_threshold(_oof(X[tr], y[tr], inner), y[tr], kind, prm)
         if not math.isfinite(t):
             continue
         w, b = PC._fit_lr(X[tr], y[tr])
@@ -95,36 +160,57 @@ def _nested(X: np.ndarray, y: np.ndarray, fold: np.ndarray, kind: str) -> dict:
     return {"n": n, "give": g, "give_err": ge}
 
 
-def rethreshold_pair(rec: dict, X: np.ndarray, y: np.ndarray, fold: np.ndarray, kind: str) -> dict:
-    """一对字按新定法改 `p_min`、`tier`，加 `th` 记录。只动档 2、3 的对（档 0、1、context 原样返回）。"""
+def rethreshold_pair(rec: dict, X: np.ndarray, y: np.ndarray, fold: np.ndarray, kind: str, prm: dict | None = None) -> dict:
+    """一对字按新定法改 `p_min`、`tier`，加 `th` 记录。只动档 2、3 的对（档 0、1、context 原样返回）。
+    `prm`＝`params_for` 给的参数（缺省＝`defaults()`；给了就记进 `th.params`）。`prm.off` 真＝停用；`prm.p_min`＝钉死门槛
+    （档仍按留出定：钉的门槛没有留出证据，留出不合格的对钉了也只到档 2）。"""
     if rec.get("tier") not in (2, 3) or kind not in ("diff", "same"):
         return rec
+    given = prm is not None
+    prm = {**defaults(), **(prm or {})}
     rec = dict(rec)
     na, nb = int((~y).sum()), int(y.sum())
     th: dict = {"kind": kind}
-    if min(na, nb) < MIN_PER_FORM_TH or len(np.unique(fold)) < 3:
+    if given:
+        th["params"] = {k: prm[k] for k in sorted(prm)}
+    if prm.get("off"):
+        th["why"] = "门槛设置里停用"
+        rec.update(p_min=NO_GIVE, tier=2, th=th)
+        return rec
+    if min(na, nb) < int(prm["min_per_form"]) or len(np.unique(fold)) < 3:
         th["why"] = "每形刻例不够或册太少"
         rec.update(p_min=NO_GIVE, tier=2, th=th)
         return rec
-    t = pick_threshold(_oof(X, y, fold), y, kind)
-    nest = _nested(X, y, fold, kind)
+    t = pick_threshold(_oof(X, y, fold), y, kind, prm)
+    nest = _nested(X, y, fold, kind, prm)
     th["nested"] = nest
     rate = nest["give_err"] / nest["give"] if nest["give"] else 0.0
-    if not math.isfinite(t) or not nest["give"] or (kind == "same" and rate > STOP_SAME):
+    ok = math.isfinite(t) and nest["give"] and not (kind == "same" and rate > float(prm["stop_same"]))
+    final = bool(ok) and nest["give"] >= PC.FINAL_MIN_GIVE and (
+        nest["give_err"] == 0 if kind == "diff" else rate <= float(prm["rate_same"]))
+    if prm.get("p_min") is not None:
+        th["pinned"] = True
+        rec["p_min"] = min(float(prm["p_min"]), NO_GIVE)
+        rec["tier"] = 3 if final else 2
+        rec["th"] = th
+        return rec
+    if not ok:
         th["why"] = ("挑不出合格门槛" if not math.isfinite(t) else "外层留出一格也给不出" if not nest["give"]
                      else "留出错率超过停用线")
         rec.update(p_min=NO_GIVE, tier=2, th=th)
         return rec
     rec["p_min"] = min(round(1.0 / (1.0 + math.exp(-t)), 6), NO_GIVE)
-    final = nest["give"] >= PC.FINAL_MIN_GIVE and (nest["give_err"] == 0 if kind == "diff" else rate <= RATE_SAME)
     rec["tier"] = 3 if final else 2
     rec["th"] = th
     return rec
 
 
-def rethreshold(model: dict, exemplars: dict, emb: dict, fold_of, kind_of) -> dict:
+def rethreshold(model: dict, exemplars: dict, emb: dict, fold_of, kind_of, cfg: dict | None = None, group_of=None) -> dict:
     """整份模型按新定法重定门槛。`exemplars`、`emb`、`fold_of` 同 `pair_clf.build`；`kind_of(甲, 乙)` → "diff"／"same"／None
-    （None＝不改这一对）。返回新模型，顶层加 `thresholds: "per_pair/1"`。"""
+    （None＝不改这一对）。`cfg`＝门槛设置（见模块说明，None＝全用缺省、模型逐字与加这一层之前相同）；
+    `group_of(甲, 乙)` → 该对所在登记表组号的序列（给字组层用）。返回新模型，顶层加 `thresholds: "per_pair/1"`。"""
+    if cfg is not None:
+        check_config(cfg)
     out = dict(model)
     pairs = {}
     for k, rec in model["pairs"].items():
@@ -138,9 +224,14 @@ def rethreshold(model: dict, exemplars: dict, emb: dict, fold_of, kind_of) -> di
         X = np.stack([np.asarray(emb[i], dtype=np.float64) for i in ids])
         y = np.array([src[i] == b for i in ids])
         fold = np.array([fold_of(i) for i in ids])
-        pairs[k] = rethreshold_pair(rec, X, y, fold, kind)
+        prm = None if cfg is None else params_for(cfg, a, b, kind, tuple(group_of(a, b)) if group_of else ())
+        pairs[k] = rethreshold_pair(rec, X, y, fold, kind, prm)
     out["pairs"] = pairs
     out["thresholds"] = "per_pair/1"
+    if cfg is not None:
+        import hashlib
+        import json
+        out["th_config_sha"] = hashlib.sha256(json.dumps(cfg, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:12]
     return out
 
 
@@ -162,3 +253,17 @@ def kind_from_registry(path: str | None = None):
             if kinds.get(key) != "diff":          # 同一对在几处登记，有一处算异义就从严
                 kinds[key] = k
     return lambda a, b: kinds.get(PC.pair_key(a, b))
+
+
+def groups_from_registry(path: str | None = None):
+    """从登记表取 字对 → 所在组号（几组都列，按组号排）。给 `rethreshold(group_of=...)` 用。"""
+    import json
+    from pathlib import Path
+    p = Path(path) if path else Path(__file__).resolve().parents[2] / "config" / "near_groups" / "v2.json"
+    reg = json.loads(p.read_text(encoding="utf-8"))
+    out: dict = {}
+    for gid in sorted(reg.get("groups", {})):
+        for pk in (reg["groups"][gid].get("pairs") or {}):
+            if len(pk) == 2:
+                out.setdefault(PC.pair_key(pk[0], pk[1]), []).append(gid)
+    return lambda a, b: out.get(PC.pair_key(a, b), [])

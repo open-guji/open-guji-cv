@@ -20,6 +20,7 @@
 - 候选字相关的开关（缺省、哪些书开了、何时开何时关，3c 为什么缺省关）：[候选字开关与缺省.md](候选字开关与缺省.md)。
 - 各步的输入输出、参数缺省值：[步骤与产物.md](步骤与产物.md)（从代码生成）。
 - 形近字组登记表（八处来源合一的 `near_groups/2`、schema、读口）：[形近字组登记表.md](形近字组登记表.md)；各表互相冲突的清单：[near_conflicts.json](near_conflicts.json)（`scripts/check_near_conflicts.py` 生成）。
+- 形近字对分类器的给字门槛（建模时逐层设置、运行时按对覆盖）：[形近字对给字门槛.md](形近字对给字门槛.md)。
 - 3b 形近字组整体 benchmark（触发量、覆盖率、方法间一致率、ECE、耗时、指纹）与临时校准表：[3b整体benchmark.md](3b整体benchmark.md)。
 - 文意缓存（己已巳、日曰、未末等大模型按文意判的结果，证据缓存、不是裁定）：格式与 schema 版本见 [文意缓存.md](文意缓存.md)。
 - 3e 离线 ask（不调模型服务、只写本机）：`python -m open_guji_cv.feedback.llm_queue vis-export <册…> -w <工作区> --out <目录>` 把 pending 的 ask 去重、跳过已答，落出题图 PNG（与在线送模型同口径）＋`manifest.jsonl`＋`prompt.md`；对话判完 `vis-import <答案.jsonl> --name <名>` 核对后写 `vis_glyph` 缓存（`model=session:<名>`，书配置 `accept_models` 要列上），再从 `glyph_vis` 起 `--force` 重跑。见 `feedback/vis_queue.py` 模块头。
