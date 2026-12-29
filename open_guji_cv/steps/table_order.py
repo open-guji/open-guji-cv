@@ -17,7 +17,7 @@ from pydantic import BaseModel, model_serializer
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..core.table_cols import is_table_col, table_col_parts
-from ..impl.table import read_order, settle
+from ..impl.table import count, read_order, settle
 from ..impl.table.cell_layout import Row
 from ..products.kinds.table_order import OrderCell, OrderLine, OrderRead, PageTableOrder
 
@@ -79,7 +79,7 @@ class TableOrderStep(Step):
         consumes=("char_index", "table_layout", "raw_page"), optional_consumes=("glyph_match", "glyph_analyzer", "glyph_final"),
         produces=("table_order",), params=TableOrderParams,
         code_deps=("open_guji_cv.impl.table.read_order", "open_guji_cv.impl.table.cell_layout", "open_guji_cv.impl.table.settle",
-                   "open_guji_cv.impl.table.reader", "open_guji_cv.impl.free.free_blocks", "open_guji_cv.core.table_cols"),
+                   "open_guji_cv.impl.table.reader", "open_guji_cv.impl.table.count", "open_guji_cv.impl.free.free_blocks", "open_guji_cv.core.table_cols"),
     )
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
@@ -95,16 +95,19 @@ class TableOrderStep(Step):
             if is_table_col(col.col):
                 tab, row, tier, line = table_col_parts(col.col)
                 chars.setdefault((tab, row, tier), {})[line] = col.chars
-        pairs, out, reads = read_order.load(p.pairs), [], []   # type: ignore[attr-defined]
+        pairs, out = read_order.load(p.pairs), []   # type: ignore[attr-defined]
         two = _again(ctx, page, chars, p.reader) if p.reader else {}   # type: ignore[attr-defined]
         said |= {i: settle.form(max(m, key=m.get), a, b) for i, (a, b, m) in two.items() if m}
+        seqs: dict[tuple[int, int, int], list[str]] = {}         # 各格字位号，照读序
         for t in lay.tables:
             for cell in t.cells:
                 got = chars.get((t.tab, *cell.at))
                 if got and t.em:
                     new = _cell(t.tab, cell, got, said, t.em, pairs, p.bare_notes)
                     out += new
-                    reads += _reads(new[0].lines if new else None, cell, got, two, pairs)
+                    ids = [i for ln in new[0].lines for i in ln.ids] if new else [r.id for ln in cell.lines for r in got.get(ln.line, [])]
+                    seqs[(t.tab, *cell.at)] = [i for i in ids if i in two]
+        reads = _reads(seqs, two, pairs)
         return {"table_order": PageTableOrder(page=page, cells=out, reads=reads)}
 
 
@@ -129,18 +132,23 @@ def _again(ctx: RunContext, page: int, chars: dict, name: str) -> Two:
     return out
 
 
-def _reads(lines: list[OrderLine] | None, cell, got: dict[int, list], two: Two, pairs) -> list[OrderRead]:
-    """一格里各字照读序连起来定。`lines`：重定过的读序；没改的格照切字时的。"""
-    ids = [i for ln in lines for i in ln.ids] if lines else [r.id for ln in cell.lines for r in got.get(ln.line, [])]
-    ids = [i for i in ids if i in two]
+def _reads(seqs: dict[tuple[int, int, int], list[str]], two: Two, pairs) -> list[OrderRead]:
+    """各格的字照读序连起来定；打头的年数、月数再照左右邻格数一遍（`count`）。"""
+    marks = {at: [settle.firm(two[i][2], settle.agreed(*two[i][:2])) for i in ids] for at, ids in seqs.items()}
+    first = {at: settle.settle(m, pairs) for at, m in marks.items()}
+    said = {at: count.parse(cs) for at, cs in first.items()}
     out = []
-    for i, c in zip(ids, settle.settle([settle.firm(two[i][2], settle.agreed(*two[i][:2])) for i in ids], pairs), strict=True):
-        a, b, m = two[i]
-        if not c:
-            continue
-        rest = [s for k, s in m.items() if k != c]
-        out.append(OrderRead(id=i, char=settle.form(c, a, b), gap=round(m[c] - max(rest), 3) if rest else 9.0,
-                             same=settle.agreed(a, b) == c))
+    for (at, ids), want in zip(seqs.items(), count.expect(list(seqs), [s and s[:2] for s in said.values()]), strict=True):
+        cs = first[at]
+        if want and (said[at] or (0, 0))[:2] != want[0]:
+            cs = settle.settle(count.nudge(marks[at], want[0]), pairs)
+        for i, c in zip(ids, cs, strict=True):
+            a, b, m = two[i]
+            if not c:
+                continue
+            rest = [s for k, s in m.items() if k != c]
+            out.append(OrderRead(id=i, char=settle.form(c, a, b), gap=round(m[c] - max(rest), 3) if rest else 9.0,
+                                 same=settle.agreed(a, b) == c))
     return out
 
 
