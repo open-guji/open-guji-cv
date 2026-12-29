@@ -63,6 +63,7 @@ MID_OWN = 0.1            # 别的短行最多有这么多倍字身伸进大字�
 MID_LOSS = 0.1           # 单独拿出来，总罚分最多多这么点
 FLAT, EDGE = 0.2, 0.35   # 横条厚不到、离格上下边不到这么多倍字身，且旁边没有别的笔画，是线不是「一」
 SPECK = 0.35             # 比这么多字身小的碎块，离别的字也超过这么远，是污点
+STROKE = 0.06            # 笔画的平均粗细至少这么多字身；格线、虚线细得多
 
 
 @dataclass
@@ -92,10 +93,25 @@ class Line:
     note_from: int = 0       # mixed：第几个字起是注（从 1），0＝不是 mixed
     rows: tuple[int, ...] = ()   # 同格各行对齐的横缝（U 的行号）
     seg: int = 1             # 格内第几段：竖栏正中间的大字和两边小字不连读，记 2
+    dir: str = "v"           # h＝横写的整行（从右到左）
+    free: bool = False       # 位置和别的短行不成一套（居中大字、横写的行）：编号时不看它隔多远
 
     @property
     def mid(self) -> float:
         return (self.u0 + self.u1) / 2
+
+
+def _last_stroke(i: int, x, y, w, h, area, em: float) -> bool:
+    """第 i 块是「二」「三」的末笔：够粗（格线细得多）、一个字宽，上面不远处正中有一道更短的横，同一高度左右没有别的横段（虚线才有）。"""
+    if not (0.55 * em <= w[i] <= 1.4 * em and area[i] >= STROKE * em * w[i]):
+        return False
+    flat = (h <= FLAT * em) & (w >= 3 * h)
+    flat[0] = flat[i] = False
+    cx = x + w / 2
+    up = flat & (area >= STROKE * em * w) & (w >= 0.3 * em) & (w <= w[i]) & (np.abs(cx - cx[i]) <= 0.25 * w[i])
+    gap = y[i] - (y + h)
+    side = flat & (np.abs(y + h / 2 - y[i] - h[i] / 2) <= 0.1 * em) & (np.maximum(x, x[i]) - np.minimum(x + w, x[i] + w[i]) <= 0.5 * em)
+    return bool((up & (gap > 0) & (gap <= 0.8 * em)).any() and not side.any())
 
 
 def drop_remnants(U: np.ndarray, em: float, top: int, bot: int, width: int, band: int, thin: int) -> np.ndarray:
@@ -103,7 +119,7 @@ def drop_remnants(U: np.ndarray, em: float, top: int, bot: int, width: int, band
     n, lab, st, _ = cv2.connectedComponentsWithStats(U.astype(np.uint8), connectivity=8)
     keep = np.ones(n, bool)
     keep[0] = False
-    x, y, w, h = (st[:, k] for k in range(4))
+    x, y, w, h, area = (st[:, k] for k in range(5))
     near_h = (y + h <= top + band + thin / 2) | (y >= bot - band - thin / 2)
     near_v = (x + w <= band + thin / 2) | (x >= width - band - thin / 2)
     keep &= ~((h <= thin) & near_h) & ~((w <= thin) & (h <= 2.5 * em) & near_v)
@@ -114,6 +130,8 @@ def drop_remnants(U: np.ndarray, em: float, top: int, bot: int, width: int, band
             continue
         ya, yb = (y[i] + h[i], y[i] + h[i] + int(SPECK * em)) if mid - top < bot - mid else (max(0, y[i] - int(SPECK * em)), y[i])
         keep[i] = bool(np.isin(lab[ya:yb, x[i]:x[i] + w[i]], np.flatnonzero(keep)).any())
+    for i in np.flatnonzero(~keep & (y + h / 2 > (top + bot) / 2)):
+        keep[i] = i > 0 and _last_stroke(i, x, y, w, h, area, em)
     big = [i for i in range(1, n) if keep[i] and max(w[i], h[i]) >= SPECK * em]
     for i in range(1, n):
         if keep[i] and max(w[i], h[i]) < SPECK * em:
@@ -426,6 +444,8 @@ def number_lines(cells: list[CellInk], em: float) -> dict[tuple[int, int], dict]
             for i in range(1, len(c.lines)):
                 a, b = c.lines[i - 1], c.lines[i]
                 if c.mid is not None and b.seg > 1:               # 压在小字上的大字，不按位置编号
+                    continue
+                if a.free or b.free or any(a.mid < o.mid < b.mid for o in c.lines if o.free):      # 中间隔着大字，不是空行
                     continue
                 extra = max(0.0, a.u1 - a.u0 - em, b.u1 - b.u0 - em) / 2      # 大字占得宽，中心距天然大
                 if b.mid - a.mid - extra >= BLANK_K * pitch and not near[i - 1]:

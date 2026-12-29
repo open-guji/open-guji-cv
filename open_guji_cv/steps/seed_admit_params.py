@@ -494,6 +494,14 @@ class SeedAdmitParams(BaseModel):
     【适用范围】所有书。依据：康熙 03 册 rare_ref 放行 402 格里命中 15 格（尙尚 9：KX 看图确认的 7 格全在内、青靑 3、緒緖、粤粵）。"""
     # ── `rare_ref_variant_margin` = 0.003（门槛，2026-12-26 CV4 Batch B2 起收成常量 `_CONSTANTS`、不再是参数）
     """`rare_ref_variant_hold` 的分差容限（缺省 0.003；缺省不进 dump）。"""
+    rare_ref_top_oppose_hold: bool = True
+    """规则 A `rare_ref`（主支、坐标支、少刻例支）不放「库首选高把握、且库不支持整理本字」的格（GM 2026-12-28）：判官、门槛、
+    豁免与 `witness3_top_oppose_hold` 完全相同（`_witness3_top_oppose`，共用 `witness3_top_oppose_cov`／`_gap`）。5-b（字体模板）与
+    整理本同向时，库首位若高把握另认一字，两证对一证不够：整理本本身有错字（抱／枹、狠／狼、誅／誄）。命中记
+    `evidence.lane_skip = {lane: rare_ref, why: top_oppose, …}`、留待审，不加新疑问码。缺省开（全书通用）；写 false 退回旧行为。
+    缺省不进 dump／指纹，已产出的册重跑才生效。
+    【适用范围】所有书。依据：三史已上线、没人看过的格里，本判据在 `rare_ref` 放行中命中约 750 格，抽看约 44 格有 3 格是整理本错字
+    （约 7%），见 ai-team domain/GM/整理本错字追根-1228/。"""
     near_knn_gap: bool = False
     """near_knn 入口放宽（缺省关；关时不进 dump，`params_hash` 不变；全唐文形近字线 2026-11-04，A24 审过）：`group_flow_near_knn`
     除形近护栏格、字组未定格外，也收「库没把握、库首位≠整理本」的待审格（不在形近护栏、不在字组里；全唐文 r9b 多归 variant_pair）。

@@ -340,6 +340,25 @@ class RunReport:
 _LIB_STORE_FP_CACHE: dict[tuple[str, int, int], str] = {}
 
 
+def _without_u(data: bytes) -> bytes:
+    """实例行去掉字格永久编号 u 后的字节（12-29）。u 只是格的身份标识，不影响认字，不该让库指纹变：
+    文件里没有 u 键就原样返回（与加 u 列之前逐字节同）；有就逐行删掉 u，再按 `export_store` 的写法
+    （sort_keys、ensure_ascii=False、默认分隔符）重写——等于这份库没盖号时导出的样子。"""
+    if b'"u"' not in data:
+        return data
+    out = []
+    for line in data.decode("utf-8").splitlines():
+        if not line.strip():
+            out.append(line)
+            continue
+        d = json.loads(line)
+        if isinstance(d, dict) and "u" in d:
+            d.pop("u")
+            line = json.dumps(d, ensure_ascii=False, sort_keys=True)
+        out.append(line)
+    return ("\n".join(out) + ("\n" if data.endswith(b"\n") else "")).encode("utf-8")
+
+
 def _lib_store_token(font: dict) -> str:
     """库字档（`font.charset.lib_chars`）用的库内容指纹：`font.real_proto.stores`（缺省本书 `output/glyph_store`）
     下 `instances/*.jsonl` 的内容 sha256。路径解析与 `clustering.cnn_candidates.book_real_proto` 同一口径
@@ -358,7 +377,7 @@ def _lib_store_token(font: dict) -> str:
             key = (str(jf), stt.st_size, stt.st_mtime_ns)
             fp = _LIB_STORE_FP_CACHE.get(key)
             if fp is None:
-                fp = _LIB_STORE_FP_CACHE[key] = hashlib.sha256(jf.read_bytes()).hexdigest()[:16]
+                fp = _LIB_STORE_FP_CACHE[key] = hashlib.sha256(_without_u(jf.read_bytes())).hexdigest()[:16]
             parts.append(f"{jf.name}:{fp}")
     return hashlib.sha1("|".join(parts).encode("utf-8")).hexdigest()[:12] if parts else "none"
 
@@ -482,6 +501,12 @@ def _page_tokens(step: Step, book: BookSpec, page: int, params: BaseModel | None
     ps = _ps_token(book, step.spec.id, page)
     if ps:
         out["page_switch"] = ps
+    if step.spec.id == "char_decide":       # 排除失效名单：只含失效格的页写键（`clustering/exclusion_lift.py`），其余页指纹逐位不变
+        from .exclusion_lift_token import page_token as _el_token
+        from .workspace import exclusions_path as _ex_default
+        el = _el_token(step.spec.id, book.id, page, getattr(params, "exclusions", "") or str(_ex_default()))
+        if el:
+            out["exclusion_lift"] = el
     from .stroke_moves import token as _sm_token
     sm = _sm_token(step.spec.id, params, book.id, page)      # 笔画归属表：只有要挪格界的页写键
     if sm:

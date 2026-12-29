@@ -37,7 +37,7 @@ RISKS: dict[str, str] = {
     "pair_clf_admit": HOLD,        # 升（CV4 12-24）：异体字对分类器按字对×书放行待审格；升级照做不看表，登记只为表覆盖全部遍
     "fold": HOLD,                  # 混
     # —— lanes 阶段 ——
-    "rare_ref": HOLD,              # 升为主；通道内 rare_ref_wenyi_hold／rare_ref_variant_hold 见 CHANNEL_HOLDS（A 表「收紧批」「rare_ref_variant_hold」）
+    "rare_ref": HOLD,              # 升为主；通道内 rare_ref_wenyi_hold／rare_ref_variant_hold／rare_ref_top_oppose_hold 见 CHANNEL_HOLDS（A 表「收紧批」「rare_ref_variant_hold」）
     "shadow_veto": HOLD,           # 降
     "seal_blank_flip": HOLD,       # 降
     "review_lanes": HOLD,          # 升为主；通道内 witness3_near_pair_hold 见 CHANNEL_HOLDS（A 表「收紧批」）
@@ -122,6 +122,7 @@ CHANNEL_HOLDS: dict[str, tuple[str, str]] = {
     "coord_fallback_top_oppose_hold": ("seed_admit_lanes coord_fallback 通道", "doubts: coord_fallback_top_oppose"),
     "rare_ref_wenyi_hold": ("seed_admit_lanes._rare_ref_ok", "通道返回 None，无疑问码"),
     "rare_ref_variant_hold": ("seed_admit_lanes._rare_ref_ok", "通道返回 None，无疑问码"),
+    "rare_ref_top_oppose_hold": ("seed_admit_lanes._rare_ref_top_oppose", "evidence.lane_skip，无疑问码"),
     "guard_variant_tie": ("seed_admit_cell 收尾（guard==variant_tie）", "doubts: variant_tie"),
     "context_variant_tie": ("seed_admit_cell 文意通道", "doubts: context_variant_form"),
     "follow_ref_skip_simplified": ("seed_admit_lanes follow_ref 通道", "不放，无疑问码"),

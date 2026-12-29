@@ -63,6 +63,39 @@ def test_faint_strip_filled_from_the_other():
     assert [bool(h.get("interp")) for h in left["hl"]] == [i in (3, 4, 5) for i in range(10)]
 
 
+def test_blind_strip_between_two_matching_blocks():
+    """中间一栏横线全淡没了、两边对得齐：归同一张表，位置由两边推；中间写着一串大字压过这些位置的，仍整条当一格。"""
+    g = _page(vx=(700, 1000))
+    g[300:2400, 705:998] = 255
+    _, r = _rows(g)
+    assert [x[:3] for x in r] == [("table", 1, 1), ("table", 1, 2), ("table", 1, 3)]
+    assert all(_near(x[3], ROWS) for x in r)
+    for y in range(130, 2400, 90):
+        _glyph(g, 815, y, 84)
+    _, r = _rows(g)
+    assert r[1][0] == "band"
+
+
+def test_tilted_inner_frame_near_the_top_is_not_a_row():
+    g = _page()
+    for x in range(52, W - 52):
+        y = 100 + (W - 52 - x) // 120
+        g[y:y + 3, x] = 0
+    _, r = _rows(g)
+    assert all(_near(x[3], ROWS) for x in r)
+
+
+def test_two_solid_rows_give_the_pitch_when_frames_agree():
+    """两条实线，离上下版框都是整数个栏距：下面断断续续的线按这个栏距补；上下版框对不上就不补。"""
+    want = [590, 1095, 1600, 2095]
+    g = _page(rows=want[:2])
+    for y in want[2:]:
+        for x in range(60, W - 120, 100):
+            g[y:y + 3, x:x + 30] = 0
+    _, r = _rows(g)
+    assert all(_near(x[3], want) for x in r)
+
+
 def test_dashed_rows_filled_by_even_spacing():
     """只有头尾三条实线，中间全是断续的虚线：靠等距认出来。"""
     g = _page(rows=[ROWS[0], ROWS[1], ROWS[-1]])
@@ -148,3 +181,51 @@ def test_strips_outside_the_image_have_no_line():
     assert PR.refine(ink, core, -30, -10, 100.0, 0.0, sc, 12)[2] == 0.0
     assert PR.refine(ink, core, 198, 240, 100.0, 0.0, sc, 12)[2] == 0.0
     assert PR.row_profile(ink, 200, 240, 50, 60, sc).tolist() == [0.0] * 10
+
+
+def test_long_stroke_near_a_dashed_line_does_not_pull_the_line():
+    """窄栏里「二」的末笔又长又平，紧挨着这一栏的淡虚线：线仍落在虚线上（和别的栏对得上）。"""
+    g = _page(vx=(300,))
+    y = ROWS[5]
+    g[y:y + 3, 52:300] = 255
+    for x in range(60, 296, 14):                                                     # 虚线
+        g[y:y + 3, x:x + 6] = 0
+    g[y - 18:y - 9, 86:270] = 0                                                      # 末笔
+    _, r = _rows(g)
+    left = min(r, key=lambda s: -s[2])
+    assert _near(left[3], ROWS)
+
+
+def _broken(g, y, x0, x1, on=30, off=60):
+    """只剩残迹的横线：每 `on+off` 像素留 `on`。"""
+    g[y:y + 3, x0:x1] = 255
+    for x in range(x0 + 10, x1 - on, on + off):
+        g[y:y + 3, x:x + on] = 0
+
+
+def test_nearly_erased_strip_joins_its_neighbour():
+    """邻栏的横线几乎印没了、只在线该在的地方留着一点点：并进这张表，位置照邻栏推。"""
+    g = _page()
+    for y in ROWS:
+        _broken(g, y, 52, 900)
+    t, r = _rows(g)
+    assert [x[:3] for x in r] == [("table", 1, 1), ("table", 1, 2)]
+    assert all(_near(x[3], ROWS, 6) for x in r)
+
+
+def test_broken_vertical_line_counts_when_it_never_crosses_text():
+    g = _page()
+    for y in range(72, H - 72, 40):                                                 # 竖线断断续续，剩七成
+        g[y:y + 12, 900:903] = 255
+    _, r = _rows(g)
+    assert [x[2] for x in r] == [1, 2]
+
+
+def test_stray_row_in_a_single_strip_returns_to_the_middle():
+    """只有一栏时，某条淡线贴到了旁边的长横上：回到上下两条的正中近处重找。"""
+    g = _page(vx=())
+    y = ROWS[4]
+    _broken(g, y, 52, W - 52, 30, 40)
+    g[y - 20:y - 12, 300:1500] = 0
+    _, r = _rows(g)
+    assert len(r) == 1 and _near(r[0][3], ROWS, 6)

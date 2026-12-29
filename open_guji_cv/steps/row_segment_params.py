@@ -116,6 +116,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (),
     "cut_glyph_line": (), "adopt_rel": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "page_map_overrides": (),
     "use_dzg_runs_spec": (), "end_cell_fix": (), "col_varpitch": (),
+    "jiazhu_seam_median": (),
 }
 #: 缺省开的开关：开着不进 dump。
 _DROP_IF_ON = ("layout_tail_empty", "page_map_expect",
@@ -477,6 +478,11 @@ class RowSegmentParams(BaseModel):
     #: 只改原本报错的列，其余列逐字节不变。2026-11-30 起缺省开（CV0 定；四书 cut-2d A/B 指标全同）。没写的书与写 false 的书
     #: 不进参数哈希（不过期）；书层显式写 true 才进哈希——有空栏列要重切的册写 true 让它过期。
     blank_column_grid: bool = True
+    #: **末格框线列重排**（2026-12-29，SCADA 三史字块格高离群／对位串错，`seg/tail_frame.py`）：末格只框住下版框线、其余格全满、
+    #: 格位表（整理本）却说末格有字的列，一定少分了一格——要么整列下滑丢了列首字，要么两字并一格（三史 66 列逐列看图全错）。
+    #: 格数不变，按首末墨重排，劈字＋格高不匀不许变多；排不出更好的只打旗 `tail_frame_left`。
+    #: 缺省开；没写键的书、写 false 的书不进参数哈希（不过期），书层显式写 true 才进哈希并带 `tail_frame_rev`。
+    tail_frame_regrid: bool = True
     #: **切点修整串一键开**（2026-11-18 A22 统一优化 U2）：史記 r76–r80 定下、脉经照抄的五个切点开关一组开，
     #: 没单写的项取 `CUT_REPAIR` 里的值（单写了的照单写的）。2026-11-30 起缺省开（CV2 切字开关盘点）；书层写 false 关，开关本身不进参数哈希（展开的各项进）。
     cut_repair: bool = True
@@ -493,6 +499,11 @@ class RowSegmentParams(BaseModel):
     #: 只在现选有坏格或穿字、且新候选四项打分 `(坏格, 劈字, 格高不匀, 穿字)` 都不比现选差（至少一项严格更好）时才替换。
     #: 缺省 `False`＝不进参数 dump、零指纹影响；开着时 dump 带 `varpitch_rev`（`VARPITCH_REV`）。
     col_varpitch: bool = False
+    #: **夹注缝按列中位缝校正**（×列距，缺省 0＝关，建议 0.1；`impl/keben/jiazhu_split.seam_prior_snap`）：某格的缝离本列中位缝超过它、
+    #: 原缝压墨、中位缝旁有更干净的缝时挪过去。治「缝落进左右结构字的部首缝」（於｜竹 切成 於左｜於右竹）。
+    #: 前身 `jiazhu_seam_prior` 12-26 因零册覆写退役（当时没有哪册开过，不是量过无效）；12-29 三史 SCADA 夹注未决里约半数是这类真错，换名接回。
+    #: 开着才进参数 dump。
+    jiazhu_seam_median: float = 0.0
     #: **不认小注的备选**（2026-11-19 脉经，GUJI-774）：主切法认出雙行小注（有 jiazhu_a/b 格）的列，另按同样格网、
     #: 不认雙行小注再切一份放进 `alt_columns`，下游照 `alt_cut` 的路按列挑。起因：脉经左右结构的大字（則何肺脉眩瞤）
     #: 中间有白缝，被认成雙行小注劈成 a/b（第 1 册 4 段、2–6 册数十段）；几何量（墨高、缝宽、连通体）和真小注重叠分不开，
@@ -694,6 +705,11 @@ class RowSegmentParams(BaseModel):
             # 写 false 的只在算指纹时去键：普通 dump 留着，重建参数时才不会落回缺省开。
             if self.blank_column_grid or hashing:
                 d.pop("blank_column_grid", None)
+        if "tail_frame_regrid" in self.model_fields_set and self.tail_frame_regrid:
+            from ..seg.tail_frame import TAIL_FRAME_REV
+            d["tail_frame_rev"] = TAIL_FRAME_REV
+        elif self.tail_frame_regrid or hashing:      # 同 blank_column_grid：缺省开、没写键不过期；写 false 的普通 dump 留着
+            d.pop("tail_frame_regrid", None)
         if self.stroke_moves or hashing:
             d.pop("stroke_moves", None)       # 指纹走按页键（core/stroke_moves.token）；写 false 的普通 dump 留着，重建时不落回缺省开
         if self.jiazhu_net == "jiazhu_net_v3" or hashing:

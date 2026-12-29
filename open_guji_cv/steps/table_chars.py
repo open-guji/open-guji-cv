@@ -8,6 +8,8 @@
 """
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 from pydantic import BaseModel, model_serializer
 
@@ -15,31 +17,39 @@ from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..impl.table.layout import layout_of
 from ..impl.table.table_chars import table_page_chars
+from ..impl.table.table_cut import TableCutParams
 from ..products.kinds.chars import PageChars
 from ..products.kinds.table_layout import PageTableLayout
+
+
+JUDGE = "table_one_char_v1"
 
 
 class TableCharsParams(BaseModel):
     enabled: bool = False
     """缺省关：关着时每页产出空 `PageChars`、不写字块，且不进参数 dump。"""
+    judge: str = JUDGE
+    """切字用的判官模型名（`impl/table/one_char`）；空＝不用判官，先定短行再切字的旧法。步没开时不进参数 dump。"""
 
     @model_serializer(mode="wrap")
     def _drop_default(self, handler):
         d = handler(self)
         if isinstance(d, dict) and not self.enabled:
             d.pop("enabled", None)
+            d.pop("judge", None)
         return d
 
 
 @register_step
 class TableCharsStep(Step):
     spec = StepSpec(
-        id="table_chars", title="表格页字框适配（合成列）", version="1.2", unit="page",
+        id="table_chars", title="表格页字框适配（合成列）", version="1.3", unit="page",
         consumes=("raw_page", "border_detect_gate_manifest"), produces=("table_char_index", "table_layout", "table_char_patch"),
         params=TableCharsParams,
         code_deps=("open_guji_cv.impl.table.table_chars", "open_guji_cv.impl.table.table_cut",
                    "open_guji_cv.impl.table.grid", "open_guji_cv.impl.table.page_rows",
                    "open_guji_cv.impl.table.layout", "open_guji_cv.impl.table.lanes", "open_guji_cv.impl.seg_block",
+                   "open_guji_cv.impl.table.cell_layout", "open_guji_cv.impl.table.one_char",
                    "open_guji_cv.impl.free.free_blocks",
                    "open_guji_cv.clustering.ids", "open_guji_cv.core.table_cols"),
     )
@@ -50,9 +60,12 @@ class TableCharsStep(Step):
         m = ctx.product("border_detect_gate_manifest", page)
         return getattr(m, "table_grid", None)
 
+    def _cut(self, ctx: RunContext) -> TableCutParams:
+        return TableCutParams(judge=ctx.params_for(self).judge)   # type: ignore[attr-defined]
+
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         grid = self._grid(ctx, page)
-        res = None if not grid else table_page_chars(ctx.book.id, page, _gray(ctx.raw_page(page)), grid)
+        res = None if not grid else table_page_chars(ctx.book.id, page, _gray(ctx.raw_page(page)), grid, self._cut(ctx))
         if res is None:
             return {"table_char_index": PageChars(page=page, columns=[]), "table_layout": PageTableLayout(page=page)}
         pc, patches, cut = res
@@ -64,24 +77,22 @@ class TableCharsStep(Step):
 
     def _src(self, ctx: RunContext, page: int) -> dict:
         """重画所需的三样：原图文件 sha256、代码指纹与版本、参数（步参数＋切格参数）。"""
-        import dataclasses
         import hashlib
         from ..core.engine import code_hash
-        from ..impl.table.table_cut import TableCutParams
         try:
             sha = hashlib.sha256(ctx.book.raw_path(page).read_bytes()).hexdigest()
         except OSError:
             sha = None
         return {"img_sha256": sha, "code": code_hash(self, ctx.book), "version": self.spec.version,
                 "params": {"step": ctx.params_for(self).model_dump(mode="json"),
-                           "cut": dataclasses.asdict(TableCutParams())}}
+                           "cut": dataclasses.asdict(self._cut(ctx))}}
 
     def render(self, ctx: RunContext, kind_id: str, key: str) -> np.ndarray:
         """缓存丢了就整页重算，取这个键的字块。"""
         from ..core.spec import parse_key
         page = parse_key(key)[0]
         grid = self._grid(ctx, page)
-        res = None if not grid else table_page_chars(ctx.book.id, page, _gray(ctx.raw_page(page)), grid)
+        res = None if not grid else table_page_chars(ctx.book.id, page, _gray(ctx.raw_page(page)), grid, self._cut(ctx))
         if res is None or key not in res[1]:
             raise FileNotFoundError(f"表格字块现算不出: {key}")
         return res[1][key]

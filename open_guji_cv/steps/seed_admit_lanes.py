@@ -152,7 +152,7 @@ def _rare_ref_pass(out: list, mmap: dict, amap: dict, rtop: dict,
                    keep_ref_review: bool = False, nf: tuple | None = None,
                    coord_min_cov: float = _RARE_REF_COORD_MIN_COV, group_top_ok: bool = False,
                    wenyi_hold: bool = False, emb: dict | None = None, variant_margin: float | None = None,
-                   folded=frozenset()) -> int:
+                   folded=frozenset(), top_oppose: tuple | None = None) -> int:
     """规则 A 放行通道 `rare_ref`：只把**仍待审**的格升为放行，不改任何已放行格。→ 升级格数。
 
     `coord` 不给：只看现役对位（`amap`）里的格。`coord` 给了（`rare_ref_coord`，排在审路之后另跑一遍）：
@@ -204,7 +204,7 @@ def _rare_ref_pass(out: list, mmap: dict, amap: dict, rtop: dict,
                     rare_top=top5[0], are_variants=are_variants, allow_near_form=nf_ok, wenyi_hold=wenyi_hold):
                 rec.evidence = {**rec.evidence, "lane_skip": vk}      # 只记「仅因这一闸留审」的格（其余闸照旧不留痕）
                 continue
-            if ch is None or _fold_hold(rec, ch):
+            if ch is None or _fold_hold(rec, ch) or _rare_ref_top_oppose(rec, ch, m, top_oppose):
                 continue
             nf_used = nf_ok and "near_form" in (rec.doubts or [])
             rec.admit, rec.channel, rec.provenance, rec.char = True, "rare_ref", "rare_ref", ch
@@ -214,6 +214,19 @@ def _rare_ref_pass(out: list, mmap: dict, amap: dict, rtop: dict,
                 **({"near_form_relaxed": True} if nf_used else {})}}
             n += 1
     return n
+
+
+def _rare_ref_top_oppose(rec, ch: str, m, top_oppose: tuple | None) -> bool:
+    """`rare_ref_top_oppose_hold`：`rare_ref` 要放整理本字 `ch`、字形库高把握另认一字且不支持 `ch` → True（留待审）。
+    判官与门槛同 `witness3_top_oppose_hold`；`top_oppose`＝`(cov, gap, vmap)`，None＝关。"""
+    if not top_oppose:
+        return False
+    cov, gap, vmap = top_oppose
+    hit = _witness3_top_oppose(ch, m, cov, gap, vmap)
+    if hit is None:
+        return False
+    rec.evidence = {**(rec.evidence or {}), "lane_skip": {"lane": "rare_ref", "why": "top_oppose", **hit}}
+    return True
 
 
 def rare_sparse_decide(*, ref: str | None, cands: list, n_lib: int, doubts, guard, verdict, lib_char, lib_top,
@@ -248,7 +261,7 @@ def rare_sparse_decide(*, ref: str | None, cands: list, n_lib: int, doubts, guar
 
 
 def _rare_ref_sparse_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, rare, coord: dict[str, str],
-                          keben: dict[str, int]) -> int:
+                          keben: dict[str, int], top_oppose: tuple | None = None) -> int:
     """规则 A 少刻例支：只把**仍待审**的格升为放行。→ 升级格数。见 `SeedAdmitParams.rare_ref_sparse`。"""
     if rare is None:
         return 0
@@ -278,7 +291,7 @@ def _rare_ref_sparse_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dic
             if got is None:
                 continue
             ch, lead = got
-            if _fold_hold(rec, ch):
+            if _fold_hold(rec, ch) or _rare_ref_top_oppose(rec, ch, m, top_oppose):
                 continue
             rec.admit, rec.channel, rec.provenance, rec.char = True, "rare_ref", "rare_ref", ch
             rec.doubts = []

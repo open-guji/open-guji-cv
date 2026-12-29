@@ -63,6 +63,13 @@ def test_param_retired_default_off():
         rp.check_layer({"row_segment": {"jiazhu_seam_prior": 0.1}}, "test")
 
 
+def test_seam_median_switch_default_off_not_in_dump():
+    """换名接回的 `jiazhu_seam_median`：缺省关、不进 dump（指纹不变）；开着才进。"""
+    assert RowSegmentParams().jiazhu_seam_median == 0.0
+    assert "jiazhu_seam_median" not in RowSegmentParams().model_dump()
+    assert RowSegmentParams(jiazhu_seam_median=0.1).model_dump()["jiazhu_seam_median"] == 0.1
+
+
 # ── jiazhu_tail_widen（单字尾 a 格左缘放宽）──────────────────────────────
 
 def test_tail_left_edge_widens_to_connected_ink():

@@ -278,3 +278,38 @@ def test_rebuild_derived_cache_hits_and_is_identical(db, tmp_path, monkeypatch):
     monkeypatch.setenv("GUJI_NO_DERIVED_CACHE", "1")
     rebuild_from_store(store, tmp_path / "c.sqlite")
     assert derived(tmp_path / "a.sqlite") == derived(tmp_path / "b.sqlite") == derived(tmp_path / "c.sqlite")
+
+
+def test_u_goes_to_sidecar_and_survives_rebuild(db, tmp_path):
+    """字格永久编号 u（12-29）：不写进 instances/*.jsonl（旧版 cv 重建会报错、也别动库字档指纹），
+    另存旁车 instance_u.jsonl；重建读回、再导出逐字节同；库里没号时不写旁车、instances 与以前逐字节同。"""
+    import json
+
+    from open_guji_cv.clustering.glyph_db import (U_SIDECAR, export_store,
+                                                  rebuild_from_store)
+    ids = seed_glyphs(db)
+    a = tmp_path / "a"
+    export_store(db, a)
+    assert not (a / U_SIDECAR).exists()
+    before = {f.name: f.read_bytes() for f in (a / "instances").glob("*.jsonl")}
+
+    stamped = ids["甲"][0]
+    db.conn.execute("UPDATE instances SET u = 4242 WHERE instance_id = ?", (stamped,))
+    db.conn.commit()
+    b = tmp_path / "b"
+    export_store(db, b)
+    for name, data in before.items():
+        assert (b / "instances" / name).read_bytes() == data, name
+    side = [json.loads(x) for x in (b / U_SIDECAR).read_text(encoding="utf-8").splitlines()]
+    assert side == [{"instance_id": stamped, "u": 4242}]
+
+    rebuild_from_store(b, tmp_path / "new.sqlite")
+    db2 = GlyphDB(tmp_path / "new.sqlite")
+    try:
+        got = db2.conn.execute("SELECT u FROM instances WHERE instance_id = ?", (stamped,)).fetchone()[0]
+        c = tmp_path / "c"
+        export_store(db2, c)
+    finally:
+        db2.close()
+    assert got == 4242
+    assert (c / U_SIDECAR).read_bytes() == (b / U_SIDECAR).read_bytes()

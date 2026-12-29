@@ -5,6 +5,33 @@
 
 ## [未发版]
 
+## [0.12.55] - 2026-12-28
+
+> 紧接 `v0.12.53`（含 `v0.12.54` 的排除失效名单）。**要配新底库 `b53`，钉了底库的册要改钉。** 放行缺省模式改回 `compat`。含字格永久编号 `u` 进字形库（三笔，指纹 0 步）、夹注缝与末格重排等切字改动、`rare_ref` 反对闸、84 对形近字补登。指纹变更以各条为准：`row_segment`、`char_decide` 起过期。
+
+- PATCH（CV0 12-29，GM 对拍报）：排除失效名单在备选切法**试算**里对不上 u 时不再停页（三国志08 p10：版心列备选切法里没有 `08:10:1:2` 那个字的格）；那一列不换用备选、留主切法，日志记一行。主切法的核对不变。原先能跑通的页产物不变。**指纹变更：char_decide、group_decision 起过期**（和本版其他项同步，不必单独重跑）。
+- PATCH（CV0 12-28，用户催发；**指纹变更：char_decide 起过期**）：放行缺省模式改回 `compat`（`admit_policy.DEFAULT_MODE`；v0.12.52～.54 之间是 `engine`，#3001）。史記、全唐文 A/B 里 `engine` 只见多拦（字不变、没见挡住错字）。要打开设 `GUJI_ADMIT_POLICY_MODE=engine`。
+- PATCH（12-29，切分线，SCADA；**指纹变更：`row_segment` 起过期**）：`row_segment.tail_frame_regrid`（缺省开）。末格只框住版框线、其余格全满，而整理本格位表说这列恰好 1…N 有字的，按第一笔墨到最后一笔字墨重排 N 格；误给抬头格、格号整列差一的同类列一起收。三史现行切分有 66 列，看图全是真错（丢首字或两字并一格），重放后 62 列对；同页另 27 列触发，看图都对。列闸加 `tail_frame` 检查，整列没有整理本命中的长列不再报对位串错。没有格位表的书不受影响（#3030）。
+- PATCH（12-29，切分线，SCADA「清界行抹笔」；只改筛查口径，**指纹变更：无**）：`eval/seg_screen.erased_strokes` 不再把印章颗粒、界行另一侧的版心字当成被抹的字笔；重放样页 1053 列里 37→12 列，真抹掉的都还报（#3031）。
+- PATCH（GM 12-28，`rare_ref` 补库首选反对闸；**指纹变更：char_decide、cell_state、group_decision 起过期**（params_hash 不变；CV0 复核更正））：`seed_admit.rare_ref_top_oppose_hold`（缺省开）。字形库高把握另认一字、且不支持整理本字时，`rare_ref` 不再放整理本字，留待审；判官与门槛同 `witness3_top_oppose_hold`。起因：已上线书文里抽到整理本错字（抱／枹、狠／狼、誅／誄）是这条通道放的。装新版不要求马上重跑：并进三史「定稿后统一重跑一次」那趟，免得重跑两遍（三史会多约 700 格待审）。CV0 已签；拦下的格走看图放行条文（ai-team domain/GM/整理本错字追根-1228/）。
+- PATCH（12-29，切分线，SCADA ILK-11「夹注未决」；缺省关，**指纹变更：无**，漢書 20 四页逐字节相同，已登 code_equiv）：`row_segment.jiazhu_seam_median`（×列距，缺省 0＝关，建议 0.1）接回 12-26 因零册覆写退役的 `jiazhu_seam_prior`（算法 `jiazhu_split.seam_prior_snap` 未改）：缝离本列中位缝太远、原缝压墨、中位缝旁更干净时挪过去。漢書 20 四页、三國志 01 四页、後漢書 11 四页重放只动 2 处（東｜故、禽｜遂），看图都改对。
+
+- PATCH（12-29，切分线，SCADA ILK-11「字块过高」；只改筛查口径，**指纹变更：无**，产物逐字节不变）：`eval/seg_screen_run` 的 `block_tall` 接上参校字证实，与 `cell_size`／`page_pitch`／`half_width` 同一判据（参校字在字形匹配前 3 名、上下邻格无反证），证实的改记 `geo_ref_ok`。写本长笔字（武、事、帝）格线压过笔尾、字块已收全，不是并格。三史 103 册现行包重算 1,296 列 → 269 列；豁免的抽 120 格看图全是一字一框，与人点切坏票 0 冲突。并格（太守、詔謂）对不上参校字，照报。
+- PATCH（CV1 12-29，表格定线：横线几乎印没了的页靠残迹补齐，断断续续的竖线也认；**指纹变更：`table_chars` 起过期**，这步缺省关、没有书开）：`page_rows` 的 `group_rows`、`V_DASH`、`RUN_OUT`、`TRACE`，做法见 `doc/design/表格处理-CV1到4步.md` 第四节。没看过的 80 页：格子位置对准 94.7%→97.7%，从线检做起字框和读序都对的格 91.7%→93.8%。
+
+- PATCH（CV1／CV2 12-29，表格：横线不再贴到字的长横上，「二」「三」的末笔不再被当格线抹掉；**指纹变更：`table_chars` 起过期**，这步缺省关、没有书开）：用新切法重切没核上的 1,243 格时看图发现的。调参 85 页不退（字框和读序都对的格 94.69%→94.76%，多余框 0.77%→0.78%），差异最大的 103 页里 21 处线改动逐处看过图，18 处改对、3 处仍不对。`page_rows._unstray`、`lanes._last_stroke`，做法见 `doc/design/表格处理-CV1到4步.md` 第四、五节。
+
+- PATCH（CV2 12-28，表格格内切字换做法；**指纹变更：`table_chars` 起过期**，这步缺省关、没有书开）：先出一池候选字框、由判官（`impl/table/one_char`，模型 `table_one_char_v1`）挑、再定读序（`impl/table/cell_layout`），步骤参数 `table_chars.judge`，写空退回旧法。史記、漢書没看过的 80 页上，字框和读序都对的格 82.6%→95.3%，多余框 4.9%→0.6%。短行可带 `dir: "h"`（横写）。定线补三处（`page_rows`：夹在中间看不见线的一栏、贴版框的假线、只看见两条线的页）。`seg_block` 提速约 7 倍、输出逐位不变。bench `table-grid`、`table-cut` 加漢書、分调参／验收两组、新指标 `cell_read_ok`、`cell_boxes_ok`。见 `doc/design/表格处理-CV1到4步.md` 5.7。
+
+- PATCH（形近字线 12-28，用户同意；**要配新底库**；**指纹变更：代码 0 步；册改钉新底库后读语料的步起过期，没钉底库的册从 `align_ref`、`glyph_match` 起过期**）：只在按对分类器里、没进形近字组登记表的 84 对补登（`shape_pairs.json`；其中 12 对来自康熙 12-28 晚新挂的分类器）：71 对不同字、13 对同字（廄廏、曡疊、汚污、瓜𤓰、升𦫵、鄽𫑮、與与、從从、俞兪、冉冄、棄弃、𠀤𡘋、剪翦），逐对查字典，依据在 hanzi 仓 `doc/争议字对-字义查证-2026-12-28.md`。登记表 1,345 → 1,429 组；字对关系表同步加 23 行（V 13、C 10）。
+
+## [0.12.54] - 2026-12-29
+
+> **基于 `v0.12.51`，不含 `v0.12.52`／`v0.12.53` 的切分大改、异体形近改动和底库 `b52`**（底库仍是 `b51`，不用改钉）。版本号比 52/53 大不表示内容更全。
+> **指纹变更（对 `v0.12.51`）：`char_decide`、`group_decision` 起过期。**
+
+- PATCH（GM）：排除失效名单。Step7 读 manager 现算的名单，认不出而书文是〓的格按名单放开；名单缺、过旧或对不上时停页／停册，不照旧放行。要配带 `register_exclusion_lift_provider` 现算入口的 manager。
+
 ## [0.12.53] - 2026-12-28
 
 > 紧接 `v0.12.52`；底库仍是 **`b52`**，不用再改钉。**指纹变更（对 `v0.12.52`）**：`char_decide`、`group_decision` 起过期（备选切法选列一条）；本来就要按 `v0.12.52` 重算的册直接钉本版，只算一次。
@@ -16,6 +43,8 @@
 - PATCH（12-29，R2 搬 GitHub；**指纹变更：无**）：语料库、模型、字体按 sha 取回时，R2 没有的文件（`BlobCache.ensure` 的 `ext="txt"`）再去私有仓库 open-guji-core/guji-corpus、guji-models 的副本找，核 sha 才收；R2 仍是第一来源、原件不删。仓库地址只在 `datastore/github_fallback.py` 的 `DEFAULT_REPOS` 一处（或环境变量 `GUJI_GITHUB_FALLBACK_REPOS`），`GUJI_GITHUB_FALLBACK=0` 关闭；令牌读 `GUJI_GITHUB_TOKEN`／`GH_TOKEN`／`GITHUB_TOKEN`。R2 有的文件行为不变。
 
 ## [0.12.52] - 2026-12-28
+
+> **补记（CV0 12-29）**：本版把放行缺省模式从 `compat` 改成了 `engine`（#3001，`admit_policy.DEFAULT_MODE`），当时没写进本节。史記 02 抽 53 页：放行转待审 70、待审转放行 3、换字 0；全唐文 061：放行转待审 122。要按旧行为跑设环境变量 `GUJI_ADMIT_POLICY_MODE=compat`。v0.12.55 计划改回 `compat`。
 
 > 底库出新版 **`b52`**（形近字组登记表按对定性、字对关系表照 hanzi），钉了底库的册升到本版要改钉。
 > **指纹变更（对 `v0.12.51`）**：`column_geometry`、`row_segment`、`column_gate`、`cut_gate`（切字开关清理）起过期；`glyph_match`、`glyph_near`、`glyph_ocr`、`glyph_candidate`、`glyph_candidate_late`、`glyph_analyzer`、`glyph_final`、`rare_candidates`、`cell_traits`、`align_ref`、`cell_state`、`group_decision`、`char_decide`、`decide_gate`、`table_pre`、`table_chars` 起过期。

@@ -1344,6 +1344,7 @@ class RowSegmentStep(Step):
             # 抬头余量会让书名首字编成 -1、整列格号差一格），DP 加逐格掩码，夹注 / 正文格强制
             lay = _layout_row(layout, page, gc.col, p.layout_gap_cols_empty, p.layout_tail_empty) if not human_col else None
             in_table = lay is not None
+            occ_tab = set(lay["slots"]) if in_table and not lay.get("raised") else set()      # 表原说的占位（后面可能改取无先验格网、lay 清掉）
             top_slack = gc.top_slack
             lay_kw: dict = {}
             forced_jz = book_forced_jz.get((page, gc.col))
@@ -1458,6 +1459,7 @@ class RowSegmentStep(Step):
                     **({"nested_note": True} if p.nested_note_split and p.jiazhu_net else {}),
                     **({"forced_jz_net_veto": True} if _forced_jz_net_veto else {}),
                     **({"jiazhu_seam_snap": _jiazhu_seam_snap} if _jiazhu_seam_snap else {}),
+                    **({"jiazhu_seam_prior": p.jiazhu_seam_median} if p.jiazhu_seam_median else {}),
                     **({"jiazhu_cut_w": p.jiazhu_cut_cost} if "jiazhu_cut_w" in inspect.signature(segment_column).parameters else {}),
                     **({"trim_tail": bool(final)} if "trim_tail" in inspect.signature(segment_column).parameters else {}),
                     **({"lam": lam} if lam is not None else
@@ -1874,6 +1876,35 @@ class RowSegmentStep(Step):
                                         f"{'/'.join(map(str, _s_cur))}→{'/'.join(map(str, _s_new))}"]
             r_explore = getattr(r, "_explore", None)       # 主切法试切时的参数（`alt_k` 的 judge／nojudge 备选照着重切）
             r = _finalize(r)
+            if p.tail_frame_regrid and occ_tab and lay_cuts is None and not human_col and auto_slots is None \
+                    and slot_override is None and hr_verdict is None and r_explore is not None:
+                from ..seg import tail_frame as _tf
+                g_tf = img if img.ndim == 2 else img.mean(axis=2)
+                cs_tf = sorted(r.cells, key=lambda c_: c_.y0)
+                bot_tf = r.bottom_bar_y if r.bottom_bar_y is not None else gc.border_bottom
+                tail_hit = lambda ys_: max(_frame_only_edge_cells(g_tf, ys_, gc.content_x, gc.border_top, bot_tf, gate.period, INK_THRESHOLD,
+                                                                  near_frac=p.frame_edge_near, rules=True), default=-1) == len(ys_) - 1
+                if tail_hit([(c_.y0, c_.y1) for c_ in cs_tf]) and _tf.eligible(r.cells, len(cs_tf) - 1, occ_tab, n_body_col):
+                    b_tf = _tf.propose(g_tf, r.cells, gate.period, gc.content_x)
+                    if b_tf is not None and tail_hit(list(zip(b_tf, b_tf[1:]))):      # 末格还是框线：末字墨止于这格上沿，再排一次
+                        b_tf = _tf.propose(g_tf, r.cells, gate.period, gc.content_x, bottom=b_tf[-2])
+                        if b_tf is not None and tail_hit(list(zip(b_tf, b_tf[1:]))):
+                            b_tf = None
+                    alt_tf = r_explore[1] if not n_raised_col else (0, gc.top_slack, {}, None, None)
+                    r_tf = None if b_tf is None else _seg(n_body_col, alt_tf, bounds=b_tf)
+                    bad_tf = lambda cells_: (_split_chars(img, cells_, gate.period, INK_THRESHOLD), _uneven(cells_, gate.period))
+                    if r_tf is not None and sum(bad_tf(r_tf.cells)) <= sum(bad_tf(r.cells)) \
+                            and not any(c_.kind == "blank" for c_ in r_tf.cells):
+                        was_ = bad_tf(r.cells)
+                        r_explore = getattr(r_tf, "_explore", None)
+                        r = _finalize(r_tf)
+                        n_raised_col = 0
+                        base = dict(base, n_raised=0)
+                        prior_flags = list(prior_flags) + [
+                            f"{_tf.FLAG}：末格只框住版框线、其余全满，按首末墨重排 {n_body_col} 格（劈字／格高不匀 "
+                            f"{'/'.join(map(str, was_))}→{'/'.join(map(str, bad_tf(r.cells)))}）"]
+                    else:
+                        prior_flags = list(prior_flags) + [f"{_tf.FLAG_LEFT}：末格只框住版框线、其余全满而整理本说末格有字，少分了一格，没排出更好的，需人核"]
             judged = bool(bnet_flags)                      # 这列被字间判官挪过线
             if bnet_flags:
                 prior_flags = list(prior_flags) + bnet_flags

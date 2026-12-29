@@ -122,6 +122,10 @@ KINDS: tuple[Kind, ...] = (
     # 多书合训，目录名带版本，重训出 `_v4`，不动旧目录
     Kind("jiazhu_net", "repo", "models/jiazhu_net_v*/model.pt", "global", "global",
          ("row_segment",), "脉经、全唐文、汉书、史記已放行格当银标训的格类型三分类 CNN（大字／並排两小字／只有右半）"),
+    # 表格格内切字的判官（`impl/table/one_char.py`，`table_chars.judge` 指过来）：一个框里是不是恰好一个字。
+    # 目录名带版本，重训出下一个目录，不动旧目录
+    Kind("table_one_char", "repo", "models/table_one_char_v*/model.pt", "group", "wenyuange",
+         ("table_chars",), "史記、漢書表格备选页金标框训的「恰好一个字」二分类 CNN"),
     # 字组 IDS 切分 U-Net：原先算在语料底库（config/groups/<组>/），11-04 挪进模型系统
     Kind("ids_unet", "repo", "config/groups/*/unet.npz", "book", DIANBEN,
          ("seed_admit",), "殿本本组人标切线训的三段切分 U-Net（纯 numpy）"),

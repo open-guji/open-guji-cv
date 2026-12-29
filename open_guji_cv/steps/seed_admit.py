@@ -308,6 +308,7 @@ from .seed_admit_altcut import (  # noqa: F401  CV4 整理 P1a（2026-11-28）�
     ALT_TEXT_EQ_GAIN,
     ALT_TEXT_RATE_SLACK,
     _BACKED,
+    _LIFT_UNADOPTABLE,
     _NO_P_REF,
     _admit_rate,
     _big_region_ok,
@@ -666,15 +667,19 @@ class SeedAdmitStep(Step):
         _pp = ctx.params_for(self)
         inh = _pp.alt_inherit_iou if _pp.alt_inherit_rare else None
 
+        unadoptable: set[int] = set()      # 排除失效名单对不上的备选列：试算不停页，但这些列不换
+
         def _run_cols(cols, no_p_ref: bool, inherit=None, alt_id=None):
             av = AltView(ctx, inherit_rare=inherit)
             token = _ALT_SCOPE.set((ctx.book.id, av))
             tok_p = _NO_P_REF.set(no_p_ref)
             tok_d = ALT_HOLD_DEFER.set(bool(cols))
+            tok_u = _LIFT_UNADOPTABLE.set(unadoptable if cols else None)
             try:
                 with alt_override(ctx.book.id, page, cols, alt_id):
                     return self._run_page(av if cols else ctx, page)[ADMIT_STEP_ACTIVE]
             finally:
+                _LIFT_UNADOPTABLE.reset(tok_u)
                 ALT_HOLD_DEFER.reset(tok_d)
                 _NO_P_REF.reset(tok_p)
                 _ALT_SCOPE.reset(token)
@@ -755,6 +760,11 @@ class SeedAdmitStep(Step):
             else:
                 final_map.update({c: a for c, a in best.items() if c in stroke_more.get(a, ())})
                 shadow = {c: a for c, a in best.items() if final_map.get(c) != a}
+        if unadoptable & (set(chosen) | set(extra) | set(final_map)):
+            ctx.log(f"seed_admit p{page}: 排除失效名单在备选切法里对不上 u 的列不换 {sorted(unadoptable)}，留主切法")
+            chosen = [c for c in chosen if c not in unadoptable]
+            extra = [c for c in extra if c not in unadoptable]
+            final_map = {c: a for c, a in final_map.items() if c not in unadoptable}
         if chosen or extra or final_map:
             ctx.log(f"seed_admit p{page}: alt_cut 候选 {cand} → 换 {chosen}" + (f"，继承 5-b 加换 {extra}" if extra else "")
                     + (f"；多份备选{'挑中' if _pp.alt_pick_swap or stroke_more else '影子'} { {c: a for c, a in sorted(best.items())} }" if more_cand else ""))
