@@ -343,13 +343,14 @@ def _cut_judged(work: list[_Work], em: float, p: TableCutParams, W: int) -> None
     for m, boxes in zip(ms, pool, strict=True):
         pr, k = prob[k:k + len(boxes)], k + len(boxes)
         idx = pick(m, boxes, pr)
-        if unsure(m, boxes, pr, idx):
-            more, q = restack(m, em, lambda bs, m=m: one_char.score(p.judge, [one_char.view(m, b, em) for b in bs]))
+        doubt = unsure(m, boxes, pr, idx)
+        if doubt is not None:
+            more, q = restack(m, em, lambda bs, m=m: one_char.score(p.judge, [one_char.view(m, b, em) for b in bs]), doubt)
             boxes, pr = boxes + more, np.concatenate([pr, q])
             idx = pick(m, boxes, pr)
         res.append([boxes[i] for i in idx])
     if p.reader:
-        res = recut_cells(p.reader, p.pairs, em, list(zip(ms, res, strict=True)))
+        res = recut_cells(p.reader, p.pairs, em, list(zip(ms, res, strict=True)), [(w.top, w.bot) for w in work])
     for w, m, got in zip(work, ms, res, strict=True):
         w.rec.chars, w.ci.lines = [], []
         if not got:

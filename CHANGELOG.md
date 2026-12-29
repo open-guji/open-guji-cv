@@ -5,6 +5,12 @@
 
 ## [未发版]
 
+- PATCH（CV2 12-29，表格格内切字：补居中大字、去格线残段；**指纹变更同下一条**）：史記 13 冊整链跑一遍后，照看图归出的错因改 `impl/table/reader`：压着小字没框上的居中「一」「八」「二」补上，有字的格里框进的格线残段丢掉。喂标准格框，框全对的格：史記 13 冊 1,208→1,223，调参页 2,386→2,389，都没有弄坏一格。见 `doc/design/表格处理-CV1到4步.md` 5.9
+
+- PATCH（CV2 12-29，表格格内切字提速四成；**指纹变更：`table_chars`、`table_order` 起过期**，两步都缺省关、没有书开）：判官和认字网络把卷积、归一并成一层（分数只差百万分之几）；逐刀试切只重切不踏实的那几叠、同一个框只问一次；`table_chars` 登记成可以几页同时跑（`core/parallel.py`）。喂标准格框，字框和读序都对的格：调参页 2,370→2,369 格，史記 11 冊最挤的 13 页 995→994 格；单核每页约 12 秒→7 秒。
+
+- PATCH（CV2 12-29，表格三步接进默认链；**指纹变更：无**，没有书开）：默认链加版式 `grid_table`（有格网、册里有表格页）：正文各步与 `grid` 相同，多 `table_chars`（格内切字）和 `table_order`（认出字以后重定读序、分注），`border_detect_gate.table_grid` 等三个开关在版式里一起开。册配置写 `layout: grid_table`、`page_kinds.table`／`table_cols` 点名表格页就能用；试跑不改册配置：`guji pipeline guji_default <册> --override '{"layout":"grid_table"}'`。骨架多一个槽位 `tables`（4e，缺省空）。
+
 - PATCH（CV0 12-29；**指纹变更：无**，`check_fp_change` 0 步变）：补登 0.12.12 删掉却没进退役表的 `align_ref.coord_consensus_not_same`、`context_decide.consensus_as_unsure`（写 true 照读，写别的值报错）。页级开关表里的退役键值和固定值不同时，从报错停跑改成提示后忽略（书配置各层照旧报错）。
 - PATCH（CV2 12-29，表格格内切字：认了字以后补漏；**指纹变更同下一条**）：切完认过一遍以后再修三样：空格子里的格线残段清掉，左右并成一个框的分开，清清楚楚没框的字补上（`impl/table/reader` 的 `is_scrap`、`beside`、`missed`）。喂标准格框，字框和读序都对的格：调参页 96.2%→96.7%，验收页 96.2%→96.4%，史記 11 冊最挤的 13 页 85.5%→85.7%。见 `doc/design/表格处理-CV1到4步.md` 5.9
 
