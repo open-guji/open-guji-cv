@@ -36,6 +36,7 @@ STRAY = 7              # 某栏的线比「别的栏在这一行＋这一栏在�
 TRACE, TRACE_BY = 0.18, 3.0  # 邻栏几乎印没了的线：在各条线的位置上连续率平均够 TRACE，又是两线正中间处的 TRACE_BY 倍
 CRISP = 0.9            # 横线的中位连续率到它，是印得清楚的页
 RUN_OUT = 6            # 已有这么多条等距的线，头尾才凭残迹一路补到版框
+SHAPE_TOL = 0.008      # 两页的横线位置处处差不到版框高的这么多，是同一个样子
 PITCH_TOL = 0.12       # 等距的容差（栏距的倍数）
 
 
@@ -415,12 +416,13 @@ def groups(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]]) -> l
     return out
 
 
-def group_rows(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]]) -> list[dict]:
-    """一块表的横线：几栏一起定（`page_rows`）。一起定出来的寥寥无几，而其中一栏自己就有一长串等距的，用那一栏的，别的栏照它推。"""
-    rows = page_rows(ink, ft, fb, spans)
+def group_rows(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]], like=()) -> list[dict]:
+    """一块表的横线：几栏一起定（`page_rows`）。一起定出来的寥寥无几，而其中一栏自己就有一长串等距的，用那一栏的，别的栏照它推。
+    `like`：同一张表别的页是什么样子（`common_shapes`），本页的线太淡时照它补。"""
+    rows = page_rows(ink, ft, fb, spans, like)
     if len(spans) < 2 or len(rows) >= RUN_OUT:
         return rows
-    own = [page_rows(ink, ft, fb, [s]) for s in spans]
+    own = [page_rows(ink, ft, fb, [s], like) for s in spans]
     i = max(range(len(spans)), key=lambda k: len(own[k]))
     if len(own[i]) < max(RUN_OUT, 2 * len(rows)) or not _pitch([r["per"][0][0] for r in own[i]]):
         return rows
@@ -438,9 +440,83 @@ def group_rows(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]]) 
     return out
 
 
-def page_rows(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]]) -> list[dict]:
+def shapes(grid: dict | None) -> list[list[float]]:
+    """一页的 `table_grid` → 各块表的横线位置，占版框高的几分之几。各栏条数不一的、不到 4 条的不算。"""
+    if not grid or not grid.get("frame"):
+        return []
+    ft, fb = grid["frame"]
+    tabs: dict[int, list[list[float]]] = {}
+    for s in grid.get("strips") or []:
+        if s["kind"] == "table" and s.get("cells"):
+            tabs.setdefault(s.get("tab") or 1, []).append([h["a"] for h in s["hl"]])
+    return [((np.mean(q, 0) - ft) / (fb - ft)).tolist() for q in tabs.values() if len({len(x) for x in q}) == 1 and len(q[0]) >= 4]
+
+
+def same_shape(a: list[float], b: list[float]) -> bool:
+    """条数一样，整体挪到一起以后，处处差不到版框高的 `SHAPE_TOL`。"""
+    x, y = np.array(a), np.array(b)
+    return len(x) == len(y) and float(np.abs((x - x[0]) - (y - y[0])).max()) < SHAPE_TOL
+
+
+def common_shapes(pages: list[list[list[float]]]) -> list[list[float]]:
+    """邻近几页（每页是 `shapes` 的结果）共有的样子：至少两页一样的才算，取中位。"""
+    kinds: list[list[tuple[int, list[float]]]] = []
+    for p, page in enumerate(pages):
+        for t in page:
+            k = next((k for k in kinds if same_shape(k[0][1], t)), None)
+            kinds.append([(p, t)]) if k is None else k.append((p, t))
+    return [np.median([t for _, t in k], 0).tolist() for k in kinds if len({p for p, _ in k}) >= 2]
+
+
+def _as_like(rows: list[dict], look, like, h: int, sc) -> list[dict]:
+    """`like`：同一张表别的页的横线位置（占版框高的几分之几）。同一张表各页的栏高几乎一样，本页看得见的线大多合得上，就照它把看不见的补齐、
+    把合不上的去掉；合不上，或者本页自己印得清楚、栏却少得多的，原样不动。"""
+    near = sc(14)
+    seen = [r for r in rows if r["score"] >= FAIR]
+    if len(seen) < 3:
+        return rows
+    own = np.array([r["y"] for r in seen], float)
+    best = None
+    for shape in like:
+        c = np.asarray(shape, float) - 0.5
+        for k in np.linspace(0.98, 1.02, 9):
+            for d in range(-sc(40), sc(40) + 1, 2):
+                t = (c * k + 0.5) * h + d
+                if t[0] < 0 or t[-1] >= h:
+                    continue
+                far = np.abs(np.subtract.outer(own, t)).min(1)
+                hit = int((far <= near).sum())
+                v = (3 * hit - 0.3 * len(t), -float(np.minimum(far, near).mean()))
+                if best is None or v > best[0]:
+                    best = (v, t, hit)
+    if best is None:
+        return rows
+    _, t, hit = best
+    if hit < max(5, 0.75 * len(own), 0.25 * len(t)):
+        return rows
+    if len(t) > 1.5 * len(rows) and np.median([r["score"] for r in seen]) >= 0.8:
+        return rows
+    for _ in range(2):                                     # 拿合得上的几条把整个样子再对准一次
+        k = np.abs(np.subtract.outer(own, t)).argmin(1)
+        ok = np.abs(own - t[k]) <= near
+        far_apart = ok.sum() >= 4 and np.ptp(t[k][ok]) > 0.4 * h
+        t = np.polyval(np.polyfit(t[k][ok], own[ok], 1), t) if far_apart else t + float(np.median((own - t[k])[ok]))
+    out = []
+    for y in t:
+        r = min(rows, key=lambda r: abs(r["y"] - y))
+        if abs(r["y"] - y) <= (near if r["score"] >= SEEN else near / 2):
+            out.append(r)
+            continue
+        c = look(y)
+        if c["cross"] >= DASH_X:                           # 那里有字：不认量到的位置，照推的放
+            c["raw"] = [(q[0], q[1], 0.0, *q[3:]) for q in c["raw"]]
+        out.append({**c, "y": float(y), "sure": False})
+    return out
+
+
+def page_rows(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]], like=()) -> list[dict]:
     """几条竖栏（`[(x0, x1)…]`，左上原点）共有的横线，自上而下：
-    `[{"score": 整页连续率, "sure": bool, "per": [(y, 斜率, 连续率, interp)…与 spans 同序]}…]`。"""
+    `[{"score": 整页连续率, "sure": bool, "per": [(y, 斜率, 连续率, interp)…与 spans 同序]}…]`。`like` 见 `_as_like`。"""
     H, W = ink.shape
     sc = _sc(W)
     see = _seen(ink)
@@ -495,6 +571,8 @@ def page_rows(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]]) -
     rows.sort(key=lambda r: r["y"])
     if p and len(spans) > 1:                               # 离版框不到四分之一栏距的，是印歪了的内框线
         rows = [r for r in rows if 0.25 * p < r["y"] < fb - ft - 0.25 * p]
+    if like:
+        rows = _as_like(rows, look, like, fb - ft, sc)
     for r in rows:                                         # 某栏贴到了旁边的字上：和左右两栏连起来的线差得远，自己又不如它们连续
         q = r["raw"]
         for i in range(1, len(q) - 1):
