@@ -266,6 +266,10 @@ class GlyphDB:
             self.conn.execute("ALTER TABLE instances ADD COLUMN fidelity TEXT")
         if "fidelity_by" not in have:
             self.conn.execute("ALTER TABLE instances ADD COLUMN fidelity_by TEXT")
+        # 字格永久编号 u（2026-12-29，CV0）：刻例所在格的 u（见 manager doc/参考/字格身份账.md），
+        # 册有账时由推库按账盖上；没盖（NULL）的行导出时不写这个键，旧 store 逐字节不变。
+        if "u" not in have:
+            self.conn.execute("ALTER TABLE instances ADD COLUMN u INTEGER")
 
     def close(self) -> None:
         self.conn.close()
@@ -901,7 +905,8 @@ def export_store(db: "GlyphDB", out_dir: str | Path) -> dict:
             png = d.pop("patch_png")
             # 可信度两列是 2026-09-25 加的：未评（NULL）就不写，免得每次导出给
             # 全部旧行都添一对 null 键、store 平白整片改动
-            for k in ("fidelity", "fidelity_by"):
+            # u（12-29）同理：没盖号的行不写
+            for k in ("fidelity", "fidelity_by", "u"):
                 if d.get(k) is None:
                     d.pop(k, None)
             name = f"{_safe(d['instance_id'])}.png"

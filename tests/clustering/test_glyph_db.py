@@ -278,3 +278,36 @@ def test_rebuild_derived_cache_hits_and_is_identical(db, tmp_path, monkeypatch):
     monkeypatch.setenv("GUJI_NO_DERIVED_CACHE", "1")
     rebuild_from_store(store, tmp_path / "c.sqlite")
     assert derived(tmp_path / "a.sqlite") == derived(tmp_path / "b.sqlite") == derived(tmp_path / "c.sqlite")
+
+
+def test_export_carries_u_and_omits_it_when_unset(db, tmp_path):
+    """实例的字格永久编号 u（12-29）：盖了号的行导出带 u、重建后还在、再导出逐字节同；没盖号的行不写 u 键。"""
+    import json
+
+    from open_guji_cv.clustering.glyph_db import (export_store,
+                                                  rebuild_from_store)
+    ids = seed_glyphs(db)
+    a = tmp_path / "a"
+    export_store(db, a)
+    before = {f.name: f.read_bytes() for f in (a / "instances").glob("*.jsonl")}
+    assert before and all(b'"u"' not in b for b in before.values())
+
+    stamped = ids["甲"][0]
+    db.conn.execute("UPDATE instances SET u = 4242 WHERE instance_id = ?", (stamped,))
+    db.conn.commit()
+    b = tmp_path / "b"
+    export_store(db, b)
+    rows = {r["instance_id"]: r for f in (b / "instances").glob("*.jsonl")
+            for r in map(json.loads, f.read_text(encoding="utf-8").splitlines())}
+    assert rows[stamped]["u"] == 4242
+    assert all("u" not in r for i, r in rows.items() if i != stamped)
+
+    rebuild_from_store(b, tmp_path / "new.sqlite")
+    db2 = GlyphDB(tmp_path / "new.sqlite")
+    try:
+        c = tmp_path / "c"
+        export_store(db2, c)
+    finally:
+        db2.close()
+    for f in (b / "instances").glob("*.jsonl"):
+        assert f.read_bytes() == (c / "instances" / f.name).read_bytes(), f.name
