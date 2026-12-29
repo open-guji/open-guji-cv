@@ -234,6 +234,21 @@ def test_broken_vertical_line_counts_when_it_never_crosses_text():
     assert [x[2] for x in r] == [1, 2]
 
 
+def test_edge_strip_with_few_rows_and_a_text_stroke_joins_the_table():
+    """靠边一栏只有两条横线看得清，又有三条字的长横：不自成一块，并进旁边的表，横线照旁边的。"""
+    g = _page(vx=(700, 1200, 1500))
+    for i, y in enumerate(ROWS):
+        if i not in (1, 8):
+            g[y:y + 3, 1503:W - 52] = 255
+            for x in range(1510, W - 60, 40):
+                g[y:y + 3, x:x + 16] = 0
+    for y in (700, 1100, 1500):
+        g[y:y + 4, 1520:1725] = 0
+    t, r = _rows(g)
+    assert [x[:3] for x in r] == [("table", 1, 1), ("table", 1, 2), ("table", 1, 3), ("table", 1, 4)]
+    assert _near(r[0][3], ROWS, 6)
+
+
 def _dots(g, x, on, step, y0=72, y1=H - 72):
     """竖线印成一段一段：每 `step` 像素里留 `on` 像素。"""
     g[y0:y1, x:x + 3] = 255
