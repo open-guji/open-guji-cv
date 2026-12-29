@@ -25,15 +25,25 @@ class OrderCell(BaseModel):
     lines: list[OrderLine]
 
 
+class OrderRead(BaseModel):
+    """一个字两路合起来认的结果（`impl/table/settle`）。只供后面写书文、审字参考，不是放行。"""
+    id: str
+    char: str
+    gap: float                   # 合分比第二名高出多少；只有一个候选时记 9
+    same: bool = False           # 两路各自的首选是同一个字（异体不分）
+
+
 class PageTableOrder(BaseModel):
     page: int
     cells: list[OrderCell] = Field(default_factory=list)
+    reads: list[OrderRead] = Field(default_factory=list)      # 表格里每个字一条；没开小字形库（`reader`）时没有
 
     @model_serializer(mode="wrap")
     def _drop_empty(self, handler):
         d = handler(self)
-        if isinstance(d, dict) and not d.get("cells"):
-            d.pop("cells", None)
+        for k in ("cells", "reads"):
+            if isinstance(d, dict) and not d.get(k):
+                d.pop(k, None)
         return d
 
 
