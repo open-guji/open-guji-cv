@@ -666,6 +666,50 @@ def _wrong_cells_metrics(rows: list, cap: int = 100, origin_info: dict | None = 
     return m, extra
 
 
+def _policy_section(rows: list) -> tuple[dict, dict]:
+    """从 gold 行里的 `pol_*` 字段（来自 `char_decide` 的 `evidence.decision_trace`）汇总策略引擎统计。
+
+    `metrics` 只放扁平数值／单层计数（`policy_traced`、`policy_agree`、`policy_1_to_0`、`policy_0_to_1`、
+    `policy_1_to_0_reason`、`policy_0_to_1_reason`）；逐原因 × outcome 查准矩阵放 `result.extra['policy_audit']`。
+    无 `decision_trace` 时返回空 dict，不改变旧版产出。
+    """
+    traced = [r for r in rows if r.get("pol_mode")]
+    if not traced:
+        return {}, {}
+    modes = collections.Counter(str(r["pol_mode"]) for r in traced)
+    agree = sum(1 for r in traced if r.get("pol_compat") == r.get("pol_shadow"))
+    r_1to0: collections.Counter = collections.Counter()
+    r_0to1: collections.Counter = collections.Counter()
+    out_1to0: dict[str, collections.Counter] = {}
+    out_0to1: dict[str, collections.Counter] = {}
+    for r in traced:
+        comp, shad = r.get("pol_compat"), r.get("pol_shadow")
+        reason = str(r.get("pol_reason") or "unknown")
+        oc = str(r.get("outcome") or "unknown")
+        if comp is True and shad is False:
+            r_1to0[reason] += 1
+            out_1to0.setdefault(reason, collections.Counter())[oc] += 1
+        elif comp is False and shad is True:
+            r_0to1[reason] += 1
+            out_0to1.setdefault(reason, collections.Counter())[oc] += 1
+    metrics = {
+        "policy_traced": len(traced),
+        "policy_agree": agree,
+        "policy_1_to_0": sum(r_1to0.values()),
+        "policy_0_to_1": sum(r_0to1.values()),
+        "policy_1_to_0_reason": dict(sorted(r_1to0.items())),
+        "policy_0_to_1_reason": dict(sorted(r_0to1.items())),
+    }
+    extra = {
+        "policy_audit": {
+            "modes": dict(sorted(modes.items())),
+            "1_to_0_by_reason_outcome": {k: dict(sorted(v.items())) for k, v in sorted(out_1to0.items())},
+            "0_to_1_by_reason_outcome": {k: dict(sorted(v.items())) for k, v in sorted(out_0to1.items())},
+        }
+    }
+    return metrics, extra
+
+
 def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if ctx.args.get("set") == ROUGH:
         return _score_rough(ctx, pred)
@@ -678,6 +722,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     rv = c["拦住·首选对"] + c["拦住·首选错"]
     _go = Path(pred).parent / "gold_origin.json"
     _wc = _wrong_cells_metrics(rows, origin_info=json.loads(_go.read_text(encoding="utf-8")) if _go.is_file() else None)
+    _pol_m, _pol_e = _policy_section(rows)
     m = {"human_leak": None if (all_rows and "leak" not in all_rows[0]) else sum(1 for r in all_rows if r.get("leak")),     # 金标格上被评产物走人裁来源的格数（评测应 0；CV0 的可信门读它；按人判来源计，不分档）
          "human_leak_cells": [{"id": r["id"], "why": r["leak"]} for r in all_rows if r.get("leak")][:50],
          "by_covered": cover,
@@ -687,7 +732,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
          "review_top1_ok": round(c["拦住·首选对"] / rv, 4) if rv else None, "missing": c["缺格"],
          "missing_rate": round(c["缺格"] / n, 4),
          "outcomes": dict(c), **_sections(rows), **group_check_metrics(pred.parent / "group-check.json"), **_d4_section(ctx), **_l2_section(ctx),
-         **_wc[0]}
+         **_wc[0], **_pol_m}
     items = [{"id": r["id"], "ok": r["outcome"] in OK, "outcome": r["outcome"], "algo": r.get("algo"),
               "truth": r.get("truth"), "rule": r.get("rule"), "errloc": r.get("errloc"),
               **({"canon_flip": r["canon_flip"]} if r.get("canon_flip") else {}),
@@ -705,7 +750,7 @@ def score(ctx: BenchCtx, pred: Path) -> BenchResult:
     if lm:
         m.update(lm)           # 只作信息：b4_context_precision 读 context_decide（gated_ngram＋裁定缓存），不用 SIKU-BERT；context_rank 缺省关、无下游
     why = ""
-    return BenchResult("decide", ctx.book, _vols(ctx), m, "wrong_admit", items=items, n=len(rows), reason=why, extra=_wc[1])
+    return BenchResult("decide", ctx.book, _vols(ctx), m, "wrong_admit", items=items, n=len(rows), reason=why, extra={**_wc[1], **_pol_e})
 
 
 register(BenchSpec(

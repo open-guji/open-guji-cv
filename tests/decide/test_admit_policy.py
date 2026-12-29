@@ -1324,9 +1324,8 @@ def test_superseded_non_locked_minus_gate_cleared_while_locked_stays():
         },
     )
     sig_sup = CS.extract_cell_signals(r_sup, gm_rec={"candidates": [["甲", 0.99]], "verdict": "same"}, align_rec={"align_char": "甲", "align_op": "equal"})
-    # 清除 trail "-" 引起的 stale risk 后，仅验证 minus_gates 不再拦截：
-    sig_no_stale = dataclasses.replace(sig_sup, risks=sig_sup.risks - {"risk:rare_ref_sparse"})
-    assert AP.decide_admit(sig_no_stale, mode="engine", current_admit=True).admit is True
+    assert "risk:rare_ref_sparse" not in sig_sup.risks
+    assert AP.decide_admit(sig_sup, mode="engine", current_admit=True).admit is True
 
     r_lock = AdmitRec(
         id="tbook:1:2:2",
@@ -1340,7 +1339,50 @@ def test_superseded_non_locked_minus_gate_cleared_while_locked_stays():
         },
     )
     sig_lock = CS.extract_cell_signals(r_lock, gm_rec={"candidates": [["甲", 0.99]], "verdict": "same"}, align_rec={"align_char": "甲", "align_op": "equal"})
+    assert "risk:ai_veto" in sig_lock.risks
     res_lock = AP.decide_admit(sig_lock, mode="engine", current_admit=True)
     assert res_lock.admit is False
     assert res_lock.reason_code == "hold:ai_veto"
+
+
+def test_ref_lib_diff_early_doubt_and_policy_section():
+    """ref_lib_diff 在已被后续通道放行时不回溯误拦，待审时仍保留；_policy_section 正确汇总查准矩阵。"""
+    from open_guji_cv.eval.benches.decide import _policy_section
+
+    r_adm = AdmitRec(
+        id="tbook:1:3:1",
+        slot=1,
+        admit=True,
+        char="甲",
+        channel="rare_ref",
+        doubts=["ref_lib_diff"],
+    )
+    sig_adm = CS.extract_cell_signals(r_adm, gm_rec={"candidates": [["甲", 0.95]], "verdict": "diff"}, align_rec={"align_char": "甲", "align_op": "equal"})
+    assert "risk:ref_lib_diff" not in sig_adm.risks
+    assert AP.decide_admit(sig_adm, mode="engine", current_admit=True).admit is True
+
+    r_hold = AdmitRec(
+        id="tbook:1:3:2",
+        slot=2,
+        admit=False,
+        char="甲",
+        channel=None,
+        doubts=["ref_lib_diff"],
+    )
+    sig_hold = CS.extract_cell_signals(r_hold, gm_rec={"candidates": [["甲", 0.95]], "verdict": "diff"}, align_rec={"align_char": "甲", "align_op": "equal"})
+    assert "risk:ref_lib_diff" in sig_hold.risks
+
+    m, extra = _policy_section([
+        {"pol_mode": "engine", "pol_compat": True, "pol_shadow": True, "pol_reason": None, "outcome": "放对"},
+        {"pol_mode": "engine", "pol_compat": True, "pol_shadow": False, "pol_reason": "hold:variant_tie", "outcome": "拦住·首选对"},
+        {"pol_mode": "engine", "pol_compat": False, "pol_shadow": True, "pol_reason": "admit:dual_independent", "outcome": "放对"},
+    ])
+    assert m["policy_traced"] == 3
+    assert m["policy_agree"] == 1
+    assert m["policy_1_to_0"] == 1
+    assert m["policy_0_to_1"] == 1
+    assert m["policy_1_to_0_reason"] == {"hold:variant_tie": 1}
+    assert m["policy_0_to_1_reason"] == {"admit:dual_independent": 1}
+    assert extra["policy_audit"]["1_to_0_by_reason_outcome"] == {"hold:variant_tie": {"拦住·首选对": 1}}
+    assert extra["policy_audit"]["0_to_1_by_reason_outcome"] == {"admit:dual_independent": {"放对": 1}}
 
