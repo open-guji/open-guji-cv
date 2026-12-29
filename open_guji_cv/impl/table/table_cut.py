@@ -29,7 +29,7 @@ from ...core.table_cols import strip_at, table_col_id
 from ..free.free_blocks import drop_specks, ink_mask
 from ..seg_block import Lane, segment_block
 from . import one_char
-from .cell_layout import arrange, candidates, pick
+from .cell_layout import arrange, candidates, drop_bars, pick, restack, unsure
 from .lanes import (
     CellInk,
     Line,
@@ -334,19 +334,22 @@ def _cut_lines(work: list[_Work], em: float, p: TableCutParams, W: int) -> None:
 
 def _cut_judged(work: list[_Work], em: float, p: TableCutParams, W: int) -> None:
     """同 `_cut_lines`，换一种做法：每格先出一池候选框，判官打分挑出互不相压的一组，再看这些框怎么排（`cell_layout`）。"""
-    pool, patches = [], []
-    for w in work:
-        m = np.ascontiguousarray(w.ci.U[:, ::-1])                    # 拉直后的格图，x 从左往右
-        boxes = candidates(m, em)
-        pool.append((w, m, boxes))
-        patches += [one_char.patch(m, b) for b in boxes]
-    prob, k = one_char.score(p.judge, patches), 0
-    for w, m, boxes in pool:
+    ms = [drop_bars(np.ascontiguousarray(w.ci.U[:, ::-1]), em, w.bot - w.top) for w in work]          # 拉直后的格图，x 从左往右
+    pool = [candidates(m, em) for m in ms]
+    prob, k, res = one_char.score(p.judge, [one_char.view(m, b, em) for m, boxes in zip(ms, pool, strict=True) for b in boxes]), 0, []
+    for m, boxes in zip(ms, pool, strict=True):
         pr, k = prob[k:k + len(boxes)], k + len(boxes)
+        idx = pick(m, boxes, pr)
+        if unsure(m, boxes, pr, idx):
+            more, q = restack(m, em, lambda bs, m=m: one_char.score(p.judge, [one_char.view(m, b, em) for b in bs]))
+            boxes, pr = boxes + more, np.concatenate([pr, q])
+            idx = pick(m, boxes, pr)
+        res.append((boxes, idx))
+    for w, m, (boxes, idx) in zip(work, ms, res, strict=True):
         w.rec.chars, w.ci.lines = [], []
         if not boxes:
             continue
-        got = [boxes[i] for i in pick(m, boxes, pr)]
+        got = [boxes[i] for i in idx]
         dt = cv2.distanceTransform(w.mask, cv2.DIST_L2, 3)
         n = m.shape[1]
         for i, row in enumerate(arrange(got, w.width, em, n - w.width), 1):

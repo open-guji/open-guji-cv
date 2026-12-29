@@ -95,4 +95,4 @@ def test_table_src_recorded_and_dropped_when_none(tmp_path):
     ctx, _ = _ctx_with_table(tmp_path)
     src = STEPS["table_chars"].run_page(ctx, 1)["table_char_index"].table_src
     assert set(src) == {"img_sha256", "code", "version", "params"} and len(src["code"]) == 16
-    assert set(src["params"]) == {"step", "cut"} and src["version"] == "1.3"
+    assert set(src["params"]) == {"step", "cut"} and src["version"] == "1.4"
