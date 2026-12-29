@@ -74,3 +74,14 @@ def test_frame_guard_uses_ink_direction():
     lines = [{"slot": 1, "y": 101.0, "was": 100.0}]
     assert gen.frame_as_bar(cells, cells, lines, ["平", "二"])
     assert not gen.frame_as_bar(cells, cells, lines, ["平", "二"], {1: False})
+
+
+def test_note_frame_line_is_measured_by_the_half_column():
+    """夹注行窄：框线只有半行宽，按行宽认；史記 02:120:7「居三」。"""
+    own = _own(330, (0, 10, 70, 15, 75), (0, 84, 92, 30, 60), (1, 108, 116, 30, 60), (1, 134, 146, 12, 80), (1, 190, 197, 6, 84))
+    kw = dict(want=[{"十"}, {"三"}], like=_like(.05, .9))
+    assert SO.reassign(own, 2, 115.0, _read, width=90, **kw).fits[1] == (SO.COUNT_P[1], SO.COUNT_P[0])
+
+
+def test_yue_and_ri_are_one_shape():
+    assert "日" in gen.same_words("曰") and "曰" in gen.same_words("日")

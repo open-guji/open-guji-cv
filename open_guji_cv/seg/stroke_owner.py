@@ -56,7 +56,7 @@ BAR_WORDS = frozenset(BAR_COUNT)
 #: 该是「一二三」的格不看认字模型，直接数横（`bar_count`）：数对了、数错了各记这个概率（同「像该有的字」的概率放在一起比）
 COUNT_P = (0.95, 0.01)
 BAR_W_123 = 0.18     # 「一二三」的格和它上下邻格里，横放宽到这么宽就算（「三」的顶横常只有 0.2 格距；别的字仍用 `BAR_W`）
-FRAME_W, FRAME_FLAT = 0.85, 0.11    # 段首、段尾那一截这么宽（格距）又这么平（高／宽）是没抹净的版框线，不是字的横（字的横略斜，高／宽实测 0.13 以上）
+FRAME_W, FRAME_FLAT = 0.85, 0.11    # 段首、段尾那一截这么宽（占格距、行宽中小的那个）又这么平（高／宽）是没抹净的版框线，不是字的横（字的横略斜，高／宽实测 0.13 以上）
 REF_COST = 0.15      # 知道该是什么字时改动一格扣的：两边都像该有的字这一条本身就严，不用扣 MOVE_COST 那么多
 LOST_NEAR = 0.6      # 丢了的横画离它的字不过这么多格距（「二」两横之间约 0.5）
 LOST_GAIN = 0.5      # 拼回去像字分涨这么多 → 是字的一笔
@@ -282,12 +282,12 @@ def _cuts(ss: list[Stroke], shapes: list[str | None], old: list[int], i: int, pe
     return out
 
 
-def _frame_line(ss: list[Stroke], j: int, period: float) -> bool:
-    """第 j 截是不是没抹净的版框线：在段首或段尾，又宽又平，而且本格不止它一截。"""
+def _frame_line(ss: list[Stroke], j: int, width: float) -> bool:
+    """第 j 截是不是没抹净的版框线：在段首或段尾，又宽（`width` 的 `FRAME_W`）又平，而且本格不止它一截。"""
     if j not in (0, len(ss) - 1) or sum(s.cell == ss[j].cell for s in ss) < 2:
         return False
     w = np.ptp(np.flatnonzero(ss[j].mask.any(axis=0))) + 1
-    return bool(w >= FRAME_W * period and ss[j].y1 - ss[j].y0 <= FRAME_FLAT * w)
+    return bool(w >= FRAME_W * width and ss[j].y1 - ss[j].y0 <= FRAME_FLAT * w)
 
 
 def bar_words(want: Sequence[set[str]] | None) -> dict[int, int]:
@@ -308,13 +308,13 @@ def bar_count(parts: Sequence[Stroke], shapes: Sequence[str | None], frame: Sequ
 
 
 def reassign(owner: np.ndarray, n: int, period: float, read: Read, want: Sequence[set[str]] | None = None,
-             like: Like | None = None) -> Move | None:
+             like: Like | None = None, width: float | None = None) -> Move | None:
     """一段连着的 n 格重新分截（只挪横，见 `_cuts`）。没有更好的分法返回 None。
 
     `want`：各格按整理本该是什么字（连同它的异体；不知道的给空集），配 `like` 用。知道的格不看「像不像某个字」，改看「像不像该有的那个字」：
     「二」少一横仍是个像样的「一」，只有这样才分得出对错。该有的字在哪种分法下都认不出来的格，仍按首位概率算。
 
-    该是「一二三」的格连「像不像」也不看，直接数横（`bar_count`）：几道横就是几，不受笔画淡、字形扁、列端留着版框线（`_frame_line`）的影响。"""
+    该是「一二三」的格连「像不像」也不看，直接数横（`bar_count`）：几道横就是几，不受笔画淡、字形扁、列端留着版框线（`_frame_line`，`width`＝这一段的行宽，夹注是半行宽）的影响。"""
     bars = bar_words(want)
     near = {j for i in bars for j in (i - 1, i, i + 1)}
     ss = strokes(owner, n, period, near)
@@ -322,7 +322,7 @@ def reassign(owner: np.ndarray, n: int, period: float, read: Read, want: Sequenc
     if n < 2 or None in first or len(ss) == n:      # 有格没墨，或每格都只有一截：没有可挪的
         return None
     old = [*first, len(ss)]
-    frame = [_frame_line(ss, j, period) for j in range(len(ss))]
+    frame = [_frame_line(ss, j, min(period, width or period)) for j in range(len(ss))]
     shapes = [None if fr else bar_shape(s.mask, period, BAR_W_123 if s.cell in near else BAR_W) for s, fr in zip(ss, frame)]
     cuts = [{0}, *(_cuts(ss, shapes, old, i, period) for i in range(1, n)), {len(ss)}]
     if all(len(c) == 1 for c in cuts):

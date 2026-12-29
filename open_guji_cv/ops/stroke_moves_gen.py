@@ -19,6 +19,7 @@ from ..core import stroke_moves
 REV = 2          # 出表算法修订号：改了判据就加一，看过的页下次重看
 REF_TOP = 50     # 「像不像该有的字」看认字模型前这么多名；排在更后的概率都不到千分之一
 REF_VARIANT_SOURCES = frozenset({"yitizi", "local:pairkind"})
+LOOKALIKE = {"曰": "日", "日": "曰"}     # 刻本上写得一样，只看切得对不对时算同一个字（史記 31:68:1「曰二」）
 SPILL = 0.01     # 一条格界切到对面的墨超过这么多 × 格距²（格距 110px 时约 120px）就不出备选
 
 
@@ -52,7 +53,7 @@ def reader():
 def same_words(char: str) -> set[str]:
     """整理本这个字在刻本上可能的写法：它自己和同字异体（只认 `REF_VARIANT_SOURCES`；整张异体图串得太远，「上」能走到「二」）。"""
     from open_guji_cv.variants import variants_of
-    return {char} | {v for v, src in variants_of(char) if REF_VARIANT_SOURCES & set(src)}
+    return {char} | {v for v, src in variants_of(char) if REF_VARIANT_SOURCES & set(src)} | set(LOOKALIKE.get(char, ""))
 
 
 def _is_stroke_move(col) -> bool:
@@ -198,7 +199,8 @@ def column_row(img: np.ndarray, col, period: float, read, refs: dict | None = No
         unit = min(period, float(np.median([c.y1 - c.y0 for c in run]))) if run[0].sub else period
         known = [(refs or {}).get((c.slot, c.sub or "")) for c in run]
         base = track_owner(img, run, x_lo, unit)
-        mv = reassign(base, len(run), unit, read, [same_words(k) if k else set() for k in known], like)
+        mv = reassign(base, len(run), unit, read, [same_words(k) if k else set() for k in known], like,
+                      width=max(c.x1 for c in run) - min(c.x0 for c in run))
         if mv is None:
             continue
         straight, first = straight_lines(mv.owner, len(run)), len(lines)
