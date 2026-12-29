@@ -165,7 +165,7 @@ def test_compat_and_shadow_zero_diff_vs_final_gate():
         for idx in (1, 2, 3, 4):
             dt = recs[idx].evidence["decision_trace"]
             expected_keys = {"mode", "compat", "shadow", "agree", "ind", "ind_n", "hits", "pick"}
-            if not dt["shadow"]:
+            if not dt["shadow"] or not dt["compat"]:
                 expected_keys.add("reason")
             assert set(dt) == expected_keys
             assert dt["mode"] == mode
