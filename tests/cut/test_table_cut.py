@@ -299,3 +299,25 @@ def test_strip_band_drops_a_dash_of_a_broken_rule():
     assert _strip_band(ink, poly, 14, 21, 9, 150)[106:114, 160:230].all()      # 单独一段是末横
     ink[106:113, 100:135] = ink[107:114, 255:290] = True
     assert not _strip_band(ink, poly, 14, 21, 9, 150)[106:114, 160:230].any()
+
+
+def test_small_writing_is_recut_at_its_own_size(monkeypatch):
+    """字比全页小一截的格照自己的字身重切；切出来不更像字的，还用原来的。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.impl.table import table_cut as tc
+
+    def cell(size, n=6):
+        return NS(rec=NS(chars=[NS(box=(0, 0, size, size - 5))] * n), ci="原来的", sub=None)
+    big, low, few, note = cell(80), cell(60), cell(60, 5), cell(35)
+    assert [w is low for w in tc._smaller([big, low, few, note], 80.0)] == [True]
+    one, two = cell(60), cell(60)
+    scores = iter([[0.5, 0.7], [0.8, 0.6]])
+    monkeypatch.setattr(tc, "_looks", lambda ws, name: next(scores))
+
+    def cut(ws, em, p, W):
+        for w in ws:
+            w.rec.chars, w.ci = ["新的"], "新的"
+    monkeypatch.setattr(tc, "_cut_lines", cut)
+    tc._recut_small([one, two], 60.0, NS(reader="x"), 1786)
+    assert one.ci == "新的" and two.ci == "原来的" and len(two.rec.chars) == 6

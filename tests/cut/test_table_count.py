@@ -49,6 +49,13 @@ def test_stack_is_cut_the_way_neighbours_count(monkeypatch):
     assert reader.by_count("x", 45.0, _cells(), at) == {}
 
 
+def test_cell_edge_below_the_picture(monkeypatch):
+    """格子下边量出来比格图还低：不越界。"""
+    monkeypatch.setattr(reader, "like", _like(0.9))
+    cells = [(m, bs, rs, top, 140) for m, bs, rs, top, _ in _cells()]
+    assert list(reader.by_count("x", 45.0, cells, [(1, 1, 2), (1, 2, 2), (1, 3, 2)])) == [1]
+
+
 def test_number_left_of_a_state_name(monkeypatch):
     """最右一行是国名（「代」），数写在它左边：照样借邻格的数断开。"""
     cells = _cells()

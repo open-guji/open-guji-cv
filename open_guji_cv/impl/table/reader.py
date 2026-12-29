@@ -32,6 +32,7 @@ MEAN = 0.27          # 拆开以后平均每块至少这么多字身高，再碎
 FAIR = 0.5           # 拆多了的，每块至少这么像一个字
 GAIN = 0.15          # 新切法要比原来好这么多才换
 PAIR = (0.85, 1.05, 0.5, 0.03, 0.6)    # 两个字粘成一块的：高过宽、高过字身的这么多倍，拆开后各至少这么像，好这么多就换；整块看着已经这么像一个字的不算
+HALF = 0.3           # 粘成一块的两个字，矮的那个至少占这么多
 SAY = 0.02           # 「连得成话」的分量：一个字的对数机会乘这个数，再和「像不像」相加
 USUAL, CAP = 4.0, 4.0        # 对数机会加上 `USUAL`，截在正负 `CAP` 之间
 EDGE, NONE, THIN = 0.9, 0.6, 0.2      # 整格的框都挤在离格边这么多字身里、都不到这么像一个字（或窄过这么多字身），是格线残段
@@ -46,6 +47,7 @@ JOIN = (0.1, 0.4)    # 隔开不到这么多字身的墨算一块；「八」两
 RIM = 0.3            # 离格子上下边不到这么多字身的一横，多半是格线残段；远过它的才可能是「一」
 FLOOR = 0.5          # 整格的墨都挤在离下边这么多字身里，是格线残段
 DUST = 0.05          # 整格的墨不到这么多个字身见方，是残点
+STUB = (0.4, 0.15, 0.6)      # 矮过第一个、伸出格边第二个这么多字身的，不是字；矮过第三个、离格边不到第二个，又认成 `FLATS` 的，也不是
 LOW, HIGH, FINE = 0.2, 0.4, 0.13     # 有字的格里认成「一」的一横：离下边不到 `LOW`，或离上边不到 `HIGH`、又薄过 `FINE`（字身的倍数），是格线残段
 SPAN, BOLD = 0.45, 0.1      # 「一」至少这么多字身宽、这么多字身厚
 NUM_OK, NUM_EACH, NUM_ONE, NUM_GAIN = 0.72, 0.58, 0.75, 0.05      # 一叠数字整体断开：平均、每块、「一」至少这么像；原来也读得通的，好这么多才换
@@ -58,6 +60,7 @@ KEEP = 8             # 连的时候每个切点留几种读法
 ONE, BARS = norm("一"), norm("川")
 DIGITS = {norm(c) for c in "一二三四五六七八九十"}
 SCRAP = {ONE, BARS, norm("卜"), norm("丨")}
+FLATS = SCRAP | {norm("二"), norm("三")}
 
 UNITS = {norm(c) for c in "一二三四五六七八九"}
 TENS, MONTH, FIRST = {norm("十"), norm("廿"), norm("卅")}, {norm("月"), norm("年")}, norm("正")
@@ -195,6 +198,25 @@ def _sound(new: list[Read], n: int, high: float) -> bool:
     return not (len(new) == n + 1 and any(r and r[0][0] == ONE for r in (new[0], new[-1])))
 
 
+def _halves(r: np.ndarray, em: float, b: Box, had: Read, look) -> list[Box]:
+    """一叠里高过一个字、又认不出的那一块 `b`，拆成上下两块各像一个字的 → 两个框；拆不成给空。"""
+    x0, y0, x1, y1 = b
+    was = had[0][1] if had else 0.0
+    if was >= PAIR[4] or y1 - y0 <= max(PAIR[0] * (x1 - x0), PAIR[1] * em):
+        return []
+    q = r[y0:y1, x0:x1]
+    cuts = [c for c in _cuts(q, em) if min(c, y1 - y0 - c) >= HALF * (y1 - y0)]
+    two = [(u, d) for c in cuts if (u := _tight(q, 0, 0, x1 - x0, c)) and (d := _tight(q, 0, c, x1 - x0, y1 - y0))]
+    if not two:
+        return []
+    got = look(q, [b for t in two for b in t])
+    best = max(range(len(two)), key=lambda i: (s := [x[0][1] if x else 0.0 for x in got[2 * i:2 * i + 2]]) and (min(s) >= PAIR[2], sum(s)))
+    s = [x[0][1] if x else 0.0 for x in got[2 * best:2 * best + 2]]
+    if min(s) < PAIR[2] or sum(s) / 2 <= was + PAIR[3]:
+        return []
+    return [(a[0] + x0, a[1] + y0, a[2] + x0, a[3] + y0) for a in two[best]]
+
+
 def recut(m: np.ndarray, em: float, boxes: list[Box], reads: list[Read], look, pairs: Pairs) -> list[Box]:
     """一格切好的框 `boxes`（各框认字 `reads`）→ 换过切点的框。没有认不出的、或者换了不更好的，原样还回。
 
@@ -241,7 +263,12 @@ def recut(m: np.ndarray, em: float, boxes: list[Box], reads: list[Read], look, p
         v, _, ks = ways[-1][0]
         # 一整块高得像两个字、拆成两块又各像一个字的（「膠東」「來朝」），好一点就换
         two = len(g) == 1 and len(ks) == 2 and y1 - y0 > max(PAIR[0] * (x1 - x0), PAIR[1] * em) and min(got[k][0][1] if got[k] else 0.0 for k in ks) >= PAIR[2] and old[0][0] < PAIR[4]
-        if ks and v > max(w[0] for w in old) + (PAIR[3] if two else GAIN) and _sound([got[k] for k in ks], len(g), (y1 - y0) / em):
+        if not (ks and v > max(w[0] for w in old) + (PAIR[3] if two else GAIN) and _sound([got[k] for k in ks], len(g), (y1 - y0) / em)):
+            for k in g:                                         # 整叠换不成，单看粘成一块的那两个字
+                if half := _halves(r, em, (boxes[k][0] - x0, boxes[k][1] - y0, boxes[k][2] - x0, boxes[k][3] - y0), reads[k], look):
+                    j = out.index(boxes[k])
+                    out[j:j + 1] = [(q[0] + x0, q[1] + y0, q[2] + x0, q[3] + y0) for q in half]
+        else:
             gone = {boxes[k] for k in g}
             out = [q for q in out if q not in gone] + [(new[k][0] + x0, new[k][1] + y0, new[k][2] + x0, new[k][3] + y0) for k in ks]
     return out
@@ -373,7 +400,7 @@ def by_count(name: str, em: float, cells: list[tuple], at: list[tuple]) -> dict[
             rest = [q for k, q in enumerate(bs) if k not in g[:n]]
             after = rs[g[n]] if n < len(g) else None                    # 数断完了，底下那块得是个认得清的别的字
             cost = 0.0 if after is None or after and after[0][1] >= count.CLEAR and after[0][0] not in NUMERAL | GLUED else count.LEFT
-            for w, (v, way) in count.fits(r, lines, segs, sim, bs[g[n]][1] - y0 if n < len(g) else y1 - y0, n).items():
+            for w, (v, way) in count.fits(r, lines, segs, sim, min(bs[g[n]][1] - y0 if n < len(g) else y1 - y0, len(r)), n).items():      # 斜着叠的，下一块可能比 `r` 还低
                 v -= cost
                 if w[1]:
                     way = [*way[:-1], _untail(TAIL_K * em, r, *way[-1])]
@@ -448,8 +475,14 @@ def missed(m: np.ndarray, em: float, boxes: list[Box], look, top: int = 0, bot: 
 
 
 def _is_rule(b: Box, r: Read, others: list[Box], em: float, top: int, bot: int) -> bool:
-    """框住的是格子上下边的格线残段：认成「一」，紧挨下边，或紧挨上边又很薄；上下近旁还有字的不算（窄格里「十一」的「一」就贴着下边）。"""
-    if not r or r[0][0] != ONE or not (bot - b[3] < LOW * em or b[1] - top < HIGH * em and b[3] - b[1] < FINE * em):
+    """框住的是格子上下边的格线残段，或者邻格伸进来的一笔：
+    - 矮，又伸出格边一截的；
+    - 认成「一」，紧挨下边，或紧挨上边又很薄；认成「一」「二」「三」「卜」这些、矮、紧挨格边的。上下近旁还有字的不算（窄格里「十一」的「一」就贴着下边）。"""
+    h, up, down = (b[3] - b[1]) / em, (b[1] - top) / em, (bot - b[3]) / em
+    if h < STUB[0] and min(up, down) < -STUB[1]:
+        return True
+    c = r[0][0] if r else ""
+    if not (c == ONE and (down < LOW or up < HIGH and h < FINE) or c in FLATS and h < STUB[2] and min(up, down) < STUB[1]):
         return False
     return not any(o != b and min(b[2], o[2]) > max(b[0], o[0]) and max(b[1] - o[3], o[1] - b[3]) < em for o in others)
 

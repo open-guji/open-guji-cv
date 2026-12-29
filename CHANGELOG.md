@@ -5,6 +5,7 @@
 
 ## [未发版]
 
+- PATCH（CV2 12-29，表格第十六轮：写得比全页小的格、格边的残线、一叠里粘着的两个字；**指纹变更：`table_chars`、`table_order` 起过期**，缺省关、没有书开）：一格的字明显比全页小的，照这格自己的字身重切（`table_cut._smaller`）；矮又伸出格边的、紧贴格边认成「一」「二」「三」「卜」又上下没有字的，不当字（`reader._is_rule`）；一叠里只有一块是两个字粘着的，单拆那一块（`reader._halves`）；数数时取数越界、整页没结果的修好。设计 5.21。
 - PATCH（CV2 12-29，表格第十五轮：定字读出来不成数的，换成念得通的数；**指纹变更：`table_chars`、`table_order` 起过期**，缺省关、没有书开）：年表、月表格里「三一二月」「士二」「二士七」这类念不通的数，在候选字里找念得通、分掉得最少的（`count.spoken`）；邻格说的两个数挨个试，不再只试第一个。史記 11 冊整链一遍全对 96.03%→96.38%，13 冊不变。设计 5.20。
 - PATCH（CV2 12-29，用户令：笔画归属与「一二三」清旧代码、理文档；**指纹变更：无**，`cell_shrink` 已登记等价）：删没人用的手工出表与点漏脚本 `scripts/read_alt_cells.py`，连同 `stroke_owner` 里只给它用的 `lost_strokes`、`orphan_strokes`、`page_frame_bands` 等函数和常量（出表由管线自动跑，要单独出表用 `guji-cv stroke-moves <册>`）；`frame_as_bar` 去掉按直线方向猜的老路。`doc/2-切字/笔画归属.md` 重写成现行做法，v1–v4 的评测记录搬到 `doc/archive/research/`。
 - PATCH（CV4 12-29，#3061，`engine` 第二轮数据驱动优化；**指纹变更：`char_decide`、`cell_state`、`group_decision` 起过期**）：基于 `v0.12.56` 双书 `6,448` 金标格（`wrong_admit=0`）`9/9` 误拦归因，精确收敛其中 `7/9`：① 混合形状/字组闸门（`rare_ref_sparse`、`rr_shape`、`wu_shape`、`hou_shape`、`part_shape`、`pair_shape`、`book_knn`、`near_knn`、`p_ref`、`fold`）的活跃 `+` 动作纳入 `trail_plus_supports`，修复 `near_knn → hold:no_support`（全唐文 `124:1:18 荷`）；② `coord_conflict` 对齐 `seed_admit_cell.py:304` 原语义，仅在 `base_admit=True`、`channel=="ref_lib"`、`lib_top == ref == pick`、`lib_verdict=="same"` 且 `lib_gap >= 0.03` 时豁免（全唐文 `5` 格 + 四库总目 `1` 格），其余场景维持 `HARD_VETO`。不改 `SeedAdmitParams` / `params_hash`。
