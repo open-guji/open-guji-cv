@@ -96,3 +96,46 @@ def test_rule_scrap_is_not_split_off_as_one():
     assert not reader._sound([good, poor], 1, 1.8)
     assert reader._sound([good, good], 1, 1.8)
     assert reader._sound([good, one], 2, 1.2)                      # 块数没变，只是挪了切点
+
+
+def test_rule_scraps_at_the_edge_of_an_empty_cell_are_dropped():
+    """史記 11:159 的空格：左边框线断成几截，认出来是「圓」「川」「山」，都不像。"""
+    scrap = [(27, 15, 37, 35), (27, 35, 57, 51), (27, 51, 59, 102), (60, 5, 64, 60)]
+    said = [[("圓", 0.49)], [("日", 0.52)], [("川", 0.73)], [("卜", 0.76)]]
+    assert reader.is_scrap(scrap, said, 866, 85.0)
+    assert not reader.is_scrap(scrap, [*said[:1], [("日", 0.8)], *said[2:]], 866, 85.0)          # 有一个真像字
+    assert not reader.is_scrap([(400, 15, 460, 75)], [[("聚", 0.4)]], 866, 85.0)                  # 不在边上：认不出的字，留着
+
+
+def _two(gap: int) -> np.ndarray:
+    """左右两个「字」：左边 40 宽，右边 40 宽，中间空 `gap`。"""
+    m = np.zeros((60, 100 + gap), bool)
+    m[10:50, 5:45] = m[10:50, 45 + gap:85 + gap] = True
+    return m
+
+
+def _wide(r, boxes):
+    """宽不到 45 的是清清楚楚的「南」，别的不像字。"""
+    return [[("南", 0.95)] if b[2] - b[0] <= 45 else [("聚", 0.5)] for b in boxes]
+
+
+def test_two_side_by_side_in_one_box_are_parted():
+    m, box = _two(2), (5, 10, 87, 50)
+    got = sorted(reader.beside(m, 45.0, [box], [[("聚", 0.5)]], _wide))
+    assert got == [(5, 10, 45, 50), (47, 10, 87, 50)]
+    assert reader.beside(m, 45.0, [box], [[("聚", 0.9)]], _wide) == [box]                           # 认得的不动
+    assert reader.beside(m, 45.0, [box], [[("聚", 0.5)]], lambda r, bs: [[("聚", 0.6)]] * len(bs)) == [box]
+
+
+def test_clear_character_left_out_gets_a_box():
+    m, left = _two(20), (5, 10, 45, 50)
+    assert reader.missed(m, 45.0, [left], _wide) == [(65, 10, 105, 50)]
+    assert reader.missed(m, 45.0, [left], lambda r, bs: [[("一", 0.98)]] * len(bs)) == []           # 像「一」的多半是格线
+    assert reader.missed(m, 45.0, [left, (65, 10, 105, 50)], _wide) == []
+
+
+def test_two_left_out_side_by_side_get_two_boxes():
+    m = np.zeros((60, 200), bool)
+    m[10:50, 5:45] = True
+    m[10:50, 100:182] = _two(2)[10:50, 5:87]
+    assert sorted(reader.missed(m, 45.0, [(5, 10, 45, 50)], _wide)) == [(100, 10, 140, 50), (142, 10, 182, 50)]
