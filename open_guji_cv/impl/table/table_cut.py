@@ -28,8 +28,11 @@ import numpy as np
 from ...core.table_cols import strip_at, table_col_id
 from ..free.free_blocks import drop_specks, ink_mask
 from ..seg_block import Lane, segment_block
+from . import one_char
+from .cell_layout import arrange, candidates, pick
 from .lanes import (
     CellInk,
+    Line,
     drop_remnants,
     find_lines,
     main_size,
@@ -77,6 +80,7 @@ class TableCutParams:
     cross_ov: float = 0.5        # 另一轴重叠占窄者比例下限
     signals: bool = True         # 每个字框附「可能切半」信号（sig）；只读，不改框
     edge_band: float = 0.2237    # 框边信号：框内四边各取这么宽的带看有没有墨（半页宽 %，2px）
+    judge: str = ""              # 判官模型名（`one_char`）：给了就先出候选框、由判官挑，再定读序（`cell_layout`）；空＝先定短行再切字（`lanes`）
     out_pad: float = 0.35        # 框外连通墨信号：取窗时框四周各放大这么多倍框边长
 
 
@@ -306,6 +310,9 @@ def _cut_lines(work: list[_Work], em: float, p: TableCutParams, W: int) -> None:
     for w in work:
         U = drop_remnants(w.flat(w.sub), em, w.top, w.bot, w.width, _px(p.band, W), _px(p.band_thick, W))
         w.ci = CellInk(w.rec.tab, w.rec.row, w.rec.tier, U, w.Y0, w.xr + w.X0, width=w.width)
+    if p.judge:
+        _cut_judged(work, em, p, W)
+        return
     find_lines([w.ci for w in work], em)
     for w in work:
         w.rec.chars = []
@@ -323,6 +330,34 @@ def _cut_lines(work: list[_Work], em: float, p: TableCutParams, W: int) -> None:
             touch = bool((dt[yy + y0, xx] <= _px(p.touch_dist, W)).any())
             box = (w.X0 + int(xx.min()), w.Y0 + y0, w.X0 + int(xx.max()) + 1, w.Y0 + y1)
             w.rec.chars.append(TableChar(box=box, touch=touch, col=c.line, seq=c.seq))
+
+
+def _cut_judged(work: list[_Work], em: float, p: TableCutParams, W: int) -> None:
+    """同 `_cut_lines`，换一种做法：每格先出一池候选框，判官打分挑出互不相压的一组，再看这些框怎么排（`cell_layout`）。"""
+    pool, patches = [], []
+    for w in work:
+        m = np.ascontiguousarray(w.ci.U[:, ::-1])                    # 拉直后的格图，x 从左往右
+        boxes = candidates(m, em)
+        pool.append((w, m, boxes))
+        patches += [one_char.patch(m, b) for b in boxes]
+    prob, k = one_char.score(p.judge, patches), 0
+    for w, m, boxes in pool:
+        pr, k = prob[k:k + len(boxes)], k + len(boxes)
+        w.rec.chars, w.ci.lines = [], []
+        if not boxes:
+            continue
+        got = [boxes[i] for i in pick(m, boxes, pr)]
+        dt = cv2.distanceTransform(w.mask, cv2.DIST_L2, 3)
+        n = m.shape[1]
+        for i, row in enumerate(arrange(got, w.width, em, n - w.width), 1):
+            us = [n - x for b in row.boxes for x in (b[0], b[2])]
+            size = float(np.median([max(b[2] - b[0], b[3] - b[1]) for b in row.boxes])) if row.big else em
+            w.ci.lines.append(Line(min(us), max(us), size, row.big, i, seg=2 if row.big else 1, dir=row.dir, free=row.big or row.dir == "h"))
+            for j, (x0, y0, x1, y1) in enumerate(row.boxes, 1):
+                yy, xx = np.nonzero(m[y0:y1, x0:x1])
+                xw = w.xr[yy + y0] - (n - 1 - (xx + x0))                 # 回到窗坐标
+                touch = bool((dt[yy + y0, np.clip(xw, 0, w.mask.shape[1] - 1)] <= _px(p.touch_dist, W)).any())
+                w.rec.chars.append(TableChar(box=(w.X0 + int(xw.min()), w.Y0 + y0, w.X0 + int(xw.max()) + 1, w.Y0 + y1), touch=touch, col=i, seq=j))
 
 
 # ───────── 整页 ─────────
@@ -627,7 +662,8 @@ def _line_sizes(ws: list[_Work]) -> list[dict[int, list[tuple[float, float]]]]:
     out = []
     for w in ws:
         d: dict[int, list[tuple[float, float]]] = {}
-        for ch in sorted(w.rec.chars, key=lambda ch: ch.box[1]):
+        across = {ln.idx for ln in w.ci.lines if ln.dir == "h"}
+        for ch in sorted(w.rec.chars, key=lambda ch: -ch.box[0] if ch.col in across else ch.box[1]):
             d.setdefault(ch.col, []).append((float(ch.box[2] - ch.box[0]), float(ch.box[3] - ch.box[1])))
         out.append(d)
     return out
@@ -639,10 +675,11 @@ def _finish(w: _Work, W: int, H: int) -> None:
     chars: list[TableChar] = []
     rec.gap_solo = w.ci.gap_solo
     for ln in w.ci.lines:
-        here = sorted((ch for ch in rec.chars if ch.col == ln.idx), key=lambda ch: ch.box[1])
+        here = sorted((ch for ch in rec.chars if ch.col == ln.idx), key=lambda ch: ch.box[1] if ln.dir == "v" else -ch.box[0])
         while len(rec.lines) + 1 < ln.line:
             rec.lines.append({"line": len(rec.lines) + 1, "n": 0, "kind": "blank"})
         rec.lines.append({"line": ln.line, "n": len(here), "kind": ln.kind, **({"note_from": ln.note_from} if ln.kind == "mixed" else {}),
+                          **({"dir": ln.dir} if ln.dir != "v" else {}),
                           **({"seg": ln.seg} if ln.seg > 1 else {})})
         for si, ch in enumerate(here, 1):
             ch.note = ln.kind == "note" or (ln.kind == "mixed" and si >= ln.note_from)
