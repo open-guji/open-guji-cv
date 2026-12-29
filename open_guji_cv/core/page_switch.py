@@ -20,6 +20,7 @@
 
 - `book`：册 id（同 `page_pins.jsonl`），只取本册的行；`pages` 可写 `[33, "40-45"]`，或单写 `page`。
 - `set`：这一步参数模型里**已有**的字段 → 值；同页同步多行按出现顺序叠加。字段不认识或值过不了参数校验 → 跑这页时报错。
+  退役键（`core/retired_params.py`）例外：值和固定值不同也只提示、忽略（书配置各层仍然报错）。
 - `why`：给人看的来由，不进指纹。
 
 配了文件却读不到 → 报错（不悄悄当空表）。没配 → 空表，一切同旧。
@@ -34,8 +35,11 @@ from __future__ import annotations
 
 import functools
 import json
+import logging
 from pathlib import Path
 from typing import Callable
+
+_log = logging.getLogger(__name__)
 
 
 def _expand(pages) -> list[int]:
@@ -83,8 +87,12 @@ def load(rel: str | None, book_id: str, ws: Path | None = None) -> dict[str, dic
         if not step or not isinstance(kv, dict) or not kv:
             raise ValueError(f"{p} 第 {ln} 行要有 step 和非空 set：{line[:120]}")
         from .retired_params import check_layer
-        kv = (check_layer({str(step): kv}, f"{p.name} 第 {ln} 行") or {}).get(str(step)) or {}
-        if not kv:          # 只写了退役键的登记值：这行没有要叠的参数了
+        old: list = []
+        kv = (check_layer({str(step): kv}, f"{p.name} 第 {ln} 行", mismatched=old) or {}).get(str(step)) or {}
+        for key, v, fixed, since in old:     # 旧行原样留着（旧版 cv 重放要用），本版忽略并说清哪几页会和旧版不同
+            _log.warning("%s 第 %d 行：%s=%r 从 cv %s 起已退役，忽略，按固定值 %r 跑（册 %s 页 %s）",
+                         p.name, ln, key, v, since, fixed, book_id, r.get("pages", r.get("page")))
+        if not kv:          # 只写了退役键：这行没有要叠的参数了
             continue
         pages = r.get("pages", r.get("page"))
         if pages in (None, [], ""):
