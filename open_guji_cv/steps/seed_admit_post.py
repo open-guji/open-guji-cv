@@ -65,6 +65,7 @@ from .seed_admit_lanes import (
     _ai_veto_pass,
     _iron_near_pair_pass,
     _near_pair_noref_pass,
+    _iron_noref_pass,
     _group_flow_variant_weak_pass,
     _human_skip_pass,
     _human_unbound_pass,

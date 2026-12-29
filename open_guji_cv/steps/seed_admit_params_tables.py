@@ -347,6 +347,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.tie_pairs, ("tie_pairs",)),    # 缺省空：不进 dump／指纹
     (lambda p: p.alt_noref_hold, ("alt_noref_hold",)),    # 缺省 true（2026-12-22 起）：写 false 才进 dump／指纹
     (lambda p: p.iron_near_pair_gate, ("iron_near_pair_gate",)),    # 缺省 true（2026-12-22 起）：写 false 才进 dump／指纹
+    (lambda p: p.iron_noref_hold, ("iron_noref_hold",)),    # 缺省 true（12-29 起）：写 false 才进 dump／指纹
     (lambda p: p.near_pair_noref_hold, ("near_pair_noref_hold",)),    # 缺省 true（2026-12-22 起）：写 false 才进 dump／指纹
     (lambda p: p.iron_near_pair_gap == 0.005, ("iron_near_pair_gap",)),
     (lambda p: p.iron_near_pair_pairs == ("氏氐", "木本", "正止", "末未"), ("iron_near_pair_pairs",)),
