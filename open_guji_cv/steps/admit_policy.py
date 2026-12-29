@@ -985,7 +985,7 @@ def apply_policy_page(
                 "hits": hits,
                 "pick": pick.char,
             }
-            if not engine_res.admit and engine_res.reason_code:
+            if (not engine_res.admit or not compat_res.admit) and engine_res.reason_code:
                 trace["reason"] = engine_res.reason_code
             if sc_trace is not None:
                 trace["scorer"] = sc_trace.to_compact_dict()
