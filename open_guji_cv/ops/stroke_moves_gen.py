@@ -3,7 +3,6 @@
 
 算法在 `seg/stroke_owner.py`，表的写法与第二遍怎么读在 `core/stroke_moves.py`，数字见 `doc/2-切字/笔画归属.md`。
 `guji-cv pipeline` 跑到定字收尾时自动调（`cli_v2._stroke_second_pass`）；单独跑：`guji-cv stroke-moves <册>`。
-研究用的出表、点漏在 `scripts/read_alt_cells.py`，共用这里的函数。
 """
 from __future__ import annotations
 
@@ -170,14 +169,13 @@ def track_owner(img: np.ndarray, run: list, x_lo: float, period: float) -> np.nd
     return full
 
 
-def frame_as_bar(cells: list, run: list, lines: list[dict], known: list, down: dict[int, bool] | None = None) -> bool:
+def frame_as_bar(cells: list, run: list, known: list, down: dict[int, bool]) -> bool:
     """列头列尾的「一二三」让出了一道横：格里常留着一道版框线，读字时算成一横，「二」加版框像「三」，让出一横反倒更像「二」
-    （漢書 02:65:3「周廻二」，下横被划给了「廻」）。这种换法整理本作不了证。`lines` 是 `run` 这一段挪过的格界。
+    （漢書 02:65:3「周廻二」，下横被划给了「廻」）。这种换法整理本作不了证。
 
-    `down`：{界线上面那格的 `slot`: 墨是不是往上格多划了}。不给就按直线挪的方向算——直线与原来只差一两行、改的其实是折线时方向不可靠
+    `down`：{界线上面那格的 `slot`: 墨是不是往上格多划了}，只有挪过的界线。不看直线往哪边挪：直线可以只差一两行，改的其实是折线
     （漢書 17:155:5「平二」：二的顶横由折线划在「平」里，直线 2342→2343）。"""
     from open_guji_cv.seg.stroke_owner import BAR_WORDS
-    down = {ln["slot"]: ln["y"] > ln["was"] for ln in lines} if down is None else down
     head = (known[0] in BAR_WORDS and run[0].y0 <= min(c.y0 for c in cells) and down.get(run[0].slot) is False)
     tail = (known[-1] in BAR_WORDS and run[-1].y1 >= max(c.y1 for c in cells) and down.get(run[-2].slot) is True)
     return head or tail
@@ -188,11 +186,11 @@ def column_row(img: np.ndarray, col, period: float, read, refs: dict | None = No
 
     每条界线写它上面那格的 `slot`／`sub`、新的直线位置 `y`、现行位置 `was`（row_segment 按它认主切法没变），整字列另带折线 `seam`
     （从文字带左沿起逐 x，存游程）。夹注行的字块按半格直线裁，只写 `y`。
-    仍会切掉笔画（超过 `SPILL` × 格距²）的列不出备选，返回 {"spill": 格号, "read": …}，只给人看。"""
+    仍会切掉笔画（超过 `SPILL` × 格距²）的列不出备选。"""
     from open_guji_cv.products.kinds.cells import seam_runs
     from open_guji_cv.seg.stroke_owner import by_ref, reassign, seam_line, straight_lines
     x_lo, x_hi = (int(round(v)) for v in col.content_x or (0.0, float(img.shape[1])))
-    lines, notes, gain, spill, sure = [], [], 0.0, None, True
+    lines, notes, gain, sure = [], [], 0.0, True
     for run in tracks(col.cells):
         # 小注一行的字比正文矮，拿本段自己的格高当尺子
         # （但不超过正文格距：小注只有两三格、末格拖到列底时，中位数会被撑大，横就都嫌窄）
@@ -203,7 +201,7 @@ def column_row(img: np.ndarray, col, period: float, read, refs: dict | None = No
                       width=max(c.x1 for c in run) - min(c.x0 for c in run))
         if mv is None:
             continue
-        straight, first = straight_lines(mv.owner, len(run)), len(lines)
+        straight = straight_lines(mv.owner, len(run))
         down = {run[i].slot: int(((mv.owner >= 0) & (mv.owner <= i)).sum()) > int(((base >= 0) & (base <= i)).sum()) for i in mv.moved}
         for i in mv.moved:
             up = run[i]
@@ -213,22 +211,20 @@ def column_row(img: np.ndarray, col, period: float, read, refs: dict | None = No
                 seam, wrong = seam_line(mv.owner, i, x_lo, x_hi, y)
                 rec["seam"] = seam_runs(seam)
             if wrong > SPILL * unit * unit:
-                spill = f"{up.slot}{up.sub or ''}"
+                return None
             lines.append(rec)
         gain += mv.gain
-        sure &= by_ref(mv, dict(enumerate(known))) and not frame_as_bar(col.cells, run, lines[first:], known, down)
+        sure &= by_ref(mv, dict(enumerate(known))) and not frame_as_bar(col.cells, run, known, down)
         notes += [{"slot": run[i].slot, "sub": run[i].sub, "old": a[0], "new": b[0], **({"ref": known[i], "fit": [round(p, 3) for p in mv.fits[i]]} if i in mv.fits else {})} for i, a, b in mv.changed]
     if not notes:
         return None
-    if spill:
-        return {"spill": spill, "gain": round(gain, 2), "read": notes}
     # 整理本支持的行，`read` 只留有整理本字作证的格（第四步拿它核对位没变），没字可比的另放 `other`
     row = {"lines": lines, "by_ref": sure, "gain": round(gain, 2), "read": [n for n in notes if "ref" in n] if sure else notes}
     return {**row, "other": [n for n in notes if "ref" not in n]} if sure and len(row["read"]) < len(notes) else row
 
 
 def _windows_once(cls) -> None:
-    """`column_warp` 再生一列图要算整页的列窗；本工具逐列要图，同一页只算一次（不然慢十倍以上）。"""
+    """`column_warp` 再生一列图要算整页的列窗；出表逐列要图，同一页只算一次（不然慢十倍以上）。"""
     inner = cls._windows
     if getattr(inner, "_once", False):
         return
