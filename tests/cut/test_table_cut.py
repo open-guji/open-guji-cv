@@ -263,3 +263,14 @@ def test_strip_band_measures_thickness_on_whole_ink():
     ink[112:115, 200:290] = True                # 细线
     out = _strip_band(ink, poly, 14, 21, 11)
     assert out[98:112, 60:180].all() and not out[112:115, 200:290].any()
+
+
+def test_strip_band_ignores_the_frame_outside_the_cell():
+    """粗版框探进格里的一点边：格外的墨不算笔画，这点边照样当线去掉。"""
+    from open_guji_cv.impl.table.table_cut import _strip_band
+    ink, poly = np.zeros((120, 300), bool), np.ones((120, 300), np.uint8)
+    poly[-10:] = 0
+    ink[104:120, 40:260] = True                 # 版框 16 厚，只有上面 6 在格里
+    ink[40:80, 100:140] = True
+    out = _strip_band(ink, poly, 14, 21, 11)
+    assert not out[104:110].any() and out[40:80, 100:140].all()

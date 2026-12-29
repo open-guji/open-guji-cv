@@ -193,3 +193,57 @@ def test_rule_remnant_boxed_as_one_is_dropped():
     assert not reader._is_rule(b, one, [b, (20, 120, 70, 170)], 50.0, 0, 195)
     assert not reader._is_rule((20, 100, 70, 110), one, [(20, 100, 70, 110)], 50.0, 0, 195)
     assert not reader._is_rule(b, [("二", 0.95)], [b], 50.0, 0, 195)
+
+
+def _number_cell():
+    """「三十五月」竖着叠成一条：四个字各 40 高，笔画连着。"""
+    m = np.zeros((170, 90), bool)
+    m[5:165, 25:65] = True
+    return m
+
+
+def _number_look(r, boxes):
+    """上下边和真的一个字对得上的，像那个字；别的都像「聚」。"""
+    want = {(0, 40): "三", (40, 80): "十", (80, 120): "五", (120, 160): "月"}
+    out = []
+    for _, y0, _, y1 in boxes:
+        c = next((c for (a, b), c in want.items() if abs(a - y0) <= 4 and abs(b - y1) <= 4), None)
+        out.append([(c, 0.9)] if c else [("聚", 0.75), ("五", 0.4)])
+    return out
+
+
+def test_stacked_number_is_cut_by_how_numbers_read():
+    """切点选错的一叠年月数：照「几十几月」断得通、又更像，就整叠换掉。"""
+    wrong = [(25, 5, 65, 45), (25, 45, 65, 100), (25, 100, 65, 165)]
+    reads = [[("三", 0.9)], [("聚", 0.75)], [("月", 0.75)]]
+    got = reader.numbers(_number_cell(), 45.0, wrong, reads, _number_look)
+    assert len(got) == 4 and all(abs(b[1] - y) <= 4 and abs(b[3] - y - 40) <= 4 for b, y in zip(got, (5, 45, 85, 125), strict=True))
+
+
+def test_stack_that_is_no_number_is_left_alone():
+    """断不成数的（没有一种断法接得上）、已经清清楚楚是一个数的，不动。"""
+    m = _number_cell()
+    text = [(25, 5, 65, 45), (25, 45, 65, 165)]
+    assert reader.numbers(m, 45.0, text, [[("三", 0.9)], [("月", 0.75)]], lambda r, bs: [[("聚", 0.8)]] * len(bs)) == text
+    good = [(25, 5, 65, 45), (25, 45, 65, 85), (25, 85, 65, 125), (25, 125, 65, 165)]
+
+    def never(r, bs):
+        raise AssertionError("不该再认")
+    assert reader.numbers(m, 45.0, good, [[(c, 0.9)] for c in "三十五月"], never) == good
+
+
+def test_clear_year_keeps_its_top_stroke():
+    """头一块认不出、第二块清清楚楚是「月」：不能把「月」头上拆出一横来凑数。"""
+    wrong = [(25, 5, 65, 85), (25, 85, 65, 165)]
+    for s, n in ((0.95, 2), (0.7, 4)):
+        assert len(reader.numbers(_number_cell(), 45.0, wrong, [[("聚", 0.6), ("十", 0.5)], [("月", s)]], _number_look)) == n
+
+
+def test_how_numbers_read():
+    def ok(t):
+        s = ""
+        for c in t:
+            s = None if s is None else reader._next(s, reader.norm(c))
+        return bool(s)
+    assert all(ok(t) for t in ("五", "十", "二十", "十二", "三十五月", "一月", "正月", "廿三"))
+    assert not any(ok(t) for t in ("二一", "一十", "月五", "十十", "三十五五", "五正"))

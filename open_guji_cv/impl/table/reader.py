@@ -46,12 +46,20 @@ FLOOR = 0.5          # 整格的墨都挤在离下边这么多字身里，是格
 DUST = 0.05          # 整格的墨不到这么多个字身见方，是残点
 LOW, HIGH, FINE = 0.2, 0.4, 0.13     # 有字的格里认成「一」的一横：离下边不到 `LOW`，或离上边不到 `HIGH`、又薄过 `FINE`（字身的倍数），是格线残段
 SPAN, BOLD = 0.45, 0.1      # 「一」至少这么多字身宽、这么多字身厚
+NUM_OK, NUM_EACH, NUM_ONE, NUM_GAIN = 0.72, 0.58, 0.75, 0.05      # 一叠数字整体断开：平均、每块、「一」至少这么像；原来也读得通的，好这么多才换
+NUM_MOST, NUM_STEP = 0.6, 0.75      # 一叠里这么多块像数字才试；切点比别处密，隔 `NUM_STEP` × `STEP` 个字身一刀
+NUM_SURE, NUM_LOSS = 0.85, 0.1       # 这么像一个数字、「年」「月」的块不再拆；原来读不通的，也不能比原来差过 `NUM_LOSS`
+NUM_TALL = 5.0       # 「二十五月」一叠最高多少字身
 TOP = 3              # 每块留几个最像的字
 KEEP = 8             # 连的时候每个切点留几种读法
 
 ONE, BARS = norm("一"), norm("川")
 DIGITS = {norm(c) for c in "一二三四五六七八九十"}
 SCRAP = {ONE, BARS, norm("卜"), norm("丨")}
+
+UNITS = {norm(c) for c in "一二三四五六七八九"}
+TENS, MONTH, FIRST = {norm("十"), norm("廿"), norm("卅")}, {norm("月"), norm("年")}, norm("正")
+NUMERAL = UNITS | TENS | MONTH
 
 Read = list[tuple[str, float]]        # 最像的几个字（异体归一）和像的程度（余弦）
 
@@ -126,7 +134,7 @@ def _best(ways: list[tuple]) -> list[tuple]:
     return list(got.values())[:KEEP]
 
 
-def _stack(boxes: list[Box], i: int, em: float) -> list[int]:
+def _stack(boxes: list[Box], i: int, em: float, high: float = STACK) -> list[int]:
     """和第 `i` 框上下叠着的一串，从上到下。"""
     g, more = [i], True
     while more:
@@ -135,7 +143,7 @@ def _stack(boxes: list[Box], i: int, em: float) -> list[int]:
         for k, q in enumerate(boxes):
             if k in g or min(q[2], x1) - max(q[0], x0) < OVER * min(q[2] - q[0], x1 - x0):
                 continue
-            if max(q[1] - y1, y0 - q[3]) <= NEXT * em and max(q[3], y1) - min(q[1], y0) <= STACK * em:
+            if max(q[1] - y1, y0 - q[3]) <= NEXT * em and max(q[3], y1) - min(q[1], y0) <= high * em:
                 g.append(k)
                 more = True
                 break
@@ -211,6 +219,67 @@ def recut(m: np.ndarray, em: float, boxes: list[Box], reads: list[Read], look, p
             old = _extend(old, pairs, reads[k][:TOP] or [("", 0.0)], w, k)
         v, _, ks = ways[-1][0]
         if ks and v > max(w[0] for w in old) + GAIN and _sound([got[k] for k in ks], len(g), (y1 - y0) / em):
+            gone = {boxes[k] for k in g}
+            out = [q for q in out if q not in gone] + [(new[k][0] + x0, new[k][1] + y0, new[k][2] + x0, new[k][3] + y0) for k in ks]
+    return out
+
+
+def _next(state: str, c: str) -> str | None:
+    """年月数的读法：几、十、十几、几十、几十几，后面可以跟「月」「年」。"" → d（几）→ t（十）→ u（几）→ m（月）。接不上的给 None。"""
+    if c in UNITS:
+        return {"": "D" if c == ONE else "d", "t": "u"}.get(state)
+    if c in TENS:
+        return "t" if state == "" or state == "d" and c == norm("十") else None
+    if c in MONTH:
+        return "m" if state and state != "m" else None
+    return "f" if c == FIRST and state == "" else None
+
+
+def numbers(m: np.ndarray, em: float, boxes: list[Box], reads: list[Read], look) -> list[Box]:
+    """竖着叠紧的年月数（「三十五月」）：笔画上下挨着，一刀一刀看都像别的字。整叠照数的读法断一遍，断得通、又比原来像，就换。"""
+    out, done = list(boxes), set()
+    for i in range(len(boxes)):
+        if i in done:
+            continue
+        g = _stack(boxes, i, em, NUM_TALL)
+        done |= set(g)
+        state: str | None = ""
+        for k in g:
+            state = None if state is None or not reads[k] else _next(state, reads[k][0][0])
+        like = sum(any(c in NUMERAL for c, _ in reads[k]) for k in g)
+        x0, y0, x1, y1 = _hull([boxes[k] for k in g])
+        if state and (len(g) == 1 or min(reads[k][0][1] for k in g) >= DIGIT) or like < NUM_MOST * len(g) or y1 - y0 < FLAT * em:
+            continue
+        r = m[y0:y1, x0:x1].copy()
+        for k, q in enumerate(boxes):
+            if k not in g:
+                r[max(0, q[1] - y0):max(0, q[3] - y0), max(0, q[0] - x0):max(0, q[2] - x0)] = False
+        ink, cuts, seg, new = float(r.sum()), _cuts(r, NUM_STEP * em), {}, []
+        for a in range(len(cuts)):
+            for b in range(a + 1, len(cuts)):
+                if SHORT * em <= cuts[b] - cuts[a] <= TALL * em:
+                    q = _tight(r, 0, cuts[a], x1 - x0, cuts[b])
+                    if q and r[q[1]:q[3], q[0]:q[2]].sum() > 25:
+                        seg[a, b] = len(new)
+                        new.append(q)
+        if not new or not ink:
+            continue
+        got = look(r, new)
+        ways: list[dict[str, tuple[float, tuple]]] = [{"": (0.0, ())}] + [{} for _ in cuts[1:]]
+        for (a, b), k in sorted(seg.items(), key=lambda t: t[0][1]):
+            w = float(r[new[k][1]:new[k][3], new[k][0]:new[k][2]].sum()) / ink
+            for st, (v, way) in ways[a].items():
+                for c, s in got[k]:
+                    to = _next(st, c)
+                    if to and s >= (NUM_ONE if c == ONE else NUM_EACH) and v + w * s > ways[b].get(to, (0.0,))[0]:
+                        ways[b][to] = (v + w * s, (*way, k))
+        if not ways[-1]:
+            continue
+        v, ks = max(ways[-1].values())
+        old = sum(float(m[boxes[k][1]:boxes[k][3], boxes[k][0]:boxes[k][2]].sum()) / ink * (reads[k][0][1] if reads[k] else 0.0) for k in g)
+        # 清清楚楚的一个「年」「月」，不能把头上一横拆出去
+        apart = any(reads[k] and reads[k][0][0] in NUMERAL and reads[k][0][1] >= NUM_SURE and sum(boxes[k][1] < (new[j][1] + new[j][3]) / 2 + y0 < boxes[k][3] for j in ks) > 1 for k in g)
+        if not apart and v >= NUM_OK and v > old + (NUM_GAIN if state else -NUM_LOSS):
             gone = {boxes[k] for k in g}
             out = [q for q in out if q not in gone] + [(new[k][0] + x0, new[k][1] + y0, new[k][2] + x0, new[k][3] + y0) for k in ks]
     return out
@@ -347,6 +416,9 @@ def recut_cells(name: str, pairs: str, em: float, cells: list[tuple[np.ndarray, 
         fresh = [b for b in got if b not in said]
         said.update(zip(fresh, look(m, fresh), strict=True))
         got = beside(m, em, got, [said[b] for b in got], look)
+        fresh = [b for b in got if b not in said]
+        said.update(zip(fresh, look(m, fresh), strict=True))
+        got = numbers(m, em, got, [said[b] for b in got], look)
         got += missed(m, em, got, look, top, bot)
         out.append(_turn(m, got)[1] if turned else got)
     return out
