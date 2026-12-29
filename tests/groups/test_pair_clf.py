@@ -206,3 +206,40 @@ def test_final_pairs_whitelist(tmp_path):
     base = GS.stages_fingerprint({"pair": {"model": str(path), "final": True}})
     assert GS.stages_fingerprint({"pair": {"model": str(path), "final": True, "final_pairs": []}}) == base     # 空名单指纹不变
     assert GS.stages_fingerprint({"pair": {"model": str(path), "final": True, "final_pairs": ["甲乙"]}}) != base
+
+
+def test_bar6_features_and_optional_fusion(tmp_path):
+    """可选 bar6 底横像素特征：传图时显著拉开上下差异，不传图或未配置时优雅回退且不影响旧条目。"""
+    # 造两张合成灰度图：夶（无底横）、𡘋（底部有横画）
+    g_bi = np.full((64, 64), 255, dtype=np.uint8)
+    g_bi[10:48, 18:24] = 0
+    g_bi[10:48, 40:46] = 0
+    g_bing = g_bi.copy()
+    g_bing[54:60, 16:48] = 0
+    f_bi = PC.bottom_bar_features(g_bi, norm=g_bi)
+    f_bing = PC.bottom_bar_features(g_bing, norm=g_bing)
+    assert f_bi.shape == (6,) and f_bing.shape == (6,)
+    assert f_bing[3] > f_bi[3] and f_bing[0] > f_bi[0]
+
+    # 嵌入刻意几乎重合，全靠 bar6 区分
+    X, y, fold = _data(40, 40, 0.02, seed=7)
+    rng = np.random.default_rng(7)
+    extra_X = np.vstack([
+        np.tile(f_bi, (40, 1)) + rng.normal(0, 0.01, (40, 6)),
+        np.tile(f_bing, (40, 1)) + rng.normal(0, 0.01, (40, 6)),
+    ])
+    rec = PC.build_pair("夶", "𡘋", X, y, fold, extra_X=extra_X, extra_name=PC.EXTRA_BAR6)
+    assert rec["extra"] == PC.EXTRA_BAR6 and len(rec["extra_w"]) == 6
+    assert rec["held"]["err"] == 0 and rec["tier"] == 3
+
+    m = PC.load(_model(tmp_path, {"夶𡘋": rec}))
+    key = PC.pair_key("夶", "𡘋")
+    mid = np.zeros(X.shape[1], dtype=np.float32)
+    assert PC.judge(m, key, mid, patch=g_bi, norm=g_bi)["lean"] == "夶"
+    assert PC.judge(m, key, mid, patch=g_bing, norm=g_bing)["lean"] == "𡘋"
+    # 不传图时不报错，优雅退回纯嵌入
+    ev_no_img = PC.judge(m, key, mid)
+    assert "p" in ev_no_img and "lean" in ev_no_img
+    # 空白图不除零、不崩溃
+    assert np.all(PC.bottom_bar_features(np.full((32, 32), 255, dtype=np.uint8), norm=np.full((64, 64), 255, dtype=np.uint8)) == 0.0)
+

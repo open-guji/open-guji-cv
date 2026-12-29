@@ -75,8 +75,8 @@ class PairClf:
         norm = [normalize_patch(g, stroke_width=ns, isotropic=bool(c.get("punct"))) for g, c in zip(patches, cells)]
         E = embed(load_net(self.sim), norm)
         out = []
-        for e in E:
-            ev = pair_clf.judge(self.model, self.key, e)
+        for g, n, e in zip(patches, norm, E):
+            ev = pair_clf.judge(self.model, self.key, e, patch=g, norm=n)
             out.append({"sims": self.sims_of(ev), "evidence": {"method": "pair_clf", **ev}})
         return out
 

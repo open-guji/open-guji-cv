@@ -221,7 +221,8 @@ def stage_pair(inp: StageInput, cfg: StagesConfig, flow_cfg) -> tuple[dict, str 
     from ..groups import pair_clf
     model = pair_clf.load(cfg.pair)
     rows, char, key = pair_clf.decide(model, inp.top, inp.emb, cfg.pair_final or bool(cfg.pair_final_pairs),
-                                      frozenset(cfg.pair_final_pairs) if cfg.pair_final_pairs else None)
+                                      frozenset(cfg.pair_final_pairs) if cfg.pair_final_pairs else None,
+                                      patch=inp.gray)
     return ({"pair": rows} if rows else {}), char, key
 
 
@@ -309,7 +310,7 @@ class Stages:
         emb = self._embed(self._net, [norm])[0]
         rows, seen = [], set()
         for rank, c in enumerate(tops, 1):
-            for r in pair_clf.decide(model, c, emb, False)[0]:
+            for r in pair_clf.decide(model, c, emb, False, patch=gray, norm=norm)[0]:
                 if r["pair"] in seen:
                     continue
                 seen.add(r["pair"])
