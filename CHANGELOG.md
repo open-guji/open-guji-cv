@@ -1,7 +1,11 @@
 # Changelog
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
-本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下追加条目。
+本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]
+
+- PATCH（CV2 12-29，用户令：笔画归属与「一二三」清旧代码、理文档；**指纹变更：无**，`cell_shrink` 已登记等价）：删没人用的手工出表与点漏脚本 `scripts/read_alt_cells.py`，连同 `stroke_owner` 里只给它用的 `lost_strokes`、`orphan_strokes`、`page_frame_bands` 等函数和常量（出表由管线自动跑，要单独出表用 `guji-cv stroke-moves <册>`）；`frame_as_bar` 去掉按直线方向猜的老路。`doc/2-切字/笔画归属.md` 重写成现行做法，v1–v4 的评测记录搬到 `doc/archive/research/`。
+
+` 下追加条目。
 
 ## [未发版]
 
