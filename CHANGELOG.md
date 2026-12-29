@@ -36,6 +36,8 @@
 
 ## [0.12.52] - 2026-12-28
 
+> **补记（CV0 12-29）**：本版把放行缺省模式从 `compat` 改成了 `engine`（#3001，`admit_policy.DEFAULT_MODE`），当时没写进本节。史記 02 抽 53 页：放行转待审 70、待审转放行 3、换字 0；全唐文 061：放行转待审 122。要按旧行为跑设环境变量 `GUJI_ADMIT_POLICY_MODE=compat`。v0.12.55 计划改回 `compat`。
+
 > 底库出新版 **`b52`**（形近字组登记表按对定性、字对关系表照 hanzi），钉了底库的册升到本版要改钉。
 > **指纹变更（对 `v0.12.51`）**：`column_geometry`、`row_segment`、`column_gate`、`cut_gate`（切字开关清理）起过期；`glyph_match`、`glyph_near`、`glyph_ocr`、`glyph_candidate`、`glyph_candidate_late`、`glyph_analyzer`、`glyph_final`、`rare_candidates`、`cell_traits`、`align_ref`、`cell_state`、`group_decision`、`char_decide`、`decide_gate`、`table_pre`、`table_chars` 起过期。
 
