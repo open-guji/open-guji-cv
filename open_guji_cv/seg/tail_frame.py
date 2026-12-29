@@ -75,7 +75,7 @@ def propose(img: np.ndarray, cells, period: float, content_x=None, bottom: float
     body = ink[:, xa:xb]
     prof, cost = vp.boundary_cost_profile(body, period)
     top = _glyph_top(prof, cs[0].y0, period)
-    last = [c for c in cs if c.kind != "blank" and c is not cs[-1]][-1]
+    last = [c for c in cs if int(c.slot) != n][-1]          # 按格号去掉末格：框线两小段会被当成夹注左右两半，同格号有两条
     a, b = int(last.y0), int(round(last.y1 if bottom is None else min(last.y1, bottom)))
     if b <= a:
         return None

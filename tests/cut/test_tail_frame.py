@@ -75,6 +75,18 @@ def test_phantom_raised_cell_is_also_regridded():
     assert not tf.eligible(cells, N, FULL | {-1}, N)             # 表说有抬头：不归这里管
 
 
+def test_tail_split_into_two_half_cells():
+    """末格的框线被当成夹注切成左右两半（同格号两条，三國志 18:119:1）：末字仍取上一格号的格，不把框线当字。"""
+    g, spans = _img()
+    cells = _cells([10 + i * P for i in range(N + 1)] + [g.shape[0]])
+    for c, slot in zip(cells, [-1, *range(1, N + 1)]):
+        c.slot = slot
+    dup = _cells([cells[-1].y0, cells[-1].y1])[0]
+    dup.slot = N
+    b = tf.propose(g, [*cells, dup], P)
+    assert len(b) == N + 1 and _hold_one_each(b, spans)
+
+
 def test_screen_reports_old_products():
     g, _ = _img()
     col = NS(cells=_cells([110 + i * P for i in range(N)] + [g.shape[0]]))
