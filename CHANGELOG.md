@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（12-29，切分线，SCADA ILK-11「字块过高」；只改筛查口径，**指纹变更：无**，产物逐字节不变）：`eval/seg_screen_run` 的 `block_tall` 接上参校字证实，与 `cell_size`／`page_pitch`／`half_width` 同一判据（参校字在字形匹配前 3 名、上下邻格无反证），证实的改记 `geo_ref_ok`。写本长笔字（武、事、帝）格线压过笔尾、字块已收全，不是并格。三史 103 册现行包重算 1,296 列 → 269 列；豁免的抽 120 格看图全是一字一框，与人点切坏票 0 冲突。并格（太守、詔謂）对不上参校字，照报。
+
 - PATCH（CV0 12-29，备选切法选列；**指纹变更：`char_decide`、`group_decision` 起过期**）：主切法把几个字并进一格、丢了字（整理本作证）时改用备选切法，不再要求待审少 2 格。脉经 3 列「日中」「爲未」「踝一寸」补回；史記、后汉书、汉书、三国志各 40 页副本重放换列结果不变。`
 
 - PATCH（12-29，R2 搬 GitHub；**指纹变更：无**）：语料库、模型、字体按 sha 取回时，R2 没有的文件（`BlobCache.ensure` 的 `ext="txt"`）再去私有仓库 open-guji-core/guji-corpus、guji-models 的副本找，核 sha 才收；R2 仍是第一来源、原件不删。仓库地址只在 `datastore/github_fallback.py` 的 `DEFAULT_REPOS` 一处（或环境变量 `GUJI_GITHUB_FALLBACK_REPOS`），`GUJI_GITHUB_FALLBACK=0` 关闭；令牌读 `GUJI_GITHUB_TOKEN`／`GH_TOKEN`／`GITHUB_TOKEN`。R2 有的文件行为不变。

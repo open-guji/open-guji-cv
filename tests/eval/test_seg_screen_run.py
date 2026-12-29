@@ -63,6 +63,22 @@ def test_skip_and_pages_filter(ws, keben_book, fixture_page, monkeypatch):
     assert [r[2] for r in rows["pin_stale"]] == [3]          # 有钉子、产物没用上
 
 
+@pytest.mark.needs_r2
+@pytest.mark.e2e
+@pytest.mark.parametrize("ok", [True, False])
+def test_block_tall_ref_confirmed_goes_to_geo_ref_ok(ws, keben_book, fixture_page, monkeypatch, ok):
+    """字块过高但参校字证实、邻格无反证（格线压过长笔、字块收全了）→ 只记 geo_ref_ok，不进 block_tall；没证实的照报（三史 12-29）。"""
+    run_keben_from_raw(ws, monkeypatch, book=keben_book, gray=fixture_page, through="cell_shrink")
+    monkeypatch.setattr(SR, "_pins", lambda book: {})
+    monkeypatch.setattr(SS, "block_tall", lambda bh, ch, **k: 1.4)
+    monkeypatch.setattr(SR, "_geo_ref_ok", lambda conf, shifted, col, o: ok)
+    rows, counts = {}, {}
+    SR.screen_book("keben", None, False, rows, counts)
+    exempt = [r for r in rows["geo_ref_ok"] if r[3] == "block_tall"]
+    assert bool(exempt) is ok and bool(rows["block_tall"]) is not ok
+    assert counts["keben"]["block_tall"] == len(rows["block_tall"])
+
+
 def test_small_helpers():
     assert SR._page_y(None, 12.4) == "列图 y≈12"
     assert SR._chain_note(None, []) == ""
