@@ -4,7 +4,8 @@
  "renamed": {
   "ref_replaced": "ref_ocr_diff",
   "ref_mismatch": "ref_final_diff",
-  "group_form_open": "variant_form_open"
+  "group_form_open": "variant_form_open",
+  "recheck": "unknown"
  },
  "reasons": {
   "seg_page_unaligned": {
@@ -310,14 +311,6 @@
    "owner": "GM4",
    "reviewer": "human",
    "priority": 7
-  },
-  "recheck": {
-   "code": "X04",
-   "category": "review",
-   "route": "human",
-   "owner": "GM4",
-   "reviewer": "human",
-   "priority": 8
   },
   "evict_recheck": {
    "code": "X06",
