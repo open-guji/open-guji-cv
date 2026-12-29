@@ -335,6 +335,9 @@ ERASE_MIN_PX = 40          # 被抹的一块至少这么多像素
 ERASE_EDGE = 0.05          # 碰到列图左右这么宽（× 列宽）以内的不算：界行本来就在那儿
 ERASE_MIN_W = 13           # 宽、高至少这么多 px：虚线段、框角碎块不算
 ERASE_MIN_H = 20
+ERASE_GRAIN = 5.0          # 块上下各 40 行内，原图碎墨点（6–200px 的连通块）每万像素 ≥ 这么多个 ＝ 印章、纸渣的颗粒，不算字笔
+ERASE_GRAIN_ROWS = 40      # （三史 12-29：90 块看图，60 多块是钤印颗粒；真抹笔处 0.8–4.2，印章处多在 5 以上）
+ERASE_WALL = 0.9           # 块与列中间隔着一条竖线（块上下 40 行内某列墨占比 ≥ 此值）＝ 版心、邻列的字，不是本列的
 ERASE_LINE = 0.8           # 原图同一 x 段上下连着（断口 ≤6 行）≥ 这么多倍列宽 ＝ 竖线，不算
 DROP_MIN_PX = 150          # 字框外丢墨一块至少这么多像素、高 ≥ DROP_MIN_H、宽 ≥ ERASE_MIN_W
 DROP_MIN_H = 30
@@ -365,6 +368,15 @@ def erased_strokes(raw: np.ndarray, cleaned: np.ndarray, ink_threshold: int = 12
             y1 += 1
         if y1 - y0 >= ERASE_LINE * w:
             continue                                   # 贯穿的竖线（页边列内框）
+        a0, a1 = max(0, y - ERASE_GRAIN_ROWS), min(h, y + bh + ERASE_GRAIN_ROWS)
+        win = r[a0:a1]
+        _n, _l, wst, _c = cv2.connectedComponentsWithStats(win.astype(np.uint8), connectivity=8)
+        if ((wst[1:, 4] >= 6) & (wst[1:, 4] < 200)).sum() >= ERASE_GRAIN * win.size / 1e4:
+            continue                                   # 印章颗粒
+        rate = win.mean(axis=0)
+        inner = rate[x + bw:w // 2] if x + bw <= w // 2 else rate[w // 2:x] if x >= w // 2 else rate[:0]
+        if (inner >= ERASE_WALL).any():
+            continue                                   # 界行另一侧的字（版心、邻列）
         out.append({"bbox": [x, y, x + bw, y + bh], "ink": a})
     return out
 
