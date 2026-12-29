@@ -681,6 +681,15 @@ def classify(c: Cell, ctx: Context) -> str:
         if r == "lib_unrecognized" and c.bleed and lib_unrecognized_kind(c, ctx) == "lib_diff":
             return "seg_defect"
         return r
+    dt = (c.evidence or {}).get("decision_trace")
+    if (
+        isinstance(dt, dict)
+        and dt.get("mode") in ("engine", "engine_tight")
+        and dt.get("compat") is True
+        and dt.get("shadow") is False
+        and str(dt.get("reason") or "").startswith("hold:")
+    ):
+        return "variant_pair" if c.has_ref and "variant" in str(dt.get("reason")) else "near_form_guard"
     return "unknown"
 
 
