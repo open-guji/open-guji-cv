@@ -234,6 +234,32 @@ def test_broken_vertical_line_counts_when_it_never_crosses_text():
     assert [x[2] for x in r] == [1, 2]
 
 
+def _dots(g, x, on, step, y0=72, y1=H - 72):
+    """竖线印成一段一段：每 `step` 像素里留 `on` 像素。"""
+    g[y0:y1, x:x + 3] = 255
+    for y in range(y0, y1, step):
+        g[y:y + on, x:x + 3] = 0
+
+
+def test_vertical_line_worn_to_dots_counts_when_both_sides_are_clear():
+    g = _page()
+    _dots(g, 900, 26, 58)                                                           # 连续率不到一半
+    t, r = _rows(g)
+    assert [x[:3] for x in r] == [("table", 1, 1), ("table", 1, 2)]
+    for y in range(110, H - 200, 45):                                               # 同样断续，左右都挨着墨：是字的竖笔
+        g[y:y + 30, 860:896] = 0
+    t, r = _rows(g)
+    assert len(r) == 1
+
+
+def test_worn_line_beside_a_wrong_frame_is_kept():
+    """最左一栏很窄、那条竖线有点断：外侧还有一条真线，就不是贴着版框的内框线残段。"""
+    g = _page(vx=(85, 240, 1000))
+    _dots(g, 240, 38, 50)
+    t, r = _rows(g)
+    assert [x[0] for x in r] == ["table"] * 3
+
+
 def test_stray_row_in_a_single_strip_returns_to_the_middle():
     """只有一栏时，某条淡线贴到了旁边的长横上：回到上下两条的正中近处重找。"""
     g = _page(vx=())
