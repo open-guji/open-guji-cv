@@ -108,7 +108,8 @@ def page_needs_lift(records: dict[str, dict], page: int) -> bool:
 
 def lifted_on_page(book_id: str, page: int, excl_path: str | Path, records: dict[str, dict],
                    umap: dict[str, int] | None, cur_ids: set[str] | None = None,
-                   unknown: list | None = None, alt_cols: frozenset[int] = frozenset()) -> tuple[frozenset[str], list[str]]:
+                   unknown: list | None = None, alt_cols: frozenset[int] = frozenset(),
+                   unadoptable: set[int] | None = None) -> tuple[frozenset[str], list[str]]:
     """本页要放开的格号 → (放开的 id, 跳过的 id)。
 
     `umap`＝本页现行切分的 {格号: u}（字格身份账）；按 u 对：名单项的 u 在本页现行格里找到才放开，且那格得是名单里真有排除行的格
@@ -116,6 +117,8 @@ def lifted_on_page(book_id: str, page: int, excl_path: str | Path, records: dict
     册号按数值认（`core.exclusion_lift_token.own_id`）；册号认不出（不是数字、又不是本册）而页号对得上的项追加进 ``unknown``，由调用方记日志。
     ``alt_cols``＝本遍换成备选切法的列：那些列的格号整体平移过，名单行的格号（主切法编号）指的不是原来那格。
     放开的字 u 落在同列别的号上时，原号也一并放开（这行说的是那个字，不该挡到平移来的别的格）；主切法列照旧停页。
+    ``unadoptable``＝本遍是备选切法的试算（`seed_admit._run_page_alt`）：备选列里对不上 u 的格不停页，列号记进这个集合，
+    调用方那一列不得换用备选（换不换都由主切法那遍把关；主切法列、没给这个集合时照旧停页）。
     `cur_ids`＝现行切分里的全部格号：对不上 u 而格号不在其中的项跳过（列进第二个返回值），不停本页；不给就一律停。"""
     if not page_needs_lift(records, page):
         return frozenset(), []
@@ -158,13 +161,19 @@ def lifted_on_page(book_id: str, page: int, excl_path: str | Path, records: dict
         elif cur_ids is not None and iid not in cur_ids:
             gone.append(iid)             # 现行切分没有这个格号（三国志07:20:1:2，该列无格）：排除行挡不到任何格，不停本页
         else:
-            bad.append(iid)              # 没 u、账里没这页、u 不在本页或对到多格：不猜格号
+            if unadoptable is not None and _col_of_id(iid) in alt_cols:
+                unadoptable.add(_col_of_id(iid))
+            else:
+                bad.append(iid)          # 没 u、账里没这页、u 不在本页或对到多格：不猜格号
     for iid, key in moved:               # u 挪到了别的格号，原格号还有格：排除行仍挡着原格，而它自己没被放开 → 不静默抹掉
         if iid in ok:
             continue
         col = _col_of_id(iid)
         if col is not None and col in alt_cols and _col_of_id(key) == col:   # 备选切法同列平移（后汉书18 p119 版心列，CV0 12-29）
             ok.add(iid)
+            continue
+        if unadoptable is not None and col in alt_cols:
+            unadoptable.add(col)
             continue
         bad.append(f"{iid}→u 现在在 {key}")
     if bad:                              # 书文是真字的排除格对不上 u：照旧排除就会抹成 □，所以本页停下，不静默（总管 12-28，全唐文 012／001）
