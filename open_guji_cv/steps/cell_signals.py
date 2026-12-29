@@ -193,10 +193,21 @@ _TRAIL_DEMOTE_ALIASES: dict[str, str] = {
     "ref_error_table": "ref_error",
 }
 
+#: 不可被后续 trail "+" 覆盖的锁定闸门（与 admit_rules.LOCKED 保持一致）。
+_LOCKED_TRAIL_GATES: frozenset[str] = frozenset({
+    "vis_ruling",
+    "human_unbound",
+    "human_skip",
+    "evict_review",
+    "ai_veto",
+    "table_hold",
+})
+
 #: 早期通道尝试或纯来历说明留下的疑问码：若格已被后续通道正式放行（admit=True）且未落 trail "-"，
 #: engine 不得把这些历史标签当成拦截型 SOFT_RISK 回溯打回待审；待审格（admit=False）仍保留全量 risk 标签。
 _EARLY_CHANNEL_DOUBTS: frozenset[str] = frozenset({
     "match_ref_diff",
+    "ref_lib_diff",
     "variant_indirect",
     "ref_lib_variant",
     "ref_lib_variant_indirect",
@@ -900,11 +911,22 @@ def _extract_tags(
     risks: set[str] = set()
     probes: set[str] = set()
 
-    # risks from trail "-" steps
+    # risks from trail "-" steps (consistent with admit_policy._evaluate_engine:
+    # non-locked gates later overridden by "+" do not emit stale risk tags;
+    # LOCKED_HOLD gates remain permanently locked).
+    last_gate_act: dict[str, str] = {}
+    locked_minus: set[str] = set()
     for name, act, _ch, _chan in trail:
-        if act == "-":
+        if act in ("-", "+"):
             canon_name = _TRAIL_DEMOTE_ALIASES.get(name, name)
+            last_gate_act[canon_name] = act
+            if act == "-" and canon_name in _LOCKED_TRAIL_GATES:
+                locked_minus.add(canon_name)
+    for canon_name, act in last_gate_act.items():
+        if act == "-":
             risks.add(f"risk:{canon_name}")
+    for canon_name in locked_minus:
+        risks.add(f"risk:{canon_name}")
 
     # risks from doubts
     resolved_blank_ink = source.channel == "blank_ink" and target_char is None
