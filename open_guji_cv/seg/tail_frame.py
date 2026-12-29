@@ -31,13 +31,16 @@ PITCH_RANGE = (0.82, 1.15)
 
 
 def eligible(cells, tail_idx: int, occ, n_body: int) -> bool:
-    """末格（按 y 排的最后一格）是框线格、其余格都有字、没有抬头格，且格位表说末格该有字。"""
+    """末格（按 y 排的最后一格）是框线格、其余格都有字、正文格号 1…N 齐全，且格位表说恰是 1…N 都有字（没有抬头）。
+    不看 `raised`：上版框认低了的页，首格只因高过框就带这个记号（後漢書 23:135）；表说没抬头却切出抬头格（格号 < 1）的也算，
+    那是同一毛病的另一面（三國志 01:57:3：字数齐而格号整列差一）。"""
     cs = sorted(cells, key=lambda c: float(c.y0))
-    if len(cs) < vp.MIN_CELLS or tail_idx != len(cs) - 1 or not occ or n_body not in occ:
+    if n_body < vp.MIN_CELLS or tail_idx != len(cs) - 1 or not occ:
         return False
-    if any(c.kind == "blank" or c.raised for c in cs[:-1]) or cs[-1].raised:
-        return False
-    return len({c.slot for c in cs}) == n_body and set(range(1, n_body + 1)) <= set(occ)
+    want = set(range(1, n_body + 1))
+    slots = {int(c.slot) for c in cs}
+    return (all(c.kind != "blank" for c in cs[:-1]) and int(cs[-1].slot) == n_body
+            and {s for s in slots if s >= 1} == want and len(slots) <= n_body + 2 and set(occ) == want)
 
 
 def _glyph_top(prof: np.ndarray, y0: float, period: float) -> int:
@@ -62,17 +65,20 @@ def _glyph_top(prof: np.ndarray, y0: float, period: float) -> int:
     return y0i + int(inside[0]) if len(inside) else y0i
 
 
-def propose(img: np.ndarray, cells, period: float, content_x=None) -> list[float] | None:
-    """重排后的 N+1 条格界；重排不出、或平均格高离谱返回 None。"""
+def propose(img: np.ndarray, cells, period: float, content_x=None, bottom: float | None = None) -> list[float] | None:
+    """`bottom`：末字墨不会低过这一行。首排的末格仍只框住版框线（末字格原来就连着上一条框线，三國志 18:119:1）时，拿那一格的上沿再排一次。
+    重排后的 N+1 条格界（N＝正文格数，末格格号）；重排不出、或平均格高离谱返回 None。"""
     cs = sorted(cells, key=lambda c: float(c.y0))
-    n = len({c.slot for c in cs})
+    n = int(cs[-1].slot)
     ink = ea.ink_mask(img if img.ndim == 2 else img.mean(axis=2))
     xa, xb = vp._content_window(ink.shape[1], content_x)
     body = ink[:, xa:xb]
     prof, cost = vp.boundary_cost_profile(body, period)
     top = _glyph_top(prof, cs[0].y0, period)
     last = [c for c in cs if c.kind != "blank" and c is not cs[-1]][-1]
-    a, b = int(last.y0), int(round(last.y1))
+    a, b = int(last.y0), int(round(last.y1 if bottom is None else min(last.y1, bottom)))
+    if b <= a:
+        return None
     ys = np.flatnonzero((prof[a:b] > vp.HEAD_TAIL_INK_LO) & (prof[a:b] < RULE_FRAC)) + a
     if not len(ys):
         return None

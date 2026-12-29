@@ -63,6 +63,18 @@ def test_eligible_needs_table_and_full_column():
     assert not tf.eligible(cells, N - 1, FULL, N)                # 中间有空格：不是满列
 
 
+def test_phantom_raised_cell_is_also_regridded():
+    """表说没抬头，却在列首多出一格抬头（格号 -1）、末格框住版框线：字数齐、格号整列差一，同样按 N 格重排。"""
+    g, spans = _img()
+    cells = _cells([10 + i * P for i in range(N + 1)] + [g.shape[0]])
+    for c, slot in zip(cells, [-1, *range(1, N + 1)]):
+        c.slot = slot
+    assert tf.eligible(cells, N, FULL, N)
+    b = tf.propose(g, cells, P)
+    assert len(b) == N + 1 and _hold_one_each(b, spans)
+    assert not tf.eligible(cells, N, FULL | {-1}, N)             # 表说有抬头：不归这里管
+
+
 def test_screen_reports_old_products():
     g, _ = _img()
     col = NS(cells=_cells([110 + i * P for i in range(N)] + [g.shape[0]]))

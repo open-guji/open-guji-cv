@@ -1344,7 +1344,7 @@ class RowSegmentStep(Step):
             # 抬头余量会让书名首字编成 -1、整列格号差一格），DP 加逐格掩码，夹注 / 正文格强制
             lay = _layout_row(layout, page, gc.col, p.layout_gap_cols_empty, p.layout_tail_empty) if not human_col else None
             in_table = lay is not None
-            occ_tab = set(lay["slots"]) if in_table else set()      # 表原说的占位（后面可能改取无先验格网、lay 清掉）
+            occ_tab = set(lay["slots"]) if in_table and not lay.get("raised") else set()      # 表原说的占位（后面可能改取无先验格网、lay 清掉）
             top_slack = gc.top_slack
             lay_kw: dict = {}
             forced_jz = book_forced_jz.get((page, gc.col))
@@ -1877,22 +1877,29 @@ class RowSegmentStep(Step):
             r_explore = getattr(r, "_explore", None)       # 主切法试切时的参数（`alt_k` 的 judge／nojudge 备选照着重切）
             r = _finalize(r)
             if p.tail_frame_regrid and occ_tab and lay_cuts is None and not human_col and auto_slots is None \
-                    and slot_override is None and not n_raised_col and r_explore is not None:
+                    and slot_override is None and hr_verdict is None and r_explore is not None:
                 from ..seg import tail_frame as _tf
                 g_tf = img if img.ndim == 2 else img.mean(axis=2)
                 cs_tf = sorted(r.cells, key=lambda c_: c_.y0)
-                hit_tf = _frame_only_edge_cells(g_tf, [(c_.y0, c_.y1) for c_ in cs_tf], gc.content_x, gc.border_top,
-                                                r.bottom_bar_y if r.bottom_bar_y is not None else gc.border_bottom,
-                                                gate.period, INK_THRESHOLD, near_frac=p.frame_edge_near, rules=True)
-                if max(hit_tf, default=-1) == len(cs_tf) - 1 and _tf.eligible(r.cells, len(cs_tf) - 1, occ_tab, n_body_col):
+                bot_tf = r.bottom_bar_y if r.bottom_bar_y is not None else gc.border_bottom
+                tail_hit = lambda ys_: max(_frame_only_edge_cells(g_tf, ys_, gc.content_x, gc.border_top, bot_tf, gate.period, INK_THRESHOLD,
+                                                                  near_frac=p.frame_edge_near, rules=True), default=-1) == len(ys_) - 1
+                if tail_hit([(c_.y0, c_.y1) for c_ in cs_tf]) and _tf.eligible(r.cells, len(cs_tf) - 1, occ_tab, n_body_col):
                     b_tf = _tf.propose(g_tf, r.cells, gate.period, gc.content_x)
-                    r_tf = None if b_tf is None else _seg(n_body_col, r_explore[1], bounds=b_tf)
+                    if b_tf is not None and tail_hit(list(zip(b_tf, b_tf[1:]))):      # 末格还是框线：末字墨止于这格上沿，再排一次
+                        b_tf = _tf.propose(g_tf, r.cells, gate.period, gc.content_x, bottom=b_tf[-2])
+                        if b_tf is not None and tail_hit(list(zip(b_tf, b_tf[1:]))):
+                            b_tf = None
+                    alt_tf = r_explore[1] if not n_raised_col else (0, gc.top_slack, {}, None, None)
+                    r_tf = None if b_tf is None else _seg(n_body_col, alt_tf, bounds=b_tf)
                     bad_tf = lambda cells_: (_split_chars(img, cells_, gate.period, INK_THRESHOLD), _uneven(cells_, gate.period))
                     if r_tf is not None and sum(bad_tf(r_tf.cells)) <= sum(bad_tf(r.cells)) \
                             and not any(c_.kind == "blank" for c_ in r_tf.cells):
                         was_ = bad_tf(r.cells)
                         r_explore = getattr(r_tf, "_explore", None)
                         r = _finalize(r_tf)
+                        n_raised_col = 0
+                        base = dict(base, n_raised=0)
                         prior_flags = list(prior_flags) + [
                             f"{_tf.FLAG}：末格只框住版框线、其余全满，按首末墨重排 {n_body_col} 格（劈字／格高不匀 "
                             f"{'/'.join(map(str, was_))}→{'/'.join(map(str, bad_tf(r.cells)))}）"]
