@@ -66,7 +66,7 @@ layouts:
     # 正文页与 grid 完全相同；`page_kinds.table`（整页）、`table_cols`（半文半表页按列）点名的表格另走三步：
     #   border_detect_gate.table_grid  定横竖线和单元格
     #   table_chars                    格内切字，字框以合成列号（≥1000000）并进 char_index，识字、定字照常
-    #   table_order                    认出字以后重定格内读序，分出注
+    #   table_order                    认出字以后重定格内读序，分出注；拿两书小字形库再认一遍，和字形库匹配合起来定字
     # 三步的开关在这里一起开，册配置只写 `layout: grid_table`。放行仍一律退回待审（`table_hold_pass`）。
     slots:
       layout: [border_detect]
@@ -77,4 +77,4 @@ layouts:
     params:
       border_detect_gate: {table_grid: true}
       table_chars: {enabled: true}
-      table_order: {enabled: true}
+      table_order: {enabled: true, reader: table_reader_v1}
