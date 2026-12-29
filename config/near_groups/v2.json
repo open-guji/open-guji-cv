@@ -20,20 +20,20 @@
   "none": "没有字形证据（只因异体关系登记）"
  },
  "font_tau": 0.988,
- "n_groups": 1431,
+ "n_groups": 1434,
  "n_registry": 191,
- "n_pair_groups": 1240,
- "n_pairs": 1433,
+ "n_pair_groups": 1243,
+ "n_pairs": 1436,
  "n_by_type": {
   "near": 542,
-  "variant": 889
+  "variant": 892
  },
  "n_groups_by_src": {
   "font": 68,
   "hand": 33,
   "human": 39,
   "near_groups": 521,
-  "pairkind_v": 248,
+  "pairkind_v": 251,
   "registry": 191,
   "shape": 794
  },
@@ -42,11 +42,11 @@
   "hand": 33,
   "human": 43,
   "near_groups": 572,
-  "pairkind_v": 251,
+  "pairkind_v": 254,
   "shape": 794
  },
  "n_pairs_by_class": {
-  "same": 719,
+  "same": 722,
   "one": 160,
   "related": 66,
   "veto": 113,
@@ -57,7 +57,7 @@
   "ids": 533,
   "books": 95,
   "hand": 549,
-  "none": 116
+  "none": 119
  },
  "books": [],
  "groups": {
@@ -59997,6 +59997,49 @@
    ],
    "type": "variant"
   },
+  "p:関關": {
+   "chars": [
+    "関",
+    "關"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "関關": {
+     "dict": {
+      "class": "same",
+      "fams": [
+       "hydzd",
+       "moe",
+       "unihan",
+       "yitizi"
+      ],
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
+   "src": [
+    "pairkind_v"
+   ],
+   "type": "variant"
+  },
   "p:閣閤": {
    "chars": [
     "閣",
@@ -60262,6 +60305,39 @@
    ],
    "type": "near"
   },
+  "p:闗𮤚": {
+   "chars": [
+    "闗",
+    "𮤚"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "闗𮤚": {
+     "dict": {
+      "class": "same",
+      "human": "V"
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
+   "src": [
+    "pairkind_v"
+   ],
+   "type": "variant"
+  },
   "p:闘鬪": {
    "chars": [
     "闘",
@@ -60334,6 +60410,43 @@
    },
    "src": [
     "shape"
+   ],
+   "type": "variant"
+  },
+  "p:關𮤚": {
+   "chars": [
+    "關",
+    "𮤚"
+   ],
+   "handling": {
+    "methods": [
+     "pair_clf",
+     "group_disc"
+    ],
+    "context": false,
+    "aspect": false,
+    "action": "evidence",
+    "threshold": null
+   },
+   "methods": [],
+   "pairs": {
+    "關𮤚": {
+     "dict": {
+      "class": "same",
+      "human": "V",
+      "other": [
+       "related",
+       "variant?"
+      ]
+     },
+     "scope": "none",
+     "src": [
+      "pairkind_v"
+     ]
+    }
+   },
+   "src": [
+    "pairkind_v"
    ],
    "type": "variant"
   },
@@ -62925,5 +63038,492 @@
    ],
    "type": "near"
   }
- }
+ },
+ "families": [
+  {
+   "chars": "㓂宼寇𡨥",
+   "groups": [
+    "cp_kou4",
+    "kgc",
+    "p:寇𡨥"
+   ]
+  },
+  {
+   "chars": "㕘参參叅",
+   "groups": [
+    "can",
+    "p:参參"
+   ]
+  },
+  {
+   "chars": "㙯蓺藝",
+   "groups": [
+    "p:㙯藝",
+    "p:蓺藝"
+   ]
+  },
+  {
+   "chars": "㜸孼孽",
+   "groups": [
+    "p:㜸孽",
+    "p:孼孽"
+   ]
+  },
+  {
+   "chars": "㢘亷廉",
+   "groups": [
+    "cp_lian2b",
+    "p:㢘廉"
+   ]
+  },
+  {
+   "chars": "㬥暴𭧂",
+   "groups": [
+    "p:㬥暴",
+    "p:暴𭧂"
+   ]
+  },
+  {
+   "chars": "㷀焭煢",
+   "groups": [
+    "p:㷀煢",
+    "p:焭煢"
+   ]
+  },
+  {
+   "chars": "䇿策筞筴",
+   "groups": [
+    "cek",
+    "p:策筞",
+    "p:策筴"
+   ]
+  },
+  {
+   "chars": "䕫夔虁",
+   "groups": [
+    "kui",
+    "p:夔虁"
+   ]
+  },
+  {
+   "chars": "䜿竪豎",
+   "groups": [
+    "cp_shu4c",
+    "p:竪豎"
+   ]
+  },
+  {
+   "chars": "䝉蒙𫎇",
+   "groups": [
+    "p:䝉蒙",
+    "p:䝉𫎇"
+   ]
+  },
+  {
+   "chars": "䟽疎疏",
+   "groups": [
+    "p:䟽疎",
+    "p:疎疏",
+    "shu"
+   ]
+  },
+  {
+   "chars": "䧟陥陷",
+   "groups": [
+    "p:陥陷",
+    "xian"
+   ]
+  },
+  {
+   "chars": "䨇雙𩀱",
+   "groups": [
+    "cp_shuang1",
+    "p:雙𩀱"
+   ]
+  },
+  {
+   "chars": "両两兩",
+   "groups": [
+    "p:両兩",
+    "p:两兩"
+   ]
+  },
+  {
+   "chars": "並并幷竝",
+   "groups": [
+    "p:並并",
+    "p:並竝",
+    "p:并幷"
+   ]
+  },
+  {
+   "chars": "从従從",
+   "groups": [
+    "p:从從",
+    "p:従從"
+   ]
+  },
+  {
+   "chars": "候𠉀𠋫",
+   "groups": [
+    "hou"
+   ]
+  },
+  {
+   "chars": "兹玆茲",
+   "groups": [
+    "p:兹玆",
+    "p:兹茲"
+   ]
+  },
+  {
+   "chars": "凈浄淨",
+   "groups": [
+    "p:凈淨",
+    "p:浄淨"
+   ]
+  },
+  {
+   "chars": "凉涼鿌",
+   "groups": [
+    "p:凉涼",
+    "p:涼鿌"
+   ]
+  },
+  {
+   "chars": "刧刼劫",
+   "groups": [
+    "p:刧刼",
+    "p:刧劫",
+    "p:刼劫"
+   ]
+  },
+  {
+   "chars": "勅勑𠡠",
+   "groups": [
+    "p:勅勑",
+    "p:勑𠡠"
+   ]
+  },
+  {
+   "chars": "厩廄廏廐",
+   "groups": [
+    "p:厩廐",
+    "p:廄廏",
+    "p:廏廐"
+   ]
+  },
+  {
+   "chars": "厯歴歷",
+   "groups": [
+    "p:厯歷",
+    "p:歴歷"
+   ]
+  },
+  {
+   "chars": "叠曡疉疊",
+   "groups": [
+    "p:叠疊",
+    "p:曡疊",
+    "p:疉疊"
+   ]
+  },
+  {
+   "chars": "吳吴呉",
+   "groups": [
+    "p:吳吴",
+    "p:吳呉"
+   ]
+  },
+  {
+   "chars": "囘回囬",
+   "groups": [
+    "huiq",
+    "p:回囬"
+   ]
+  },
+  {
+   "chars": "奨奬獎",
+   "groups": [
+    "p:奨奬",
+    "p:奬獎"
+   ]
+  },
+  {
+   "chars": "娛娯娱",
+   "groups": [
+    "p:娛娯",
+    "p:娛娱"
+   ]
+  },
+  {
+   "chars": "寑寝寢",
+   "groups": [
+    "p:寑寝",
+    "p:寑寢",
+    "p:寝寢"
+   ]
+  },
+  {
+   "chars": "寕寜寧",
+   "groups": [
+    "ning",
+    "p:寕寜",
+    "p:寕寧"
+   ]
+  },
+  {
+   "chars": "嵗歲歳𡻕",
+   "groups": [
+    "p:嵗𡻕",
+    "p:歲歳",
+    "p:歲𡻕",
+    "sui"
+   ]
+  },
+  {
+   "chars": "嶲巂雟",
+   "groups": [
+    "p:嶲巂",
+    "p:巂雟"
+   ]
+  },
+  {
+   "chars": "廻迴逥",
+   "groups": [
+    "p:廻迴",
+    "p:廻逥",
+    "p:迴逥"
+   ]
+  },
+  {
+   "chars": "彝彞𢑱𢑴",
+   "groups": [
+    "yi_560"
+   ]
+  },
+  {
+   "chars": "征徴徵",
+   "groups": [
+    "p:征徵",
+    "zheng"
+   ]
+  },
+  {
+   "chars": "徇殉狥",
+   "groups": [
+    "p:徇狥",
+    "p:殉狥"
+   ]
+  },
+  {
+   "chars": "戯戱戲",
+   "groups": [
+    "p:戯戲",
+    "p:戱戲"
+   ]
+  },
+  {
+   "chars": "戶户戸",
+   "groups": [
+    "p:戶户",
+    "p:戶戸",
+    "p:户戸"
+   ]
+  },
+  {
+   "chars": "扺抵牴",
+   "groups": [
+    "di",
+    "p:抵牴"
+   ]
+  },
+  {
+   "chars": "捴揔摠緫縂總",
+   "groups": [
+    "p:捴摠",
+    "p:揔總",
+    "p:摠總",
+    "p:緫總",
+    "p:縂總"
+   ]
+  },
+  {
+   "chars": "揺搖摇",
+   "groups": [
+    "p:揺搖",
+    "p:揺摇",
+    "p:搖摇"
+   ]
+  },
+  {
+   "chars": "携擕攜𢹂",
+   "groups": [
+    "cp_xie2",
+    "p:携攜",
+    "p:擕攜"
+   ]
+  },
+  {
+   "chars": "敶陣陳",
+   "groups": [
+    "p:敶陳",
+    "p:陣陳"
+   ]
+  },
+  {
+   "chars": "无橆無",
+   "groups": [
+    "p:无無",
+    "p:橆無"
+   ]
+  },
+  {
+   "chars": "曜燿耀",
+   "groups": [
+    "p:曜燿",
+    "p:曜耀",
+    "p:燿耀"
+   ]
+  },
+  {
+   "chars": "欝鬰鬱",
+   "groups": [
+    "cp_yu4",
+    "p:欝鬱"
+   ]
+  },
+  {
+   "chars": "汚污洿",
+   "groups": [
+    "p:汚污",
+    "p:汚洿"
+   ]
+  },
+  {
+   "chars": "涅湼𣵀",
+   "groups": [
+    "p:涅湼",
+    "p:涅𣵀"
+   ]
+  },
+  {
+   "chars": "潛潜濳",
+   "groups": [
+    "p:潛潜",
+    "p:潛濳"
+   ]
+  },
+  {
+   "chars": "畆畝𤱔",
+   "groups": [
+    "p:畆畝",
+    "p:畝𤱔"
+   ]
+  },
+  {
+   "chars": "發𤼲𤼵",
+   "groups": [
+    "fa",
+    "p:發𤼲",
+    "p:𤼲𤼵"
+   ]
+  },
+  {
+   "chars": "皋皐臯",
+   "groups": [
+    "p:皋皐",
+    "p:皋臯",
+    "p:皐臯"
+   ]
+  },
+  {
+   "chars": "皷鼓鼔",
+   "groups": [
+    "p:皷鼓",
+    "p:皷鼔",
+    "p:鼓鼔"
+   ]
+  },
+  {
+   "chars": "盖葢蓋",
+   "groups": [
+    "gai",
+    "p:盖蓋"
+   ]
+  },
+  {
+   "chars": "累絫纍",
+   "groups": [
+    "p:累絫",
+    "p:累纍"
+   ]
+  },
+  {
+   "chars": "繈繦襁",
+   "groups": [
+    "p:繈繦",
+    "p:繈襁"
+   ]
+  },
+  {
+   "chars": "聴聼聽",
+   "groups": [
+    "p:聴聼",
+    "p:聴聽",
+    "p:聼聽"
+   ]
+  },
+  {
+   "chars": "虗虚虛",
+   "groups": [
+    "cp_xu1",
+    "p:虗虛"
+   ]
+  },
+  {
+   "chars": "裦褒襃",
+   "groups": [
+    "p:裦褒",
+    "p:裦襃",
+    "p:褒襃"
+   ]
+  },
+  {
+   "chars": "郷鄉鄊鄕",
+   "groups": [
+    "p:郷鄉",
+    "p:郷鄕",
+    "p:鄉鄊",
+    "xiang"
+   ]
+  },
+  {
+   "chars": "関闗關𮤚",
+   "groups": [
+    "guanm",
+    "p:関闗",
+    "p:関關",
+    "p:闗𮤚",
+    "p:關𮤚"
+   ]
+  },
+  {
+   "chars": "隐隠隱𨼆",
+   "groups": [
+    "cp_yin3b",
+    "p:隐隠"
+   ]
+  },
+  {
+   "chars": "隷隸𨽻𨽾",
+   "groups": [
+    "li",
+    "p:隷隸",
+    "p:隷𨽻",
+    "p:隷𨽾",
+    "p:隸𨽻"
+   ]
+  }
+ ]
 }

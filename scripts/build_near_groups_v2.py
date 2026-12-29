@@ -618,7 +618,36 @@ def build(reg: list[dict], pairs: dict[str, dict], book_pairs: dict[str, tuple[d
         "n_pairs_by_scope": n_scope,
         "books": sorted(set(book_pairs) | set(book_gn)),
         "groups": groups,
+        "families": same_families(groups),
     }
+
+
+def same_families(groups: dict) -> list[dict]:
+    """同字家族（12-29 用户：很多不是两个字一组，要合并）：`dict.class` 为 same 的字对连起来的连通块，3 字以上的列出，
+    带它横跨的组 id。只是派生给看的（选字页、训练按家族取候选写法），判法、组 id、模型都不变；现役读口不读它。"""
+    par: dict[str, str] = {}
+
+    def find(x: str) -> str:
+        par.setdefault(x, x)
+        while par[x] != x:
+            par[x] = par[par[x]]
+            x = par[x]
+        return x
+
+    edges = []
+    for gid, g in groups.items():
+        for pk, r in (g.get("pairs") or {}).items():
+            if len(pk) == 2 and (r.get("dict") or {}).get("class") == "same":
+                edges.append((pk, gid))
+                par[find(pk[0])] = find(pk[1])
+    chars: dict[str, set] = {}
+    gids: dict[str, set] = {}
+    for pk, gid in edges:
+        root = find(pk[0])
+        chars.setdefault(root, set()).update(pk)
+        gids.setdefault(root, set()).add(gid)
+    fams = [{"chars": "".join(sorted(cs)), "groups": sorted(gids[r])} for r, cs in chars.items() if len(cs) >= 3]
+    return sorted(fams, key=lambda f: f["chars"])
 
 
 def build_from_repo(pair_clf: dict[str, Path] | None = None, glyph_near: dict[str, Path] | None = None) -> dict:
