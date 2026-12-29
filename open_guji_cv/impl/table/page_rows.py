@@ -29,6 +29,7 @@ CLEAR = 0.30           # 往两头外推的线，有线墨处上下都空着的�
 V_RUN = 0.80           # 竖线的沿线连续率下限
 V_DASH = 0.65          # 断断续续的竖线：连续率到它、又几乎不穿字（DASH_X）也算
 V_BARE, V_EVEN, V_PLAIN = 0.28, 0.45, 0.4    # 印得很淡、断成虚点的竖线：沿线有墨而左右都空着的比例到 V_BARE，分二十四段有这么多段见得到，又几乎不穿字，也算；到 V_PLAIN 的，字压着线也不怕
+V_BAR = 0.03           # 淡竖线上，被两头都很短的横段穿过的行最多占这么多（一串笔画很细的「十」对得太齐，两旁也空）
 V_W = 14               # 竖线的粗细上限（页宽 1788 下的像素，取沿线中位数）；粗版框的边不是竖线，旁边的细内框线才是
 SEEN = 0.55            # 单栏连续率不到它＝这一栏没看见
 FAIR = 0.33            # 虚线（断断续续、墨淡）的整页连续率下限；要正好落在等距位置上才算
@@ -330,7 +331,9 @@ def page_vlines(ink: np.ndarray, ft: int, fb: int, peaks: list[tuple[float, floa
         run = float(np.mean(see.any("ink", 1, xs - 2, xs + 3, ys)))
         cross = float(np.mean(see.any("core", 1, xs - sc(12), xs - sc(5), ys) & see.any("core", 1, xs + sc(6), xs + sc(13), ys)))
         bare = (see.any("ink", 1, xs - 2, xs + 3, ys) & ~see.any("ink", 1, xs - sc(12), xs - sc(5), ys) & ~see.any("ink", 1, xs + sc(6), xs + sc(13), ys))
-        faint = bare.mean() >= V_BARE and np.mean([q.mean() >= 0.15 for q in np.array_split(bare, 24)]) >= V_EVEN
+        bar = (see.any("ink", 1, xs - sc(12), xs - sc(5), ys) & see.any("ink", 1, xs + sc(6), xs + sc(13), ys)
+               & ~see.any("ink", 1, xs - sc(60), xs - sc(45), ys) & ~see.any("ink", 1, xs + sc(46), xs + sc(61), ys))
+        faint = bar.mean() <= V_BAR and bare.mean() >= V_BARE and np.mean([q.mean() >= 0.15 for q in np.array_split(bare, 24)]) >= V_EVEN
         if (run >= V_RUN and cross < CROSS or (run >= V_DASH or faint) and cross < (CROSS if faint and bare.mean() >= V_PLAIN else DASH_X)) and _width(solid, ys[::8], xs[::8]) <= sc(V_W):
             found.append((float(xb), float(sb), run))
     out: list[tuple[float, float, float]] = []
