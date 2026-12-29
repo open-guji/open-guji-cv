@@ -274,6 +274,15 @@ def test_variant_pair_inside_near_group_is_variant_but_only_whitelist_is_held():
         assert not is_variant_hold_pair(a, b), (a, b)
 
 
+def test_near_group_variants_follow_pairs_table(monkeypatch):
+    """先用换过的字对表算一次，还原后不能拿到旧结果（全套并行时曾因此误红）。"""
+    from open_guji_cv.steps import admit_risks as R
+    with monkeypatch.context() as m:
+        m.setattr(R, "_pairs", lambda: (frozenset(), frozenset()))
+        assert R._near_group_variants() == frozenset()
+    assert frozenset("賓賔") in R._near_group_variants()
+
+
 def test_near_variant_hold_pair_demotes_ref_form_to_review():
     rec, run = _fake("match_ref", [("宮", 0.9637), ("宫", 0.9400)], ch="宫")
     assert run() == 1 and not rec.admit and "variant_tie" in rec.doubts

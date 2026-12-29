@@ -52,12 +52,16 @@ def _pairs() -> tuple[frozenset, frozenset]:
     return frozenset(allp), frozenset(var)
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=4)
+def _near_group_variants_of(var: frozenset, reg) -> frozenset:
+    return frozenset(p for p in var if reg.in_near_group(*sorted(p)))
+
+
 def _near_group_variants() -> frozenset:
-    """定性是异体、却同在一个形近组里的对（愼慎、㓂寇 等）。`ref_only_form` 量过的范围不含它们（2026-12-28 前按组判，它们算形近），照旧只记不拦。"""
+    """定性是异体、却同在一个形近组里的对（愼慎、㓂寇 等）。`ref_only_form` 量过的范围不含它们（2026-12-28 前按组判，它们算形近），照旧只记不拦。
+    按当时的字对表与登记表取缓存：`_pairs` 换过就重算，不会把先算的一份留给后来的调用方。"""
     from ..groups.near_registry import load
-    reg = load()
-    return frozenset(p for p in _pairs()[1] if reg.in_near_group(*sorted(p)))
+    return _near_group_variants_of(_pairs()[1], load())
 
 
 #: 库首位证据按「首位－次位（登记异体）」分差分段给权重（CV4 12-23 康熙03 曲线，协调者采纳；参数 `ref_only_form.gap_weights` 可覆盖）：
