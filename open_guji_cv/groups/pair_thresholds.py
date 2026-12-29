@@ -122,19 +122,33 @@ def pick_threshold(p: np.ndarray, y: np.ndarray, kind: str, prm: dict | None = N
     return float(lg[o][ok.max()]) + float(prm["margin_same"])
 
 
-def _oof(X: np.ndarray, y: np.ndarray, fold: np.ndarray) -> np.ndarray:
+def _scale_concat(X: np.ndarray, tr_mask: np.ndarray, va_mask: np.ndarray | None,
+                  extra_X: np.ndarray | None, extra_scale: float):
+    if extra_X is None:
+        return X[tr_mask], (X[va_mask] if va_mask is not None else None)
+    mu = extra_X[tr_mask].mean(0)
+    sd = extra_X[tr_mask].std(0) + 1e-6
+    Xtr = np.hstack([X[tr_mask], ((extra_X[tr_mask] - mu) / sd) * extra_scale])
+    Xva = np.hstack([X[va_mask], ((extra_X[va_mask] - mu) / sd) * extra_scale]) if va_mask is not None else None
+    return Xtr, Xva
+
+
+def _oof(X: np.ndarray, y: np.ndarray, fold: np.ndarray,
+         extra_X: np.ndarray | None = None, extra_scale: float = PC.EXTRA_SCALE) -> np.ndarray:
     """按折留出的概率；某折训练部分有一形不到 2 例时那折留空（nan）。"""
     out = np.full(len(y), np.nan)
     for f in np.unique(fold):
         tr = fold != f
         if min(int(y[tr].sum()), int((~y[tr]).sum())) < 2:
             continue
-        w, b = PC._fit_lr(X[tr], y[tr])
-        out[~tr] = PC._prob(w, b, X[~tr])
+        Xtr, Xva = _scale_concat(X, tr, ~tr, extra_X, extra_scale)
+        w, b = PC._fit_lr(Xtr, y[tr])
+        out[~tr] = PC._prob(w, b, Xva)
     return out
 
 
-def _nested(X: np.ndarray, y: np.ndarray, fold: np.ndarray, kind: str, prm: dict | None = None) -> dict:
+def _nested(X: np.ndarray, y: np.ndarray, fold: np.ndarray, kind: str, prm: dict | None = None,
+            extra_X: np.ndarray | None = None, extra_scale: float = PC.EXTRA_SCALE) -> dict:
     """外层按折留出；门槛只用外层训练部分的内层折外分数定。返回 {n, give, give_err}。"""
     prm = prm or defaults()
     n = g = ge = 0
@@ -148,11 +162,13 @@ def _nested(X: np.ndarray, y: np.ndarray, fold: np.ndarray, kind: str, prm: dict
         inner = fold[tr]
         if len(np.unique(inner)) < 2:
             continue
-        t = pick_threshold(_oof(X[tr], y[tr], inner), y[tr], kind, prm)
+        ex_tr = extra_X[tr] if extra_X is not None else None
+        t = pick_threshold(_oof(X[tr], y[tr], inner, extra_X=ex_tr, extra_scale=extra_scale), y[tr], kind, prm)
         if not math.isfinite(t):
             continue
-        w, b = PC._fit_lr(X[tr], y[tr])
-        p = np.clip(PC._prob(w, b, X[te]), 1e-9, 1 - 1e-9)
+        Xtr, Xte = _scale_concat(X, tr, te, extra_X, extra_scale)
+        w, b = PC._fit_lr(Xtr, y[tr])
+        p = np.clip(PC._prob(w, b, Xte), 1e-9, 1 - 1e-9)
         lg = np.abs(np.log(p / (1 - p)))
         give = lg >= t
         g += int(give.sum())
@@ -160,7 +176,9 @@ def _nested(X: np.ndarray, y: np.ndarray, fold: np.ndarray, kind: str, prm: dict
     return {"n": n, "give": g, "give_err": ge}
 
 
-def rethreshold_pair(rec: dict, X: np.ndarray, y: np.ndarray, fold: np.ndarray, kind: str, prm: dict | None = None) -> dict:
+def rethreshold_pair(rec: dict, X: np.ndarray, y: np.ndarray, fold: np.ndarray, kind: str,
+                     prm: dict | None = None, extra_X: np.ndarray | None = None,
+                     extra_scale: float = PC.EXTRA_SCALE) -> dict:
     """一对字按新定法改 `p_min`、`tier`，加 `th` 记录。只动档 2、3 的对（档 0、1、context 原样返回）。
     `prm`＝`params_for` 给的参数（缺省＝`defaults()`；给了就记进 `th.params`）。`prm.off` 真＝停用；`prm.p_min`＝钉死门槛
     （档仍按留出定：钉的门槛没有留出证据，留出不合格的对钉了也只到档 2）。"""
@@ -181,8 +199,8 @@ def rethreshold_pair(rec: dict, X: np.ndarray, y: np.ndarray, fold: np.ndarray, 
         th["why"] = "每形刻例不够或册太少"
         rec.update(p_min=NO_GIVE, tier=2, th=th)
         return rec
-    t = pick_threshold(_oof(X, y, fold), y, kind, prm)
-    nest = _nested(X, y, fold, kind, prm)
+    t = pick_threshold(_oof(X, y, fold, extra_X=extra_X, extra_scale=extra_scale), y, kind, prm)
+    nest = _nested(X, y, fold, kind, prm, extra_X=extra_X, extra_scale=extra_scale)
     th["nested"] = nest
     rate = nest["give_err"] / nest["give"] if nest["give"] else 0.0
     ok = math.isfinite(t) and nest["give"] and not (kind == "same" and rate > float(prm["stop_same"]))
@@ -205,10 +223,13 @@ def rethreshold_pair(rec: dict, X: np.ndarray, y: np.ndarray, fold: np.ndarray, 
     return rec
 
 
-def rethreshold(model: dict, exemplars: dict, emb: dict, fold_of, kind_of, cfg: dict | None = None, group_of=None) -> dict:
+def rethreshold(model: dict, exemplars: dict, emb: dict, fold_of, kind_of, cfg: dict | None = None,
+                group_of=None, extra_emb: dict | None = None) -> dict:
     """整份模型按新定法重定门槛。`exemplars`、`emb`、`fold_of` 同 `pair_clf.build`；`kind_of(甲, 乙)` → "diff"／"same"／None
     （None＝不改这一对）。`cfg`＝门槛设置（见模块说明，None＝全用缺省、模型逐字与加这一层之前相同）；
-    `group_of(甲, 乙)` → 该对所在登记表组号的序列（给字组层用）。返回新模型，顶层加 `thresholds: "per_pair/1"`。"""
+    `group_of(甲, 乙)` → 该对所在登记表组号的序列（给字组层用）。
+    `extra_emb`：{样本 id: 附加特征向量}，用于带 `extra="bar6"` 的对；未提供时保留原条目不重算，避免丢特征。
+    返回新模型，顶层加 `thresholds: "per_pair/1"`。"""
     if cfg is not None:
         check_config(cfg)
     out = dict(model)
@@ -221,11 +242,18 @@ def rethreshold(model: dict, exemplars: dict, emb: dict, fold_of, kind_of, cfg: 
         if kind is None or not ids:
             pairs[k] = rec
             continue
+        extra_X = None
+        extra_scale = float(rec.get("extra_scale", PC.EXTRA_SCALE))
+        if rec.get("extra") == PC.EXTRA_BAR6:
+            if not extra_emb or not all(i in extra_emb for i in ids):
+                pairs[k] = rec
+                continue
+            extra_X = np.stack([np.asarray(extra_emb[i], dtype=np.float64) for i in ids])
         X = np.stack([np.asarray(emb[i], dtype=np.float64) for i in ids])
         y = np.array([src[i] == b for i in ids])
         fold = np.array([fold_of(i) for i in ids])
         prm = None if cfg is None else params_for(cfg, a, b, kind, tuple(group_of(a, b)) if group_of else ())
-        pairs[k] = rethreshold_pair(rec, X, y, fold, kind, prm)
+        pairs[k] = rethreshold_pair(rec, X, y, fold, kind, prm, extra_X=extra_X, extra_scale=extra_scale)
     out["pairs"] = pairs
     out["thresholds"] = "per_pair/1"
     if cfg is not None:
