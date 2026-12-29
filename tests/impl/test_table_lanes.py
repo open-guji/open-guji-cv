@@ -131,3 +131,17 @@ def test_drop_remnants_keeps_last_stroke_of_two():
         return drop_remnants(u, EM, 5, 125, 390, 14, 9)[104:104 + t, 95:180].all()
     assert cell()
     assert not cell(short=False) and not cell(side=True) and not cell(t=3)
+
+
+def test_drop_remnants_keeps_first_stroke_of_two():
+    """矮格里单独一个「二」：头一笔贴着上边，正下方不远处有一道更长的横，留着；左右还有横段的（虚线）、下面没有字的，去掉。"""
+    def cell(long=True, side=False):
+        u = np.zeros((130, 400), bool)
+        u[24:34, 110:165] = True
+        if long:
+            u[76:88, 90:182] = True
+        if side:
+            u[25:31, 190:250] = True
+        return drop_remnants(u, EM, 5, 125, 390, 14, 9)[24:34, 110:165].all()
+    assert cell()
+    assert not cell(long=False) and not cell(side=True)

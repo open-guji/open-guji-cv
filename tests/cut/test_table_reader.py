@@ -134,6 +134,16 @@ def test_clear_character_left_out_gets_a_box():
     assert reader.missed(m, 45.0, [left, (65, 10, 105, 50)], _wide) == []
 
 
+def test_dim_character_left_out_needs_a_lead():
+    """印得淡的字：一个字大小、比第二像的高出一截才补；越不像，要高出的越多。"""
+    m, left = _two(20), (5, 10, 45, 50)
+
+    def got(s, second, box=[(65, 10, 105, 50)]):
+        return reader.missed(m, 45.0, [left], lambda r, bs: [[("行", s), ("竹", second)] if b in box else [] for b in bs])
+    assert got(0.79, 0.70) == got(0.75, 0.62) == [(65, 10, 105, 50)]
+    assert got(0.79, 0.73) == got(0.75, 0.66) == got(0.73, 0.40) == []
+
+
 def test_two_left_out_side_by_side_get_two_boxes():
     m = np.zeros((60, 200), bool)
     m[10:50, 5:45] = True

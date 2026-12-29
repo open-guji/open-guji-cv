@@ -37,7 +37,7 @@ WIDE, SIDE = 1.25, 0.35      # 宽过这么多字身的才试左右分；分开�
 PLAIN = 0.8          # 左右分开的两边，都要像到这个程度
 CLEAR = 0.88         # 补漏的，要像到这个程度
 DIGIT, MID = 0.8, 0.5        # 居中的大数字（中心离格子中线不到 `MID` 个字身）和「一」，像到这个程度就补
-DIM, AHEAD, ALONE = 0.78, 0.08, (0.6, 1.25)     # 一个字大小（长宽都在这几个字身之间）、比第二像的高出 `AHEAD` 的，像到 `DIM` 就补
+DIM, ALONE = ((0.78, 0.08), (0.74, 0.12)), (0.5, 1.25)     # 一个字大小（长宽都在这几个字身之间）的，像到这么多、又比第二像的高出这么多，就补
 LARGE = 2.2          # 补的框最大几个字身（居中的「一」「八」很宽）
 BARE = 0.5           # 一块墨有这么多没被框住，算漏了
 JOIN = (0.1, 0.4)    # 隔开不到这么多字身的墨算一块；「八」两笔离得远，松紧各试一次
@@ -294,8 +294,9 @@ def _worth(b: Box, r: Read, width: int, em: float, top: int, bot: int, alone: bo
     w, h = (b[2] - b[0]) / em, (b[3] - b[1]) / em
     big = abs((b[0] + b[2]) / 2 - width / 2) <= MID * em and max(w, h) >= 1
     if c != ONE:
-        lone = ALONE[0] <= min(w, h) and max(w, h) <= ALONE[1] and s - (r[1][1] if len(r) > 1 else 0) >= AHEAD
-        return c not in SCRAP and s >= (DIGIT if big and c in DIGITS else DIM if lone else CLEAR)
+        lead = s - (r[1][1] if len(r) > 1 else 0)
+        lone = ALONE[0] <= min(w, h) and max(w, h) <= ALONE[1] and any(s >= a and lead >= b for a, b in DIM)
+        return c not in SCRAP and (lone or s >= (DIGIT if big and c in DIGITS else CLEAR))
     return s >= DIGIT and (big or not alone) and b[2] - b[0] >= max(SPAN * em, 2 * (b[3] - b[1])) and b[3] - b[1] >= max(BOLD * em, 0.1 * (b[2] - b[0])) and b[1] - top >= RIM * em and bot - b[3] >= RIM * em
 
 

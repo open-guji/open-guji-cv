@@ -252,3 +252,14 @@ def test_table_cells_of_reads_grid_and_skips_when_absent():
     assert len(ch) == 1 and ch[0]["key"] == "t1.1.1-1.1" and ch[0]["col_id"] == 1010101 and ch[0]["slot_id"] == 1
     assert table_cells_of(g, None) is None
     assert table_cells_of(g, {"error": "no_grid", "strips": []}) is None
+
+
+def test_strip_band_measures_thickness_on_whole_ink():
+    """格下边的带只盖住末笔的一截：粗细按整笔量，不当线；真的细线照去。"""
+    from open_guji_cv.impl.table.table_cut import _strip_band
+    ink, poly = np.zeros((120, 300), bool), np.ones((120, 300), np.uint8)
+    poly[:4] = poly[-4:] = 0
+    ink[98:112, 60:180] = True                  # 末笔 14 厚，带（离下边 14）里只有 10
+    ink[112:115, 200:290] = True                # 细线
+    out = _strip_band(ink, poly, 14, 21, 11)
+    assert out[98:112, 60:180].all() and not out[112:115, 200:290].any()
