@@ -79,7 +79,7 @@ class TableOrderStep(Step):
         consumes=("char_index", "table_layout", "raw_page"), optional_consumes=("glyph_match", "glyph_analyzer", "glyph_final"),
         produces=("table_order",), params=TableOrderParams,
         code_deps=("open_guji_cv.impl.table.read_order", "open_guji_cv.impl.table.cell_layout", "open_guji_cv.impl.table.settle",
-                   "open_guji_cv.impl.table.reader", "open_guji_cv.core.table_cols"),
+                   "open_guji_cv.impl.table.reader", "open_guji_cv.impl.free.free_blocks", "open_guji_cv.core.table_cols"),
     )
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
