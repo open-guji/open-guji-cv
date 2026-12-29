@@ -21,6 +21,7 @@
 
 ## [未发版]
 
+- PATCH（12-29，R2 搬 GitHub；**指纹变更：无**）：语料库、模型、字体按 sha 取回时，R2 没有的文件（`BlobCache.ensure` 的 `ext="txt"`）再去私有仓库 open-guji-core/guji-corpus、guji-models 的副本找，核 sha 才收；R2 仍是第一来源、原件不删。仓库地址只在 `datastore/github_fallback.py` 的 `DEFAULT_REPOS` 一处（或环境变量 `GUJI_GITHUB_FALLBACK_REPOS`），`GUJI_GITHUB_FALLBACK=0` 关闭；令牌读 `GUJI_GITHUB_TOKEN`／`GH_TOKEN`／`GITHUB_TOKEN`。R2 有的文件行为不变。
 - PATCH（12-28，暂归一到期日；**指纹变更：无**，不改表与 Step）：新增 `config/provisional_expiry.json`，暂归一兜底表 141 组逐组登记谁定的、依据、到期日、退出条件（34 组没查到单独出处，已标明），分三批到期（2027-01-31／02-28／03-31）。到期只提醒复核。守卫 `tests/groups/test_provisional_expiry.py`；補𥙷 要从兜底表拿掉，不登记。
 - PATCH（12-28，形近字组登记表第三期：同一对字只有一种定性；**指纹变更：`glyph_match`、`glyph_near`、`glyph_analyzer`、`glyph_final`、`align_ref`、`cell_state`、`group_decision`、`char_decide`、`decide_gate` 起过期**；`config/` 语料有改，**要随新底库一起发**）：
   - 字对关系表照抄 hanzi（397 行），永不并组表同步（多 仝全 勾句 祇祗 釆采 閒間）。两张人定表压过 `type_override.json`，后者与 hanzi 冲突的 12 条已删。各表冲突 32 → 2（隷𨽻、𨽻𨽾，hanzi 没单独查）。
