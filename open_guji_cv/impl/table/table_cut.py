@@ -39,7 +39,7 @@ from .lanes import (
     note_lines,
     number_lines,
 )
-from .reader import recut_cells
+from .reader import read as read_chars, recut_cells
 
 Box = tuple[int, int, int, int]      # x0, y0, x1, y1（左上原点，半开）
 
@@ -211,6 +211,11 @@ def _merge_parts(boxes: list[Box], p: TableCutParams) -> list[Box]:
 # ───────── 去线 ─────────
 
 STROKE_K = 0.6       # 横画平均至少这么多倍 `band_thick` 厚，才不当线
+JOIN_K, OFF_K = 0.3, 0.35    # 连着字的横画（「王」「五」的末横）：平均厚过前一个倍数，又离格边远过后一个倍数，也不当线
+LINE_OFF, LINE_SEEN = 0.5, 0.5        # 末横比左右露出来的格线靠里这么多倍厚；露出来的加起来至少有这一横的几成长
+GO_ON = 0.4     # 断口两头高低差不到这么多倍厚，是同一条线
+THIN_K, OVER_W, ALONE_K = 0.5, 0.3, 0.58      # 线平均不到这么多倍厚；外侧的线盖住这一横的几成；附近没有线的，这一横至少这么厚
+NEAR_K, NEAR_OFF, NEAR_W = 3.0, 0.6, 0.5     # 没连着、隔开不到这么多倍厚处有字的（「三」「二」的末横）：离格边要更远，头上有字的要占这么宽
 
 def _line_kernel(length: int, k: float, vertical: bool) -> np.ndarray:
     t = int(np.ceil(length * abs(k))) + 1
@@ -223,11 +228,83 @@ def _line_kernel(length: int, k: float, vertical: bool) -> np.ndarray:
     return ker
 
 
-def _strokes(b: np.ndarray, length: int, longest: int, thick: int) -> np.ndarray:
-    """横画：一横长 `length`–`longest`、平均厚过 `STROKE_K` × `thick`。粗细不匀的（「五」的末笔）只有几截够粗，按整横的平均量。"""
+def _joined(b: np.ndarray, reg: np.ndarray, x: int, w: int, inside: np.ndarray, thick: int) -> bool:
+    """这一横里侧连着别的笔画（或者紧挨着，像「三」的末横），又离格子的上边或下边有一段距离：是字的末横（头横）。线就在格边上。"""
+    cols = np.flatnonzero(reg.any(0))
+    first, last = reg.argmax(0)[cols], reg.shape[0] - 1 - reg[::-1].argmax(0)[cols]
+    top, bot = inside.argmax(0)[cols], reg.shape[0] - 1 - inside[::-1].argmax(0)[cols]
+    low = np.median(bot - last) < np.median(first - top)
+    away, n = min(np.median(bot - last), np.median(first - top)), reg.shape[0]
+    if away < thick * OFF_K:
+        return False
+    if b[np.clip(first - 3, 0, None) if low else np.clip(last + 3, None, n - 1), cols + x].any():
+        return True
+    d = int(NEAR_K * thick)
+    beside = [b[max(0, f - d):max(0, f - 2), c].any() if low else b[t + 3:t + 1 + d, c].any() for f, t, c in zip(first, last, cols + x, strict=True)]
+    return away >= NEAR_OFF * thick and float(np.mean(beside)) >= NEAR_W
+
+
+def _goes_on(a: np.ndarray, ax: tuple[int, int], b: np.ndarray, bx: tuple[int, int], thick: int) -> bool:
+    """两段横的断口挨着、高低也对得上：是同一条线断开的两截。"""
+    left, right = ((a, ax), (b, bx)) if ax[0] < bx[0] else ((b, bx), (a, ax))
+    end, start = left[1][0] + left[1][1], right[1][0]
+    if not -thick < start - end <= NEAR_K * thick:
+        return False
+    ya, yb = (np.nonzero(m)[0].mean() for m in (left[0][:, max(0, end - thick):end], right[0][:, start:start + thick]))
+    return abs(ya - yb) <= GO_ON * thick
+
+
+def _last_strokes(ink: np.ndarray, poly: np.ndarray, length: int, longest: int, thick: int) -> np.ndarray:
+    """贴着格子上下边、其实是字的末横（头横）的墨。同一条格线在它左右还露出几段，都比它更靠外：线在那儿，这一横就是字。
+    格边定得偏里几个像素时，这一横有一部分在格外，也一并给回来。"""
+    out = np.zeros(ink.shape, bool)
+    b = np.ascontiguousarray(ink).astype(np.uint8)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(cv2.morphologyEx(b, cv2.MORPH_OPEN, np.ones((1, length), np.uint8)), connectivity=8)
+    parts = cv2.connectedComponentsWithStats(b, connectivity=8)[2][1:, :4]
+    parts = parts[(parts[:, 3] <= 1.2 * thick) & (parts[:, 2] >= 1.5 * parts[:, 3])]
+    mid = parts[:, 1] + parts[:, 3] / 2
+    for i in range(1, n):
+        x, y, w, h, area = st[i]
+        rows = np.flatnonzero(poly[:, min(x + w // 2, poly.shape[1] - 1)]) if w <= longest and area >= JOIN_K * thick * w else ()
+        if not len(rows):
+            continue
+        c = y + h / 2
+        edge, inward = (rows[-1], -1) if rows[-1] - c < c - rows[0] else (rows[0], 1)
+        if abs(c - edge) > 2 * thick:
+            continue
+        if any(_goes_on(lab == i, (x, w), lab == j, (st[j, 0], st[j, 2]), thick) for j in range(1, n) if j != i):
+            continue
+        side = parts[(np.maximum(parts[:, 0] - x - w, x - parts[:, 0] - parts[:, 2]) > 0) & (np.abs(mid - edge) <= 1.6 * thick)]
+        if side[:, 2].sum() < LINE_SEEN * w:                # 左右看不见线：线整段在这一横外侧，或者这儿根本没印出线来
+            over = np.minimum(st[:, 0] + st[:, 2], x + w) - np.maximum(st[:, 0], x)
+            off = (c - st[:, 1] - st[:, 3] / 2) * inward / thick
+            thin = (st[:, 4] <= THIN_K * thick * st[:, 2]) & (over > 0)
+            beyond, within = (over[thin & (np.abs(d - 1.65) <= 0.85)].sum() >= OVER_W * w for d in (off, -off))
+            wide = np.ptp(np.flatnonzero(poly[rows[len(rows) // 2]])) + 1
+            alone = side[:, 2].sum() < 0.1 * w and area >= ALONE_K * thick * w and w <= 0.9 * wide
+            if inward > 0 or within or not (beyond or alone):
+                continue
+            side = None
+        near = b[max(0, y - int(NEAR_K * thick)):max(0, y - 2), x:x + w] if inward < 0 else b[y + h + 2:y + h + int(NEAR_K * thick), x:x + w]
+        if near.any(0).mean() < LINE_SEEN / 2:              # 里侧紧挨着没有字
+            continue
+        if side is None or (c - np.median(np.repeat(side[:, 1] + side[:, 3] / 2, side[:, 2]))) * inward >= LINE_OFF * thick:
+            out |= cv2.dilate((lab == i).astype(np.uint8), np.ones((5, 3), np.uint8)) > 0
+    return out & ink
+
+
+def _strokes(b: np.ndarray, length: int, longest: int, thick: int, inside: np.ndarray | None = None) -> np.ndarray:
+    """横画：一横长 `length`–`longest`、平均厚过 `STROKE_K` × `thick`。粗细不匀的（「五」的末笔）只有几截够粗，按整横的平均量。
+    `inside`：格子里面；给了，连着字又不在格边上的细横也算（`_joined`）。"""
     n, lab, st, _ = cv2.connectedComponentsWithStats(cv2.morphologyEx(b, cv2.MORPH_OPEN, np.ones((1, length), np.uint8)), connectivity=8)
     keep = (st[:, 2] <= longest) & (st[:, 4] >= STROKE_K * thick * st[:, 2])
     keep[0] = False
+    if inside is not None:
+        for i in np.flatnonzero(~keep & (st[:, 2] <= longest) & (st[:, 4] >= JOIN_K * thick * st[:, 2])):
+            if not i:                                       # 底
+                continue
+            x, _, w, _ = st[i, :4]
+            keep[i] = _joined(b, lab[:, x:x + w] == i, x, w, inside[:, x:x + w], thick)
     if keep.any():                                          # 同一高度左右不远还有扁的一段：是虚线、断线
         x, y, w, h = (cv2.connectedComponentsWithStats(b, connectivity=8)[2][1:, k] for k in range(4))
         flat = (h <= 1.2 * thick) & (w >= h) & (w >= 0.3 * length)
@@ -248,7 +325,7 @@ def _strip_band(ink: np.ndarray, poly: np.ndarray, band: int, length: int, thick
         lng = cv2.morphologyEx(b, cv2.MORPH_OPEN, np.ones(lng_k, np.uint8))
         fat = cv2.dilate(cv2.morphologyEx(whole, cv2.MORPH_OPEN, np.ones(fat_k, np.uint8)), np.ones((3, 3), np.uint8))
         if longest and lng_k[0] == 1:
-            fat |= cv2.dilate(_strokes(whole, length, longest, thick).astype(np.uint8), np.ones((3, 3), np.uint8))
+            fat |= cv2.dilate(_strokes(whole, length, longest, thick, poly > 0).astype(np.uint8), np.ones((3, 3), np.uint8))
         lines = cv2.dilate(((lng > 0) & (fat == 0)).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
         out &= ~lines
     return out
@@ -282,7 +359,7 @@ def _clean_cell(ink: np.ndarray, poly: np.ndarray, p: TableCutParams, W: int) ->
     S = lambda v: _px(v, W)
     sub = _strip_band(ink, poly, S(p.band), S(p.band_len), S(p.band_thick), S(p.rule_len))
     sub = _strip_rules(sub, S(p.rule_len), S(p.rule_thick), p.rule_slopes)
-    sub = np.ascontiguousarray(sub & (_inset(poly, p, W) > 0))
+    sub = np.ascontiguousarray(sub & (_inset(poly, p, W) > 0) | _last_strokes(ink, poly, S(p.band_len), S(p.rule_len), S(p.band_thick)))
     return drop_specks(sub, _area_px(p.min_area, W)) if sub.any() else sub
 
 
@@ -387,7 +464,8 @@ def _cut_judged(work: list[_Work], em: float, p: TableCutParams, W: int) -> None
             idx = pick(m, boxes, pr)
         res.append([boxes[i] for i in idx])
     if p.reader:
-        res = recut_cells(p.reader, p.pairs, em, list(zip(ms, res, strict=True)), [(w.top, w.bot) for w in work])
+        res = recut_cells(p.reader, p.pairs, em, list(zip(ms, res, strict=True)), [(w.top, w.bot) for w in work],
+                          [(w.rec.tab, w.rec.row, w.rec.tier) for w in work])
     for w, m, got in zip(work, ms, res, strict=True):
         w.rec.chars, w.ci.lines = [], []
         if not got:
@@ -407,8 +485,23 @@ def _cut_judged(work: list[_Work], em: float, p: TableCutParams, W: int) -> None
 
 # ───────── 整页 ─────────
 
-def _merge_cross(cells: list[TableCellCut], p: TableCutParams, W: int, ems: list[dict[int, float]]) -> None:
-    """字压在格线上被线切成两块（两格各一块、都贴格边）：并回一个字（放进较大那块所在的格）。`ems`：各格第几条短行 → 字身。"""
+def _one_across(name: str, work: list[_Work], pair: tuple[tuple[int, Box], tuple[int, Box]]) -> bool:
+    """格线两边两块墨是不是一个字：合起来认，比分开各认更像一个字才是。两格各写各的字（上格「八」挨着下格「十」）分开都认得出，不并。"""
+    x0, y0 = min(b[0] for _, b in pair), min(b[1] for _, b in pair)
+    m = np.zeros((max(b[3] for _, b in pair) - y0, max(b[2] for _, b in pair) - x0), bool)
+    views = []
+    for ci, b in pair:
+        w = work[ci]
+        ink = w.sub[b[1] - w.Y0:b[3] - w.Y0, b[0] - w.X0:b[2] - w.X0] > 0
+        m[b[1] - y0:b[1] - y0 + ink.shape[0], b[0] - x0:b[0] - x0 + ink.shape[1]] |= ink
+        views.append((np.ascontiguousarray(ink), (0, 0, ink.shape[1], ink.shape[0])))
+    whole, *parts = (r[0][1] if r else 0.0 for r in read_chars(name, [(m, (0, 0, m.shape[1], m.shape[0])), *views]))
+    return whole > sum(parts) / len(parts)
+
+
+def _merge_cross(cells: list[TableCellCut], p: TableCutParams, W: int, ems: list[dict[int, float]], work: list[_Work] | None = None) -> None:
+    """字压在格线上被线切成两块（两格各一块、都贴格边）：并回一个字（放进较大那块所在的格）。`ems`：各格第几条短行 → 字身。
+    `work`：给了、又开着 `reader`，再认一认是不是一个字（`_one_across`）。"""
     items = [(ci, bi) for ci, c in enumerate(cells) for bi, ch in enumerate(c.chars) if ch.touch]
     used: set = set()
     adds: list[tuple[int, TableChar]] = []
@@ -447,6 +540,8 @@ def _merge_cross(cells: list[TableCellCut], p: TableCutParams, W: int, ems: list
             if max(w, h) > p.cross_max * min(ems[ca][a.col], ems[cb][b.col]):                         # 并起来比一个字还大：本来就是上下两格各一个字
                 continue
             if (vert and h > 1.4 * w) or ((not vert) and w > 1.2 * h):
+                continue
+            if work and p.reader and not _one_across(p.reader, work, ((ca, A), (cb, B))):
                 continue
             area = lambda t: (t[2] - t[0]) * (t[3] - t[1])
             home, col = (ca, a.col) if area(A) >= area(B) else (cb, b.col)
@@ -689,7 +784,7 @@ def cut_table(gray: np.ndarray, grid: dict, p: TableCutParams | None = None, ink
             if not main or abs(main / em - 1) <= EM_OK:
                 break
             em = main
-        _merge_cross([w.rec for w in ws], p, W, [{i: max(em, ln.em) for i, ln in enumerate(w.ci.lines, 1)} for w in ws])
+        _merge_cross([w.rec for w in ws], p, W, [{i: max(em, ln.em) for i, ln in enumerate(w.ci.lines, 1)} for w in ws], ws)
         _drop_vline_stubs([w.rec for w in ws], p, W)
         for w in ws:                                                 # 字被并到别格、当竖线丢掉以后空出来的短行，不占号
             have = {ch.col for ch in w.rec.chars}

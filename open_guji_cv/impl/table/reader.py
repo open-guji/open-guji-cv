@@ -16,6 +16,7 @@ import cv2
 import numpy as np
 
 from ...cv_root import cv_root
+from . import count
 from .cell_layout import Box, _tight
 from .one_char import quick
 from .read_order import Pairs, load as load_pairs, norm
@@ -60,6 +61,8 @@ SCRAP = {ONE, BARS, norm("卜"), norm("丨")}
 UNITS = {norm(c) for c in "一二三四五六七八九"}
 TENS, MONTH, FIRST = {norm("十"), norm("廿"), norm("卅")}, {norm("月"), norm("年")}, norm("正")
 NUMERAL = UNITS | TENS | MONTH
+TAIL_K = 0.2    # 上一横垂下来的零碎，矮过这么多字身
+GLUED = frozenset(map(norm, "青旨目日旦育胃肯有"))      # 数后面读成这些的，多半是末一横和「月」粘成一块
 
 Read = list[tuple[str, float]]        # 最像的几个字（异体归一）和像的程度（余弦）
 
@@ -109,6 +112,23 @@ def read(name: str, views: list[tuple[np.ndarray, Box]], raw: bool = False) -> l
             for j in sorted(js, key=lambda j: -row[j]):
                 got.setdefault(norm(chars[j]), (chars[j], float(row[j])))
             out[i] = [(c if raw else k, s) for k, (c, s) in got.items()][:TOP]
+    return out
+
+
+def like(name: str, views: list[tuple[np.ndarray, Box]], chars: list[str]) -> np.ndarray:
+    """每框像 `chars` 里每个字（异体归一）各多少。认不了的给 0。"""
+    from ...clustering.sim_cnn import embed
+    ks = [_patch(m, b) for m, b in views]
+    ix = [i for i, k in enumerate(ks) if k is not None]
+    out = np.zeros((len(views), len(chars)), np.float32)
+    if ix:
+        net, vec, start, known = _load(name)
+        ends = [*start[1:], len(vec)]
+        e = embed(net, [ks[i] for i in ix], 64)
+        for j, c in enumerate(chars):
+            own = [e @ vec[a:b].T for a, b, k in zip(start, ends, known, strict=True) if norm(k) == c]
+            if own:
+                out[ix, j] = np.concatenate(own, axis=1).max(1)
     return out
 
 
@@ -289,6 +309,64 @@ def numbers(m: np.ndarray, em: float, boxes: list[Box], reads: list[Read], look,
     return out
 
 
+def _untail(low: float, r: np.ndarray, x0: int, y0: int, x1: int, y1: int) -> Box | None:
+    """收紧，不算贴着上刀口、矮过 `low` 的零碎：上头那一横两端垂下来的一点，会把底下的「月」撑宽。"""
+    q = _tight(r, x0, y0, x1, y1)
+    if not q or not y0:
+        return q
+    n, _, st, _ = cv2.connectedComponentsWithStats(r[y0:y1, x0:x1].astype(np.uint8), connectivity=8)
+    keep = [i for i in range(1, n) if st[i, 1] or st[i, 3] > low]
+    if not keep or len(keep) == n - 1:
+        return q
+    x, y, w, h = st[keep, :4].T
+    return x0 + int(x.min()), y0 + int(y.min()), x0 + int((x + w).max()), y0 + int((y + h).max())
+
+
+def by_count(name: str, em: float, cells: list[tuple], at: list[tuple]) -> dict[int, list[Box]]:
+    """年数、月数一格比一格多一：自己认不通的，把几种数各照着断一遍，挑和左右邻格接得上的（`count`）。
+    `cells`：`(格图, 框, 读出来的, 上边, 下边)`。换了的才给。"""
+    heads, ways = [], []
+    for _, bs, rs, _, _ in cells:
+        right = max((b[0] + b[2] for b in bs), default=0)
+        g = _stack(bs, min(range(len(bs)), key=lambda i: (bs[i][0] + bs[i][2] < right - 0.8 * em, bs[i][1])), em, NUM_TALL) if bs else []
+        got = count.parse([rs[k][0][0] if rs[k] else "" for k in g])
+        sure = got and min(rs[k][0][1] for k in g[:got[2]]) >= count.TRUST and (
+            got[2] == len(g) or bool(rs[g[got[2]]]) and rs[g[got[2]]][0][1] >= count.CLEAR and rs[g[got[2]]][0][0] not in NUMERAL | GLUED)
+        heads.append((g, got, sure))
+        ways.append({got[:2]: float(np.mean([rs[k][0][1] for k in g[:got[2]]]))} if sure else {})
+    cuts: dict[int, dict] = {}
+    for i in count.doubtful(at, ways, [any(c in NUMERAL for k in g[:2] for c, _ in cells[i][2][k]) for i, (g, *_) in enumerate(heads)]):
+        g, got, sure = heads[i]
+        if not g:
+            continue
+        m, bs, rs, top, bot = cells[i]
+        x0, _, x1, _ = _hull([bs[k] for k in g])
+        far = min(len(g), 4 + count.MORE)
+        y0, y1 = max(0, top), bs[g[far]][1] if far < len(g) else bot
+        r = m[y0:y1, x0:x1].copy()
+        for k, q in enumerate(bs):
+            if k not in g:
+                r[max(0, q[1] - y0):max(0, q[3] - y0), max(0, q[0] - x0):max(0, q[2] - x0)] = False
+        lines = sorted({*_cuts(r, em), *(bs[k][1] - y0 for k in g[1:far])})
+        segs = count.segments(r, lines, _tight, SHORT * em, TALL * em)
+        sim = like(name, [(r, q) for *_, q in segs], count.ALL)
+        cuts[i] = {}
+        for n in range(1, far + 1):
+            old = float(np.mean([rs[k][0][1] if rs[k] else 0.0 for k in g[:n]]))
+            need = max(count.MEAN, old + (count.GAIN if got and got[2] == n and not sure else -count.LOSS))
+            rest = [q for k, q in enumerate(bs) if k not in g[:n]]
+            after = rs[g[n]] if n < len(g) else None                    # 数断完了，底下那块得是个认得清的别的字
+            cost = 0.0 if after is None or after and after[0][1] >= count.CLEAR and after[0][0] not in NUMERAL | GLUED else count.LEFT
+            for w, (v, way) in count.fits(r, lines, segs, sim, bs[g[n]][1] - y0 if n < len(g) else y1 - y0, n).items():
+                v -= cost
+                if w[1]:
+                    way = [*way[:-1], _untail(TAIL_K * em, r, *way[-1])]
+                if v >= need and v > cuts[i].get(w, (0.0,))[0]:
+                    cuts[i][w] = (v, rest + [(a + x0, b + y0, c + x0, d + y0) for a, b, c, d in way])
+        ways[i] |= {w: v for w, (v, _) in cuts[i].items()}
+    return {i: cuts[i][w][1] for i, w in count.agree(at, ways).items() if w in cuts.get(i, {})}
+
+
 def beside(m: np.ndarray, em: float, boxes: list[Box], reads: list[Read], look) -> list[Box]:
     """左右两个字挨着、并成了一个框（「子王」）：框太宽、整块认不出，从中间断开两边都清清楚楚是一个字，就分开。"""
     out = []
@@ -394,9 +472,10 @@ def _mean(rs: list[Read]) -> float:
     return sum(r[0][1] if r else 0.0 for r in rs) / max(1, len(rs))
 
 
-def recut_cells(name: str, pairs: str, em: float, cells: list[tuple[np.ndarray, list[Box]]], edges: list[tuple[int, int]] | None = None
-                ) -> list[list[Box]]:
-    """一页各格 `(格图, 切好的框)` → 换过切点的框。`edges`：各格上下边在格图里的行号。"""
+def recut_cells(name: str, pairs: str, em: float, cells: list[tuple[np.ndarray, list[Box]]], edges: list[tuple[int, int]] | None = None,
+                at: list[tuple] | None = None) -> list[list[Box]]:
+    """一页各格 `(格图, 切好的框)` → 换过切点的框。`edges`：各格上下边在格图里的行号；`at`：各格 `(…, 第几竖栏, 第几横栏)`，给了就借邻格的数（`by_count`）。"""
+    kept: list = []
     first, k, out = read(name, [(m, b) for m, bs in cells for b in bs]), 0, []
 
     def look(r, bs):
@@ -424,5 +503,14 @@ def recut_cells(name: str, pairs: str, em: float, cells: list[tuple[np.ndarray, 
         said.update(zip(fresh, look(m, fresh), strict=True))
         got = numbers(m, em, got, [said[b] for b in got], look, bot)
         got += missed(m, em, got, look, top, bot)
+        kept.append((len(out), m, got, top, bot, turned, said))
         out.append(_turn(m, got)[1] if turned else got)
+    if at:
+        new = [(m, b, said) for _, m, got, *_, said in kept for b in got if b not in said]
+        for (_, b, said), r in zip(new, read(name, [(m, b) for m, b, _ in new]), strict=True):
+            said[b] = r
+        cells = [(m, got, [said[b] for b in got], top, bot) for _, m, got, top, bot, _, said in kept]
+        for j, got in by_count(name, em, cells, [at[i] for i, *_ in kept]).items():
+            i, m, *_, turned, _ = kept[j]
+            out[i] = _turn(m, got)[1] if turned else got
     return out

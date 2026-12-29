@@ -60,7 +60,7 @@ class TableCharsStep(Step):
                    "open_guji_cv.impl.table.grid", "open_guji_cv.impl.table.page_rows",
                    "open_guji_cv.impl.table.layout", "open_guji_cv.impl.table.lanes", "open_guji_cv.impl.seg_block",
                    "open_guji_cv.impl.table.cell_layout", "open_guji_cv.impl.table.one_char",
-                   "open_guji_cv.impl.table.reader", "open_guji_cv.impl.table.read_order",
+                   "open_guji_cv.impl.table.reader", "open_guji_cv.impl.table.count", "open_guji_cv.impl.table.read_order",
                    "open_guji_cv.impl.free.free_blocks",
                    "open_guji_cv.clustering.ids", "open_guji_cv.core.table_cols"),
     )
