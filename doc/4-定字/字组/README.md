@@ -40,15 +40,15 @@
 |---|---|
 | 组 | 1,434＝注册 191（SHAPE_GROUPS 49、GROUPS 55、CODEPOINT_GROUPS 78、OPT_IN_GROUPS 9）＋单立字对 1,243 |
 | 类型 | variant 892（注册 139）、near 542（注册 52；文意关着 0） |
-| 字对 | 1,436（去重，同一对可有几个来源） |
+| 字对 | 1,438（去重，同一对可有几个来源） |
 | 来源 1 手工否决对 | 33 对 |
 | 来源 2 字体自动表 | 14,703 对，取 τ≥0.988 的 78 对 |
 | 来源 3 人裁表 | 43 对 |
 | 来源 4 形近字组表 | 572 对 |
-| 来源 7 刻形判法字对 | 794 对 |
+| 来源 7 刻形判法字对 | 796 对 |
 | 来源 8 字对关系表 | V 254 对（全部收进）；C 170 对不作来源，只定 `dict.class` |
-| `dict.class` | same 722、one 160、related 66、veto 113、none 375 |
-| `scope` | font 140、ids 533、books 95、hand 549、none 119 |
+| `dict.class` | same 724、one 160、related 66、veto 113、none 375 |
+| `scope` | font 140、ids 534、books 95、hand 550、none 119 |
 | 各表互相冲突 | 2 条，清单见 `doc/3-识字/near_conflicts.json` |
 <!-- near-counts:end -->
 
