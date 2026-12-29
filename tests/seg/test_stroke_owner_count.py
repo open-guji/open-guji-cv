@@ -1,0 +1,76 @@
+"""该是「一二三」的格直接数横（`stroke_owner.reassign` 的 `bar_count`，2026-12-29）。认字用假的，故意让它偏错。"""
+import numpy as np
+
+from open_guji_cv.ops import stroke_moves_gen as gen
+from open_guji_cv.seg import stroke_owner as SO
+
+P = 100.0
+
+
+def _own(h, *parts):
+    """parts：(格, y0, y1, x0, x1)"""
+    own = np.full((h, 120), -1, np.int16)
+    for i, y0, y1, x0, x1 in parts:
+        own[y0:y1, x0:x1] = i
+    return own
+
+
+def _read(glyphs):
+    return [("三", .9)] * len(glyphs)
+
+
+def _like(p_up_old, p_up_new):
+    """上格（该是「士」一类的字）：高的那种分法像 p_up_old，矮的像 p_up_new；「三」不管怎么分都说不像。"""
+    def like(glyphs, chars):
+        return [{"十": p_up_old if g.shape[0] > 75 else p_up_new, "三": .02} for g in glyphs]
+    return like
+
+
+def test_count_beats_a_model_that_cannot_read_three():
+    """「十｜三」的顶横划在「十」里：认字模型认不出「三」，数横数得出。"""
+    own = _own(300, (0, 10, 70, 30, 90), (0, 84, 92, 45, 75), (1, 108, 116, 45, 75), (1, 134, 144, 20, 100))
+    mv = SO.reassign(own, 2, P, _read, [{"十"}, {"三"}], _like(.05, .9))
+    assert mv and mv.moved == [0] and mv.fits[1] == (SO.COUNT_P[1], SO.COUNT_P[0])
+    assert SO.by_ref(mv, {0: "十", 1: "三"})
+
+
+def test_right_count_stays():
+    own = _own(300, (0, 10, 92, 30, 90), (1, 110, 118, 45, 75), (1, 124, 132, 45, 75), (1, 150, 160, 20, 100))
+    assert SO.reassign(own, 2, P, _read, [{"十"}, {"三"}], _like(.5, .9)) is None
+
+
+def test_frame_line_at_the_tail_is_not_counted():
+    """末格「三」连着没抹净的版框线：两道横加一道框线不算三。"""
+    own = _own(330, (0, 10, 70, 30, 90), (0, 84, 92, 45, 75), (1, 108, 116, 45, 75), (1, 134, 146, 20, 100), (1, 190, 197, 2, 118))
+    mv = SO.reassign(own, 2, P, _read, [{"十"}, {"三"}], _like(.05, .9))
+    assert mv and mv.moved == [0] and mv.fits[1] == (SO.COUNT_P[1], SO.COUNT_P[0])
+
+
+def test_bar_between_the_legs_is_its_own_piece():
+    """「人｜三」：顶横伸进「人」两脚之间，行上叠着也单独算一截。"""
+    own = np.full((300, 120), -1, np.int16)
+    for y in range(10, 90):
+        d = int((y - 10) * .6)
+        own[y, max(0, 60 - d - 4):60 - d + 4] = 0
+        own[y, 60 + d - 4:60 + d + 4] = 0
+    own[78:86, 45:75] = 0
+    own[108:116, 45:75] = 1
+    own[134:144, 20:100] = 1
+    assert len([s for s in SO.strokes(own, 2, P) if s.cell == 0]) == 1
+    assert len([s for s in SO.strokes(own, 2, P, {0}) if s.cell == 0]) == 2
+
+
+def test_unreachable_count_falls_back_to_the_model():
+    """怎么分都凑不出三道横：数横不作数，仍看认字模型。"""
+    own = _own(300, (0, 10, 70, 30, 90), (1, 108, 116, 45, 75), (1, 134, 144, 20, 100), (1, 150, 220, 40, 80))
+    mv = SO.reassign(own, 2, P, _read, [{"十"}, {"三"}], _like(.5, .5))
+    assert mv is None or 1 not in mv.fits or mv.fits[1] != (SO.COUNT_P[1], SO.COUNT_P[0])
+
+
+def test_frame_guard_uses_ink_direction():
+    """折线改了、直线只动一行时，看墨往哪边划，不看直线往哪边挪。"""
+    from types import SimpleNamespace as NS
+    cells = [NS(slot=1, sub=None, y0=0, y1=100), NS(slot=2, sub=None, y0=100, y1=200)]
+    lines = [{"slot": 1, "y": 101.0, "was": 100.0}]
+    assert gen.frame_as_bar(cells, cells, lines, ["平", "二"])
+    assert not gen.frame_as_bar(cells, cells, lines, ["平", "二"], {1: False})

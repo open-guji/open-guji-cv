@@ -16,7 +16,7 @@ import numpy as np
 SRC = "model:stroke-owner-v3"          # v3（2026-12-25）：分法同 v2（只挪一横、一点一横），表行改写挪过的格界，整字列用折线
 from ..core import stroke_moves
 
-REV = 1          # 出表算法修订号：改了判据就加一，看过的页下次重看
+REV = 2          # 出表算法修订号：改了判据就加一，看过的页下次重看
 REF_TOP = 50     # 「像不像该有的字」看认字模型前这么多名；排在更后的概率都不到千分之一
 REF_VARIANT_SOURCES = frozenset({"yitizi", "local:pairkind"})
 SPILL = 0.01     # 一条格界切到对面的墨超过这么多 × 格距²（格距 110px 时约 120px）就不出备选
@@ -169,11 +169,14 @@ def track_owner(img: np.ndarray, run: list, x_lo: float, period: float) -> np.nd
     return full
 
 
-def frame_as_bar(cells: list, run: list, lines: list[dict], known: list) -> bool:
+def frame_as_bar(cells: list, run: list, lines: list[dict], known: list, down: dict[int, bool] | None = None) -> bool:
     """列头列尾的「一二三」让出了一道横：格里常留着一道版框线，读字时算成一横，「二」加版框像「三」，让出一横反倒更像「二」
-    （漢書 02:65:3「周廻二」，下横被划给了「廻」）。这种换法整理本作不了证。`lines` 是 `run` 这一段挪过的格界。"""
+    （漢書 02:65:3「周廻二」，下横被划给了「廻」）。这种换法整理本作不了证。`lines` 是 `run` 这一段挪过的格界。
+
+    `down`：{界线上面那格的 `slot`: 墨是不是往上格多划了}。不给就按直线挪的方向算——直线与原来只差一两行、改的其实是折线时方向不可靠
+    （漢書 17:155:5「平二」：二的顶横由折线划在「平」里，直线 2342→2343）。"""
     from open_guji_cv.seg.stroke_owner import BAR_WORDS
-    down = {ln["slot"]: ln["y"] > ln["was"] for ln in lines}
+    down = {ln["slot"]: ln["y"] > ln["was"] for ln in lines} if down is None else down
     head = (known[0] in BAR_WORDS and run[0].y0 <= min(c.y0 for c in cells) and down.get(run[0].slot) is False)
     tail = (known[-1] in BAR_WORDS and run[-1].y1 >= max(c.y1 for c in cells) and down.get(run[-2].slot) is True)
     return head or tail
@@ -191,12 +194,15 @@ def column_row(img: np.ndarray, col, period: float, read, refs: dict | None = No
     lines, notes, gain, spill, sure = [], [], 0.0, None, True
     for run in tracks(col.cells):
         # 小注一行的字比正文矮，拿本段自己的格高当尺子
-        unit = float(np.median([c.y1 - c.y0 for c in run])) if run[0].sub else period
+        # （但不超过正文格距：小注只有两三格、末格拖到列底时，中位数会被撑大，横就都嫌窄）
+        unit = min(period, float(np.median([c.y1 - c.y0 for c in run]))) if run[0].sub else period
         known = [(refs or {}).get((c.slot, c.sub or "")) for c in run]
-        mv = reassign(track_owner(img, run, x_lo, unit), len(run), unit, read, [same_words(k) if k else set() for k in known], like)
+        base = track_owner(img, run, x_lo, unit)
+        mv = reassign(base, len(run), unit, read, [same_words(k) if k else set() for k in known], like)
         if mv is None:
             continue
         straight, first = straight_lines(mv.owner, len(run)), len(lines)
+        down = {run[i].slot: int(((mv.owner >= 0) & (mv.owner <= i)).sum()) > int(((base >= 0) & (base <= i)).sum()) for i in mv.moved}
         for i in mv.moved:
             up = run[i]
             y, wrong = straight[i]
@@ -208,7 +214,7 @@ def column_row(img: np.ndarray, col, period: float, read, refs: dict | None = No
                 spill = f"{up.slot}{up.sub or ''}"
             lines.append(rec)
         gain += mv.gain
-        sure &= by_ref(mv, dict(enumerate(known))) and not frame_as_bar(col.cells, run, lines[first:], known)
+        sure &= by_ref(mv, dict(enumerate(known))) and not frame_as_bar(col.cells, run, lines[first:], known, down)
         notes += [{"slot": run[i].slot, "sub": run[i].sub, "old": a[0], "new": b[0], **({"ref": known[i], "fit": [round(p, 3) for p in mv.fits[i]]} if i in mv.fits else {})} for i, a, b in mv.changed]
     if not notes:
         return None

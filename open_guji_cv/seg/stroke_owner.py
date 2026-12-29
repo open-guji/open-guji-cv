@@ -51,7 +51,12 @@ P_FLOOR_REF = 1e-4   # 知道该是什么字时，「像那个字」的概率下
 REF_OK_P = 0.3       # 换过以后，每一格像该有的字的概率都到这么多、且都比原来高，才算「整理本支持这么换」（`by_ref`）
 REF_GAIN = 0.25      # 至少有一格的概率涨这么多；两格都只涨一点，多半是把捺脚这类笔画挪错了（三国志 06:126:8「遷轉」，涨 0.16、0.21）
 REF_ONE_OLD, REF_ONE_NEW = 0.5, 0.6     # 只有一侧有整理本字可比时，那一侧要从不像变成很像（2026-12-25 用户标注 128 张定的，见 doc/2-切字/笔画归属.md）
-BAR_WORDS = frozenset("一二三")
+BAR_COUNT = {"一": 1, "二": 2, "三": 3}
+BAR_WORDS = frozenset(BAR_COUNT)
+#: 该是「一二三」的格不看认字模型，直接数横（`bar_count`）：数对了、数错了各记这个概率（同「像该有的字」的概率放在一起比）
+COUNT_P = (0.95, 0.01)
+BAR_W_123 = 0.18     # 「一二三」的格和它上下邻格里，横放宽到这么宽就算（「三」的顶横常只有 0.2 格距；别的字仍用 `BAR_W`）
+FRAME_W, FRAME_FLAT = 0.85, 0.11    # 段首、段尾那一截这么宽（格距）又这么平（高／宽）是没抹净的版框线，不是字的横（字的横略斜，高／宽实测 0.13 以上）
 REF_COST = 0.15      # 知道该是什么字时改动一格扣的：两边都像该有的字这一条本身就严，不用扣 MOVE_COST 那么多
 LOST_NEAR = 0.6      # 丢了的横画离它的字不过这么多格距（「二」两横之间约 0.5）
 LOST_GAIN = 0.5      # 拼回去像字分涨这么多 → 是字的一笔
@@ -111,23 +116,42 @@ def _join(a: Stroke, b: Stroke) -> Stroke:
     return Stroke(a.cell, y0, y1, m)
 
 
-def strokes(owner: np.ndarray, n: int, period: float) -> list[Stroke]:
+def _lone_bar(small: np.ndarray, big: tuple[int, int], y0: int, y1: int, period: float) -> bool:
+    """`small`（行 [y0, y1)）是不是压在高块 `big`（行起止）下沿或上沿的一道独立横：「人｜三」的「三」顶横伸进了「人」两脚之间。"""
+    if big[1] - big[0] < 0.35 * period or bar_shape(small, period, BAR_W_123) != "bar":
+        return False
+    c = (y0 + y1) / 2
+    return c > big[0] + 0.75 * (big[1] - big[0]) or c < big[0] + 0.25 * (big[1] - big[0])
+
+
+def strokes(owner: np.ndarray, n: int, period: float, loose: frozenset[int] | set[int] = frozenset()) -> list[Stroke]:
     """归属图（墨像素＝格下标 0..n-1，其余 <0）→ 各格的截，按格、自上而下。墨点并进同格相邻的截。
 
     先按连通块分，行上叠着的（叠过矮的那块的 `SAME_ROW`）并成一截：上字的捺脚比下字的头低几行时，行上没有白缝，
-    按白行切会把两个字的笔画连成一截。"""
+    按白行切会把两个字的笔画连成一截。
+
+    `loose`：挨着「一二三」的格。这些格里压在高块上下沿的独立横（`_lone_bar`）不并，单独算一截。"""
     small = MIN_AREA * period * period
     out: list[Stroke] = []
     for i in range(n):
         mine = owner == i
         lab, _ = ndimage.label(mine, np.ones((3, 3), int))
         rows = sorted((sl[0].start, sl[0].stop, [k]) for k, sl in enumerate(ndimage.find_objects(lab), 1))
+        lone: set[int] = set()
+        if i in loose and len(rows) > 1:
+            for a, ra in enumerate(rows):
+                part = lab[ra[0]:ra[1]] == ra[2][0]
+                over = [rb for b, rb in enumerate(rows) if b != a and min(ra[1], rb[1]) - max(ra[0], rb[0]) >= SAME_ROW * (ra[1] - ra[0])]
+                if over and all(_lone_bar(part, rb[:2], ra[0], ra[1], period) for rb in over):
+                    lone.add(ra[2][0])
         merged = True
         while merged:                                  # 并到没有可并的为止
             merged = False
             for a in range(len(rows)):
                 for b in range(a + 1, len(rows)):
                     ra, rb = rows[a], rows[b]
+                    if lone & {ra[2][0], rb[2][0]}:
+                        continue
                     lap = min(ra[1], rb[1]) - max(ra[0], rb[0])
                     if lap >= SAME_ROW * min(ra[1] - ra[0], rb[1] - rb[0]):
                         rows[a] = (min(ra[0], rb[0]), max(ra[1], rb[1]), ra[2] + rb[2])
@@ -147,7 +171,7 @@ def strokes(owner: np.ndarray, n: int, period: float) -> list[Stroke]:
     return out
 
 
-def bar_shape(mask, period):
+def bar_shape(mask, period, min_w=BAR_W):
     """一截是不是「一横」或「一点一横」（亠）→ "bar"／"dot_bar"／None。
     看各 x 的墨的下沿：横的下沿是一条（可斜的）直线，左右不断；往上最多鼓出一处、窄的（点）。
     草头、竹头鼓出两处，宀、八、灬的下沿不直或中间断开，都不算。"""
@@ -157,7 +181,7 @@ def bar_shape(mask, period):
     m = mask[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     h, w = m.shape
     on = m.any(axis=0)
-    if w < BAR_W * period or h > BAR_H * period or on.mean() < BAR_FILL:
+    if w < min_w * period or h > BAR_H * period or on.mean() < BAR_FILL:
         return None
     x = np.nonzero(on)[0]
     low = h - 1 - m[::-1, x].argmax(axis=0)
@@ -258,18 +282,48 @@ def _cuts(ss: list[Stroke], shapes: list[str | None], old: list[int], i: int, pe
     return out
 
 
+def _frame_line(ss: list[Stroke], j: int, period: float) -> bool:
+    """第 j 截是不是没抹净的版框线：在段首或段尾，又宽又平，而且本格不止它一截。"""
+    if j not in (0, len(ss) - 1) or sum(s.cell == ss[j].cell for s in ss) < 2:
+        return False
+    w = np.ptp(np.flatnonzero(ss[j].mask.any(axis=0))) + 1
+    return bool(w >= FRAME_W * period and ss[j].y1 - ss[j].y0 <= FRAME_FLAT * w)
+
+
+def bar_words(want: Sequence[set[str]] | None) -> dict[int, int]:
+    """各格该有的字 → {格下标: 该有几道横}，只收「一二三」（异体「弌弍」之类不影响：看的是本字）。"""
+    return {i: BAR_COUNT[next(iter(w & BAR_WORDS))] for i, w in enumerate(want or []) if len(w & BAR_WORDS) == 1}
+
+
+def bar_count(parts: Sequence[Stroke], shapes: Sequence[str | None], frame: Sequence[bool]) -> int | None:
+    """几截里有几道横；版框线不数。夹着别的笔画（点横、竖、字身）→ None。"""
+    n = 0
+    for s, shape, fr in zip(parts, shapes, frame):
+        if fr:
+            continue
+        if shape != "bar":
+            return None
+        n += 1
+    return n
+
+
 def reassign(owner: np.ndarray, n: int, period: float, read: Read, want: Sequence[set[str]] | None = None,
              like: Like | None = None) -> Move | None:
     """一段连着的 n 格重新分截（只挪横，见 `_cuts`）。没有更好的分法返回 None。
 
     `want`：各格按整理本该是什么字（连同它的异体；不知道的给空集），配 `like` 用。知道的格不看「像不像某个字」，改看「像不像该有的那个字」：
-    「二」少一横仍是个像样的「一」，只有这样才分得出对错。该有的字在哪种分法下都认不出来的格，仍按首位概率算。"""
-    ss = strokes(owner, n, period)
+    「二」少一横仍是个像样的「一」，只有这样才分得出对错。该有的字在哪种分法下都认不出来的格，仍按首位概率算。
+
+    该是「一二三」的格连「像不像」也不看，直接数横（`bar_count`）：几道横就是几，不受笔画淡、字形扁、列端留着版框线（`_frame_line`）的影响。"""
+    bars = bar_words(want)
+    near = {j for i in bars for j in (i - 1, i, i + 1)}
+    ss = strokes(owner, n, period, near)
     first = [next((j for j, s in enumerate(ss) if s.cell == i), None) for i in range(n)]
     if n < 2 or None in first or len(ss) == n:      # 有格没墨，或每格都只有一截：没有可挪的
         return None
     old = [*first, len(ss)]
-    shapes = [bar_shape(s.mask, period) for s in ss]
+    frame = [_frame_line(ss, j, period) for j in range(len(ss))]
+    shapes = [None if fr else bar_shape(s.mask, period, BAR_W_123 if s.cell in near else BAR_W) for s, fr in zip(ss, frame)]
     cuts = [{0}, *(_cuts(ss, shapes, old, i, period) for i in range(1, n)), {len(ss)}]
     if all(len(c) == 1 for c in cuts):
         return None
@@ -285,6 +339,10 @@ def reassign(owner: np.ndarray, n: int, period: float, read: Read, want: Sequenc
         probs = like(glyphs, sorted(set().union(*want)))
         for i, w in enumerate(want):
             fit = {k: max((d.get(c, 0.0) for c in w), default=0.0) for k, d in zip(spans, probs) if k[0] in cuts[i] and k[1] in cuts[i + 1]}
+            if i in bars:
+                count = {(a, b): bar_count(ss[a:b], shapes[a:b], frame[a:b]) for a, b in fit}
+                if bars[i] in count.values():            # 怎么分都凑不出这个数（横丢在别处）：仍看认字模型；夹着别的墨、数不清的那种分法也看模型
+                    fit = {k: fit[k] if c is None else COUNT_P[c != bars[i]] for k, c in count.items()}
             if max(fit.values(), default=0.0) > P_FLOOR_REF:
                 known[i] = fit
                 score.update({(i, k): math.log(max(p, P_FLOOR_REF)) - (0.0 if k == was[i] else REF_COST) for k, p in fit.items()})
