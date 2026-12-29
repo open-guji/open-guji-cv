@@ -2521,7 +2521,7 @@ def has_stroke(patch: np.ndarray) -> bool:
 # 独立列首/尾「一」「二」在各书宽从 0.38W 到 0.93W 不等，靠常量窗口硬置空反复误杀（全唐文 17/123、
 # 脉经宽一 0.83W、康熙夹注半格）。改为三档裁决（0 新增开关）：
 # 1) 离真实版框带 ≥ TAIL_FAR_FRAME_RATIO×格高：绝不可能是版框残渣，直接留为正常 "char"；
-# 2) 落入页级跨列共识版框带（stroke_owner.page_frame_bands，≥3 列一致）的真版框线（或纯白纸/微尘噪点）：判 "blank"；
+# 2) 落入页级跨列共识版框带（stroke_owner.page_frame_offsets，≥3 列一致）的真版框线（或纯白纸/微尘噪点）：判 "blank"；
 # 3) 其余命中原 is_end_cell_junk 的临界列端扁横：不再硬置空丢 patch_key，留框 "suspect_keep" 并打
 #    `tail_junk_suspect` 旗（cell_traits 记 blank=0.6，供下游 glyph_match/整理本裁决）。
 TAIL_FAR_FRAME_RATIO = 0.80   # 离真实版框带 ≥ 0.80 × 格高 → 直接留正常 char

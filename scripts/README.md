@@ -132,7 +132,6 @@
 - `ref_col_slots.py`：逐列字数表（row_segment `col_slots`）：拿上一遍产物的识字候选与参校本对位，反推每列实际字数。
 - `yolo_alt_cuts.py`：yolo_tool 单字模型在列图上框字 → 备选格线表（`row_segment.alt_cuts` 读的那张）。
 - `yolo_alt_cells.py`：yolo_tool 框字 + 小注分类器 → 整列备选格表（`row_segment.alt_cuts`，行里带 `cells`）。
-- `read_alt_cells.py`：认字重分笔画 → 整列备选格表（隔白的横画归上字还是下字）；`lost` 点收框丢掉的一横。见 `doc/2-切字/笔画归属.md`。
 - `alt_table_anchor.py`：给老备选表（`row_segment.alt_cuts`）补版框锚点 `border_bottom`。
 - `period_hold.py`：从一册现成的 `column_geometry` 产物出页级 period 记账表（`column_geometry.period_hold`）。
 - `zi_fetch.py`：按清单针对性地查字统网，攒进本机缓存（总设计 B4）；一次一字、≥3 秒间隔，只存派生事实。

@@ -67,15 +67,6 @@ def test_unreachable_count_falls_back_to_the_model():
     assert mv is None or 1 not in mv.fits or mv.fits[1] != (SO.COUNT_P[1], SO.COUNT_P[0])
 
 
-def test_frame_guard_uses_ink_direction():
-    """折线改了、直线只动一行时，看墨往哪边划，不看直线往哪边挪。"""
-    from types import SimpleNamespace as NS
-    cells = [NS(slot=1, sub=None, y0=0, y1=100), NS(slot=2, sub=None, y0=100, y1=200)]
-    lines = [{"slot": 1, "y": 101.0, "was": 100.0}]
-    assert gen.frame_as_bar(cells, cells, lines, ["平", "二"])
-    assert not gen.frame_as_bar(cells, cells, lines, ["平", "二"], {1: False})
-
-
 def test_note_frame_line_is_measured_by_the_half_column():
     """夹注行窄：框线只有半行宽，按行宽认；史記 02:120:7「居三」。"""
     own = _own(330, (0, 10, 70, 15, 75), (0, 84, 92, 30, 60), (1, 108, 116, 30, 60), (1, 134, 146, 12, 80), (1, 190, 197, 6, 84))

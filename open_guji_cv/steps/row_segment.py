@@ -493,7 +493,7 @@ def _cut_lands_in(cells, tall) -> bool:
 
 
 ALT_CUTS_FLAG = "alt_cuts：按备选格线表切的备选（如 YOLO 字框定的格线），下游按列挑"
-#: 备选列旗：照抄主切法、只换几条格界（`scripts/read_alt_cells.py` 的 `lines` 行）。第四步按它认（`seed_admit_altcut.stroke_alt_cols`）
+#: 备选列旗：照抄主切法、只换几条格界（笔画归属表的 `lines` 行，`ops/stroke_moves_gen.py`）。第四步按它认（`seed_admit_altcut.stroke_alt_cols`）
 ALT_STROKE_FLAG = "stroke_move：主切法只挪了几条格界的备选（横画改归邻格），下游按列挑"
 #: 后面接「格号=整理本字」，逗号分隔：挪过的每一格都按整理本那个字比过，改后更像。第四步对位出同样的字才认这条依据（`stroke_ref_cols`）
 ALT_STROKE_REF = "stroke_ref："
@@ -522,7 +522,7 @@ ALT_REJECT_FLAG = "alt_rejected"
 
 
 def _apply_stroke_lines(cc: ColumnCells, lines: list[dict], img, wrec, page_w, ink_threshold: int = 128) -> ColumnCells | None:
-    """备选表 `lines` 行（`scripts/read_alt_cells.py`）→ 主切法的副本，只换写到的格界：格数、格号、别的格原样，
+    """笔画归属表的 `lines` 行（`ops/stroke_moves_gen.py`）→ 主切法的副本，只换写到的格界：格数、格号、别的格原样，
     没挪界线的格不受影响。`seam` 是折线（从文字带左沿起逐 x，列图坐标），没有就是直线。
 
     表是照着出表那时的主切法写的：哪条界线在主切法里找不到、或位置已不是 `was`（差过 1px），整行不用（返回 None）。

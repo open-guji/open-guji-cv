@@ -15,4 +15,4 @@
 | [changelog/](changelog/) | 仓根 `CHANGELOG.md` 里 0.2–0.9 各版本段，按 MINOR 一份原样拆出 |
 | [formats/](formats/) | guji-page v0、v0.1 规范（现行 v0.2 在 `doc/formats/`）、F1–F3 道交接记录、A1 格式合一对照表 |
 | [design/](design/README.md) | 已被取代或只剩历史价值的设计（见该目录 README） |
-| [research/](research/) | M9 粗校、M10 精校、M11 网站反馈三份调研原稿（对应总设计仍在 `doc/design/`） |
+| [research/](research/) | M9 粗校、M10 精校、M11 网站反馈三份调研原稿（对应总设计仍在 `doc/design/`）；笔画归属 v1–v4 的评测记录 |
