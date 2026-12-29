@@ -305,3 +305,22 @@ def test_group_models_named_but_missing_is_an_error(ws, monkeypatch):
     _models_env(ws, monkeypatch, ["wyg@7"])
     with pytest.raises(bc.BookConfigError):
         bc.data_roots()
+
+
+def test_group_config_brings_its_shared_models(ws, monkeypatch):
+    """组配置写 `shared_models: N`：书只升组版本就用上，不用再逐本写 `groups.model`；书点名的优先；键不进生效配置。"""
+    dd = _models_env(ws, monkeypatch, None)
+    base = bc.effective_book_dict(dd / "books" / "v1.yaml")
+    _group("wyg", 1, {bc.SHARED_MODELS_KEY: 2})
+    with pytest.raises(bc.BookConfigError):                                  # 写了而模型没拉下来：报错，不悄悄退回
+        bc.data_roots()
+    for n in (2, 3):
+        _w(bc.group_models_path("wyg", n) / "config" / "groups" / "ids" / "rr.json", {"x": n})
+    assert bc.data_roots()[1] == bc.group_models_path("wyg", 2)
+    assert bc.effective_book_dict(dd / "books" / "v1.yaml") == base
+    dd = _models_env(ws, monkeypatch, ["wyg@3"])
+    _group("wyg", 1, {bc.SHARED_MODELS_KEY: 2})
+    assert bc.group_model_refs(bc.load_defaults(dd / "books" / "_.yaml")) == [("wyg", 3)]
+    _group("wyg", 1, {bc.SHARED_MODELS_KEY: "v2"})
+    with pytest.raises(bc.BookConfigError):
+        bc.load_group("wyg", 1)

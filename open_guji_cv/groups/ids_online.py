@@ -304,7 +304,7 @@ SPECS: dict[str, IdsSpec] = {
 
 
 def bank_path(g: str) -> Path | None:
-    """组 `g` 的模板库文件：工作区 `config/groups/ids/<g>.json` 优先，其次书点了名的组共用模型（`groups.model`），再次仓里 `<config_dir>/ids_bank.json`；都没有 → None。"""
+    """组 `g` 的模板库文件：工作区 `config/groups/ids/<g>.json` 优先，其次组共用模型（`book_config.group_model_refs`），再次仓里 `<config_dir>/ids_bank.json`；都没有 → None。"""
     from ..core.book_config import group_model_roots
     from ..core.workspace import ws_config_dir
     from .registry import FLOW_GROUPS as GROUPS
@@ -321,7 +321,7 @@ def bank_path(g: str) -> Path | None:
 
 
 def whole_bank_path(g: str) -> Path | None:
-    """两路一致（`IdsSpec.dual`）的整字模板库：工作区 `config/groups/ids/<g>.whole.json` 优先，其次书点了名的组共用模型，再次仓里 `<config_dir>/whole_bank.json`。"""
+    """两路一致（`IdsSpec.dual`）的整字模板库：工作区 `config/groups/ids/<g>.whole.json` 优先，其次组共用模型，再次仓里 `<config_dir>/whole_bank.json`。"""
     from ..core.book_config import group_model_roots
     from ..core.workspace import ws_config_dir
     from .registry import FLOW_GROUPS as GROUPS

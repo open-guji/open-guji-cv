@@ -15,21 +15,37 @@ from .ctx_l3 import build_batch, load_prompt
 _PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
 
 
+def _desc_from_title(ws: Path | None) -> str:
+    """书层 `book_title`（、`book_edition`）→ 「《隋書》（欽定四庫全書文淵閣本）」；没写书名返回空串。"""
+    from ..core.book_config import load_defaults
+    from ..core.workspace import data_root
+    d = data_root(ws)
+    dft = load_defaults(d / "books" / "_.yaml") if d is not None else {}
+    m = re.match(r"\s*([^（(]+?)\s*(?:[（(](.*)[）)])?\s*$", str(dft.get("book_title") or ""))
+    if not m:
+        return ""
+    ed = str(dft.get("book_edition") or m.group(2) or "").strip()
+    return f"《{m.group(1)}》" + (f"（{ed}）" if ed else "")
+
+
 def book_prompt_vars(ws: str | Path | None = None) -> dict[str, str]:
-    """本书的提示词变量：数据目录 ``config/groups/book_prompt.json``，形如 ``{"book_desc": "《四庫全書總目》殿本刻本"}``；
-    没有这个文件 → 空字典。"""
+    """本书的提示词变量。缺省由书层 `book_title`／`book_edition` 拼出 ``book_desc``，**不用逐书写文件**（用户 12-28：
+    同样的配置不要每本书写一份）；要改措辞或加别的变量才放数据目录 ``config/groups/book_prompt.json``，形如
+    ``{"book_desc": "《四庫全書總目》殿本刻本"}``，整份优先。书名也没写 → 空字典。"""
     from ..core.book_config import data_roots
-    for d in data_roots(Path(ws) if ws else None):        # 本书的先，没有再用所属配置组副本里的（待办 #38）
+    w = Path(ws) if ws else None
+    for d in data_roots(w):                               # 本书的先，没有再用所属配置组副本里的（待办 #38）
         f = d / "config" / "groups" / "book_prompt.json"
         if f.is_file():
             return json.loads(f.read_text(encoding="utf-8"))
-    return {}
+    desc = _desc_from_title(w)
+    return {"book_desc": desc} if desc else {}
 
 
 def render_body(body: str, book_vars: dict[str, str] | None, where: str = "") -> str:
     missing = sorted({k for k in _PLACEHOLDER.findall(body) if k not in (book_vars or {})})
     if missing:
-        raise KeyError(f"提示词 {where} 里有占位符 {missing}，本书没有提供（config/groups/book_prompt.json）")
+        raise KeyError(f"提示词 {where} 里有占位符 {missing}，本书没有提供（书层没写 book_title，也没有 config/groups/book_prompt.json）")
     return _PLACEHOLDER.sub(lambda m: book_vars[m.group(1)], body) if book_vars else body
 
 

@@ -134,9 +134,32 @@ def _exclusion_gate(ctx, page: int, path: str):
     return page_gate(load_exclusions(path), page, lambda: _page_sha(ctx, page))
 
 
+def _exclusion_lift(ctx, page: int, path: str) -> frozenset[str]:
+    """排除失效名单（`clustering/exclusion_lift.py`）：名单格书文／裁定另有依据的，本页不按名单排除。
+    本页没有人裁排除行 → 不读文件；有而名单缺、坏、过旧、有格对不上 u → `ExclusionLiftError`（本页停）。"""
+    from ..clustering.exclusion_lift import lifted_on_page, page_needs_lift
+    from ..clustering.exclusions import load_exclusions
+    recs = load_exclusions(path)
+    if not page_needs_lift(recs, page):
+        return frozenset()
+    from .seed_admit_lift import alt_cols_of, lift_umap
+    try:
+        umap, cur_ids = lift_umap(ctx, page)
+    except Exception:  # noqa: BLE001 —— 账读不了当没有：名单格还在的页照样停
+        umap, cur_ids = {}, None
+    unknown: list[str] = []
+    ok, gone = lifted_on_page(ctx.book.id, page, path, recs, umap, cur_ids, unknown,
+                              alt_cols=frozenset(alt_cols_of(ctx.book.id, page, ctx.store)))
+    if unknown:
+        ctx.log(f"seed_admit p{page}: 排除失效名单里 {len(unknown)} 项认不出册号、没有处理：{','.join(unknown)}")
+    if ok or gone:
+        ctx.log(f"seed_admit p{page}: 排除失效名单——放开 {len(ok)} 格{f'；现行切分没有这个格号、跳过 {len(gone)} 格：' + ','.join(gone) if gone else ''}")
+    return ok
+
+
 def _exclusion_off(ctx, page: int, path: str) -> frozenset[str]:
     rule, human, _unknown = _exclusion_gate(ctx, page, path)
-    return frozenset(rule) | frozenset(human)
+    return frozenset(rule) | frozenset(human) | _exclusion_lift(ctx, page, path)
 
 
 def exclusion_page_pass(ctx, page: int, res, path: str) -> None:

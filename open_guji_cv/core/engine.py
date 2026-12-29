@@ -482,6 +482,12 @@ def _page_tokens(step: Step, book: BookSpec, page: int, params: BaseModel | None
     ps = _ps_token(book, step.spec.id, page)
     if ps:
         out["page_switch"] = ps
+    if step.spec.id == "char_decide":       # 排除失效名单：只含失效格的页写键（`clustering/exclusion_lift.py`），其余页指纹逐位不变
+        from .exclusion_lift_token import page_token as _el_token
+        from .workspace import exclusions_path as _ex_default
+        el = _el_token(step.spec.id, book.id, page, getattr(params, "exclusions", "") or str(_ex_default()))
+        if el:
+            out["exclusion_lift"] = el
     from .stroke_moves import token as _sm_token
     sm = _sm_token(step.spec.id, params, book.id, page)      # 笔画归属表：只有要挪格界的页写键
     if sm:

@@ -35,3 +35,17 @@ def test_book_prompt_vars_reads_data_root_config(tmp_path):
     (tmp_path / "config" / "groups" / "book_prompt.json").write_text(
         json.dumps({"book_desc": "X"}, ensure_ascii=False), encoding="utf-8")
     assert book_prompt_vars(tmp_path) == {"book_desc": "X"}
+
+
+def test_book_desc_falls_back_to_book_title(tmp_path):
+    """不用逐书放 book_prompt.json：书名、版本从书层配置来；放了文件就整份用文件。"""
+    f = tmp_path / "config" / "book_defaults.yaml"
+    f.parent.mkdir(parents=True)
+    for text, want in [("book_title: 隋書（欽定四庫全書文淵閣本）\n", "《隋書》（欽定四庫全書文淵閣本）"),
+                       ("book_title: 脈經\nbook_edition: 明翻刻宋本\n", "《脈經》（明翻刻宋本）"),
+                       ("book_title: 脈經\n", "《脈經》")]:
+        f.write_text(text, encoding="utf-8")
+        assert book_prompt_vars(tmp_path) == {"book_desc": want}
+    (f.parent / "groups").mkdir()
+    (f.parent / "groups" / "book_prompt.json").write_text('{"book_desc": "X"}', encoding="utf-8")
+    assert book_prompt_vars(tmp_path) == {"book_desc": "X"}
