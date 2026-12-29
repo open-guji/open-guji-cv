@@ -1066,6 +1066,10 @@ class SeedAdmitParams(BaseModel):
     缺省**开**（关写 `false`；四个参数缺省都不进 dump／指纹）。已放行、通道 `iron`、非人裁的格，放行字与库候选里的近形对伴字（`iron_near_pair_pairs`）cov 差
     < `iron_near_pair_gap` 且整理本对位字不是放行字 → 退回待审（`_iron_near_pair_pass`，排在各放行通道之后；待审原因归 near_form_guard，疑问码 `iron_near_pair`）。
     只收紧：放→审，不改字、不放行新格。形能分的对（大太、千干）不在清单。抽样与回放数见 ai-team `domain/CV/CV4/康熙03-v0.12.11新放行核查-2026-12-22/`。"""
+    iron_noref_hold: bool = True
+    """铁证单证据闸：`iron` 放行、整理本没有对位字且坐标对位字也不是放行字 → 待审（`_iron_noref_pass`，疑问码 `iron_noref`，CV0 2026-12-29）。
+    只放→审；缺省不进 dump。"""
+
     near_pair_noref_hold: bool = True
     """差一横字对无参照闸（CV4 2026-12-22，CV3 15:31Z 量数；CV0 18:44Z 定**只管 iron**、缺省开、全书）：已放行、**通道 iron**、非人裁、放行字属 `iron_near_pair_pairs`（氏氐、木本、正止、末未）
     且这格没有整理本对位字的格退回待审（`_near_pair_noref_pass`，排在 `iron_near_pair_gate` 之后；疑问码 `iron_near_pair`、`evidence.iron_near_pair.noref=true`，原因沿用 near_form_guard，没有新原因码）。

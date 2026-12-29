@@ -240,3 +240,20 @@ def test_alt_cut_shift_releases_both_numbers(tmp_path):
     for cols in (frozenset(), frozenset({2})):
         with pytest.raises(el.ExclusionLiftError, match="现在在"):
             el.lifted_on_page("30", 5, ex, recs, umap, ids, alt_cols=cols)
+
+
+def test_alt_trial_vetoes_column_instead_of_stopping(tmp_path):
+    """备选试算里 u 对不上（备选切法这一列没有那个字的格）：不停页，记下这列不换；主切法照旧停。"""
+    ex = tmp_path / "crop_exclusions.jsonl"
+    recs = {"30:5:1:2": _human_row()}
+    ex.write_text("".join(json.dumps({"instance_id": k, **v}, ensure_ascii=False) + "\n" for k, v in recs.items()), encoding="utf-8")
+    _write_lift(tmp_path, cells=[{"id": "30:5:1:2", "u": 7}])
+    ids = {"30:5:1:1", "30:5:1:2"}
+    umap = {"30:5:1:2": 8}                       # 备选切法里 u=7 没有对应格
+    veto: set[int] = set()
+    ok, _ = el.lifted_on_page("30", 5, ex, recs, umap, ids, alt_cols=frozenset({1}), unadoptable=veto)
+    assert veto == {1} and not ok
+    with pytest.raises(el.ExclusionLiftError):
+        el.lifted_on_page("30", 5, ex, recs, umap, ids, unadoptable=set())   # 不是备选列：照停
+    with pytest.raises(el.ExclusionLiftError):
+        el.lifted_on_page("30", 5, ex, recs, umap, ids, alt_cols=frozenset({1}))  # 不是试算：照停
