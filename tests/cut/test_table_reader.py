@@ -139,3 +139,47 @@ def test_two_left_out_side_by_side_get_two_boxes():
     m[10:50, 5:45] = True
     m[10:50, 100:182] = _two(2)[10:50, 5:87]
     assert sorted(reader.missed(m, 45.0, [(5, 10, 45, 50)], _wide)) == [(100, 10, 140, 50), (142, 10, 182, 50)]
+
+
+def _one(r, boxes):
+    return [[("一", 0.85)] for _ in boxes]
+
+
+def test_wide_one_in_the_middle_gets_a_box():
+    """居中的大「一」压在两排小字当中，没框上：离格子上下边够远、够厚，补一个框。"""
+    m = np.zeros((200, 300), bool)
+    m[60:78, 100:200] = True
+    assert reader.missed(m, 50.0, [], _one, 0, 200) == [(100, 60, 200, 78)]
+    assert reader.missed(m, 50.0, [], _one, 50, 200) == []                                          # 紧挨格子上边：多半是格线
+    thin = np.zeros((200, 300), bool)
+    thin[60:64, 100:200] = True
+    assert reader.missed(thin, 50.0, [], _one, 0, 200) == []
+
+
+def test_one_is_not_taken_from_a_boxed_character():
+    """「十」的横画有一头露在框外，不是另一个「一」。"""
+    m = np.zeros((200, 300), bool)
+    m[60:78, 100:200] = m[30:120, 100:118] = True
+    assert reader.missed(m, 50.0, [(95, 25, 125, 125)], _one, 0, 200) == []
+
+
+def test_large_central_digit_needs_less_likeness():
+    """「八」两笔的笔尖伸进左右小字的框里，整笔仍算没框住；居中的大数字像到八成就补。"""
+    m = np.zeros((200, 300), bool)
+    m[60:120, 100:142] = m[60:120, 158:200] = True
+
+    def look(r, boxes):
+        return [[("八", 0.86)] if b == (100, 60, 200, 120) else [("卜", 0.7)] for b in boxes]
+    side = [(60, 60, 108, 120), (192, 60, 240, 120)]
+    assert reader.missed(m, 50.0, side, look, 0, 200) == [(100, 60, 200, 120)]
+    wide = np.pad(m, ((0, 0), (0, 300)))                                                            # 不在竖栏正中，照一般的门槛
+    assert reader.missed(wide, 50.0, side, look, 0, 200) == []
+
+
+def test_rule_remnant_boxed_as_one_is_dropped():
+    """贴着格子下边、近旁没有字的一横是格线残段；窄格里「十一」的「一」也贴着下边，留着。"""
+    b, one = (20, 180, 70, 190), [("一", 0.95)]
+    assert reader._is_rule(b, one, [b], 50.0, 0, 195)
+    assert not reader._is_rule(b, one, [b, (20, 120, 70, 170)], 50.0, 0, 195)
+    assert not reader._is_rule((20, 100, 70, 110), one, [(20, 100, 70, 110)], 50.0, 0, 195)
+    assert not reader._is_rule(b, [("二", 0.95)], [b], 50.0, 0, 195)

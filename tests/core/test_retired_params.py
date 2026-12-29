@@ -82,3 +82,19 @@ def test_problems_catches_resurrection_and_version(monkeypatch):
     })
     msgs = "\n".join(rp.problems())
     assert "不许复活" in msgs and "删掉这一项" in msgs and "always／never" in msgs and "没有步骤" in msgs
+
+
+def test_page_switch_ignores_retired_value_with_warning(tmp_path, monkeypatch, caplog):
+    """页级开关表的旧行带退役键、值和固定值不同：忽略并提示页号；同一行里别的键照常生效。书配置层仍然报错。"""
+    import json
+
+    from open_guji_cv.core import page_switch
+    _patch(monkeypatch, **{"demo.flag": rp.Retired(True, "never", "1.0", "0.0.0", "t")})
+    f = tmp_path / "s.jsonl"
+    f.write_text("\n".join(json.dumps(r) for r in [
+        {"book": "1", "step": "demo", "pages": [3], "set": {"flag": False}},
+        {"book": "1", "step": "demo", "pages": [4], "set": {"flag": False, "a": 2}}]), encoding="utf-8")
+    assert page_switch.load(str(f), "1") == {"demo": {4: {"a": 2}}}
+    assert "demo.flag=False" in caplog.text and "[3]" in caplog.text
+    with pytest.raises(rp.RetiredParamError):
+        rp.check_layer({"demo": {"flag": False}}, "书层")

@@ -17,6 +17,7 @@ import numpy as np
 
 from ...cv_root import cv_root
 from .cell_layout import Box, _tight
+from .one_char import quick
 from .read_order import Pairs, load as load_pairs, norm
 
 LO = 0.72            # 最像的字也不到这么像，算认不出
@@ -35,12 +36,20 @@ EDGE, NONE, THIN = 0.9, 0.6, 0.2      # 整格的框都挤在离格边这么多�
 WIDE, SIDE = 1.25, 0.35      # 宽过这么多字身的才试左右分；分开后每块至少这么宽
 PLAIN = 0.8          # 左右分开的两边，都要像到这个程度
 CLEAR = 0.88         # 补漏的，要像到这个程度
+DIGIT, MID = 0.8, 0.5        # 居中的大数字（中心离格子中线不到 `MID` 个字身）和「一」，像到这个程度就补
+LARGE = 2.2          # 补的框最大几个字身（居中的「一」「八」很宽）
 BARE = 0.5           # 一块墨有这么多没被框住，算漏了
 JOIN = (0.1, 0.4)    # 隔开不到这么多字身的墨算一块；「八」两笔离得远，松紧各试一次
+RIM = 0.3            # 离格子上下边不到这么多字身的一横，多半是格线残段；远过它的才可能是「一」
+FLOOR = 0.5          # 整格的墨都挤在离下边这么多字身里，是格线残段
+DUST = 0.05          # 整格的墨不到这么多个字身见方，是残点
+LOW, HIGH, FINE = 0.2, 0.4, 0.13     # 有字的格里认成「一」的一横：离下边不到 `LOW`，或离上边不到 `HIGH`、又薄过 `FINE`（字身的倍数），是格线残段
+SPAN, BOLD = 0.45, 0.11      # 「一」至少这么多字身宽、这么多字身厚
 TOP = 3              # 每块留几个最像的字
 KEEP = 8             # 连的时候每个切点留几种读法
 
 ONE, BARS = norm("一"), norm("川")
+DIGITS = {norm(c) for c in "一二三四五六七八九十"}
 SCRAP = {ONE, BARS, norm("卜"), norm("丨")}
 
 Read = list[tuple[str, float]]        # 最像的几个字（异体归一）和像的程度（余弦）
@@ -55,7 +64,7 @@ def _load(name: str):
     sd = torch.load(d / "net.pt", map_location="cpu", weights_only=True)
     net = SimNet()
     net.load_state_dict({k: v for k, v in sd.items() if k != "W"})
-    net.eval().to(memory_format=torch.channels_last)            # 快六成，结果不变
+    net = quick(net.eval())
     z = np.load(d / "bank.npz")
     chars = np.array(list(str(z["chars"])))
     start = np.flatnonzero(np.concatenate([[True], chars[1:] != chars[:-1]]))
@@ -225,15 +234,24 @@ def beside(m: np.ndarray, em: float, boxes: list[Box], reads: list[Read], look) 
     return out
 
 
-def missed(m: np.ndarray, em: float, boxes: list[Box], look) -> list[Box]:
-    """没框进来的墨里，单独一块清清楚楚是一个字的（「八」「口」），补一个框。认成「一」「卜」「川」的多是格线残段，不补。"""
+def missed(m: np.ndarray, em: float, boxes: list[Box], look, top: int = 0, bot: int | None = None) -> list[Box]:
+    """没框进来的墨里，单独一块清清楚楚是一个字的（「八」「口」），补一个框。认成「卜」「川」的多是格线残段，不补；认成「一」的，
+    离格子上下边（`top`、`bot`）够远才补。"""
+    bot = m.shape[0] if bot is None else bot
     left = m.copy()
     for x0, y0, x1, y1 in boxes:
         left[y0:y1, x0:x1] = False
     if left.sum() < 30:
         return []
-    tries: list[tuple[float, Box]] = []
-    for ink, r in ((m, 0.0), *((m, r) for r in JOIN), *((left, r) for r in JOIN)):      # 整块墨、只看没框住的墨，各按松紧连成块
+    tries: list[tuple[bool, float, Box]] = []                    # 认成「一」的排最后：「二」的一画不能抢在整个「二」前头
+    n, whole = cv2.connectedComponents(m.astype(np.uint8), connectivity=8)
+    size, held = np.bincount(whole.ravel(), minlength=n), np.zeros(n, int)
+    for x0, y0, x1, y1 in boxes:
+        held = np.maximum(held, np.bincount(whole[y0:y1, x0:x1].ravel(), minlength=n))
+    loose = held < BARE * size                                  # 哪个框都没框住一半的笔画，整笔都算：大字「八」的笔尖常伸进旁边小字的框，
+    loose[0] = False                                            # 「二十三」的「十」上下两头各在别人的框里
+    free = loose[whole]
+    for ink, r in ((m, 0.0), *((m, r) for r in JOIN), *((left, r) for r in JOIN), *((free, r) for r in JOIN)):      # 整块墨、只看没框住的墨，各按松紧连成块
         near = ink.astype(np.uint8)
         if r:
             near = cv2.dilate(near, np.ones((round(r * em) | 1,) * 2, np.uint8))
@@ -246,17 +264,35 @@ def missed(m: np.ndarray, em: float, boxes: list[Box], look) -> list[Box]:
                 continue
             ys, xs = np.nonzero(lab == i)
             q = int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
-            if 0.35 * em <= max(q[2] - q[0], q[3] - q[1]) <= 1.6 * em:
+            if q[2] - q[0] >= 2 * (q[3] - q[1]) and len(ys) < 0.9 * size[np.unique(whole[ys, xs])].sum():
+                continue                                        # 别的字露在框外的一横
+            if 0.35 * em <= max(q[2] - q[0], q[3] - q[1]) <= LARGE * em:
                 new.append(q)
         said = look(ink, new)
         two = [b for q, got in zip(new, said, strict=True) for b in beside(ink, em, [q], [got], look) if b != q]      # 漏的是左右挨着的两个字
-        tries += [(got[0][1], q) for q, got in zip(new + two, said + look(ink, two), strict=True)
-                  if got and got[0][1] >= CLEAR and got[0][0] not in SCRAP]
+        tries += [(got[0][0] != ONE, got[0][1], q) for q, got in zip(new + two, said + look(ink, two), strict=True)
+                  if got and _worth(q, *got[0], m.shape[1], em, top, bot, alone=not boxes)]
     out: list[Box] = []
-    for _, q in sorted(tries, reverse=True):
+    for *_, q in sorted(tries, reverse=True):
         if all(min(q[2], o[2]) <= max(q[0], o[0]) or min(q[3], o[3]) <= max(q[1], o[1]) for o in out):
             out.append(q)
     return out
+
+
+def _is_rule(b: Box, r: Read, others: list[Box], em: float, top: int, bot: int) -> bool:
+    """框住的是格子上下边的格线残段：认成「一」，紧挨下边，或紧挨上边又很薄；上下近旁还有字的不算（窄格里「十一」的「一」就贴着下边）。"""
+    if not r or r[0][0] != ONE or not (bot - b[3] < LOW * em or b[1] - top < HIGH * em and b[3] - b[1] < FINE * em):
+        return False
+    return not any(o != b and min(b[2], o[2]) > max(b[0], o[0]) and max(b[1] - o[3], o[1] - b[3]) < em for o in others)
+
+
+def _worth(b: Box, c: str, s: float, width: int, em: float, top: int, bot: int, alone: bool) -> bool:
+    """漏掉的这一块认成 `c`、像到 `s`，该不该补。认成「一」的要够宽、够厚，离格子上下边够远，不然多半是格线残段；整格没有别的字
+    （`alone`），还得是居中的大字。"""
+    big = abs((b[0] + b[2]) / 2 - width / 2) <= MID * em and max(b[2] - b[0], b[3] - b[1]) >= em
+    if c != ONE:
+        return c not in SCRAP and s >= (DIGIT if big and c in DIGITS else CLEAR)
+    return s >= DIGIT and (big or not alone) and b[2] - b[0] >= max(SPAN * em, 2 * (b[3] - b[1])) and b[3] - b[1] >= max(BOLD * em, 0.1 * (b[2] - b[0])) and b[1] - top >= RIM * em and bot - b[3] >= RIM * em
 
 
 def _turn(m: np.ndarray, boxes: list[Box]) -> tuple[np.ndarray, list[Box]]:
@@ -265,9 +301,12 @@ def _turn(m: np.ndarray, boxes: list[Box]) -> tuple[np.ndarray, list[Box]]:
     return np.ascontiguousarray(m[::-1, ::-1]), [(w - b[2], h - b[3], w - b[0], h - b[1]) for b in boxes]
 
 
-def is_scrap(boxes: list[Box], reads: list[Read], width: int, em: float) -> bool:
-    """空格子里的格线残段被切成了框：全挤在左边或右边，没有一个像字。细长的一竖会认成「卜」「川」，不算像字。"""
-    x0, _, x1, _ = _hull(boxes)
+def is_scrap(boxes: list[Box], reads: list[Read], width: int, em: float, bot: int | None = None) -> bool:
+    """空格子里的格线残段被切成了框：全挤在左边或右边，没有一个像字。细长的一竖会认成「卜」「川」，不算像字。
+    全压在下边（`bot`）上、认不出或认成一横的也是。"""
+    x0, y0, x1, _ = _hull(boxes)
+    if bot is not None and y0 >= bot - FLOOR * em and all(not r or r[0][1] < NONE or r[0][0] in SCRAP for r in reads):
+        return True
     if x1 > EDGE * em and x0 < width - EDGE * em:
         return False
     return all(not r or r[0][1] < NONE or b[2] - b[0] < THIN * em or r[0][0] == BARS for b, r in zip(boxes, reads, strict=True))
@@ -277,29 +316,32 @@ def _mean(rs: list[Read]) -> float:
     return sum(r[0][1] if r else 0.0 for r in rs) / max(1, len(rs))
 
 
-def recut_cells(name: str, pairs: str, em: float, cells: list[tuple[np.ndarray, list[Box]]]) -> list[list[Box]]:
-    """一页各格 `(格图, 切好的框)` → 换过切点的框。"""
+def recut_cells(name: str, pairs: str, em: float, cells: list[tuple[np.ndarray, list[Box]]], edges: list[tuple[int, int]] | None = None
+                ) -> list[list[Box]]:
+    """一页各格 `(格图, 切好的框)` → 换过切点的框。`edges`：各格上下边在格图里的行号。"""
     first, k, out = read(name, [(m, b) for m, bs in cells for b in bs]), 0, []
 
     def look(r, bs):
         return read(name, [(r, b) for b in bs])
-    for m, bs in cells:
+    for (m, bs), (top, bot) in zip(cells, edges or [(0, m.shape[0]) for m, _ in cells], strict=True):
         rs, k = first[k:k + len(bs)], k + len(bs)
-        if bs and is_scrap(bs, rs, m.shape[1], em):
+        if bs and (is_scrap(bs, rs, m.shape[1], em, bot) or m.sum() < DUST * em * em):
             out.append([])
             continue
+        real = [i for i, (b, r) in enumerate(zip(bs, rs, strict=True)) if not _is_rule(b, r, bs, em, top, bot)]
+        bs, rs = [bs[i] for i in real], [rs[i] for i in real]
         turned = bool(rs) and _mean(rs) < LO
         if turned:                                              # 多数认不出：倒过来认认看
             m2, b2 = _turn(m, bs)
             r2 = look(m2, b2)
             turned = _mean(r2) > _mean(rs) + 0.1
             if turned:
-                m, bs, rs = m2, b2, r2
+                m, bs, rs, top, bot = m2, b2, r2, m.shape[0] - bot, m.shape[0] - top
         got = recut(m, em, bs, rs, look, load_pairs(pairs))
         said = dict(zip(bs, rs, strict=True))
         fresh = [b for b in got if b not in said]
         said.update(zip(fresh, look(m, fresh), strict=True))
         got = beside(m, em, got, [said[b] for b in got], look)
-        got += missed(m, em, got, look)
+        got += missed(m, em, got, look, top, bot)
         out.append(_turn(m, got)[1] if turned else got)
     return out

@@ -47,6 +47,7 @@ _BD = "开关清理 12-23：全库 25 册自由版式没有一册改过，收成
 
 _CD = "CV4 开关清理 12-23：context_decide 固定为原缺省值（盘点 ai-team domain/CV/CV4/开关清理-1223/盘点.tsv）"
 _DG = "CV4 开关清理 12-23：decide_gate 固定为原缺省值（盘点 ai-team domain/CV/CV4/开关清理-1223/盘点.tsv）"
+_LATE = "CV3 12-22 删开关、行为固化为缺省开"
 _BDET = "开关清理 12-23 CV1 盘点（border_detect，缺省值不进指纹、全库生效值＝缺省）"
 _SDET = "开关清理 12-23 CV1 盘点（seal_detect，缺省值不进指纹、全库生效值＝缺省）"
 _ALW = "开关清理 12-23 CV1 盘点（缺省值进指纹的一组，全库生效值＝缺省）"
@@ -95,6 +96,9 @@ RETIRED: dict[str, Retired] = {
     "decide_gate.check_invariants": Retired(True, "never", "1.0", "0.12.20", _DG),
     "context_decide.agree_as_unsure": Retired(True, "never", "1.0", "0.12.20", _CD),
     "context_decide.open_set_ref": Retired(True, "never", "1.0", "0.12.20", _CD),
+    # 0.12.12 删开关时漏登、被静默丢掉的两个（GM 来信 #173，CV0 12-29 补登；各工作区写的都是 true）
+    "align_ref.coord_consensus_not_same": Retired(True, "never", "2.9", "0.12.12", _LATE),
+    "context_decide.consensus_as_unsure": Retired(True, "never", "1.0", "0.12.12", _LATE),
     # --- border_detect（CV1 12-23 开关清理第一批：缺省时不进 dump、全库 1340 册生效值＝缺省）---
     "border_detect.grid_lattice_fallback": Retired(True, "never", "1.22", "0.12.20", _BDET),
     "border_detect.grid_text_fit": Retired(True, "never", "1.22", "0.12.20", _BDET),
@@ -152,6 +156,15 @@ RETIRED.update({
 })
 
 
+#: 早删、没有固定值的键（各书写的值不一，进不了上面的表）：写了只提示、不停跑（`core/unknown_params.py`）。
+#: 删掉时起就不再生效，这里只为旧配置不被「不认键」拦下。`"步.字段"` → 出处。
+DROPPED: dict[str, str] = {
+    "char_decide.group_flow_ref_alias": "0.10.0 删（#2158 清理形近字组旧代码）。注意：全唐文册配置还写着 {間:閒}，自那版起不生效",
+    "char_decide.ji_yi_si_review": "并进 group_flow（group_flow-S6）后删；库里只见 true",
+    "char_decide.ji_yi_si_ctx_rule": "并进 group_flow（group_flow-S6）后删；库里只见 true",
+}
+
+
 class RetiredParamError(ValueError):
     """配置里写了退役参数的非登记值。消息直接给人看。"""
 
@@ -162,8 +175,11 @@ def _same(a, b) -> bool:
     return a == b
 
 
-def check_layer(params: dict | None, where: str) -> dict | None:
-    """一层 `{步: {字段: 值}}`：退役键写了登记值就去掉，写了别的值报错。没有退役项、或这层没写退役键 → 原样返回。"""
+def check_layer(params: dict | None, where: str, mismatched: list | None = None) -> dict | None:
+    """一层 `{步: {字段: 值}}`：退役键写了登记值就去掉，写了别的值报错。没有退役项、或这层没写退役键 → 原样返回。
+
+    给了 `mismatched`（列表）：值不同的不报错，也去掉，记成 `(步.字段, 写的值, 固定值, 起始版本)` 交调用方提示
+    （只有页级开关表这么用：旧行要留给旧版 cv 重放，删了会改旧 pin 的结果）。"""
     if not RETIRED or not isinstance(params, dict):
         return params
     out = None
@@ -176,7 +192,10 @@ def check_layer(params: dict | None, where: str) -> dict | None:
                 continue
             v = kv[k]
             if v is not None and not _same(v, r.value):
-                raise RetiredParamError(
+                if mismatched is not None:
+                    mismatched.append((f"{sid}.{k}", v, r.value, r.since))
+                else:
+                    raise RetiredParamError(
                     f"{where}：{sid}.{k} 从 cv {r.since} 起已退役，行为固定为 {r.value!r}（{r.why}）；"
                     f"这层写的是 {v!r}，不再生效。这个键已退役，删掉这一行即可；确实要这个值的书请找 CV0（改归「按书属性」）。")
             if out is None:

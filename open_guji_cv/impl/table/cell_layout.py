@@ -135,15 +135,21 @@ def _middle(m: np.ndarray, em: float, at: float) -> list[Box]:
     return out
 
 
-def unsure(m: np.ndarray, boxes: list[Box], p: np.ndarray, got: list[int]) -> bool:
-    """挑出来的一组不踏实：有判官拿不准的框，或者还剩不少墨没框进来。"""
-    if not got:
-        return bool(boxes)
+def unsure(m: np.ndarray, boxes: list[Box], p: np.ndarray, got: list[int]) -> np.ndarray | None:
+    """挑出来的一组哪里不踏实：判官拿不准的框，和没框进来的墨。标出那些像素；都踏实（剩的墨不到 `LEFT`）返回 None。"""
+    if not boxes:
+        return None
     left = m.copy()
     for i in got:
         x0, y0, x1, y1 = boxes[i]
         left[y0:y1, x0:x1] = False
-    return bool(min(p[i] for i in got) < P_SURE or left.sum() > LEFT * m.sum())
+    low = [i for i in got if p[i] < P_SURE]
+    if got and not low and left.sum() <= LEFT * m.sum():
+        return None
+    for i in low:
+        x0, y0, x1, y1 = boxes[i]
+        left[y0:y1, x0:x1] |= m[y0:y1, x0:x1]
+    return left
 
 
 def candidates(m: np.ndarray, em: float, more: list[Box] = ()) -> list[Box]:
@@ -185,11 +191,14 @@ def _stacks_in(m: np.ndarray, em: float) -> list[Box]:
     return list(out)
 
 
-def restack(m: np.ndarray, em: float, score) -> tuple[list[Box], np.ndarray]:
+def restack(m: np.ndarray, em: float, score, doubt: np.ndarray | None = None) -> tuple[list[Box], np.ndarray]:
     """上下挤在一起、笔画相连的一叠（窄格里的「二十五」「衡山」）没有空白可切，字高也差得远：每隔 `STEP` 试一刀，每两刀之间的一段都交判官
-    （`score(框) → 分`），再挑从上到下连得起来、「墨量 × 判官分」合计最高的一串。框多、费时，只给第一遍挑不踏实的格用。"""
-    step, stacks, boxes = max(2, round(STEP * em)), [], []
+    （`score(框) → 分`），再挑从上到下连得起来、「墨量 × 判官分」合计最高的一串。框多、费时，只给第一遍挑不踏实的格用；`doubt`（`unsure`）：
+    不踏实的墨，只重切这样的墨超过 `LEFT` 的那几叠。"""
+    step, stacks, at = max(2, round(STEP * em)), [], {}      # at：框 → 第几个。相邻两刀都落在空白里，切出来是同一个框，只问一次
     for x0, y0, x1, y1 in _stacks_in(m, em) if m.any() else []:
+        if doubt is not None and doubt[y0:y1, x0:x1].sum() <= LEFT * m[y0:y1, x0:x1].sum():
+            continue
         cuts = [*range(y0, y1 - step // 2, step), y1]
         seg = {}
         for i, a in enumerate(cuts):
@@ -197,9 +206,9 @@ def restack(m: np.ndarray, em: float, score) -> tuple[list[Box], np.ndarray]:
                 if SHORT * em <= cuts[j] - a <= TALL * em:
                     t = _tight(m, x0, a, x1, cuts[j])
                     if t:
-                        seg[i, j] = len(boxes)
-                        boxes.append(t)
+                        seg[i, j] = at.setdefault(t, len(at))
         stacks.append((len(cuts), seg))
+    boxes = list(at)
     p, out = score(boxes), []
     for n, seg in stacks:
         best: list[tuple[float, list[int]]] = [(0.0, [])]

@@ -23,7 +23,8 @@ SEG_SETS: tuple[str, ...] = ("siku_zongmu", "zengguang_youxue", "beixing", "chao
 
 #: 默认链 id（2026-11-28 三链合一）与它的三个版式。
 DEFAULT_CHAIN = "guji_default"
-LAYOUTS: tuple[str, ...] = ("grid", "free", "print", "plain")   # plain：无框无界行抄本（2026-12-15）
+LAYOUTS: tuple[str, ...] = ("grid", "free", "print", "plain", "grid_table")
+# plain：无框无界行抄本（2026-12-15）；grid_table：有格网、册里又有表格页（2026-12-29），只由册配置 `layout:` 点名，不从套书推
 
 #: 合并前的三条链 id → 版式。永久当别名认（`core/pipeline.load_pipeline`、册配置里旧的 `pipeline:`）。
 LEGACY_PIPELINES: dict[str, str] = {
@@ -38,10 +39,11 @@ LAYOUT_SEG_SET: dict[str, str] = {
     "free": "zengguang_youxue",
     "print": "beixing",
     "plain": "chaoben",
+    "grid_table": "siku_zongmu",
 }
 
 #: 套书 → 版式（册只写 `seg_set:` 时按它定版式，见 `layout_of`）。
-SEG_SET_LAYOUT: dict[str, str] = {v: k for k, v in LAYOUT_SEG_SET.items()}
+SEG_SET_LAYOUT: dict[str, str] = {v: k for k, v in LAYOUT_SEG_SET.items() if k != "grid_table"}
 
 #: 兼容旧名（2026-11-28 前按管线 id 查）：旧链 id → 套书、套书 → 旧链 id。新代码用上面两张表。
 PIPELINE_SEG_SET: dict[str, str] = {pid: LAYOUT_SEG_SET[lay] for pid, lay in LEGACY_PIPELINES.items()}
