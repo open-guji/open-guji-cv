@@ -181,3 +181,16 @@ def test_strips_outside_the_image_have_no_line():
     assert PR.refine(ink, core, -30, -10, 100.0, 0.0, sc, 12)[2] == 0.0
     assert PR.refine(ink, core, 198, 240, 100.0, 0.0, sc, 12)[2] == 0.0
     assert PR.row_profile(ink, 200, 240, 50, 60, sc).tolist() == [0.0] * 10
+
+
+def test_long_stroke_near_a_dashed_line_does_not_pull_the_line():
+    """窄栏里「二」的末笔又长又平，紧挨着这一栏的淡虚线：线仍落在虚线上（和别的栏对得上）。"""
+    g = _page(vx=(300,))
+    y = ROWS[5]
+    g[y:y + 3, 52:300] = 255
+    for x in range(60, 296, 14):                                                     # 虚线
+        g[y:y + 3, x:x + 6] = 0
+    g[y - 18:y - 9, 86:270] = 0                                                      # 末笔
+    _, r = _rows(g)
+    left = min(r, key=lambda s: -s[2])
+    assert _near(left[3], ROWS)

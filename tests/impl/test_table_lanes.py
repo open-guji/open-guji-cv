@@ -117,3 +117,17 @@ def test_layout_line_keeps_seg_only_when_not_one():
     from open_guji_cv.products.kinds.table_layout import TableLine
     assert TableLine(line=4, n=1, kind="main", seg=2).model_dump() == {"line": 4, "n": 1, "kind": "main", "seg": 2}
     assert TableLine(line=1, n=2, kind="main").model_dump() == {"line": 1, "n": 2, "kind": "main"}
+
+
+def test_drop_remnants_keeps_last_stroke_of_two():
+    """「二」「三」的末笔离下边很近也留着；同一位置单独一条、或左右还有别的横段的，是格线残段。"""
+    def cell(short=True, side=False, t=8):
+        u = np.zeros((130, 400), bool)
+        if short:
+            u[40:50, 110:165] = True
+        u[104:104 + t, 95:180] = True
+        if side:
+            u[105:111, 200:260] = True
+        return drop_remnants(u, EM, 5, 125, 390, 14, 9)[104:104 + t, 95:180].all()
+    assert cell()
+    assert not cell(short=False) and not cell(side=True) and not cell(t=3)
