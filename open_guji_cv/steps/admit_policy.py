@@ -7,11 +7,12 @@
 - `POLICY_RULES`：100% 覆盖 `admit_rules.RISKS`（76 条，含 6 条 `LOCKED`）、`CHANNEL_HOLDS`（8 条）、`PLANNED`（6 条）；
   模块导入时断言 `LOCKED_HOLD` 不可覆盖且无豁免源，id 唯一；
 - 选字（`pick_char`）与放行（`decide_admit`）彻底解耦；
-- 模式开关 `policy_mode()` 读取 `GUJI_ADMIT_POLICY_MODE`（`off|shadow|compat|engine_tight|engine`，缺省 `"engine"`）：
+- 模式开关 `policy_mode()` 读取 `GUJI_ADMIT_POLICY_MODE`（`off|shadow|compat|engine_tight|engine`，缺省 `"compat"`）：
   - `"off"`：完全跳过，产物不写 `decision_trace`；
   - `"shadow"` / `"compat"`：与 `admit_score.final_gate` 100% 逐格等价，仅在有 trail / probes / risks / 分歧 / 未放行的格写紧凑 `evidence.decision_trace`；
   - `"engine_tight"`：启用 4 层声明式策略裁决，仅落 `1→0` 收紧，`0→1` 候选记 `policy_suppressed_0_to_1` 与 `decision_trace` 备审；
-  - `"engine"`（阶段 2 缺省）：启用完整 4 层声明式策略裁决（`LOCKED_HOLD` → `HARD_VETO` → `COMBO_RULE` → `SOFT_RISK` vs `SUPPORT`，含 `0→1` 放宽）；设 `GUJI_ADMIT_POLICY_MODE=engine_tight` 或 `compat` 可一键回退。
+  - `"engine"`：启用完整 4 层声明式策略裁决（`LOCKED_HOLD` → `HARD_VETO` → `COMBO_RULE` → `SOFT_RISK` vs `SUPPORT`，含 `0→1` 放宽）；设 `GUJI_ADMIT_POLICY_MODE=engine` 打开。v0.12.52～.54 之间缺省曾是 `engine`（#3001），两书 A/B 里只见多拦、
+    没见挡住错字，v0.12.55 改回 `compat`。
 """
 from __future__ import annotations
 
@@ -29,7 +30,7 @@ from .admit_scorer import CalibratedScorecard, ScoreTrace, score_cell
 from .cell_signals import CellSignals, RulingClass, build_page_signals, independent_count, independent_groups
 
 VALID_MODES: frozenset[str] = frozenset({"off", "shadow", "compat", "engine_tight", "engine"})
-DEFAULT_MODE = "engine"
+DEFAULT_MODE = "compat"
 DECISION_TRACE_KEY = "decision_trace"
 
 _U: frozenset[RulingClass] = frozenset({"user"})
@@ -302,7 +303,7 @@ def covered_legacy_gates(rules: tuple[PolicyRule, ...] = POLICY_RULES) -> frozen
 
 
 def policy_mode() -> str:
-    """读取 `GUJI_ADMIT_POLICY_MODE`（合法值 `off|shadow|compat|engine_tight|engine`，缺省 `"engine"`）。"""
+    """读取 `GUJI_ADMIT_POLICY_MODE`（合法值 `off|shadow|compat|engine_tight|engine`，缺省 `"compat"`）。"""
     raw = (os.environ.get("GUJI_ADMIT_POLICY_MODE") or "").strip().lower()
     if not raw:
         return DEFAULT_MODE

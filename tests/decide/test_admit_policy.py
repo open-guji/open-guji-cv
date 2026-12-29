@@ -273,7 +273,7 @@ def test_ai_pin_probes_do_not_change_admit():
 
 def test_policy_mode_env_and_off(monkeypatch):
     monkeypatch.delenv("GUJI_ADMIT_POLICY_MODE", raising=False)
-    assert AP.policy_mode() == "engine"
+    assert AP.policy_mode() == "compat"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "off")
     assert AP.policy_mode() == "off"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "shadow")
@@ -285,7 +285,7 @@ def test_policy_mode_env_and_off(monkeypatch):
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "engine")
     assert AP.policy_mode() == "engine"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "bogus")
-    assert AP.policy_mode() == "engine"
+    assert AP.policy_mode() == "compat"
 
     rec = AdmitRec(id="b:1:1:1", slot=1, admit=False, char=None, channel=None)
     page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])])
@@ -1228,3 +1228,22 @@ def test_engine_preserves_held_char_and_blocks_text_only_guard_overrides():
 
 
 
+
+
+@pytest.mark.parametrize("cell_id", ["keben:2:1:1", "wenben:61:3:9"])
+def test_default_mode_never_flips_admission(monkeypatch, cell_id):
+    """缺省（不设环境变量）只记 trace、不改放行：engine 会拦的带风险放行格，缺省下原样放行。"""
+    monkeypatch.delenv("GUJI_ADMIT_POLICY_MODE", raising=False)
+
+    def page():
+        rec = AdmitRec(id=cell_id, slot=1, admit=True, char="千", channel="match_ref",
+                       doubts=["variant_tie"])
+        return PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])]), rec
+
+    res, rec = page()
+    AP.apply_policy_page(res, mode="engine")
+    assert rec.admit is False          # 这个格 engine 确实会拦，下面的断言才有意义
+
+    res, rec = page()
+    AP.apply_policy_page(res)
+    assert (rec.admit, rec.char, rec.channel) == (True, "千", "match_ref")
