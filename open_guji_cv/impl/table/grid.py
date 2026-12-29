@@ -266,7 +266,8 @@ def _page_wide(ink,ft,fb,x_ranges=None,like=()):
     # 版框两侧、点名范围两侧没线的，补一条伪线（score=0），免得边上的字没有带
     fl,fr=frame_cols(ink,ft,fb)
     sure=[v[0] for v in V if v[2]>=PR.V_RUN]               # 贴着版框的断续线是内框线的残段；外侧还有真线的，那条「版框」是找错的
-    V=[v for v in V if v[2]>=PR.V_RUN or (abs(v[0]-fl)>=sc(50) or any(x<fl-sc(50) for x in sure)) and (abs(v[0]-fr)>=sc(50) or any(x>fr+sc(50) for x in sure))]
+    near=lambda x,f,none,out:f!=none and abs(x-f)<sc(50) and not out     # 图边没有版框的（订口、版心那侧），离图边近的断续线照样是线
+    V=[v for v in V if v[2]>=PR.V_RUN or not near(v[0],fl,4,any(x<fl-sc(50) for x in sure)) and not near(v[0],fr,W-4,any(x>fr+sc(50) for x in sure))]
     real=[v[0] for v in V]
     ends=[x for x,out in ((fl,any(v<fl for v in real)),(fr,any(v>fr for v in real))) if not out]   # 外侧已有真线的，那条「版框」是密排小字凑的
     for x in (*ends,*(x for r in x_ranges or () for x in r)):

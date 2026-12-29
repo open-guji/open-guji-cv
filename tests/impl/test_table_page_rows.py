@@ -360,3 +360,14 @@ def test_last_strip_runs_to_the_open_page_side():
     wide = np.full((H, W + 200), 255, np.uint8)
     wide[:, 200:] = full
     assert len(_rows(wide)[1]) == 4
+
+
+def test_worn_last_line_beside_the_open_page_side_is_kept():
+    """版心那一侧图边没有版框：离图边近的断续竖线就是表的边线，不是内框线的残段；表格不画到版心里。"""
+    g = _page(vx=(500, 900), x1=1300)[:, :1330].copy()
+    for y in range(72, H - 72):                                                     # 边线一段段断开，离图边 30 px
+        if (y // 10) % 16 < 9:
+            g[y, 1300:1303] = 0
+    t, r = _rows(np.ascontiguousarray(g))
+    right = max(g.shape[1] - 1 - min(q[0] for q in c["quad"]) for s in t["strips"] for c in s["cells"])
+    assert [x[0] for x in r] == ["table"] * 3 and abs(right - 1301) <= 6

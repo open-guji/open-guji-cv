@@ -30,6 +30,7 @@ CLEAR = 0.75    # 数后面跟着字的，那个字要像到这个程度，前�
 SKIP = 1.0      # 没用上的墨占一叠的比例，乘这个数从分里扣
 NUDGE = 0.15    # 定字时，邻格说的那个字加这么多分
 MORE = 2        # 原来多切出几块，也试着并回来
+FEWER = 3       # 粘成一块的，最多拆出多少块来
 
 
 def parse(cs: list[str]) -> tuple[int, bool, int] | None:
@@ -100,7 +101,7 @@ def fits(r: np.ndarray, cuts: list[int], segs: list[tuple[int, int, Box]], sim: 
                             got[b] = (v + float(sim[k, j]), (*ks, k), a0)
         ways = {s: g for s, g in new.items() if g}
         for (_, t, u, mo), by in ways.items():
-            if (w := (10 * t + u, mo))[0] and by and n - MORE <= len(spell(*w)) <= n + 2:
+            if (w := (10 * t + u, mo))[0] and by and n - MORE <= len(spell(*w)) <= n + FEWER:
                 v, ks = max((v / len(ks) - SKIP * float(ink - above[min(end, cuts[b])] + above[cuts[a0]]) / ink, ks) for b, (v, ks, a0) in by.items())
                 if len(ks) == len(spell(*w)) and v > out.get(w, (0.0,))[0]:
                     out[w] = (v, [segs[k][2] for k in ks])
