@@ -132,16 +132,31 @@ def _again(ctx: RunContext, page: int, chars: dict, name: str) -> Two:
     return out
 
 
+def _say(cs: list[str], v: tuple[int, bool] | None) -> None:
+    if v:
+        w = count.spell(*v)
+        cs[:len(w)] = w
+
+
 def _reads(seqs: dict[tuple[int, int, int], list[str]], two: Two, pairs) -> list[OrderRead]:
     """各格的字照读序连起来定；打头的年数、月数再照左右邻格数一遍（`count`）。"""
     marks = {at: [settle.firm(two[i][2], settle.agreed(*two[i][:2])) for i in ids] for at, ids in seqs.items()}
     first = {at: settle.settle(m, pairs) for at, m in marks.items()}
+    raw = {at: list(cs) for at, cs in first.items()}
+    for at, cs in first.items():
+        _say(cs, count.spoken([two[i][2] for i in seqs[at]], cs))                    # 念不通的数（「三一二月」），先换成念得通的
     said = {at: count.parse(cs) for at, cs in first.items()}
     out = []
     for (at, ids), want in zip(seqs.items(), count.expect(list(seqs), [s and s[:2] for s in said.values()]), strict=True):
         cs = first[at]
-        if want and (said[at] or (0, 0))[:2] != want[0]:
-            cs = settle.settle(count.nudge(marks[at], want[0]), pairs)
+        if cs != raw[at]:
+            _say(cs := list(raw[at]), count.spoken([two[i][2] for i in ids], raw[at], want))
+        elif want and (said[at] or (0, 0))[:2] != want[0]:
+            for w in want:                                                          # 邻格说的数，挑换得成的
+                new = settle.settle(count.nudge(marks[at], w), pairs)
+                if (got := count.parse(new)) and got[:2] == w:
+                    cs = new
+                    break
         for i, c in zip(ids, cs, strict=True):
             a, b, m = two[i]
             if not c:

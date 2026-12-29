@@ -103,3 +103,21 @@ def test_untail_leaves_out_what_hangs_from_the_stroke_above():
     r[25:55, 20:40] = True                          # 「月」
     assert _untail(8, r, 0, 20, 60, 60) == (20, 25, 40, 55)
     assert _untail(2, r, 0, 20, 60, 60) == (0, 20, 60, 55)
+
+
+def test_spoken_fixes_a_number_that_does_not_read():
+    def m(*cs):
+        return [{n(c): s for c, s in q.items()} for q in cs]
+    def f(*cs, want=()):
+        q = m(*cs)
+        return count.spoken(q, [max(x, key=x.get) for x in q], want)
+    assert f({"三": .9}, {"一": .8, "十": .1}, {"二": .9}, {"月": .9}) == (32, True)
+    assert f({"士": .8, "十": .75}, {"二": .9}) == (12, False)
+    assert f({"二": .9}, {"十": .9}, {"徙": .9}) is None                     # 念得通
+    assert f({"三": .9}, {"一": .9, "十": -.9}, {"二": .9}) is None          # 差太远
+    assert f({"王": .9}, {"二": .9}) is None                                 # 候选里没有
+    assert f({"二": .9}, {"士": .9, "十": .7}, {"七": .9}) == (27, False)      # 一格正好念成一个数
+    assert f({"二": .9}, {"士": .9, "十": .7}, {"來": .9}) is None            # 后面还有字，不动
+    assert f({"一": .9, "十": .8}, {"二": .9}, {"年": .9}) is None            # 「一｜二年侯……」是两句
+    q = {"二": .9, "三": .85}, {"一": .9, "十": .8}, {"四": .9}
+    assert f(*q) == (24, False) and f(*q, want=[(34, False)]) == (34, False)  # 差不多像的，挑邻格说的

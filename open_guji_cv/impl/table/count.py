@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 import collections
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Sequence
 
 import numpy as np
 
@@ -28,6 +28,7 @@ LOSS = 0.2      # 原来读不成数的，差不过这么多就换
 NEAR = 0.5      # 左右邻格接得上的，那格的分乘这个数加进来（隔一格的再减半）
 CLEAR = 0.75    # 数后面跟着字的，那个字要像到这个程度，前面的数才算认通（「二士」多半是「二十一」）
 SKIP = 1.0      # 没用上的墨占一叠的比例，乘这个数从分里扣
+DROP = 0.45     # 定字读出来不成数的（「三一二月」「干七」），换成念得通的数，合分平均不差过这么多
 NUDGE = 0.15    # 定字时，邻格说的那个字加这么多分
 MORE = 2        # 原来多切出几块，也试着并回来
 FEWER = 3       # 粘成一块的，最多拆出多少块来
@@ -155,3 +156,28 @@ def nudge(marks: list[dict[str, float]], want: tuple[int, bool]) -> list[dict[st
     if len(marks) < len(cs) or any(c not in m for c, m in zip(cs, marks, strict=False)):
         return marks
     return [{**m, cs[i]: m[cs[i]] + NUDGE} if i < len(cs) else m for i, m in enumerate(marks)]
+
+
+def spoken(marks: list[dict[str, float]], cs: list[str], want: Sequence[tuple[int, bool]] = ()) -> tuple[int, bool] | None:
+    """定字：打头几个字像数又念不通（「三一二月」「士二」），在候选里找念得通、最像的数。本来就念得通的给 None。
+
+    打头看不出是数的（「二士七」「二十公月」），要一格从头到尾正好念成一个数才换。`want`：左右邻格说的数，先挑。
+    """
+    got = parse(cs)
+    k = got[2] if got else 0
+    run = next((i for i, c in enumerate(cs) if c not in ALL), len(cs))
+    if k == len(cs) or got and cs[run:run + 1] == ["年"]:                           # 「一二年侯敖……」：先一个数，另起一句「二年」
+        return None
+    whole = not (cs[k] in ALL if got else len(cs) > 1 and cs[1] in ALL)
+    best = None
+    for v in range(1, 100):
+        for month in (False, True):
+            w = spell(v, month)
+            n = len(w)
+            if n < 2 or n > len(cs) or n < len(cs) and (whole or cs[n] in ALL) or any(c not in m for c, m in zip(w, marks, strict=False)):
+                continue
+            drop = float(np.mean([marks[i].get(cs[i], 0.0) - marks[i][c] for i, c in enumerate(w)]))
+            drop -= NUDGE * ((v, month) in want)
+            if drop <= DROP and (best is None or drop < best[0]):
+                best = (drop, (v, month))
+    return best and best[1]
