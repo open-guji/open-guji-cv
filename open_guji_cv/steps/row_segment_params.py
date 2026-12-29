@@ -116,6 +116,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (),
     "cut_glyph_line": (), "adopt_rel": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "page_map_overrides": (),
     "use_dzg_runs_spec": (), "end_cell_fix": (), "col_varpitch": (),
+    "jiazhu_seam_median": (),
 }
 #: 缺省开的开关：开着不进 dump。
 _DROP_IF_ON = ("layout_tail_empty", "page_map_expect",
@@ -493,6 +494,11 @@ class RowSegmentParams(BaseModel):
     #: 只在现选有坏格或穿字、且新候选四项打分 `(坏格, 劈字, 格高不匀, 穿字)` 都不比现选差（至少一项严格更好）时才替换。
     #: 缺省 `False`＝不进参数 dump、零指纹影响；开着时 dump 带 `varpitch_rev`（`VARPITCH_REV`）。
     col_varpitch: bool = False
+    #: **夹注缝按列中位缝校正**（×列距，缺省 0＝关，建议 0.1；`impl/keben/jiazhu_split.seam_prior_snap`）：某格的缝离本列中位缝超过它、
+    #: 原缝压墨、中位缝旁有更干净的缝时挪过去。治「缝落进左右结构字的部首缝」（於｜竹 切成 於左｜於右竹）。
+    #: 前身 `jiazhu_seam_prior` 12-26 因零册覆写退役（当时没有哪册开过，不是量过无效）；12-29 三史 SCADA 夹注未决里约半数是这类真错，换名接回。
+    #: 开着才进参数 dump。
+    jiazhu_seam_median: float = 0.0
     #: **不认小注的备选**（2026-11-19 脉经，GUJI-774）：主切法认出雙行小注（有 jiazhu_a/b 格）的列，另按同样格网、
     #: 不认雙行小注再切一份放进 `alt_columns`，下游照 `alt_cut` 的路按列挑。起因：脉经左右结构的大字（則何肺脉眩瞤）
     #: 中间有白缝，被认成雙行小注劈成 a/b（第 1 册 4 段、2–6 册数十段）；几何量（墨高、缝宽、连通体）和真小注重叠分不开，
