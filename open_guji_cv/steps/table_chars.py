@@ -87,7 +87,7 @@ class TableCharsStep(Step):
         like = common_shapes(near)
         own = shapes(grid)
         tabs = {s.get("tab") for s in grid["strips"] if s["kind"] == "table"}
-        if not like or len(own) == len(tabs) and all(any(same_shape(a, b) for b in like) for a in own):
+        if not like or own and len(own) == len(tabs) and all(any(same_shape(a, b) for b in like) for a in own):
             return None
         got = export(_gray(ctx.raw_page(page)), declared=True, like=like)
         return None if got.get("error") else got

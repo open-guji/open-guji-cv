@@ -282,10 +282,15 @@ def _page_wide(ink,ft,fb,x_ranges=None,like=()):
     for r in (x_ranges or [None]):                         # 隔着正文列的两段表各找各的，不连成一块
         idx=[i for i,s in enumerate(strips) if _in_ranges(s,[r] if r else None)]
         gs+=[[idx[k] for k in g] for g in PR.groups(ink,ft,fb,[(strips[i]["ix0"],strips[i]["ix1"]) for i in idx])]
+    alone=not gs and bool(like) and not x_ranges           # 自己一块也没认出来、邻页却是同一张表：整页当一块，照邻页的样子对
+    if alone:                                              # 图边补出来的窄条是版心，不算栏
+        n=len(strips); core=[i for i,q in enumerate(strips) if q["x1"]-q["x0"]>=sc(130) or not (i==0 and q["a"][2]==0 or i==n-1 and q["b"][2]==0)]
+        gs=[core] if core else []
     if not gs: return None
     kinds=["body"]*len(strips); hs=[[] for _ in strips]; grp=[None]*len(strips)
     for n,g in enumerate(reversed(gs),1):
         rows=PR.group_rows(ink,ft,fb,[(strips[i]["ix0"],strips[i]["ix1"]) for i in g],like)
+        if alone and len(rows) not in {len(q) for q in like}: continue     # 对不上，照旧不是表
         if not rows: continue                              # 正文里几个「一」凑成的块，整块一量就没有横线了
         for j,i in enumerate(g):
             kinds[i]="table"; grp[i]=n
@@ -433,8 +438,11 @@ def export(g,declared=False,cross_band=False,x_ranges=None,like=()):
                 for _ in range(2): y=ln['y'](x); x=xv(V[side],y)
                 pts.append([round(TR(x),1),round(float(y),1)])
             poly=np.array([[W-1-p[0],p[1]] for p in pts],np.int32)
-            msk=np.zeros((H,W),np.uint8); cv2.fillPoly(msk,[poly],1); msk=cv2.erode(msk,np.ones((13,13),np.uint8))
-            tx=(thick&msk&(1-near)).astype(np.uint8)
+            bx,by,bw,bh=cv2.boundingRect(poly); bx0,by0=max(0,bx-8),max(0,by-8); at=np.s_[by0:max(by0,by+bh+8),bx0:max(bx0,bx+bw+8)]   # 只看这一格的范围
+            msk=np.zeros(thick[at].shape,np.uint8)
+            if not msk.size: msk,at=np.zeros((1,1),np.uint8),np.s_[:1,:1]
+            else: cv2.fillPoly(msk,[poly-np.array([bx0,by0],np.int32)],1); msk=cv2.erode(msk,np.ones((13,13),np.uint8))
+            tx=(thick[at]&msk&(1-near[at])).astype(np.uint8)
             n,_,stt,_=cv2.connectedComponentsWithStats(tx,connectivity=8)
             ink_n=int(sum(1 for i in range(1,n) if stt[i,4]>=40))
             weak=bool(min(hl_[j]['score'],hl_[j+1]['score'])<0.7)

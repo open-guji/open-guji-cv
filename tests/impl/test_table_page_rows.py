@@ -234,6 +234,21 @@ def test_broken_vertical_line_counts_when_it_never_crosses_text():
     assert [x[2] for x in r] == [1, 2]
 
 
+def test_edge_strip_with_few_rows_and_a_text_stroke_joins_the_table():
+    """靠边一栏只有两条横线看得清，又有三条字的长横：不自成一块，并进旁边的表，横线照旁边的。"""
+    g = _page(vx=(700, 1200, 1500))
+    for i, y in enumerate(ROWS):
+        if i not in (1, 8):
+            g[y:y + 3, 1503:W - 52] = 255
+            for x in range(1510, W - 60, 40):
+                g[y:y + 3, x:x + 16] = 0
+    for y in (700, 1100, 1500):
+        g[y:y + 4, 1520:1725] = 0
+    t, r = _rows(g)
+    assert [x[:3] for x in r] == [("table", 1, 1), ("table", 1, 2), ("table", 1, 3), ("table", 1, 4)]
+    assert _near(r[0][3], ROWS, 6)
+
+
 def _dots(g, x, on, step, y0=72, y1=H - 72):
     """竖线印成一段一段：每 `step` 像素里留 `on` 像素。"""
     g[y0:y1, x:x + 3] = 255
@@ -294,6 +309,30 @@ def test_worn_page_takes_rows_from_its_neighbours():
     assert not all(_near(x[3], NARROW) for x in _rows(g)[1])                        # 自己定不全
     _, r = _rows(g, like=like)
     assert all(_near(x[3], NARROW, 8) for x in r)
+
+
+def test_page_of_dashes_only_becomes_a_table_with_its_neighbours():
+    """整页都是断续的虚线，自己认不成表；邻页是同一张表，照它的样子定。邻页的样子合不上的，照旧不是表。"""
+    g = _page(vx=(), rows=[])
+    for y in ROWS:
+        for x in range(60, W - 60, 60):
+            g[y:y + 3, x:x + 27] = 0
+    assert all(k != "table" or not _near(h, ROWS, 8) for k, _, _, h in _rows(g)[1])
+    r = _rows(g, like=[_shape(ROWS)])[1]
+    assert [x[0] for x in r] == ["table"] and _near(r[0][3], ROWS, 8)
+    odd = [250 + 170 * i for i in range(12)]
+    assert _rows(g, like=[_shape(odd)])[1] == _rows(g)[1]
+
+
+def test_dashes_halfway_between_solid_lines_halve_the_pitch():
+    """实线隔一条才有一条，中间的都是虚线：栏距按虚线算，一条也不漏。中间没有线的，是真的那么高。"""
+    rows = [300 + 100 * i for i in range(19)]
+    g = _page(rows=rows[::2])
+    assert all(_near(x[3], rows[::2]) for x in _rows(g)[1])
+    for y in rows[1::2]:
+        for x in range(60, W - 60, 60):
+            g[y:y + 3, x:x + 18] = 0
+    assert all(_near(x[3], rows, 6) for x in _rows(g)[1])
 
 
 def test_other_layouts_are_not_borrowed():
