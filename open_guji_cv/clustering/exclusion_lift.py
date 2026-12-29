@@ -65,6 +65,14 @@ def _page_of_id(iid: str) -> int | None:
         return None
 
 
+def _col_of_id(iid: str) -> int | None:
+    parts = str(iid).removeprefix("v2:").split(":")
+    try:
+        return int(parts[2]) if len(parts) >= 4 else None
+    except ValueError:
+        return None
+
+
 def read_lift(excl_path: str | Path, now: datetime | None = None) -> dict | None:
     """读排除失效名单并核新旧。文件不存在 → None；坏了、过旧、名单已变 → `ExclusionLiftError`。"""
     p = lift_path(excl_path)
@@ -100,12 +108,14 @@ def page_needs_lift(records: dict[str, dict], page: int) -> bool:
 
 def lifted_on_page(book_id: str, page: int, excl_path: str | Path, records: dict[str, dict],
                    umap: dict[str, int] | None, cur_ids: set[str] | None = None,
-                   unknown: list | None = None) -> tuple[frozenset[str], list[str]]:
+                   unknown: list | None = None, alt_cols: frozenset[int] = frozenset()) -> tuple[frozenset[str], list[str]]:
     """本页要放开的格号 → (放开的 id, 跳过的 id)。
 
     `umap`＝本页现行切分的 {格号: u}（字格身份账）；按 u 对：名单项的 u 在本页现行格里找到才放开，且那格得是名单里真有排除行的格
     （或名单行的格号本身）。本页没有人裁排除行 → 空，不读文件。
     册号按数值认（`core.exclusion_lift_token.own_id`）；册号认不出（不是数字、又不是本册）而页号对得上的项追加进 ``unknown``，由调用方记日志。
+    ``alt_cols``＝本遍换成备选切法的列：那些列的格号整体平移过，名单行的格号（主切法编号）指的不是原来那格。
+    放开的字 u 落在同列别的号上时，原号也一并放开（这行说的是那个字，不该挡到平移来的别的格）；主切法列照旧停页。
     `cur_ids`＝现行切分里的全部格号：对不上 u 而格号不在其中的项跳过（列进第二个返回值），不停本页；不给就一律停。"""
     if not page_needs_lift(records, page):
         return frozenset(), []
@@ -150,8 +160,13 @@ def lifted_on_page(book_id: str, page: int, excl_path: str | Path, records: dict
         else:
             bad.append(iid)              # 没 u、账里没这页、u 不在本页或对到多格：不猜格号
     for iid, key in moved:               # u 挪到了别的格号，原格号还有格：排除行仍挡着原格，而它自己没被放开 → 不静默抹掉
-        if iid not in ok:
-            bad.append(f"{iid}→u 现在在 {key}")
+        if iid in ok:
+            continue
+        col = _col_of_id(iid)
+        if col is not None and col in alt_cols and _col_of_id(key) == col:   # 备选切法同列平移（后汉书18 p119 版心列，CV0 12-29）
+            ok.add(iid)
+            continue
+        bad.append(f"{iid}→u 现在在 {key}")
     if bad:                              # 书文是真字的排除格对不上 u：照旧排除就会抹成 □，所以本页停下，不静默（总管 12-28，全唐文 012／001）
         raise ExclusionLiftError(f"{book_id} 第 {page} 页排除失效名单里 {len(bad)} 格对不上 u（没 u、u 不在本页账里或对到多格）：{bad[:6]}。"
                                  "这些格书文现为真字，照旧排除会被抹成 □；请书线核格号／补 u 后再跑")
