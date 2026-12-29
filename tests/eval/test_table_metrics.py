@@ -116,7 +116,7 @@ def test_gold_grid_roundtrip_through_real_cutter(k):
     """标准格框经右上原点喂给现有切字再换回来：格框逐格对回，字框落在金标上；图放大一倍也一样。"""
     exp = _expected()
     it = {"input": {"width": W}, "expected": exp}
-    o = T.predict(_draw(k), it)["tables"]["1"]["gold"]
+    o = T.predict(_draw(k), it, judge="")["tables"]["1"]["gold"]
     want = {tuple(c["at"]): c["box"] for c in exp["cells"]}
     assert all(tm.iou(b, c["box"]) > 0.98 for b, c in zip(want.values(), o)) and len(o) == 6
     n = tm.cut_page(exp, o)["n"]
@@ -133,7 +133,7 @@ def _ctx(tmp_path, pages, monkeypatch, sha=None):
         "id": f"t:{p}", "anchor": {"book": "sj08", "page": p}, "status": "active", "label_origin": "vision",
         "input": {"width": W, "height": H, "image_sha256": sha or real}, "expected": _expected()}) for p in pages), encoding="utf-8")
     monkeypatch.setattr(T, "raw_path", lambda ctx, vol, page: img if page == 1 else None)
-    return SimpleNamespace(book="988g3f0wsu", vols=["08"], res={"gold": gold}, work=tmp_path, env={})
+    return SimpleNamespace(book="988g3f0wsu", vols=["08"], res={"gold": gold}, work=tmp_path, env={}, args={"judge": ""})
 
 
 def test_bench_missing_page_and_other_image(tmp_path, monkeypatch):
@@ -150,3 +150,53 @@ def test_bench_missing_page_and_other_image(tmp_path, monkeypatch):
 def test_bench_same_image(tmp_path, monkeypatch):
     ctx = _ctx(tmp_path, [1], monkeypatch)
     assert T.score_cut(ctx, T.run_cut(ctx)).metrics["img_mismatch"] == 0
+
+
+def test_split_reported_apart(tmp_path, monkeypatch):
+    ctx = _ctx(tmp_path, [1], monkeypatch)
+    assert "test_cell_lines_ok" not in T.score_cut(ctx, T.run_cut(ctx)).metrics
+    f = ctx.res["gold"]
+    it = json.loads(f.read_text(encoding="utf-8"))
+    f.write_text(json.dumps(it) + "\n" + json.dumps({**it, "id": "t:v", "split": "test"}), encoding="utf-8")
+    m = T.score_cut(ctx, T.run_cut(ctx)).metrics
+    assert m["pages"] == 2 and m["test_cell_lines_ok"] == m["cell_lines_ok"]
+    ctx.args["split"] = "test"
+    assert T.score_grid(ctx, T.run_grid(ctx)).metrics["pages"] == 1
+
+
+def _one_cell(lines, **kw):
+    return {"tables": [{"tab": 1, "box": [0, 0, 100, 100], "head": {"strips": 0, "tiers": 0}}], "cells": [{"tab": 1, "at": [1, 1], "box": [0, 0, 100, 100], "lines": lines, **kw}]}
+
+
+def test_across_row_equals_one_char_lines():
+    """横写一行三字＝三条各一字的短行；读序都对。"""
+    b = [[70, 10, 20, 20], [40, 10, 20, 20], [10, 10, 20, 20]]
+    exp = _one_cell([{"kind": "main", "dir": "h", "chars": [["一", x] for x in b]}])
+    pred = [{"box": [0, 0, 100, 100], "lines": [{"kind": "main", "chars": [x], "char_kinds": ["main"]} for x in b]}]
+    c = tm.cut_page(exp, pred)["cells"][0]
+    assert c["ok"] and c["ok_read"] and c["ok_boxes"]
+    pred[0]["lines"].reverse()
+    c = tm.cut_page(exp, pred)["cells"][0]
+    assert c["ok"] and not c["ok_read"] and c["ok_boxes"]
+    for ln, seg in zip(pred[0]["lines"], (1, 2, 1), strict=True):        # 居中大字自成一段：两段谁先谁后不算错，段内次序仍要对
+        ln["seg"] = seg
+    assert not tm.cut_page(exp, pred)["cells"][0]["ok_read"]
+    pred[0]["lines"].reverse()
+    assert tm.cut_page(exp, pred)["cells"][0]["ok_read"]
+
+
+def test_unchecked_cell_not_scored():
+    exp = _one_cell([{"kind": "main", "chars": [["一", [10, 10, 20, 20]]]}], skip="没核上")
+    pred = [{"box": [0, 0, 100, 100], "lines": [{"kind": "main", "chars": [[50, 50, 20, 20]], "char_kinds": ["main"]}]}]
+    p = tm.cut_page(exp, pred)
+    assert not p["cells"] and p["n"]["chars_gold"] == p["n"]["chars_pred"] == 0
+
+
+def test_merged_cells_have_no_line_inside():
+    exp = {"tables": [{"tab": 1, "box": [0, 0, 200, 90], "size": [2, 3], "merge": [{"at": [2, 1], "span": [1, 3]}]}],
+           "cells": [{"tab": 1, "at": [1, k], "box": [100, 30 * k - 30, 100, 30], "lines": []} for k in (1, 2, 3)]
+           + [{"tab": 1, "at": [2, 1], "box": [0, 0, 100, 90], "lines": []}]}
+    g = tm.gold_lines(exp)
+    assert g["v"] == [200, 100, 0] and [s["h"] for s in g["strips"]] == [[30, 60], []]
+    r = tm.grid_page(exp, {"v": g["v"], "strips": g["strips"]})
+    assert r["ok"] and r["cells_at"] == r["cells_gold"] == 4

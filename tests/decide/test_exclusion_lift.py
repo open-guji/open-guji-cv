@@ -20,8 +20,8 @@ U = 424242
 
 
 @pytest.fixture(autouse=True)
-def _no_leaked_provider(monkeypatch):
-    """同一进程里别的测试加载过 manager 的话，它注册的现算入口会留着，「缺、过旧就停」的几条就不报错了：每条从没注册开始。"""
+def _no_provider(monkeypatch):
+    """环境里装了 manager（cv-tests 就装）时，它的插件会注册现算入口、把缺的坏的名单当场补好；这里测的是没有现算入口时要停。"""
     monkeypatch.setattr(el, "PROVIDER", None)
 
 

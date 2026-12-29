@@ -16,8 +16,11 @@
 ----
 - 线：一条预测对一条金标，偏差 ≤ `LINE_TOL` px 算对上。竖线含表格两侧边线；横线不含上下边线。
   一页「线全对」＝不漏、不多。被线检自己降成弱线的不算预测（它不分格）。
-- 短行：一格里每条短行（含空行）的字数从右到左逐条相同，这格才算对。`cell_lines_ok` 只数有字的格，
-  空格里切出字另报 `empty_dirty`。`cell_lines_ok_noblank` 把空行去掉再比，看丢的是空行还是字。
+- 短行：一格里每条短行（含空行）的字数从右到左逐条相同，这格才算对；横写一行 n 个字当作 n 条各一个字的短行。`cell_lines_ok` 只数有字的格，
+  金标里 `skip` 的格（书文还没核上）整格不计。空格里切出字另报 `empty_dirty`。`cell_lines_ok_noblank` 把空行去掉再比，看丢的是空行还是字。
+- `cell_read_ok`：不看短行怎么分，一格的字框按读序和金标逐个对得上（IoU≥0.5，不多不少），这格才算对；
+  预测标成另一段的居中大字（`seg`）和小字不连读，两段谁先谁后不算错，各段里头的次序要对；
+  `cell_boxes_ok` 连次序也不看。前者对而短行不对的，多半是横写、竖写认反了，字和次序没错。
 - 字框：整页一对一、按 IoU 从大到小配；不看它被归到哪一格，归错格由短行指标管。
 """
 from __future__ import annotations
@@ -41,6 +44,11 @@ def iou(a: Box, b: Box) -> float:
     if iw <= 0 or ih <= 0:
         return 0.0
     return iw * ih / (a[2] * a[3] + b[2] * b[3] - iw * ih)
+
+
+def _center_in(b: Box, areas: Sequence[Box]) -> bool:
+    x, y = b[0] + b[2] / 2, b[1] + b[3] / 2
+    return any(a[0] <= x <= a[0] + a[2] and a[1] <= y <= a[1] + a[3] for a in areas)
 
 
 def match_boxes(gold: Sequence[Box], pred: Sequence[Box], thr: float) -> list[tuple[int, int, float]]:
@@ -97,17 +105,19 @@ def gold_lines(expected: dict, tab: int = 1) -> dict:
     t = next(x for x in expected["tables"] if x["tab"] == tab)
     ns, nt = t["size"]
     cb = {tuple(c["at"]): c["box"] for c in expected["cells"] if c["tab"] == tab}
+    at = {s: [k for k in range(1, nt + 1) if (s, k) in cb] for s in range(1, ns + 1)}      # 合并格只在头一栏有框，它里头没有线
     v = []
     for s in range(ns + 1):                                # 第 s 条＝第 s 栏左边（第 0 条是最右）
-        xs = [cb[s, k][0] for k in range(1, nt + 1)] if s else []
-        xs += [cb[s + 1, k][0] + cb[s + 1, k][2] for k in range(1, nt + 1)] if s < ns else []
+        xs = [cb[s, k][0] for k in at.get(s, ())]
+        xs += [cb[s + 1, k][0] + cb[s + 1, k][2] for k in at.get(s + 1, ())]
         v.append(sum(xs) / len(xs))
     strips = []
     for s in range(1, ns + 1):
-        h = [(cb[s, k][1] + cb[s, k][3] + cb[s, k + 1][1]) / 2 for k in range(1, nt)]
-        x0 = sum(cb[s, k][0] for k in range(1, nt + 1)) / nt
-        x1 = sum(cb[s, k][0] + cb[s, k][2] for k in range(1, nt + 1)) / nt
-        strips.append({"x": [x0, x1], "h": h, "cells": [cb[s, k] for k in range(1, nt + 1)]})
+        bs = [cb[s, k] for k in at[s]]
+        h = [(a[1] + a[3] + b[1]) / 2 for a, b in zip(bs, bs[1:])]
+        x0 = sum(b[0] for b in bs) / len(bs)
+        x1 = sum(b[0] + b[2] for b in bs) / len(bs)
+        strips.append({"x": [x0, x1], "h": h, "cells": bs, "at": at[s]})
     return {"box": t["box"], "v": v, "strips": strips}
 
 
@@ -179,7 +189,7 @@ def pred_cells(cells: Iterable, W: float, k: float = 1.0, box: Box | None = None
         b = _quad_box(c.quad, W, k)
         if box is not None and not box[0] <= b[0] + b[2] / 2 <= box[0] + box[2]:
             continue
-        lines = [{"kind": ln["kind"], "chars": [], "char_kinds": []} for ln in c.lines]
+        lines = [{"kind": ln["kind"], "chars": [], "char_kinds": [], **{k: ln[k] for k in ("dir", "seg") if k in ln}} for ln in c.lines]
         for ch in sorted(c.chars, key=lambda ch: (ch.col, ch.seq)):
             lines[ch.col - 1]["chars"].append(tr_box(ch.box, W, k))
             lines[ch.col - 1]["char_kinds"].append("note" if ch.note else "main")
@@ -198,7 +208,7 @@ def grid_page(expected: dict, pred: dict, tab: int = 1, tol: float = LINE_TOL) -
         xm = sum(s["x"]) / 2
         p = next((q for q in pred["strips"] if q["x"][0] <= xm <= q["x"][1]), None)
         hs.append(match_lines(s["h"], p["h"] if p else [], tol))
-    gc = [((i + 1, j + 1), b) for i, s in enumerate(g["strips"]) for j, b in enumerate(s["cells"])]
+    gc = [((i + 1, j), b) for i, s in enumerate(g["strips"]) for j, b in zip(s["at"], s["cells"], strict=True)]
     pc = [((i + 1, j + 1), b) for i, s in enumerate(pred["strips"]) for j, b in enumerate(s["cells"])]
     m = match_boxes([b for _, b in gc], [b for _, b in pc], 0.5)
     r = {"v_gold": len(g["v"]), "v_hit": v["hit"], "v_miss": v["miss"], "v_extra": v["extra"],
@@ -227,17 +237,45 @@ def grid_total(pages: Sequence[dict]) -> dict:
             "cells_gold": s["cells_gold"], "cells_pred": s["cells_pred"]}
 
 
+def _read_ok(gold: Sequence[Box], lines: Sequence[dict]) -> bool:
+    segs: dict[int, list[Box]] = {}
+    for l in lines:
+        segs.setdefault(l.get("seg", 1), []).extend(l["chars"])
+    found = [b for s in segs.values() for b in s]
+    at = {j: i for i, j, _ in match_boxes(gold, found, CHAR_IOU[0])}
+    if not len(at) == len(gold) == len(found):
+        return False
+    k = 0
+    for s in segs.values():
+        order = [at[j] for j in range(k, k + len(s))]
+        k += len(s)
+        if order != sorted(order):
+            return False
+    return True
+
+
+def _shape(lines: Sequence[dict]) -> list[int]:
+    """各短行的字数。横写一行 n 个字，和 n 条各一个字的短行，切出来是一回事，都写成 n 个 1。"""
+    return [n for l in lines for n in ([1] * len(l["chars"]) if l.get("dir") == "h" else [len(l["chars"])])]
+
+
 def cut_page(expected: dict, pred: Sequence[dict]) -> dict:
     """一页的格内切字。`cells` 每格一条，其余是可以跨页相加的数。"""
-    gc = expected["cells"]
+    # 金标没核上的格（`skip`）不计分：格不数，落在里面的预测框也不算多框
+    out = [c["box"] for c in expected["cells"] if c.get("skip")]
+    gc = [c for c in expected["cells"] if not c.get("skip")]
     pair = {i: pred[j] for i, j, _ in match_boxes([c["box"] for c in gc], [c["box"] for c in pred], CELL_MATCH_IOU)}
     recs, n = [], Counter()
     for i, c in enumerate(gc):
-        want = [len(l["chars"]) for l in c["lines"]]
-        got = [len(l["chars"]) for l in pair[i]["lines"]] if i in pair else []
+        want = _shape(c["lines"])
+        got = _shape(pair[i]["lines"]) if i in pair else []
         gb, pb = ({j for j, x in enumerate(v) if x == 0} for v in (want, got))
+        order = [x[1] for l in c["lines"] for x in l["chars"]]
+        found = [b for l in pair[i]["lines"] for b in l["chars"]] if i in pair else []
         rec = {"tab": c["tab"], "at": list(c["at"]), "head": is_head(expected, c), "want": want, "got": got,
-               "ok": want == got, "ok_noblank": [x for x in want if x] == [x for x in got if x]}
+               "ok": want == got, "ok_noblank": [x for x in want if x] == [x for x in got if x],
+               "ok_read": _read_ok(order, pair[i]["lines"] if i in pair else []),
+               "ok_boxes": len(order) == len(found) == len(match_boxes(order, found, CHAR_IOU[0]))}
         recs.append(rec)
         n["blank_gold"] += len(gb)
         n["blank_hit"] += len(gb & pb)
@@ -245,9 +283,9 @@ def cut_page(expected: dict, pred: Sequence[dict]) -> dict:
         if not want:
             n["empty"] += 1
             n["empty_dirty"] += bool(got)
-    gold = gold_chars(expected)
+    gold = gold_chars({"cells": gc})
     boxes = [(b, kd) for c in pred for l in c["lines"]
-             for b, kd in zip(l["chars"], l.get("char_kinds") or [l.get("kind")] * len(l["chars"]), strict=True)]
+             for b, kd in zip(l["chars"], l.get("char_kinds") or [l.get("kind")] * len(l["chars"]), strict=True) if not _center_in(b, out)]
     n["chars_gold"], n["chars_pred"] = len(gold), len(boxes)
     m = match_boxes([g["box"] for g in gold], [b for b, _ in boxes], CHAR_IOU[0])
     n["hit50"], n["hit75"] = len(m), sum(x[2] >= CHAR_IOU[1] for x in m)
@@ -269,6 +307,8 @@ def cut_total(pages: Sequence[dict]) -> dict:
             "cell_lines_ok_n": sum(c["ok"] for c in text),
             "cell_lines_ok_body": ratio(sum(c["ok"] for c in body), len(body)), "text_cells_body": len(body),
             "cell_lines_ok_noblank": ratio(sum(c["ok_noblank"] for c in text), len(text)),
+            "cell_read_ok": ratio(sum(c["ok_read"] for c in text), len(text)),
+            "cell_boxes_ok": ratio(sum(c["ok_boxes"] for c in text), len(text)),
             "blank_recall": ratio(s["blank_hit"], s["blank_gold"]), "blank_gold": s["blank_gold"], "blank_extra": s["blank_extra"],
             "empty_cells": s["empty"], "empty_dirty": s["empty_dirty"],
             "char_recall50": ratio(s["hit50"], s["chars_gold"]), "char_recall75": ratio(s["hit75"], s["chars_gold"]),

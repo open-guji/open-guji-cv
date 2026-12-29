@@ -63,6 +63,39 @@ def test_faint_strip_filled_from_the_other():
     assert [bool(h.get("interp")) for h in left["hl"]] == [i in (3, 4, 5) for i in range(10)]
 
 
+def test_blind_strip_between_two_matching_blocks():
+    """中间一栏横线全淡没了、两边对得齐：归同一张表，位置由两边推；中间写着一串大字压过这些位置的，仍整条当一格。"""
+    g = _page(vx=(700, 1000))
+    g[300:2400, 705:998] = 255
+    _, r = _rows(g)
+    assert [x[:3] for x in r] == [("table", 1, 1), ("table", 1, 2), ("table", 1, 3)]
+    assert all(_near(x[3], ROWS) for x in r)
+    for y in range(130, 2400, 90):
+        _glyph(g, 815, y, 84)
+    _, r = _rows(g)
+    assert r[1][0] == "band"
+
+
+def test_tilted_inner_frame_near_the_top_is_not_a_row():
+    g = _page()
+    for x in range(52, W - 52):
+        y = 100 + (W - 52 - x) // 120
+        g[y:y + 3, x] = 0
+    _, r = _rows(g)
+    assert all(_near(x[3], ROWS) for x in r)
+
+
+def test_two_solid_rows_give_the_pitch_when_frames_agree():
+    """两条实线，离上下版框都是整数个栏距：下面断断续续的线按这个栏距补；上下版框对不上就不补。"""
+    want = [590, 1095, 1600, 2095]
+    g = _page(rows=want[:2])
+    for y in want[2:]:
+        for x in range(60, W - 120, 100):
+            g[y:y + 3, x:x + 30] = 0
+    _, r = _rows(g)
+    assert all(_near(x[3], want) for x in r)
+
+
 def test_dashed_rows_filled_by_even_spacing():
     """只有头尾三条实线，中间全是断续的虚线：靠等距认出来。"""
     g = _page(rows=[ROWS[0], ROWS[1], ROWS[-1]])
