@@ -50,3 +50,28 @@ def test_bbox_drop_ignores_rules_and_specks():
     g[300:480, 70:250] = 0
     g[600:605, 200:210] = 0                # 麻点
     assert bbox_drop(g, [("5", (64, 295, 255, 485))]) == []
+
+
+def _ink(h=400, w=200):
+    return np.full((h, w), 255, np.uint8)
+
+
+def test_seal_grain_and_text_beyond_a_rule_are_not_erased_strokes():
+    """三史 12-29 看图：被抹的多是钤印颗粒，或界行另一侧的版心字，都不是本列的字笔。"""
+    raw = _ink()
+    raw[180:230, 20:40] = 0                                      # 一笔
+    clean = raw.copy()
+    clean[:, :45] = 255
+    assert len(erased_strokes(raw, clean)) == 1
+    grain = raw.copy()
+    for y in range(140, 270, 10):                                # 四周满是碎墨点
+        for x in range(50, 190, 10):
+            grain[y:y + 4, x:x + 4] = 0
+    gc = grain.copy()
+    gc[:, :45] = 255
+    assert erased_strokes(grain, gc) == []
+    ruled = raw.copy()
+    ruled[:, 60:66] = 0                                          # 块与列中间隔着界行
+    rc = ruled.copy()
+    rc[:, :45] = 255
+    assert erased_strokes(ruled, rc) == []

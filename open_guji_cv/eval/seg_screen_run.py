@@ -28,6 +28,8 @@
 - gutter_ink（2026-11-18，A22 统一优化 U6，脉经 GUJI-774）：网格模式（书级 `column_grid` 或 `border_detect.column_grid_pages` 点名页）的页，
   内竖线穿字分（`steps/border_detect.gutter_ink_score`）> `seg_screen.GUTTER_INK_WARN`（0.5）＝插值补线整片漂进字里、斜穿字身；
   一页一行，col 记 `-`（整页的事），value＝穿字分，note 说开没开 `grid_free_fallback`。只报，不改切分；
+- tail_frame（2026-12-29，三史）：末格只框住下版框线（产物记空、带 `frame_line`）、其余格全满，格位表却说末格有字——少分了一格，
+  丢了列首字或两字并一格（三史 66 列看图全错，其余检查多半看不见）；一列一行，value＝末格格号；钉子列不查；
 - pin_stale：中心库有 active 钉子、本页产物却没用上（产物早于钉子，要从 row_segment 重跑）。
 
 钉子列（产物带 `manual_cells` 旗）只比格号、不跑墨账与端外墨（SJ 第 5 条）；有钉子而产物没用上的列照普通列查；职名列不跑端外墨。`skip` 点名的页整页不查（书配置
@@ -40,7 +42,7 @@ import sys
 
 CHECKS = ("edge_ink", "orphan", "edge_frame_only", "colnet_page", "frame_margin", "layout_col_shift", "layout_fallback",
           "pitch_free_ignored", "cell_flags", "cell_size", "page_pitch", "half_width", "pin_slots", "pin_stale", "layout_slots", "seal_blank",
-          "cut_through", "geo_ref_ok", "block_tall", "align_drift", "inner_gap", "erased", "bbox_drop", "gutter_ink")
+          "cut_through", "geo_ref_ok", "block_tall", "align_drift", "inner_gap", "erased", "bbox_drop", "gutter_ink", "tail_frame")
 
 
 #: cover_tpl 题列里「漏切head」墨量占字格墨中位低于此值＝列首斑点，不报（真丢一个首字的墨量≈1）
@@ -240,6 +242,10 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
             if ss.pitch_free_ignored(cc, lay_page.get(cc.col)):
                 rows["pitch_free_ignored"].append((book, page, cc.col, "", "表写 pitch: free，选中挤格补线格网"))
                 c["pitch_free_ignored"] += 1
+            tail_slot = None if pinned or "roster" in cc.flags else ss.tail_frame_short(cc, lay_page.get(cc.col))
+            if tail_slot is not None:
+                rows["tail_frame"].append((book, page, cc.col, tail_slot, "末格只有版框线、其余全满，整理本说末格有字：丢列首字或两字并一格"))
+                c["tail_frame"] += 1
             st = ss.cell_states(adm_by_col[cc.col], ref_p, glyph_top) if cc.col in adm_by_col else ""
             cover = "cover_tpl" in cc.flags     # 卷首页题列（P0-D cover_tpl_dp）：一字一格按字形模板落，列尾常有版心／印章噪点、参校本卷首叶与本页题署不同，漏切tail 与对位串错两项不查（汉书38:2:2、40:2:1 P1）
             if not cover and not pinned and st and not ss.jiazhu_ref_mismatch(adm_by_col[cc.col], st):   # 对位串错只读产物，不要列图；钉子列只比格号；夹注整体对不上参校（参校无师古注）不算串错

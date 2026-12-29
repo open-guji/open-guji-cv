@@ -6,6 +6,8 @@
 ## [未发版]
 
 - PATCH（CV0 12-29，铁证单证据闸；收紧，只放→审）：`seed_admit.iron_noref_hold`（缺省开）。`iron` 放行而整理本与坐标对位都没有这个字的格留待审（疑问码 `iron_noref`）。盲看 44 格错 7；11 册约 34 万放行格里这样的格 78 个。**指纹变更：char_decide／cell_state／group_decision 起过期**（随下一版）；出过 v0.1 的册不为此重跑。
+- PATCH（12-29，切分线，SCADA；**指纹变更：`row_segment` 起过期**）：`row_segment.tail_frame_regrid`（缺省开）。末格只框住版框线、其余格全满，而整理本格位表说这列恰好 1…N 有字的，按第一笔墨到最后一笔字墨重排 N 格；误给抬头格、格号整列差一的同类列一起收。三史现行切分有 66 列，看图全是真错（丢首字或两字并一格），重放后 62 列对；同页另 27 列触发，看图都对。列闸加 `tail_frame` 检查，整列没有整理本命中的长列不再报对位串错。没有格位表的书不受影响（#3030）。
+- PATCH（12-29，切分线，SCADA「清界行抹笔」；只改筛查口径，**指纹变更：无**）：`eval/seg_screen.erased_strokes` 不再把印章颗粒、界行另一侧的版心字当成被抹的字笔；重放样页 1053 列里 37→12 列，真抹掉的都还报（#3031）。
 - PATCH（GM 12-28，`rare_ref` 补库首选反对闸；**指纹变更：char_decide、cell_state、group_decision 起过期**（params_hash 不变；CV0 复核更正））：`seed_admit.rare_ref_top_oppose_hold`（缺省开）。字形库高把握另认一字、且不支持整理本字时，`rare_ref` 不再放整理本字，留待审；判官与门槛同 `witness3_top_oppose_hold`。起因：已上线书文里抽到整理本错字（抱／枹、狠／狼、誅／誄）是这条通道放的。装新版不要求马上重跑：并进三史「定稿后统一重跑一次」那趟，免得重跑两遍（三史会多约 700 格待审）。CV0 已签；拦下的格走看图放行条文（ai-team domain/GM/整理本错字追根-1228/）。
 - PATCH（12-29，切分线，SCADA ILK-11「夹注未决」；缺省关，**指纹变更：无**，漢書 20 四页逐字节相同，已登 code_equiv）：`row_segment.jiazhu_seam_median`（×列距，缺省 0＝关，建议 0.1）接回 12-26 因零册覆写退役的 `jiazhu_seam_prior`（算法 `jiazhu_split.seam_prior_snap` 未改）：缝离本列中位缝太远、原缝压墨、中位缝旁更干净时挪过去。漢書 20 四页、三國志 01 四页、後漢書 11 四页重放只动 2 处（東｜故、禽｜遂），看图都改对。
 
@@ -36,6 +38,8 @@
 - PATCH（12-29，R2 搬 GitHub；**指纹变更：无**）：语料库、模型、字体按 sha 取回时，R2 没有的文件（`BlobCache.ensure` 的 `ext="txt"`）再去私有仓库 open-guji-core/guji-corpus、guji-models 的副本找，核 sha 才收；R2 仍是第一来源、原件不删。仓库地址只在 `datastore/github_fallback.py` 的 `DEFAULT_REPOS` 一处（或环境变量 `GUJI_GITHUB_FALLBACK_REPOS`），`GUJI_GITHUB_FALLBACK=0` 关闭；令牌读 `GUJI_GITHUB_TOKEN`／`GH_TOKEN`／`GITHUB_TOKEN`。R2 有的文件行为不变。
 
 ## [0.12.52] - 2026-12-28
+
+> **补记（CV0 12-29）**：本版把放行缺省模式从 `compat` 改成了 `engine`（#3001，`admit_policy.DEFAULT_MODE`），当时没写进本节。史記 02 抽 53 页：放行转待审 70、待审转放行 3、换字 0；全唐文 061：放行转待审 122。要按旧行为跑设环境变量 `GUJI_ADMIT_POLICY_MODE=compat`。v0.12.55 计划改回 `compat`。
 
 > 底库出新版 **`b52`**（形近字组登记表按对定性、字对关系表照 hanzi），钉了底库的册升到本版要改钉。
 > **指纹变更（对 `v0.12.51`）**：`column_geometry`、`row_segment`、`column_gate`、`cut_gate`（切字开关清理）起过期；`glyph_match`、`glyph_near`、`glyph_ocr`、`glyph_candidate`、`glyph_candidate_late`、`glyph_analyzer`、`glyph_final`、`rare_candidates`、`cell_traits`、`align_ref`、`cell_state`、`group_decision`、`char_decide`、`decide_gate`、`table_pre`、`table_chars` 起过期。
