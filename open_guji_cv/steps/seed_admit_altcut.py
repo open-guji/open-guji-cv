@@ -48,6 +48,11 @@ _BACKED = frozenset({"match_ref", "match_solo", "match_solo_ocr", "match_solo_5b
 _NO_P_REF: "ContextVar[bool]" = ContextVar("seed_admit_no_p_ref", default=False)
 
 
+#: 备选试算里排除失效名单对不上 u 的列（`exclusion_lift.lifted_on_page` 的 ``unadoptable``）：这些列不换用备选。
+#: None＝不是试算（主切法、align_ref 已定列的那遍），对不上照旧停页。
+_LIFT_UNADOPTABLE: "ContextVar[set | None]" = ContextVar("seed_admit_alt_lift_unadoptable", default=None)
+
+
 #: `alt_select_skip_held`：选列比待审数时，不把「收紧闸退下来的格」算待审（这类格是放→审，不是切坏）。
 #: 否则任何新增的只退待审闸都会改变主切法的待审数，间接触发「备选少至少 2 个待审就换备选列」，造成换字或审→放（脉经1 1:48:8:13 疾→喉）。
 _SKIP_HELD: "ContextVar[bool]" = ContextVar("seed_admit_alt_skip_held", default=False)

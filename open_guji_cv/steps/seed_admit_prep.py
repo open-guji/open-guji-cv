@@ -148,8 +148,10 @@ def _exclusion_lift(ctx, page: int, path: str) -> frozenset[str]:
     except Exception:  # noqa: BLE001 —— 账读不了当没有：名单格还在的页照样停
         umap, cur_ids = {}, None
     unknown: list[str] = []
+    from .seed_admit_altcut import _LIFT_UNADOPTABLE
     ok, gone = lifted_on_page(ctx.book.id, page, path, recs, umap, cur_ids, unknown,
-                              alt_cols=frozenset(alt_cols_of(ctx.book.id, page, ctx.store)))
+                              alt_cols=frozenset(alt_cols_of(ctx.book.id, page, ctx.store)),
+                              unadoptable=_LIFT_UNADOPTABLE.get())
     if unknown:
         ctx.log(f"seed_admit p{page}: 排除失效名单里 {len(unknown)} 项认不出册号、没有处理：{','.join(unknown)}")
     if ok or gone:
