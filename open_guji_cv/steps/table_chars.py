@@ -23,6 +23,7 @@ from ..products.kinds.table_layout import PageTableLayout
 
 
 JUDGE = "table_one_char_v2"
+READER = "table_reader_v1"
 
 
 class TableCharsParams(BaseModel):
@@ -30,6 +31,8 @@ class TableCharsParams(BaseModel):
     """缺省关：关着时每页产出空 `PageChars`、不写字块，且不进参数 dump。"""
     judge: str = JUDGE
     """切字用的判官模型名（`impl/table/one_char`）；空＝不用判官，先定短行再切字的旧法。步没开时不进参数 dump。"""
+    reader: str = READER
+    """小字形库名（`impl/table/reader`）：切完认一遍，认不出的换切点再认；空＝不认。只跟着 `judge` 用。步没开时不进参数 dump。"""
 
     @model_serializer(mode="wrap")
     def _drop_default(self, handler):
@@ -37,19 +40,21 @@ class TableCharsParams(BaseModel):
         if isinstance(d, dict) and not self.enabled:
             d.pop("enabled", None)
             d.pop("judge", None)
+            d.pop("reader", None)
         return d
 
 
 @register_step
 class TableCharsStep(Step):
     spec = StepSpec(
-        id="table_chars", title="表格页字框适配（合成列）", version="1.4", unit="page",
+        id="table_chars", title="表格页字框适配（合成列）", version="1.5", unit="page",
         consumes=("raw_page", "border_detect_gate_manifest"), produces=("table_char_index", "table_layout", "table_char_patch"),
         params=TableCharsParams,
         code_deps=("open_guji_cv.impl.table.table_chars", "open_guji_cv.impl.table.table_cut",
                    "open_guji_cv.impl.table.grid", "open_guji_cv.impl.table.page_rows",
                    "open_guji_cv.impl.table.layout", "open_guji_cv.impl.table.lanes", "open_guji_cv.impl.seg_block",
                    "open_guji_cv.impl.table.cell_layout", "open_guji_cv.impl.table.one_char",
+                   "open_guji_cv.impl.table.reader", "open_guji_cv.impl.table.read_order",
                    "open_guji_cv.impl.free.free_blocks",
                    "open_guji_cv.clustering.ids", "open_guji_cv.core.table_cols"),
     )
@@ -61,7 +66,8 @@ class TableCharsStep(Step):
         return getattr(m, "table_grid", None)
 
     def _cut(self, ctx: RunContext) -> TableCutParams:
-        return TableCutParams(judge=ctx.params_for(self).judge)   # type: ignore[attr-defined]
+        p = ctx.params_for(self)
+        return TableCutParams(judge=p.judge, reader=p.reader if p.judge else "")   # type: ignore[attr-defined]
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         grid = self._grid(ctx, page)

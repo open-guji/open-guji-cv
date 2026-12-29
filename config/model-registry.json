@@ -1136,6 +1136,22 @@
    "sha256": "29fc2b228ab8dda383aa080e931cbac83c8d67bab416f7c7e816739be9fd0692",
    "level": "group",
    "owner": "wenyuange"
+  },
+  {
+   "kind": "table_reader",
+   "path": "models/table_reader_v1/bank.npz",
+   "size": 3011884,
+   "sha256": "24282c99a72fdf4aa358350a74987915f68dd35016728ac40bceb4576f67bea3",
+   "level": "group",
+   "owner": "wenyuange"
+  },
+  {
+   "kind": "table_reader",
+   "path": "models/table_reader_v1/net.pt",
+   "size": 3774877,
+   "sha256": "fa31c54dadbc495a9c1c1ae5d24e116f276eac4ec0f56963b9bb39810a7325e0",
+   "level": "group",
+   "owner": "wenyuange"
   }
  ]
 }

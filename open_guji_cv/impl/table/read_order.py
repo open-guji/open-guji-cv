@@ -40,6 +40,14 @@ class Pairs:
         k = int(np.searchsorted(table[0], key))
         return float(table[1][k]) if k < len(table[0]) and table[0][k] == key else 0.0
 
+    def chance(self, prev: str | None, c: str) -> float:
+        """`prev` 后面接 `c` 的机会；`c` 没见过是 0，`prev` 没有或没见过就只看 `c` 自己有多常见。"""
+        x, y = self.ix.get(prev, -1), self.ix.get(c, -1)
+        if y < 0:
+            return 0.0
+        p1 = (self.uni[y] + 0.5) / (self.total * 1.2)
+        return p1 if x < 0 else 0.8 * (self._get(self.bi, x * len(self.ix) + y) + 3 * p1) / (self.uni[x] + 3) + 0.2 * p1
+
     def gain(self, chars: list[str]) -> float:
         """这一串字连着写，比随便凑在一起常见多少（对数和）。`chars` 已归一。"""
         n = len(self.ix)
