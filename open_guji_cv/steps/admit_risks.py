@@ -36,9 +36,10 @@ def _pairs() -> tuple[frozenset, frozenset]:
             cs = list(g.chars)
             for i, a in enumerate(cs):
                 for b in cs[i + 1:]:
-                    if a != b:
+                    t = g.pair_type(a, b)        # 按对的定性（不看组类型）；拆了小组的不同小组不算对
+                    if t:
                         allp.add(frozenset((a, b)))
-                        if g.type == "variant":
+                        if t == "variant":
                             var.add(frozenset((a, b)))
     except Exception:            # noqa: BLE001
         pass
@@ -49,6 +50,18 @@ def _pairs() -> tuple[frozenset, frozenset]:
     except Exception:            # noqa: BLE001
         pass
     return frozenset(allp), frozenset(var)
+
+
+@lru_cache(maxsize=4)
+def _near_group_variants_of(var: frozenset, reg) -> frozenset:
+    return frozenset(p for p in var if reg.in_near_group(*sorted(p)))
+
+
+def _near_group_variants() -> frozenset:
+    """定性是异体、却同在一个形近组里的对（愼慎、㓂寇 等）。`ref_only_form` 量过的范围不含它们（2026-12-28 前按组判，它们算形近），照旧只记不拦。
+    按当时的字对表与登记表取缓存：`_pairs` 换过就重算，不会把先算的一份留给后来的调用方。"""
+    from ..groups.near_registry import load
+    return _near_group_variants_of(_pairs()[1], load())
 
 
 #: 库首位证据按「首位－次位（登记异体）」分差分段给权重（CV4 12-23 康熙03 曲线，协调者采纳；参数 `ref_only_form.gap_weights` 可覆盖）：
@@ -130,6 +143,7 @@ def ref_only_form_pass(res, align: dict | None, gm: dict | None, origins: dict, 
     不能当判别证据——只记 evidence.lib_rival_absent，不拦（CV4／协调者 12-23；某书×字对确有错放由 GM4 补对手形刻例）。"""
     from .seed_admit_common import _demote
     allp, var = _pairs()
+    var = var - _near_group_variants()
     if not allp:
         return 0
     align = align or {}
@@ -405,12 +419,14 @@ CTX_OPPOSE_SHAPE_ONLY = frozenset({frozenset("刺剌")})
 
 @lru_cache(maxsize=1)
 def ctx_oppose_pairs() -> frozenset:
-    """上下文可以拦的字对（无序对）：近形登记表 `handling.context` 为真的组，加混用字组登记表（`wenyi.json`，用户定按文意判的，如天夭）。
+    """上下文可以拦的字对（无序对）：近形登记表 `handling.context` 为真、且是第四步方法里有文意或人定的组（`context_from`；缺省许文意的
+    不算，见下），加混用字组登记表（`wenyi.json`，用户定按文意判的，如天夭）。
     登记成异体的对、`VariantMap` 同语义的对不算：同义异体只按字形判（用户 12-23）；没登记的组缺省不拦（CV0／CV4 12-24）；
     `CTX_OPPOSE_SHAPE_ONLY` 里照刻形录的对也不算。"""
     from ..clustering.variants import VariantMap
     from ..groups import near_registry, wenyi
-    groups = [g.chars for g in near_registry.load().groups.values() if g.type != "variant" and g.handling["context"]]
+    groups = [g.chars for g in near_registry.load().groups.values()
+              if g.type != "variant" and g.handling["context"] and g.raw.get("context_from") != "default"]
     groups += wenyi.groups().values()
     sem, var = VariantMap.load().semantic, _pairs()[1]
     return frozenset(p for cs in groups for a in cs for b in cs if a != b

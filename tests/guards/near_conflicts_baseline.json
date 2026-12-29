@@ -1,0 +1,7 @@
+{
+ "_doc": "已知的形近字表冲突（2026-12-28 立）。scripts/check_near_conflicts.py 现算出来、又不在这里的就是新冲突，守卫 test_near_conflicts.py 报错；修掉一条就从这里删一条，留着也报错。每条 note 写为什么现在还在。",
+ "known": [
+  {"kind": "near_in_variant_component", "pair": "隷𨽻", "note": "隸𨽻、隷𨽾 按字义查证是同一个字，隷𨽻 没单独查，仍照 12-05 全书聚类页记不同字"},
+  {"kind": "near_in_variant_component", "pair": "𨽻𨽾", "note": "同上，𨽻𨽾 没单独查"}
+ ]
+}

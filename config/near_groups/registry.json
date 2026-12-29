@@ -1399,19 +1399,6 @@
    "note": "码位归一：给册配置 codepoints 定的那个字；只在 seed_admit.group_flow 点名时生效。"
   },
   {
-   "id": "cp_bu3",
-   "order": 81,
-   "table": "CODEPOINT_GROUPS",
-   "name": "補𥙷",
-   "members": "補𥙷",
-   "kind": "variant",
-   "backends": [],
-   "solvers": [],
-   "config_dir": null,
-   "overlaps": [],
-   "note": "码位归一：给册配置 codepoints 定的那个字；只在 seed_admit.group_flow 点名时生效。"
-  },
-  {
    "id": "cp_sou1",
    "order": 82,
    "table": "CODEPOINT_GROUPS",
@@ -2668,14 +2655,14 @@
    "table": "SHAPE_GROUPS",
    "name": "撫橅",
    "members": "撫橅",
-   "kind": "variant",
+   "kind": "near_form",
    "backends": [],
    "solvers": [
     "ids"
    ],
    "config_dir": "config/groups/fu",
    "overlaps": [],
-   "note": "撫 与形近字按整字字形判（左旁 扌／木；陪衬进库，判成它们＝弃权），须与整理本同字才补放；只补放。"
+   "note": "撫（安撫）與 橅（同模）是两个字：按整字字形判（左旁 扌／木；陪衬进库，判成它们＝弃权），须与整理本同字才补放；只补放。"
   },
   {
    "id": "zhen",

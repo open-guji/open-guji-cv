@@ -574,49 +574,37 @@ def _consensus_fallback(match: PageMatch, amap: dict, *, consensus: bool = True,
 
 @lru_cache(maxsize=4096)
 def is_variant_pair(a: str, b: str) -> bool:
-    """a、b 互为异体：登记表 `variant` 组或注册字组 `kind=="variant"` 同属一组，且不是文意组对、不同属 near 组（两种都沾的按 near／文意算，不算）。
-    「异体对换成整理本形」各路（`tie_to_ref`、整理本通道取整理本形的后处理 `_variant_tie_pass`）共用这一个判法，别各写一份。"""
+    """a、b 互为异体：登记表里这一对的定性是 variant（`near_registry.pair_type`，一对字只有一种定性，与它们同在哪几个组无关），且不是文意组对。
+    「异体对换成整理本形」各路（`tie_to_ref`、整理本通道取整理本形的后处理 `_variant_tie_pass`）共用这一个判法，别各写一份。
+    「异体拦」另看 `is_variant_hold_pair`。"""
     if a == b:
         return False
     from ..groups import near_registry as _nr
     from ..groups import wenyi as _wy
-    from ..groups.registry import groups_of as _reg_groups_of
     if any(a in cs and b in cs for cs in _wy.groups().values()):
         return False
-    reg = _nr.load()
-    if {g.id for g in reg.groups_of(a, types="near")} & {g.id for g in reg.groups_of(b, types="near")}:
-        return False
-    va = {g.id for g in reg.groups_of(a, types="variant")} | {g.id for g in _reg_groups_of(a) if g.kind == "variant"}
-    vb = {g.id for g in reg.groups_of(b, types="variant")} | {g.id for g in _reg_groups_of(b) if g.kind == "variant"}
-    return bool(va & vb)
+    return _nr.load().pair_type(a, b) == "variant"
 
 
-# 同属 near 组、但字义相同的登记异体（pairkind V 行）：`is_variant_pair` 按设计让 near 优先，不算异体，异体拦就看不到它们。
-# 这里按对白名单补拦（只退不放）：只给「异体拦」各路用（`is_variant_hold_pair`），不动 `is_variant_pair` 总规则。
-# 码位归一表（book-text codepoints.json）已把两字并到一个码位的对不进来（五对都未归一）。（CV0 12-24 定，CV3 量格数）
+# 定性是异体、却同在一个形近组里的对（愼慎、㓂寇、象𧰼 等 14 对）里，异体拦只拦这五对（只退不放；CV0 12-24 定，CV3 量过格数）。
+# 其余九对不拦：2026-12-28 按对定性后试过一律拦，史記 03＋殿本 01 有这些字的 65 页上多退 6 格、全是本来放对的，没拦到错放。
+# 要加对，先拿回放量「多退几格、拦住几处错放」。
 NEAR_VARIANT_HOLD_PAIRS = frozenset(frozenset(p) for p in ("賓賔", "宫宮", "塡填", "宼寇", "候𠉀"))
 
 
 def is_variant_hold_pair(a: str, b: str) -> bool:
-    """异体拦用的判法：`is_variant_pair` 或在 `NEAR_VARIANT_HOLD_PAIRS` 白名单里。`tie_to_ref` 等「换字」各路仍用 `is_variant_pair`。"""
-    return is_variant_pair(a, b) or frozenset((a, b)) in NEAR_VARIANT_HOLD_PAIRS
+    """异体拦用的判法：`is_variant_pair`，但同在一个形近组里的对只认 `NEAR_VARIANT_HOLD_PAIRS`。"""
+    if not is_variant_pair(a, b):
+        return False
+    from ..groups import near_registry as _nr
+    return frozenset((a, b)) in NEAR_VARIANT_HOLD_PAIRS or not _nr.load().in_near_group(a, b)
 
 
 def variant_partners(ch: str) -> frozenset:
-    """`ch` 的登记异体伴字（`is_variant_pair` 同一个判法）：登记表 `variant` 组与注册字组 `kind=="variant"` 里和它同组的字，去掉文意组／同属 near 组的对。
-    没有伴字 → 空集。备用参校本补来的字用它判「这个字有没有异体，没法只凭参校本定形」。"""
+    """`ch` 的登记异体伴字（`is_variant_hold_pair` 同一个判法）。没有伴字 → 空集。
+    备用参校本补来的字用它判「这个字有没有异体，没法只凭参校本定形」。"""
     from ..groups import near_registry as _nr
-    from ..groups.registry import groups_of as _reg_groups_of
-    reg = _nr.load()
-    mem: set = set()
-    for g in reg.groups_of(ch, types="variant"):
-        mem |= set(g.chars)
-    for g in _reg_groups_of(ch):
-        if g.kind == "variant":
-            mem |= set(g.members)
-    mem.discard(ch)
-    mem |= {c for pr in NEAR_VARIANT_HOLD_PAIRS if ch in pr for c in pr if c != ch}
-    return frozenset(m for m in mem if is_variant_hold_pair(ch, m))
+    return frozenset(m for m in _nr.load().variant_partners(ch) if is_variant_hold_pair(ch, m))
 
 
 def tie_to_ref(match: PageMatch, refs: dict, gap: float) -> tuple[PageMatch, int]:
@@ -635,7 +623,7 @@ def tie_to_ref(match: PageMatch, refs: dict, gap: float) -> tuple[PageMatch, int
         if _wenyi(a, b):
             return False          # 文意组（千干、日曰、未末…）按上下文判，不凭整理本让位（CV3 12-22 文意判 千→干 放错）
         # 12-22（CV3 全唐文 063 小测）：只认 near 类。异体对（眞真、歲嵗、𠕋冊、淸清…）是「同字异形」，刻本刻哪一形不能凭整理本改。
-        return bool({g.id for g in reg.groups_of(a, types="near")} & {g.id for g in reg.groups_of(b, types="near")})
+        return reg.pair_type(a, b) == "near"
 
     variant_pair = is_variant_pair
 
@@ -892,21 +880,9 @@ def _iron_confusable_witness(iron_char: str, witnesses, vmap) -> str | None:
     return None
 
 
-@lru_cache(maxsize=1)
-def _near_group_ids() -> dict:
-    """字 → 它所在的 `type=near` 形近组 id 集（含未登记的 `p:` 两字对；异体组 `type=variant` 不算）。进程内缓存。"""
-    from ..groups import near_registry as _nr
-    out: dict[str, set] = {}
-    for gid, g in _nr.load().groups.items():
-        if g.type == "near":
-            for c in g.chars:
-                out.setdefault(c, set()).add(gid)
-    return out
-
-
 def _near_pair_confusable(a: str | None, b: str | None, vmap) -> bool:
     """a、b 是一对**形近易混字**：语义不同、没有直接异体边，且同在形近表（`confusable.partners()`／铁证追加表）
-    或同属某个 `type=near` 字组。`witness3_near_pair_hold` 用（脉经之外的三国志 夫失、戸尸、太大、且旦 等）。"""
+    或在形近字组登记表里是形近对（`near_registry.pair_type`）。`witness3_near_pair_hold` 用（脉经之外的三国志 夫失、戸尸、太大、且旦 等）。"""
     from ..clustering.confusable import partners
     from ..clustering.iron_evidence import extra_confusable_partners
     if not a or not b or a == b or is_gap(a) or is_gap(b) or len(a) != 1 or len(b) != 1:
@@ -915,8 +891,8 @@ def _near_pair_confusable(a: str | None, b: str | None, vmap) -> bool:
         return False
     if b in (partners().get(a, frozenset()) | extra_confusable_partners().get(a, frozenset())):
         return True
-    g = _near_group_ids()
-    return bool(g.get(a) and g.get(b) and g[a] & g[b])
+    from ..groups import near_registry as _nr
+    return _nr.load().pair_type(a, b) == "near"
 
 
 #: `witness3_near_pair_hold` 不管的字对：12-22 补判（后汉书、三国志、汉书、史記、全唐文 2,738 个 witness3 放行格，三路文意盲判＋

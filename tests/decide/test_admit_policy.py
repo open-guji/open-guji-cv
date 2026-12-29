@@ -273,15 +273,19 @@ def test_ai_pin_probes_do_not_change_admit():
 
 def test_policy_mode_env_and_off(monkeypatch):
     monkeypatch.delenv("GUJI_ADMIT_POLICY_MODE", raising=False)
-    assert AP.policy_mode() == "compat"
+    assert AP.policy_mode() == "engine"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "off")
     assert AP.policy_mode() == "off"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "shadow")
     assert AP.policy_mode() == "shadow"
+    monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "compat")
+    assert AP.policy_mode() == "compat"
+    monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "engine_tight")
+    assert AP.policy_mode() == "engine_tight"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "engine")
     assert AP.policy_mode() == "engine"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "bogus")
-    assert AP.policy_mode() == "compat"
+    assert AP.policy_mode() == "engine"
 
     rec = AdmitRec(id="b:1:1:1", slot=1, admit=False, char=None, channel=None)
     page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])])
@@ -905,3 +909,322 @@ def test_shadow_scorer_reverse_disagreement_writes_trace(monkeypatch):
     sc = r_reverse_disagree.evidence["decision_trace"]["scorer"]
     assert sc["rail"] is None
     assert sc["p_err"] <= sc["thr"]
+
+
+def test_policy_rules_align_with_doubt_to_risk_and_scorer_partitions():
+    """契约锁死：_DOUBT_TO_RISK 全量标签以及 admit_scorer 硬护栏/组合集合与 POLICY_RULES 零漂移。"""
+    from open_guji_cv.steps import admit_scorer as SC
+
+    pol_tags = {r.signal_tag for r in AP.POLICY_RULES if r.signal_tag}
+    doubt_tags = set(CS._DOUBT_TO_RISK.values())
+    assert not (doubt_tags - pol_tags), f"_DOUBT_TO_RISK 漏登 POLICY_RULES: {sorted(doubt_tags - pol_tags)}"
+
+    pol_hard = {
+        r.signal_tag
+        for r in AP.POLICY_RULES
+        if r.action in (AP.PolicyAction.LOCKED_HOLD, AP.PolicyAction.HARD_VETO) and r.signal_tag
+    }
+    pol_combo = {
+        r.signal_tag
+        for r in AP.POLICY_RULES
+        if r.action == AP.PolicyAction.COMBO_RULE and r.signal_tag
+    }
+    assert SC._HARD_OR_LOCKED_RISK_TAGS == pol_hard
+    assert SC._COMBO_RISK_TAGS == pol_combo
+
+
+def test_soft_variant_tie_not_hard_vetoed_while_guard_variant_tie_is():
+    """_variant_tie_pass 软降级不再触发 rail_block='hold:guard_variant_tie'，而 guard='variant_tie' 仍触发。"""
+    card = AP.load_shadow_scorecard("bundled")
+
+    r_soft = AdmitRec(
+        id="b:1:1:1",
+        slot=1,
+        admit=False,
+        char="㣲",
+        doubts=["variant_tie"],
+        evidence={"variant_tie": {"char": "㣲", "lib_top": "微", "gap": 0.0023, "channel": "match_replace"}},
+    )
+    r_guard = AdmitRec(
+        id="b:1:1:2",
+        slot=2,
+        admit=False,
+        char="㣲",
+        doubts=["variant_tie"],
+        evidence={"variant_tie": {"side": "guard", "char": "㣲", "lib_top": "微"}},
+    )
+    page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_soft, r_guard])])
+    AP.apply_policy_page(page, mode="compat", scorecard=card)
+
+    assert r_soft.evidence["decision_trace"]["scorer"]["rail"] is None
+    assert r_guard.evidence["decision_trace"]["scorer"]["rail"] == "hold:guard_variant_tie"
+
+
+def test_default_variant_and_jp_callbacks_and_final_gate_ctx_wiring(monkeypatch):
+    """default_pair_kind / default_jp_new_forms 正常加载，且 SeedAdmitStep._final_gate 透传 context_decision 与 context_layered。"""
+    pk_fn = AP.default_pair_kind()
+    jp_set = AP.default_jp_new_forms()
+    assert pk_fn is not None and pk_fn("㣲", "微") == "V"
+    assert jp_set is not None and "関" in jp_set
+
+    from types import SimpleNamespace
+    from open_guji_cv.steps.seed_admit import SeedAdmitStep
+    from open_guji_cv.steps import char_decide_reasons as CDR
+
+    captured: dict = {}
+    monkeypatch.setattr(AP, "policy_mode", lambda: "compat")
+    monkeypatch.setattr(AP, "apply_policy_page", lambda res, **kw: captured.update(kw) or {})
+    monkeypatch.setattr(
+        CDR,
+        "_dump",
+        lambda _ctx, kind, _page: (
+            {"context_decision": {"columns": []}}
+            if kind == "context_decision"
+            else ({"columns": [{"col": 1, "chars": []}]} if kind == "context_layered" else None)
+        ),
+    )
+    monkeypatch.setattr(
+        SeedAdmitStep,
+        "_score_risks",
+        lambda self, *a, **kw: {"align": {}, "gm": {}, "origins": {}, "counts": None, "ctx_layered": None},
+    )
+    dummy_ctx = SimpleNamespace(params_for=lambda _s: SimpleNamespace(admit_rules={}), log=lambda _m: None)
+    dummy_res = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[])])
+    SeedAdmitStep()._final_gate(dummy_ctx, 1, dummy_res)
+
+    assert captured["ctx"] == {"columns": [{"col": 1, "chars": []}]}
+    assert captured["ctx_decide"] == {"columns": []}
+
+
+def test_engine_honors_non_locked_overrides_and_blocks_locked_overrides():
+    """engine 模式必须尊重书级非锁定 pass 覆写，同时绝对拒绝 LOCKED_HOLD 覆写并统计 1->0 / 0->1。"""
+    # 1. SOFT_RISK can be overridden by book legacy_overrides={"near_pair_noref": "pass"}
+    r_soft = AdmitRec(id="1:1:1", slot=1,
+        admit=True,
+        char="問",
+        channel="match_ref",
+        doubts=["near_pair_noref"],
+    )
+    page_soft = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_soft])])
+    cnt_hold = AP.apply_policy_page(page_soft, mode="engine")
+    assert r_soft.admit is False
+    assert cnt_hold["policy_1_to_0"] == 1
+    assert cnt_hold["policy_changed"] == 1
+    assert r_soft.evidence["decision_trace"]["agree"] is False
+
+    r_pass = AdmitRec(id="1:1:2", slot=1,
+        admit=True,
+        char="問",
+        channel="match_ref",
+        doubts=["near_pair_noref"],
+    )
+    page_pass = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_pass])])
+    cnt_pass = AP.apply_policy_page(page_pass, mode="engine", legacy_overrides={"near_pair_noref": "pass"})
+    assert r_pass.admit is True
+    assert cnt_pass["policy_disagree"] == 0
+
+    # 2. LOCKED_HOLD (e.g. ai_veto, vis_ruling) must NEVER be overridden even if pass is passed
+    r_locked = AdmitRec(id="1:1:3", slot=1,
+        admit=True,
+        char="字",
+        channel="match_ref",
+        doubts=["ai_veto"],
+    )
+    page_locked = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_locked])])
+    cnt_locked = AP.apply_policy_page(page_locked, mode="engine", legacy_overrides={"ai_veto": "pass"})
+    assert r_locked.admit is False
+    assert cnt_locked["policy_1_to_0"] == 1
+    assert r_locked.evidence["decision_trace"]["shadow"] is False
+    assert r_locked.evidence["decision_trace"]["compat"] is True
+
+
+def test_engine_tight_blocks_1_to_0_and_suppresses_0_to_1():
+    """阶段 1 缺省 engine_tight：必落 1->0 收紧、绝不放行 0->1 翻转，并保留 decision_trace 供复核；compat 可一键回退。"""
+    r_hold = AdmitRec(id="1:1:1", slot=1, admit=True, char="問", channel="match_ref", doubts=["near_pair_noref"])
+    r_prom = AdmitRec(id="1:1:2", slot=1, admit=False, char="天", channel="match_ref", doubts=[])
+    gm = {"columns": [{"col": 1, "chars": [{"id": "1:1:2", "verdict": "same", "char": "天", "cov": 0.99, "gap": 0.05, "candidates": [["天", 0.99]], "matched_id": "lib:1"}]}]}
+    align = {"chars": [{"id": "1:1:2", "ref_char": "天"}]}
+    origins = {"lib:1": "human"}
+
+    page_tight = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_hold, r_prom])])
+    cnt_t = AP.apply_policy_page(page_tight, mode="engine_tight", gm=gm, align=align, origins=origins)
+    assert r_hold.admit is False
+    assert r_prom.admit is False
+    assert cnt_t["policy_1_to_0"] == 1
+    assert cnt_t["policy_0_to_1"] == 1
+    assert cnt_t["policy_suppressed_0_to_1"] == 1
+    assert cnt_t["policy_changed"] == 1
+    assert r_prom.evidence["decision_trace"]["mode"] == "engine_tight"
+    assert r_prom.evidence["decision_trace"]["compat"] is False
+    assert r_prom.evidence["decision_trace"]["shadow"] is True
+    assert r_prom.evidence["decision_trace"]["agree"] is False
+
+    # Same 0->1 cell IS promoted in full mode="engine"
+    r_prom_full = AdmitRec(id="1:1:2", slot=1, admit=False, char="天", channel="match_ref", doubts=[])
+    page_full = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_prom_full])])
+    cnt_f = AP.apply_policy_page(page_full, mode="engine", gm=gm, align=align, origins=origins)
+    assert r_prom_full.admit is True
+    assert cnt_f["policy_0_to_1"] == 1
+    assert cnt_f["policy_changed"] == 1
+
+    # Instant rollback with mode="compat" leaves both untouched
+    r_hold_c = AdmitRec(id="1:1:1", slot=1, admit=True, char="問", channel="match_ref", doubts=["near_pair_noref"])
+    r_prom_c = AdmitRec(id="1:1:2", slot=1, admit=False, char="天", channel="match_ref", doubts=[])
+    page_compat = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_hold_c, r_prom_c])])
+    cnt_c = AP.apply_policy_page(page_compat, mode="compat", gm=gm, align=align, origins=origins)
+    assert r_hold_c.admit is True
+    assert r_prom_c.admit is False
+    assert cnt_c["policy_changed"] == 0
+
+
+def test_engine_tight_preserves_resolved_nonchar_rare_sparse_and_shift_ok():
+    """CI 回归：engine_tight 下已定 blank_ink / occluded+seal 非字、rare_ref_sparse "+"、human_unbound shift_ok 均保持放行。"""
+    from types import SimpleNamespace
+    from open_guji_cv.products.kinds.cell_state import CellStateRec
+
+    r_bi = AdmitRec(
+        id="tbook:1:1:3",
+        slot=3,
+        admit=True,
+        char=None,
+        channel="blank_ink",
+        provenance="blank_ink",
+        doubts=["blank_ink"],
+        evidence={
+            "trail_base": [True, "木", "match_solo"],
+            "trail": [["ink_mark", "c", None, "blank_ink"]],
+        },
+    )
+    r_bi_pend = AdmitRec(
+        id="tbook:1:1:5",
+        slot=5,
+        admit=True,
+        char=None,
+        channel="blank_ink",
+        provenance="blank_ink",
+        doubts=["blank_ink"],
+        evidence={
+            "trail_base": [False, None, None],
+            "trail": [["blank_ink", "+", None, "blank_ink"]],
+        },
+    )
+    r_seal = AdmitRec(
+        id="tbook:1:3:3",
+        slot=3,
+        admit=True,
+        char=None,
+        channel="seal",
+        provenance="seal",
+        doubts=["lane_seal"],
+    )
+    r_rrs = AdmitRec(
+        id="tbook:1:1:1",
+        slot=1,
+        admit=True,
+        char="奴",
+        channel="rare_ref",
+        provenance="rare_ref",
+        evidence={
+            "trail_base": [False, None, None],
+            "trail": [["rare_ref_sparse", "+", "奴", "rare_ref"]],
+        },
+    )
+    r_hu = AdmitRec(
+        id="tbook:1:1:2",
+        slot=2,
+        admit=True,
+        char="水",
+        channel="match_ref",
+        provenance="match",
+        evidence={"human_unbound": {"char": "山", "status": "unanchored", "event": "e1", "shift_ok": -1}},
+    )
+    cstate = SimpleNamespace(
+        cells=[CellStateRec(id="tbook:1:3:3", col=3, slot=3, state="occluded", evidence={"occluded": {"density": 9.0}})],
+        occluded={},
+    )
+    page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[r_bi, r_bi_pend, r_rrs, r_hu]), ColumnAdmit(col=3, chars=[r_seal])])
+    AP.apply_policy_page(page, mode="engine_tight", cstate=cstate, same_semantic_variant=lambda a, b: False)
+    assert r_bi.admit is True and r_bi.char is None and r_bi.channel == "blank_ink"
+    assert r_bi_pend.admit is True and r_bi_pend.char is None and r_bi_pend.channel == "blank_ink"
+    assert r_seal.admit is True and r_seal.char is None and r_seal.channel == "seal"
+    assert r_rrs.admit is True and r_rrs.char == "奴" and r_rrs.channel == "rare_ref"
+    assert r_hu.admit is True and r_hu.char == "水"
+
+    # Negative check: rare_ref_sparse "-" demotion still holds
+    r_rrs_neg = AdmitRec(
+        id="tbook:1:1:4",
+        slot=4,
+        admit=False,
+        char="奴",
+        evidence={"trail_base": [True, "奴", "rare_ref"], "trail": [["rare_ref_sparse", "-", "奴", None]]},
+    )
+    assert AP.decide_admit(CS.extract_cell_signals(r_rrs_neg), mode="engine_tight").admit is False
+
+
+def test_engine_preserves_held_char_and_blocks_text_only_guard_overrides():
+    """Phase 2 回归：mode=engine 不覆写待审格 char=None；护栏:variant_tie 必走 HARD_VETO；纯文本+AI 不得覆写 variant_tie/ref_ctx_variant_form/match_ref_nm_gap。"""
+    # 1. Held cell with char=None must stay None even when gm has lib_top
+    r_occ = AdmitRec(id="tbook:1:3:2", slot=2, admit=False, char=None, channel=None, doubts=["occluded"])
+    gm_occ = {"columns": [{"col": 3, "chars": [{"id": "tbook:1:3:2", "candidates": [["衡", 0.92]], "verdict": "unsure"}]}]}
+    page_occ = PageAdmit(page=1, columns=[ColumnAdmit(col=3, chars=[r_occ])])
+    AP.apply_policy_page(page_occ, mode="engine", gm=gm_occ, same_semantic_variant=lambda a, b: False)
+    assert r_occ.admit is False
+    assert r_occ.char is None
+
+    # 2. 护栏:variant_tie triggers HARD_VETO even when lib_verdict == "same"
+    r_gvt = AdmitRec(
+        id="tbook:1:1:1",
+        slot=1,
+        admit=False,
+        char="真",
+        channel=None,
+        doubts=["护栏:variant_tie", "库 unsure(cov=0.999)", "variant_tie"],
+    )
+    gm_gvt = {"candidates": [["眞", 0.9985], ["真", 0.9982]], "verdict": "same"}
+    align_gvt = {"align_char": "真", "align_op": "equal"}
+    ctx_gvt = {"char": "真", "source": "context", "margin": 0.9}
+    sig_gvt = CS.extract_cell_signals(r_gvt, gm_rec=gm_gvt, align_rec=align_gvt, ctx_rec=ctx_gvt, origins={})
+    assert "risk:guard_variant_tie" in sig_gvt.risks
+    res_gvt = AP.decide_admit(sig_gvt, mode="engine", current_admit=False, current_char="真")
+    assert res_gvt.admit is False
+    assert res_gvt.reason_code == "hold:guard_variant_tie"
+
+    # 3. Pure text+AI (ind_groups == {AI_JUDGMENT, TEXT_REF}) cannot override variant_tie/ref_ctx_variant_form/match_ref_nm_gap
+    for doubt, top, alt, c1, c2 in (
+        ("match_ref_nm_gap", "干", "千", 0.9983, 0.9905),
+        ("ref_ctx_variant_form", "昵", "眤", 0.9646, 0.9614),
+        ("variant_tie", "奥", "奧", 0.9532, 0.9516),
+    ):
+        rec = AdmitRec(id="tbook:1:1:15", slot=15, admit=False, char=alt, channel=None, doubts=[doubt])
+        gm = {"candidates": [[top, c1], [alt, c2]], "verdict": "unsure"}
+        align = {"align_char": alt, "align_op": "equal"}
+        ctx = {"char": alt, "source": "context", "margin": 0.77}
+        sig = CS.extract_cell_signals(rec, gm_rec=gm, align_rec=align, ctx_rec=ctx)
+        assert sig.groups_for(alt) == frozenset({"AI_JUDGMENT", "TEXT_REF"})
+        res = AP.decide_admit(sig, mode="engine", current_admit=False, current_char=alt)
+        assert res.admit is False, (doubt, res)
+        assert res.reason_code == f"hold:{doubt}", (doubt, res)
+
+    # 4. Post-pass variant_tie demotion (base_admit=True before trail "-") also cannot be overridden by text+AI alone
+    r_vt_demote = AdmitRec(
+        id="tbook:1:1:1",
+        slot=1,
+        admit=False,
+        char="嵗",
+        channel=None,
+        doubts=["variant_tie"],
+        evidence={"trail_base": [True, "嵗", "match_replace"], "trail": [["variant_tie", "-", "嵗", None]]},
+    )
+    sig_vt_d = CS.extract_cell_signals(
+        r_vt_demote,
+        gm_rec={"candidates": [["歲", 0.9637], ["嵗", 0.9622]], "verdict": "unsure"},
+        align_rec={"align_char": "嵗", "align_op": "equal"},
+        ctx_rec={"char": "嵗", "source": "context", "margin": 0.9},
+    )
+    assert sig_vt_d.groups_for("嵗") == frozenset({"AI_JUDGMENT", "TEXT_REF"})
+    res_vt_d = AP.decide_admit(sig_vt_d, mode="engine", current_admit=False, current_char="嵗")
+    assert res_vt_d.admit is False
+    assert res_vt_d.reason_code == "hold:variant_tie"
+
+
+

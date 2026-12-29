@@ -16,6 +16,7 @@ manager 看不到、这里看得到的差别（过渡期会进差异表）：列
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections import Counter
 from dataclasses import dataclass, field
@@ -24,6 +25,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..core.table_cols import is_table_col
+from ..utils.gap import PLACEHOLDERS, top_real_cand
 
 #: 本模块拿 `PendingReason` 的取值与优先级：cv 存的 manager enum 副本（测试核对两边一致）。
 SPEC_PATH = Path(__file__).resolve().parents[1] / "ops" / "pending_reasons.json"
@@ -44,6 +46,10 @@ WIDE_ASPECT_MAX = 3.0
 WIDE_MIN_H = 0.7
 #: 机器字＝参校字＝库首位且分 ≥ 它：并格嫌疑、seg_defect 疑问码遇到它不归切分（同 manager）
 STRONG_AGREE_COV = 0.95
+#: 高置信无对位豁免（U9）：库首位非占位候选分 ≥ 它且列内邻格亦高置信时，不误报 seg_page_unaligned／seg_col_unaligned。
+HIGH_CONF_UNALIGNED_COV = STRONG_AGREE_COV
+_ROW_RE = re.compile(r"^\d+")
+_JIAZHU_ID_RE = re.compile(r"^(\d+)([abAB])$")
 #: 符号格（manager SJ 12-08）：整理本这位空，机器字落在口囗□日四，或库前三含圈号○；框没切坏，不归 seg_defect
 SYMBOL_CELL_CHARS = "口囗□日四"
 SYMBOL_CIRCLE = "○"
@@ -124,6 +130,23 @@ def ref_missing(ch: str | None) -> bool:
     return is_ref_missing(ch)
 
 
+def _top_real_pair(cands) -> tuple[int, str, float | None] | None:
+    """Return `(index, char, score)` for the first non-placeholder candidate in `cands`."""
+    for idx, cd in enumerate(cands or ()):
+        if not cd:
+            continue
+        ch = cd[0] if isinstance(cd, (list, tuple)) else cd
+        if isinstance(ch, str) and ch and ch not in PLACEHOLDERS:
+            score = cd[1] if isinstance(cd, (list, tuple)) and len(cd) > 1 else None
+            return idx, ch, score
+    return None
+
+
+def _all_placeholder_cands(c: "Cell") -> bool:
+    """True when `c.cands` is non-empty yet contains only placeholder chars (〓/□/○)."""
+    return bool(c.cands) and top_real_cand(c.cands) is None
+
+
 @dataclass
 class Cell:
     id: str
@@ -149,6 +172,13 @@ class Cell:
     stage_gap: str = ""
     ref_left: str = ""          # 本页整理本前后文（没对上的位置是 □），只给 ref_gap 细分用
     ref_right: str = ""
+    #: 夹注半格信息（U9）：`sub` 为 `a`／`b`，`is_jiazhu` 为夹注格，`col_jiazhu_ok` 由 page_cells 按整列
+    #: （含已放行格）给出是否含有效成对 a/b 且无切分疑问（None＝由 build_context 按传入格推断）。
+    sub: str | None = None
+    is_jiazhu: bool = False
+    col_jiazhu_ok: bool | None = None
+    #: 列内相邻格（r±1）亦有高置信候选（page_cells 跨已放行格预计算；False 时 build_context 仍按未放行格推断）。
+    adj_high_conf: bool = False
 
     @property
     def codes(self) -> set[str]:
@@ -160,7 +190,7 @@ class Cell:
 
     @property
     def top(self) -> str | None:
-        return self.cands[0][0] if self.cands else None
+        return top_real_cand(self.cands)
 
     @property
     def group(self) -> dict | None:
@@ -173,7 +203,10 @@ class Cell:
     @property
     def strong_agree(self) -> bool:
         try:
-            return (self.has_ref and bool(self.char) and _same_sem(self.char, self.ref) and _same_sem(self.top, self.ref)
+            raw_top = self.cands[0][0] if self.cands else None
+            if raw_top in PLACEHOLDERS:
+                return False
+            return (self.has_ref and bool(self.char) and _same_sem(self.char, self.ref) and _same_sem(raw_top, self.ref)
                     and float(self.cands[0][1]) >= STRONG_AGREE_COV)
         except (TypeError, ValueError, IndexError):
             return False
@@ -183,7 +216,10 @@ class Cell:
         """机器字＝库首位且分 ≥ STRONG_AGREE_COV（不看整理本）：并格嫌疑（宽高比）遇到它不成立
         （全唐文 12-15 回测 65 册：宽高比命中 13,859 格，13,810 格库首位≥0.95，都是旦/且/之/王/人/入 这类扁字）。与 manager review/reasons.py 同改。"""
         try:
-            return bool(self.char) and self.char == self.top and float(self.cands[0][1]) >= STRONG_AGREE_COV
+            raw_top = self.cands[0][0] if self.cands else None
+            if raw_top in PLACEHOLDERS:
+                return False
+            return bool(self.char) and self.char == raw_top and float(self.cands[0][1]) >= STRONG_AGREE_COV
         except (TypeError, ValueError, IndexError):
             return False
 
@@ -194,6 +230,9 @@ class Context:
     page_weak: Counter = field(default_factory=Counter)
     col_noref: Counter = field(default_factory=Counter)
     col_diff: dict = field(default_factory=dict)
+    col_high_conf: dict = field(default_factory=dict)
+    col_paired_jiazhu: set = field(default_factory=set)
+    col_seg_bad: set = field(default_factory=set)
     are_variants: Callable[[str, str], bool] | None = None
     edge_tier: Callable[[str, str], str | None] | None = None   # 异体边分型 T1／T2／T3；给了就只认 T1、T2（V01 收窄）
     same_writing: Callable[[str, str], bool] | None = None
@@ -208,14 +247,14 @@ def _page(cid: str) -> str:
 
 
 def _row(cid: str) -> int:
-    import re
-    m = re.match(r"\d+", cid.split(":")[-1])
+    m = _ROW_RE.match(cid.split(":")[-1])
     return int(m.group()) if m else -1
 
 
 def ref_ocr_kind(c: Cell, ctx) -> str:
     """P01 细分（逐句同 manager `ref_ocr_kind`，GUJI-788 #41）：no_top／shift／codepoint／near／other。"""
-    if not c.cands and not c.char:
+    real_char = c.char if (c.char and c.char not in PLACEHOLDERS) else None
+    if top_real_cand(c.cands) is None and not real_char:
         return "no_top"
     if ctx is not None:
         rows = ctx.col_diff.get(_col(c.id)) or set()
@@ -233,11 +272,98 @@ def _col(cid: str) -> str:
     return ":".join(cid.split(":")[:-1])
 
 
+def _jiazhu_slot_sub_raw(cid: str, sub: str | None) -> tuple[int, str] | None:
+    """从 cell_id 与 sub 字段提取夹注 `(slot, 'a'|'b')`；非 a/b 半格返回 None。"""
+    s = (sub or "").lower()
+    last = cid.rsplit(":", 1)[-1]
+    if s in ("a", "b"):
+        m = _ROW_RE.match(last)
+        return (int(m.group()) if m else -1, s)
+    m = _JIAZHU_ID_RE.match(last)
+    if m:
+        return (int(m.group(1)), m.group(2).lower())
+    return None
+
+
+def _jiazhu_slot_sub(c: Cell) -> tuple[int, str] | None:
+    return _jiazhu_slot_sub_raw(c.id, c.sub)
+
+
+def _is_jiazhu_cell(c: Cell) -> bool:
+    return c.is_jiazhu or _jiazhu_slot_sub(c) is not None
+
+
+def _is_paired_jiazhu_sub(c: Cell, x: Context) -> bool:
+    """有效成对夹注（a/b 双行小注且本列无切分疑问信号）：参校本缺小注时不误报 S01／S02。"""
+    if not _is_jiazhu_cell(c):
+        return False
+    col = _col(c.id)
+    if col in x.col_seg_bad:
+        return False
+    if c.col_jiazhu_ok is not None:
+        return c.col_jiazhu_ok
+    return col in x.col_paired_jiazhu
+
+
+def _high_conf_cand_raw(char: str | None, cands) -> bool:
+    """True when `cands[0]` is a non-placeholder char with score >= HIGH_CONF_UNALIGNED_COV
+    and does not conflict with a real (non-placeholder) `char`."""
+    if not cands:
+        return False
+    try:
+        raw = cands[0]
+        raw_top = raw[0] if isinstance(raw, (list, tuple)) else None
+        raw_score = raw[1] if isinstance(raw, (list, tuple)) and len(raw) > 1 else None
+        if not isinstance(raw_top, str) or not raw_top or raw_top in PLACEHOLDERS or raw_score is None:
+            return False
+        if float(raw_score) < HIGH_CONF_UNALIGNED_COV:
+            return False
+    except (TypeError, ValueError, IndexError):
+        return False
+    if char and char not in PLACEHOLDERS:
+        return _same_sem(char, raw_top)
+    return True
+
+
+def _high_conf_cand(c: Cell) -> bool:
+    return _high_conf_cand_raw(c.char, c.cands)
+
+
+def _is_coherent_high_conf(c: Cell, x: Context) -> bool:
+    """U9：高置信非占位候选（≥0.95）且列内邻格（r±1）亦高置信时，不按整页／整列未对位误报或抹空。"""
+    if not _high_conf_cand(c):
+        return False
+    if c.adj_high_conf:
+        return True
+    r = _row(c.id)
+    hc_rows = x.col_high_conf.get(_col(c.id))
+    return r >= 0 and bool(hc_rows) and ((r - 1 in hc_rows) or (r + 1 in hc_rows))
+
+
 def build_context(cells: list[Cell], **kw) -> Context:
     ctx = Context(**kw)
+    col_slot_subs: dict[str, dict[int, set[str]]] = {}
+    for c in cells:
+        col = _col(c.id)
+        if (bool(c.codes & _GAP_SEG_CODES) or c.seg_kind in _GAP_SEG_KINDS
+                or (c.evidence or {}).get("seg_kind") in _GAP_SEG_KINDS):
+            ctx.col_seg_bad.add(col)
+        ss = _jiazhu_slot_sub(c)
+        if ss is not None:
+            col_slot_subs.setdefault(col, {}).setdefault(ss[0], set()).add(ss[1])
+        if _high_conf_cand(c):
+            r = _row(c.id)
+            if r >= 0:
+                ctx.col_high_conf.setdefault(col, set()).add(r)
+    ctx.col_paired_jiazhu = {
+        col for col, slots in col_slot_subs.items()
+        if col not in ctx.col_seg_bad and any(subs >= {"a", "b"} for subs in slots.values())
+    }
     for c in cells:
         if c.has_ref and c.char != c.ref:
             ctx.col_diff.setdefault(_col(c.id), set()).add(_row(c.id))
+        if _is_paired_jiazhu_sub(c, ctx):
+            continue
         if not c.has_ref and not c.ref_by_design and not c.gap_fill:
             if c.ref is None or not ref_missing(c.ref):
                 ctx.page_noref[_page(c.id)] += 1
@@ -377,11 +503,14 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
     "symbol_cell": lambda c, x: is_symbol_cell(c),
     "occluded_with_ref": lambda c, x: _occluded(c) and c.has_ref and not _occluded_hard_ref(c),
     "occluded_no_ref": lambda c, x: _occluded(c) and not _occluded_hard_ref(c),
-    "seg_page_unaligned": lambda c, x: c.page_kind is None and not c.ref_by_design and not c.gap_fill and (
+    "seg_page_unaligned": lambda c, x: c.page_kind is None and not c.ref_by_design and not c.gap_fill
+        and not _is_paired_jiazhu_sub(c, x) and not _is_coherent_high_conf(c, x) and (
         (not c.has_ref and not ref_missing(c.ref) and x.page_noref[_page(c.id)] >= PAGE_MIN)
         or (c.has_ref and c.char != c.ref and not c.group and (c.col_agree is None or c.col_agree < COL_AGREE_MAX)
             and x.page_weak[_page(c.id)] >= PAGE_MIN)),
-    "seg_col_unaligned": lambda c, x: not c.ref and not c.ref_by_design and not c.gap_fill and x.col_noref[_col(c.id)] >= COL_MIN,
+    "seg_col_unaligned": lambda c, x: not c.ref and not c.ref_by_design and not c.gap_fill
+        and not _is_paired_jiazhu_sub(c, x) and not _is_coherent_high_conf(c, x)
+        and x.col_noref[_col(c.id)] >= COL_MIN,
     "hard_pair": _hard_pair,
     "group_abstain": lambda c, x: _group_kind(c, x) == "group_abstain",
     "group_conflict": lambda c, x: _group_kind(c, x) == "group_conflict",
@@ -401,8 +530,15 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
     "near_form_guard": _near_form,
     "lib_sparse_agree": lambda c, x: False,
     "lib_sparse_dissent": lambda c, x: _sparse(c, x),
-    "ref_ocr_diff": lambda c, x: c.ref_op == "replace" or "replace_align" in c.codes,
-    "lib_unrecognized": lambda c, x: (c.has_ref and c.char == c.ref) or (c.ref_by_design and not c.has_ref),
+    "ref_ocr_diff": lambda c, x: (
+        (c.ref_op == "replace" or "replace_align" in c.codes)
+        and not (_all_placeholder_cands(c) and (not c.char or c.char in PLACEHOLDERS))
+    ),
+    "lib_unrecognized": lambda c, x: (
+        (c.has_ref and c.char == c.ref)
+        or (c.ref_by_design and not c.has_ref)
+        or (c.has_ref and _all_placeholder_cands(c) and (not c.char or c.char in PLACEHOLDERS))
+    ),
     "ref_final_diff": lambda c, x: c.has_ref and c.char != c.ref,
 }
 
@@ -422,18 +558,21 @@ def lib_unrecognized_kind(c: Cell, ctx: Context | None = None) -> str:
     if c.ref_by_design and not c.has_ref:
         h = (c.evidence or {}).get("human_unbound") or {}
         return "human_unbound" if "human_unbound" in c.codes and h.get("char") and h.get("char") != c.char else "no_ref"
-    if not c.cands or c.top != c.ref:
+    hit = _top_real_pair(c.cands)
+    if hit is None or hit[1] != c.ref:
         return "lib_other"
+    idx, _top_ch, top_score = hit
     h = (c.evidence or {}).get("human_unbound") or {}
     if "human_unbound" in c.codes and h.get("char") and h.get("char") != c.char:
         return "human_unbound"
     if c.codes - REF_LIB_COORD_OK_CODES:
         return "doubt_blocked"
-    top = float(c.cands[0][1])
+    top = float(top_score) if top_score is not None else 0.0
     if top < LIB_UNREC_COV:
         return "low_cov"
     same = (ctx.are_variants if ctx is not None and ctx.are_variants else (lambda a, b: False))
-    if any(x and x != c.ref and not same(c.ref, x) and top - float(v) < LIB_UNREC_GAP for x, v, *_ in c.cands[1:6]):
+    rivals = [cd for cd in c.cands[idx + 1:] if cd and cd[0] not in PLACEHOLDERS][:5]
+    if any(x and x != c.ref and not same(c.ref, x) and top - float(v) < LIB_UNREC_GAP for x, v, *_ in rivals):
         return "near_rival"
     return "clear"
 
@@ -530,7 +669,11 @@ def classify(c: Cell, ctx: Context) -> str:
                     return "lib_sparse_dissent"
                 if c.codes & _GARBLE:
                     return "garble_gate"
-                if c.char != c.ref and (c.ref_op == "replace" or "replace_align" in c.codes):
+                if (
+                    c.char != c.ref
+                    and (c.ref_op == "replace" or "replace_align" in c.codes)
+                    and not (_all_placeholder_cands(c) and (not c.char or c.char in PLACEHOLDERS))
+                ):
                     return "ref_ocr_diff"          # 读坏格：机器读成别的字，归 P01 不归库（12-11，同 manager）
                 r = "lib_unrecognized"
         if r == "lib_unrecognized" and lib_unrecognized_kind(c, ctx) == "human_unbound":
@@ -652,6 +795,27 @@ def _gap_ok_ids(col: dict, gap_ids, frags, bleeds, wides) -> set[str]:
     return ok
 
 
+def _jiazhu_ids(shr: dict | None) -> set[str]:
+    """`char_index` 里 `step3_kind == 'jiazhu'` 的格 id。"""
+    shr = shr or {}
+    return {ch["id"] for key in ("columns", "alt_columns") for col in shr.get(key) or []
+            for ch in col.get("chars") or [] if ch.get("step3_kind") == "jiazhu" and ch.get("id")}
+
+
+def _col_jiazhu_ok(col: dict, active: list[dict]) -> bool:
+    """整列（含已放行格）无切分疑问信号，且至少存在一个同槽成对的 `a`/`b` 夹注位。"""
+    for ch in col.get("chars", []):
+        if (_GAP_SEG_CODES & set(doubt_codes(ch.get("doubts") or []))
+                or ((ch.get("evidence") or {}).get("seg_kind")) in _GAP_SEG_KINDS):
+            return False
+    slot_subs: dict[int, set[str]] = {}
+    for ch in active:
+        ss = _jiazhu_slot_sub_raw(ch["id"], ch.get("sub"))
+        if ss is not None:
+            slot_subs.setdefault(ss[0], set()).add(ss[1])
+    return any(subs >= {"a", "b"} for subs in slot_subs.values())
+
+
 def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
     """本页没放行的格（排除名单除外）→ `Cell`。读法同 manager `book_cells`，只是 `seed` 取刚算出的 `page_admit`。"""
     seed = page_admit.model_dump(mode="json") if hasattr(page_admit, "model_dump") else page_admit
@@ -664,7 +828,9 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
     cands = {c["id"]: c.get("candidates") or [] for col in gm.get("columns", []) for c in col.get("chars", [])}
     kind = _page_kind(ctx, page)
     by_design = _ref_by_design(align)
-    frags, bleeds, wides = _shrink_sets(_dump(ctx, "char_index", page))
+    shr = _dump(ctx, "char_index", page)
+    frags, bleeds, wides = _shrink_sets(shr)
+    jz_ids = _jiazhu_ids(shr)
     none_cols = {int(c) for c in align.get("none_cols") or []}
     rs = _dump(ctx, "cells", page) or {}
     remap_cols = {int(c["col"]) for c in rs.get("columns") or [] if PIN_REMAPPED_DOUBT in (c.get("flags") or [])}
@@ -676,8 +842,14 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
     out: dict[str, Cell] = {}
     for col in seed.get("columns", []):
         gap_ok = _gap_ok_ids(col, gap_ids, frags, bleeds, wides) if gap_ids else set()
-        hit = [ch.get("char") == ref[ch["id"]][0] for ch in col.get("chars", [])
-               if "excluded" not in (ch.get("doubts") or []) and ref.get(ch["id"], (None,))[0]
+        active = [ch for ch in col.get("chars", []) if "excluded" not in (ch.get("doubts") or [])]
+        col_jz_ok = _col_jiazhu_ok(col, active)
+        col_hc_rows = {
+            _row(ch["id"]) for ch in active
+            if _high_conf_cand_raw(ch.get("char"), cands.get(ch["id"], [])) and _row(ch["id"]) >= 0
+        }
+        hit = [ch.get("char") == ref[ch["id"]][0] for ch in active
+               if ref.get(ch["id"], (None,))[0]
                and not ref_missing(ref[ch["id"]][0])]
         agree = sum(hit) / len(hit) if hit else None
         remap = int(col.get("col", -1)) in remap_cols
@@ -686,6 +858,7 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
                 continue
             cid = ch["id"]
             r, op = ref.get(cid, (None, None))
+            r_num = _row(cid)
             out[cid] = Cell(id=cid, char=ch.get("char"), ref=r, ref_op=op, cands=cands.get(cid, []),
                             doubts=list(ch.get("doubts") or []) + ([PIN_REMAPPED_DOUBT] if remap else []),
                             evidence=dict(ch.get("evidence") or {}),
@@ -694,7 +867,11 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
                             ref_by_design=by_design or int(col.get("col", -1)) in none_cols or is_table_col(int(col.get("col", -1))),
                             frag=cid in frags, bleed=cid in bleeds, wide=cid in wides,
                             gap_fill=cid in gap_ok and not r,
-                            stage_gap="ref_corpus" if unreadable and not r else "")
+                            stage_gap="ref_corpus" if unreadable and not r else "",
+                            sub=ch.get("sub"),
+                            is_jiazhu=cid in jz_ids or _jiazhu_slot_sub_raw(cid, ch.get("sub")) is not None,
+                            col_jiazhu_ok=col_jz_ok,
+                            adj_high_conf=r_num >= 0 and ((r_num - 1 in col_hc_rows) or (r_num + 1 in col_hc_rows)))
             if cid in at:
                 i = at[cid]
                 out[cid].ref_left = "".join(c for _, c in seq[max(0, i - 20):i])

@@ -4,6 +4,7 @@
 > 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 于千子干；类型 **不同义**（`near`）；归 `GROUPS`；共用成员 yz。
 > 3b 看图方法 `handling.methods`：**stroke_veto flow_shape flow_solver.ids pair_clf group_disc**；文意 开、宽高 关、action `admit`、门槛 —。
 > 第四步 group_flow 方法数组：`zy_strokes→ctx→ids`（combine=agree）。
+> 按对：混用字小组 千干：只按文意分，看图方法给的字不算数。
 > 处理方式备注：于千子干：stroke_veto 的 qg 组（千／干）挂在这里（3b 书配置 ref: zy、chars: [千, 干]），cv #2024；5a.2 字组看图判法 flow_shape（结构拆分 A4）
 <!-- /登记表块 -->
 
@@ -56,3 +57,4 @@ sheldon 的思路：精确拆出笔画再比细节。按刻形分，不看上下
 - 2026-10-28（第 1 轮压低送审，A24）：默认 L3 在线组加 zy。回放 vol07–99 最新包：L3 新放行（高置信）多格，读过未见错；仍留人审的主要是 coord_dissent（整理本与坐标对位不一致）和 L3 低置信。zy vol33:67:1:4 一格不确定。
 
 - 2026-11-04 第 4 轮：`YU_OFF` 下限 -0.15→-0.25。vol28:170:5:7「于」竖顶偏左 0.229 竖宽，原门槛弃权；vol20–99 main 包 2,995 格（每册每字至多 20）重判只多放 1 格（vol23:158:1:4 于）、0 新错。回归样张 `tests/fixtures/zy/`。已知 3 格笔画与已放行字不同（vol65:135:6:21 子→于、vol66:124:8:7 干→千、vol75:60:3:21 干→于），标签是 match_ref 放行，疑为现有错放，待复核。
+- 2026-12-28：千干 登记成混用字小组（`v2.json` zy 的 `subgroups`），只按文意定；看图解法和 `stroke_veto` 对这一对不再起作用。于／子 与它们的关系不变。

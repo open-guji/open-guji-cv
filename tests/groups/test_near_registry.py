@@ -134,8 +134,9 @@ def test_type_override_for_pair_groups(tmp_path):
     """单立字对组的类型人定覆盖（Sheldon 11-28）：pair_clf 来的 侣侶 记 variant、凊淸 保持 near；成员、来源、别的组不变。"""
     ov = B.read_type_override(B.ROOT / "config" / "near_groups" / "type_override.json")
     assert ov["侣侶"] == "variant" and ov["凊淸"] == "near"
-    # 隷隸𨽾 扩充（2026-12-06）：𨽻、𨽹 是另外的字，与组内各字都记 near
-    assert {ov[k] for k in ("隷𨽻", "隷𨽹", "隸𨽻", "隸𨽹", "𨽹𨽻", "𨽹𨽾")} == {"near"}
+    # 隷隸𨽾 扩充（2026-12-06）：𨽻、𨽹 是另外的字，与组内各字都记 near；隸𨽻 2026-12-28 按字义查证改同字，由字对关系表定
+    assert {ov[k] for k in ("隷𨽻", "隷𨽹", "隸𨽹", "𨽹𨽻", "𨽹𨽾")} == {"near"} and "隸𨽻" not in ov
+    assert not {k: v for k, v in B.read_decided().items() if ov.get(k, v) != v}      # 与字对关系表打架的行不留
     f = tmp_path / "clf.json"
     f.write_text(json.dumps({"pairs": {"侣侶": {"a": "侣", "b": "侶", "tier": 2}, "凊淸": {"a": "凊", "b": "淸", "tier": 1},
                                        "戊庚": {"a": "戊", "b": "庚", "tier": 1}}}, ensure_ascii=False), encoding="utf-8")
@@ -144,11 +145,15 @@ def test_type_override_for_pair_groups(tmp_path):
     got = B.build(REG, {}, bp, type_override=ov)
     assert plain["groups"]["p:侣侶"]["type"] == "near" and got["groups"]["p:侣侶"]["type"] == "variant"
     assert got["groups"]["p:凊淸"]["type"] == "near" and got["groups"]["p:" + B.pair_key("戊", "庚")]["type"] == "near"
-    for gid in plain["groups"]:                                         # 除 type 外逐键相同
-        assert {k: v for k, v in got["groups"][gid].items() if k != "type"} == \
-            {k: v for k, v in plain["groups"][gid].items() if k != "type"}
+    for gid in plain["groups"]:                                         # 除 type 与由它定的文意缺省外逐键相同
+        a, b = got["groups"][gid], plain["groups"][gid]
+        assert {k: v for k, v in a.items() if k not in ("type", "handling", "context_from")} == \
+            {k: v for k, v in b.items() if k not in ("type", "handling", "context_from")}
+        assert {**a["handling"], "context": 0} == {**b["handling"], "context": 0}
     assert got["n_by_type"] == {**plain["n_by_type"], "near": plain["n_by_type"]["near"] - 1,
                                 "variant": plain["n_by_type"].get("variant", 0) + 1}
+    human = {"侣侶": "near"}
+    assert B.build(REG, {}, bp, type_override=ov, decided=human)["groups"]["p:侣侶"]["type"] == "near"      # 人定表压过覆盖表
     assert B.build(REG, {}, type_override=ov) == B.build(REG, {})       # 对没进表：不起作用（仓里的表不带 pair_clf）
     bad = tmp_path / "ov.json"
     bad.write_text(json.dumps({"types": {"甲乙": "weird"}}), encoding="utf-8")
@@ -328,14 +333,15 @@ def test_committed_v2_loads_and_covers_registry():
 
 
 def test_default_handling_follows_current_flow():
-    """缺省规则＝现役行为：flow 有 ctx → context；flow 有看图解法（IMG_SOLVERS＋near_p）或挂了会放行的 3b 方法 → admit；aspect 关。"""
+    """缺省规则：形近异义组都许文意（2026-12-28），异体组看 flow 有没有 ctx；flow 有看图解法（IMG_SOLVERS＋near_p）或挂了会放行的 3b 方法 → admit；aspect 关。"""
     t = B.build(REG, {"天夭": _p("near_groups")})
     h = {gid: g["handling"] for gid, g in t["groups"].items()}
     assert h["guan"] == {"methods": ["pair_clf", "group_disc"], "context": True, "aspect": False, "action": "admit", "threshold": None}   # near_p；各组都许 pair_clf（A4）
     assert h["wm"] == {"methods": ["flow_shape", "flow_solver.bars", "pair_clf", "group_disc"], "context": True, "aspect": False, "action": "admit",
                        "threshold": None}   # bars；有字形方法 → flow_shape（A4）；主数组的看图解法 → flow_solver.<解法>（4d 清理）
-    assert h["sz"]["context"] is False and h["sz"]["action"] == "admit"                                          # ids
-    assert h["p:天夭"] == {"methods": ["pair_clf", "group_disc"], "context": False, "aspect": False, "action": "evidence", "threshold": None}
+    assert h["sz"]["context"] is True and h["sz"]["action"] == "admit"                                          # ids
+    assert t["groups"]["sz"]["context_from"] == "default" and t["groups"]["wm"]["context_from"] == "flow"
+    assert h["p:天夭"] == {"methods": ["pair_clf", "group_disc"], "context": True, "aspect": False, "action": "evidence", "threshold": None}
     ctx_only = B.build([_reg("ry", "日曰", methods=["ctx"])], {})["groups"]["ry"]["handling"]
     assert ctx_only["context"] is True and ctx_only["action"] == "evidence"
     assert B.default_handling({"methods": []}, ["stroke_veto"])["action"] == "evidence"     # 只降审的方法不算放行
@@ -548,7 +554,7 @@ def test_ref_missing_group_names_book_group_and_ref():
 
 
 def test_registered_queries_match_flow_groups_and_exclude_pairs(tmp_path):
-    """SA19 迁移等价契约：near_registry 按 g.registered 过滤后的只读查询与 FLOW_GROUPS 192 组 100% 等价，且不混入 p:* 单立对。"""
+    """SA19 迁移等价契约：near_registry 按 g.registered 过滤后的只读查询与 FLOW_GROUPS 191 组 100% 等价，且不混入 p:* 单立对。"""
     from types import SimpleNamespace
     from open_guji_cv.feedback import llm_queue
     from open_guji_cv.groups import ids_online, ids_retrain, near_registry as NR
@@ -560,7 +566,7 @@ def test_registered_queries_match_flow_groups_and_exclude_pairs(tmp_path):
     assert pairs and all(gid.startswith(NR.PAIR_PREFIX) for gid in pairs)
     sample_pair = pairs[0]
 
-    assert len(registered) == len(FLOW_GROUPS) == 192
+    assert len(registered) == len(FLOW_GROUPS) == 191
     assert set(registered) == set(FLOW_GROUPS)
     assert not any(gid.startswith(NR.PAIR_PREFIX) for gid in registered)
 
@@ -608,7 +614,7 @@ def test_registered_queries_match_flow_groups_and_exclude_pairs(tmp_path):
 
 
 def test_sa23_registered_queries_match_flow_groups_and_exclude_pairs(monkeypatch):
-    """SA23 迁移等价契约：10 处迁移点按 g.registered 过滤，结果与 FLOW_GROUPS 192 组完全一致且排除 p:* 单立对。"""
+    """SA23 迁移等价契约：10 处迁移点按 g.registered 过滤，结果与 FLOW_GROUPS 191 组完全一致且排除 p:* 单立对。"""
     from types import SimpleNamespace
     from open_guji_cv.groups import edge_pairs, near_knn, near_registry as NR, release_gate
     from open_guji_cv.groups.registry import FLOW_GROUPS
@@ -640,7 +646,7 @@ def test_sa23_registered_queries_match_flow_groups_and_exclude_pairs(monkeypatch
             continue
         mem = set(g.members)
         for c in mem:
-            exp_mates.setdefault(c, set()).update(mem - {c})
+            exp_mates.setdefault(c, set()).update(d for d in mem if reg.get(g.id).related(c, d))    # 拆了小组的只算同一小组
     assert release_gate._near_group_mates() == exp_mates
 
     # seed_admit_common._fold_hold / _pair_facts (#14, #15)

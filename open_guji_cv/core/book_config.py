@@ -7,6 +7,11 @@ Step 默认值、管线 yaml `params:` 在更下面，由 `core/engine.py` 处�
 合并规则：映射按键深合并；标量、列表整体替换；上层写 `null` 就是 null（`expected_cols: null` 等有意义）；
 唯独 `params:` 里的字段写 `null` = 去掉下层的值、回到 Step 默认。
 
+列表加减写法（2026-12-28，形近字线）：`params:` 里下层是列表的字段，上层写 `{"+": [甲], "-": [乙]}`（可只写一边）＝在下层基础上
+加甲、去乙，不用整份抄。起因：漢書 `group_flow_exclude` 整键覆盖时漏抄了组里的 ry。加已有的不重复加；减的项下层没有、或下层没写这个列表
+→ 报错（写错了或组换版了，不能当没写）。结果与把合出来的整份列表写死逐字相同，指纹只认结果。运行覆盖里不许用。旧 cv 不认这种写法，
+会把它当映射、参数校验报错拒跑：先升 cv 再写。
+
 没有基础配置、没有运行覆盖时，`effective_book_dict` 返回的就是册 yaml 解析结果本身，行为与分层前逐位相同。
 
 ## 组层（2026-11-28，CV0；设计 Claude Doc「配置六层与组层设计」）
@@ -21,6 +26,15 @@ Step 默认值、管线 yaml `params:` 在更下面，由 `core/engine.py` 处�
 `guji db pull` 拉成 `borrowed_root('group-<组>')` 下的只读副本。钉了而副本没有 → 报错，不当成没组。
 `groups:` 只许写在基础配置；组里禁写 `FORBIDDEN_IN_GROUP` 与 `FORBIDDEN_GROUP_PARAMS`。组名、版本号不进指纹，生效值进。
 旧 cv（不认组层）读到 `groups:` 静默忽略，所以入组时书里与组同值的键要等升到认组层的 cv 再删。
+
+组里的共用模型文件（2026-12-28，形近字线）：书在基础配置里点名才生效——
+
+    groups:
+      model: [wenyuange@1]      # 带 @版本＝用 group-wenyuange 里 config/group/models/v1/ 那套；不带版本的只登记，同 glyph
+
+那一套目录里照数据目录摆（`config/group/models/v1/config/groups/l2model/ry.json`），书里没有同名文件时回落到它（`data_roots`）。
+没点名的同组书查找路径不变、指纹不变；模型文件不随 `config: <组>@<版>` 自动生效，否则往组里放一个文件，同组别的书收尾全部过期
+（12-28 实测 19 部 91 册）。版本目录只增不改。点了名而副本没有 → 报错。
 
 组里的 `codepoints:`（2026-12-09，CV0，Book T24）：同一组的几部书共用的码位归一（如 别→別、巻→卷），
 不按一般深合并，而是垫在书级码位最底下：组 < 书的 `config/codepoints.yaml` < 基础配置 < 册 yaml < 运行覆盖，
@@ -68,12 +82,43 @@ class BookConfigError(ValueError):
     """基础配置或运行覆盖写错了。消息直接给人看。"""
 
 
+LIST_ADD, LIST_DROP = "+", "-"
+
+
+def is_list_delta(v) -> bool:
+    """`{"+": [...], "-": [...]}`（至少一边）：列表加减写法。"""
+    return isinstance(v, dict) and bool(v) and set(v) <= {LIST_ADD, LIST_DROP}
+
+
+def apply_list_delta(base: list | tuple, delta: dict, where: str = "") -> list:
+    """下层列表 `base` 按 `delta` 加减：先去后加，保持下层次序，已有的不重复加。减的项下层没有 → 报错。"""
+    for k, xs in delta.items():
+        if not isinstance(xs, list):
+            raise BookConfigError(f"{where} 的 {k!r} 要是列表，收到 {xs!r}")
+    drop, add = delta.get(LIST_DROP) or [], delta.get(LIST_ADD) or []
+    gone = [x for x in drop if x not in base]
+    if gone:
+        raise BookConfigError(f"{where} 要去掉的 {gone} 下层没有：写错了，或组换了版本")
+    out = [copy.deepcopy(x) for x in base if x not in drop]
+    return out + [copy.deepcopy(x) for i, x in enumerate(add) if x not in out and x not in add[:i]]
+
+
+def check_no_delta(params, where: str = "params") -> None:
+    """合完还剩加减写法＝下层没有这个列表可加减，报错。"""
+    for k, v in (params.items() if isinstance(params, dict) else ()):
+        if is_list_delta(v):
+            raise BookConfigError(f"{where}.{k} 写了列表加减 {v}，但下层没写这个列表：请直接写整份列表")
+        check_no_delta(v, f"{where}.{k}")
+
+
 def merge(base: dict, over: dict, *, _in_params: bool = False) -> dict:
     """`over` 叠在 `base` 上，返回新字典，不改入参。"""
     out = copy.deepcopy(base)
     for k, v in over.items():
         if v is None and _in_params:
             out.pop(k, None)
+        elif _in_params and is_list_delta(v) and isinstance(out.get(k), (list, tuple)):
+            out[k] = apply_list_delta(out[k], v, k)
         elif isinstance(v, dict) and isinstance(out.get(k), dict):
             out[k] = merge(out[k], v, _in_params=_in_params or k == "params")
         else:
@@ -126,6 +171,9 @@ def book_groups(defaults: dict) -> dict[str, object]:
         if isinstance(g["config"], (list, tuple)):
             raise BookConfigError("groups.config 只能写一个组（两个配置组互压会让顺序决定结果）")
         out["config"] = parse_group_ref(g["config"])
+    for x in ([g["model"]] if isinstance(g.get("model"), str) else g.get("model") or []):
+        if "@" in str(x):                                    # 带版本的要写对；没带版本的只登记
+            parse_group_ref(x, "groups.model")
     for k in ("glyph", "corpus", "model"):
         v = g.get(k)
         if v is None:
@@ -170,10 +218,35 @@ def group_data_root(ws: Path | None = None) -> Path | None:
     return r if r.is_dir() else None
 
 
+def group_model_refs(defaults: dict) -> list[tuple[str, int]]:
+    """书在 `groups.model` 里点名要用的组共用模型：`[("wenyuange", 1)]`；不带版本的只登记、不列。"""
+    return [parse_group_ref(x, "groups.model") for x in book_groups(defaults)["model"] if "@" in x]
+
+
+def group_models_path(name: str, version: int, root: Path | None = None) -> Path:
+    """组共用模型一套的根（下面照数据目录摆 `config/groups/…`）；与组配置同一个前缀，随 `guji db pull` 一起拉、同样只增不改。"""
+    return group_config_path(name, version, root).parent / "models" / f"v{version}"
+
+
+def group_model_roots(ws: Path | None = None) -> list[Path]:
+    """本书点了名的组共用模型目录；没点名返回空。点了名而本机没有 → 报错（悄悄退回会换判法）。"""
+    from .workspace import active_branch, borrowed_root, data_root
+    d = data_root(ws)
+    if d is None or not (Path(d) / "config" / "book_defaults.yaml").is_file():
+        return []
+    out = []
+    for name, ver in group_model_refs(load_defaults(Path(d) / "books" / "_.yaml")):
+        p = group_models_path(name, ver, borrowed_root(group_ws(name), active_branch(ws)))
+        if not p.is_dir():
+            raise BookConfigError(f"书配置点了组共用模型 {name}@{ver}，但本机没有 {p}：先 guji db pull")
+        out.append(p)
+    return out
+
+
 def data_roots(ws: Path | None = None) -> list[Path]:
-    """相对数据文件的查找根，先本书、后所属组：`[数据目录, 组副本]`（没有的不列）。书里有同名文件就盖过组里的。"""
+    """相对数据文件的查找根，先本书、再点名的组共用模型、后所属组：`[数据目录, 组模型…, 组副本]`（没有的不列）。前面的盖过后面的。"""
     from .workspace import data_root
-    out = [d for d in (data_root(ws), group_data_root(ws)) if d is not None]
+    out = [d for d in (data_root(ws), *group_model_roots(ws), group_data_root(ws)) if d is not None]
     return out
 
 
@@ -230,7 +303,9 @@ def effective_defaults(book_yaml_or_config_dir: Path) -> dict:
     out: dict = {}
     for _, layer in _group_layers(dflt):
         out = merge(out, layer)
-    return merge(out, dflt) if dflt else out
+    out = merge(out, dflt) if dflt else out
+    check_no_delta(out.get("params"))
+    return out
 
 
 def _group_layers(dflt: dict) -> list[tuple[str, dict]]:
@@ -260,6 +335,10 @@ def run_override() -> dict:
         raise BookConfigError(f"{OVERRIDE_ENV}（--override）不是合法 JSON：{e}") from None
     if not isinstance(d, dict):
         raise BookConfigError("--override 要是 JSON 对象，如 {\"corpus\": 23}")
+    try:
+        check_no_delta(d.get("params"), "--override 的 params")
+    except BookConfigError:
+        raise BookConfigError("--override 里不许用列表加减写法（{\"+\": …}），请写整份列表") from None
     bad = sorted(set(d) & FORBIDDEN_IN_OVERRIDE)
     if bad:
         raise BookConfigError(f"--override 不许改 {', '.join(bad)}（身份、图源、书 id 与册序只能改册配置）")
@@ -358,6 +437,7 @@ def effective_book_dict(book_yaml: Path, *, apply_override: bool = True) -> dict
         d = {}
         for _, layer in ls:
             d = merge(d, layer)
+    check_no_delta(d.get("params"))
     if d.get("seg_properties"):
         from .seg_properties import load_seg_properties, merge_into_params as merge_seg_props
         try:
@@ -375,6 +455,15 @@ def effective_book_dict(book_yaml: Path, *, apply_override: bool = True) -> dict
                 has_roster=has_roster,
                 filter_retired=True,
             )
+    if d.get("read_properties"):
+        from .read_properties import load_read_properties, merge_into_params as merge_read_props
+        try:
+            rp = load_read_properties(d["read_properties"])
+        except ValueError as e:
+            raise BookConfigError(str(e)) from None
+        d["read_properties"] = rp
+        if rp:
+            d["params"] = merge_read_props(d.get("params") or {}, rp)
     return expand_book_placeholders(d, str(d.get("id") or Path(book_yaml).stem))
 
 
@@ -421,11 +510,16 @@ def params_provenance(book_yaml: Path, pipeline_params: dict | None = None,
     from .page_kinds import load_page_kinds, to_params
     merged_sp: dict = {}
     sp_src = ""
+    merged_rp: dict = {}
+    rp_src = ""
     title = ""
     for name, layer in ls:
         if layer.get("seg_properties"):
             merged_sp = merge(merged_sp, layer["seg_properties"])
             sp_src = name
+        if layer.get("read_properties"):
+            merged_rp = merge(merged_rp, layer["read_properties"])
+            rp_src = name
         if layer.get("title"):
             title = str(layer["title"])
         # 页型表 `page_kinds` 翻成的三个参数记在同一层，来源标「（page_kinds）」；同层写了老写法的在它之上
@@ -443,6 +537,8 @@ def params_provenance(book_yaml: Path, pipeline_params: dict | None = None,
                 key = f"{sid}.{k}"
                 if v is None:
                     out.pop(key, None)
+                elif is_list_delta(v) and isinstance((out.get(key) or (None,))[0], (list, tuple)):
+                    out[key] = (apply_list_delta(out[key][0], v, key), f"{out[key][1]}＋{name}")
                 else:
                     out[key] = (v, name)
     if merged_sp:
@@ -451,6 +547,11 @@ def params_provenance(book_yaml: Path, pipeline_params: dict | None = None,
         for sid, kv in expand_seg_properties(merged_sp, book_title=title, has_roster=has_roster, filter_retired=True).items():
             for k, v in kv.items():
                 out.setdefault(f"{sid}.{k}", (v, f"{sp_src}（seg_properties）"))
+    if merged_rp:
+        from .read_properties import expand_read_properties
+        for sid, kv in expand_read_properties(merged_rp).items():
+            for k, v in kv.items():
+                out.setdefault(f"{sid}.{k}", (v, f"{rp_src}（read_properties）"))
     return dict(sorted(out.items()))
 
 

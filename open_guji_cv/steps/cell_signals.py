@@ -14,10 +14,11 @@
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Literal, Optional
 
 from ..core.ruling_class import ruling_class_of_rec
+from ..core.table_cols import is_table_col
 
 RulingClass = Literal["user", "member", "ai", "seed", "machine"]
 PinLevel = Literal["human", "member", "ai", "seed", "library", "unknown", "none"]
@@ -57,7 +58,6 @@ _GEOM_FLAG_KEYS: tuple[str, ...] = (
     "quality_hold_only",
     "quality_hold_normal_h",
 )
-_TABLE_COL_MIN = 100000
 _LIB_STRONG_GAP = 0.03
 _CTX_LAYERED_STRONG_P = 0.90
 _PAIR_CLF_OPPOSE_MIN_P = 0.99
@@ -116,7 +116,6 @@ _DOUBT_TO_RISK: dict[str, str] = {
     "iron_confusable_ref": "risk:iron_confusable_ref",
     "iron_vs_coord": "risk:iron_vs_coord",
     "iron_vs_ctx": "risk:iron_vs_ctx",
-    "variant_tie": "risk:guard_variant_tie",
     "witness3_near_pair": "risk:witness3_near_pair",
     "witness3_top_oppose": "risk:witness3_top_oppose",
     "coord_fallback_top_oppose": "risk:coord_fallback_top_oppose",
@@ -130,6 +129,8 @@ _DOUBT_TO_RISK: dict[str, str] = {
     "human_skip": "risk:human_skip",
     "evict_review": "risk:evict_review",
     "ai_veto": "risk:ai_veto",
+    "ai_not_a_char": "risk:ai_veto",
+    "ref_error_table": "risk:ref_error",
     "jiazhu_uneven": "risk:jiazhu_uneven",
     "seg_box": "risk:seg_box",
     "flat_bar": "risk:flat_bar",
@@ -185,6 +186,11 @@ _DOUBT_TO_RISK: dict[str, str] = {
     "rare_ref_variant": "risk:rare_ref_variant",
     "follow_ref_skip_simplified": "risk:follow_ref_skip_simplified",
     "thin_side_hold": "risk:thin_side_hold",
+}
+
+_TRAIL_DEMOTE_ALIASES: dict[str, str] = {
+    "ai_not_a_char": "ai_veto",
+    "ref_error_table": "ref_error",
 }
 
 
@@ -399,6 +405,11 @@ class CandidateSnapshot:
     group: CandidateGroup = field(default_factory=CandidateGroup)
     ocr_top1: Optional[str] = None
     ocr_top1_prob: Optional[float] = None
+    lib_top_pair_kind: Optional[Literal["V", "C"]] = None
+    lib_top_same_variant: Optional[bool] = None
+    ref_lib_pair_kind: Optional[Literal["V", "C"]] = None
+    form_policy: Optional[str] = None
+    jp_new_form_conflict: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -862,20 +873,40 @@ def _extract_tags(
     # risks from trail "-" steps
     for name, act, _ch, _chan in trail:
         if act == "-":
-            risks.add(f"risk:{name}")
+            canon_name = _TRAIL_DEMOTE_ALIASES.get(name, name)
+            risks.add(f"risk:{canon_name}")
 
     # risks from doubts
+    resolved_blank_ink = source.channel == "blank_ink" and target_char is None
+    resolved_nonchar = source.channel in ("seal", "blank_ink") and target_char is None
     for d in doubts:
+        if d == "blank_ink" and resolved_blank_ink:
+            continue
         tag = _DOUBT_TO_RISK.get(d)
         if tag:
             risks.add(tag)
+
+    # Split overloaded "variant_tie" doubt by actual source so soft/combo demotions
+    # are not silently escalated to Layer-1 HARD_VETO guard_variant_tie.
+    if "护栏:variant_tie" in doubts:
+        risks.add("risk:guard_variant_tie")
+    if "variant_tie" in doubts:
+        ev_vt = ev.get("variant_tie")
+        if cand.lib_guard == "variant_tie" or "护栏:variant_tie" in doubts or (isinstance(ev_vt, dict) and ev_vt.get("side") == "guard"):
+            risks.add("risk:guard_variant_tie")
+        elif isinstance(ev_vt, dict) and ev_vt.get("kind") == "simp":
+            risks.add("risk:simp_tie")
+        elif isinstance(ev_vt, dict) and ev_vt.get("via") == "ref2":
+            risks.add("risk:ref_conv")
+        else:
+            risks.add("risk:variant_tie")
 
     # risks from pos_status & geom
     if source.pos_status in ("excluded", "damaged"):
         risks.add("risk:excluded")
     if source.pos_status == "table":
         risks.add("risk:table_hold")
-    if geom.occluded:
+    if geom.occluded and not resolved_nonchar:
         risks.add("risk:occluded")
     if geom.seal_blank and not (source.channel == "seal" and target_char is None):
         risks.add("risk:seal_blank_flip")
@@ -936,6 +967,8 @@ def _extract_tags(
         "human_skip",
         "evict_review",
         "ai_veto",
+        "ai_not_a_char",
+        "ref_error_table",
         "ref_only_form",
         "lib_tie_pair",
         "pair_clf_opposite",
@@ -946,9 +979,12 @@ def _extract_tags(
         val = ev.get(k)
         if not val:
             continue
-        if k == "human_unbound" and isinstance(val, dict) and val.get("status") == "void":
+        if k == "human_unbound" and isinstance(val, dict) and (
+            val.get("status") == "void" or val.get("shift_ok") is not None
+        ):
             continue
-        risks.add(f"risk:{k}")
+        canon_k = _TRAIL_DEMOTE_ALIASES.get(k, k)
+        risks.add(f"risk:{canon_k}")
     if target_char and any(
         _is_real_int(pc.tier)
         and pc.tier >= 3
@@ -1036,6 +1072,86 @@ def _extract_tags(
     return frozenset(supports), frozenset(risks), frozenset(probes)
 
 
+def _infer_form_policy(ev: dict[str, Any], channel: Optional[str]) -> Optional[str]:
+    fr = ev.get("follow_ref")
+    if isinstance(fr, dict):
+        return "follow_ref_variants" if fr.get("via") == "variants" else "follow_ref"
+    ep = ev.get("edge_pair")
+    if isinstance(ep, dict):
+        return "follow_ref_variants" if ep.get("via") == "follow_ref_variants" else "edge_pair"
+    lane = ev.get("lane")
+    if isinstance(lane, dict) and lane.get("lane") == "follow_ref":
+        return "follow_ref_variants" if lane.get("via") == "variants" else "follow_ref"
+    rf = ev.get("replaced_form")
+    if isinstance(rf, dict) and rf.get("src") in ("ref_carved_pairs", "ref_ctx_carved"):
+        return str(rf["src"])
+    if channel == "follow_ref":
+        return "follow_ref"
+    if channel == "edge_pair":
+        return "edge_pair"
+    return None
+
+
+def _enrich_variant_form_snapshot(
+    cand: CandidateSnapshot,
+    ev: dict[str, Any],
+    target_char: Optional[str],
+    channel: Optional[str],
+    *,
+    same_semantic_variant: Optional[Callable[[str, str], bool]] = None,
+    pair_kind_fn: Optional[Callable[[str, str], Optional[str]]] = None,
+    jp_new_forms: Optional[frozenset[str]] = None,
+) -> CandidateSnapshot:
+    lib_top_pk: Optional[Literal["V", "C"]] = cand.lib_top_pair_kind
+    lib_top_same_var: Optional[bool] = cand.lib_top_same_variant
+    ref_lib_pk: Optional[Literal["V", "C"]] = cand.ref_lib_pair_kind
+
+    if pair_kind_fn is not None:
+        if target_char and cand.lib_top and target_char != cand.lib_top:
+            raw_pk = pair_kind_fn(target_char, cand.lib_top)
+            if raw_pk in ("V", "C"):
+                lib_top_pk = raw_pk  # type: ignore[assignment]
+        if cand.ref.char and cand.lib_top and cand.ref.char != cand.lib_top:
+            raw_rpk = pair_kind_fn(cand.ref.char, cand.lib_top)
+            if raw_rpk in ("V", "C"):
+                ref_lib_pk = raw_rpk  # type: ignore[assignment]
+
+    if same_semantic_variant is not None and target_char and cand.lib_top:
+        if target_char == cand.lib_top:
+            lib_top_same_var = False
+        else:
+            lib_top_same_var = bool(same_semantic_variant(target_char, cand.lib_top))
+    elif lib_top_pk == "V":
+        lib_top_same_var = True
+    elif lib_top_pk == "C":
+        lib_top_same_var = False
+
+    form_policy = cand.form_policy or _infer_form_policy(ev, channel)
+    jp_conflict = bool(cand.jp_new_form_conflict)
+    if not jp_conflict and jp_new_forms:
+        jp_conflict = bool(
+            (cand.ref.char and cand.lib_top and cand.ref.char != cand.lib_top and (cand.ref.char in jp_new_forms or cand.lib_top in jp_new_forms))
+            or (target_char and cand.lib_top and target_char != cand.lib_top and (target_char in jp_new_forms or cand.lib_top in jp_new_forms))
+        )
+
+    if (
+        lib_top_pk == cand.lib_top_pair_kind
+        and lib_top_same_var == cand.lib_top_same_variant
+        and ref_lib_pk == cand.ref_lib_pair_kind
+        and form_policy == cand.form_policy
+        and jp_conflict == cand.jp_new_form_conflict
+    ):
+        return cand
+    return replace(
+        cand,
+        lib_top_pair_kind=lib_top_pk,
+        lib_top_same_variant=lib_top_same_var,
+        ref_lib_pair_kind=ref_lib_pk,
+        form_policy=form_policy,
+        jp_new_form_conflict=jp_conflict,
+    )
+
+
 def extract_cell_signals(
     rec: Any,
     *,
@@ -1052,6 +1168,8 @@ def extract_cell_signals(
     ocr_rec: Any = None,
     keben_counts: dict[str, int] | None = None,
     same_semantic_variant: Optional[Callable[[str, str], bool]] = None,
+    pair_kind_fn: Optional[Callable[[str, str], Optional[str]]] = None,
+    jp_new_forms: Optional[frozenset[str]] = None,
     alt_id: Optional[str] = None,
     is_page_last: bool = False,
 ) -> CellSignals:
@@ -1090,7 +1208,7 @@ def extract_cell_signals(
         pos_status: PosStatus = "excluded"
     elif "damaged" in doubts:
         pos_status = "damaged"
-    elif col >= _TABLE_COL_MIN:
+    elif is_table_col(col):
         pos_status = "table"
     elif alt_id:
         pos_status = "alt_cut"
@@ -1131,7 +1249,16 @@ def extract_cell_signals(
     )
 
     rec_char = _get(rec, "char")
-    target_char = None if (source.channel == "seal" and rec_char is None) else (rec_char or cand.ref.char or cand.lib_top)
+    target_char = None if (source.channel in ("seal", "blank_ink") and rec_char is None) else (rec_char or cand.ref.char or cand.lib_top)
+    cand = _enrich_variant_form_snapshot(
+        cand,
+        ev,
+        target_char,
+        source.channel,
+        same_semantic_variant=same_semantic_variant,
+        pair_kind_fn=pair_kind_fn,
+        jp_new_forms=jp_new_forms,
+    )
     supports, risks, probes = _extract_tags(
         source, geom, cand, ev, doubts, trail, target_char,
         same_semantic_variant=same_semantic_variant,
@@ -1245,6 +1372,8 @@ def build_page_signals(
     ocr: Any = None,
     keben_counts: dict[str, int] | None = None,
     same_semantic_variant: Optional[Callable[[str, str], bool]] = None,
+    pair_kind_fn: Optional[Callable[[str, str], Optional[str]]] = None,
+    jp_new_forms: Optional[frozenset[str]] = None,
 ) -> list[CellSignals]:
     """只读构建一整页的 `list[CellSignals]`（按列/格顺序），绝不修改任何输入对象。"""
     cstate_map: dict[str, Any] = {}
@@ -1289,6 +1418,8 @@ def build_page_signals(
                     ocr_rec=ocr_map.get(cid),
                     keben_counts=keben_counts,
                     same_semantic_variant=same_semantic_variant,
+                    pair_kind_fn=pair_kind_fn,
+                    jp_new_forms=jp_new_forms,
                     alt_id=aid,
                     is_page_last=(i == last_idx),
                 )

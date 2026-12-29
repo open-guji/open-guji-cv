@@ -64,13 +64,15 @@ def test_no_v_row_bridges_two_semantic_classes_through_a_member():
     典型：绛綘 V 行 + 自动表里 綘→縫，会把意思不同的 絳 与 縫 连成同义。「一形通两字」的一律不登 V，走『不走文意、只看字形』那一档。"""
     from open_guji_cv.clustering import variants as vm
     from open_guji_cv.pair_kind import V, load_pair_kinds
+    # 查证过两个类本来就是同一个字、连起来没错的，逐对写明出处：
+    same_word = {frozenset("隷𨽾")}      # 𨽾 自动归 隸，隷 自成一类；教育部 隷 是 隸 的异体，漢語大字典 𨽾 同隷（hanzi 12-28 查证）
     base: dict[str, str] = {}
     vm._read_tsv(vm.DEFAULT_AUTO_PATH, base)
     vm._drop_never(base, vm.never_group_pairs())
     vm._read_tsv(vm.DEFAULT_VARIANTS_PATH, base)
     bad = []
     for key, kind in load_pair_kinds().items():
-        if kind != V:
+        if kind != V or key in same_word:
             continue
         a, b = sorted(key)
         sa, sb = base.get(a, a), base.get(b, b)

@@ -72,3 +72,73 @@ def test_alt_cols_read_alt_columns(tmp_path):
     (v / "char_decide/p0001.json").write_text(json.dumps({"char_decide": {"alt_cols": [], "columns": []}}), encoding="utf-8")
     s = read_stats(v)
     assert s[("read_3a", "cells")].value == 2 and s[("read_3a", "same_rate")].value == 0.5
+
+
+def test_read_3d_prefers_char_decide_over_seed_admit(tmp_path):
+    """3d bright_admitted 优先读 char_decide（迁出 seed_admit 的册也能出数）。"""
+    v = tmp_path / "01"
+    _w(v, "cell_traits", 1, [{"id": "a", "scores": {"cut": 0.7}}, {"id": "b", "scores": {"cut": 0.1}}])
+    _w(v, "char_decide", 1, [{"id": "a", "admit": True}, {"id": "b", "admit": False}])
+    s = read_stats(v)
+    assert s[("read_3d", "bright_admitted.cut")].value == 1.0
+
+
+def test_read_3e_stats(tmp_path):
+    v = tmp_path / "01"
+    _w(v, "glyph_match", 1, [{"id": "a", "verdict": "unsure"}, {"id": "b", "verdict": "same"},
+                              {"id": "c", "verdict": "same"}, {"id": "d", "verdict": "same"}])
+    dv = v / "glyph_vis"
+    dv.mkdir(parents=True)
+    (dv / "p0001.json").write_text(json.dumps({"glyph_vis": {
+        "page": 1, "usage": {"calls": 1, "hits": 1},
+        "columns": [{"col": 1, "chars": [
+            {"id": "a", "cache_hit": True, "trigger": ["near_abstain", "a_margin"]},
+            {"id": "b", "cache_hit": False, "trigger": ["near_split"]},
+        ]}],
+    }}), encoding="utf-8")
+    s = read_stats(v)
+    assert s[("read_3e", "trigger_rate")].value == 0.5
+    assert s[("read_3e", "trigger.near_abstain")].value == 0.25
+    assert s[("read_3e", "trigger.a_margin")].value == 0.25
+    assert s[("read_3e", "trigger.near_split")].value == 0.25
+    assert s[("read_3e", "cache_hit_rate")].value == 0.5
+    assert s[("read_3e", "calls")].value == 1
+
+
+def test_read_3a_and_3b_optional_stats(tmp_path):
+    v = tmp_path / "01"
+    _w(v, "glyph_match", 1, [
+        {"id": "a", "verdict": "same", "char": "天", "agree": {"cands": {"天": {"n": 5}}}},
+        {"id": "b", "verdict": "unsure", "candidates": [["𠚩", 0.7]], "agree": {"cands": {"𠚩": {"n": 0}}}},
+        {"id": "c", "verdict": "none"},
+        {"id": "d", "verdict": "diff"},
+    ])
+    dn = v / "glyph_near"
+    dn.mkdir(parents=True)
+    (dn / "p0001.json").write_text(json.dumps({"glyph_near": {
+        "page": 1,
+        "methods_sha": "abc123def456",
+        "columns": [{"col": 1, "chars": [
+            {"id": "a", "group": "g1", "methods": [
+                {"method": "cnn_small:g1", "sims": {"宫": 0.9, "官": 0.1}, "evidence": {}},
+                {"method": "rr_shape:g1", "sims": {"宫": 0.8, "官": 0.2}, "evidence": {"char": "宫", "why": "agree"}},
+            ]},
+            {"id": "b", "group": "g1", "methods": [
+                {"method": "cnn_small:g1", "sims": {"宫": 0.6, "官": 0.4}, "evidence": {}},
+                {"method": "rr_shape:g1", "sims": {}, "evidence": {"char": None, "why": "abstain:low_margin"}},
+            ]},
+            {"id": "c", "group": "g1", "methods": [
+                {"method": "cnn_small:g1", "sims": {"宫": 0.3, "官": 0.7}, "evidence": {}},
+                {"method": "rr_shape:g1", "sims": {"宫": 0.9, "官": 0.1}, "evidence": {"char": "宫", "why": "agree"}},
+            ]},
+        ]}],
+    }}), encoding="utf-8")
+    s = read_stats(v)
+    assert s[("read_3a", "abstain_rate")].value == 0.25
+    assert s[("read_3a", "lib_miss_rate")].value == 0.5
+    assert s[("read_3b", "abstain_rate.cnn_small:g1")].value == 0.0
+    assert s[("read_3b", "abstain_rate.rr_shape:g1")].value == round(1 / 3, 6)
+    assert s[("read_3b", "agree_rate")].value == 0.5  # cell a agrees (宫==宫), cell c disagrees (官!=宫)
+    assert s[("read_3b", "methods_sha")].unit == "text"
+    assert s[("read_3b", "methods_sha")].text == "abc123def456"
+

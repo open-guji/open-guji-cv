@@ -95,13 +95,9 @@ def cell_sim(cands: list[str], ref: str, topk: int = 5) -> float:
 
 
 def _same_group(a: str, b: str) -> bool:
-    """同属注册字组（异体或形近字组登记表）；与 `align_ref._same_group_near` 同口径，这里不反向 import。"""
+    """在形近字组登记表里登记成一对（异体或形近都算）；与 `align_ref._same_group_near` 同一个读口，这里不反向 import。"""
     from ..groups import near_registry as _nr
-    from ..groups.registry import groups_of
-    if {g.id for g in groups_of(a)} & {g.id for g in groups_of(b)}:
-        return True
-    reg = _nr.load()
-    return bool({g.id for g in reg.groups_of(a)} & {g.id for g in reg.groups_of(b)})
+    return _nr.load().pair_type(a, b) is not None
 
 
 def align_gap(qcands: list[list[str]], refs: str, topk: int = 5, min_sim: float = 0.7

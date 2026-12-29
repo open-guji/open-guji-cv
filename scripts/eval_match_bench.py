@@ -474,7 +474,7 @@ def build_runtime(db: str, kv: dict | None = None) -> tuple[dict, int]:
     step = GlyphMatchStep()
     full = step._matcher(p)
     stages = step._stages(full, p) if p.stages else None
-    tier = _FontTier.rule(p.font_tier)
+    tier = _FontTier.rule(True)
     matcher = _FontTier(full, _keben_subset(full), tier) if tier is not None else full
     from open_guji_cv.eval.physical_cell import build_u_hooks, widen_self_exclusion
     hooks = build_u_hooks(db) if os.environ.get("GUJI_SELF_EXCL_U") == "1" else {}     # 另列一组：再按 u 摘自己（评测实验开关，缺省关）

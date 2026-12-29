@@ -114,3 +114,17 @@ def test_wenyi_groups_for_override_order(tmp_path):
 def test_manager_api_exports_wenyi_for():
     from open_guji_cv import manager_api
     assert manager_api.wenyi_groups_for("殿本") == wenyi.wenyi_groups_for("殿本")
+
+def test_mixed_wenyi_groups_enable_context():
+    """反向护栏：wenyi.json 里所有 wenyi_kind==mixed 的字组，在登记表（自身，或 parent 里的混用字小组）里必须
+    开 context=true、不配看图方法；全书通用的还要能按 parent 找到自带处理方式的小组。"""
+    reg = NR.load()
+    bad = {}
+    for gid, e in wenyi.entries().items():
+        if e.get("wenyi_kind") != "mixed":
+            continue
+        tgt = e.get("parent") or gid
+        h = reg.get(tgt).handling_for(e["chars"]) if tgt in reg.groups else None
+        if h is None or not h["context"] or (e["layer"] == "global" and h["methods"]):
+            bad[gid] = tgt
+    assert not bad, f"mixed wenyi groups not context-only: {bad}"

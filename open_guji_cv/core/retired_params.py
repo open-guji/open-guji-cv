@@ -519,3 +519,41 @@ _GV_B8 = "开关清理 12-27（CV3 批 5）：全库零覆写的 A/B 开关；�
 RETIRED.update({
     "glyph_vis.accept_legacy": Retired(False, "never", "0.1", "0.12.50", _GV_B8),
 })
+
+_CV3_B6_DEAD = "开关清理 12-27（CV3 批 6）：全库 D1＋guji-jobs 22,168 条任务零覆写、缺省关/空的开关，收成模块常量"
+_CV3_B6_CONST = "开关清理 12-27（CV3 批 6）：全库 D1＋guji-jobs 22,168 条任务零覆写的恒值参数，收成模块常量（always＝指纹补回原值逐位不变）"
+RETIRED.update({
+    # glyph_match (3 never + 1 always)
+    "glyph_match.same_cov": Retired(None, "never", "1.1", "0.12.50", _CV3_B6_DEAD),
+    "glyph_match.same_wmax": Retired(None, "never", "1.1", "0.12.50", _CV3_B6_DEAD),
+    "glyph_match.cell_budget_s": Retired(0.0, "never", "1.1", "0.12.50", _CV3_B6_DEAD),
+    "glyph_match.max_candidates": Retired(5, "always", "1.1", "0.12.50", _CV3_B6_CONST),
+    # cell_traits (1 always)
+    "cell_traits.cellq_keep": Retired(0.3, "always", "0.1", "0.12.50", _CV3_B6_CONST),
+    # glyph_ocr (1 always)
+    "glyph_ocr.topk": Retired(50, "always", "0.1", "0.12.50", _CV3_B6_CONST),
+    # rare_candidates (3 always)
+    "rare_candidates.k": Retired(10, "always", "1.0", "0.12.50", _CV3_B6_CONST),
+    "rare_candidates.struct_rerank": Retired(False, "always", "1.0", "0.12.50", _CV3_B6_CONST),
+    "rare_candidates.struct_probe": Retired("", "always", "1.0", "0.12.50", _CV3_B6_CONST),
+})
+
+_CV3_B7_FT = "开关清理 12-27（CV3 批 7）：全库 D1＋guji-jobs 22,168 条任务零覆写、缺省恒开的分级查库开关，固定为开（库无 font: 条目时自动走单档；always＝指纹补回原 family_fp 逐位不变）"
+RETIRED.update({
+    "glyph_match.font_tier": Retired({"family_fp": "69d105d241c6"}, "always", "1.1", "0.12.50", _CV3_B7_FT),
+})
+
+_RS_S2C = "开关清理 12-28（CV2 Stage 2-C，#3021）：全库 1365 册零非缺省覆写、零交单覆写、零页开关表的 row_segment 缺省常开开关，收成模块常量"
+_CG_S2C_ALWAYS = "开关清理 12-28（CV2 Stage 2-C，#3021）：全库 1365 册零非缺省覆写、零交单覆写、零页开关表的 cut_gate 恒值字段（always＝指纹补回原值逐位不变）"
+_CG_S2C_NEVER = "开关清理 12-28（CV2 Stage 2-C，#3021）：全库 1365 册零非缺省覆写、零交单覆写、零页开关表的 cut_gate 缺省常开开关，收成固定逻辑"
+RETIRED.update({
+    # row_segment (89 -> 86)
+    "row_segment.tall_cell_veto": Retired(1.55, "never", "1.59", "0.12.50", _RS_S2C),
+    "row_segment.short_cell_veto": Retired(0.55, "never", "1.59", "0.12.50", _RS_S2C),
+    "row_segment.period_frame_check": Retired(0.12, "never", "1.59", "0.12.50", _RS_S2C),
+    # cut_gate (29 -> 26)
+    "cut_gate.cut_inward_max_px": Retired(10.0, "always", "1.0", "0.12.50", _CG_S2C_ALWAYS),
+    "cut_gate.foreign_ink": Retired(True, "always", "1.0", "0.12.50", _CG_S2C_ALWAYS),
+    "cut_gate.seam_mask": Retired(True, "never", "1.0", "0.12.50", _CG_S2C_NEVER),
+})
+

@@ -304,12 +304,16 @@ SPECS: dict[str, IdsSpec] = {
 
 
 def bank_path(g: str) -> Path | None:
-    """组 `g` 的模板库文件：工作区 `config/groups/ids/<g>.json` 优先，其次仓里 `<config_dir>/ids_bank.json`；都没有 → None。"""
+    """组 `g` 的模板库文件：工作区 `config/groups/ids/<g>.json` 优先，其次书点了名的组共用模型（`groups.model`），再次仓里 `<config_dir>/ids_bank.json`；都没有 → None。"""
+    from ..core.book_config import group_model_roots
     from ..core.workspace import ws_config_dir
     from .registry import FLOW_GROUPS as GROUPS
     cfg = ws_config_dir()
     if cfg is not None and (cfg / "groups" / "ids" / f"{g}.json").exists():
         return cfg / "groups" / "ids" / f"{g}.json"
+    for r in group_model_roots():
+        if (r / "config" / "groups" / "ids" / f"{g}.json").exists():
+            return r / "config" / "groups" / "ids" / f"{g}.json"
     spec = GROUPS.get(g)
     if spec is not None and spec.config_dir and (_ROOT / spec.config_dir / "ids_bank.json").exists():
         return _ROOT / spec.config_dir / "ids_bank.json"
@@ -317,12 +321,16 @@ def bank_path(g: str) -> Path | None:
 
 
 def whole_bank_path(g: str) -> Path | None:
-    """两路一致（`IdsSpec.dual`）的整字模板库：工作区 `config/groups/ids/<g>.whole.json` 优先，其次仓里 `<config_dir>/whole_bank.json`。"""
+    """两路一致（`IdsSpec.dual`）的整字模板库：工作区 `config/groups/ids/<g>.whole.json` 优先，其次书点了名的组共用模型，再次仓里 `<config_dir>/whole_bank.json`。"""
+    from ..core.book_config import group_model_roots
     from ..core.workspace import ws_config_dir
     from .registry import FLOW_GROUPS as GROUPS
     cfg = ws_config_dir()
     if cfg is not None and (cfg / "groups" / "ids" / f"{g}.whole.json").exists():
         return cfg / "groups" / "ids" / f"{g}.whole.json"
+    for r in group_model_roots():
+        if (r / "config" / "groups" / "ids" / f"{g}.whole.json").exists():
+            return r / "config" / "groups" / "ids" / f"{g}.whole.json"
     spec = GROUPS.get(g)
     if spec is not None and spec.config_dir and (_ROOT / spec.config_dir / "whole_bank.json").exists():
         return _ROOT / spec.config_dir / "whole_bank.json"

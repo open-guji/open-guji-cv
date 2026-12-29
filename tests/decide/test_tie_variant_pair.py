@@ -257,14 +257,30 @@ def test_ref2_filled_char_with_variant_partner_is_held_even_when_lib_top_agrees(
     assert b.admit and c.admit and d.admit
 
 
-def test_near_variant_hold_whitelist_pairs_are_held_but_is_variant_pair_unchanged():
-    """同属 near 组的五对登记异体（賓賔 宫宮 塡填 宼寇 候𠉀）：异体拦要拦，`is_variant_pair` 总规则不变（near 优先）。"""
+def test_variant_pair_inside_near_group_is_variant_but_only_whitelist_is_held():
+    """同在一个形近组里的登记异体：按对定性就是异体；异体拦只拦量过的五对，愼慎 候𠋫 象𧰼 㓂寇 不拦（2026-12-28 回放：一律拦只多退本来放对的格）。"""
+    from open_guji_cv.steps.admit_risks import _near_group_variants
     from open_guji_cv.steps.seed_admit_pick import NEAR_VARIANT_HOLD_PAIRS, is_variant_hold_pair, is_variant_pair, variant_partners
-    assert len(NEAR_VARIANT_HOLD_PAIRS) == 5
-    for a, b in ("賓賔", "宫宮", "塡填", "宼寇", "候𠉀"):
-        assert not is_variant_pair(a, b) and is_variant_hold_pair(a, b) and is_variant_hold_pair(b, a), (a, b)
-        assert b in variant_partners(a) and a in variant_partners(b), (a, b)
-    assert not is_variant_hold_pair("主", "王")                                    # 别的 near 对不受影响
+    held = ("賓賔", "宫宮", "塡填", "宼寇", "候𠉀")
+    assert NEAR_VARIANT_HOLD_PAIRS == {frozenset(p) for p in held}
+    for a, b in (*held, "愼慎", "候𠋫", "象𧰼", "㓂寇"):
+        want = a + b in held
+        assert is_variant_pair(a, b) and is_variant_pair(b, a), (a, b)
+        assert is_variant_hold_pair(a, b) == is_variant_hold_pair(b, a) == want, (a, b)
+        assert (b in variant_partners(a)) == (a in variant_partners(b)) == want, (a, b)
+        assert frozenset((a, b)) in _near_group_variants(), (a, b)          # ref_only_form 不管这些对
+    assert is_variant_hold_pair("眞", "真") and frozenset("眞真") not in _near_group_variants()      # 异体组里的对照旧拦
+    for a, b in ("主王", "冠寇", "侯候", "侯𠋫", "補𥙷", "撫橅"):                      # 形近的不同字不算
+        assert not is_variant_hold_pair(a, b), (a, b)
+
+
+def test_near_group_variants_follow_pairs_table(monkeypatch):
+    """先用换过的字对表算一次，还原后不能拿到旧结果（全套并行时曾因此误红）。"""
+    from open_guji_cv.steps import admit_risks as R
+    with monkeypatch.context() as m:
+        m.setattr(R, "_pairs", lambda: (frozenset(), frozenset()))
+        assert R._near_group_variants() == frozenset()
+    assert frozenset("賓賔") in R._near_group_variants()
 
 
 def test_near_variant_hold_pair_demotes_ref_form_to_review():

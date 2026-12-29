@@ -538,12 +538,19 @@ def _ai_veto_pass(ctx: RunContext, page: int, out: list, cells: dict) -> int:
     for col in out:
         for rec in col.chars or []:
             h = cells.get(rec.id)
+            if h is not None and h.get("u_unverified"):     # 编号核不了的裁定：只记，不降级
+                rec.evidence = {**(rec.evidence or {}), "u_unverified": h["u_unverified"]}
+                continue
             if h is None or rec.provenance == "human" or rec.channel == "human" or "excluded" in (rec.doubts or []):
                 continue
-            rec.evidence = {**(rec.evidence or {}), "ai_not_a_char": {k: h.get(k) for k in ("event", "shape", "why", "prev") if h.get(k)}}
-            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + ["vision_flag", "ai_not_a_char"]))
+            stale = bool(h.get("stale_cut"))        # 过期的切分类旧票（`feedback/stale_cut.py`），不是 AI 否决
+            conflict = h.get("why") in ("u_conflict", "u_unverifiable")  # 票上的 u 不是（或核不了是不是）这格的 u（`feedback/bindings._u_check`）
+            tag = h["why"] if conflict else "stale_cut_vote" if stale else "ai_not_a_char"
+            rec.evidence = {**(rec.evidence or {}), tag: {k: h.get(k) for k in ("event", "shape", "why", "later", "prev", "ticket_u", "cell_u")
+                                                     if h.get(k)}}
+            rec.doubts = list(dict.fromkeys(list(rec.doubts or []) + (["human_unbound"] if conflict else ["seg_defect"] if stale else ["vision_flag", "ai_not_a_char"])))
             if rec.admit:
-                _demote(rec, "ai_not_a_char")
+                _demote(rec, tag)
                 hits.append(f"{rec.id}「{rec.char}」")
                 rec.admit, rec.channel, rec.provenance = False, None, ""
                 n += 1
@@ -587,7 +594,9 @@ def _group_flow_variant_weak_pass(ctx: RunContext, page: int, out: list, amap: d
     `iron_near_pair`、原因 near_form_guard，不新增原因码，`evidence.iron_near_pair={weak_group:True, partner, margin, ref}`）。
     整理本对位字＝放行字的不动；没有任何 margin 数的（freq 表、ctx 强证据）不动。回放：4 格（全唐文 092:160:3:9、111:41:4:11、脉经 6:23:12:13、脉经1 1:5:6:12），
     438 个 group_flow 异体放行（本机已有包）里别的撑字 margin 都 ≥0.10。"""
+    from ..groups import near_registry as _nr
     from .seed_admit_pick import is_variant_pair
+    in_near = _nr.load().in_near_group          # 形近组里夹着的异体对（愼慎 等）不在这道闸量过的范围里
     n = 0
     hits: list[str] = []
     for col in out:
@@ -595,7 +604,7 @@ def _group_flow_variant_weak_pass(ctx: RunContext, page: int, out: list, amap: d
             if not rec.admit or rec.channel != "group_flow" or rec.provenance == "human" or not rec.char or getattr(rec, "sub", None):
                 continue
             g = (rec.evidence or {}).get("group") or {}
-            partners = [c for c in (g.get("members") or "") if c != rec.char and is_variant_pair(rec.char, c)]
+            partners = [c for c in (g.get("members") or "") if c != rec.char and is_variant_pair(rec.char, c) and not in_near(rec.char, c)]
             if not partners:
                 continue
             ms = [sv.get("margin") for sv in g.get("solvers") or () if sv.get("char") == rec.char and sv.get("margin") is not None]

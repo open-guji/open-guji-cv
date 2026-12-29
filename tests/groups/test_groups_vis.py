@@ -20,9 +20,16 @@ def _try(cr, trail):
 
 
 def test_ref_agrees(monkeypatch):
+    _ans(monkeypatch, "予")
+    ch, item = _try("予", [])
+    assert ch == "予" and item["support"] == ["ref"]
+
+
+def test_mixed_pair_is_not_settled_by_image(monkeypatch):
+    """千干 是混用字，只按文意分：看图答了千、整理本也是千，也不凭它放（2026-12-28）。"""
     _ans(monkeypatch, "千")
     ch, item = _try("千", [])
-    assert ch == "千" and item["support"] == ["ref"]
+    assert ch is None and item["why"] == "mixed:千"
 
 
 def test_ctx_support_when_ref_missing(monkeypatch):

@@ -64,6 +64,18 @@ def _methods3b(h: dict) -> str:
     return " ".join(h["methods"]) if h["methods"] else "—（不做字形区分）"
 
 
+def _pair_notes(ng) -> str:
+    """组内按对的说明：定性与组类型不同的对、混用字小组、拆出的小组。"""
+    out = []
+    if (pt := ng.raw.get("pair_types")):
+        out.append("组内按对定性不同的：" + "、".join(f"{k} {KIND[t]}" for k, t in pt.items()))
+    if (mx := ["".join(x["chars"]) for x in ng.subgroups if x.get("wenyi")]):
+        out.append(f"混用字小组 {'、'.join(mx)}：只按文意分，看图方法给的字不算数")
+    if ng.raw.get("split"):
+        out.append("拆成小组（不同小组的字不算一对）：" + "、".join("".join(x["chars"]) for x in ng.subgroups))
+    return "；".join(out)
+
+
 def rows(reg: NR.NearRegistry | None = None) -> list[dict]:
     reg = reg or NR.load()
     out = []
@@ -78,7 +90,7 @@ def rows(reg: NR.NearRegistry | None = None) -> list[dict]:
             "threshold": "—" if h["threshold"] is None else f"{h['threshold']:g}", "hnote": h.get("note", ""),
             "flow": "→".join(ng.methods), "combine": ng.raw.get("combine") or "",
             "files": _files(gid), "bank": _bank(gid), "overlaps": " ".join(g.get("overlaps") or []),
-            "note": g.get("note") or "", "card": (DOC_DIR / f"{gid}.md").exists(),
+            "note": g.get("note") or "", "pairs": _pair_notes(ng), "card": (DOC_DIR / f"{gid}.md").exists(),
         })
     return out
 
@@ -107,8 +119,9 @@ def render(rs: list[dict] | None = None) -> str:
             f"| `{r['flow']}` | {r['combine']} | {r['files']} | {r['bank']} | {r['overlaps']} | "
             f"{'[卡](' + r['id'] + '.md)' if r['card'] else '—'} |" for r in rs]
     notes = ["", "## 登记表里的说明（registry.json 的 `note`）", ""] + [f"- **{r['id']}** {r['name']}：{r['note']}" for r in rs if r["note"]]
+    pn = ["", "## 按对的定性与小组（v2.json 的 `pair_types`／`subgroups`）", ""] + [f"- **{r['id']}** {r['name']}：{r['pairs']}" for r in rs if r["pairs"]]
     hn = ["", "## 处理方式的说明（handling.json 的 `note`）", ""] + [f"- **{r['id']}** {r['name']}：{r['hnote']}" for r in rs if r["hnote"]]
-    return "\n".join(head + body + notes + hn) + "\n"
+    return "\n".join(head + body + notes + pn + hn) + "\n"
 
 
 def card_block(r: dict) -> str:
@@ -119,6 +132,8 @@ def card_block(r: dict) -> str:
         f"> 3b 看图方法 `handling.methods`：**{r['m3b']}**；文意 {r['context']}、宽高 {r['aspect']}、action `{r['action']}`、门槛 {r['threshold']}。",
         f"> 第四步 group_flow 方法数组：`{r['flow']}`（combine={r['combine']}）。",
     ]
+    if r["pairs"]:
+        lines.append(f"> 按对：{r['pairs']}。")
     if r["hnote"]:
         lines.append(f"> 处理方式备注：{r['hnote']}")
     lines.append(BLOCK_END)

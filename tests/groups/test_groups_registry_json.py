@@ -14,9 +14,9 @@ import pytest
 
 from open_guji_cv.groups import registry as R
 
-#: 搬出前（origin/dev，2026-11-28）`",".join(FLOW_GROUPS)` 的 sha256 前 16 位与各表组数。
-ORDER_SHA = "329ea741bd259120"
-COUNTS = {"GROUPS": 55, "CODEPOINT_GROUPS": 79, "SHAPE_GROUPS": 49, "OPT_IN_GROUPS": 9}
+#: `",".join(FLOW_GROUPS)` 的 sha256 前 16 位与各表组数（2026-12-28 撤 cp_bu3 后重定，其余次序未动）。
+ORDER_SHA = "72064f349b279b6a"
+COUNTS = {"GROUPS": 55, "CODEPOINT_GROUPS": 78, "SHAPE_GROUPS": 49, "OPT_IN_GROUPS": 9}
 
 
 def _doc():

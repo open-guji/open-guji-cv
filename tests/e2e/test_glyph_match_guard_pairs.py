@@ -44,7 +44,7 @@ def test_demotes_same_in_pairs(tmp_path, monkeypatch, ws, fixture_page, pairs, w
     ctx, _ = run_keben_from_raw(tmp_path, monkeypatch, book=load_book("keben"), gray=fixture_page)
     step = STEPS["glyph_match"]
     monkeypatch.setattr(type(step), "_matcher", lambda self, p: _StubMatcher())
-    ctx.params["glyph_match"] = GlyphMatchParams(db_fingerprint="testfp", font_tier=False,
+    ctx.params["glyph_match"] = GlyphMatchParams(db_fingerprint="testfp",
                                                  guard_pairs=pairs)
     recs = [r for cc in step.run_page(ctx, 1)["glyph_match"].columns for r in cc.chars]
     assert recs

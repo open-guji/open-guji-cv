@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """生成 config/dicts/variants.pairkind.tsv（字对关系表，见 open_guji_cv/pair_kind.py）。
 
+2026-12-28 起真源是 hanzi 仓的同名文件，本表照抄；要加行、改判先改 hanzi，再抄过来。本脚本只剩核对用（表里已有的行一律压过脚本名单）。
+
 来源优先级：已有「人定」行（原样保留）> never_group.json（C）> CV4判 > A31初判（下面两张名单，按字义自动定）。
 用法：python scripts/build_pair_kind.py           （重生成；表里已有的行一行不丢：脚本名单里没有的行——人定、CV3／CV4 登记、字典＋用户口头等——原样保留）
       python scripts/build_pair_kind.py --check   （只读：只报脚本会新增或改写哪些行，不写文件；有出入退出码 1）
@@ -45,7 +47,7 @@ CV4_C = {"巿市": "巿 fú＝韍、市 shì，形近不同义；全唐文异体
          "儗擬": "部分义通用，需文意（比擬／擬度義通用（儗通擬）；儗另有僭越、疑滯、茂盛、佁儗、儓儗 及 yì 讀等獨立義，不能當同字，需文意判）；CV4 12-23 异体对体检（单源偏弱第一批），出处见 ai-team CV4/异体对体检-1223",
          "仿彷": "部分义通用，需文意（仿佛／彷彿、相似義通用；仿另有仿效、仿宋、仿書（模仿義），彷另有 páng 彷徨、彷徉義，各有獨立義項）；CV4 12-23 异体对体检（单源偏弱第一批），出处见 ai-team CV4/异体对体检-1223"}
 
-HEAD = ("# 字对关系表：V 同义异体 / C 纯形近。说明见 open_guji_cv/pair_kind.py；由 scripts/build_pair_kind.py 生成，人定行保留。\n"
+HEAD = ("# 字对关系表：V 同义异体 / C 不是同一个字（纯形近、通假、只有部分义相通）。真源是 hanzi 仓同名文件（2026-12-28 起），本份照抄，不在这里单改；说明见 open_guji_cv/pair_kind.py，核对 python scripts/check_near_conflicts.py --hanzi <hanzi 仓>。\n"
         "# 字甲\t字乙\tV|C\t来源\t备注\n")
 
 

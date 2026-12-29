@@ -260,6 +260,10 @@ def _default_sim_model():
     return dict(DEFAULT_SIM_MODEL) if _SIM_DEFAULT_ON else False
 
 
+#: 开关清理 12-27（CV3 批 6）：以下原为 GlyphMatchParams 字段，全库 D1＋22,168 条任务零覆写，收成常量。
+MAX_CANDIDATES = 5   # unsure 档往产物里存几个候选
+
+
 class GlyphMatchParams(BaseModel):
     db_path: str = ""
     """字形库路径。**留空 = 运行时按 workspace 解析**（`GUJI_GLYPH_DB` →
@@ -273,7 +277,6 @@ class GlyphMatchParams(BaseModel):
     #: 共识升档一起转成殿本／史記／全唐文三书的书级值，写旧值 10 的册指纹不变：这几个键本来就一直进 dump）
     knn_k: int = 15
     edition: str | None = None    # 只用某一版本的字形当库；None 且 Book.edition=modern 时 = modern:<book>
-    max_candidates: int = 5       # unsure 档往产物里存几个候选
     norm_stroke: int | None = None
     """两边都骨架化再统一细化到 N px 再比（2026-09-15，现代印刷链）。1-bit 扫描的粗笔画
     （北行日錄归一后 5.5px）让软覆盖饱和：同书留一法错误命中 cov 最高 0.9996、same 闸漏
@@ -297,10 +300,6 @@ class GlyphMatchParams(BaseModel):
       （`clustering.match._PARTNER`）时不升（千/干、己/已/巳…）；
     - `top`：更严，首位字本身是字组成员或在形近护栏表里有对手（同 `font_tier.family` 的字表）就不升，
       不看候选里有没有对手——留一法里 殿本 入→人、千→十、一→二 这类错，候选里常常只剩首位一个字。"""
-    same_cov: float | None = None
-    """same 档单对门槛 cov（缺省 None＝`verify.ELASTIC_COV_HIGH` 0.996，不进参数 dump）。"""
-    same_wmax: float | None = None
-    """same 档单对门槛 wmax 上限（缺省 None＝`verify.MISS_WMAX` 12，不进参数 dump）。"""
     knn_per_char: int = 3
     """kNN 每个字（码位）最多取几个刻例进精验（2026-11-06，Sheldon）。0＝不限（2026-11-30 前的缺省；写 0 时不进参数指纹，
     与改缺省前逐位相同）。**2026-11-30 起缺省 3**（CV3 重测：史記 42 关掉 same −171、首位对参校净 −144；脉经 1 加上
@@ -362,27 +361,7 @@ class GlyphMatchParams(BaseModel):
     """被借字形库的名字（`borrow_fingerprint()`，留空自动填）。硬参数：借的库换了，这一步判过期。
     没借库时是空串，不进参数 dump（参数哈希与 S6 之前逐位相同）。见模块头「借来的刻例」。"""
 
-    cell_budget_s: float = 0.0
-    """每格时间预算（秒，2026-10-09，overview#493）。0 = 不设限（缺省，产物与参数指纹不变）。
-    >0 时一格（含它的候选试切）匹配超时就放弃：记 `verdict="diff"`、`guard="timeout"`、无候选，
-    落进人审，不再让一个病态格拖死整页。书级 yaml `params: {glyph_match: {cell_budget_s: 20}}` 可开。
-    只在逐个刻例验证之间检查，所以单次验证本身的耗时不在预算内。"""
 
-    font_tier: dict | bool | None = True
-    """分级查库（2026-10-21，GUJI-726）。**缺省开**（`true`，用户 10-21 定，v0.5.5 起）；`false`／`null` 关，
-    关时不进参数 dump，参数指纹与 v0.5.4 及以前的缺省相同。
-    开了以后每格先只查刻本库（库里 id 不以 `font:` 起头的条目，殿本约 1.8 万条）；刻本库「命中弱」时
-    再按现行做法查整库（含字体域，约 17.4 万条），那一格的结果与关着时相同。命中强（下面两条之一）
-    就用刻本库的结果，字体域不比：
-    - 判 same、没触发护栏；
-    - 判 unsure、没触发护栏、首选 cov ≥ `cov`、比次优**异字**高 ≥ `margin`（`cov: null` 关掉这一条）。
-    另外 `min_n` > 0 时，首选字在刻本库里不到 `min_n` 例的一律算弱；`family: true`（缺省）时，首选字是
-    字组成员（`groups.registry.GROUPS`）或在形近护栏表里有对手（`clustering.match._PARTNER`）的也一律算弱——
-    这些字下游（字组流程、上下文）靠候选里的另一个码位来判，那个码位常常只在字体域里有：粗校基准上 T98
-    把 vol07:96:5:17「旣」放成了「既」（字体域的兼容码位「既」U+FA42 没进候选），vol05:7:4:21「二」放成了「一」。
-    这张字表的指纹开着时自动填进 `family_fp`，字表变了产物判过期。
-    `true` 或 `{}` 按缺省值开：`cov: 0.98, margin: 0.03, min_n: 0, family: true`（GUJI-726，用户 10-21 定 T98 方向）。
-    **会改产物**：命中强的格不再看字体字形，候选与个别格的判决会变。数字见 GUJI-726。"""
 
     @model_validator(mode="before")
     @classmethod
@@ -407,8 +386,6 @@ class GlyphMatchParams(BaseModel):
             hashing = bool((info.context or {}).get("hash"))
             if hashing and d.get("near_shape") in (None, False):
                 d.pop("near_shape", None)
-            if not d.get("cell_budget_s"):
-                d.pop("cell_budget_s", None)
             if not d.get("borrow_fingerprint"):
                 d.pop("borrow_fingerprint", None)
             if not d.get("sim_model"):
@@ -429,17 +406,12 @@ class GlyphMatchParams(BaseModel):
                 d.pop("variant_graph_fingerprint", None)
             if not d.get("guard_pairs"):
                 d.pop("guard_pairs", None)
-            if d.get("font_tier") in (None, False):
-                d.pop("font_tier", None)
             if d.get("consensus_count") == "human":
                 d.pop("consensus_count", None)
             if not d.get("consensus_family_guard"):
                 d.pop("consensus_family_guard", None)
             for k in ("knn_per_char", "knn_per_char_top"):
                 if hashing and not d.get(k):
-                    d.pop(k, None)
-            for k in ("same_cov", "same_wmax"):
-                if d.get(k) is None:
                     d.pop(k, None)
         return d
 
@@ -468,11 +440,6 @@ class GlyphMatchParams(BaseModel):
         guard_partner_map(self.guard_pairs)          # 写错（不是两个不同的字）在建参数时就报
         if not self.borrow_fingerprint:
             object.__setattr__(self, "borrow_fingerprint", borrow_fingerprint(self.db_path))
-        tier = _FontTier.rule(self.font_tier)
-        if tier is not None and tier["family"] and not tier["family_fp"]:
-            fp = hashlib.sha256("".join(sorted(_family_chars())).encode()).hexdigest()[:12]
-            object.__setattr__(self, "font_tier", {**(self.font_tier if isinstance(self.font_tier, dict) else {}),
-                                                   "family_fp": fp})
 
 
 CONSENSUS_COUNTS = ("human", "human+auto", "all")
@@ -556,8 +523,6 @@ class GlyphMatchStep(Step):
             norm_stroke=p.norm_stroke, local_shape_rerank=False,
             near_shape=NearShapeConfig.from_any(p.near_shape))
         _attach_row_meta(matcher, p)
-        if p.same_cov is not None or p.same_wmax is not None:
-            matcher = _with_same_gate(matcher, p.same_cov, p.same_wmax)
         if p.knn_per_char > 0:
             matcher = _with_knn_cap(matcher, p.knn_per_char, p.knn_per_char_top)
         if p.sim_model:
@@ -641,11 +606,12 @@ class GlyphMatchStep(Step):
         # 格级复用（core/reuse.py）：本步没变、只是上游重写了时，几何没动的格搬旧记录。
         from ..core.reuse import cell_reuse, log_reuse
         reuse = cell_reuse(ctx, self, page, "glyph_match")
-        tier = _FontTier.rule(p.font_tier)
-        if tier is not None:
+        # 分级查库恒开（CV3 批 7 12-27，font_tier 开关已退役）；库里没有 `font:` 条目时直接走单档，避免白复制整库矩阵
+        tier = _FontTier.rule(True)
+        has_font = any(str(iid).startswith("font:") for iid in getattr(matcher, "_ids", ()))
+        if tier is not None and has_font:
             # 两档都合批：刻本库那一档每格都查；整库那一档只在命中弱时查，按块惰性算（某块里有一格要查整库才算这一块）
             sub = _keben_subset(matcher)
-            full = matcher
             queries = _page_queries(ctx, page, chars, reuse, normalize_patch)
             sub = _PageBatch(sub, queries)
             full = _PageBatch(matcher, queries)
@@ -692,16 +658,14 @@ class GlyphMatchStep(Step):
                         cnt["alt_reused"] += 1
                         continue
                 is_punct = (getattr(r, "step3_kind", None) == "punct")
-                # 预算关着就不传 deadline 关键字（老接口的匹配器替身不认它）
-                dl = ({"deadline": time.monotonic() + p.cell_budget_s}
-                      if p.cell_budget_s > 0 else {})
+                dl: dict = {}
                 norm = normalize_patch(img, is_punct)
                 if agree is not None:
                     agree.begin()
                 try:
                     m = matcher.match(norm, exclude_id=r.id, **dl)
                 except MatchTimeout:
-                    recs.append(_timeout_rec(r, p.cell_budget_s))
+                    recs.append(_timeout_rec(r, 0.0))
                     cnt["timeout"] += 1
                     continue
                 agree_ev = agree.evidence(m, norm, r.id) if agree is not None else None
@@ -727,9 +691,9 @@ class GlyphMatchStep(Step):
                         side=cv.side, cand_idx=cv.cand_idx, verdict=cv_verdict, char=cv_char,
                         cov=round(float(cm.cov), 4), wmax=round(float(cm.wmax), 2),
                         candidates=[(cc, round(float(vv), 4))
-                                    for cc, vv in cm.candidates[:p.max_candidates]]))
+                                    for cc, vv in cm.candidates[:MAX_CANDIDATES]]))
                 if timed_out:
-                    recs.append(_timeout_rec(r, p.cell_budget_s))
+                    recs.append(_timeout_rec(r, 0.0))
                     cnt["timeout"] += 1
                     continue
                 # 判决层规则（借库降档 → 共识升档 → 近形升档），顺序与参数见 glyph_rules.RULES
@@ -753,7 +717,7 @@ class GlyphMatchStep(Step):
                 # 库外反证（open_set）：所有升档之后看最终判 same 的格；enforce 时超阈降 unsure
                 os_ev = None
                 if open_set is not None:
-                    verdict, os_guard, char, cands, os_ev = open_set.settle(verdict, char, cov, cands, norm, p.max_candidates)
+                    verdict, os_guard, char, cands, os_ev = open_set.settle(verdict, char, cov, cands, norm, MAX_CANDIDATES)
                     if os_guard is not None:
                         guard, matched_id = os_guard, None
                 # 组／书级追加形近护栏（guard_pairs）：最后一道，判 same 且字落表就降 unsure
@@ -776,7 +740,7 @@ class GlyphMatchStep(Step):
                                 b_guard, b_stage = so.guard, so.stage
                         if open_set is not None and b_guard is None:
                             _v, b_guard, _c, b_cands, b_os = open_set.settle("same", sd.char, sd.cov, sm.candidates,
-                                                                             norm, p.max_candidates)
+                                                                             norm, MAX_CANDIDATES)
                             if b_guard is not None:
                                 cands, os_ev = b_cands, b_os
                         if b_guard is None and sd.char in extra_partners:
@@ -789,9 +753,9 @@ class GlyphMatchStep(Step):
                     verdict=verdict, char=char, matched_id=matched_id,
                     cov=round(float(cov), 4), wmax=round(float(wmax), 2),
                     candidates=[(c, round(float(v), 4))
-                                for c, v in cands[:p.max_candidates]],
+                                for c, v in cands[:MAX_CANDIDATES]],
                     guard=guard, n_verified=int(m.n_verified), via=via,
-                    cand_id=_cand_id(cands[:p.max_candidates], getattr(m, "cand_ids", None)),
+                    cand_id=_cand_id(cands[:MAX_CANDIDATES], getattr(m, "cand_ids", None)),
                     img_self=getattr(m, "img_self", None) if _IMG_SELF_REPORT() else None,
                     img_self_top=(list(m.img_self_top) if getattr(m, "img_self_top", None) else None) if _IMG_SELF_REPORT() else None,
                     cand_variants=cand_variants, near_shape=m.near_shape, stage=stage_ev, agree=agree_ev,
@@ -807,11 +771,11 @@ class GlyphMatchStep(Step):
         if cnt["alt_reused"]:
             log.info("glyph_match p%s: 备选列复用主列 %d/%d 格（IoU≥%.2f 且图块一致）",
                      page, cnt["alt_reused"], cnt["alt_total"], ALT_REUSE_IOU)
-        if tier is not None:
+        if isinstance(matcher, _FontTier):
             log.info("glyph_match p%s: 分级查库 %d 次查询里 %d 次查了整库", page, matcher.n_query, matcher.n_full)
         if n_timeout:
-            log.warning("glyph_match p%s: %d/%d 格超过 %gs 预算，记 timeout 转人审",
-                        page, n_timeout, n_total, p.cell_budget_s)
+            log.warning("glyph_match p%s: %d/%d 格超时，记 timeout 转人审",
+                        page, n_timeout, n_total)
         _img_self_report(matcher, page)
         return {"glyph_match": PageMatch(
             page=page, db_fingerprint=p.db_fingerprint, columns=out,
@@ -1100,7 +1064,7 @@ def _keben_subset(matcher):
     hit = _SUBSETS.get(id(matcher))
     if hit is not None and hit[0] is matcher:
         return hit[1]
-    rows = [j for j, iid in enumerate(matcher._ids) if not str(iid).startswith(FONT_PREFIX)]
+    rows = [j for j, iid in enumerate(matcher._ids) if not str(iid).startswith("font:")]
     sub = copy.copy(matcher)
     sub._ids = [matcher._ids[j] for j in rows]
     sub._chars = [matcher._chars[j] for j in rows]

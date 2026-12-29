@@ -387,6 +387,25 @@ def _solve_3b(name: str, g: str, r, cfg: FlowConfig, ref: str | None = None) -> 
 CLEAR_OVER = {"ts": ("bars", 0.12)}
 
 
+def _in_mixed(g: str, ch: str | None) -> bool:
+    """`ch` 是不是组 `g` 里混用字小组的字（登记表 `subgroups` 带 `wenyi` 的：千干、冑胄、戍戌）。"""
+    from .near_registry import mixed_subsets
+    return bool(ch) and any(ch in m for m in mixed_subsets().get(g, ()))
+
+
+def _drop_mixed_img(g: str, trail: list) -> None:
+    """混用字小组（千干、冑胄）只按文意分、不按字形分（用户 12-14、12-23 定）：看图解法给了小组里的字，只说明「是这几个字之一」，
+    不算在它们之间选中了哪个 → 就地改成没给字（`why=abstain:mixed`，原字记 `mixed`）。
+    别的路给了小组外的字时留着不动：那是「千／于」这类真分歧，照旧算冲突送审。"""
+    from .near_registry import mixed_subsets
+    for m in mixed_subsets().get(g, ()):
+        img = [t for t in trail if t["char"] in m and _sname(t) in IMG_SOLVERS]
+        if not img or any(t["char"] is not None and t["char"] not in m for t in trail):
+            continue
+        for t in img:
+            t["mixed"], t["char"], t["why"] = t["char"], None, "abstain:mixed"
+
+
 def decide(g: str, r, cands, ref, cfg: FlowConfig, left=None, right=None, patch_fn=None,
            review: bool = False, coord: str | None = None) -> tuple[str | None, str, list]:
     """依次跑组的方法数组 → (字或 None, 原因 "agree"|"abstain"|"conflict", 每个方法的留痕)。
@@ -409,6 +428,8 @@ def decide(g: str, r, cands, ref, cfg: FlowConfig, left=None, right=None, patch_
             picks.append(v.char)
             if f.combine == "first" or alt:
                 break
+    _drop_mixed_img(g, trail)
+    picks = [t["char"] for t in trail if t["char"] is not None]
     if len(set(picks)) > 1 and f.ctx_over_panel and not alt:
         # 文意与字形冲突：字形（ry_shape）在 ctx_over_panel 里，且文意字还没经二审小组确认 → 让小组确认一次，确认了字形只当弱票（`_ctx_over`）
         ci = next((i for i, t in enumerate(trail) if t["solver"] == "ctx" and t["char"] and not t.get("panel")), None)
@@ -833,6 +854,9 @@ def _vis_try(g: str, r, trail: list, cr: str | None, cfg: FlowConfig, canon, pat
     item = {"solver": "vis", "char": None, "why": f"{conf}:{ch}", "vis_conf": conf, "vis_why": ans.get("why"), "cached": ans["cached"]}
     if conf != "high" or ch not in mem:
         return None, item
+    if _in_mixed(g, ch):
+        item["why"] = f"mixed:{ch}"            # 混用字只按文意分，看图的答案不算数
+        return None, item
     if cr and cr not in GAPS and canon(cr) != canon(ch) and canon(cr) in {canon(m) for m in mem}:
         # 整理本（含坐标对位）说是组里另一个字：不越过它改字。留出看图：图像＋文意 L3 都说「于」而整理本、刻形是「干」
         # （vol35:152:2:4 干文傳），两个大模型共用一套先验会一起错；整理本是组外字（悶 之类）才让图像＋证人改
@@ -872,6 +896,9 @@ def _vis3_try(g: str, r, trail: list, cr: str | None, cands: list, cfg: FlowConf
         return None, item
     if ch not in mem:
         item["why"] = f"outside:{ch}"
+        return None, item
+    if _in_mixed(g, ch):
+        item["why"] = f"mixed:{ch}"            # 同 `_vis_try`：混用字只按文意分
         return None, item
     if cr and cr not in GAPS and canon(cr) != canon(ch) and canon(cr) in {canon(m) for m in mem}:
         item["why"] = f"ref_dissent:{ch}"

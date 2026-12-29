@@ -154,15 +154,15 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     "open_guji_cv.impl.free.free_cells": ("41c317228adfb062a3bb6cca51fc138f69b8d1d2c15bfbac94e387199f350e4a", (
         ("open_guji_cv.impl.free.free_cells", "41c317228adfb062a3bb6cca51fc138f69b8d1d2c15bfbac94e387199f350e4a"),
         ("open_guji_cv.impl.free.free_span", "41c317228adfb062a3bb6cca51fc138f69b8d1d2c15bfbac94e387199f350e4a"))),
-    # 不是拆分、是 cell_shrink 新加 code_dep seg.frame_strip（字块圆圈／八角框剥除，cell_shrink.frame_strip 缺省关、不调；CV2 #2753 2026-12-08）：
-    # 两块都还是这一版时合回 cell_shrink 一项（规范哈希，上面 ENTRIES 已把加开关后的换算回来），指纹与 v0.10.38 相同；之后哪块真改了照常过期
-    # （证据：殿本康熙字典第 3 册 29 页 cell_shrink 对 v0.10.38 逐字节同，KX 2026-12-08）
-    "open_guji_cv.steps.cell_shrink": ("cd306dde3cda1976288661015364573371021e9a5b1f4befae8b060138d4293d", (
-        ("open_guji_cv.steps.cell_shrink", "cd306dde3cda1976288661015364573371021e9a5b1f4befae8b060138d4293d"),
-        ("open_guji_cv.seg.frame_strip", "4c952e461ae1454269593719ae119d6124c35217bf1abbe07a3a70814d44f704"),
-        # 再加 code_dep seg.frame_detect（整列找书名框／圈按轮廓抹线，cell_shrink.frame_detect 缺省关、不调；CV2 c8e5d624 2026-12-10）：
-        # 证据：殿本康熙字典第 3 册全 88 页 cell_shrink 对 65c0cf37 逐字节同（KX 2026-12-10，scripts/code_equiv.py check）
-        ("open_guji_cv.seg.frame_detect", "7921ec1b6489b908f95a699ed6ad112880f177c152642fe2d4123bc273b393ee"))),
+    # （原 2026-12-08 一条 cell_shrink＋frame_strip＋frame_detect 合回 cd306dde… 的登记早已因 cell_shrink 后续真改动失效，键同名、dict 只留一条，这里替换。）
+    # 2026-12-28 Stage 2-B 模块化拆分（纯搬家、零行为变化、params_hash 逐位不变）：把参数/校验/序列化去键常量搬进 cell_shrink_params、
+    # 框线/界行/内框/骑线/列端重裁与整列找框辅助函数搬进 cell_shrink_frame；cell_shrink.py 保持全部 151 个顶层符号 re-export。
+    # 证据：汉书 01/02/26（wenben）＋脉经 01（keben）16 个真页（3,537 张 char_patch）run_page 对 origin/dev JSON 与 patch SHA-256 逐字节相同（0 diff）；
+    # 6 种代表册 × 45 步 code_hash 0 diff。三块都还是这一版时合回拆分前 origin/dev 规范哈希 282d62bf…，各书不过期；之后哪块真改了照常过期。
+    "open_guji_cv.steps.cell_shrink": ("282d62bf20e3a81f94ec91a9d565ece5f7ef9c9db840bb5d9d5bb778f0156b23", (
+        ("open_guji_cv.steps.cell_shrink", "b4c2ea59799b32b8960f0f3b62a4ef4385ce337b7fd041145628687d2bb4dc02"),
+        ("open_guji_cv.steps.cell_shrink_params", "a149d0c195081b9eb781f018ec111c0fe0b80fcf58b4fa5a01c4a76a78ed6d3e"),
+        ("open_guji_cv.steps.cell_shrink_frame", "a9fc5545d86982309ad8e705746938ad75aa2320c9f67ef06742c04c3d8235c4"))),
     # 不是拆分、是 cell_shrink 新加 code_dep seg.patch_line（字块上下缘版框线残渣擦除，cell_shrink.patch_line_erase 缺省关、不调；CV2 12-17，T3 带框线）：
     # 以 seg.frame_detect 为锚合回（cell_shrink 那项 SPLITS 的块表早随 cell_shrink 哈希换算而对不上，各块在指纹里是分开的）；两块都还是这一版时
     # 合回 frame_detect 一项（同位置、同名同哈希），cell_shrink 指纹与 v0.11.23 相同；之后哪块真改了照常过期
@@ -317,13 +317,16 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         ("open_guji_cv.seg.warp", "5e750f4a8781a7ca6ea8a6916d330d7a27719a91fafb4814aa2e62a8bc5af353"),
         ("open_guji_cv.seg.profile", "508270c9484b07c734e3c671f123093ecdd2405c0851340e5d0deb3437cd6609"),
         ("open_guji_cv.impl.keben.column", "4465ac6dfe85c0eaba56e06d75c260285f7fd5a02cef69cc5787ba8e0caae3dd"))),
-    # 不是拆分、是 row_segment 新加 code_dep seg.guanxian_cut（官衔页名单列列内切分，只在页型 guanxian 的页调；CV2 2026-12-25）：
-    # 两块都还是这一版（row_segment 经 ENTRIES 换算回 f2c6fba8…）时合回 row_segment 一项，指纹不变；之后哪块真改了照常过期
-    # （证据：史記03、史記12、汉书32 的 6 页正文 row_segment／cut_gate 对 origin/dev 逐字节同，scripts/code_equiv.py check）
-    # （原有一条 row_segment＋seg.end_ink 合回 e17848… 的登记早已对不上现行哈希，键同名、dict 只能留一条，换掉）
-    "open_guji_cv.steps.row_segment": ("f2c6fba834240622e7ac6b100dcd108a665a17c9a878e21e14b4c29e88ee3871", (
-        ("open_guji_cv.steps.row_segment", "f2c6fba834240622e7ac6b100dcd108a665a17c9a878e21e14b4c29e88ee3871"),
-        ("open_guji_cv.seg.guanxian_cut", "d13a787aa5940dad3320fcb516f4c6513794db8440288ab774449b3eda538a66"))),
+    # （原 2026-12-25 一条 row_segment＋seg.guanxian_cut 合回 f2c6fba8… 的登记已因 row_segment 后续真改动失效，键同名、dict 只留一条，这里替换。）
+    # 2026-12-28 Stage 2-A 模块化拆分（纯搬家、零行为变化、params_hash 逐位不变）：把参数/校验与路径工具搬进 row_segment_params、
+    # 印章/去印点/框线残渣/书名列拟合搬进 row_segment_seal、人钉整列格换算/细条挪缝/列端墨吸收/配页小工具搬进 row_segment_manual；
+    # row_segment.py 保持全部 190 个顶层符号 re-export。证据：QTW/SJ/SKZM/ZM 16 个真页（含 keben/wenben）run_page 对 origin/dev JSON SHA-256 逐字节相同（0 diff）；
+    # 6 种代表册 × 45 步 code_hash 0 diff。四块都还是这一版时合回拆分前 origin/dev 规范哈希 146474cb…，各书不过期；之后哪块真改了照常过期。
+    "open_guji_cv.steps.row_segment": ("146474cb2fc9b3918af58e029ea3d67d7f66d6e3235b09fd36b72efe85d9dda2", (
+        ("open_guji_cv.steps.row_segment", "38c8495e363cb76e64168c6a6e1c50763f87e9cd673528704913b16114a3fc9c"),
+        ("open_guji_cv.steps.row_segment_params", "f6be2d9ebfced1780b985a43b5243fd223254e5b4607071628b7759e5914dc84"),
+        ("open_guji_cv.steps.row_segment_seal", "f07f3cad5db6551e493743a3e399d78cba4312b09decb2308bfe54aad97c2a39"),
+        ("open_guji_cv.steps.row_segment_manual", "cf7bb0a8b3ced16a02d16c4b76dfd8f1eb80f4aac4c78debbafc90d861c48ab1"))),
     # 不是拆分、是 glyph_match 新加了一个 code_dep（判决规则表 glyph_rules）：两块都还是这一版时合回 glyph_match 一项
     "open_guji_cv.steps.glyph_match": ("fe823292dd35a88d6d8394f814c215819c784bb1d6fa87f905d12d88171edb32", (
         ("open_guji_cv.steps.glyph_match", "fe823292dd35a88d6d8394f814c215819c784bb1d6fa87f905d12d88171edb32"),
@@ -395,7 +398,7 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
     "guji_book.quantangwen.jiazhu_split": ("a0bdb376848116f288d3f912c64b98d6c834ded95b28d297e5fae5ca588f26a0", (
         ("open_guji_cv.impl.keben.jiazhu_split", "e7c605b8247e14f4aae7c90c1e05be0a8b01cb32dbdbf2a9e6cb5e7086fcc82b"),
         ("open_guji_cv.feedback.seg_overrides", "81f5eb066e4d8fca8df69f95ef375ffb3196ccd30e850a35c099ee9648733fd0"))),
-    # 不是拆分、是 seed_admit／cell_state／group_decision 三步新加 code_dep clustering.col_order（第四步读序排列：表格页列号 ≥100000 的 `sort_cols`／`last_col`，
+    # 不是拆分、是 seed_admit／cell_state／group_decision 三步新加 code_dep clustering.col_order（第四步读序排列：表格页列号 ≥1000000 的 `sort_cols`／`last_col`，
     # 半文半表页读 char_index 的 col_x／strip_x；正文页走旧排序、逐位不变；CV4 2026-12-22，cv dev 本提交）：
     # 两块都还是这一版时合回 seed_admit_prep 一项（规范哈希），三步指纹不变；之后哪块真改了照常过期。
     # 证据：后汉书06 char_decide 6 页、cell_state 12 页、group_decision 12 页对 0aed1b354 逐字节同（scripts/code_equiv.py check，ENTRIES 里 seed_admit／cell_state／group_decision 三行）。

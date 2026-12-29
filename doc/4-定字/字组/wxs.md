@@ -4,6 +4,7 @@
 > 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 戊戌戍；类型 **不同义**（`near`）；归 `GROUPS`。
 > 3b 看图方法 `handling.methods`：**pair_clf group_disc**；文意 开、宽高 关、action `evidence`、门槛 —。
 > 第四步 group_flow 方法数组：`ctx`（combine=agree）。
+> 按对：混用字小组 戌戍：只按文意分，看图方法给的字不算数。
 <!-- /登记表块 -->
 
 ## 字形差别

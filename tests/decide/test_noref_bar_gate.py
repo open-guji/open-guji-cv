@@ -64,3 +64,30 @@ def test_lone_yi_and_human_exempt():
 def test_missing_align_ref_counts_as_no_ref():
     recs = [_rec("1:1:1:1", "一")]
     assert _run(recs, fail=True) == 1 and not recs[0].admit
+
+
+def test_u8_ordinal_context_exempt_unless_bad_geom():
+    """U8：序数上下文（其三／卷一／第二）在几何正常时豁免 noref_bar；极薄残条仍拦。"""
+    qi = _rec("1:1:1:1", "其"); san = _rec("1:1:1:2", "三")
+    juan = _rec("1:1:1:4", "卷"); yi = _rec("1:1:1:5", "一")
+    assert _run([qi, san, juan, yi]) == 0 and san.admit and yi.admit
+
+    # 前一格未放行 → 不豁免
+    qi_pend = _rec("1:1:1:1", "其", admit=False, channel=None)
+    san2 = _rec("1:1:1:2", "三")
+    assert _run([qi_pend, san2]) == 1 and not san2.admit
+
+    # 有 char_index 但几何极扁（h=5, mh=100, ar=12）→ 仍拦
+    def prod(kind, page):
+        if kind == "align_ref":
+            return {"chars": [], "coord": [], "alt_draft": {"coord": []}}
+        return {"columns": [{"col": 1, "chars": [
+            {"id": "1:1:1:1", "cell_type": "char", "width": 100.0, "height": 100.0},
+            {"id": "1:1:1:2", "cell_type": "char", "width": 60.0, "height": 5.0},
+            {"id": "1:1:1:3", "cell_type": "char", "width": 100.0, "height": 100.0},
+        ]}]}
+
+    ctx = NS(product=prod, log=lambda m: None)
+    qi_g = _rec("1:1:1:1", "其"); san_thin = _rec("1:1:1:2", "三")
+    assert _noref_bar_pass(ctx, 1, [NS(chars=[qi_g, san_thin])]) == 1 and not san_thin.admit
+

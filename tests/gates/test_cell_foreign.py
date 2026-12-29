@@ -60,7 +60,8 @@ def test_hold_dump_and_param_default():
     assert "foreign_hold_nb" not in CutGateParams().model_dump()
     assert CutGateParams().foreign_hold_nb == 0.0                                  # 12-01 起缺省关
     assert CutGateParams(foreign_hold_nb=0.3).model_dump()["foreign_hold_nb"] == 0.3
-    assert "foreign_hold_nb" not in CutGateParams(foreign_ink=False, foreign_hold_nb=0.3).model_dump()
+    from open_guji_cv.core.retired_params import RETIRED
+    assert "foreign_ink" not in CutGateParams.model_fields and RETIRED["cut_gate.foreign_ink"].value is True
 
 
 def test_foreign_hold_pass_demotes_admitted_not_human():
@@ -182,11 +183,12 @@ def test_foreign_flags_seam_mask_switch(monkeypatch):
     ctx = SimpleNamespace(product=lambda kind, page: SimpleNamespace(columns=[SimpleNamespace(col=1, chars=chars)]),
                           raw_page=lambda page: g)
 
-    def run(**kw):
+    def run(seam_mask=True, **kw):
+        monkeypatch.setattr(cut_gate, "SEAM_MASK", seam_mask)
         man = SimpleNamespace(columns=[RowSegmentGateColumn(col=1, admitted=True)])
         cut_gate.foreign_flags(ctx, 1, man, cells, cut_gate.CutGateParams(**kw))
         return man.columns[0]
-    off = run(seam_mask=False)       # 2026-12-09 起缺省开 seam_mask
+    off = run(seam_mask=False)       # 2026-12-09 起缺省开 seam_mask，Stage 2-C 退役收成常量
     assert any(f.startswith("cell_foreign_ink") for f in off.flags) and off.cells_foreign[0].slot == 2
     assert "nb_rect" not in off.cells_foreign[0].model_dump(mode="json")
     on = run(seam_mask=True)
@@ -198,9 +200,8 @@ def test_foreign_flags_seam_mask_switch(monkeypatch):
     assert res.hold and 0.1 <= res.nb < res.nb_rect and res.model_dump(mode="json")["nb_rect"] == res.nb_rect
     rs[1].seam_top = [168 if 30 <= x < 52 else 150 for x in range(80)]      # 只剩 4 行残笔：抹墨后不到旗的门槛，不记、不拦
     assert not run(seam_mask=True, foreign_hold_nb=0.15).cells_foreign
-    assert "seam_mask" not in cut_gate.CutGateParams().model_dump()                 # 缺省开，不进 dump
-    assert cut_gate.CutGateParams(seam_mask=False).model_dump()["seam_mask"] is False
-    assert "seam_mask" not in cut_gate.CutGateParams(seam_mask=False, foreign_ink=False, cell_quality="").model_dump()
+    assert "seam_mask" not in cut_gate.CutGateParams.model_fields
+    assert "seam_mask" not in cut_gate.CutGateParams().model_dump()                 # 已退役为常量 SEAM_MASK = True
 
 
 def _speckle(h, w, seed=0):
@@ -366,7 +367,7 @@ def test_foreign_flags_side_clip():
     assert not {"side_clip_min", "side_clip_cells"} & set(cut_gate.CutGateParams().model_dump())
     d = cut_gate.CutGateParams(side_clip_min=0.3).model_dump()
     assert (d["side_clip_min"], d["side_clip_cells"]) == (0.3, 3)
-    assert "side_clip_min" not in cut_gate.CutGateParams(side_clip_min=0.3, foreign_ink=False).model_dump()
+    assert "foreign_ink" not in cut_gate.CutGateParams.model_fields
 
 
 def test_foreign_holds_skip_alt_cut_columns():

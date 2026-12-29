@@ -1,0 +1,41 @@
+{
+ "format": "near_conflicts/1",
+ "counts": {
+  "total": 2,
+  "by_kind": {
+   "c_but_variant": 0,
+   "v_but_near": 0,
+   "never_but_variant": 0,
+   "never_but_v": 0,
+   "two_types": 0,
+   "near_in_variant_component": 2,
+   "mixed_image_methods": 0,
+   "mixed_context_off": 0
+  }
+ },
+ "hints": {
+  "near_context_off": 0
+ },
+ "items": [
+  {
+   "pair": "隷𨽻",
+   "kind": "near_in_variant_component",
+   "group": "p:隷𨽻",
+   "detail": "经 隷隸𨽻 相连；字对表没有；type_override 记 near"
+  },
+  {
+   "pair": "𨽻𨽾",
+   "kind": "near_in_variant_component",
+   "group": "p:𨽻𨽾",
+   "detail": "经 𨽻隸𨽾 相连；字对表没有"
+  }
+ ],
+ "registry": {
+  "groups": 1345,
+  "registered": 191,
+  "single": 1154,
+  "variant": 876,
+  "near": 469,
+  "pairs": 1347
+ }
+}

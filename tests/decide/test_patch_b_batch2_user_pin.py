@@ -130,8 +130,8 @@ def test_symbol_shape_pass_guardrail(monkeypatch):
 # ── 5. table_hold_pass ────────────────────────────────────────────────────────
 
 def test_table_hold_pass():
-    user, ai, lib = _three_pins("b:1:100001", "甲")
-    res = NS(columns=[ColumnAdmit(col=100001, chars=[user, ai, lib])])
+    user, ai, lib = _three_pins("b:1:1010101", "甲")
+    res = NS(columns=[ColumnAdmit(col=1010101, chars=[user, ai, lib])])
     n = scs.table_hold_pass(NS(log=lambda s: None), 1, res)
     assert user.admit and user.channel == "human" and "table_hold" not in user.evidence
     assert n == 2

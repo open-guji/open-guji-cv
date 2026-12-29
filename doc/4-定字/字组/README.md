@@ -20,7 +20,7 @@
 
 ## 真源与分工（2026-11-28，Sheldon 定形近字组方案）
 
-- **成员、类型**：`config/near_groups/registry.json`（185 个注册组，人维护）。类型只分 **同义**（`variant`，看刻形）和 **不同义**（`near`，看文意）两类；
+- **成员、类型**：`config/near_groups/registry.json`（人维护）。类型只分 **同义**（`variant`，看刻形）和 **不同义**（`near`，看文意）两类；
   registry.json 里的 `kind: near_form` 是旧名，读成 `near`。日曰（ry）、己已巳（jys）是不同义组，**不做任何字形区分，只做文意区分**。
 - **处理方式 `handling`**：登记表 `config/near_groups/v2.json`（`scripts/build_near_groups_v2.py` 生成，读口 `groups/near_registry.py`），人定值写在
   `config/near_groups/handling.json`，没写的按缺省规则（＝现役行为）生成。每组一份：`methods`（3b 允许用的看图方法，`[]`＝不做字形区分）、`context`（收尾文意开不开）、
@@ -28,7 +28,29 @@
   [形近字组登记表.md](../../3-识字/形近字组登记表.md) 第三节；**书配置优先、handling 是缺省**（`handling_of(组, over=书级覆盖)`，`methods` 书级不许放宽）。
 - **谁做什么**：看图方法在第三步 3b `glyph_near`（CV3；方法名见 [形近字组分析-3b.md](../../3-识字/形近字组分析-3b.md)，书配置用 `ref` 指登记表的组）；
   第四步 4d 只读 3b 的证据、不再现算看图方法；放行、送审和原因由收尾 `char_decide` 一手判断（子步划分见 [../子步.md](../子步.md)）。各组的 3b 方法名和 handling 取值写在每张组卡标题下的「登记表块」里（生成的）。
-- **改哪里**：改成员、类型、组说明 → `registry.json`（并同步 `registry.py` 的 `DATA_SHA`）；改处理方式 → `handling.json`；然后依次 `python scripts/build_near_groups_v2.py`、`python -m open_guji_cv.groups.catalog`。
+- **各表打架**：`python scripts/check_near_conflicts.py` 列出字对关系表、永不并组表、登记表、混用字表之间的冲突；已知的记在 `tests/guards/near_conflicts_baseline.json`，新增即红，修掉一条就删一条。
+- **改哪里**：改成员、类型、组说明 → `registry.json`（并同步 `registry.py` 的 `DATA_SHA`）；改处理方式 → `handling.json`；然后依次 `python scripts/build_near_groups_v2.py`、`python -m open_guji_cv.groups.catalog`、`python scripts/check_near_conflicts.py --write`。
+
+登记表现数（脚本写入）：
+
+<!-- near-counts:start -->
+（`python scripts/check_near_conflicts.py --write` 生成，勿手改）
+
+| 项 | 现数 |
+|---|---|
+| 组 | 1,345＝注册 191（SHAPE_GROUPS 49、GROUPS 55、CODEPOINT_GROUPS 78、OPT_IN_GROUPS 9）＋单立字对 1,154 |
+| 类型 | variant 876（注册 139）、near 469（注册 52；文意关着 0） |
+| 字对 | 1,347（去重，同一对可有几个来源） |
+| 来源 1 手工否决对 | 33 对 |
+| 来源 2 字体自动表 | 14,703 对，取 τ≥0.988 的 78 对 |
+| 来源 3 人裁表 | 43 对 |
+| 来源 4 形近字组表 | 572 对 |
+| 来源 7 刻形判法字对 | 708 对 |
+| 来源 8 字对关系表 | V 238 对（全部收进）；C 159 对不作来源，只定 `dict.class` |
+| `dict.class` | same 706、one 160、related 61、veto 101、none 319 |
+| `scope` | font 130、ids 499、books 95、hand 507、none 116 |
+| 各表互相冲突 | 2 条，清单见 `doc/3-识字/near_conflicts.json` |
+<!-- near-counts:end -->
 
 ## 二、类型、码位结局与登记表
 
@@ -85,6 +107,7 @@
 **拆不开、置信度不够、或与整理本说法不一**而本要留人审／降审的格，只要「是这个字」两路都认，就**放成这组最常见的字形**，并在证据里记
 `evidence.group.decision: provisional`（留痕末尾有一条 `solver: provisional`，记原来没放的原因与证人），状态报告单列「暂归一兜底」一栏。
 将来按这个标记筛出来再拆（`flow.is_provisional`；建模板的脚本已剔除这些格），**它不是按 IDS 拆分定的**。
+**到期日**（2026-12-28）：每组谁定的、依据、到期日、退出条件登记在 `config/provisional_expiry.json`；到期只提醒复核，复核后续期、拆组或转真归一。加组、拿掉组、改写法都要同时改这份登记（守卫 `tests/groups/test_provisional_expiry.py`）。
 **按书关掉**（Sheldon 2026-11-30，史記 嵗歲歳）：seed_admit `group_flow_provisional_skip: [组 id…]`（缺省空、不进参数 dump；非空进 `params_hash`）列出的组，本书不暂归一兜底，该组拆不开的格照旧留人审；史記 sui 写 `[sui]`。
 
 **混合组的族内暂归一**（sheldon 2026-11-01 定；A24 第 2 轮）：象彖𧰼（xz）、冠寇冦宼㓂（kgc）是「文意定族＋族内同义异体」的混合组。先按文意定族（彖｜象𧰼；冠｜寇冦宼㓂，不同义的字绝不归一），

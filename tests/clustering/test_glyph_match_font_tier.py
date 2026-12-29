@@ -25,20 +25,15 @@ def _matcher(tmp_path, monkeypatch):
     return m
 
 
-def test_font_tier_is_on_by_default_and_off_keeps_old_params_hash():
-    """v0.5.5 起缺省开（用户 10-21 定）；显式关掉时不进参数 dump，参数哈希与以前的缺省相同。"""
-    from open_guji_cv.core.engine import params_hash
+def test_font_tier_retired_always_on_keeps_params_hash():
+    """12-27（CV3 批 7）退役：font_tier 不在参数模型里，指纹仍经 retired_params.hash_extra 补回 family_fp。"""
+    from open_guji_cv.core import retired_params as RP
+    from open_guji_cv.core.engine import param_parts
     from open_guji_cv.steps.glyph_match import GlyphMatchParams
-    base = dict(db_path="x.db", db_fingerprint="f", borrow_fingerprint="")
-    dflt = GlyphMatchParams(**base)
-    d = dflt.model_dump(mode="json")["font_tier"]
-    assert len(d["family_fp"]) == 12                                  # 字组／形近字表的指纹自动填进来
-    off = GlyphMatchParams(**base, font_tier=False)
-    assert "font_tier" not in off.model_dump(mode="json")
-    assert "font_tier" not in GlyphMatchParams(**base, font_tier=None).model_dump(mode="json")
-    on = GlyphMatchParams(**base, font_tier={"cov": 0.99})
-    assert on.model_dump(mode="json")["font_tier"]["cov"] == 0.99
-    assert len({params_hash(dflt), params_hash(off), params_hash(on)}) == 3
+    assert "font_tier" not in GlyphMatchParams.model_fields
+    assert RP.hash_extra("glyph_match")["font_tier"] == {"family_fp": "69d105d241c6"}
+    p = GlyphMatchParams(db_path="x.db", db_fingerprint="f", borrow_fingerprint="")
+    assert "font_tier" in param_parts(p)
 
 
 def test_rule_defaults_and_unknown_keys():

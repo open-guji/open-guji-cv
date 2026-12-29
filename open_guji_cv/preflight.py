@@ -52,6 +52,9 @@ def check(eng, steps: list[str]) -> list[str]:
             out.append("没装 torch：Step3 row_segment 的切点裁判（cut_judge=unet）会悄悄退回旧规则，产物和装了 torch 的不一样")
         elif not Path(JUDGE_CKPT).is_file():
             out.append(f"缺切点裁判权重 {JUDGE_CKPT}：Step3 会悄悄退回旧规则")
+    if {"row_segment", "align_ref", "char_decide"} <= set(steps) and _params(eng, "row_segment", "stroke_moves") \
+            and not _have("torch"):
+        out.append("没装 torch：定字后的笔画归属第二遍出不了表，格界不会按整理本挪")
     msg = _cv2_version_mismatch(eng, steps)
     if msg:
         out.append(msg)

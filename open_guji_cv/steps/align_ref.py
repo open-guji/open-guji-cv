@@ -257,7 +257,7 @@ def slots_from_decision(dec, match=None, ocr=None
     src = match if match is not None else dec
     dmap = {r.id: r for cc in dec.columns for r in cc.chars} if dec else {}
     for cc in sorted(src.columns, key=lambda c: c.col):
-        if not cc.ok or is_table_col(cc.col):      # 表格列（≥100000）无整理本行可对，不进对位
+        if not cc.ok or is_table_col(cc.col):      # 表格列（≥1000000）无整理本行可对，不进对位
             continue
         # ⚠️ **按阅读顺序**，不是 (slot, sub)（2026-09-06 修，同 context_decide）。
         # 夹注 a/b 是两行小字，(slot, sub) 排出来交错成「兩採淮進鹽本政」，
@@ -401,7 +401,7 @@ def slots_from_evidence(match, ocr, rare: dict[str, list[str]] | None = None
     if src is None:
         return slots
     for cc in sorted(src.columns, key=lambda c: c.col):
-        if not cc.ok or is_table_col(cc.col):      # 表格列（≥100000）无整理本行可对，不进对位
+        if not cc.ok or is_table_col(cc.col):      # 表格列（≥1000000）无整理本行可对，不进对位
             continue
         # ⚠️ **按阅读顺序**，不是 (slot, sub)（2026-09-06 修，同 context_decide）。
         # 夹注 a/b 是两行小字，(slot, sub) 排出来交错成「兩採淮進鹽本政」，
@@ -2125,12 +2125,9 @@ def _same_group_near(a: str, b: str) -> bool:
         return False          # 文意组（千干、日曰、未末…）按上下文判，不当「库首位饱和噪声」放过（CV3 12-22 文意判 16:107:2:9 千→干 放错）；先于 _same_group：千干也在 zy 组里
     # 12-22（CV3 全唐文 063 小测）：只认形近（near）类，异体对（眞真、歲嵗、𠕋冊…）不算——异体是同字异形，库认哪一形就是哪一形，
     # 不能当「库首位饱和噪声」放过去让整理本字顶替（刻形丢了）。注册表里 kind=="variant" 的组与登记表 type=="variant" 的组都排除。
-    from ..groups.registry import groups_of
-    if {g.id for g in groups_of(a) if g.kind != "variant"} & {g.id for g in groups_of(b) if g.kind != "variant"}:
-        return True
+    # 2026-12-28 起按对问（`pair_type`，含注册组）：近形组里混着的异体对（愼慎、賓賔）也不算。
     from ..groups import near_registry as _nr
-    reg = _nr.load()
-    return bool({g.id for g in reg.groups_of(a, types="near")} & {g.id for g in reg.groups_of(b, types="near")})
+    return _nr.load().pair_type(a, b) == "near"
 
 
 def edge_corroborate(labs: list, match: PageMatch | None) -> list:

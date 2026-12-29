@@ -428,7 +428,7 @@ _CODEPOINT_FLOWS: dict[str, FlowSpec] = {
                                ("cp_xun2", ""), ("cp_li2", "藜恭蕪黍蔡察棃然"), ("cp_bao3", ""), 
                                ("cp_tai4", ""), ("cp_bu4", ""), ("cp_xu1", ""), 
                                ("cp_zhen1", ""), ("cp_heng2", ""), ("cp_mei3", ""), 
-                               ("cp_jie2", ""), ("cp_yin3", ""), ("cp_bu3", ""), 
+                               ("cp_jie2", ""), ("cp_yin3", ""), 
                                ("cp_sou1", ""), ("cp_ping2", ""), ("cp_xu4", ""), 
                                ("cp_kou4", ""), ("cp_ming2", ""), ("cp_fei1", ""), 
                                ("cp_she4", ""), ("cp_su4", ""), ("cp_yang4", ""), 
@@ -601,7 +601,7 @@ for _d in (_GROUPS_FLOWS, _CODEPOINT_FLOWS, _SHAPE_FLOWS):
 DATA_PATH = cv_root() / "config" / "near_groups" / "registry.json"
 #: registry.json 内容的指纹（`data_sha`，按解析后的内容算，不受换行符影响）。**改了组数据必须同步改这一行**：数据不在代码里，
 #: 靠这一行让组数据的改动进各步代码指纹（产物照常判过期）；载入时核对，对不上报错。
-DATA_SHA = "3e199bf8bd38585c"
+DATA_SHA = "565578a7fb911da6"
 _FLOW_TABLES: dict[str, dict[str, FlowSpec]] = {
     "GROUPS": _GROUPS_FLOWS, "CODEPOINT_GROUPS": _CODEPOINT_FLOWS, "SHAPE_GROUPS": _SHAPE_FLOWS, "OPT_IN_GROUPS": _OPT_IN_FLOWS}
 _ROW_KEYS = {"id", "order", "table", "name", "members", "kind", "backends", "solvers", "config_dir", "overlaps", "ref_free", "note",
@@ -705,7 +705,7 @@ PROVISIONAL: dict[str, Provisional] = {
         ("cp_xun2", "㝷", "尋㝷"), ("cp_li2", "黎", "黎𥠖"), ("cp_bao3", "寶", "寶寳"), 
         ("cp_tai4", "泰", "泰㤗"), ("cp_bu4", "歩", "步歩"), ("cp_xu1", "虛", "虛虚"), 
         ("cp_zhen1", "眞", "眞真"), ("cp_heng2", "橫", "橫横"), ("cp_mei3", "每", "每毎"), 
-        ("cp_jie2", "杰", "杰𤇍"), ("cp_yin3", "飮", "飮飲"), ("cp_bu3", "補", "補𥙷"), 
+        ("cp_jie2", "杰", "杰𤇍"), ("cp_yin3", "飮", "飮飲"), 
         ("cp_sou1", "搜", "搜捜"), ("cp_ping2", "憑", "憑慿"), ("cp_xu4", "緒", "緒緖"), 
         ("cp_kou4", "寇", "宼寇冦"), ("cp_ming2", "㝠", "冥㝠𡨋"), ("cp_fei1", "𡚱", "𡚱妃"), 
         ("cp_she4", "渉", "渉涉"), ("cp_su4", "宿", "宿𪧐"), ("cp_yang4", "漾", "漾𣻌"), 
@@ -727,6 +727,9 @@ PROVISIONAL: dict[str, Provisional] = {
 
 #: 并掉或改名的组：旧 id → 新 id。册配置 `group_flow` 里还写着旧 id 的照新 id 读（`flow_names`），等成批上线改册配置时再换掉。
 RENAMED: dict[str, str] = {"qg": "zy"}
+#: 撤掉的组：册配置 `group_flow` 里还写着的照样能载入，当没写。cp_bu3 補𥙷：用户 2026-12-24 定只是一般形近字，不再暂归一成 補，
+#: 改为登记表单立形近对 `p:補𥙷`。
+RETIRED: frozenset = frozenset({"cp_bu3"})
 
 
 def generic_flow_names() -> tuple:
@@ -737,8 +740,8 @@ def generic_flow_names() -> tuple:
 
 
 def flow_names(names) -> tuple:
-    """册配置点名的组 id → 现行 id（按 `RENAMED` 换，去重，保持先后）。"""
-    return tuple(dict.fromkeys(RENAMED.get(g, g) for g in names))
+    """册配置点名的组 id → 现行 id（按 `RENAMED` 换、去掉 `RETIRED`，去重，保持先后）。"""
+    return tuple(dict.fromkeys(RENAMED.get(g, g) for g in names if g not in RETIRED))
 
 
 def get_group(group_id: str) -> GroupSpec:

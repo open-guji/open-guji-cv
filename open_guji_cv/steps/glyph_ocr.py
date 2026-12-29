@@ -21,13 +21,15 @@ from ..products.kinds.chars import CharRec
 from ..products.kinds.read import CandRec, ColumnCand, PageCand
 
 
+#: 开关清理 12-27（CV3 批 6）：全库零覆写，收成模块常量。
+OCR_TOPK = 50
+
+
 class GlyphOcrParams(BaseModel):
     enabled: bool = False
     """开不开 3f（书级）。**缺省关，不是疏忽**（2026-12-21 开关缺省开扫描）：要外部 OCR 模型（`uni-ocr@…`）、约 1 秒/格，
     Sheldon 12-04 定全唐文 061 起暂停；只在「生僻字多、旧 3b 覆盖不到」的书开（康熙字典：03 册 395 个人裁格单用 OCR 首位 79.2%，旧 3b 66.8%）。
     适用该类书的写在书层。"""
-    topk: int = 50
-    """每格留几个候选。"""
     model: str = ""
     """模型版本 `uni-ocr@<sha 前 12 位>`，**自动填**，yaml 里不用写；进参数指纹（换模型本步与下游过期）。"""
 
@@ -72,6 +74,6 @@ class GlyphOcrStep(Step):
                     continue
                 queue.append((cc.col, r))
         if imgs:
-            for (col, r), cands in zip(queue, recognize(imgs, p.topk)):
+            for (col, r), cands in zip(queue, recognize(imgs, OCR_TOPK)):
                 col_recs[col].append(CandRec(id=r.id, slot=r.slot, sub=r.sub, cands=cands))
         return [ColumnCand(col=cc.col, chars=col_recs.get(cc.col, [])) for cc in columns if cc.ok]

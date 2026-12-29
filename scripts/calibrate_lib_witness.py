@@ -64,7 +64,7 @@ def replay(shard_dir: Path, db: str, limit: int | None) -> list[dict]:
     p = GlyphMatchParams(db_path=db)
     step = GlyphMatchStep()
     full = step._matcher(p)
-    tier = _FontTier.rule(p.font_tier)
+    tier = _FontTier.rule(True)
     matcher = _FontTier(full, _keben_subset(full), tier) if tier is not None else full
     print(f"[{shard_dir.name}] 库 {len(full)} 条，查询 {len(inst)}", flush=True)
     out, t0 = [], time.time()

@@ -21,6 +21,7 @@ from pydantic import BaseModel, model_serializer
 
 from ..core.book import _expand_pages
 from ..core.page_kinds import period_tol_applies
+from ..core.shared_layout import SharedLayoutParams
 from ..core.spec import StepSpec, column_key
 from ..core.step import RunContext, Step, register_step
 from ..impl.keben.column_pair_merge import has_pair_merged
@@ -92,13 +93,7 @@ COL_KIND_ROUTE = True   # 兜底认出的非正文列位同第一步判的版心
 PERIOD_FRAME_CHECK = 0.12   # 页级周期×版框高对账门槛（>12% 且 ≥3 列极差 <10% 时改用版框字距）
 
 
-class ColumnGeometryParams(BaseModel):
-    expected_cols: int | None = None    # None = Book.expected_cols
-    expected_cols_pages: dict[int, int] = {}
-    """按页列数（2026-11-12，殿本 vol01 p100：图上 10 列、版框只探出 9 列，参校本质检）：`{页: 本页列数}`，覆盖册级 `expected_cols`。
-    职名页、个别页列数与册级不同时用；一般同 `vline_overrides` 配用（给出本页全部竖线）。border_detect、border_detect_gate、
-    column_gate 三处都要写同一张表。缺省空，空时不进参数 dump，产物与加字段前逐字节相同。"""
-    count_mode: str = "exact"           # exact：列数必须等于版式列数 | detected：列数由 Step1 探出，只要求 ≥1（现代链）
+class ColumnGeometryParams(SharedLayoutParams):
     chars_per_line: int | None = None   # None = Book.chars_per_line；算 n_raised_hint 的基准
     max_raised_hint: int = 2       # hint 上限，防跨度估歪时暴走
     #: **鱼尾相对判据**（2026-12-09，朱楓林集册 2 右缘正文列被判版心整列 0 格，cv 0137c995）：开着时鱼尾峰值还得比同页
@@ -119,13 +114,6 @@ class ColumnGeometryParams(BaseModel):
     #: `period_prior_tol_kinds` 开着时不做先验回拉。**软参数**（不进 params_hash，只按页进指纹，见 `engine.period_kind_token`），
     #: 空时不进参数 dump。
     juanshou_pages: list[int | str] = []
-    #: **半文半表页按列标表**（GUJI-772，2026-11-16，史記年表卷首／卷末页一半表一半正文）：`{页: [列号…]}`，列号同
-    #: 产物 col（图上右起第几列，从 1 起；产物 quad／box 是右上原点，x 小的列在图右边），写法同页号（`["1-5"]`、`[6, 7]`）。点名的列按版式事实拒收（拒因前缀
-    #: `table_column`，同 L0c 版心一路：不参与页级周期与列宽中位，Step3 出 ok=False 不切，对位、定字跳过），
-    #: 页型仍是正文，其余列照常切。页级周期门槛扣掉表格列数、下限 1 列（正文只剩一列也照估；估不出来走书级 `period_prior` 兜底，要可靠就点名 `period_prior_pages`）。
-    #: 产物口径：`column_widths` 仍记全部列，`median_width` 只按正文列算。册配置里写 `page_kinds: {table_cols: …}`
-    #: （`core/page_kinds.py` 翻成本参数）。缺省空，空时不进参数 dump，产物与加字段前逐字节相同。
-    table_cols: dict[int, list[int | str]] = {}
     col_kind_relax: bool = False
     """版心兜底**整宽路**：贴边列宽 0.85–1.5 倍时也问鱼尾。**缺省关**（2026-12-22 CV2，12-21 曾改缺省开）：朱楓林集 01:76:1（列宽 1.12 倍、「之至謹奉箋稱賀以聞」9 字真正文）
     被判成版心、整列 0 格且不出旗；此前全上古文 007 也误杀过 94 列。整列丢字比多切一列版心严重。要认整宽版心的书（三国志 03）放书层写 true。"""

@@ -109,7 +109,6 @@ def _run_step(monkeypatch, chars: PageChars, patches: dict[str, np.ndarray], mat
     params = GlyphMatchParams(
         db_path="no/such/glyph.db",
         db_fingerprint="testfp",
-        font_tier=False,
         sim_model=False,
         near_shape=False,
         consensus_min_confirmed=0,

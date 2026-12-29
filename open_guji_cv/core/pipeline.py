@@ -458,6 +458,12 @@ LEGACY_PARAM_COPIES: dict[str, tuple[str, ...]] = {
 }
 
 
+#: 单个字段的复制（整步复制会连同名的别的字段一起带过去）：(旧 Step, 字段) → 还要写到哪些 Step。
+FIELD_COPIES: dict[tuple[str, str], tuple[str, ...]] = {
+    ("column_gate", "table_cols"): ("border_detect_gate",),     # 半文半表页出 table_grid 要知道表在哪几列（只在 table_grid 开着时用）
+}
+
+
 def rehome_params(layer: dict[str, dict]) -> dict[str, dict]:
     """把一层参数里的旧位置字段搬到新 Step 名下；新位置已写的字段优先。原字典不改。
 
@@ -476,6 +482,11 @@ def rehome_params(layer: dict[str, dict]) -> dict[str, dict]:
             for f, v in kv.items():
                 if f in fields:
                     out.setdefault(new, {}).setdefault(f, v)
+    for (old, f), news in FIELD_COPIES.items():
+        if f in (layer.get(old) or {}):
+            for new in news:
+                if new in STEPS:
+                    out.setdefault(new, {}).setdefault(f, layer[old][f])
     for old, fields in LEGACY_PARAM_HOMES.items():
         kv = out.get(old)
         if not kv:

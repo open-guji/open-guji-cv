@@ -231,8 +231,9 @@ def test_cellq_scores_and_unrated():
     apply_cellq(s, e, None, 1, None, .3)
     assert s == {"cut": .1} and e["cellq"]["state"] == "unrated"
     d = CellTraitsParams().model_dump()
-    assert d["cellq_keep"] == 0.3 and d["p_bands"]["src"] == "gold-random/v1"
-    assert not {"cellq", "p_map", "alt_columns", "enabled", "same_min_ref", "same_margin", "residue_touch"} & set(d)   # 12-23 退役成恒开／常量
+    from open_guji_cv.steps.cell_traits import CELLQ_KEEP
+    assert CELLQ_KEEP == 0.3 and d["p_bands"]["src"] == "gold-random/v1"
+    assert not {"cellq", "cellq_keep", "p_map", "alt_columns", "enabled", "same_min_ref", "same_margin", "residue_touch"} & set(d)   # 12-23/12-27 退役成恒开／常量
 
 
 def test_band_p():

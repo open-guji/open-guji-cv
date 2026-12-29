@@ -380,6 +380,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "book_source_rev_compat_exclude_pages": ("core.event_files", "book_source_rev_compat_exclude_pages"),
     "push_problems": ("core.corpus_pin", "push_problems"),
     "default_dataset_root": ("gold.store", "default_dataset_root"),
+    "split_not_gold": ("gold.exclude", "split_not_gold"),
     "rare_for": ("clustering.rare_panel", "rare_for"),
     "is_symbol": ("hanzi.symbols", "is_symbol"),
     "gold_store_verdict_store": ("gold.store", "verdict_store"),

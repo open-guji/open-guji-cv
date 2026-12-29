@@ -2367,8 +2367,14 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
         for pos in main_pos:
             # `jiazhu_pair_wide_aspect`：格位表（参校文本）说是正文、墨框却扁到不像一个字（宽高比 ≥ 阈值）的段格不摘——
             # 两个小字并排，表把「四其」「字闕」记成一字（全唐文 098:14:6:22）。人指认的整宽正文走 `lay is None` 一路，不在这里。
+            # 略矮的并排小字（汉书 22:121:7「不｜綜」hfrac=0.546、asp=2.43、waist=0）若同时被单格判据量出缝且
+            # `jiazhu_net` 以 ≥ P_ADD 判並排两小字，按 `min_h=0.45` 同样保留，避免框线错位导致表误摘。
             if (jiazhu_pair_wide_aspect > 0 and pos in runs and pos not in tail_a and pos in jzp
-                    and jiazhu_split.wide_pair_like(jzp[pos], ink_threshold, jiazhu_pair_wide_aspect)):
+                    and (jiazhu_split.wide_pair_like(jzp[pos], ink_threshold, jiazhu_pair_wide_aspect)
+                         or (pos in jz_p and float(jz_p[pos][_jznet.PAIR]) >= _jznet.P_ADD
+                             and any(p_ == pos and r_ is not None for p_, r_ in entries)
+                             and jiazhu_split.wide_pair_like(
+                                 jzp[pos], ink_threshold, jiazhu_pair_wide_aspect, min_h=0.45)))):
                 continue
             runs.pop(pos, None)
             tail_a.discard(pos)

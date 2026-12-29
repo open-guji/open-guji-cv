@@ -16,23 +16,16 @@ _NON_HUMAN = ("ai", "model", "machine")
 def pair_class(a: str, b: str) -> dict:
     """{"registry": "variant"|"near"|"wenyi"|"none", "pairkind": "V"|"C"|None}。
 
-    registry 判法同 `seed_admit_pick.is_variant_pair`（文意组先于 near 先于 variant）；pairkind 读 `variants.pairkind.tsv`。"""
+    registry 判法同 `seed_admit_pick.is_variant_pair`（文意组先判，再看这一对在登记表里的定性）；pairkind 读 `variants.pairkind.tsv`。"""
     from ..groups import near_registry as _nr
     from ..groups import wenyi as _wy
     from ..pair_kind import pair_kind
-    from .seed_admit_pick import is_variant_pair
     if a == b:
         return {"registry": "none", "pairkind": None}
     if any(a in cs and b in cs for cs in _wy.groups().values()):
         reg = "wenyi"
     else:
-        r = _nr.load()
-        if {g.id for g in r.groups_of(a, types="near")} & {g.id for g in r.groups_of(b, types="near")}:
-            reg = "near"
-        elif is_variant_pair(a, b):
-            reg = "variant"
-        else:
-            reg = "none"
+        reg = _nr.load().pair_type(a, b) or "none"
     return {"registry": reg, "pairkind": pair_kind(a, b)}
 
 

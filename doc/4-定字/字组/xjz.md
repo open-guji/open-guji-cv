@@ -2,8 +2,9 @@
 
 <!-- 登记表块：由 python -m open_guji_cv.groups.catalog 生成，勿手改 -->
 > 登记表（`config/near_groups/registry.json`＋`v2.json`）：成员 仝令住偏全冐冑冶冷前勾卑句可嘗埤壙孰往徧揚曠楊榮水永治滎熟當祇祗窿章翦胄草釆采阿隆齊齋；类型 **不同义**（`near`）；归 `SHAPE_GROUPS`。
-> 3b 看图方法 `handling.methods`：**flow_shape flow_solver.ids pair_clf group_disc**；文意 关、宽高 关、action `admit`、门槛 —。
+> 3b 看图方法 `handling.methods`：**flow_shape flow_solver.ids pair_clf group_disc**；文意 开、宽高 关、action `admit`、门槛 —。
 > 第四步 group_flow 方法数组：`ids`（combine=first）。
+> 按对：混用字小组 冑胄：只按文意分，看图方法给的字不算数；拆成小组（不同小组的字不算一对）：冑胄、冶治、住往、榮滎、冐冑、冐胄、祇祗、孰熟、窿隆、勾句、仝全、壙曠、偏徧、釆采、齊齋、前翦、揚楊、嘗當、卑埤、水永、章草、可阿、令冷。
 <!-- /登记表块 -->
 
 2026-10-26 新建（A24「组外异体对未定码位」，全册任务 01 里整理本×库首位是一对形近不同字的格）。
@@ -30,3 +31,8 @@
 ## 现状与待办
 - 2026-10-27 回放 vol02–99（除 vol06）：进组 82 格，补放 7（翦 揚 祗 采 冷 勾 勾），看图全对；ref_dissent 7、弃权 68 仍送审。
 - 弃权多是 margin 不到 0.7（住 0.57、冶 0.31、熟 0.42 这类库里刻例少的字），等人裁回流补模板后再评。
+
+## 2026-12-28 分小组
+原来 43 字算一组，组里任意两字都当形近异义；实际是 22 摊互不相干的字。分组写在 `config/near_groups/subgroups.json`，不同小组的字不再算一对。
+冑胄 是混用字（wenyi 登记名 `zhou`），只按文意定，整字 HOG 给出的不算数。其余小组判法不变。
+齊齋 前翦 揚楊 嘗當 卑埤 水永 章草 可阿 令冷 与 釆采 按不同字登记，字典里有的有通假说法，待语言学确认。
