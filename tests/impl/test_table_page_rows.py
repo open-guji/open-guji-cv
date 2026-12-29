@@ -113,6 +113,19 @@ def test_double_height_row_is_not_split():
     assert all(_near(x[3], rows) for x in r)
 
 
+def test_lone_line_reduced_to_dots_is_filled_when_the_page_is_worn():
+    """别的线都断断续续的页，中间一条只剩几个墨点：照等距补上。"""
+    g = _page(rows=[])
+    for y in ROWS:
+        for x in range(60, W - 120, 100):
+            if y != ROWS[4]:
+                g[y:y + 3, x:x + 75] = 0
+    for x in (300, 640, 1300):
+        g[ROWS[4]:ROWS[4] + 3, x:x + 6] = 0
+    _, r = _rows(g)
+    assert all(_near(x[3], ROWS, 8) for x in r)
+
+
 def test_heavy_strokes_in_text_are_not_lines():
     """正文列里的「一」「三」：横画像短线，但上下是字、行距不齐，凑不成表。"""
     g = _page(vx=(300, 550, 800, 1050, 1300, 1550), rows=[])
@@ -176,10 +189,10 @@ def test_no_frame_page_does_not_raise(bad):
 def test_strips_outside_the_image_have_no_line():
     """表带一头伸出图外时，那一截按没有线算，不报错。"""
     ink = np.zeros((300, 200), np.uint8)
-    core = PR._core(ink)
+    see = PR._seen(ink)
     sc = PR._sc(200)
-    assert PR.refine(ink, core, -30, -10, 100.0, 0.0, sc, 12)[2] == 0.0
-    assert PR.refine(ink, core, 198, 240, 100.0, 0.0, sc, 12)[2] == 0.0
+    assert PR.refine(see, -30, -10, 100.0, 0.0, sc, 12)[2] == 0.0
+    assert PR.refine(see, 198, 240, 100.0, 0.0, sc, 12)[2] == 0.0
     assert PR.row_profile(ink, 200, 240, 50, 60, sc).tolist() == [0.0] * 10
 
 

@@ -10,11 +10,13 @@ from __future__ import annotations
 import math
 
 from .read_order import BOS, Pairs, norm
-from .reader import CAP, USUAL, Read
+from .reader import Read
 
-BANK = 1.5           # 小字形库的分乘这个数再加
+BANK = 2.0           # 小字形库的分乘这个数再加
 MISS = 0.05          # 只有一路提到的字，另一路按它自己最低的分再减这么多算
-SAY = 0.01           # 前后字连写的分量：小，只在分差不大时起作用。书影上印错的字不能照常见的话改掉
+SAY = 0.04           # 前后字连写的分量：一个字的对数机会乘这个数
+USUAL, CAP = 6.0, 8.0        # 对数机会加上 `USUAL`，截在正负 `CAP` 之间
+SURE = 0.2           # 两路首选是同一个字、合分又领先这么多的，不看前后字：书影上清清楚楚的字，写错了也照写
 
 
 def merge(a: Read, b: Read) -> dict[str, float]:
@@ -25,6 +27,16 @@ def merge(a: Read, b: Read) -> dict[str, float]:
             got[norm(c)] = max(s, got.get(norm(c), 0.0))
     la, lb = min(pa.values(), default=0.9) - MISS, min(pb.values(), default=0.5) - MISS
     return {c: pa.get(c, la) + BANK * pb.get(c, lb) for c in [*pa, *(c for c in pb if c not in pa)]}
+
+
+def agreed(a: Read, b: Read) -> str:
+    """两路首选是同一个字时，那个字（归一以后）；不是就给空串。"""
+    return norm(a[0][0]) if a and b and norm(a[0][0]) == norm(b[0][0]) else ""
+
+
+def firm(m: dict[str, float], c: str) -> dict[str, float]:
+    """两路都认准 `c`、又领先够多的，只留它，不再看前后字。"""
+    return {c: m[c]} if c and all(k == c or m[c] - s >= SURE for k, s in m.items()) else m
 
 
 def _next(pairs: Pairs, prev: str, c: str) -> float:
