@@ -222,10 +222,11 @@ def _line_kernel(length: int, k: float, vertical: bool) -> np.ndarray:
 
 
 def _strip_band(ink: np.ndarray, poly: np.ndarray, band: int, length: int, thick: int) -> np.ndarray:
-    """格边带里去细长线残段：长 ≥ length、垂直方向厚 ≤ thick 的横、竖线。粗细在整窗的墨上量：「五」的末笔有一截在带里，只量那一截会当成线。"""
+    """格边带里去细长线残段：长 ≥ length、垂直方向厚 ≤ thick 的横、竖线。粗细在整格的墨上量：「五」的末笔有一截在带里，只量那一截会当成线；
+    格外的不算，不然粗版框探进格里的一点边也成了笔画。"""
     inner = cv2.erode(poly, np.ones((2 * band + 1, 2 * band + 1), np.uint8))
     b = np.ascontiguousarray(ink & (poly > 0) & (inner == 0)).astype(np.uint8)
-    whole, out = np.ascontiguousarray(ink).astype(np.uint8), ink.copy()
+    whole, out = np.ascontiguousarray(ink & (poly > 0)).astype(np.uint8), ink.copy()
     for lng_k, fat_k in (((1, length), (thick, 1)), ((length, 1), (1, thick))):
         lng = cv2.morphologyEx(b, cv2.MORPH_OPEN, np.ones(lng_k, np.uint8))
         fat = cv2.dilate(cv2.morphologyEx(whole, cv2.MORPH_OPEN, np.ones(fat_k, np.uint8)), np.ones((3, 3), np.uint8))
