@@ -276,7 +276,7 @@ def test_ai_pin_probes_do_not_change_admit():
 
 def test_policy_mode_env_and_off(monkeypatch):
     monkeypatch.delenv("GUJI_ADMIT_POLICY_MODE", raising=False)
-    assert AP.policy_mode() == "compat"
+    assert AP.policy_mode() == "engine"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "off")
     assert AP.policy_mode() == "off"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "shadow")
@@ -288,7 +288,7 @@ def test_policy_mode_env_and_off(monkeypatch):
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "engine")
     assert AP.policy_mode() == "engine"
     monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "bogus")
-    assert AP.policy_mode() == "compat"
+    assert AP.policy_mode() == "engine"
 
     rec = AdmitRec(id="b:1:1:1", slot=1, admit=False, char=None, channel=None)
     page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])])
@@ -1234,8 +1234,8 @@ def test_engine_preserves_held_char_and_blocks_text_only_guard_overrides():
 
 
 @pytest.mark.parametrize("cell_id", ["keben:2:1:1", "wenben:61:3:9"])
-def test_default_mode_never_flips_admission(monkeypatch, cell_id):
-    """缺省（不设环境变量）只记 trace、不改放行：engine 会拦的带风险放行格，缺省下原样放行。"""
+def test_default_mode_is_engine_with_compat_rollback(monkeypatch, cell_id):
+    """缺省（不设环境变量）已切至 engine：带实质风险（如 variant_tie）的格拦截并写 reason/doubts；设 compat 可一键回退。"""
     monkeypatch.delenv("GUJI_ADMIT_POLICY_MODE", raising=False)
 
     def page():
@@ -1244,12 +1244,34 @@ def test_default_mode_never_flips_admission(monkeypatch, cell_id):
         return PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])]), rec
 
     res, rec = page()
-    AP.apply_policy_page(res, mode="engine")
-    assert rec.admit is False          # 这个格 engine 确实会拦，下面的断言才有意义
-
-    res, rec = page()
     AP.apply_policy_page(res)
-    assert (rec.admit, rec.char, rec.channel) == (True, "千", "match_ref")
+    assert rec.admit is False
+    assert rec.evidence["decision_trace"]["reason"] == "hold:variant_tie"
+
+    monkeypatch.setenv("GUJI_ADMIT_POLICY_MODE", "compat")
+    res_c, rec_c = page()
+    AP.apply_policy_page(res_c)
+    assert (rec_c.admit, rec_c.char, rec_c.channel) == (True, "千", "match_ref")
+
+
+def test_replace_align_and_early_doubts_do_not_overhold_admitted_cells():
+    """replace_align 降为 probe；早期通道拒绝/来历疑问不回溯打回已放行格，但待审格仍保留 risk 标签。"""
+    for d in ("replace_align", "match_ref_diff", "ref_lib_variant", "context_page_end", "iron_vs_ref"):
+        rec = AdmitRec(id="keben:2:1:5", slot=5, admit=True, char="甲", channel="rare_ref", doubts=[d])
+        sig = CS.extract_cell_signals(rec)
+        if d == "replace_align":
+            assert "probe:replace_align" in sig.probes
+            assert "risk:replace_align" not in sig.risks
+        else:
+            assert f"risk:{d}" not in sig.risks
+        res = AP.decide_admit(sig, mode="engine", current_admit=True, current_char="甲", current_channel="rare_ref")
+        assert res.admit is True, (d, res)
+
+    # 待审格（admit=False）仍保留早期疑问 risk 标签（replace_align 始终只作 probe）
+    rec_p = AdmitRec(id="keben:2:1:6", slot=6, admit=False, char="甲", channel=None, doubts=["replace_align", "ref_lib_variant"])
+    sig_p = CS.extract_cell_signals(rec_p)
+    assert "probe:replace_align" in sig_p.probes
+    assert "risk:ref_lib_variant" in sig_p.risks
 
 
 def test_engine_hold_sets_trace_reason_doubt_and_pending_reason(monkeypatch):
