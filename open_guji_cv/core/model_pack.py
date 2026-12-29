@@ -128,7 +128,10 @@ KINDS: tuple[Kind, ...] = (
          ("table_chars",), "史記、漢書表格备选页金标框训的「恰好一个字」二分类 CNN"),
     # 表格格内读序的连写计数（`impl/table/read_order.py`，`table_order.pairs` 指过来）：认出字以后，看哪种读法连得成话
     Kind("table_read_order", "repo", "models/table_read_order_v*/pairs.npz", "group", "wenyuange",
-         ("table_order",), "史記、漢書全文＋表格备选页金标数的二字、三字连写次数"),
+         ("table_order", "table_chars"), "史記、漢書全文＋表格备选页金标数的二字、三字连写次数"),
+    # 表格格内切字后认一遍用的小字形库（`impl/table/reader.py`，`table_chars.reader` 指过来）：认不出是什么字的换切点再认
+    Kind("table_reader", "repo", "models/table_reader_v*/*", "group", "wenyuange",
+         ("table_chars", "table_order"), "史記、漢書正文已入库字例压成的每字几个代表（bank.npz）＋文渊阁相似度网络（net.pt）"),
     # 字组 IDS 切分 U-Net：原先算在语料底库（config/groups/<组>/），11-04 挪进模型系统
     Kind("ids_unet", "repo", "config/groups/*/unet.npz", "book", DIANBEN,
          ("seed_admit",), "殿本本组人标切线训的三段切分 U-Net（纯 numpy）"),

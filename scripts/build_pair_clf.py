@@ -112,6 +112,10 @@ def main(argv=None) -> int:
     ap.add_argument("--borrow-lib", default="", help="借库档：来源库钉的版本（必填，不收运行时库）")
     ap.add_argument("--borrow-config", default="", help="借库档：来源书的数据目录根（含 books/、config/）；按它各册生效的 glyph_match.sim_model 算 sha，"
                                                         "与 --sim-model 不同就不借")
+    ap.add_argument("--per-pair-thresholds", nargs="?", const="", default=None, metavar="登记表",
+                    help="按对定给字门槛（异义从严、异形放宽，见 groups/pair_thresholds.py）；可给登记表 v2.json 路径，缺省用本仓的")
+    ap.add_argument("--th-config", default=None, metavar="门槛设置.json",
+                    help="按对门槛的参数，按 缺省→种类→字组→字对 逐层覆盖（见 groups/pair_thresholds.py）；要和 --per-pair-thresholds 一起用")
     ap.add_argument("--borrow-ws", default="", help="借库档：来源书的工作区（书仓；有书级代码 code/ 的书要给，缺省用数据目录根）")
     a = ap.parse_args(argv)
     if a.borrow_labels and not (a.borrow_emb and a.borrow_from and a.borrow_lib and a.borrow_config):
@@ -125,6 +129,14 @@ def main(argv=None) -> int:
     prev = json.loads(Path(a.prev).read_text(encoding="utf-8")) if a.prev else None
     out = pair_clf.build(labels, emb, lambda i: vol_fold[i.split(":", 1)[0]], context=a.context,
                          version=(prev or {}).get("version", 0) + 1, snapshot=a.snapshot, sim_model=a.sim_model)
+    if a.per_pair_thresholds is not None:
+        from open_guji_cv.groups import pair_thresholds as PT
+        th_cfg = json.loads(Path(a.th_config).read_text(encoding="utf-8")) if a.th_config else None
+        out = PT.rethreshold(out, labels, emb, lambda i: vol_fold[i.split(":", 1)[0]],
+                             PT.kind_from_registry(a.per_pair_thresholds or None), th_cfg,
+                             PT.groups_from_registry(a.per_pair_thresholds or None))
+    elif a.th_config:
+        ap.error("--th-config 要和 --per-pair-thresholds 一起用")
     if prev:
         for k, p in sorted(out["pairs"].items()):
             q = prev.get("pairs", {}).get(k)

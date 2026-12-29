@@ -95,4 +95,32 @@ def test_table_src_recorded_and_dropped_when_none(tmp_path):
     ctx, _ = _ctx_with_table(tmp_path)
     src = STEPS["table_chars"].run_page(ctx, 1)["table_char_index"].table_src
     assert set(src) == {"img_sha256", "code", "version", "params"} and len(src["code"]) == 16
-    assert set(src["params"]) == {"step", "cut"} and src["version"] == "1.3"
+    assert set(src["params"]) == {"step", "cut"} and src["version"] == "1.8"
+
+
+def test_borrow_reads_neighbour_grids(tmp_path, monkeypatch):
+    """`borrow` 开着：邻页两页一样、本页不一样的，拿邻页的样子重定；关着不读邻页、不进参数 dump。"""
+    from open_guji_cv.products.kinds.border_detect_gate import BorderDetectGateManifest
+    from open_guji_cv.core.step import STEPS
+    from open_guji_cv.steps import table_chars as M
+    ctx, _ = _ctx_with_table(tmp_path, body=False)
+
+    def grid(ys):
+        return {"v": 1, "frame": [0, 1000], "image_size": [500, 1000],
+                "strips": [{"kind": "table", "tab": 1, "row": 1, "cells": [1], "hl": [{"a": float(y)} for y in ys]}]}
+    full, part = [100, 300, 500, 700, 900], [100, 300, 700, 900]
+    for p, ys in ((1, part), (2, full), (3, full)):
+        write_product(ctx, "border_detect_gate", p, border_detect_gate_manifest=BorderDetectGateManifest(
+            page=p, admitted=True, n_cols=0, expected_cols=0, page_type="table", table_grid=grid(ys)))
+    seen = []
+    monkeypatch.setattr(M, "export", lambda g, **kw: seen.append(kw["like"]) or grid(full))
+    step = STEPS["table_chars"]
+    monkeypatch.setattr(type(ctx), "params_for", lambda self, s: M.TableCharsParams(enabled=True, borrow=0))
+    assert step._grid(ctx, 1)["strips"][0]["hl"] == grid(part)["strips"][0]["hl"] and not seen
+    monkeypatch.setattr(type(ctx), "params_for", lambda self, s: M.TableCharsParams(enabled=True))
+    assert len(step._grid(ctx, 1)["strips"][0]["hl"]) == 5
+    assert [round(v, 3) for v in seen[0][0]] == [0.1, 0.3, 0.5, 0.7, 0.9]
+    step._grid(ctx, 2)
+    assert len(seen) == 1                                                            # 样子一样的不重定
+    assert "borrow" not in M.TableCharsParams().model_dump()
+    assert M.TableCharsParams(enabled=True).model_dump()["borrow"] == 8

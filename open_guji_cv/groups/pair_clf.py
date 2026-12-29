@@ -111,9 +111,66 @@ def pairs_for(model: dict, top: str) -> list[str]:
     return list(model["by_char"].get(top, ())) + sorted(k for k in model["context"] if top in k and k not in model["pairs"])
 
 
-def judge(model: dict, key: str, emb: np.ndarray) -> dict:
+EXTRA_BAR6 = "bar6"
+EXTRA_SCALE = 0.3
+
+
+def bottom_bar_features(gray: np.ndarray, norm: np.ndarray | None = None) -> np.ndarray:
+    """6 维底横／底部短横像素特征，辅助区分 夶／𡘋 等仅差底部微笔画的字对。"""
+    if norm is None:
+        from ..clustering.normalize import normalize_patch
+        norm = normalize_patch(gray)
+    arr = np.asarray(norm, dtype=np.float64)
+    if arr.ndim == 3:
+        arr = arr.mean(axis=2)
+    if arr.size and arr.max() <= 1.01:
+        arr = arr * 255.0
+    ink = (arr < 160.0).astype(np.float64) if (arr.size and arr.mean() > 127.0) else (arr > 95.0).astype(np.float64)
+    h, w = ink.shape
+    r_78_96 = ink[int(h * 0.78):int(h * 0.97), int(w * 0.20):int(w * 0.80)]
+    r_82_97 = ink[int(h * 0.82):int(h * 0.97), int(w * 0.25):int(w * 0.75)]
+    rx0, rx1 = int(w * 0.15), max(int(w * 0.15) + 1, int(w * 0.85))
+    row_sum = ink[:, rx0:rx1].mean(axis=1) if h and w else np.zeros(1)
+    bpk0 = int(h * 0.78)
+    bot_peak = float(row_sum[bpk0:].max()) if bpk0 < len(row_sum) else 0.0
+    gmin0, gmin1 = int(h * 0.60), int(h * 0.86)
+    gap_min = float(row_sum[gmin0:gmin1].min()) if gmin0 < gmin1 and gmin1 <= len(row_sum) else 0.0
+
+    raw = np.asarray(gray, dtype=np.float64)
+    if raw.ndim == 3:
+        raw = raw.mean(axis=2)
+    rink = (raw < 180.0).astype(np.float64)
+    ys, xs = np.where(rink > 0)
+    if len(ys) == 0:
+        return np.zeros(6, dtype=np.float64)
+    crop = rink[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    ch, cw = crop.shape
+    cx0, cx1 = int(cw * 0.15), max(int(cw * 0.15) + 1, int(cw * 0.85))
+    crow = crop[:, cx0:cx1].mean(axis=1)
+    cb0, cb1 = int(ch * 0.84), max(int(ch * 0.84) + 1, ch)
+    cbx0, cbx1 = int(cw * 0.25), max(int(cw * 0.25) + 1, int(cw * 0.75))
+    cg0, cg1 = int(ch * 0.68), max(int(ch * 0.68) + 1, int(ch * 0.84))
+    cgx0, cgx1 = int(cw * 0.28), max(int(cw * 0.28) + 1, int(cw * 0.72))
+    cbot_mid = float(crop[cb0:cb1, cbx0:cbx1].mean()) if cb0 < ch and cbx0 < cw else 0.0
+    cgap_mid = float(crop[cg0:cg1, cgx0:cgx1].mean()) if cg0 < ch and cgx0 < cw else 0.0
+    cpk0 = int(ch * 0.82)
+    cbot_peak = float(crow[cpk0:].max()) if cpk0 < len(crow) else 0.0
+    return np.array([
+        float(r_78_96.mean()) if r_78_96.size else 0.0,
+        float(r_82_97.mean()) if r_82_97.size else 0.0,
+        bot_peak - gap_min,
+        cbot_mid,
+        cbot_mid - cgap_mid,
+        cbot_peak,
+    ], dtype=np.float64)
+
+
+def judge(model: dict, key: str, emb: np.ndarray, *,
+          patch: np.ndarray | None = None, norm: np.ndarray | None = None,
+          extra_vec: np.ndarray | None = None) -> dict:
     """一对字判一格 → 证据 dict：`pair`、`tier`，有分类器时带 `p`（判成乙的概率）与 `lean`（偏向的字），
-    过了给字门槛（档 ≥2 且把握 ≥ `p_min`）再带 `char`。"""
+    过了给字门槛（档 ≥2 且把握 ≥ `p_min`）再带 `char`。
+    条目带可选 `extra="bar6"` 且传入 `patch`（或 `extra_vec`）时，追加对应底横特征项；未带或未传图时与原版逐字相同。"""
     if key in model["context"]:
         return {"pair": key, "tier": "context"}
     p = model["pairs"][key]
@@ -121,6 +178,13 @@ def judge(model: dict, key: str, emb: np.ndarray) -> dict:
     if p["w"] is None or p["tier"] in (0, "context"):
         return ev
     z = float(p["w"] @ np.asarray(emb, dtype=np.float32)) + float(p.get("bias", 0.0))
+    ex_w = p.get("extra_w")
+    if p.get("extra") == EXTRA_BAR6 and ex_w and (extra_vec is not None or patch is not None):
+        fv = np.asarray(extra_vec, dtype=np.float64) if extra_vec is not None else bottom_bar_features(patch, norm)
+        mu = np.asarray(p["extra_mu"], dtype=np.float64)
+        sd = np.asarray(p["extra_sd"], dtype=np.float64)
+        sc = float(p.get("extra_scale", EXTRA_SCALE))
+        z += float(np.asarray(ex_w, dtype=np.float64) @ (((fv - mu) / sd) * sc))
     pb = 1.0 / (1.0 + math.exp(-max(-40.0, min(40.0, z))))
     ev["p"] = round(pb, 4)
     ev["lean"] = p["b"] if pb >= 0.5 else p["a"]
@@ -129,13 +193,14 @@ def judge(model: dict, key: str, emb: np.ndarray) -> dict:
     return ev
 
 
-def decide(model: dict, top: str, emb: np.ndarray, final: bool, allow=None) -> tuple[list, str | None, str | None]:
+def decide(model: dict, top: str, emb: np.ndarray, final: bool, allow=None, *,
+           patch: np.ndarray | None = None, norm: np.ndarray | None = None) -> tuple[list, str | None, str | None]:
     """一格过所有含首位字的对 → (各对证据, 定的字或 None, 定字的对)。
     定字条件：`final` 开着；没有一对归文意；有分类器的对（档 ≥1）全都给了字且一致；其中至少一对是档 3。
     档 0 的对（本书有一形还没有刻例）不拦：那一形在本书罕见，等有了刻例重建后自然进来。
     `allow`（2026-12-04，人定名单 `stages.pair.final_pairs`）：不是 None 时，档 3 的对只有在名单里才算「终判」（名单里的对键＝`pair_key`）；
     缺省 None＝所有档 3 的对都算，行为与加这个参数之前逐字相同。"""
-    rows = [judge(model, k, emb) for k in pairs_for(model, top)]
+    rows = [judge(model, k, emb, patch=patch, norm=norm) for k in pairs_for(model, top)]
     if not final or not rows or any(r["tier"] == "context" for r in rows):
         return rows, None, None
     asked = [r for r in rows if r["tier"] != 0]
@@ -179,15 +244,23 @@ def _prob(w: np.ndarray, bias: float, X: np.ndarray) -> np.ndarray:
     return 1.0 / (1.0 + np.exp(-np.clip(X @ w + bias, -40, 40)))
 
 
-def _held_out(X: np.ndarray, y: np.ndarray, fold: np.ndarray) -> np.ndarray | None:
+def _held_out(X: np.ndarray, y: np.ndarray, fold: np.ndarray,
+              extra_X: np.ndarray | None = None, extra_scale: float = EXTRA_SCALE) -> np.ndarray | None:
     """按折（册）留出的概率；任何一折的训练部分有一形不到 `MIN_PER_FORM` 例就不算（返回 None）。"""
     out = np.full(len(y), np.nan)
     for f in np.unique(fold):
         tr = fold != f
         if min(int(y[tr].sum()), int((~y[tr]).sum())) < MIN_PER_FORM:
             return None
-        w, b = _fit_lr(X[tr], y[tr])
-        out[~tr] = _prob(w, b, X[~tr])
+        if extra_X is not None:
+            mu = extra_X[tr].mean(0)
+            sd = extra_X[tr].std(0) + 1e-6
+            Xtr = np.hstack([X[tr], ((extra_X[tr] - mu) / sd) * extra_scale])
+            Xva = np.hstack([X[~tr], ((extra_X[~tr] - mu) / sd) * extra_scale])
+        else:
+            Xtr, Xva = X[tr], X[~tr]
+        w, b = _fit_lr(Xtr, y[tr])
+        out[~tr] = _prob(w, b, Xva)
     return out
 
 
@@ -204,8 +277,11 @@ def _pick_p_min(p: np.ndarray, y: np.ndarray) -> tuple[float, int, int]:
     return 1.0 / (1.0 + math.exp(-thr)), int(give.sum()), int((give & ~ok).sum())
 
 
-def build_pair(a: str, b: str, X: np.ndarray, y: np.ndarray, fold: np.ndarray) -> dict:
-    """一对字建分类器并定档。`y` True＝乙（b）；`fold` 是每个刻例的折号（按册分，同册同折）。"""
+def build_pair(a: str, b: str, X: np.ndarray, y: np.ndarray, fold: np.ndarray, *,
+               extra_X: np.ndarray | None = None, extra_name: str | None = None,
+               extra_scale: float = EXTRA_SCALE) -> dict:
+    """一对字建分类器并定档。`y` True＝乙（b）；`fold` 是每个刻例的折号（按册分，同册同折）。
+    可选传 `extra_X`（如 `bottom_bar_features` 得到的 6 维矩阵）和 `extra_name="bar6"` 融合训练；不传时与原版逐字相同。"""
     na, nb = int((~y).sum()), int(y.sum())
     rec: dict = {"a": a, "b": b, "n": [na, nb]}
     if min(na, nb) == 0:
@@ -213,9 +289,30 @@ def build_pair(a: str, b: str, X: np.ndarray, y: np.ndarray, fold: np.ndarray) -
     if min(na, nb) < MIN_PER_FORM:
         w, bias = _fit_centroid(X, y)
         return {**rec, "tier": 1, "w": [round(float(v), 5) for v in w], "bias": round(bias, 5)}
-    w, bias = _fit_lr(X, y)
-    rec.update(tier=2, w=[round(float(v), 5) for v in w], bias=round(bias, 5), p_min=P_MIN)
-    p = _held_out(X, y, fold) if len(np.unique(fold)) >= 2 else None
+    d = X.shape[1]
+    if extra_X is not None and extra_name:
+        ex = np.asarray(extra_X, dtype=np.float64)
+        mu = ex.mean(0)
+        sd = ex.std(0) + 1e-6
+        Xf = np.hstack([X, ((ex - mu) / sd) * extra_scale])
+        wf, bias = _fit_lr(Xf, y)
+        w, ex_w = wf[:d], wf[d:]
+        rec.update(
+            tier=2,
+            w=[round(float(v), 5) for v in w],
+            bias=round(bias, 5),
+            p_min=P_MIN,
+            extra=extra_name,
+            extra_scale=round(float(extra_scale), 5),
+            extra_mu=[round(float(v), 6) for v in mu],
+            extra_sd=[round(float(v), 6) for v in sd],
+            extra_w=[round(float(v), 5) for v in ex_w],
+        )
+        p = _held_out(X, y, fold, extra_X=ex, extra_scale=extra_scale) if len(np.unique(fold)) >= 2 else None
+    else:
+        w, bias = _fit_lr(X, y)
+        rec.update(tier=2, w=[round(float(v), 5) for v in w], bias=round(bias, 5), p_min=P_MIN)
+        p = _held_out(X, y, fold) if len(np.unique(fold)) >= 2 else None
     if p is None:
         return rec
     ok = (p >= 0.5) == y

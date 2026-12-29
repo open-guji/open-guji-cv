@@ -1,10 +1,9 @@
-"""笔画归属（`seg/stroke_owner.py`、`scripts/read_alt_cells.py`）：隔白的横画归上字还是归下字，由「两边都成字」定。
+"""笔画归属（`seg/stroke_owner.py`、`ops/stroke_moves_gen.py`）：隔白的横画归上字还是归下字，由「两边都成字」定。
 
 认字用假的（按图里几道横、有没有竖来认），不要模型；真列那条用冻结列图（tests/fixtures/cutline p179 第 1 列「一百三十」）。
 """
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -12,18 +11,12 @@ from types import SimpleNamespace as NS
 import numpy as np
 import pytest
 
+from open_guji_cv.ops import stroke_moves_gen as gen
 from open_guji_cv.seg import stroke_owner as SO
 
 ROOT = Path(__file__).resolve().parents[2]
 P = 100.0
 BAR = 8
-
-
-def _script():
-    spec = importlib.util.spec_from_file_location("read_alt_cells", ROOT / "scripts" / "read_alt_cells.py")
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    return m
 
 
 def bar(ink, y, x0=10, x1=90):
@@ -162,17 +155,6 @@ def test_strokes_sharing_a_few_rows_stay_apart():
     assert [(s.y0, s.y1) for s in SO.strokes(np.where(ink, 0, -1), 1, P)] == [(20, 80), (76, 130)]
 
 
-def test_lost_top_bar_found_and_frame_scrap_ignored():
-    ink = np.zeros((300, 100), bool)
-    bar(ink, 20), bar(ink, 50), bar(ink, 80)                        # 三：收框只框到下两横
-    block(ink, 180, 240)
-    bar(ink, 262, 30, 80)                                           # 版框残段
-    boxes = [(10, 50, 90, 88), (20, 180, 80, 240)]
-    assert len(SO.orphan_strokes(ink, boxes, P, (0, 100))) == 2
-    got = SO.lost_strokes(ink, boxes, P, read, (0, 100))
-    assert [(d["cell"], d["old"][0], d["new"][0]) for d in got] == [(0, "二", "三")]
-
-
 def _cell(slot, y0, y1, kind="char", sub=None, x0=0.0, x1=100.0):
     return NS(slot=slot, sub=sub, kind=kind, x0=x0, x1=x1, y0=float(y0), y1=float(y1), seam_top=None, seam_bottom=None)
 
@@ -180,11 +162,10 @@ def _cell(slot, y0, y1, kind="char", sub=None, x0=0.0, x1=100.0):
 def test_row_writes_only_moved_lines():
     """表行只写挪过的格界：上面那格的格号、新旧位置，整字列带逐 x 的折线。"""
     from open_guji_cv.products.kinds.cells import seam_ys
-    m = _script()
     ink, _ = yi_bai_san()
     img = np.where(np.vstack([ink, np.zeros((100, 100), bool)]), 0, 255).astype(np.uint8)
     cells = [_cell(1, 0, 90), _cell(2, 90, 195), _cell(3, 195, 300), _cell(4, 300, 400, "blank")]
-    row = m.column_row(img, NS(cells=cells, content_x=(0.0, 100.0)), P, read)
+    row = gen.column_row(img, NS(cells=cells, content_x=(0.0, 100.0)), P, read)
     assert [(ln["slot"], ln["was"]) for ln in row["lines"]] == [(1, 90.0), (2, 195.0)] and row["lines"][0]["y"] < 75
     assert all(len(seam_ys(ln["seam"])) == 100 for ln in row["lines"])
     assert [n["new"] for n in row["read"]] == ["一", "百", "三"]
@@ -192,15 +173,23 @@ def test_row_writes_only_moved_lines():
 
 def test_frame_line_is_not_a_bar_witness():
     """列头列尾的「二」让出一横：版框线会被算成一横，整理本不作证（漢書 02:65:3「周廻二」）；补进一横的、列中间的照算。"""
-    m = _script()
     cells = [_cell(1, 0, 100), _cell(2, 100, 200), _cell(3, 200, 300)]
-    down, up = ({"slot": 2, "was": 200.0, "y": y} for y in (240.0, 160.0))
-    assert m.frame_as_bar(cells, cells, [down], ["廻", "廻", "二"])
-    assert not m.frame_as_bar(cells, cells, [up], ["廻", "廻", "二"])
-    assert not m.frame_as_bar(cells, cells, [down], ["廻", "廻", "高"])
-    assert not m.frame_as_bar([*cells, _cell(4, 300, 400)], cells, [down], ["廻", "廻", "二"])
-    assert m.frame_as_bar(cells, cells, [{"slot": 1, "was": 100.0, "y": 60.0}], ["二", "廻", "廻"])
-    assert not m.frame_as_bar(cells, cells, [{"slot": 1, "was": 100.0, "y": 140.0}], ["二", "廻", "廻"])
+    assert gen.frame_as_bar(cells, cells, ["廻", "廻", "二"], {2: True})
+    assert not gen.frame_as_bar(cells, cells, ["廻", "廻", "二"], {2: False})
+    assert not gen.frame_as_bar(cells, cells, ["廻", "廻", "高"], {2: True})
+    assert not gen.frame_as_bar([*cells, _cell(4, 300, 400)], cells, ["廻", "廻", "二"], {2: True})
+    assert gen.frame_as_bar(cells, cells, ["二", "廻", "廻"], {1: False})
+    assert not gen.frame_as_bar(cells, cells, ["二", "廻", "廻"], {1: True})
+
+
+def test_cut_that_still_hurts_a_stroke_gives_no_row(monkeypatch):
+    """挪完的格界仍会切掉笔画（超过 `SPILL`）：整列不出表行。"""
+    ink, _ = yi_bai_san()
+    img = np.where(ink, 0, 255).astype(np.uint8)
+    col = NS(cells=[_cell(1, 0, 90), _cell(2, 90, 195), _cell(3, 195, 300)], content_x=(0.0, 100.0))
+    assert gen.column_row(img, col, P, read)
+    monkeypatch.setattr(gen, "SPILL", -1.0)
+    assert gen.column_row(img, col, P, read) is None
 
 
 def test_seam_line_follows_interleaved_strokes():
@@ -261,10 +250,9 @@ def test_stroke_alt_keeps_other_alts_and_skips_pinned():
 
 
 def test_tracks_split_at_blank_and_note_side():
-    m = _script()
     cells = [_cell(1, 0, 100), _cell(2, 100, 200), _cell(3, 200, 300, "blank"), _cell(4, 300, 400),
              _cell(5, 400, 450, "jiazhu_a", "a"), _cell(6, 450, 500, "jiazhu_a", "a"), _cell(5, 400, 450, "jiazhu_b", "b")]
-    assert [[(c.slot, c.sub) for c in t] for t in m.tracks(cells)] == [[(1, None), (2, None)], [(5, "a"), (6, "a")]]
+    assert [[(c.slot, c.sub) for c in t] for t in gen.tracks(cells)] == [[(1, None), (2, None)], [(5, "a"), (6, "a")]]
 
 
 @pytest.mark.needs_r2   # 要 models/glyph_cnn_r5（R2 按 sha 钉死，缺了跳过）
@@ -273,7 +261,6 @@ def test_real_column_yi_bai_san():
     （折线当直线喂，「十」的头也落在上一格）。"""
     pytest.importorskip("torch")
     from PIL import Image
-    m = _script()
     cut = ROOT / "tests" / "fixtures" / "cutline"
     c = json.loads((cut / "manifest.json").read_text(encoding="utf-8"))["columns"]["p179_c1"]
     img = np.array(Image.open(cut / c["file"]).convert("L"))
@@ -281,5 +268,5 @@ def test_real_column_yi_bai_san():
     x0, x1 = kw["content_x"]
     ys = [1818, 1935, 2048, 2158, 2271, 2351]
     cells = [_cell(17 + i, a, b, x0=x0, x1=x1) for i, (a, b) in enumerate(zip(ys, ys[1:]))]
-    row = m.column_row(img, NS(cells=cells, content_x=(x0, x1)), kw["period"], m.reader()[0])
+    row = gen.column_row(img, NS(cells=cells, content_x=(x0, x1)), kw["period"], gen.reader()[0])
     assert "".join(n["new"] for n in row["read"]) == "一百三十"

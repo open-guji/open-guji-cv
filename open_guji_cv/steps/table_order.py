@@ -6,6 +6,9 @@
 写书文、取上下文的地方照它重排。
 
 字取收尾的第一候选（`glyph_final`，没有就 `glyph_analyzer`），再没有取 `glyph_match` 的第一候选。`enabled=false`（缺省）→ 产出空表。
+
+写了 `reader`（小字形库）时，每个字再拿原图认一遍，和 `glyph_match` 的候选合分、连前后字一起定（`impl/table/settle`），
+读序、分注都用合过的字；结果逐字写进 `table_order.reads`，不改第三、四步的产物，也不判放行。
 """
 from __future__ import annotations
 
@@ -14,9 +17,9 @@ from pydantic import BaseModel, model_serializer
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
 from ..core.table_cols import is_table_col, table_col_parts
-from ..impl.table import read_order
+from ..impl.table import count, read_order, settle
 from ..impl.table.cell_layout import Row
-from ..products.kinds.table_order import OrderCell, OrderLine, PageTableOrder
+from ..products.kinds.table_order import OrderCell, OrderLine, OrderRead, PageTableOrder
 
 PAIRS = "table_read_order_v1"
 UNKNOWN = "□"
@@ -30,9 +33,14 @@ class TableOrderParams(BaseModel):
     bare_notes: bool = False
     """这一册的注没有「師古曰」一类的起头（漢書 11 冊古今人表）：没有起头字的格照切字时分的，不一律当正文。"""
 
+    reader: str = ""
+    """小字形库名（`impl/table/reader`，同 `table_chars.reader`）：写了就每个字再认一遍、和 `glyph_match` 合起来定。空＝不认。空的不进参数 dump。"""
+
     @model_serializer(mode="wrap")
     def _drop_default(self, handler):
         d = handler(self)
+        if isinstance(d, dict) and not self.reader:
+            d.pop("reader", None)
         if isinstance(d, dict) and not self.enabled:
             d.pop("enabled", None)
             d.pop("pairs", None)
@@ -67,10 +75,11 @@ def _said(ctx: RunContext, page: int) -> dict[str, str]:
 @register_step
 class TableOrderStep(Step):
     spec = StepSpec(
-        id="table_order", title="表格格内读序（认出字以后重定）", version="1.0", unit="page",
-        consumes=("char_index", "table_layout"), optional_consumes=("glyph_match", "glyph_analyzer", "glyph_final"),
+        id="table_order", title="表格格内读序（认出字以后重定）", version="1.1", unit="page",
+        consumes=("char_index", "table_layout", "raw_page"), optional_consumes=("glyph_match", "glyph_analyzer", "glyph_final"),
         produces=("table_order",), params=TableOrderParams,
-        code_deps=("open_guji_cv.impl.table.read_order", "open_guji_cv.impl.table.cell_layout", "open_guji_cv.core.table_cols"),
+        code_deps=("open_guji_cv.impl.table.read_order", "open_guji_cv.impl.table.cell_layout", "open_guji_cv.impl.table.settle",
+                   "open_guji_cv.impl.table.reader", "open_guji_cv.impl.table.count", "open_guji_cv.impl.free.free_blocks", "open_guji_cv.core.table_cols"),
     )
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
@@ -87,12 +96,75 @@ class TableOrderStep(Step):
                 tab, row, tier, line = table_col_parts(col.col)
                 chars.setdefault((tab, row, tier), {})[line] = col.chars
         pairs, out = read_order.load(p.pairs), []   # type: ignore[attr-defined]
+        two = _again(ctx, page, chars, p.reader) if p.reader else {}   # type: ignore[attr-defined]
+        said |= {i: settle.form(max(m, key=m.get), a, b) for i, (a, b, m) in two.items() if m}
+        seqs: dict[tuple[int, int, int], list[str]] = {}         # 各格字位号，照读序
         for t in lay.tables:
             for cell in t.cells:
                 got = chars.get((t.tab, *cell.at))
                 if got and t.em:
-                    out += _cell(t.tab, cell, got, said, t.em, pairs, p.bare_notes)
-        return {"table_order": PageTableOrder(page=page, cells=out)}
+                    new = _cell(t.tab, cell, got, said, t.em, pairs, p.bare_notes)
+                    out += new
+                    ids = [i for ln in new[0].lines for i in ln.ids] if new else [r.id for ln in cell.lines for r in got.get(ln.line, [])]
+                    seqs[(t.tab, *cell.at)] = [i for i in ids if i in two]
+        reads = _reads(seqs, two, pairs)
+        return {"table_order": PageTableOrder(page=page, cells=out, reads=reads)}
+
+
+Two = dict[str, tuple[list, list, dict[str, float]]]        # 字位号 → 3a 的候选、小字形库的候选、合分
+
+
+def _again(ctx: RunContext, page: int, chars: dict, name: str) -> Two:
+    """本页表格每个字拿原图再认一遍，和 3a 的候选合分。"""
+    from ..impl.free.free_blocks import ink_mask
+    from ..impl.table import reader
+    recs = [r for lines in chars.values() for rs in lines.values() for r in rs]
+    gray = ctx.raw_page(page)
+    ink = ink_mask(gray if gray.ndim == 2 else gray.mean(axis=2).astype("uint8")) > 0
+    W = ink.shape[1]
+    boxes = [(max(0, int(W - r.bbox_page[2])), max(0, int(r.bbox_page[1])), int(W - r.bbox_page[0]), int(r.bbox_page[3])) for r in recs]
+    m = _opt(ctx, "glyph_match", page)
+    first = {r.id: [(c, float(s)) for c, s in r.candidates] for c in (m.columns if m else []) for r in c.chars}
+    out: Two = {}
+    for r, b in zip(recs, reader.read(name, [(ink, b) for b in boxes], raw=True), strict=True):
+        a = first.get(r.id, [])
+        out[r.id] = a, b, settle.merge(a, b) if a or b else {}
+    return out
+
+
+def _say(cs: list[str], v: tuple[int, bool] | None) -> None:
+    if v:
+        w = count.spell(*v)
+        cs[:len(w)] = w
+
+
+def _reads(seqs: dict[tuple[int, int, int], list[str]], two: Two, pairs) -> list[OrderRead]:
+    """各格的字照读序连起来定；打头的年数、月数再照左右邻格数一遍（`count`）。"""
+    marks = {at: [settle.firm(two[i][2], settle.agreed(*two[i][:2])) for i in ids] for at, ids in seqs.items()}
+    first = {at: settle.settle(m, pairs) for at, m in marks.items()}
+    raw = {at: list(cs) for at, cs in first.items()}
+    for at, cs in first.items():
+        _say(cs, count.spoken([two[i][2] for i in seqs[at]], cs))                    # 念不通的数（「三一二月」），先换成念得通的
+    said = {at: count.parse(cs) for at, cs in first.items()}
+    out = []
+    for (at, ids), want in zip(seqs.items(), count.expect(list(seqs), [s and s[:2] for s in said.values()]), strict=True):
+        cs = first[at]
+        if cs != raw[at]:
+            _say(cs := list(raw[at]), count.spoken([two[i][2] for i in ids], raw[at], want))
+        elif want and (said[at] or (0, 0))[:2] != want[0]:
+            for w in want:                                                          # 邻格说的数，挑换得成的
+                new = settle.settle(count.nudge(marks[at], w), pairs)
+                if (got := count.parse(new)) and got[:2] == w:
+                    cs = new
+                    break
+        for i, c in zip(ids, cs, strict=True):
+            a, b, m = two[i]
+            if not c:
+                continue
+            rest = [s for k, s in m.items() if k != c]
+            out.append(OrderRead(id=i, char=settle.form(c, a, b), gap=round(m[c] - max(rest), 3) if rest else 9.0,
+                                 same=settle.agreed(a, b) == c))
+    return out
 
 
 def _cell(tab: int, cell, got: dict[int, list], said: dict[str, str], em: float, pairs, bare: bool = False) -> list[OrderCell]:

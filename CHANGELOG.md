@@ -3,6 +3,44 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下追加条目。
 
+## [未发版]
+
+## [0.12.57] - 2026-12-29
+
+> 紧接 `v0.12.56`，**要配新底库 `b54`**（`v0.12.56` 说要的 b54 一直没出，就按本版提交出，`v0.12.56` 不要配它；`variants.pairkind.tsv`、`shape_pairs.json`、`v2.json`、`never_group.json` 又改了：形近字线 𮤚/隱隐、傅𫝊、懐懷、既旣、康熙05 等补登）。**指纹变更：`char_decide`、`group_decision`、`glyph_near`、`glyph_vis`、`glyph_analyzer`、`glyph_final`、`table_chars`、`table_order` 起过期**（随三史统一重跑；表格两步缺省关、没有书开）。含：印章通道护栏放宽（CV0）、`engine` 第二轮优化 #3061/#3046（CV4）、表格 6–15 轮（CV2）、形近字补登、`unknown-param-stop`（GM）。
+
+- PATCH（CV2 12-29，表格第十五轮：定字读出来不成数的，换成念得通的数；**指纹变更：`table_chars`、`table_order` 起过期**，缺省关、没有书开）：年表、月表格里「三一二月」「士二」「二士七」这类念不通的数，在候选字里找念得通、分掉得最少的（`count.spoken`）；邻格说的两个数挨个试，不再只试第一个。史記 11 冊整链一遍全对 96.03%→96.38%，13 冊不变。设计 5.20。
+- PATCH（CV2 12-29，用户令：笔画归属与「一二三」清旧代码、理文档；**指纹变更：无**，`cell_shrink` 已登记等价）：删没人用的手工出表与点漏脚本 `scripts/read_alt_cells.py`，连同 `stroke_owner` 里只给它用的 `lost_strokes`、`orphan_strokes`、`page_frame_bands` 等函数和常量（出表由管线自动跑，要单独出表用 `guji-cv stroke-moves <册>`）；`frame_as_bar` 去掉按直线方向猜的老路。`doc/2-切字/笔画归属.md` 重写成现行做法，v1–v4 的评测记录搬到 `doc/archive/research/`。
+- PATCH（CV4 12-29，#3061，`engine` 第二轮数据驱动优化；**指纹变更：`char_decide`、`cell_state`、`group_decision` 起过期**）：基于 `v0.12.56` 双书 `6,448` 金标格（`wrong_admit=0`）`9/9` 误拦归因，精确收敛其中 `7/9`：① 混合形状/字组闸门（`rare_ref_sparse`、`rr_shape`、`wu_shape`、`hou_shape`、`part_shape`、`pair_shape`、`book_knn`、`near_knn`、`p_ref`、`fold`）的活跃 `+` 动作纳入 `trail_plus_supports`，修复 `near_knn → hold:no_support`（全唐文 `124:1:18 荷`）；② `coord_conflict` 对齐 `seed_admit_cell.py:304` 原语义，仅在 `base_admit=True`、`channel=="ref_lib"`、`lib_top == ref == pick`、`lib_verdict=="same"` 且 `lib_gap >= 0.03` 时豁免（全唐文 `5` 格 + 四库总目 `1` 格），其余场景维持 `HARD_VETO`。不改 `SeedAdmitParams` / `params_hash`。
+- PATCH（CV4 12-29，#3046，过期风险清理与 `policy_audit` 遥测；**指纹变更：`char_decide`、`cell_state`、`group_decision` 起过期**）：① `cell_signals.py` 改为按 `trail` 最后动作记录 `risk:*`（`_LOCKED_TRAIL_GATES` 永久保留），修复此前 `#3038` 非锁定 `minus_gates` 清理被绕过的 Bug；② `ref_lib_diff` 移入 `_EARLY_CHANNEL_DOUBTS`；③ `admit_policy.py` 在 `0→1` 放宽格补写 `decision_trace.reason`；④ `eval/decide_bench/score.py` 与 `eval/benches/decide.py` 透传 `policy_*` 指标与 `extra["policy_audit"]` 查准矩阵。`#32781` 实测首份 `policy_audit`：`0→1` 为 `2/2` 放对，`1→0` 为 `3/3` 拦住·首选对。
+- PATCH（形近字线 12-29，用户定；**要配新底库**；**指纹变更：代码 0 步；册改钉新底库后读语料的步起过期**）：用户把 𮤚 加进 闗關 组，隱、隐 加进 隠𨼆 组，并要求多字的组合并。字对关系表补 關𮤚、闗𮤚、関關（V），登记表 1,434 组；登记表新加派生字段 `families`：同字字对连起来 3 字以上的家族 65 个（横跨 157 组），只给选字页、训练取候选写法用，判法、组 id、模型不变。另：`groups/pair_thresholds.py` 与 `build_pair_clf.py --per-pair-thresholds` 按对定给字门槛（用户 12-29 定异义从严、异形放宽），判字代码不变，等组共用模型重建发布后生效。
+- PATCH（CV2 12-29，表格第十四轮：图边没有版框的边线、国名左边的数、粘成一块的两个字；**指纹变更：`table_chars`、`table_order` 起过期，`border_detect` 的出口闸开了 `table_grid` 的也过期**，都缺省关、没有书开）：图边没有版框的那一侧，离图边近的断续竖线不再当内框线残段丢掉（`grid._page_wide`）；先写国名再写数的格，照邻格数数时看左边那一行（`reader.by_count`）；粘成一块的两个字，正倒都试拆再定是不是倒的，拆成两个字好一点就换（`reader.PAIR`）。设计 5.19。
+- PATCH（CV2 12-29，表格第十三轮：照左右邻格数数、连着字的末横不抹；**指纹变更：`table_chars`、`table_order` 起过期**，缺省关、没有书开）：年表、月表同一横栏的数一格比一格多一，叠紧认不通的借左右邻格的数来断、来认（`impl/table/count`）；「王」「五」「四」离格线近的末横，连着字又不在格边上的留下（`table_cut._joined`），格边定在末横上的看线在哪儿给回（`_last_strokes`）；上下两格挨着的两个字，合起来不更像一个字就不并（`_one_across`）。设计 5.18。
+- PATCH（CV2 12-29，表格第十二轮：不凭空多出「一」；**指纹变更：`table_chars` 起过期**，缺省关、没有书开）：虚线、断线的一段不再当成「二」「三」的末横留下（`table_cut._strokes`）；年月数整叠重断时，头上不新拆出「一」，免得「月」变成「一月」（`reader.numbers`）。设计 5.17。
+- PATCH（CV2 12-29，表格第十一轮：单独的「二」「三」「五」不丢横，定字换大一号的字形库；**指纹变更：`table_chars`、`table_order` 起过期**，缺省关、没有书开）：贴着格边的头一横、末横照整笔的样子认；`table_order.reader` 换成 `table_reader_v2`，收进表格金标的字块（验收页除外），验收页首选字对 97.9%→99.0%。建库脚本 `scripts/table_judge/grow_reader.py`。设计 5.16。
+- PATCH（CV2 12-29，表格第十轮：竖着叠紧的年月数整叠断开；**指纹变更：`table_chars` 起过期**，缺省关、没有书开）：「三十五月」一类按数的读法整叠一起断（`reader.numbers`）；清线时格外的粗版框不再当笔画。史記 11 冊叠数字最多的 16 页，1,574 格字框全对的 1,442→1,454（救 13 坏 1）；别的页差不多不变。设计 5.15。
+- PATCH（CV2 12-29，表格第九轮：整栏、整页没有格的；**指纹变更：`table_chars` 起过期，`border_detect` 的出口闸开了 `table_grid` 的也过期**，都缺省关、没有书开）：靠边一栏横线零星的并回表，栏距量成两倍的减半，整页都是虚线的照邻页定；数格里的墨只看这一格的范围，密表页定线快近四成、结果不变。设计 5.14。
+- PATCH（CV2 12-29，表格第八轮：认淡竖线、矮格里的「二」「五」不丢笔；**指纹变更：`table_chars` 起过期，`border_detect` 的出口闸开了 `table_grid` 的也过期**，都缺省关、没有书开）：史記 11 冊首次整链跑，照看图归出的错因改。竖线印成虚点的，看沿线左右空不空来认（`page_rows.page_vlines`）；格边带里量粗细改看整笔（`_strip_band`），「二」的头一笔不再当格线残段（`lanes.drop_remnants`）；补漏门槛放宽一档。设计 5.13。
+- PATCH（CV2 12-29，表格第七轮：借邻页定淡线、补订口一栏；**指纹变更：`table_chars` 起过期，`border_detect` 的出口闸开了 `table_grid` 的也过期**，都缺省关、没有书开）：① `table_chars` 加参数 `borrow`（开步时缺省 8）：同一张表各页栏高一样，本页横线印得太淡、漏了的，照前后 8 页共有的横线位置补（`impl/table/page_rows` 的 `common_shapes`、`_as_like`）。② 订口一侧没有版框、横线一直画到图边的，最后一栏也出格（`impl/table/grid._open_sides`）。814 页逐页比：34 页变好，没有变差的。见设计文档 5.12。
+- PATCH（CV2 12-29，表格第六轮：断线补齐、末笔不丢、形近字看上下文；**指纹变更：`table_chars`、`table_order` 起过期，`border_detect` 的出口闸开了 `table_grid` 的也过期**，都缺省关、没有书开）：史記 12 冊 120 页整链跑一遍，照错因改四样。① 定线（`impl/table/page_rows`）：漏一条线时栏距不再误取成两倍；只剩一条实线也能凭虚线量栏距；印得断续的页，一长串等距的线里零星缺的照等距补。② 去虚线（`table_cut._drop_dashes`）：只去版框边上的内框线和排成一行的断线，贴着格边的「三」末笔不再丢。③ 补漏（`reader`）：一个字大小、明显比第二像的，像到 0.78 就补。④ 两路合分（`settle`）：前后字连写加重，两路都认准的字不受影响。整格全对：12 冊 82%→90%，13 冊 91%→94%。定线提速四成，结果不变。分数见设计文档 5.11。
+
+- PATCH（CV2 12-29，表格的字两路合起来定；**指纹变更：`table_order` 起过期**，缺省关、没有书开；`table_chars` 只改了小字形库读出时的归一写法，结果不变）：`table_order` 加参数 `reader`（版式 `grid_table` 里开成 `table_reader_v1`），每个字拿两部书的小字形库再认一遍，和 `glyph_match` 合分、连前后字定字，逐字写进 `table_order.reads`（`impl/table/settle`）。史記 13 冊首选对 95.2%→98.6%，整链全对的格 80.0%→90.7%（验收页 76.0%→86.5%）。不判放行。见 `doc/design/表格处理-CV1到4步.md` 5.10
+
+- PATCH（CV2 12-29，表格格内切字：补居中大字、去格线残段；**指纹变更同下一条**）：史記 13 冊整链跑一遍后，照看图归出的错因改 `impl/table/reader`：压着小字没框上的居中「一」「八」「二」补上，有字的格里框进的格线残段丢掉。喂标准格框，框全对的格：史記 13 冊 1,208→1,223，调参页 2,386→2,389，都没有弄坏一格。见 `doc/design/表格处理-CV1到4步.md` 5.9
+
+- PATCH（CV2 12-29，表格格内切字提速四成；**指纹变更：`table_chars`、`table_order` 起过期**，两步都缺省关、没有书开）：判官和认字网络把卷积、归一并成一层（分数只差百万分之几）；逐刀试切只重切不踏实的那几叠、同一个框只问一次；`table_chars` 登记成可以几页同时跑（`core/parallel.py`）。喂标准格框，字框和读序都对的格：调参页 2,370→2,369 格，史記 11 冊最挤的 13 页 995→994 格；单核每页约 12 秒→7 秒。
+
+- PATCH（CV2 12-29，表格三步接进默认链；**指纹变更：无**，没有书开）：默认链加版式 `grid_table`（有格网、册里有表格页）：正文各步与 `grid` 相同，多 `table_chars`（格内切字）和 `table_order`（认出字以后重定读序、分注），`border_detect_gate.table_grid` 等三个开关在版式里一起开。册配置写 `layout: grid_table`、`page_kinds.table`／`table_cols` 点名表格页就能用；试跑不改册配置：`guji pipeline guji_default <册> --override '{"layout":"grid_table"}'`。骨架多一个槽位 `tables`（4e，缺省空）。
+
+- PATCH（GM 12-29，CV0 签；**指纹变更：无**）：配置里写了 cv 不认的参数键，`resolve_params` 停跑并点名（`core/unknown_params.py`）。以前静默丢掉。退役表里的键照旧（值同丢掉、值不同报错）。`scripts/switch_audit.py` 的 `UNKNOWN` 行改成同一口径。应急放行：环境变量 `GUJI_UNKNOWN_PARAMS=warn`。
+
+- PATCH（CV0 12-29；**指纹变更：无**，`check_fp_change` 0 步变）：补登 0.12.12 删掉却没进退役表的 `align_ref.coord_consensus_not_same`、`context_decide.consensus_as_unsure`（写 true 照读，写别的值报错）。页级开关表里的退役键值和固定值不同时，从报错停跑改成提示后忽略（书配置各层照旧报错）。
+- PATCH（CV2 12-29，表格格内切字：认了字以后补漏；**指纹变更同下一条**）：切完认过一遍以后再修三样：空格子里的格线残段清掉，左右并成一个框的分开，清清楚楚没框的字补上（`impl/table/reader` 的 `is_scrap`、`beside`、`missed`）。喂标准格框，字框和读序都对的格：调参页 96.2%→96.7%，验收页 96.2%→96.4%，史記 11 冊最挤的 13 页 85.5%→85.7%。见 `doc/design/表格处理-CV1到4步.md` 5.9
+
+- PATCH（CV2 12-29，表格格内切字：认不出就拆开再认；**指纹变更：`table_chars`、`table_order` 起过期**，两步都缺省关、没有书开）：「汝南」「二十五」这类连笔叠成一块的，判官当成一个字；切完拿两部书自己的字形库认一遍，认不出的换切点再认，拆开各自像字、又连得成话才换（`impl/table/reader`，模型 `table_reader_v1`，参数 `table_chars.reader`，写空不认）。喂标准格框，字框和读序都对的格：调参页 95.8%→96.2%，验收页 96.1%→96.2%，史記 11 冊最挤的 13 页 81.4%→85.5%。见 `doc/design/表格处理-CV1到4步.md` 5.9
+
+- PATCH（CV2 12-29，表格格内切字：第二版判官；**指纹变更：`table_chars`、`table_order` 起过期**，两步都缺省关、没有书开）：判官看得见字身多大、窗放大到 64、训练多放它看走眼的框（模型 `table_one_char_v2`）；挑出来不踏实的格逐刀试切（`cell_layout.restack`）；混进格里的版框黑条先去掉（`drop_bars`）。喂标准格框，字框和读序都对的格：调参页 94.7%→95.8%，验收页 95.8%→96.1%，史記 11 冊最挤的 13 页 68.6%→81.4%。单核每页约 4 秒→9 秒。见 `doc/design/表格处理-CV1到4步.md` 5.7
+
 ## [0.12.56] - 2026-12-29
 
 > 紧接 `v0.12.55`。**放行缺省模式切至 `engine`**（`admit_policy.DEFAULT_MODE = "engine"`，可设 `GUJI_ADMIT_POLICY_MODE=compat` 秒级回退）。**要配新底库 `b54`**（`variants.pairkind.tsv`、`shape_pairs.json`、`v2.json` 更新了 `夶𡘋`、`傅𫝊`），钉了底库的册升级后须改钉。指纹变更：`column_warp`、`char_decide`、`cell_state`、`group_decision`、`table_chars`、`table_order` 起过期。

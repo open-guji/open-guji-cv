@@ -381,6 +381,13 @@ def main() -> None:
         out["group_char"] = (g or {}).get("char") or (g or {}).get("pick")
         gm = d.get("gm") or {}
         out["truth_in_cands"] = any(same(c[0], t) or is_var(c[0], t) for c in (gm.get("candidates") or [])) if gm else None
+        dt = ev.get("decision_trace") if isinstance(ev.get("decision_trace"), dict) else None
+        if dt and dt.get("mode"):
+            out["pol_mode"] = dt.get("mode")
+            out["pol_compat"] = dt.get("compat")
+            out["pol_shadow"] = dt.get("shadow")
+            out["pol_reason"] = dt.get("reason")
+            out["pol_ind_n"] = dt.get("ind_n")
         return out
 
 
@@ -450,6 +457,24 @@ def main() -> None:
             print(f"{bk}\t" + "\t".join(str(c[k]) for k in ["4a", "4b", "4c", "4d", "收尾", "上游3", "切分", "排除名单"]))
         wl = collections.Counter((r["book"], r["errloc"]) for r in rows if r["outcome"] == "放错字")
         print("放错字的错因位置：" + ("，".join(f"{b}·{k}×{n}" for (b, k), n in sorted(wl.items())) or "无"))
+        _tr = [r for r in rows if r.get("pol_mode")]
+        if _tr:
+            _modes = dict(sorted(collections.Counter(str(r["pol_mode"]) for r in _tr).items()))
+            _o10: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+            _o01: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+            for r in _tr:
+                _rs = str(r.get("pol_reason") or "unknown")
+                if r.get("pol_compat") is True and r.get("pol_shadow") is False:
+                    _o10[_rs][r["outcome"]] += 1
+                elif r.get("pol_compat") is False and r.get("pol_shadow") is True:
+                    _o01[_rs][r["outcome"]] += 1
+            _n10 = sum(sum(v.values()) for v in _o10.values())
+            _n01 = sum(sum(v.values()) for v in _o01.values())
+            print(f"【策略引擎】traced={len(_tr)} modes={_modes} 1→0={_n10} 0→1={_n01}")
+            for _rs, _oc in sorted(_o10.items(), key=lambda kv: -sum(kv[1].values())):
+                print(f"  1→0 {_rs}: {sum(_oc.values())} {dict(sorted(_oc.items()))}")
+            for _rs, _oc in sorted(_o01.items(), key=lambda kv: -sum(kv[1].values())):
+                print(f"  0→1 {_rs}: {sum(_oc.values())} {dict(sorted(_oc.items()))}")
 
     if a.out:
         Path(a.out).write_text("".join(json.dumps({k: v for k, v in r.items() if not k.startswith("_")}, ensure_ascii=False) + "\n" for r in rows))

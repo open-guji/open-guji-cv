@@ -11,6 +11,7 @@
 | 收尾 | `char_decide`（旧名 `seed_admit`，新旧名并认，见 [pending_reason.md](pending_reason.md)） | 每格最后判断：自动放行（带通道）或落人审（带待审原因）；进库走裁定事件 |
 | 按需候选 | `glyph_candidate_late` | 3c 按需候选（2026-12-21，CV3）：放在 `char_decide` 之后，只给「未放行＋放行通道不在强通道名单」的格（规则 `post_decide_v2`，强通道＝match_ref）算 3c，页头 `trigger` 记触发集合，判缺走 `PageCand.expects`；缺省关，与全格 3c（`glyph_candidate`）书层二选一。方案与约定见 ai-team `domain/CV/CV3/3c按需触发-2026-12-21/3c规则.md` |
 | 候选合并 | `glyph_final` | 把按需 3c 并进收尾：同一个 `merge_cell` 重合触发格，产物同收尾（带 `evidence.c`／`cand_src`）；缺省关，随按需 3c 开 |
+| 表格读序和注 | `table_order`（只有 `grid_table` 版式放） | 认出字以后，表格每格重定读序、分正文和注，只记要改的格（`table_order`）；见 [表格处理](../design/表格处理-CV1到4步.md) 第五节 |
 | gate | `decide_gate` | **只检测、不判断**（2026-11-28）：读第四步全部产物，每页出检测清单（`fail`／`flag` 两级）；不改任何格、不挡别的步骤、不进任何步骤的指纹。挂在 `char_decide` 出口，永远最后跑；检测项见 [decide_gate.md](decide_gate.md) |
 
 - **子步、收尾与 gate 的划分（2026-11-28 用户定）**、与现有代码的对应、分期：[子步.md](子步.md)。4c、4d 已是独立 Step 且缺省开（2026-11-28 Sheldon 定，收尾必需上游）、gate 缺省关；验收按 [../验收标准.md](../验收标准.md)。
@@ -87,4 +88,5 @@ Step `group_decision`，产物 kind `group_decision`（`products/kinds/group_dec
 - **4a 补位**：`align_ref.page_fill`／`title_whole_match`／`anchor_neighbor`（缺省关，见 [步骤与产物.md](步骤与产物.md)）；逐列本整页错一列单独记原因。
 - **评测口径（12-14）**：decide-bench 按本书码位表规范化金标字与产物字再比；旧基线（含 [基线-2026-11-28.md](基线-2026-11-28.md)）不可直比。
 - **放行标准与证据口径**（12-16 Sheldon 定：翻转格全点、合并证据 ≤0.2%、按通道 ≥30 格零错）：[放行标准.md](放行标准.md)。
-- **仍未做**：收尾置信度（`子步.md` P4）；通道总表；按通道的放行抽查金标。缺口与学习式放行的设想见上面的现状梳理。
+- **声明式策略引擎（`v0.12.56` 起缺省 `engine` 模式，12-29 CV4）**：`admit_policy.DEFAULT_MODE = "engine"`（支持 `GUJI_ADMIT_POLICY_MODE=compat|engine_tight` 秒级回退），含 4 层求值、`decision_trace` / `policy_audit` 查准遥测、`#3046` 过期 `trail` 风险清理与 `ref_lib_diff`、`#3061` 混合通道 `+` 支持与强 `ref_lib` `coord_conflict` 豁免，详见 [策略引擎.md](策略引擎.md)。
+- **仍未做**：收尾置信度（`子步.md` P4）；通道总表；按通道的放行抽查金标；可训练评分器 `v3-char` 硬闸试点条件见 [策略引擎.md](策略引擎.md)。

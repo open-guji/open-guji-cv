@@ -65,7 +65,7 @@ def test_no_v_row_bridges_two_semantic_classes_through_a_member():
     from open_guji_cv.clustering import variants as vm
     from open_guji_cv.pair_kind import V, load_pair_kinds
     # 查证过两个类本来就是同一个字、连起来没错的，逐对写明出处：
-    same_word = {frozenset("隷𨽾"), frozenset("鄽𫑮")}      # 鄽 自动归 廛，𫑮 自成一类；玉篇「廛亦作鄽」，汉典 𫑮 同 㕓（廛），都是 廛（hanzi 12-28 查证）。𨽾 自动归 隸，隷 自成一类；教育部 隷 是 隸 的异体，漢語大字典 𨽾 同隷（hanzi 12-28 查证）
+    same_word = {frozenset("隷𨽾"), frozenset("鄽𫑮"), frozenset("闗𮤚")}      # 鄽 自动归 廛，𫑮 自成一类；玉篇「廛亦作鄽」，汉典 𫑮 同 㕓（廛），都是 廛（hanzi 12-28 查证）。闗 自动归 關，𮤚 自成一类；漢語大字典、教育部（A04398）𮤚 是 關 的异体，都是 關（Sheldon 12-29 定 𮤚 进 闗關 组）。𨽾 自动归 隸，隷 自成一类；教育部 隷 是 隸 的异体，漢語大字典 𨽾 同隷（hanzi 12-28 查证）
     base: dict[str, str] = {}
     vm._read_tsv(vm.DEFAULT_AUTO_PATH, base)
     vm._drop_never(base, vm.never_group_pairs())

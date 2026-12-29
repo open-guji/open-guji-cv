@@ -1123,9 +1123,9 @@
   },
   {
    "kind": "table_one_char",
-   "path": "models/table_one_char_v1/model.pt",
-   "size": 345015,
-   "sha256": "0b998fae08a1625e27d816a14f62ee3c0dfa3768371ea4aac2563274d2da3d31",
+   "path": "models/table_one_char_v2/model.pt",
+   "size": 1012909,
+   "sha256": "05cb71a928a386deb9b5176cf656a927beffebb374758f6c90839066e59422ac",
    "level": "group",
    "owner": "wenyuange"
   },
@@ -1134,6 +1134,38 @@
    "path": "models/table_read_order_v1/pairs.npz",
    "size": 1928696,
    "sha256": "29fc2b228ab8dda383aa080e931cbac83c8d67bab416f7c7e816739be9fd0692",
+   "level": "group",
+   "owner": "wenyuange"
+  },
+  {
+   "kind": "table_reader",
+   "path": "models/table_reader_v1/bank.npz",
+   "size": 3011884,
+   "sha256": "24282c99a72fdf4aa358350a74987915f68dd35016728ac40bceb4576f67bea3",
+   "level": "group",
+   "owner": "wenyuange"
+  },
+  {
+   "kind": "table_reader",
+   "path": "models/table_reader_v1/net.pt",
+   "size": 3774877,
+   "sha256": "fa31c54dadbc495a9c1c1ae5d24e116f276eac4ec0f56963b9bb39810a7325e0",
+   "level": "group",
+   "owner": "wenyuange"
+  },
+  {
+   "kind": "table_reader",
+   "path": "models/table_reader_v2/bank.npz",
+   "size": 8786621,
+   "sha256": "92ede5a371c317e2f1255f88d71e1af37c8b74a25b08cda49a76fa00111bd112",
+   "level": "group",
+   "owner": "wenyuange"
+  },
+  {
+   "kind": "table_reader",
+   "path": "models/table_reader_v2/net.pt",
+   "size": 3774877,
+   "sha256": "fa31c54dadbc495a9c1c1ae5d24e116f276eac4ec0f56963b9bb39810a7325e0",
    "level": "group",
    "owner": "wenyuange"
   }

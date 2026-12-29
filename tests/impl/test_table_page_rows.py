@@ -91,7 +91,7 @@ def test_two_solid_rows_give_the_pitch_when_frames_agree():
     g = _page(rows=want[:2])
     for y in want[2:]:
         for x in range(60, W - 120, 100):
-            g[y:y + 3, x:x + 30] = 0
+            g[y:y + 3, x:x + 35] = 0
     _, r = _rows(g)
     assert all(_near(x[3], want) for x in r)
 
@@ -111,6 +111,19 @@ def test_double_height_row_is_not_split():
     rows = [y for y in ROWS if y != ROWS[4]]
     _, r = _rows(_page(rows=rows))
     assert all(_near(x[3], rows) for x in r)
+
+
+def test_lone_line_reduced_to_dots_is_filled_when_the_page_is_worn():
+    """别的线都断断续续的页，中间一条只剩几个墨点：照等距补上。"""
+    g = _page(rows=[])
+    for y in ROWS:
+        for x in range(60, W - 120, 100):
+            if y != ROWS[4]:
+                g[y:y + 3, x:x + 75] = 0
+    for x in (300, 640, 1300):
+        g[ROWS[4]:ROWS[4] + 3, x:x + 6] = 0
+    _, r = _rows(g)
+    assert all(_near(x[3], ROWS, 8) for x in r)
 
 
 def test_heavy_strokes_in_text_are_not_lines():
@@ -176,10 +189,10 @@ def test_no_frame_page_does_not_raise(bad):
 def test_strips_outside_the_image_have_no_line():
     """表带一头伸出图外时，那一截按没有线算，不报错。"""
     ink = np.zeros((300, 200), np.uint8)
-    core = PR._core(ink)
+    see = PR._seen(ink)
     sc = PR._sc(200)
-    assert PR.refine(ink, core, -30, -10, 100.0, 0.0, sc, 12)[2] == 0.0
-    assert PR.refine(ink, core, 198, 240, 100.0, 0.0, sc, 12)[2] == 0.0
+    assert PR.refine(see, -30, -10, 100.0, 0.0, sc, 12)[2] == 0.0
+    assert PR.refine(see, 198, 240, 100.0, 0.0, sc, 12)[2] == 0.0
     assert PR.row_profile(ink, 200, 240, 50, 60, sc).tolist() == [0.0] * 10
 
 
@@ -221,6 +234,47 @@ def test_broken_vertical_line_counts_when_it_never_crosses_text():
     assert [x[2] for x in r] == [1, 2]
 
 
+def test_edge_strip_with_few_rows_and_a_text_stroke_joins_the_table():
+    """靠边一栏只有两条横线看得清，又有三条字的长横：不自成一块，并进旁边的表，横线照旁边的。"""
+    g = _page(vx=(700, 1200, 1500))
+    for i, y in enumerate(ROWS):
+        if i not in (1, 8):
+            g[y:y + 3, 1503:W - 52] = 255
+            for x in range(1510, W - 60, 40):
+                g[y:y + 3, x:x + 16] = 0
+    for y in (700, 1100, 1500):
+        g[y:y + 4, 1520:1725] = 0
+    t, r = _rows(g)
+    assert [x[:3] for x in r] == [("table", 1, 1), ("table", 1, 2), ("table", 1, 3), ("table", 1, 4)]
+    assert _near(r[0][3], ROWS, 6)
+
+
+def _dots(g, x, on, step, y0=72, y1=H - 72):
+    """竖线印成一段一段：每 `step` 像素里留 `on` 像素。"""
+    g[y0:y1, x:x + 3] = 255
+    for y in range(y0, y1, step):
+        g[y:y + on, x:x + 3] = 0
+
+
+def test_vertical_line_worn_to_dots_counts_when_both_sides_are_clear():
+    g = _page()
+    _dots(g, 900, 26, 58)                                                           # 连续率不到一半
+    t, r = _rows(g)
+    assert [x[:3] for x in r] == [("table", 1, 1), ("table", 1, 2)]
+    for y in range(110, H - 200, 45):                                               # 同样断续，左右都挨着墨：是字的竖笔
+        g[y:y + 30, 860:896] = 0
+    t, r = _rows(g)
+    assert len(r) == 1
+
+
+def test_worn_line_beside_a_wrong_frame_is_kept():
+    """最左一栏很窄、那条竖线有点断：外侧还有一条真线，就不是贴着版框的内框线残段。"""
+    g = _page(vx=(85, 240, 1000))
+    _dots(g, 240, 38, 50)
+    t, r = _rows(g)
+    assert [x[0] for x in r] == ["table"] * 3
+
+
 def test_stray_row_in_a_single_strip_returns_to_the_middle():
     """只有一栏时，某条淡线贴到了旁边的长横上：回到上下两条的正中近处重找。"""
     g = _page(vx=())
@@ -229,3 +283,91 @@ def test_stray_row_in_a_single_strip_returns_to_the_middle():
     g[y - 20:y - 12, 300:1500] = 0
     _, r = _rows(g)
     assert len(r) == 1 and _near(r[0][3], ROWS, 6)
+
+
+# ---- 借邻页的横线位置（`like`）----
+
+NARROW = [180 + 92 * i for i in range(26)]                 # 26 条、栏距 92
+
+
+def _shape(rows):
+    return PR.shapes(export(_page(rows=rows), declared=True))[0]
+
+
+def _worn(rows, keep):
+    """只有 `keep` 这几条还看得见，也断断续续（七成有墨），别的印没了。"""
+    g = _page(rows=[])
+    for i in keep:
+        for x in range(60, W - 60, 50):
+            g[rows[i]:rows[i] + 3, x:x + 35] = 0
+    return g
+
+
+def test_worn_page_takes_rows_from_its_neighbours():
+    g = _worn(NARROW, (3, 4, 5, 6, 12, 19, 20, 21, 23))
+    like = [_shape(NARROW)]
+    assert not all(_near(x[3], NARROW) for x in _rows(g)[1])                        # 自己定不全
+    _, r = _rows(g, like=like)
+    assert all(_near(x[3], NARROW, 8) for x in r)
+
+
+def test_page_of_dashes_only_becomes_a_table_with_its_neighbours():
+    """整页都是断续的虚线，自己认不成表；邻页是同一张表，照它的样子定。邻页的样子合不上的，照旧不是表。"""
+    g = _page(vx=(), rows=[])
+    for y in ROWS:
+        for x in range(60, W - 60, 60):
+            g[y:y + 3, x:x + 27] = 0
+    assert all(k != "table" or not _near(h, ROWS, 8) for k, _, _, h in _rows(g)[1])
+    r = _rows(g, like=[_shape(ROWS)])[1]
+    assert [x[0] for x in r] == ["table"] and _near(r[0][3], ROWS, 8)
+    odd = [250 + 170 * i for i in range(12)]
+    assert _rows(g, like=[_shape(odd)])[1] == _rows(g)[1]
+
+
+def test_dashes_halfway_between_solid_lines_halve_the_pitch():
+    """实线隔一条才有一条，中间的都是虚线：栏距按虚线算，一条也不漏。中间没有线的，是真的那么高。"""
+    rows = [300 + 100 * i for i in range(19)]
+    g = _page(rows=rows[::2])
+    assert all(_near(x[3], rows[::2]) for x in _rows(g)[1])
+    for y in rows[1::2]:
+        for x in range(60, W - 60, 60):
+            g[y:y + 3, x:x + 18] = 0
+    assert all(_near(x[3], rows, 6) for x in _rows(g)[1])
+
+
+def test_other_layouts_are_not_borrowed():
+    fine = [int(200 + 100 * i) for i in range(23)]                                  # 邻页栏数多一倍，本页印得清楚
+    g = _page()
+    assert _rows(g, like=[_shape(fine)])[1] == _rows(g)[1]
+    odd = [250 + 170 * i for i in range(12)]                                        # 合不上
+    assert _rows(g, like=[_shape(odd)])[1] == _rows(g)[1]
+
+
+def test_shape_needs_two_neighbours_that_agree():
+    a, b = [0.1, 0.3, 0.5, 0.7, 0.9], [0.12, 0.32, 0.52, 0.72, 0.92]
+    c = [0.1, 0.3, 0.55, 0.7, 0.9]
+    assert PR.same_shape(a, b) and not PR.same_shape(a, c) and not PR.same_shape(a, a[:4])
+    assert len(PR.common_shapes([[a], [b], [c]])) == 1
+    assert PR.common_shapes([[a, a], [c]]) == []
+
+
+def test_last_strip_runs_to_the_open_page_side():
+    """订口一侧没有版框，横线一直画到图边：最后一栏也要出格；版框外的白边不算一栏。"""
+    full = _page(vx=(500, 900, 1300))
+    g = full[:, 300:]                                                               # 左边切在一栏当中，没有版框
+    t, r = _rows(np.ascontiguousarray(g))
+    assert [x[0] for x in r] == ["table"] * 4 and all(_near(x[3], ROWS) for x in r)
+    wide = np.full((H, W + 200), 255, np.uint8)
+    wide[:, 200:] = full
+    assert len(_rows(wide)[1]) == 4
+
+
+def test_worn_last_line_beside_the_open_page_side_is_kept():
+    """版心那一侧图边没有版框：离图边近的断续竖线就是表的边线，不是内框线的残段；表格不画到版心里。"""
+    g = _page(vx=(500, 900), x1=1300)[:, :1330].copy()
+    for y in range(72, H - 72):                                                     # 边线一段段断开，离图边 30 px
+        if (y // 10) % 16 < 9:
+            g[y, 1300:1303] = 0
+    t, r = _rows(np.ascontiguousarray(g))
+    right = max(g.shape[1] - 1 - min(q[0] for q in c["quad"]) for s in t["strips"] for c in s["cells"])
+    assert [x[0] for x in r] == ["table"] * 3 and abs(right - 1301) <= 6

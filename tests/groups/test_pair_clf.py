@@ -206,3 +206,77 @@ def test_final_pairs_whitelist(tmp_path):
     base = GS.stages_fingerprint({"pair": {"model": str(path), "final": True}})
     assert GS.stages_fingerprint({"pair": {"model": str(path), "final": True, "final_pairs": []}}) == base     # 空名单指纹不变
     assert GS.stages_fingerprint({"pair": {"model": str(path), "final": True, "final_pairs": ["甲乙"]}}) != base
+
+
+def test_bar6_features_and_optional_fusion(tmp_path):
+    """可选 bar6 底横像素特征：传图时显著拉开上下差异，不传图或未配置时优雅回退且不影响旧条目。"""
+    # 造两张合成灰度图：夶（无底横）、𡘋（底部有横画）
+    g_bi = np.full((64, 64), 255, dtype=np.uint8)
+    g_bi[10:48, 18:24] = 0
+    g_bi[10:48, 40:46] = 0
+    g_bing = g_bi.copy()
+    g_bing[54:60, 16:48] = 0
+    f_bi = PC.bottom_bar_features(g_bi, norm=g_bi)
+    f_bing = PC.bottom_bar_features(g_bing, norm=g_bing)
+    assert f_bi.shape == (6,) and f_bing.shape == (6,)
+    assert f_bing[3] > f_bi[3] and f_bing[0] > f_bi[0]
+
+    # 嵌入刻意几乎重合，全靠 bar6 区分
+    X, y, fold = _data(40, 40, 0.02, seed=7)
+    rng = np.random.default_rng(7)
+    extra_X = np.vstack([
+        np.tile(f_bi, (40, 1)) + rng.normal(0, 0.01, (40, 6)),
+        np.tile(f_bing, (40, 1)) + rng.normal(0, 0.01, (40, 6)),
+    ])
+    rec = PC.build_pair("夶", "𡘋", X, y, fold, extra_X=extra_X, extra_name=PC.EXTRA_BAR6)
+    assert rec["extra"] == PC.EXTRA_BAR6 and len(rec["extra_w"]) == 6
+    assert rec["held"]["err"] == 0 and rec["tier"] == 3
+
+    m = PC.load(_model(tmp_path, {"夶𡘋": rec}))
+    key = PC.pair_key("夶", "𡘋")
+    mid = np.zeros(X.shape[1], dtype=np.float32)
+    assert PC.judge(m, key, mid, patch=g_bi, norm=g_bi)["lean"] == "夶"
+    assert PC.judge(m, key, mid, patch=g_bing, norm=g_bing)["lean"] == "𡘋"
+    # 不传图时不报错，优雅退回纯嵌入
+    ev_no_img = PC.judge(m, key, mid)
+    assert "p" in ev_no_img and "lean" in ev_no_img
+    # 空白图不除零、不崩溃
+    assert np.all(PC.bottom_bar_features(np.full((32, 32), 255, dtype=np.uint8), norm=np.full((64, 64), 255, dtype=np.uint8)) == 0.0)
+
+
+
+def test_runtime_p_min_override(tmp_path):
+    """stages.pair.p_min（2026-12-29，门槛可灵活控制）：按对改给字门槛、"off" 停用；只动门槛不升档；没写时指纹与行为不变。"""
+    X, y, f = _data(80, 60, 2.0)
+    rec3 = PC.build_pair("甲", "乙", X, y, f)
+    assert rec3["tier"] == 3
+    K = PC.pair_key("甲", "乙")
+    path = _model(tmp_path, {K: rec3})
+    inp = GS.StageInput("b:1:1:1", "甲", (), [("甲", 0.99)], None, X[-1])
+    p = PC.judge(PC.load(path), K, X[-1])["p"]
+    conf = max(p, 1 - p)
+    base_cfg = {"model": str(path), "final": True}
+    assert GS.stage_pair(inp, GS.StagesConfig.from_any({"pair": base_cfg}), None)[1] == "乙"
+    hi = GS.StagesConfig.from_any({"pair": {**base_cfg, "p_min": {"乙甲": min(0.999999, conf + (1 - conf) / 2)}}})
+    assert hi.pair_p_min == ((K, min(0.999999, conf + (1 - conf) / 2)),)
+    assert GS.stage_pair(inp, hi, None)[1] is None                                     # 门槛抬过这格的把握：不给字
+    off = GS.StagesConfig.from_any({"pair": {**base_cfg, "p_min": {"甲乙": "off"}}})
+    ev, char, _ = GS.stage_pair(inp, off, None)
+    assert char is None and ev["pair"][0]["tier"] == 2 and "char" not in ev["pair"][0]
+    assert PC.load(path)["pairs"][K]["tier"] == 3                                    # 原模型没被改
+    # 只动门槛不升档：档 2 的对降门槛也不终判
+    rec2 = dict(rec3, tier=2)
+    p2 = _model(tmp_path, {K: rec2}, name="t2.json")
+    lo = GS.StagesConfig.from_any({"pair": {"model": str(p2), "final": True, "p_min": {"甲乙": 0.5}}})
+    ev, char, _ = GS.stage_pair(inp, lo, None)
+    assert char is None and ev["pair"][0].get("char") == "乙"
+    # 校验
+    for bad, msg in (({"甲": 0.9}, "两个字"), ({"甲乙": 0.3}, r"\[0.5, 1\)"), ({"甲乙": True}, r"\[0.5, 1\)"),
+                     ({"丙丁": 0.9}, "分类器里没有")):
+        with pytest.raises(ValueError, match=msg):
+            GS.StagesConfig.from_any({"pair": {**base_cfg, "p_min": bad}})
+    # 指纹：没写或写空与原来相同，写了不同
+    base = GS.stages_fingerprint({"pair": base_cfg})
+    assert GS.stages_fingerprint({"pair": {**base_cfg, "p_min": {}}}) == base
+    assert GS.stages_fingerprint({"pair": {**base_cfg, "p_min": {"甲乙": None}}}) == base           # null＝撤掉覆盖
+    assert GS.stages_fingerprint({"pair": {**base_cfg, "p_min": {"甲乙": 0.99}}}) != base

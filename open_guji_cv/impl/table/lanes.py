@@ -101,17 +101,20 @@ class Line:
         return (self.u0 + self.u1) / 2
 
 
-def _last_stroke(i: int, x, y, w, h, area, em: float) -> bool:
-    """第 i 块是「二」「三」的末笔：够粗（格线细得多）、一个字宽，上面不远处正中有一道更短的横，同一高度左右没有别的横段（虚线才有）。"""
-    if not (0.55 * em <= w[i] <= 1.4 * em and area[i] >= STROKE * em * w[i]):
-        return False
+def _strokes_over(i: int, x, y, w, h, area, em: float) -> np.ndarray:
+    """第 i 块是「二」「三」的末笔时，它上面的那几笔；不是，空的。末笔够粗（格线细得多）、一个字宽，上面不远处正中有一道更短的横，
+    同一高度左右没有别的横段（虚线才有）。"""
+    if not (0.55 * em <= w[i] <= 1.6 * em and area[i] >= STROKE * em * w[i]):
+        return np.zeros(0, int)
     flat = (h <= FLAT * em) & (w >= 3 * h)
     flat[0] = flat[i] = False
     cx = x + w / 2
-    up = flat & (area >= STROKE * em * w) & (w >= 0.3 * em) & (w <= w[i]) & (np.abs(cx - cx[i]) <= 0.25 * w[i])
+
+    def side(k: int) -> bool:
+        return bool((flat & (np.arange(len(x)) != k) & (np.abs(y + h / 2 - y[k] - h[k] / 2) <= 0.1 * em) & (np.maximum(x, x[k]) - np.minimum(x + w, x[k] + w[k]) <= 0.5 * em)).any())
     gap = y[i] - (y + h)
-    side = flat & (np.abs(y + h / 2 - y[i] - h[i] / 2) <= 0.1 * em) & (np.maximum(x, x[i]) - np.minimum(x + w, x[i] + w[i]) <= 0.5 * em)
-    return bool((up & (gap > 0) & (gap <= 0.8 * em)).any() and not side.any())
+    up = flat & (area >= STROKE * em * w) & (w >= 0.3 * em) & (w <= w[i]) & (np.abs(cx - cx[i]) <= 0.25 * w[i]) & (gap > 0) & (gap <= 0.8 * em)
+    return np.zeros(0, int) if side(i) else np.array([k for k in np.flatnonzero(up) if not side(k)], int)
 
 
 def drop_remnants(U: np.ndarray, em: float, top: int, bot: int, width: int, band: int, thin: int) -> np.ndarray:
@@ -130,8 +133,11 @@ def drop_remnants(U: np.ndarray, em: float, top: int, bot: int, width: int, band
             continue
         ya, yb = (y[i] + h[i], y[i] + h[i] + int(SPECK * em)) if mid - top < bot - mid else (max(0, y[i] - int(SPECK * em)), y[i])
         keep[i] = bool(np.isin(lab[ya:yb, x[i]:x[i] + w[i]], np.flatnonzero(keep)).any())
-    for i in np.flatnonzero(~keep & (y + h / 2 > (top + bot) / 2)):
-        keep[i] = i > 0 and _last_stroke(i, x, y, w, h, area, em)
+    for i in range(1, n):                                    # 「二」「三」的末笔贴着下边、头一笔贴着上边，不是线
+        if h[i] <= 1.5 * FLAT * em and w[i] >= 3 * h[i] and (keep[i] or y[i] + h[i] / 2 > (top + bot) / 2):
+            over = _strokes_over(i, x, y, w, h, area, em)
+            if len(over):
+                keep[i] = keep[over] = True
     big = [i for i in range(1, n) if keep[i] and max(w[i], h[i]) >= SPECK * em]
     for i in range(1, n):
         if keep[i] and max(w[i], h[i]) < SPECK * em:

@@ -255,7 +255,7 @@ def _cross_band_demote(pre,W):
             if hit<XB_FRAC*(len(tb)-1): l["weak"]=True
 
 
-def _page_wide(ink,ft,fb,x_ranges=None):
+def _page_wide(ink,ft,fb,x_ranges=None,like=()):
     """点名的表格页：整页一起定线（`page_rows`）。返回 (V, strips, kinds, hs, grp)，与 `grid()` 同形；一块都没找到返回 None（退回逐栏旧法）。
     V 仍是 (版框中高处 x, 斜率, 占有率)，strips 图左→右；`hs[i]` 是第 i 带的横线 [(带中线处 y, 斜率, 连续率, interp)…]；`grp[i]` 是块号（右→左从 1）或 None。
     `x_ranges`＝半文半表页里表格所在的几段 x 范围（左上原点），范围外的带一律 body。"""
@@ -265,12 +265,16 @@ def _page_wide(ink,ft,fb,x_ranges=None):
     sl=float(np.median([v[1] for v in V])) if V else 0.0
     # 版框两侧、点名范围两侧没线的，补一条伪线（score=0），免得边上的字没有带
     fl,fr=frame_cols(ink,ft,fb)
-    V=[v for v in V if v[2]>=PR.V_RUN or min(abs(v[0]-fl),abs(v[0]-fr))>=sc(50)]   # 贴着版框的断续线是内框线的残段
+    sure=[v[0] for v in V if v[2]>=PR.V_RUN]               # 贴着版框的断续线是内框线的残段；外侧还有真线的，那条「版框」是找错的
+    near=lambda x,f,none,out:f!=none and abs(x-f)<sc(50) and not out     # 图边没有版框的（订口、版心那侧），离图边近的断续线照样是线
+    V=[v for v in V if v[2]>=PR.V_RUN or not near(v[0],fl,4,any(x<fl-sc(50) for x in sure)) and not near(v[0],fr,W-4,any(x>fr+sc(50) for x in sure))]
     real=[v[0] for v in V]
     ends=[x for x,out in ((fl,any(v<fl for v in real)),(fr,any(v>fr for v in real))) if not out]   # 外侧已有真线的，那条「版框」是密排小字凑的
     for x in (*ends,*(x for r in x_ranges or () for x in r)):
         if 2<x<W-2 and not any(abs(v[0]-x)<sc(50) for v in V): V.append((float(x),sl,0.0))
-    V.sort(); strips=[]
+    V.sort()
+    if not x_ranges: V=_open_sides(ink,ft,fb,V,sl,sc)
+    strips=[]
     for a,b in zip(V,V[1:]):
         if b[0]-a[0]<sc(70): continue
         x0=int(min(a[0]+a[1]*(y-yc) for y in (ft,fb))+8); x1=int(max(b[0]+b[1]*(y-yc) for y in (ft,fb))-8)
@@ -279,10 +283,15 @@ def _page_wide(ink,ft,fb,x_ranges=None):
     for r in (x_ranges or [None]):                         # 隔着正文列的两段表各找各的，不连成一块
         idx=[i for i,s in enumerate(strips) if _in_ranges(s,[r] if r else None)]
         gs+=[[idx[k] for k in g] for g in PR.groups(ink,ft,fb,[(strips[i]["ix0"],strips[i]["ix1"]) for i in idx])]
+    alone=not gs and bool(like) and not x_ranges           # 自己一块也没认出来、邻页却是同一张表：整页当一块，照邻页的样子对
+    if alone:                                              # 图边补出来的窄条是版心，不算栏
+        n=len(strips); core=[i for i,q in enumerate(strips) if q["x1"]-q["x0"]>=sc(130) or not (i==0 and q["a"][2]==0 or i==n-1 and q["b"][2]==0)]
+        gs=[core] if core else []
     if not gs: return None
     kinds=["body"]*len(strips); hs=[[] for _ in strips]; grp=[None]*len(strips)
     for n,g in enumerate(reversed(gs),1):
-        rows=PR.group_rows(ink,ft,fb,[(strips[i]["ix0"],strips[i]["ix1"]) for i in g])
+        rows=PR.group_rows(ink,ft,fb,[(strips[i]["ix0"],strips[i]["ix1"]) for i in g],like)
+        if alone and len(rows) not in {len(q) for q in like}: continue     # 对不上，照旧不是表
         if not rows: continue                              # 正文里几个「一」凑成的块，整块一量就没有横线了
         for j,i in enumerate(g):
             kinds[i]="table"; grp[i]=n
@@ -291,6 +300,22 @@ def _page_wide(ink,ft,fb,x_ranges=None):
     for i in range(1,len(strips)-1):                       # 两侧都是表格带的无线带：整条当一格，字不丢；归右边那块
         if kinds[i]=="body" and inside[i] and kinds[i-1]!="body" and kinds[i+1]=="table": kinds[i]="band"; grp[i]=grp[i+1]
     return V,strips,kinds,hs,grp
+
+def _open_sides(ink,ft,fb,V,sl,sc):
+    """订口那一侧常没有版框，表的最后一栏一直画到图边：最外一条竖线以外还有一栏宽、里面一栏的横线近半伸过去的，在图边补一条伪线，那一栏才有格。
+    版心也在最外一条竖线以外，那里没有这些横线。"""
+    if len(V)<2: return V
+    H,W=ink.shape; out=list(V)
+    def lines(a,b):                                        # 横贯 [a,b) 一半以上的细线的 y
+        on=cv2.dilate(ink[ft+sc(30):fb-sc(30),a:b],np.ones((sc(9),1),np.uint8)).mean(1)>=0.5
+        e=np.flatnonzero(np.diff(np.r_[0,on.astype(int),0]))
+        return [(u+v)/2 for u,v in zip(e[::2],e[1::2]) if v-u<=sc(24)]
+    for x0,x1,n0,n1,edge in ((2,V[0][0]-sc(8),V[0][0]+sc(8),V[1][0]-sc(8),1.0),(V[-1][0]+sc(8),W-2,V[-2][0]+sc(8),V[-1][0]-sc(8),float(W-2))):
+        a,b,c,d=map(int,(x0,x1,n0,n1))
+        if b-a<sc(70) or d-c<sc(70): continue
+        far,near=lines(a,b),lines(c,d)
+        if len(near)>=3 and sum(any(abs(y-q)<=sc(12) for q in far) for y in near)>=0.48*len(near): out.append((edge,sl,0.0))
+    return sorted(out)
 
 def _in_ranges(s,x_ranges):
     c=(s["ix0"]+s["ix1"])/2
@@ -307,11 +332,12 @@ def _number(strips):
         if key!=last: tab+=1; row=0; last=key
         row+=1; s["tab"]=tab; s["row"]=row
 
-def export(g,declared=False,cross_band=False,x_ranges=None):
+def export(g,declared=False,cross_band=False,x_ranges=None,like=()):
     """declared＝本页已由 page_kinds 声明为表：页上没有 table 带时（稀疏虚线表）把每条带整条出 band，字不丢；
     有 table 带的混合页里 body 带仍 body（正文列走原流程）。
     declared 且没点 cross_band 的页，横竖线整页一起定（`_page_wide`，12-27）；一块表都找不到才退回逐栏旧法。
-    `x_ranges`＝[(x0,x1)…] 左→右、左上原点，半文半表页（`page_kinds.table_cols`）里表格所在的几段；范围外的带都是 body。"""
+    `x_ranges`＝[(x0,x1)…] 左→右、左上原点，半文半表页（`page_kinds.table_cols`）里表格所在的几段；范围外的带都是 body。
+    `like`＝同一张表别的页的横线位置（`page_rows.common_shapes`），本页的线太淡时照它补。"""
     try:
         g,(ft,fb),V,strips=grid(g)
     except Exception as ex:   # 封面页等：无版框/空图，稳妥返回空结果
@@ -319,7 +345,7 @@ def export(g,declared=False,cross_band=False,x_ranges=None):
     if fb-ft<500 or len(V)<2:
         return {"v":1,"error":"no_grid","strips":[],"vlines":[],"page_suggest":"unknown","ref_w":REF_W}
     H,W=g.shape; ink=binar(g); thin=thin_mask(ink,5)
-    wide=_page_wide(ink,ft,fb,x_ranges) if declared and not cross_band else None
+    wide=_page_wide(ink,ft,fb,x_ranges,like) if declared and not cross_band else None
     if wide: V,strips,kinds_w,hs_w,grp_w=wide
     thick=ink&(1-thin)
     near=cv2.dilate(thin,np.ones((5,5),np.uint8))
@@ -413,8 +439,11 @@ def export(g,declared=False,cross_band=False,x_ranges=None):
                 for _ in range(2): y=ln['y'](x); x=xv(V[side],y)
                 pts.append([round(TR(x),1),round(float(y),1)])
             poly=np.array([[W-1-p[0],p[1]] for p in pts],np.int32)
-            msk=np.zeros((H,W),np.uint8); cv2.fillPoly(msk,[poly],1); msk=cv2.erode(msk,np.ones((13,13),np.uint8))
-            tx=(thick&msk&(1-near)).astype(np.uint8)
+            bx,by,bw,bh=cv2.boundingRect(poly); bx0,by0=max(0,bx-8),max(0,by-8); at=np.s_[by0:max(by0,by+bh+8),bx0:max(bx0,bx+bw+8)]   # 只看这一格的范围
+            msk=np.zeros(thick[at].shape,np.uint8)
+            if not msk.size: msk,at=np.zeros((1,1),np.uint8),np.s_[:1,:1]
+            else: cv2.fillPoly(msk,[poly-np.array([bx0,by0],np.int32)],1); msk=cv2.erode(msk,np.ones((13,13),np.uint8))
+            tx=(thick[at]&msk&(1-near[at])).astype(np.uint8)
             n,_,stt,_=cv2.connectedComponentsWithStats(tx,connectivity=8)
             ink_n=int(sum(1 for i in range(1,n) if stt[i,4]>=40))
             weak=bool(min(hl_[j]['score'],hl_[j+1]['score'])<0.7)

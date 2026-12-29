@@ -196,6 +196,11 @@ AUDITED: dict[str, ParallelAudit] = {
              "合计 PSS 3.3 GB（fork 共享页）；按 3.0 算，15 GB 的机器只开得出 3 个进程，CPU 利用率 51%。"
              "开了 shadow_veto 的册：影子模型的 OpenMP 要在 worker 里压线程（`engine._pin_threads`），不压时 vol09 每页约 700 s"
              "（2026-10-21；vol09 20 页串行／4 进程产物逐页相同）。"),
+    "table_chars": ParallelAudit(
+        mem_gb=1.0,
+        note="表格格内切字（2026-12-29）：run_page 只读本页原图与本页、前后各 `borrow` 页的 border_detect_gate_manifest（`table_grid`，别的步早写好的），写的只有本页键的字块图"
+             "（`cache.put` 原子写）；模块级状态只有判官、小字形库、连写计数、异体表的 lru_cache（`one_char`、`reader`、`read_order`），"
+             "加载后只读，每个 worker 各载一份；一格一批、不跨页。史記 13 冊 5 页串行／4 进程产物文件逐字节相同，单进程峰值 0.77 GB（2026-12-29）。"),
 }
 
 

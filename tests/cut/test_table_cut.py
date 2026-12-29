@@ -130,6 +130,21 @@ def test_numeral_bars_kept_and_merged():
     assert hs[0] <= 14 and hs[1] >= 40 and hs[2] >= 70   # 一、二、三 各一个字框，高度递增
 
 
+def test_thin_last_stroke_of_san_is_kept():
+    """「三」的末笔薄得像虚线、又贴着下边：不在版框边上、只有一段，留着；末一栏下边的内框线照去。"""
+    def page(y):
+        g = _page()
+        _glyph(g, 1300, y - 200)
+        for d, t in ((44, 11), (24, 11), (0, 5)):
+            _bar(g, 1100, y - d, t=t)
+        return g
+    cells = [(1000, 100, 1500, 500), (1000, 500, 1500, 900)]
+    chars = cut_table_page(page(480), _grid(cells), TableCutParams())[0]
+    assert not chars.dropped and max(c.box[3] for c in chars.chars) >= 484
+    last = cut_table_page(page(880), _grid(cells), TableCutParams())[1]
+    assert len(last.dropped) == 1
+
+
 def test_dash_drop_recorded():
     g = _page()
     cells = [(1000, 100, 1700, 500)]
@@ -237,3 +252,50 @@ def test_table_cells_of_reads_grid_and_skips_when_absent():
     assert len(ch) == 1 and ch[0]["key"] == "t1.1.1-1.1" and ch[0]["col_id"] == 1010101 and ch[0]["slot_id"] == 1
     assert table_cells_of(g, None) is None
     assert table_cells_of(g, {"error": "no_grid", "strips": []}) is None
+
+
+def test_strip_band_measures_thickness_on_whole_ink():
+    """格下边的带只盖住末笔的一截：粗细按整笔量，不当线；真的细线照去。"""
+    from open_guji_cv.impl.table.table_cut import _strip_band
+    ink, poly = np.zeros((120, 300), bool), np.ones((120, 300), np.uint8)
+    poly[:4] = poly[-4:] = 0
+    ink[98:112, 60:180] = True                  # 末笔 14 厚，带（离下边 14）里只有 10
+    ink[112:115, 200:290] = True                # 细线
+    out = _strip_band(ink, poly, 14, 21, 11)
+    assert out[98:112, 60:180].all() and not out[112:115, 200:290].any()
+
+
+def test_strip_band_ignores_the_frame_outside_the_cell():
+    """粗版框探进格里的一点边：格外的墨不算笔画，这点边照样当线去掉。"""
+    from open_guji_cv.impl.table.table_cut import _strip_band
+    ink, poly = np.zeros((120, 300), bool), np.ones((120, 300), np.uint8)
+    poly[-10:] = 0
+    ink[104:120, 40:260] = True                 # 版框 16 厚，只有上面 6 在格里
+    ink[40:80, 100:140] = True
+    out = _strip_band(ink, poly, 14, 21, 11)
+    assert not out[104:110].any() and out[40:80, 100:140].all()
+
+
+def test_strip_band_keeps_an_uneven_last_stroke():
+    """「三」的末横贴着格子下边、粗细不匀，没有一处够厚：按整横的平均厚度量，留下；薄的线照去，太长的也照去。"""
+    from open_guji_cv.impl.table.table_cut import _strip_band
+    ink, poly = np.zeros((120, 400), bool), np.ones((120, 400), np.uint8)
+    poly[:4] = poly[-4:] = 0
+    for x in range(20, 130):
+        ink[106 + (x // 8) % 2:114, x] = True   # 末横，厚 7–8，长 110
+    ink[108:112, 180:290] = True                # 线，厚 4
+    out = _strip_band(ink, poly, 14, 21, 9, 150)
+    assert out[107:114, 20:130].all() and not out[:, 180:290].any()
+    ink[106:114, 20:290] = True                 # 一样厚，长过 `longest`
+    assert not _strip_band(ink, poly, 14, 21, 9, 150)[106:114, 30:280].any()
+
+
+def test_strip_band_drops_a_dash_of_a_broken_rule():
+    """虚线、断线的一段够厚也够长，可是同一高度左右不远还有别的段：是线，照去。"""
+    from open_guji_cv.impl.table.table_cut import _strip_band
+    ink, poly = np.zeros((120, 400), bool), np.ones((120, 400), np.uint8)
+    poly[:4] = poly[-4:] = 0
+    ink[106:114, 150:240] = True
+    assert _strip_band(ink, poly, 14, 21, 9, 150)[106:114, 160:230].all()      # 单独一段是末横
+    ink[106:113, 100:135] = ink[107:114, 255:290] = True
+    assert not _strip_band(ink, poly, 14, 21, 9, 150)[106:114, 160:230].any()
