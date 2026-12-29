@@ -56,6 +56,11 @@ def test_restack_cuts_a_squeezed_stack():
     got, p = cl.restack(m, 60.0, score)
     got = sorted(set(got), key=lambda b: b[1])
     assert len(p) and all(any(np.abs(np.subtract(b, g)).max() <= 4 for b in got) for g in gold)
+    asked = []
+    spy = lambda bs: (asked.append(len(bs)), score(bs))[1]                                       # noqa: E731
+    far = np.zeros_like(m)                                           # 不踏实的墨不在这一叠里：不切，一个也不问
+    assert cl.restack(m, 60.0, spy, far)[0] == [] and asked == [0]
+    assert len(cl.restack(m, 60.0, spy, m)[0]) == len(p)
     assert cl.restack(np.zeros((50, 50), bool), 40.0, lambda bs: np.zeros(len(bs)))[0] == []
 
 
@@ -72,9 +77,11 @@ def test_drop_bars_keeps_strokes():
 def test_unsure_when_low_score_or_ink_left():
     a, b = _box(100, 60), _box(100, 120)
     m, boxes = _draw([a, b]), [a, b]
-    assert not cl.unsure(m, boxes, np.array([0.9, 0.9]), [0, 1])
-    assert cl.unsure(m, boxes, np.array([0.9, 0.5]), [0, 1])
-    assert cl.unsure(m, boxes, np.array([0.9, 0.9]), [0])
+    assert cl.unsure(m, boxes, np.array([0.9, 0.9]), [0, 1]) is None and cl.unsure(m, [], np.zeros(0), []) is None
+    low, miss = cl.unsure(m, boxes, np.array([0.9, 0.5]), [0, 1]), cl.unsure(m, boxes, np.array([0.9, 0.9]), [0])
+    only_b = _draw([b])
+    assert (low == only_b).all() and (miss == only_b).all()          # 标出来的正是第二个字
+    assert (cl.unsure(m, boxes, np.array([0.1, 0.1]), []) == m).all()
 
 
 def test_arrange_columns_right_to_left():

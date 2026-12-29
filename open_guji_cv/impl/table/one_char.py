@@ -19,7 +19,7 @@ import numpy as np
 from ...cv_root import cv_root
 
 SIDE, FIELD = 64, 1.5
-BATCH = 512
+BATCH = 64            # 一批多了反而慢：中间结果装不进缓存
 
 
 View = tuple[np.ndarray, float]          # 一个框给判官看的：窗、框长边对字身的倍数（对数）
@@ -73,7 +73,18 @@ def load(name: str):
     import torch
     m = build()
     m.load_state_dict(torch.load(cv_root() / "models" / name / "model.pt", map_location="cpu", weights_only=True))
-    return m.eval()
+    return quick(m.eval())
+
+
+def quick(m):
+    """卷积和后面的归一并成一层、换内存排法：单核快到两三倍，分数只差百万分之几。`m` 就地改。"""
+    import torch
+    from torch.nn.utils.fusion import fuse_conv_bn_eval
+    for part in [x for x in m.modules() if isinstance(x, torch.nn.Sequential)]:
+        for i in range(1, len(part)):
+            if isinstance(part[i], torch.nn.BatchNorm2d):
+                part[i - 1], part[i] = fuse_conv_bn_eval(part[i - 1], part[i]), torch.nn.Identity()
+    return m.to(memory_format=torch.channels_last)
 
 
 def score(name: str, views: list[View]) -> np.ndarray:
@@ -81,6 +92,9 @@ def score(name: str, views: list[View]) -> np.ndarray:
     import torch
     if not views:
         return np.zeros(0)
-    m = load(name)
+    m, out = load(name), []
     with torch.no_grad():
-        return np.concatenate([torch.sigmoid(m(*tensors(*zip(*views[i:i + BATCH], strict=True)))).numpy() for i in range(0, len(views), BATCH)])
+        for i in range(0, len(views), BATCH):
+            win, size = tensors(*zip(*views[i:i + BATCH], strict=True))
+            out.append(torch.sigmoid(m(win.to(memory_format=torch.channels_last), size)).numpy())
+    return np.concatenate(out)

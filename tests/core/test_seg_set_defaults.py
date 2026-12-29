@@ -130,7 +130,21 @@ def test_slot_expansion_keeps_step_lists(pid):
 
 def test_skeleton_is_not_a_pipeline():
     assert SKELETON_ID not in list_pipelines()
-    assert sorted(list_pipelines()) == ["guji_default@free", "guji_default@grid", "guji_default@plain", "guji_default@print"]
+    assert sorted(list_pipelines()) == ["guji_default@free", "guji_default@grid", "guji_default@grid_table", "guji_default@plain",
+                                        "guji_default@print"]
+
+
+def test_grid_table_is_grid_plus_two_table_steps():
+    """带表格的版式：正文各步与 grid 相同，多 `table_chars`（切字）和 `table_order`（读序）；三个开关在版式里一起开。只由册配置点名。"""
+    from open_guji_cv.core.pipeline import resolve_params
+    g, t = load_pipeline("guji_default@grid"), load_pipeline("guji_default@grid_table")
+    assert [s for s in t.steps if s not in ("table_chars", "table_order")] == g.steps
+    assert "table_chars" in t.upstream("glyph_match") and t.steps[-1] == "table_order"
+    assert t.stage_of("table_chars") == "cut" and t.stage_of("table_order") == "decide"
+    from helpers import make_book
+    r = resolve_params(t, make_book("tb", layout="grid_table"))
+    assert r["border_detect_gate"].table_grid and r["table_chars"].enabled and r["table_order"].enabled
+    assert "grid_table" not in S.SEG_SET_LAYOUT.values()
 
 
 def _skeleton():
