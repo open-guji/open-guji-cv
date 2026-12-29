@@ -1221,3 +1221,25 @@ def test_alt_select_skip_held_new_gate_cannot_flip_column():
     assert SeedAdmitParams(alt_select_skip_held=True).model_dump() == SeedAdmitParams().model_dump()
     with pytest.raises(ValueError, match="退役"):
         SeedAdmitParams(alt_select_skip_held=False)
+
+
+def test_merged_lost_counts_ref_backed_merges():
+    """主切一格罩住备选两个上下叠着、且配上参照字的格，才记丢字；整理本字数没多、左右两半都不记。"""
+    from types import SimpleNamespace as NS
+
+    from open_guji_cv.steps.seed_admit_altcut import _merged_lost
+
+    def chars(*boxes):
+        return NS(columns=[NS(col=1, chars=[NS(id=i, bbox_page=list(b)) for i, b in boxes])])
+
+    def ref(**ops):
+        return NS(chars=[NS(id=i, col=1, align_op=op, align_char="字") for i, op in ops.items()])
+
+    main = chars(("m", (0, 0, 100, 200)))
+    stacked = chars(("a", (0, 0, 100, 100)), ("b", (0, 100, 100, 200)))
+    side = chars(("a", (50, 0, 100, 200)), ("b", (0, 0, 50, 200)))
+    both = ref(a="equal", b="replace")
+    assert _merged_lost(main, stacked, ref(m="replace"), both, 1) == 1
+    assert _merged_lost(main, stacked, ref(m="equal"), ref(a="equal", b="replace"), 1) == 0
+    assert _merged_lost(main, side, ref(m="replace"), both, 1) == 0
+    assert _merged_lost(main, stacked, ref(m="replace"), ref(a="equal", b="insert"), 1) == 0

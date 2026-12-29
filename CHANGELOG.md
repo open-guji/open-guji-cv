@@ -5,6 +5,16 @@
 
 ## [未发版]
 
+## [0.12.53] - 2026-12-28
+
+> 紧接 `v0.12.52`；底库仍是 **`b52`**，不用再改钉。**指纹变更（对 `v0.12.52`）**：`char_decide`、`group_decision` 起过期（备选切法选列一条）；本来就要按 `v0.12.52` 重算的册直接钉本版，只算一次。
+
+- PATCH（形近字线 12-28，相同配置收进系列组，用户「尽量统一在文渊阁 group，不要每本书写同样的配置」；**指纹变更：无**）：①文意提示词的 `book_desc` 没有 `config/groups/book_prompt.json` 时由书层 `book_title`／`book_edition` 拼（「《隋書》（欽定四庫全書文淵閣本）」），不用每本书放一份；有文件仍整份用文件。原先缺文件的书文意组整组不问，升到本版就会问。②组配置顶层可写 `shared_models: <N>`，书只钉组号就带上那一套组共用模型，不必逐本写 `groups.model`（书点名同一组时听书的）；写了而本机没有就报错。
+
+- PATCH（CV0 12-29，备选切法选列；**指纹变更：`char_decide`、`group_decision` 起过期**）：主切法把几个字并进一格、丢了字（整理本作证）时改用备选切法，不再要求待审少 2 格。脉经 3 列「日中」「爲未」「踝一寸」补回；史記、后汉书、汉书、三国志各 40 页副本重放换列结果不变。`
+
+- PATCH（12-29，R2 搬 GitHub；**指纹变更：无**）：语料库、模型、字体按 sha 取回时，R2 没有的文件（`BlobCache.ensure` 的 `ext="txt"`）再去私有仓库 open-guji-core/guji-corpus、guji-models 的副本找，核 sha 才收；R2 仍是第一来源、原件不删。仓库地址只在 `datastore/github_fallback.py` 的 `DEFAULT_REPOS` 一处（或环境变量 `GUJI_GITHUB_FALLBACK_REPOS`），`GUJI_GITHUB_FALLBACK=0` 关闭；令牌读 `GUJI_GITHUB_TOKEN`／`GH_TOKEN`／`GITHUB_TOKEN`。R2 有的文件行为不变。
+
 ## [0.12.52] - 2026-12-28
 
 > 底库出新版 **`b52`**（形近字组登记表按对定性、字对关系表照 hanzi），钉了底库的册升到本版要改钉。
