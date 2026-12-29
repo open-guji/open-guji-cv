@@ -783,6 +783,11 @@ class GlyphDB:
 
 EXPORT_TABLES = ("sources", "glyphs", "exemplars", "pairs")
 
+#: 实例的字格永久编号 u 存在这个旁车文件里（instance_id → u，按 instance_id 排序），不写进 instances/*.jsonl：
+#: 旧版 cv 重建时不认识它，直接忽略（写进实例行，旧版重建会报 no column named u）；库字档指纹只算 instances/，号不进指纹。
+#: 只有库里有号时才写；没号时不动已有的旁车文件。借来的库不读它（u 是本书的格号）。（12-29，CV0）
+U_SIDECAR = "instance_u.jsonl"
+
 
 def _safe(instance_id: str) -> str:
     return instance_id.replace(":", "_")
@@ -883,6 +888,7 @@ def export_store(db: "GlyphDB", out_dir: str | Path) -> dict:
     written: set[str] = set()
     # kind='font' 的來源不導出：字形由字體檔 + 字表確定性重生成，
     # 進 Git 只是把幾萬張可再生的圖塞進版本歷史（另見字體外框版權）。
+    u_rows: list[dict] = []
     for (src,) in db.conn.execute(
             "SELECT source_id FROM sources WHERE COALESCE(kind,'woodblock') "
             "!= 'font' ORDER BY 1"):
@@ -905,8 +911,11 @@ def export_store(db: "GlyphDB", out_dir: str | Path) -> dict:
             png = d.pop("patch_png")
             # 可信度两列是 2026-09-25 加的：未评（NULL）就不写，免得每次导出给
             # 全部旧行都添一对 null 键、store 平白整片改动
-            # u（12-29）同理：没盖号的行不写
-            for k in ("fidelity", "fidelity_by", "u"):
+            # u（12-29）不写进 instances/*.jsonl，另存旁车 instance_u.jsonl（见 U_SIDECAR）
+            if d.get("u") is not None:
+                u_rows.append({"instance_id": d["instance_id"], "u": d["u"]})
+            d.pop("u", None)
+            for k in ("fidelity", "fidelity_by"):
                 if d.get(k) is None:
                     d.pop(k, None)
             name = f"{_safe(d['instance_id'])}.png"
@@ -916,6 +925,8 @@ def export_store(db: "GlyphDB", out_dir: str | Path) -> dict:
             meta.append(d)
         if meta or src not in b_srcs:
             n_inst += dump(out / "instances" / f"{src}.jsonl", meta)
+    if u_rows:
+        counts["instance_u"] = dump(out / U_SIDECAR, u_rows, key=lambda r: r["instance_id"])
     # 清孤兒：上輪導出遺留、已不被任何實例引用的 PNG（冪等覆寫的補全）
     n_orphan = 0
     for f in (out / "patches").glob("*.png"):
@@ -1268,6 +1279,8 @@ def rebuild_from_store(store_dir: str | Path, db_path: str | Path,
             cur.execute(f"{verb} INTO admissions ({cols}) "
                         f"VALUES ({','.join('?' * len(r))})", tuple(r.values()))
         if not borrowed:
+            for r in read(st / U_SIDECAR):        # 字格永久编号（12-29）：只给本库已装的实例盖
+                cur.execute("UPDATE instances SET u=? WHERE instance_id=?", (r["u"], r["instance_id"]))
             for r in read(st / "meta.jsonl"):
                 cur.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
                             (r["key"], r["value"]))

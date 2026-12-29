@@ -7,6 +7,8 @@
 
 - PATCH（12-29，切分线，SCADA ILK-11「夹注未决」；缺省关，**指纹变更：无**，漢書 20 四页逐字节相同，已登 code_equiv）：`row_segment.jiazhu_seam_median`（×列距，缺省 0＝关，建议 0.1）接回 12-26 因零册覆写退役的 `jiazhu_seam_prior`（算法 `jiazhu_split.seam_prior_snap` 未改）：缝离本列中位缝太远、原缝压墨、中位缝旁更干净时挪过去。漢書 20 四页、三國志 01 四页、後漢書 11 四页重放只动 2 处（東｜故、禽｜遂），看图都改对。
 
+- PATCH（CV2 12-28，表格格内切字换做法；**指纹变更：`table_chars` 起过期**，这步缺省关、没有书开）：先出一池候选字框、由判官（`impl/table/one_char`，模型 `table_one_char_v1`）挑、再定读序（`impl/table/cell_layout`），步骤参数 `table_chars.judge`，写空退回旧法。史記、漢書没看过的 80 页上，字框和读序都对的格 82.6%→95.3%，多余框 4.9%→0.6%。短行可带 `dir: "h"`（横写）。定线补三处（`page_rows`：夹在中间看不见线的一栏、贴版框的假线、只看见两条线的页）。`seg_block` 提速约 7 倍、输出逐位不变。bench `table-grid`、`table-cut` 加漢書、分调参／验收两组、新指标 `cell_read_ok`、`cell_boxes_ok`。见 `doc/design/表格处理-CV1到4步.md` 5.7。
+
 ## [0.12.53] - 2026-12-28
 
 > 紧接 `v0.12.52`；底库仍是 **`b52`**，不用再改钉。**指纹变更（对 `v0.12.52`）**：`char_decide`、`group_decision` 起过期（备选切法选列一条）；本来就要按 `v0.12.52` 重算的册直接钉本版，只算一次。

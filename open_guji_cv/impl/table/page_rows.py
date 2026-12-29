@@ -259,10 +259,31 @@ def groups(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]]) -> l
                 g.insert(0, i) if step < 0 else g.append(i)
                 i += step
 
+    def between(g, i, h):
+        """夹在两块中间、自己看不见线的一栏：两边的横线条数相同、隔着它也对得齐，字又不压在这些位置上，就是同一张表的线在这一栏太淡。"""
+        g_rows, h_rows = (page_rows(ink, ft, fb, [spans[k] for k in q]) for q in (g, h))
+        if len(g_rows) != len(h_rows) or len(g_rows) < 3:
+            return False
+        xa, xb, xm = (sum(spans[k]) / 2 for k in (g[-1], h[0], i))
+        for a, b in zip(g_rows, h_rows, strict=True):
+            (ya, sa), (yb, sb) = a["per"][-1][:2], b["per"][0][:2]
+            if abs(ya + sa * (xm - xa) - yb - sb * (xm - xb)) > sc(24):
+                return False
+            if refine(ink, core, spans[i][0] + sc(6), spans[i][1] - sc(6), (ya + yb) / 2, (yb - ya) / (xb - xa), sc, sc(12))[3] >= 2 * CROSS:
+                return False
+        return True
     def real(g):                                           # 一两列正文里「三」「一」的横画也能凑出两条，窄的要成等距的一串才算
         wide = spans[g[-1]][1] - spans[g[0]][0] >= sc(300)
         return wide or any(len(own[i]) >= 4 and _pitch([r["per"][0][0] for r in own[i]]) for i in g)
-    return [g for g in out if real(g)]
+    out = [g for g in out if real(g)]
+    k = 0
+    while k + 1 < len(out):
+        g, h = out[k], out[k + 1]
+        if h[0] - g[-1] == 2 and between(g, g[-1] + 1, h):
+            out[k:k + 2] = [[*g, g[-1] + 1, *h]]
+        else:
+            k += 1
+    return out
 
 
 def page_rows(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]]) -> list[dict]:
@@ -305,17 +326,33 @@ def page_rows(ink: np.ndarray, ft: int, fb: int, spans: list[tuple[int, int]]) -
     p = _pitch([r["y"] for r in rows])
     if not p and len(rows) >= 2:                           # 实线太少量不出栏距（整页多是虚线）：连同像样的虚线一起量
         p = _pitch([c["y"] for c in cand if c["score"] >= FAIR and c["cross"] < DASH_X])
+    if not p and len(rows) == 2:                           # 只看见两条，而上下版框离它们也正好是整数个栏距
+        d = rows[1]["y"] - rows[0]["y"]
+        n = [rows[0]["y"] / d, (fb - ft - sc(25) - rows[1]["y"]) / d]
+        if all(q > 0.5 and abs(q - round(q)) <= PITCH_TOL for q in n):
+            p = float(d)
     if p:
         rows = _on_pitch(rows, cand, p)
         rows += [c for c in _fill(rows, cand, look, p, m, fb - ft - m, fb - ft - sc(25)) if inside(c)]
         for r in rows:
             r.setdefault("sure", False)
     rows.sort(key=lambda r: r["y"])
+    if p and len(spans) > 1:                               # 离版框不到四分之一栏距的，是印歪了的内框线
+        rows = [r for r in rows if 0.25 * p < r["y"] < fb - ft - 0.25 * p]
+    for r in rows:                                         # 某栏贴到了旁边的字上：和左右两栏连起来的线差得远，自己又不如它们连续
+        q = r["raw"]
+        for i in range(1, len(q) - 1):
+            y = np.interp(xm[i], [xm[i - 1], xm[i + 1]], [q[i - 1][0], q[i + 1][0]])
+            if abs(q[i][0] - y) > sc(9) and q[i][2] < min(q[i - 1][2], q[i + 1][2]) and min(q[i - 1][2], q[i + 1][2]) >= SEEN:
+                q[i] = (*q[i][:2], 0.0, *q[i][3:])
     out = []
     for r in rows:
         # 没看见的栏：由看见的栏拟合的整页线推位置；都是虚线、没有一栏算看见的，用虚线够像样的栏
         run = SEEN if any(q[2] >= SEEN for q in r["raw"]) else DASH
         ys = [q[0] - (ft + sl * (x - xc)) for q, x in zip(r["raw"], xm) if q[2] >= run]
+        if not ys:                                         # 更淡的：各栏量到的位置彼此说得拢，就用它们，否则用等距推的位置
+            faint = [q[0] - (ft + sl * (x - xc)) for q, x in zip(r["raw"], xm) if q[2] >= WEAK]
+            ys = faint if len(faint) >= 2 and np.ptp(faint) <= sc(6) else []
         off = float(np.median(ys)) if ys else float(r["y"])
         out.append({"score": round(r["score"], 3), "cross": round(r["cross"], 3), "sure": r["sure"],
                     "per": [(q[0], q[1], round(q[2], 3), False) if q[2] >= SEEN else (ft + off + sl * (x - xc), sl, round(q[2], 3), True)
