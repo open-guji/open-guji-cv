@@ -340,6 +340,25 @@ class RunReport:
 _LIB_STORE_FP_CACHE: dict[tuple[str, int, int], str] = {}
 
 
+def _without_u(data: bytes) -> bytes:
+    """实例行去掉字格永久编号 u 后的字节（12-29）。u 只是格的身份标识，不影响认字，不该让库指纹变：
+    文件里没有 u 键就原样返回（与加 u 列之前逐字节同）；有就逐行删掉 u，再按 `export_store` 的写法
+    （sort_keys、ensure_ascii=False、默认分隔符）重写——等于这份库没盖号时导出的样子。"""
+    if b'"u"' not in data:
+        return data
+    out = []
+    for line in data.decode("utf-8").splitlines():
+        if not line.strip():
+            out.append(line)
+            continue
+        d = json.loads(line)
+        if isinstance(d, dict) and "u" in d:
+            d.pop("u")
+            line = json.dumps(d, ensure_ascii=False, sort_keys=True)
+        out.append(line)
+    return ("\n".join(out) + ("\n" if data.endswith(b"\n") else "")).encode("utf-8")
+
+
 def _lib_store_token(font: dict) -> str:
     """库字档（`font.charset.lib_chars`）用的库内容指纹：`font.real_proto.stores`（缺省本书 `output/glyph_store`）
     下 `instances/*.jsonl` 的内容 sha256。路径解析与 `clustering.cnn_candidates.book_real_proto` 同一口径
@@ -358,7 +377,7 @@ def _lib_store_token(font: dict) -> str:
             key = (str(jf), stt.st_size, stt.st_mtime_ns)
             fp = _LIB_STORE_FP_CACHE.get(key)
             if fp is None:
-                fp = _LIB_STORE_FP_CACHE[key] = hashlib.sha256(jf.read_bytes()).hexdigest()[:16]
+                fp = _LIB_STORE_FP_CACHE[key] = hashlib.sha256(_without_u(jf.read_bytes())).hexdigest()[:16]
             parts.append(f"{jf.name}:{fp}")
     return hashlib.sha1("|".join(parts).encode("utf-8")).hexdigest()[:12] if parts else "none"
 
