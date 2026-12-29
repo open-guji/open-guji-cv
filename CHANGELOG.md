@@ -3,6 +3,10 @@
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号规矩见 `doc/版本号规矩.md`。
 本文件记录**全部**版本（含 PATCH）；动代码的 PR 投 `dev`，在 `## [未发版]` 下追加条目。
 
+## [未发版]
+
+- PATCH（CV2 12-29，表格格内切字：第二版判官；**指纹变更：`table_chars`、`table_order` 起过期**，两步都缺省关、没有书开）：判官看得见字身多大、窗放大到 64、训练多放它看走眼的框（模型 `table_one_char_v2`）；挑出来不踏实的格逐刀试切（`cell_layout.restack`）；混进格里的版框黑条先去掉（`drop_bars`）。喂标准格框，字框和读序都对的格：调参页 94.7%→95.8%，验收页 95.8%→96.1%，史記 11 冊最挤的 13 页 68.6%→81.4%。单核每页约 4 秒→9 秒。见 `doc/design/表格处理-CV1到4步.md` 5.7
+
 ## [0.12.56] - 2026-12-29
 
 > 紧接 `v0.12.55`。**放行缺省模式切至 `engine`**（`admit_policy.DEFAULT_MODE = "engine"`，可设 `GUJI_ADMIT_POLICY_MODE=compat` 秒级回退）。**要配新底库 `b54`**（`variants.pairkind.tsv`、`shape_pairs.json`、`v2.json` 更新了 `夶𡘋`、`傅𫝊`），钉了底库的册升级后须改钉。指纹变更：`column_warp`、`char_decide`、`cell_state`、`group_decision`、`table_chars`、`table_order` 起过期。

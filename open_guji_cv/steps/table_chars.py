@@ -22,7 +22,7 @@ from ..products.kinds.chars import PageChars
 from ..products.kinds.table_layout import PageTableLayout
 
 
-JUDGE = "table_one_char_v1"
+JUDGE = "table_one_char_v2"
 
 
 class TableCharsParams(BaseModel):
@@ -43,7 +43,7 @@ class TableCharsParams(BaseModel):
 @register_step
 class TableCharsStep(Step):
     spec = StepSpec(
-        id="table_chars", title="表格页字框适配（合成列）", version="1.3", unit="page",
+        id="table_chars", title="表格页字框适配（合成列）", version="1.4", unit="page",
         consumes=("raw_page", "border_detect_gate_manifest"), produces=("table_char_index", "table_layout", "table_char_patch"),
         params=TableCharsParams,
         code_deps=("open_guji_cv.impl.table.table_chars", "open_guji_cv.impl.table.table_cut",

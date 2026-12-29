@@ -42,6 +42,41 @@ def test_candidates_contain_every_char_of_plain_columns():
     assert set(gold) <= set(got)
 
 
+def test_restack_cuts_a_squeezed_stack():
+    """窄格里「二十五」这样叠在一起、笔画相连的，没有空白可切：逐刀试，挑总分最高的一串。「二」的上一横和下面不相连，也要算在这一叠里。"""
+    m = np.zeros((160, 200), bool)
+    m[30:35, 110:140] = m[50:57, 100:150] = True                    # 二
+    m[57:90, 122:128] = m[68:74, 100:150] = True                    # 十，竖笔上下都连着
+    m[90:96, 104:146] = m[90:125, 122:128] = m[104:110, 106:144] = m[119:125, 98:152] = True    # 五
+    gold = [(100, 30, 150, 57), (100, 57, 150, 90), (98, 90, 152, 125)]
+
+    def score(boxes):
+        return np.array([max(0.0, 1 - max(np.abs(np.subtract(b, g)).max() for g in gold[k:k + 1]) / 8) for b in boxes
+                         for k in [int(np.argmin([np.abs(np.subtract(b, g)).max() for g in gold]))]])
+    got, p = cl.restack(m, 60.0, score)
+    got = sorted(set(got), key=lambda b: b[1])
+    assert len(p) and all(any(np.abs(np.subtract(b, g)).max() <= 4 for b in got) for g in gold)
+    assert cl.restack(np.zeros((50, 50), bool), 40.0, lambda bs: np.zeros(len(bs)))[0] == []
+
+
+def test_drop_bars_keeps_strokes():
+    """混进格边的版框黑条去掉，字里的长竖留着。"""
+    m = _draw([_box(150, 60), _box(150, 120)])
+    m[40:165, 116:122] = True                                        # 挨着字的长竖，没有顶天立地
+    bar = m.copy()
+    bar[0:200, 4:24] = True
+    assert (cl.drop_bars(m, 42.0, 200) == m).all()
+    assert (cl.drop_bars(bar, 42.0, 200) == m).all()
+
+
+def test_unsure_when_low_score_or_ink_left():
+    a, b = _box(100, 60), _box(100, 120)
+    m, boxes = _draw([a, b]), [a, b]
+    assert not cl.unsure(m, boxes, np.array([0.9, 0.9]), [0, 1])
+    assert cl.unsure(m, boxes, np.array([0.9, 0.5]), [0, 1])
+    assert cl.unsure(m, boxes, np.array([0.9, 0.9]), [0])
+
+
 def test_arrange_columns_right_to_left():
     a = [_box(300, y) for y in (50, 100, 150)]
     b = [_box(240, y) for y in (50, 100)]
@@ -74,12 +109,14 @@ def test_arrange_keeps_a_loose_middle_column_whole():
     assert _seq(rows) == [("v", False, c) for c in cols]
 
 
-def test_patch_two_channels_centered():
-    m = _draw([_box(100, 100), _box(150, 100)])
-    p = one_char.patch(m, _box(100, 100))
-    assert p.shape == (2, 48, 48) and p.dtype == np.uint8
-    assert p[0].any() and p[1].any() and not p[1][:, :24].any()          # 邻字只在右边，进第二个通道
-    assert one_char.patch(m, (0, 0, 60, 60)).shape == (2, 48, 48)        # 窗伸出格子外也行
+def test_view_two_channels_centered():
+    m = _draw([_box(100, 100), _box(146, 100)])
+    p, size = one_char.view(m, _box(100, 100), 42.0)
+    assert p.shape == (2, 64, 64) and p.dtype == np.uint8
+    assert p[0].any() and p[1].any() and not p[1][:, :32].any()          # 邻字只在右边，进第二个通道
+    assert abs(size) < 0.2                                               # 和字身差不多大
+    assert one_char.view(m, (0, 0, 84, 84), 42.0)[1] == 1.0              # 大一倍
+    assert one_char.view(m, (0, 0, 60, 60), 42.0)[0].shape == (2, 64, 64)  # 窗伸出格子外也行
 
 
 @pytest.mark.parametrize("n", [3, 5])
@@ -92,7 +129,7 @@ def test_cut_with_judge_keeps_across_row_order(monkeypatch, n):
         cv2.rectangle(g, (x, 200), (x + 59, 259), 0, 6)
         cv2.line(g, (x, 230), (x + 59, 230), 0, 6)
     monkeypatch.setattr(one_char, "score", lambda name, ps: np.array(
-        [0.9 if p[0].any() and min(np.ptp(np.nonzero(p[0].any(0))), np.ptp(np.nonzero(p[0].any(1)))) >= 26 else 0.1 for p in ps]))
+        [0.9 if p[0].any() and min(np.ptp(np.nonzero(p[0].any(0))), np.ptp(np.nonzero(p[0].any(1)))) > 37 else 0.1 for p, _ in ps]))
     q = [[W - 1 - x, y] for x, y in ((1000, 150), (1600, 150), (1600, 320), (1000, 320))]
     grid = {"v": 1, "strips": [{"i": 0, "kind": "table", "cells": [{"kind": "cell", "r": 0, "quad": q, "weak": False}]}]}
     cell = table_cut.cut_table_page(g, grid, table_cut.TableCutParams(judge="x"))[0]

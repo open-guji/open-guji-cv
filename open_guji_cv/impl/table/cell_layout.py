@@ -21,9 +21,14 @@ from ..seg_block import Lane, best_split, gap_weight, is_chip, segment_block, sp
 SIZES = (1.5, 1.2, 1.0, 0.85, 0.7)      # 各种排法试这几倍字身
 BIG = (1.4, 1.7, 2.1)              # 居中大字试这几倍
 NEAR = (0.03, 0.07, 0.12, 0.18)    # 按空白连块：隔得不超过这么多字身的墨算一块
+STACK, NEXT = 0.7, 0.4             # 逐刀试切：一叠至少这么多字身高；上下隔得不超过这么多字身的算一叠
+STEP = 0.05                        # 每隔这么多字身试一刀
+SHORT, TALL = 0.12, 1.2            # 切出来的字高在这个范围（「一」最矮）
+BAR = (0.4, 0.8, 0.6, 0.5)          # 竖线残段：宽不超过、高至少这么多字身，高至少占格高这么多；左右这么多字身内没有别的墨
 MAX_SIDE = 2.6                     # 比这么多字身还大的块不要
 CLASH = 0.12                       # 两个候选框共有的墨超过小的那个的这么多，只能留一个
-P_MIN = 0.08                       # 判官给到这么低的，不进挑选（一格全低时另说）
+P_MIN = 0.15                       # 判官给到这么低的，不进挑选（一格全低时另说）
+P_SURE, LEFT = 0.7, 0.05           # 挑出来的框里有低于这个分的、或剩下的墨超过这个比例，逐刀试切再挑一遍
 MAX_NODES = 4000                   # 挑框时一组最多搜这么多步，超了用贪心的结果
 
 Box = tuple[int, int, int, int]
@@ -39,6 +44,23 @@ class Row:
 
 
 # ───────── 1 候选 ─────────
+
+def drop_bars(m: np.ndarray, em: float, high: int) -> np.ndarray:
+    """去掉混进格里的竖线、版框残段：又窄又高，几乎顶天立地；很细的，左右没有别的墨挨着也算。`high`：格高。"""
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m.astype(np.uint8), connectivity=8)
+    keep = np.ones(n, bool)
+    for i in range(1, n):
+        x, y, w, h = (int(v) for v in st[i, :4])
+        if h >= 0.9 * high and w <= 0.6 * em and h >= 2.5 * em:       # 顶天立地的黑条
+            keep[i] = False
+            continue
+        if w > BAR[0] * em or h < BAR[1] * em or h < BAR[2] * high:
+            continue
+        side = m[y:y + h, max(0, x - int(BAR[3] * em)):x + w + int(BAR[3] * em)].sum() - (lab[y:y + h, x:x + w] == i).sum()
+        keep[i] = not (h >= 0.9 * high and h >= 1.5 * em or w <= 0.15 * em and side <= 0.1 * st[i, 4])
+    keep[0] = False
+    return m if keep[1:].all() else keep[lab]
+
 
 def _tight(m: np.ndarray, x0: int, y0: int, x1: int, y1: int) -> Box | None:
     s = m[y0:y1, x0:x1]
@@ -113,6 +135,17 @@ def _middle(m: np.ndarray, em: float, at: float) -> list[Box]:
     return out
 
 
+def unsure(m: np.ndarray, boxes: list[Box], p: np.ndarray, got: list[int]) -> bool:
+    """挑出来的一组不踏实：有判官拿不准的框，或者还剩不少墨没框进来。"""
+    if not got:
+        return bool(boxes)
+    left = m.copy()
+    for i in got:
+        x0, y0, x1, y1 = boxes[i]
+        left[y0:y1, x0:x1] = False
+    return bool(min(p[i] for i in got) < P_SURE or left.sum() > LEFT * m.sum())
+
+
 def candidates(m: np.ndarray, em: float, more: list[Box] = ()) -> list[Box]:
     """一格的候选字框。`more`：别处已有的切法（`lanes`）。"""
     got: dict[Box, None] = dict.fromkeys(tuple(int(v) for v in b) for b in more)
@@ -133,6 +166,55 @@ def candidates(m: np.ndarray, em: float, more: list[Box] = ()) -> list[Box]:
         if max(x1 - x0, y1 - y0) <= MAX_SIDE * em and not is_chip(x1 - x0, y1 - y0, float(m[y0:y1, x0:x1].sum()), em):
             out.append((x0 + dx, y0 + dy, x1 + dx, y1 + dy))
     return out
+
+
+def _stacks_in(m: np.ndarray, em: float) -> list[Box]:
+    """上下挨着、难说从哪里断开的一叠叠墨，左右照竖写分好。"""
+    out: dict[Box, None] = {}
+    ys = np.flatnonzero(m.any(1))
+    for s in (1.2, 0.85):
+        for x0, x1 in best_split(m.sum(0), s * em, gap=gap_weight(ys[-1] - ys[0] + 1, em))[0]:
+            rows = np.concatenate([[False], m[:, x0:x1].any(1), [False]])
+            runs: list[list[int]] = []
+            for a, b in zip(np.flatnonzero(~rows[:-1] & rows[1:]), np.flatnonzero(rows[:-1] & ~rows[1:]), strict=True):
+                if runs and a - runs[-1][1] <= NEXT * em:
+                    runs[-1][1] = int(b)
+                else:
+                    runs.append([int(a), int(b)])
+            out.update({(int(x0), a, int(x1), b): None for a, b in runs if b - a >= STACK * em})
+    return list(out)
+
+
+def restack(m: np.ndarray, em: float, score) -> tuple[list[Box], np.ndarray]:
+    """上下挤在一起、笔画相连的一叠（窄格里的「二十五」「衡山」）没有空白可切，字高也差得远：每隔 `STEP` 试一刀，每两刀之间的一段都交判官
+    （`score(框) → 分`），再挑从上到下连得起来、「墨量 × 判官分」合计最高的一串。框多、费时，只给第一遍挑不踏实的格用。"""
+    step, stacks, boxes = max(2, round(STEP * em)), [], []
+    for x0, y0, x1, y1 in _stacks_in(m, em) if m.any() else []:
+        cuts = [*range(y0, y1 - step // 2, step), y1]
+        seg = {}
+        for i, a in enumerate(cuts):
+            for j in range(i + 1, len(cuts)):
+                if SHORT * em <= cuts[j] - a <= TALL * em:
+                    t = _tight(m, x0, a, x1, cuts[j])
+                    if t:
+                        seg[i, j] = len(boxes)
+                        boxes.append(t)
+        stacks.append((len(cuts), seg))
+    p, out = score(boxes), []
+    for n, seg in stacks:
+        best: list[tuple[float, list[int]]] = [(0.0, [])]
+        for j in range(1, n):
+            top = best[j - 1]                                      # 这一小段的墨不要
+            for i in range(j):
+                k = seg.get((i, j))
+                if k is not None:
+                    x0, y0, x1, y1 = boxes[k]
+                    v = best[i][0] + float(p[k]) * float(m[y0:y1, x0:x1].sum())
+                    if v > top[0]:
+                        top = v, [*best[i][1], k]
+            best.append(top)
+        out += best[-1][1]
+    return [boxes[k] for k in out], np.array([p[k] for k in out], float)
 
 
 def pick(m: np.ndarray, boxes: list[Box], p: np.ndarray) -> list[int]:
