@@ -39,6 +39,7 @@ def audit(books_dir: Path | None = None, only_step: str | None = None, only_key:
     from open_guji_cv.core.book import load_book
     from open_guji_cv.core.pipeline import base_params, load_pipeline, rehome_params
     from open_guji_cv.core.step import STEPS
+    from open_guji_cv.core.unknown_params import accepted
     from open_guji_cv.core.workspace import workspace_root
     import open_guji_cv.steps  # noqa: F401 —— 注册 Step
 
@@ -71,7 +72,8 @@ def audit(books_dir: Path | None = None, only_step: str | None = None, only_key:
                 if only_key and k != only_key:
                     continue
                 if k not in dflt:
-                    rows.append({"book": p.stem, "step": sid, "key": k, "value": "UNKNOWN", "default": ""})
+                    if k not in accepted(sid):          # 与停跑检查同一口径（`core/unknown_params.py`）
+                        rows.append({"book": p.stem, "step": sid, "key": k, "value": "UNKNOWN", "default": ""})
                     continue
                 vv = _jsonable(v)
                 if vv != dflt[k]:

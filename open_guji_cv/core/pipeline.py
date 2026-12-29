@@ -519,6 +519,11 @@ def resolve_params(pipeline: Pipeline, book, overrides: dict[str, dict] | None =
     层（低 → 高）：Step 默认 < 管线 yaml `params:` < 套书缺省（书仓 `code/defaults.yaml`）< 册配置 `params:`
     （写 `null` = 去掉下层的值）< 调用方覆盖 `overrides`（CLI `--params`／控制台表单；写 `null` = 去掉下层的值）。没在任何一层出现的 Step 不进表，
     `RunContext.params_for` 按 Step 默认＋册配置补。"""
+    from .unknown_params import check as check_unknown
+    check_unknown(base_param_layers(pipeline, book)
+                  + [("册配置", getattr(book, "params", None) or {}),
+                     ("运行覆盖（--params／交单 params）", overrides or {})],
+                  str(getattr(book, "id", "")))     # 不认的键停跑（`core/unknown_params.py`）
     merged: dict[str, dict] = base_params(pipeline, book)
     for sid, kv in rehome_params(getattr(book, "params", None) or {}).items():
         if sid not in STEPS:        # 册配置点名了没注册的 Step：同以前 `_with_book_params`，不报错、不生效
