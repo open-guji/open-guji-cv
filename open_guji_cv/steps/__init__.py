@@ -32,6 +32,7 @@ from . import glyph_near, glyph_ocr, glyph_candidate, cell_traits, glyph_vis, gl
 from . import line_detect, column_crop, row_segment_runs  # noqa: F401  —— 现代印刷链（modern_body.yaml）
 from . import table_chars  # noqa: F401  —— 表格页适配器（2026-12-22，缺省关、不在缺省管线）
 from . import table_pre  # noqa: F401  —— 表格格放行前筛证据，只出证据（2026-12-22，缺省关、不在缺省管线）
+from . import table_order  # noqa: F401  —— 表格格内读序，认出字以后重定（2026-12-29，缺省关、不在缺省管线）
 from . import gap_detect  # noqa: F401  —— 无框抄本版式 plain（2026-12-15，HLM 己卯本）
 from . import block_detect, column_trace, line_ocr, cell_cut, free_to_cells  # noqa: F401  —— 自由版式链（keben_free.yaml，2026-10-27；line_ocr 10-28）
 from .. import gates  # noqa: F401  —— 闸挂在对应 Step 的 spec 上，必须晚于上面几行

@@ -19,11 +19,20 @@ from __future__ import annotations
 
 import difflib
 
-from .align_eval import WINDOW_PAD, anchor_page
+from .align_eval import WINDOW_PAD, anchor_page, anchor_page_fallback_diag
 
 
 def witness_readings(seq: list[tuple[str, str]], text: str, index: dict,
-                     normalize=None, pad: int = WINDOW_PAD) -> dict[str, str]:
+                     normalize=None, pad: int = WINDOW_PAD, *,
+                     pool_radius: int | None = None,
+                     min_votes: int | None = None,
+                     min_vote_frac: float | None = None,
+                     min_dominance: float | None = None,
+                     wildcard: str | None = None,
+                     variant_map: dict[str, str] | None = None,
+                     fallback_grams: tuple[int, ...] = (),
+                     fallback_indexes: dict[int, dict[str, list[int]]] | None = None,
+                     ) -> dict[str, str]:
     """`seq` = 本页按阅读顺序的 `(字位 id, 锚定字)`；`text`/`index` = 证人汉字流与 8-gram 索引。
 
     `normalize`：语义层归一函数（`VariantMap.normalize_text`），None = 按原字比。
@@ -31,7 +40,22 @@ def witness_readings(seq: list[tuple[str, str]], text: str, index: dict,
     if not seq:
         return {}
     q = "".join(c for _i, c in seq)
-    offset = anchor_page(q, index)
+    if fallback_grams:
+        diag, _ = anchor_page_fallback_diag(
+            q, text, index,
+            fallback_grams=fallback_grams, fallback_indexes=fallback_indexes,
+            pool_radius=pool_radius, min_votes=min_votes,
+            min_vote_frac=min_vote_frac, min_dominance=min_dominance,
+            wildcard=wildcard, variant_map=variant_map,
+        )
+        offset = diag.offset
+    else:
+        offset = anchor_page(
+            q, index,
+            pool_radius=pool_radius, min_votes=min_votes,
+            min_vote_frac=min_vote_frac, min_dominance=min_dominance,
+            wildcard=wildcard, variant_map=variant_map,
+        )
     if offset is None:
         return {}
     lo, hi = max(0, offset - pad), min(len(text), offset + len(q) + pad)

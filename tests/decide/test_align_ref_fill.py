@@ -231,3 +231,37 @@ def test_second_opinion_param_off_keeps_dump_unchanged():
     assert "fill_second_opinion" not in AlignRefParams(corpus="x", page_fill=3).model_dump()
     assert "fill_second_opinion" not in AlignRefParams(corpus="x", fill_second_opinion=True).model_dump()   # 没开 page_fill: 3 不生效
     assert AlignRefParams(corpus="x", page_fill=3, fill_second_opinion=True).model_dump()["fill_second_opinion"] is True
+
+
+def test_fill_witness_falls_through_placeholder_to_second_witness():
+    page = _TEXT[10:50]
+    w1_txt = _TEXT[:20] + "〓" + _TEXT[21:]      # 本0 在第 11 格是占位符
+    w2_txt = _TEXT                                # 本1 有实字
+    slots = [(1, k + 1, None, ch) for k, ch in enumerate(page)]
+    ar = PageAlignRef(page=1, chars=[
+        AlignRec(id=f"b:1:1:{k + 1}", col=1, slot=k + 1, align_char=c, align_op="equal")
+        for k, c in enumerate(page) if k != 10
+    ])
+    out, kinds = F.fill_witness(ar, "b", 1, slots, _P3(), [_wit(w1_txt, "本0"), _wit(w2_txt, "本1")])
+    by_id = {c.id: c for c in out}
+    assert by_id["b:1:1:11"].align_char == page[10]
+    assert by_id["b:1:1:11"].src == "page_fill:本1"
+    assert "b:1:1:11" not in kinds
+
+
+def test_fill_witness_propagates_anchor_fallback_gram():
+    page = _TEXT[10:50]
+    # 每 7 字改 1 字：8-gram 锚不上，退级 6-gram 可锚上并补缺
+    mach = ["〇" if k % 7 == 3 else ch for k, ch in enumerate(page)]
+    slots = [(1, k + 1, None, ch) for k, ch in enumerate(mach)]
+    ar = PageAlignRef(page=1, chars=[
+        AlignRec(id=f"b:1:1:{k + 1}", col=1, slot=k + 1, align_char=c, align_op="equal")
+        for k, c in enumerate(mach) if k != 10
+    ])
+    p_base = AlignRefParams(corpus="x", page_fill=3)
+    p_fb = AlignRefParams(corpus="x", page_fill=3, anchor_pool_radius=24, anchor_fold_variants=True, anchor_fallback_gram=6)
+    out0, _ = F.fill_witness(ar, "b", 1, slots, p_base, [_wit(_TEXT, "本0")])
+    out1, _ = F.fill_witness(ar, "b", 1, slots, p_fb, [_wit(_TEXT, "本0")])
+    assert out0 == []
+    assert any(c.id == "b:1:1:11" and c.align_char == page[10] for c in out1)
+

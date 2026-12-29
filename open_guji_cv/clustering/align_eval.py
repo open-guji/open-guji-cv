@@ -71,19 +71,61 @@ class PageAlign:
     accuracy: float
 
 
-def build_ngram_index(corpus: str, gram: int = GRAM) -> dict[str, list[int]]:
-    """语料 → {n-gram: [出现位置...]}，供批量锚定复用（避免逐页重扫全文）。"""
+def _fold_text(text: str, variant_map: dict[str, str] | None) -> str:
+    """1-to-1 character folding for anchor comparison (never mutates returned reference text)."""
+    if not variant_map:
+        return text
+    return "".join(variant_map.get(c, c) for c in text)
+
+
+def _lookup_with_wildcard(index: dict[str, list[int]], gram_str: str,
+                          wildcard: str | None) -> list[int]:
+    """Exact n-gram lookup, plus single-wildcard position masks when wildcard (e.g. '〓') is set."""
+    hits = index_lookup(index, gram_str)
+    if not wildcard or len(wildcard) != 1:
+        return hits
+    out = list(hits) if hits else []
+    for k, ch in enumerate(gram_str):
+        if ch == wildcard:
+            continue
+        masked = gram_str[:k] + wildcard + gram_str[k + 1:]
+        m_hits = index_lookup(index, masked)
+        if m_hits:
+            out.extend(m_hits)
+    return out
+
+
+def build_ngram_index(corpus: str, gram: int = GRAM, *,
+                      wildcard: str | None = None,
+                      variant_map: dict[str, str] | None = None) -> dict[str, list[int]]:
+    """语料 → {n-gram: [出现位置...]}，供批量锚定复用（避免逐页重扫全文）。
+
+    `variant_map`：可选 1:1 异体归一表，仅用于索引键比较（不改语料原文）。
+    `wildcard`：可选单字符占位符（如 `'〓'`）；含 ≥2 个占位符的 n-gram 跳过防误配，
+    含 1 个占位符的保留在索引中，供锚定时按单位置通配查询。
+    """
+    src = _fold_text(corpus, variant_map)
+    use_wc = bool(wildcard and len(wildcard) == 1)
     index: dict[str, list[int]] = {}
-    for i in range(len(corpus) - gram + 1):
-        index.setdefault(corpus[i:i + gram], []).append(i)
+    for i in range(len(src) - gram + 1):
+        g = src[i:i + gram]
+        if use_wc and g.count(wildcard) > 1:
+            continue
+        index.setdefault(g, []).append(i)
     return index
 
 
 def anchor_page(text: str, corpus_index: dict[str, list[int]],
-                gram: int = GRAM) -> int | None:
+                gram: int = GRAM, *,
+                pool_radius: int | None = None,
+                min_votes: int | None = None,
+                min_vote_frac: float | None = None,
+                min_dominance: float | None = None,
+                wildcard: str | None = None,
+                variant_map: dict[str, str] | None = None) -> int | None:
     """页文本在语料里的起始偏移；投票不过关（含语料未收录该页）返回 None。
 
-    双重判据，任一成立即接受（都要求先过 MIN_VOTES 绝对下限）：
+    双重判据，任一成立即接受（都要求先过 min_votes 绝对下限）：
 
     - **占比**：最高票占全部可投票 n-gram 的比例达标。适用于识别质量好、
       成功窗口密集的页面；
@@ -93,7 +135,7 @@ def anchor_page(text: str, corpus_index: dict[str, list[int]],
 
     只看其中一条都会误杀另一类页面，两条曾各自验证过对方漏掉的例子。
 
-    **投票先按 ±POOL_RADIUS 合并成簇再比。** 页内有一处漏字/多字时，
+    **投票先按 ±pool_radius 合并成簇再比。** 页内有一处漏字/多字时，
     前后两半的偏移差 1~2 位，票会劈成相邻的两堆（实测 book9/2 是
     14 票 vs 13 票）——那本是同一个锚点的两半，孤立比较却让它们互相
     "抵消"：占比各自不达标、优势又互相压制，整页被判定不到位。实测
@@ -101,57 +143,114 @@ def anchor_page(text: str, corpus_index: dict[str, list[int]],
     6/10 → 9/10。真正的伪命中会在各偏移间近乎均匀打散，合并半径 3 位
     凑不出一堆。
     """
-    return anchor_page_diag(text, corpus_index, gram).offset
+    return anchor_page_diag(
+        text, corpus_index, gram,
+        pool_radius=pool_radius, min_votes=min_votes,
+        min_vote_frac=min_vote_frac, min_dominance=min_dominance,
+        wildcard=wildcard, variant_map=variant_map,
+    ).offset
 
 
 def anchor_page_diag(text: str, corpus_index: dict[str, list[int]],
-                     gram: int = GRAM) -> AnchorDiag:
+                     gram: int = GRAM, *,
+                     pool_radius: int | None = None,
+                     min_votes: int | None = None,
+                     min_vote_frac: float | None = None,
+                     min_dominance: float | None = None,
+                     wildcard: str | None = None,
+                     variant_map: dict[str, str] | None = None) -> AnchorDiag:
     """`anchor_page` 的诊断版：判据明细全带出来，供失败时报卡在哪条线上。
 
     算法与 `anchor_page` 完全一致（本就是同一段逻辑，`anchor_page` 现在
     只是取 `.offset`），只是把中间量摊开成 `AnchorDiag` 返回，不再是
     锚定成功与否的二元结果。
     """
+    pool_radius = POOL_RADIUS if pool_radius is None else pool_radius
+    min_votes = MIN_VOTES if min_votes is None else min_votes
+    min_vote_frac = MIN_VOTE_FRAC if min_vote_frac is None else min_vote_frac
+    min_dominance = MIN_DOMINANCE if min_dominance is None else min_dominance
     if len(text) < gram:
         return AnchorDiag(False, None, 0, 0, 0.0, 0, None,
                           f"页文本过短（{len(text)} 字 < {gram}-gram 长度）")
+    src = _fold_text(text, variant_map)
     votes: Counter[int] = Counter()
-    n_grams = len(text) - gram + 1
+    n_grams = len(src) - gram + 1
     for i in range(n_grams):
-        for pos in index_lookup(corpus_index, text[i:i + gram]):
+        for pos in _lookup_with_wildcard(corpus_index, src[i:i + gram], wildcard):
             votes[pos - i] += 1
     if not votes:
         return AnchorDiag(False, None, n_grams, 0, 0.0, 0, None,
                           "语料里一个 n-gram 都没命中")
     peak = votes.most_common(1)[0][0]
-    near = [o for o in votes if abs(o - peak) <= POOL_RADIUS]
+    near = [o for o in votes if abs(o - peak) <= pool_radius]
     n_votes = sum(votes[o] for o in near)
-    if n_votes < MIN_VOTES:
+    if n_votes < min_votes:
         return AnchorDiag(False, None, n_grams, n_votes,
                           n_votes / n_grams, 0, None,
-                          f"最高票簇仅 {n_votes} 票，低于绝对下限 {MIN_VOTES}")
+                          f"最高票簇仅 {n_votes} 票，低于绝对下限 {min_votes}")
     # 次高票同样按簇算：孤立地取第二名会把「同一锚点的另一半票」误当竞争者
-    rest = {o: v for o, v in votes.items() if abs(o - peak) > POOL_RADIUS}
+    rest = {o: v for o, v in votes.items() if abs(o - peak) > pool_radius}
     runner_up = 0
     if rest:
         peak2 = max(rest, key=rest.get)
         runner_up = sum(v for o, v in rest.items()
-                        if abs(o - peak2) <= POOL_RADIUS)
+                        if abs(o - peak2) <= pool_radius)
     vote_frac = n_votes / n_grams
     dominance = None if runner_up == 0 else n_votes / runner_up
-    by_frac = vote_frac >= MIN_VOTE_FRAC
-    by_dominance = runner_up == 0 or n_votes >= MIN_DOMINANCE * runner_up
+    by_frac = vote_frac >= min_vote_frac
+    by_dominance = runner_up == 0 or n_votes >= min_dominance * runner_up
     if not (by_frac or by_dominance):
         return AnchorDiag(
             False, None, n_grams, n_votes, vote_frac, runner_up, dominance,
-            f"占比 {vote_frac:.3f} 未达 {MIN_VOTE_FRAC}，优势 "
+            f"占比 {vote_frac:.3f} 未达 {min_vote_frac}，优势 "
             f"{'∞' if dominance is None else f'{dominance:.2f}'} 未达 "
-            f"{MIN_DOMINANCE}（次高票簇 {runner_up}）")
+            f"{min_dominance}（次高票簇 {runner_up}）")
     # 取簇内最小偏移：窗口宁可起得早一点，右侧有 WINDOW_PAD 兜住长度差；
     # 起得晚会把页首几个字挤出窗口，那几个字会被整段判为不可对齐。
     offset = min(near)
     return AnchorDiag(True, offset, n_grams, n_votes, vote_frac, runner_up,
                       dominance, "")
+
+
+def anchor_page_fallback_diag(
+    text: str, corpus: str, corpus_index: dict[str, list[int]],
+    *, gram: int = GRAM,
+    fallback_grams: tuple[int, ...] = (),
+    fallback_indexes: dict[int, dict[str, list[int]]] | None = None,
+    pool_radius: int | None = None,
+    min_votes: int | None = None,
+    min_vote_frac: float | None = None,
+    min_dominance: float | None = None,
+    wildcard: str | None = None,
+    variant_map: dict[str, str] | None = None,
+) -> tuple[AnchorDiag, int]:
+    """先用主 `gram` 锚定；失败时按 `fallback_grams` 顺序退级重试，返回 `(diag, used_gram)`。
+
+    退级索引优先复用 `fallback_indexes[fg]`，缺失时按需临时构建；全败返回主 `gram` 的诊断。
+    """
+    primary = anchor_page_diag(
+        text, corpus_index, gram,
+        pool_radius=pool_radius, min_votes=min_votes,
+        min_vote_frac=min_vote_frac, min_dominance=min_dominance,
+        wildcard=wildcard, variant_map=variant_map,
+    )
+    if primary.anchored or not fallback_grams:
+        return primary, gram
+    for fg in fallback_grams:
+        if fg <= 0 or fg == gram:
+            continue
+        idx = (fallback_indexes.get(fg) if fallback_indexes else None)
+        if idx is None:
+            idx = build_ngram_index(corpus, fg, wildcard=wildcard, variant_map=variant_map)
+        fb = anchor_page_diag(
+            text, idx, fg,
+            pool_radius=pool_radius, min_votes=min_votes,
+            min_vote_frac=min_vote_frac, min_dominance=min_dominance,
+            wildcard=wildcard, variant_map=variant_map,
+        )
+        if fb.anchored:
+            return fb, fg
+    return primary, gram
 
 
 def index_lookup(index: dict[str, list[int]], gram: str) -> list[int]:

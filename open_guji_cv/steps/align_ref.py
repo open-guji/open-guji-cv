@@ -652,6 +652,21 @@ class AlignRefParams(BaseModel):
     只在正常投票失败、没有页钉位时才走；合并后仍要过同一套绝对票数、占比／优势判据（次高票簇是窗口外的票）。
     已锚上的页逐字节不变。上限 `WINDOW_PAD`。"""
 
+    anchor_pool_radius: int = 0
+    """锚定投票合簇半径覆盖（0＝用 `align_eval.POOL_RADIUS` 缺省 8，不进参数哈希）。"""
+    anchor_wildcard: str = ""
+    """锚定单字通配符（如 `"〓"`；空串＝关，不进参数哈希）。设了以后语料字流保留该字符占原位，
+    n-gram 索引与查询按单位置通配，但永不把占位符作为 gold 字输出。"""
+    anchor_fold_variants: bool = False
+    """锚定与 difflib 比较时按 `VariantMap` 做 1:1 异体归一（False＝关，不进参数哈希）。
+    输出的 `align_char` 仍保留参校本原字形；归一命中但原字不同者 `align_op` 仍记 `"replace"`。"""
+    anchor_fallback_gram: int = 0
+    """主 8-gram 锚定失败时退级重试的 n-gram 长度（如 6；0＝关，不进参数哈希）。"""
+    anchor_min_vote_frac: float = 0.0
+    """锚定最高票占比下限覆盖（0＝用 `align_eval.MIN_VOTE_FRAC` 缺省 0.15，不进参数哈希）。"""
+    anchor_min_dominance: float = 0.0
+    """锚定最高票优势倍数下限覆盖（0＝用 `align_eval.MIN_DOMINANCE` 缺省 2.0，不进参数哈希）。"""
+
     replace_max_len: int = 3
     """等长 replace 段的长度上限（见 `align_label.replace_len_gate`）。3＝缺省（不进参数哈希）。
     同书异版、整理本整段录入的书可按册放宽（北行 bxgb 取 12）：两头仍要被 equal 夹住。
@@ -813,6 +828,11 @@ class AlignRefParams(BaseModel):
                 d.pop(k, None)
         if isinstance(d, dict) and not self.anchor_merge_gap:
             d.pop("anchor_merge_gap", None)
+        if isinstance(d, dict):
+            for k in ("anchor_pool_radius", "anchor_wildcard", "anchor_fold_variants",
+                      "anchor_fallback_gram", "anchor_min_vote_frac", "anchor_min_dominance"):
+                if not getattr(self, k):
+                    d.pop(k, None)
         if isinstance(d, dict) and not self.anchor_neighbor:
             for k in ("anchor_neighbor", "neighbor_min_frac", "neighbor_min_len", "neighbor_max_spread"):
                 d.pop(k, None)
@@ -932,6 +952,61 @@ def _corpus_text(path: str) -> str:
 def _corpus_index(path: str):
     from ..clustering.align_label import build_ngram_index
     return build_ngram_index(_corpus_text(path))
+
+
+@lru_cache(maxsize=4)
+def _corpus_text_with_wildcard(path: str, wildcard: str) -> str:
+    """语料 → 汉字 + 单字符占位符（如 `〓`）的一维字流，供 `anchor_wildcard` 使用。"""
+    p = Path(path)
+    if not p.exists():
+        return ""
+    if not wildcard or len(wildcard) != 1:
+        return _corpus_text(path)
+    from ..utils.cjk_compat import fold_compat
+    from ..utils.han_ranges import HAN_CLASS
+    pat = re.compile(f"[^{HAN_CLASS}{re.escape(wildcard)}]")
+    return pat.sub("", fold_compat(p.read_text(encoding="utf-8")))
+
+
+@lru_cache(maxsize=1)
+def _variant_fold_map() -> dict[str, str]:
+    """`VariantMap` 的 1:1 归一字典（已剔 `never_group` 并套用 `pair_kind`）。"""
+    from ..clustering.variants import VariantMap
+    vm = VariantMap.load()
+    return {k: v for k, v in vm._map.items() if len(k) == 1 and len(v) == 1}
+
+
+@lru_cache(maxsize=8)
+def _corpus_index_ex(path: str, gram: int, wildcard: str, fold_variants: bool):
+    """带通配符／异体归一／自定义 n-gram 长度的缓存索引。"""
+    from ..clustering.align_eval import build_ngram_index
+    text = _corpus_text_with_wildcard(path, wildcard) if wildcard else _corpus_text(path)
+    vmap = _variant_fold_map() if fold_variants else None
+    return build_ngram_index(text, gram, wildcard=wildcard or None, variant_map=vmap)
+
+
+def _anchor_runtime(p: "AlignRefParams") -> tuple[str, dict[str, list[int]], dict]:
+    """返回 `(corpus_text, corpus_index, anchor_kw)`；全默认时走原有缓存路径。"""
+    from ..clustering.align_eval import GRAM, MIN_DOMINANCE, MIN_VOTE_FRAC, POOL_RADIUS
+    wc = p.anchor_wildcard if len(p.anchor_wildcard) == 1 else ""
+    if not (wc or p.anchor_fold_variants or p.anchor_pool_radius or p.anchor_fallback_gram
+            or p.anchor_min_vote_frac or p.anchor_min_dominance):
+        return _corpus_text(p.corpus), _corpus_index(p.corpus), {}
+    text = _corpus_text_with_wildcard(p.corpus, wc) if wc else _corpus_text(p.corpus)
+    vmap = _variant_fold_map() if p.anchor_fold_variants else None
+    index = _corpus_index_ex(p.corpus, GRAM, wc, p.anchor_fold_variants)
+    kw: dict = {
+        "pool_radius": p.anchor_pool_radius or POOL_RADIUS,
+        "min_vote_frac": p.anchor_min_vote_frac or MIN_VOTE_FRAC,
+        "min_dominance": p.anchor_min_dominance or MIN_DOMINANCE,
+        "wildcard": wc or None,
+        "variant_map": vmap,
+    }
+    if p.anchor_fallback_gram > 0 and p.anchor_fallback_gram != GRAM:
+        fg = p.anchor_fallback_gram
+        kw["fallback_grams"] = (fg,)
+        kw["fallback_indexes"] = {fg: _corpus_index_ex(p.corpus, fg, wc, p.anchor_fold_variants)}
+    return text, index, kw
 
 
 @lru_cache(maxsize=4)
@@ -1448,7 +1523,7 @@ class AlignRefStep(Step):
             return {"align_ref": PageAlignRef(
                 page=page, anchored=False, corpus_fingerprint=p.corpus_fingerprint,
                 note="未配置整理本")}
-        text = _corpus_text(p.corpus)
+        text, c_index, anchor_kw = _anchor_runtime(p)
         if not text:
             return {"align_ref": PageAlignRef(
                 page=page, anchored=False, corpus_fingerprint=p.corpus_fingerprint,
@@ -1464,19 +1539,31 @@ class AlignRefStep(Step):
         # 会得到 ":24:1:2" 这种键，与产物的 "vol01:24:1:2" 对不上——查表全 miss，
         # 整理本通道一条都不触发（本轮实际踩到，靠比对键样例才发现）。
         pin = page_pin(p, ctx.book.id, page)
+        cmask = _conv_mask(p.corpus) or None
+        label_kw = {k: v for k, v in anchor_kw.items() if k not in ("fallback_grams", "fallback_indexes")}
         labs, ok = label_page(str(page), slots, ctx.book.id, text,
-                              _corpus_index(p.corpus),
+                              c_index,
                               offset=pin[2] if pin else None,
                               max_replace_len=p.replace_max_len,
-                              edge_relax=p.replace_edge_relax, conv_mask=_conv_mask(p.corpus) or None)
+                              edge_relax=p.replace_edge_relax, conv_mask=cmask, **label_kw)
         anchor_via = "pin" if pin else "ngram"
+        if not ok and not pin and anchor_kw.get("fallback_grams"):
+            from ..clustering.align_eval import anchor_page_fallback_diag
+            query = "".join(t[-1] for t in slots)
+            fb_diag, used_gram = anchor_page_fallback_diag(query, text, c_index, **anchor_kw)
+            if fb_diag.anchored and fb_diag.offset is not None:
+                labs, ok = label_page(str(page), slots, ctx.book.id, text,
+                                      c_index, offset=fb_diag.offset,
+                                      max_replace_len=p.replace_max_len,
+                                      edge_relax=p.replace_edge_relax, conv_mask=cmask, **label_kw)
+                anchor_via = f"ngram{used_gram}"
         if not ok and not pin and p.anchor_merge_gap > 0:
-            off = merged_anchor(slots, _corpus_index(p.corpus), p.anchor_merge_gap)
+            off = merged_anchor(slots, c_index, p.anchor_merge_gap)
             if off is not None:
                 labs, ok = label_page(str(page), slots, ctx.book.id, text,
-                                      _corpus_index(p.corpus), offset=off,
+                                      c_index, offset=off,
                                       max_replace_len=p.replace_max_len,
-                                      edge_relax=p.replace_edge_relax, conv_mask=_conv_mask(p.corpus) or None)
+                                      edge_relax=p.replace_edge_relax, conv_mask=cmask, **label_kw)
                 anchor_via = "merged"
         if pin and not _pin_holds(labs, slots, p):
             return {"align_ref": PageAlignRef(
@@ -1484,11 +1571,11 @@ class AlignRefStep(Step):
                 note=f"页钉位（{pin[0]}）后对不上：equal 字不足载体串的 {p.pin_min_equal_frac:.0%}")}
         if not ok and not pin and p.uncontested_relax:
             alt = _uncontested_fallback(ctx.book.id, page, slots, text,
-                                        _corpus_index(p.corpus), p)
+                                        c_index, p)
             if alt:
                 labs, ok, anchor_via = alt, True, "uncontested"
         if not ok and not pin and p.anchor_neighbor > 0:
-            alt = _neighbor_fallback(ctx, p, page, slots, text, _corpus_index(p.corpus))
+            alt = _neighbor_fallback(ctx, p, page, slots, text, c_index)
             if alt:
                 labs, ok, anchor_via = alt, True, "neighbor"
         ref2_path = ""
@@ -1503,7 +1590,7 @@ class AlignRefStep(Step):
             # 像本次一样临时写脚本复算才知道卡在票数还是占比/优势上。
             from ..clustering.align_eval import anchor_page_diag
             query = "".join(t[-1] for t in slots)
-            diag = anchor_page_diag(query, _corpus_index(p.corpus))
+            diag = anchor_page_diag(query, c_index, **label_kw)
             return {"align_ref": PageAlignRef(
                 page=page, anchored=False, corpus_fingerprint=p.corpus_fingerprint,
                 note=f"8-gram 锚定失败：{diag.reason}" if diag.reason else "8-gram 锚定失败",

@@ -38,7 +38,9 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-from .align_eval import WINDOW_PAD, anchor_page, build_ngram_index
+from .align_eval import (GRAM, MIN_DOMINANCE, MIN_VOTE_FRAC, MIN_VOTES,
+                         POOL_RADIUS, WINDOW_PAD, _fold_text, anchor_page,
+                         anchor_page_fallback_diag, build_ngram_index)
 
 
 BLANK_INK = 0.05                   # 近空格位判据（见 clean_labels）
@@ -191,7 +193,16 @@ def label_page(page: str, slots: list[tuple], book: str,
                corpus: str, corpus_index: dict[str, list[int]],
                window_pad: int = WINDOW_PAD, offset: int | None = None,
                max_replace_len: int = 3, edge_relax: str = "",
-               conv_mask: str | None = None,
+               conv_mask: str | None = None, *,
+               gram: int = GRAM,
+               pool_radius: int | None = None,
+               min_votes: int | None = None,
+               min_vote_frac: float | None = None,
+               min_dominance: float | None = None,
+               wildcard: str | None = None,
+               variant_map: dict[str, str] | None = None,
+               fallback_grams: tuple[int, ...] = (),
+               fallback_indexes: dict[int, dict[str, list[int]]] | None = None,
                ) -> tuple[list[AlignedLabel], bool]:
     """单页对齐 → 该页可标注的实例。返回 (标签, 是否锚定成功)。
 
@@ -201,14 +212,21 @@ def label_page(page: str, slots: list[tuple], book: str,
     连累整页对齐。`sub` 非空时 `instance_id` 带后缀（`book:page:col:slot` + `a`/`b`），
     与 `cell_shrink` / `seed_admit` 的字位 id 一致。
     """
-    aligned = align_ops(slots, corpus, corpus_index, window_pad, offset)
+    anchor_kw = dict(
+        gram=gram, pool_radius=pool_radius, min_votes=min_votes,
+        min_vote_frac=min_vote_frac, min_dominance=min_dominance,
+        wildcard=wildcard, variant_map=variant_map,
+        fallback_grams=fallback_grams, fallback_indexes=fallback_indexes,
+    )
+    aligned = align_ops(slots, corpus, corpus_index, window_pad, offset, **anchor_kw)
     if aligned is None:
         return [], False
     norm, window, ops = aligned
     wmask = ""
     if conv_mask:        # 与 `window` 同样去掉语料里的换行，逐位对上（转繁是 1:1，长度不变）
-        wmask = _window_mask(slots, corpus, corpus_index, conv_mask, window_pad, offset, len(window))
+        wmask = _window_mask(slots, corpus, corpus_index, conv_mask, window_pad, offset, len(window), **anchor_kw)
 
+    use_wc = bool(wildcard and len(wildcard) == 1)
     out: list[AlignedLabel] = []
     last = len(ops) - 1
     for n, (tag, i1, i2, j1, j2) in enumerate(ops):
@@ -222,27 +240,64 @@ def label_page(page: str, slots: list[tuple], book: str,
             # 页末段取语料段开头几字，页首段取语料段末尾几字（见 `edge_replace_ok`）
             jj0 = j1 if n == last else j2 - (i2 - i1)
             for k in range(i2 - i1):
+                gold = window[jj0 + k]
+                if use_wc and gold == wildcard:
+                    continue
                 col, idx, sub, hyp = norm[i1 + k]
                 out.append(AlignedLabel(f"{book}:{page}:{col}:{idx}{sub}", page,
-                                        window[jj0 + k], hyp, tag, i2 - i1, edge=True,
+                                        gold, hyp, tag, i2 - i1, edge=True,
                                         conv=bool(wmask) and wmask[jj0 + k] == "1"))
             continue
         else:
             # insert/delete/不等长 replace/没过闸的等长 replace：实例与语料字对不上号，整段丢弃
             continue
         for k in range(i2 - i1):
-            col, idx, sub, hyp = norm[i1 + k]
             gold = window[j1 + k]
+            if use_wc and gold == wildcard:
+                continue
+            col, idx, sub, hyp = norm[i1 + k]
+            # 异体归一命中的 equal 段里若原字不同（如 爲 vs 為），仍记 replace，
+            # 保持「align_op=='equal' 必有 gold==hyp」的不变量，让下游 lib_gate 正常把关。
+            op = "equal" if (tag == "equal" and gold == hyp) else "replace"
             out.append(AlignedLabel(f"{book}:{page}:{col}:{idx}{sub}", page,
-                                    gold, hyp, tag, i2 - i1, conv=bool(wmask) and wmask[j1 + k] == "1"))
+                                    gold, hyp, op, i2 - i1, conv=bool(wmask) and wmask[j1 + k] == "1"))
     return out, True
 
 
-def _window_mask(slots, corpus, corpus_index, conv_mask, window_pad, offset, n_window) -> str:
+def _resolve_offset(text: str, corpus: str, corpus_index: dict[str, list[int]],
+                    offset: int | None, *,
+                    gram: int = GRAM,
+                    pool_radius: int | None = None,
+                    min_votes: int | None = None,
+                    min_vote_frac: float | None = None,
+                    min_dominance: float | None = None,
+                    wildcard: str | None = None,
+                    variant_map: dict[str, str] | None = None,
+                    fallback_grams: tuple[int, ...] = (),
+                    fallback_indexes: dict[int, dict[str, list[int]]] | None = None) -> int | None:
+    if offset is not None:
+        return offset
+    if fallback_grams:
+        diag, _ = anchor_page_fallback_diag(
+            text, corpus, corpus_index, gram=gram,
+            fallback_grams=fallback_grams, fallback_indexes=fallback_indexes,
+            pool_radius=pool_radius, min_votes=min_votes,
+            min_vote_frac=min_vote_frac, min_dominance=min_dominance,
+            wildcard=wildcard, variant_map=variant_map,
+        )
+        return diag.offset
+    return anchor_page(
+        text, corpus_index, gram,
+        pool_radius=pool_radius, min_votes=min_votes,
+        min_vote_frac=min_vote_frac, min_dominance=min_dominance,
+        wildcard=wildcard, variant_map=variant_map,
+    )
+
+
+def _window_mask(slots, corpus, corpus_index, conv_mask, window_pad, offset, n_window, **anchor_kw) -> str:
     """`align_ops` 取的那段语料窗口对应的转繁标记（'1'＝这位被转繁转过），与 `window` 逐位对齐。"""
     text = "".join((t[-1]) for t in slots)
-    if offset is None:
-        offset = anchor_page(text, corpus_index)
+    offset = _resolve_offset(text, corpus, corpus_index, offset, **anchor_kw)
     if offset is None:
         return ""
     lo = max(0, offset)
@@ -252,19 +307,34 @@ def _window_mask(slots, corpus, corpus_index, conv_mask, window_pad, offset, n_w
 
 
 def align_ops(slots: list[tuple], corpus: str, corpus_index: dict[str, list[int]],
-              window_pad: int = WINDOW_PAD, offset: int | None = None):
+              window_pad: int = WINDOW_PAD, offset: int | None = None, *,
+              gram: int = GRAM,
+              pool_radius: int | None = None,
+              min_votes: int | None = None,
+              min_vote_frac: float | None = None,
+              min_dominance: float | None = None,
+              wildcard: str | None = None,
+              variant_map: dict[str, str] | None = None,
+              fallback_grams: tuple[int, ...] = (),
+              fallback_indexes: dict[int, dict[str, list[int]]] | None = None):
     """锚定 + difflib，**不过闸**：返回 `(norm, window, ops)`，锚不上返回 None。
 
     2026-09-22 从 `label_page` 拆出来，给 `scripts/eval_align_replace_gate.py`
     量「replace 段采信闸」用——评测要看到闸**拦掉的**那些位（长段、没被 equal
     夹住的），走 `label_page` 看不到；而枚举逻辑必须与生产同一份，否则量出来
     的采信率对不上产物。`norm` 是规范化的 `(col, slot, sub, hyp)`，`window`
-    是去掉换行的语料窗口，`ops` 是 `SequenceMatcher.get_opcodes()`。
+    是去掉换行的语料窗口（保留原字形，不被 `variant_map` 改写），`ops` 是
+    `SequenceMatcher.get_opcodes()`。
     """
     norm = [(t[0], t[1], (t[2] or "") if len(t) > 3 else "", t[-1]) for t in slots]
     text = "".join(ch for _, _, _, ch in norm)
-    if offset is None:          # 页钉位（`align_ref` 的 `page_pins`）直接给偏移，不靠 8-gram 投票
-        offset = anchor_page(text, corpus_index)
+    offset = _resolve_offset(
+        text, corpus, corpus_index, offset,
+        gram=gram, pool_radius=pool_radius, min_votes=min_votes,
+        min_vote_frac=min_vote_frac, min_dominance=min_dominance,
+        wildcard=wildcard, variant_map=variant_map,
+        fallback_grams=fallback_grams, fallback_indexes=fallback_indexes,
+    )
     if offset is None:
         return None
 
@@ -279,7 +349,10 @@ def align_ops(slots: list[tuple], corpus: str, corpus_index: dict[str, list[int]
     # 不是孤例。清洗后只是把 \n 从两边的比较对象中去掉，不影响取出来的
     # gold 字符本身（取的就是清洗后字符串里的字，天然是汉字）。
     window = corpus[lo:hi].replace("\n", "")
-    sm = difflib.SequenceMatcher(None, text, window, autojunk=False)
+    # variant_map 为严格 1:1 映射时，比较串与原串等长，opcode 下标直接映射回原 window。
+    cmp_text = _fold_text(text, variant_map)
+    cmp_window = _fold_text(window, variant_map)
+    sm = difflib.SequenceMatcher(None, cmp_text, cmp_window, autojunk=False)
     return norm, window, sm.get_opcodes()
 
 
