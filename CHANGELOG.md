@@ -5,7 +5,7 @@
 
 ## [未发版]
 
-- PATCH（GM 12-28，`rare_ref` 补库首选反对闸；**指纹变更：无**，重跑的页才生效）：`seed_admit.rare_ref_top_oppose_hold`（缺省开）。字形库高把握另认一字、且不支持整理本字时，`rare_ref` 不再放整理本字，留待审；判官与门槛同 `witness3_top_oppose_hold`。起因：已上线书文里抽到整理本错字（抱／枹、狠／狼、誅／誄）是这条通道放的。装新版不要求马上重跑：并进三史「定稿后统一重跑一次」那趟，免得重跑两遍（三史会多约 700 格待审）。CV0 已签；拦下的格走看图放行条文（ai-team domain/GM/整理本错字追根-1228/）。
+- PATCH（GM 12-28，`rare_ref` 补库首选反对闸；**指纹变更：char_decide、cell_state、group_decision 起过期**（params_hash 不变；CV0 复核更正））：`seed_admit.rare_ref_top_oppose_hold`（缺省开）。字形库高把握另认一字、且不支持整理本字时，`rare_ref` 不再放整理本字，留待审；判官与门槛同 `witness3_top_oppose_hold`。起因：已上线书文里抽到整理本错字（抱／枹、狠／狼、誅／誄）是这条通道放的。装新版不要求马上重跑：并进三史「定稿后统一重跑一次」那趟，免得重跑两遍（三史会多约 700 格待审）。CV0 已签；拦下的格走看图放行条文（ai-team domain/GM/整理本错字追根-1228/）。
 - PATCH（12-29，切分线，SCADA ILK-11「夹注未决」；缺省关，**指纹变更：无**，漢書 20 四页逐字节相同，已登 code_equiv）：`row_segment.jiazhu_seam_median`（×列距，缺省 0＝关，建议 0.1）接回 12-26 因零册覆写退役的 `jiazhu_seam_prior`（算法 `jiazhu_split.seam_prior_snap` 未改）：缝离本列中位缝太远、原缝压墨、中位缝旁更干净时挪过去。漢書 20 四页、三國志 01 四页、後漢書 11 四页重放只动 2 处（東｜故、禽｜遂），看图都改对。
 
 - PATCH（12-29，切分线，SCADA ILK-11「字块过高」；只改筛查口径，**指纹变更：无**，产物逐字节不变）：`eval/seg_screen_run` 的 `block_tall` 接上参校字证实，与 `cell_size`／`page_pitch`／`half_width` 同一判据（参校字在字形匹配前 3 名、上下邻格无反证），证实的改记 `geo_ref_ok`。写本长笔字（武、事、帝）格线压过笔尾、字块已收全，不是并格。三史 103 册现行包重算 1,296 列 → 269 列；豁免的抽 120 格看图全是一字一框，与人点切坏票 0 冲突。并格（太守、詔謂）对不上参校字，照报。
