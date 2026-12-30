@@ -457,7 +457,7 @@ class SeedAdmitStep(Step):
         # note_fingerprint / exclusions_fingerprint（都只认文件名 + 内容哈希）。
         path_params=("db_path", "variants", "note_lexicon", "exclusions", "shadow_model",
                      "group_flow_freq", "group_flow_tables", "group_flow_models", "group_flow_rr_shape", "group_flow_wu_shape", "group_flow_hou_shape", "group_flow_part_shape", "group_flow_pair_shape", "group_flow_pair_shapes", "group_flow_book_knn", "group_flow_near_knn",
-                     "stroke_veto", "pair_form", "lane_shape_first", "pair_clf_admit", "pair_clf_contract"),
+                     "stroke_veto", "pair_form", "lane_shape_first", "pair_clf_admit", "pair_clf_contract", "prior_admit"),
     )
 
     def book_params(self, p: "SeedAdmitParams", ctx: RunContext) -> "SeedAdmitParams":
@@ -478,6 +478,7 @@ class SeedAdmitStep(Step):
         self._alt_noref(ctx, page, out[ADMIT_STEP_ACTIVE])
         table_hold_pass(ctx, page, out[ADMIT_STEP_ACTIVE])         # 表格格（col≥1000000）一律不放行；正文页无此列号，逐字节不变
         self._final_gate(ctx, page, out[ADMIT_STEP_ACTIVE])
+        self._prior_admit(ctx, page, out[ADMIT_STEP_ACTIVE])
         _xp: SeedAdmitParams = ctx.params_for(self)  # type: ignore[assignment]
         exclusion_page_pass(ctx, page, out[ADMIT_STEP_ACTIVE], _xp.exclusions)
         _recount(ctx, page, out[ADMIT_STEP_ACTIVE])
@@ -493,6 +494,23 @@ class SeedAdmitStep(Step):
         if apply_book_override(ctx, page, out[ADMIT_STEP_ACTIVE].columns):
             _recount(ctx, page, out[ADMIT_STEP_ACTIVE])
         return out
+
+    def _prior_admit(self, ctx: RunContext, page: int, res) -> None:
+        """旧放行同格同字不退审（`prior_admit`，缺省关）；见 `seed_admit_prior.py`。"""
+        p = ctx.params_for(self)
+        if not getattr(p, "prior_admit", ""):
+            return
+        from .decide import _opt
+        from .seed_admit_prior import prior_admit_pass, prior_rows
+        rows = prior_rows(p.prior_admit, str(ctx.book.id)).get(page)
+        if not rows:
+            return
+        ci = _opt(ctx, "char_index", page)
+        boxes = {r.id: list(r.bbox_page) for c in (getattr(ci, "columns", None) or []) for r in (c.chars or [])
+                 if getattr(r, "bbox_page", None)}
+        n = prior_admit_pass(res, rows, boxes, p.prior_admit_tag)
+        if n:
+            ctx.log(f"seed_admit p{page}: 旧放行同格同字不退审（prior_admit）放回 {n} 格")
 
     def _final_gate(self, ctx: RunContext, page: int, res) -> None:
         """证据计分（CV0 12-23，用户 12-22 定）：所有后处理遍之后按规则表 `admit_rules` 一次定放不放。
