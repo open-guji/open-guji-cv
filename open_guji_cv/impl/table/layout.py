@@ -35,7 +35,8 @@ def layout_of(grid: dict | None, cut: TableCut | None = None) -> list[dict]:
             w = text.get((tab, *at))
             t["cells"].append({"at": at, "quad": [[float(x), float(y)] for x, y in c["quad"]],
                                "kind": c.get("kind", "cell"), "weak": bool(c.get("weak")),
-                               **({"lines": w.lines, "gap_solo": w.gap_solo} if w else {})})
+                               **({"lines": w.lines, "gap_solo": w.gap_solo} if w else {}),
+                               **({"pin": w.pin} if w and w.pin else {})})
     out = []
     for tab in sorted(by):
         t = by[tab]

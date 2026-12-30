@@ -75,11 +75,12 @@ def _said(ctx: RunContext, page: int) -> dict[str, str]:
 @register_step
 class TableOrderStep(Step):
     spec = StepSpec(
-        id="table_order", title="表格格内读序（认出字以后重定）", version="1.1", unit="page",
+        id="table_order", title="表格格内读序（认出字以后重定）", version="1.2", unit="page",
         consumes=("char_index", "table_layout", "raw_page"), optional_consumes=("glyph_match", "glyph_analyzer", "glyph_final"),
         produces=("table_order",), params=TableOrderParams,
         code_deps=("open_guji_cv.impl.table.read_order", "open_guji_cv.impl.table.cell_layout", "open_guji_cv.impl.table.settle",
-                   "open_guji_cv.impl.table.reader", "open_guji_cv.impl.table.count", "open_guji_cv.impl.free.free_blocks", "open_guji_cv.core.table_cols"),
+                   "open_guji_cv.impl.table.reader", "open_guji_cv.impl.table.count", "open_guji_cv.impl.free.free_blocks", "open_guji_cv.core.table_cols",
+                   "open_guji_cv.impl.table.pinned", "open_guji_cv.feedback.table_pins"),
     )
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
@@ -99,16 +100,56 @@ class TableOrderStep(Step):
         two = _again(ctx, page, chars, p.reader) if p.reader else {}   # type: ignore[attr-defined]
         said |= {i: settle.form(max(m, key=m.get), a, b) for i, (a, b, m) in two.items() if m}
         seqs: dict[tuple[int, int, int], list[str]] = {}         # 各格字位号，照读序
+        pins = _pin_chars(ctx, page, lay)
+        pinned: list[OrderRead] = []
         for t in lay.tables:
             for cell in t.cells:
                 got = chars.get((t.tab, *cell.at))
+                if (t.tab, *cell.at) in pins:                      # 人裁钉住的格：读序、注、字全听钉的，不再重定
+                    new, reads1 = _pinned_cell(ctx.book.id, page, t.tab, cell, pins[(t.tab, *cell.at)])
+                    out += new
+                    pinned += reads1
+                    continue
                 if got and t.em:
                     new = _cell(t.tab, cell, got, said, t.em, pairs, p.bare_notes)
                     out += new
                     ids = [i for ln in new[0].lines for i in ln.ids] if new else [r.id for ln in cell.lines for r in got.get(ln.line, [])]
                     seqs[(t.tab, *cell.at)] = [i for i in ids if i in two]
         reads = _reads(seqs, two, pairs)
-        return {"table_order": PageTableOrder(page=page, cells=out, reads=reads)}
+        return {"table_order": PageTableOrder(page=page, cells=out, reads=reads + pinned)}
+
+
+def _pin_chars(ctx: RunContext, page: int, lay) -> dict[tuple[int, int, int], object]:
+    """本页表格里被钉住的格（`table_layout` 里带 `pin`）→ 钉。事件号对不上的（钉改了、本步还没重跑切字）不算。"""
+    want = {(t.tab, *c.at): c.pin for t in lay.tables for c in t.cells if getattr(c, "pin", None)}
+    if not want:
+        return {}
+    from ..feedback.table_pins import load_pins
+    got = load_pins(ctx.book.id, page)
+    hit = {}
+    for key, ev in want.items():
+        p = got.get(key)
+        if p and p.event == ev:
+            hit[key] = p
+    if len(hit) < len(want):
+        raise ValueError(f"table_order p{page}：{len(want) - len(hit)} 格的钉与切字时不是同一条，先重跑 table_chars")
+    return hit
+
+
+def _pinned_cell(book: str, page: int, tab: int, cell, pin) -> tuple[list[OrderCell], list[OrderRead]]:
+    """钉住的格：读序就是钉里字的次序，字就是钉里的字（gap 记 9、两路一致）。"""
+    from ..core.table_cols import table_col_id
+    lines, reads = [], []
+    for i, ln in enumerate(pin.lines, 1):
+        got = ln.get("chars") or []
+        if not got:
+            continue
+        ids = [f"{book}:{page}:{table_col_id(tab, *cell.at, i)}:{k}" for k in range(1, len(got) + 1)]
+        kind = ln.get("kind")
+        note = 1 if kind == "note" else next((k for k, c in enumerate(got, 1) if len(c) > 2 and c[2] == "note"), None)
+        lines.append(OrderLine(ids=ids, dir="h" if ln.get("dir") == "h" else None, note=note))
+        reads += [OrderRead(id=j, char=c[0], gap=9.0, same=True, pin=True) for j, c in zip(ids, got, strict=True)]
+    return [OrderCell(tab=tab, at=list(cell.at), gain=0.0, lines=lines)], reads
 
 
 Two = dict[str, tuple[list, list, dict[str, float]]]        # 字位号 → 3a 的候选、小字形库的候选、合分
