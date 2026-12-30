@@ -20,6 +20,7 @@ from ...cv_root import cv_root
 from .cell_layout import Box, Row, _bands, _columns, _cx, _middle_boxes, _side, _stacks, put_big
 
 KEEP = 8.0            # 别的摆法要比看位置定的高出这么多（自然对数）才换
+KEEP_NUM = 1.0        # 只是把居中的年数从句子里拿出来的，高出这么多就换
 LOW = -1.0            # 一个字对最多扣这么多
 MAX_BANDS = 5         # 分成更多排的，只试「都算一段」和「各排一段」
 NEAR = 0.6            # 离竖栏中线不超过这么多字身的，试着当居中的字
@@ -95,18 +96,25 @@ def layouts(boxes: list[Box], width: float, em: float) -> list[list[Row]]:
         if m not in mids and len(m) < len(boxes):
             mids.append(m)
     for mid in mids:
-        rest = [b for b in boxes if b not in mid]
-        if mid and not (any(_cx(b) < width / 2 for b in rest) and any(_cx(b) > width / 2 for b in rest)):
-            continue
-        stacks, bands = _stacks(mid, em), _bands(rest, em)
-        for blocks in _splits(bands):
-            rows: list[Row] = []
-            for q in blocks:
-                if len(_bands(q, em)) == 1:
-                    rows.append(Row(sorted(q, key=lambda b: -_cx(b)), "h" if len(q) > 1 else "v"))
-                else:
-                    rows += [Row(c) for c in _columns(q)]
-            out.append(put_big(rows, stacks, em))
+        out += _around(mid, boxes, width, em)
+    return out
+
+
+def _around(mid: list[Box], boxes: list[Box], width: float, em: float) -> list[list[Row]]:
+    """`mid` 当居中的大字，别的字的各种分段。大字得两边都有字，不然没有这种读法。"""
+    rest = [b for b in boxes if b not in mid]
+    if mid and not (any(_cx(b) < width / 2 for b in rest) and any(_cx(b) > width / 2 for b in rest)):
+        return []
+    out: list[list[Row]] = []
+    stacks, bands = _stacks(mid, em), _bands(rest, em)
+    for blocks in _splits(bands):
+        rows: list[Row] = []
+        for q in blocks:
+            if len(_bands(q, em)) == 1:
+                rows.append(Row(sorted(q, key=lambda b: -_cx(b)), "h" if len(q) > 1 else "v"))
+            else:
+                rows += [Row(c) for c in _columns(q)]
+        out.append(put_big(rows, stacks, em))
     return out
 
 
@@ -131,17 +139,29 @@ def reorder(rows: list[Row], said: dict[Box, str], width: float, em: float, pair
         return rows, 0.0
     said = {b: norm(c) for b, c in said.items()}
     seen: dict[tuple[str, ...], float] = {}
-    ways, val = [rows, *layouts(boxes, width, em)], []
-    for way in ways:
-        v = 0.0
-        for big in (False, True):
-            s = tuple(said[b] for r in way if r.big == big for b in r.boxes)
-            if s and s not in seen:
-                seen[s] = pairs.gain(list(s))
-            v += seen.get(s, 0.0)
-        val.append(v)
+    ways = [rows, *layouts(boxes, width, em)]
+
+    def part(way: list[Row], big: bool) -> float:
+        s = tuple(said[b] for r in way if r.big == big for b in r.boxes)
+        if s and s not in seen:
+            seen[s] = pairs.gain(list(s))
+        return seen.get(s, 0.0)
+
+    def score(way: list[Row]) -> float:
+        return part(way, False) + part(way, True)
+    val = [score(way) for way in ways]
     k = int(np.argmax(val))
-    return (ways[k], val[k] - val[0]) if val[k] - val[0] > KEEP else (rows, 0.0)
+    now, at = (ways[k], val[k]) if val[k] - val[0] > KEEP else (rows, val[0])
+    # 居中的年数排在小字中间，没当成大字（或者碰巧落在中线上的小字跟着当了大字）：只留年数居中，句子连着更通就换
+    had = {b for r in now if r.big for b in r.boxes}
+    num = [b for b in boxes if said[b] in DIGITS and abs(_cx(b) - width / 2) <= NEAR * em]
+    best, text = (at + KEEP_NUM, now), part(now, False)
+    for mid in ([*{*had, *num}], num):
+        if mid and set(mid) != had:
+            best = max([best, *((score(way), way) for way in _around(sorted(mid), boxes, width, em) if part(way, False) >= text)], key=lambda t: t[0])
+    if best[1] is not now:
+        at, now = best
+    return now, at - val[0]
 
 
 # 起头的字：书名，或「某某曰」。「曰」常认成「日」，一并认
@@ -149,6 +169,7 @@ _WHO = ("師古|如淳|孟康|晉灼|臣瓚|應劭|服[虔䖍]|蘇林|韋昭|張
 NOTE = re.compile(f"集[解觧]|索[隱隠隐𨼆]|正義曰|一[云作]|(?:{_WHO})[曰日]")
 
 
+DIGITS = set("一二三四五六七八九十")
 LABEL = re.compile("[一二三四五六七八九十]+世|[^一二三四五六七八九十廿卅元年]{2,3}")
 
 

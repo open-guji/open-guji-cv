@@ -337,7 +337,7 @@ def _side(b: Box) -> float:
 def _columns(boxes: list[Box]) -> list[list[Box]]:
     """竖写：框归成短行，右→左，行内自上而下。先放一排里最多字的，其余按横向重叠最多的归过去。"""
     cols: list[list[Box]] = []
-    for b in sorted(boxes, key=lambda b: (b[1], -b[0])):
+    for b in sorted(boxes, key=lambda b: (_cy(b), -b[0])):
         best, at = ONE_COL, None
         for c in cols:
             v = _overlap(b[0], b[2], min(q[0] for q in c[-2:]), max(q[2] for q in c[-2:]))
