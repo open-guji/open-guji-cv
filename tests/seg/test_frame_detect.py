@@ -124,6 +124,22 @@ def test_exact_poly_erase_clears_bevels_and_keeps_interior(colw):
     assert d.kill[y0 + c_mid - 3:y0 + c_mid + 4, x0 + c_mid - 3:x0 + c_mid + 4].any()
 
 
+def test_short_octagon_1px_corner_break_caught():
+    """单格八角框底角断开 2px 时，exact_poly_erase + recall_dash 下仍能作为整框检出且不伤框内字。"""
+    g, (x0, y0, x1, _y1) = _col(190, n=1)
+    y1 = y0 + 94
+    # 在右下角与中缝底部打断 3px，模拟扫描断角导致 mcorner 返回 False
+    g[y1 - 12:y1 - 8, x1 - 4:x1 + 4] = 255
+    g[y1 - 3:y1 + 3, x1 - 16:x1 - 10] = 255
+    p = FrameDetectParams(circle=False, recall=True, recall_dash=0.6, exact_poly_erase=True)
+    d = detect_column(g, 0, 190, 0, g.shape[0], p)
+    assert len(d.frames) == 1
+    assert abs(d.frames[0].y0 - y0) < 8 and abs(d.frames[0].y1 - y1) < 8
+    cx = int((x0 + x1) / 2)
+    assert not d.kill[y0 + 47, cx]
+
+
+
 
 def test_luma_page_independent_of_step(tmp_path):
     """没写 ink 的册 luma_page 就是 raw_page（只测接口存在且行为退化正确）。"""

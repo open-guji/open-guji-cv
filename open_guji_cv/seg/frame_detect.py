@@ -563,6 +563,8 @@ def detect_shuming(b: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, cb
                                 continue
                             if top[y0] >= 0.9 and bot[i] >= 0.9 and min(tl[y0], tr[y0], bl[y1], br[y1]) >= 0.8 and y1 - y0 >= 1.3 * pitch:
                                 force = True          # 上下边与四角都强，中缝角断开不拦
+                            elif p.exact_poly_erase and top[y0] >= 0.85 and bot[i] >= 0.85 and min(tl[y0], tr[y0], bl[y1], br[y1]) >= 0.70 and ms[i] >= 0.85 and so >= 0.40:
+                                force = True          # exact_poly_erase 下八边齐全的单格强八角框（如 註/紀），底角 1px 断开不拦（65 格基准 0 误报）
                         if _DBG and _DBG[0] <= y0 <= _DBG[1] and _DBG[2] <= y1 <= _DBG[3] and _DBG[4] <= x0 <= _DBG[5]:
                             _eb = force or y1 >= cb - sc(25) or mcorner(y1, True, xl, hi_)
                             _et = force or y0 <= y_lo + sc(25) or mcorner(y0, False, xl, hi_)
