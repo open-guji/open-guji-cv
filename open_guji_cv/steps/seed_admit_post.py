@@ -490,6 +490,13 @@ def holds_phase(ctx, page, p, *, amap, coord_cache, cstate, evict_rv, human_skip
         from .seed_admit_vis3 import vis3_shadow_pass
         _v3 = vis3_shadow_pass(_opt(ctx, "glyph_analyzer", page), out)
         ctx.log(f"seed_admit p{page}: vis3 影子 {dict(sorted(_v3.items()))}")
+    from .book_override import apply_book_override
+    d_bo = apply_book_override(
+        ctx, page, out, amap=amap, mmap=mmap, mmap_raw=mmap_raw,
+        evict_rv=evict_rv, human_skip=human_skip, ai_veto=ai_veto, os_claims=os_claims,
+    )
+    n_auto += d_bo
+    n_review -= d_bo
     if patch_missing:
         lanes: dict[str, int] = {}
         for v in patch_missing.values():
