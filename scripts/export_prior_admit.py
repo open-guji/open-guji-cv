@@ -4,7 +4,7 @@
     python scripts/export_prior_admit.py <旧包根>/<册> <出表目录> [--vol 册号]
 
 读 `<包>/char_decide/pNNNN.json`（admit、char、channel、provenance）与 `<包>/cell_shrink/pNNNN.json`（`char_index.columns[].chars[].bbox_page`），
-只收 admit=true、非人裁／种子、非夹注半格、有框的格；写 `<出表目录>/<册号>.jsonl`。→ 打印格数。"""
+只收 admit=true、非人裁／种子、有框的格（含夹注半格）；写 `<出表目录>/<册号>.jsonl`。→ 打印格数。"""
 from __future__ import annotations
 
 import argparse
@@ -25,7 +25,7 @@ def export(pack: Path, out_dir: Path, vol: str) -> int:
         for col in json.loads(f.read_text(encoding="utf-8"))["char_decide"].get("columns", []):
             for r in col.get("chars", []):
                 i = r.get("id") or ""
-                if not r.get("admit") or not r.get("char") or i[-1:] in ("a", "b") or r.get("sub"):
+                if not r.get("admit") or not r.get("char"):
                     continue
                 if r.get("provenance") in ("human", "seed") or r.get("channel") == "human" or (r.get("evidence") or {}).get("seed"):
                     continue
