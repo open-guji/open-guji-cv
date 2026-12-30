@@ -5,6 +5,12 @@
 
 ## [未发版]
 
+## [0.12.60] - 2026-12-30
+
+> 底库不变，仍配 `b55`。紧接 `v0.12.59`，把 dev 上另外三个默认关／只改康熙本的提交（#3078、#3079、#3080）一并带上。
+
+- PATCH（CV4 12-30，汉书全册重跑查出；**指纹变更：`cell_shrink` 起过期（随统一重跑）**）：`row_segment` 的 `layout_unmerge`（挤格补线）去端线时会把有字的列首／列尾格当多余线丢掉（汉书 37:64:7「官」、52:88:3「責」首格被吞，整列字后移一格、书文挂的 u 要退役）。新判据 `_end_cell_inked`：被丢的端格里墨占比 ≥ `UNMERGE_END_INK`(0.04) 就不许丢，空白／碎屑端格照旧可丢。`tests/cut` 737 条过；两页本机重放首格回来、与旧切分一致。
+
 ## [0.12.59] - 2026-12-30
 
 > **要配新底库 `b55`**（`variants.pairkind.tsv`、`shape_pairs.json`、`v2.json`、`corpus-registry.json` 在 v0.12.58 之后又改了，形近字线）。含 #3075（形近字组与印章解耦 P0–P3，`char_decide`、`cell_state`、`group_decision` 起过期）、`seed_admit.pair_clf_contract`（P1 接线）、`seed_admit.prior_admit`（旧放行同格同字不退审）。后两项缺省关。**指纹变更：`char_decide`、`cell_state`、`group_decision`、`table_chars`、`table_order` 起过期**（随统一重跑；table_* 是 CV2 表格线的改动）。

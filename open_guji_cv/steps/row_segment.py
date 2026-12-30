@@ -341,6 +341,22 @@ def _merged_cuts(img, cells, period: float, ink_threshold: int = 128) -> list[fl
     return out
 
 
+#: `layout_unmerge` 去端线时，被丢掉的列端格里墨占比达到它就算有字、不许丢（只许丢空白／碎屑格）
+UNMERGE_END_INK = 0.04
+
+
+def _end_cell_inked(img, lines, i: int, ink_threshold: int = 128) -> bool:
+    """去掉第 i 条端线（0＝首线，最后一条＝尾线）会丢掉的那一端格，里面有没有字的墨（列图中间 80% 宽，墨占比 ≥ UNMERGE_END_INK）。"""
+    g = img if img.ndim == 2 else img.mean(axis=2)
+    h, w = g.shape[:2]
+    a, b = (lines[0], lines[1]) if i == 0 else (lines[-2], lines[-1])
+    y0, y1 = max(0, int(round(a))), min(h, int(round(b)))
+    if y1 <= y0:
+        return False
+    patch = g[y0:y1, int(w * 0.1):int(w * 0.9)]
+    return patch.size > 0 and float((patch < ink_threshold).sum()) / patch.size >= UNMERGE_END_INK
+
+
 def _unmerge_trial_ok(best_score: tuple, trial_score: tuple, best_max_h: float, trial_max_h: float) -> bool:
     """`layout_unmerge` 候选是否可取：坏格／劈字／格高不匀三项不许变差；
     坏格与劈字没变少时，也不许把列里最高非空格撑得更高（如劈开「是」把「日」并进邻格夹注 150px）。"""
@@ -1769,6 +1785,8 @@ class RowSegmentStep(Step):
                         max_h_b = max((c_.y1 - c_.y0 for c_ in rb.cells if c_.kind != "blank"), default=0.0)
                         trial = []
                         for i in range(len(lines)):            # 去掉第 i 条；去端线 = 丢掉列端那一格
+                            if i in (0, len(lines) - 1) and _end_cell_inked(img, lines, i, INK_THRESHOLD):
+                                continue                   # 端上那格有字（墨），不许当多余线丢掉（汉书 37:64:7「官」、52:88:3「責」被吞）
                             ri = _seg(n_body_col, alt, bounds=lines[:i] + lines[i + 1:])
                             if ri is None:
                                 continue
