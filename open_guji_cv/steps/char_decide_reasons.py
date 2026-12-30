@@ -179,6 +179,18 @@ class Cell:
     col_jiazhu_ok: bool | None = None
     #: 列内相邻格（r±1）亦有高置信候选（page_cells 跨已放行格预计算；False 时 build_context 仍按未放行格推断）。
     adj_high_conf: bool = False
+    #: v2：align_ref.ref_hint 与 glyph_ocr 首位字／概率、复审字段（与 manager Cell 对齐）
+    ref_hint: str | None = None
+    ocr_top: str | None = None
+    ocr_prob: float | None = None
+    recheck: bool = False
+    recheck_origin: str = ""
+    note: str = ""
+
+    @property
+    def dt_reason(self) -> str:
+        dt = (self.evidence or {}).get("decision_trace")
+        return str(dt.get("reason") or "") if isinstance(dt, dict) else ""
 
     @property
     def codes(self) -> set[str]:
@@ -364,7 +376,7 @@ def build_context(cells: list[Cell], **kw) -> Context:
             ctx.col_diff.setdefault(_col(c.id), set()).add(_row(c.id))
         if _is_paired_jiazhu_sub(c, ctx):
             continue
-        if not c.has_ref and not c.ref_by_design and not c.gap_fill:
+        if not c.has_ref and not c.ref_by_design and not c.gap_fill and not (c.recheck and not c.char and not c.cands and not c.doubts):
             if c.ref is None or not ref_missing(c.ref):
                 ctx.page_noref[_page(c.id)] += 1
                 ctx.col_noref[_col(c.id)] += 1
@@ -447,7 +459,66 @@ def _group_kind(c: Cell, x: Context | None = None) -> str | None:
 def is_symbol_cell(c: Cell) -> bool:
     if c.ref:
         return False
-    return bool(c.char) and c.char in SYMBOL_CELL_CHARS or SYMBOL_CIRCLE in [cd[0] for cd in c.cands[:3] if cd]
+    return bool(c.char) and c.char in SYMBOL_CELL_CHARS or SYMBOL_CIRCLE in [cd[0] for cd in c.cands[:3] if cd] or c.dt_reason == "hold:symbol_review"
+
+
+OCR_HIGH_MIN = 0.95
+OCR_HINT_MIN = 0.80
+BLANK_OPEN_NOTE_MARK = "书文现为 □、这格没有开着的卡"
+
+
+def _ocr_tier(prob: float | None) -> str:
+    if prob is None:
+        return ""
+    if prob >= OCR_HIGH_MIN:
+        return "ocr_high"
+    return "ocr_mid" if prob >= OCR_HINT_MIN else "ocr_low"
+
+
+def _plane_kind(ch: str | None) -> str:
+    if not ch:
+        return ""
+    return "ext_b" if ord(ch[0]) >= 0x20000 else "bmp"
+
+
+def _ref_hint_ocr_agree(c: Cell) -> bool:
+    return (
+        not c.has_ref
+        and bool(c.ref_hint)
+        and not ref_missing(c.ref_hint)
+        and bool(c.ocr_top)
+        and c.ocr_prob is not None
+        and c.ocr_prob >= OCR_HINT_MIN
+        and c.ocr_top == c.ref_hint
+    )
+
+
+def _ref_hint_ocr_diff(c: Cell) -> bool:
+    return (
+        not c.has_ref
+        and bool(c.ref_hint)
+        and not ref_missing(c.ref_hint)
+        and not _ref_hint_ocr_agree(c)
+    )
+
+
+def _no_ref_high_ocr(c: Cell) -> bool:
+    return (
+        not c.has_ref
+        and not (c.ref_hint and not ref_missing(c.ref_hint))
+        and not c.ref_by_design
+        and bool(c.ocr_top)
+        and c.ocr_prob is not None
+        and c.ocr_prob >= OCR_HIGH_MIN
+    )
+
+
+def _is_recheck_blank_open(c: Cell) -> bool:
+    return (
+        c.recheck_origin == "first_blank"
+        or c.src == "script:blank-open"
+        or BLANK_OPEN_NOTE_MARK in c.note
+    )
 
 
 def _occluded(c: Cell) -> bool:
@@ -474,6 +545,8 @@ def _hard_pair(c: Cell, x: Context) -> bool:
 def _near_form(c: Cell, x: Context) -> bool:
     if {"iron_near_pair", "near_agree_conflict", "pair_clf_opposite", "ctx_oppose", "pair_clf_oppose", "no_exemplar"} & set(getattr(c, "codes", None) or ()):
         return True          # 铁证近形对近平手闸、3b 近字组结论冲突闸（CV4 12-22）、3b 反向闸（B14）：不新增原因码，落近形护栏
+    if c.dt_reason == "hold:near_form_risk":
+        return True
     g = c.evidence.get("guard")
     if g in ("conflict", "never_match", "open_set"):
         return True
@@ -502,12 +575,15 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
     "symbol_cell": lambda c, x: is_symbol_cell(c),
     "occluded_with_ref": lambda c, x: _occluded(c) and c.has_ref and not _occluded_hard_ref(c),
     "occluded_no_ref": lambda c, x: _occluded(c) and not _occluded_hard_ref(c),
+    "hold_seal_guard": lambda c, x: c.dt_reason == "hold:seal_channel_guard",
     "seg_page_unaligned": lambda c, x: c.page_kind is None and not c.ref_by_design and not c.gap_fill
+        and not (c.recheck and not c.char and not c.cands and not c.doubts)
         and not _is_paired_jiazhu_sub(c, x) and not _is_coherent_high_conf(c, x) and (
         (not c.has_ref and not ref_missing(c.ref) and x.page_noref[_page(c.id)] >= PAGE_MIN)
         or (c.has_ref and c.char != c.ref and not c.group and (c.col_agree is None or c.col_agree < COL_AGREE_MAX)
             and x.page_weak[_page(c.id)] >= PAGE_MIN)),
     "seg_col_unaligned": lambda c, x: not c.ref and not c.ref_by_design and not c.gap_fill
+        and not (c.recheck and not c.char and not c.cands and not c.doubts)
         and not _is_paired_jiazhu_sub(c, x) and not _is_coherent_high_conf(c, x)
         and x.col_noref[_col(c.id)] >= COL_MIN,
     "hard_pair": _hard_pair,
@@ -522,8 +598,12 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
     "ref_lacuna": lambda c, x: ref_missing(c.ref),
     "lib_missing": lambda c, x: c.lib_miss,
     "garble_gate": lambda c, x: bool(c.codes & _GARBLE) and c.has_ref,
-    "ref_gap": lambda c, x: not c.ref and not c.ref_by_design,
-    "ref_simplified": lambda c, x: "ref_simplified" in c.codes,    # R05 12-17：seed_admit.ref_simplified_veto 写的疑问码（priority 54）
+    "ref_hint_ocr_agree": lambda c, x: _ref_hint_ocr_agree(c),
+    "ref_hint_ocr_diff": lambda c, x: _ref_hint_ocr_diff(c),
+    "no_ref_high_ocr": lambda c, x: _no_ref_high_ocr(c),
+    "hold_tall_box": lambda c, x: c.dt_reason == "hold:tall_box",
+    "ref_gap": lambda c, x: not c.ref and not c.ref_by_design and not (c.recheck and not c.char and not c.cands and not c.doubts),
+    "ref_simplified": lambda c, x: "ref_simplified" in c.codes,    # R05 12-17：seed_admit.ref_simplified_veto 写的疑问码（priority 58）
     "ref_none_solo": lambda c, x: c.ref_by_design and not c.has_ref and lib_unrecognized_kind(c, x) != "human_unbound",
     "variant_pair": _variant_with_ref,
     "near_form_guard": _near_form,
@@ -537,8 +617,11 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
         (c.has_ref and c.char == c.ref)
         or (c.ref_by_design and not c.has_ref)
         or (c.has_ref and _all_placeholder_cands(c) and (not c.char or c.char in PLACEHOLDERS))
-    ),
-    "ref_final_diff": lambda c, x: c.has_ref and c.char != c.ref,
+    ) and c.dt_reason != "hold:context_vs_ref",
+    "ref_final_diff": lambda c, x: (c.has_ref and c.char != c.ref) or c.dt_reason == "hold:context_vs_ref",
+    "hold_no_support": lambda c, x: c.dt_reason == "hold:no_support",
+    "recheck_blank_open": lambda c, x: _is_recheck_blank_open(c),
+    "recheck_audit": lambda c, x: c.recheck,
 }
 
 
@@ -577,7 +660,7 @@ def lib_unrecognized_kind(c: Cell, ctx: Context | None = None) -> str:
 
 
 def kind_of(reason: str, c: Cell, ctx: Context | None = None) -> str:
-    """细分型（写 `pending_reason_kind`，逐句同 manager `kind_of`）：P01／R02／R01。"""
+    """细分型（写 `pending_reason_kind`，逐句同 manager `kind_of`）：P01／R02／R01 及 v2 R06/R07/R08/L01/L07/P02/X09/X10。"""
     if reason == "ref_ocr_diff":
         return ref_ocr_kind(c, ctx)
     if reason == "ref_gap":
@@ -590,6 +673,26 @@ def kind_of(reason: str, c: Cell, ctx: Context | None = None) -> str:
         if any(ch in "〓▣" for ch in r):
             return "dropped"
         return "pua" if r else ""
+    if reason == "ref_hint_ocr_agree":
+        return "ocr_high" if (c.ocr_prob or 0) >= OCR_HIGH_MIN else "ocr_mid"
+    if reason == "ref_hint_ocr_diff":
+        if not c.ocr_top:
+            return "no_ocr"
+        if c.ocr_top == c.ref_hint:
+            return "ocr_low"
+        return "diff"
+    if reason == "no_ref_high_ocr":
+        return _plane_kind(c.ocr_top)
+    if reason == "hold_tall_box":
+        return _plane_kind(c.ocr_top or c.char)
+    if reason == "lib_missing":
+        return _ocr_tier(c.ocr_prob)
+    if reason == "ref_final_diff" and c.dt_reason == "hold:context_vs_ref":
+        return "ctx_vs_ref"
+    if reason == "recheck_blank_open":
+        return c.recheck_origin or (c.src if c.src else "first_blank")
+    if reason == "recheck_audit":
+        return c.recheck_origin or (str(c.src).split(":", 1)[0] if c.src else "recheck")
     return ""
 
 
@@ -601,6 +704,14 @@ def detail_of(reason: str, c: Cell, ctx: Context | None = None) -> str:
     if reason == "lib_missing":
         k = lib_missing_kind(c, ctx)
         return f"{k}:{c.ref or ''}" if k else (c.ref or "")
+    if reason == "ref_hint_ocr_agree":
+        return f"{c.ref_hint or ''}:{c.ocr_prob:.2f}" if c.ocr_prob is not None else (c.ref_hint or "")
+    if reason == "ref_hint_ocr_diff":
+        return f"{c.ref_hint or ''}>{c.ocr_top or c.char or ''}"
+    if reason == "no_ref_high_ocr":
+        return f"{c.ocr_top or ''}:{c.ocr_prob:.2f}" if c.ocr_prob is not None else (c.ocr_top or "")
+    if reason == "hold_tall_box":
+        return c.ocr_top or c.char or ""
     if reason.startswith("group_") and c.group:
         mode = c.group.get("mode")
         return f"{c.group.get('id') or ''}:{mode}" if mode in GROUP_SCENES else str(c.group.get("id") or "")
@@ -622,6 +733,8 @@ def detail_of(reason: str, c: Cell, ctx: Context | None = None) -> str:
     if reason == "ruling_conflict" and "human_unbound" in c.codes:
         h = (c.evidence or {}).get("human_unbound") or {}
         return f"human_unbound:{h.get('char') or ''}>{c.char or ''}"
+    if reason in ("recheck_blank_open", "recheck_audit"):
+        return str(c.src or "")
     return ""
 
 
@@ -829,6 +942,14 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
     seed = page_admit.model_dump(mode="json") if hasattr(page_admit, "model_dump") else page_admit
     align = _align_for_seed(seed.get("alt_cols"), _dump(ctx, "align_ref", page)) or {}
     gm = _dump(ctx, "glyph_match", page) or {}
+    go = _dump(ctx, "glyph_ocr", page) or {}
+    ocr_map: dict[str, tuple[str, float]] = {}
+    for col in go.get("columns") or []:
+        for ch in col.get("chars") or []:
+            cs = ch.get("cands") or []
+            if cs and cs[0] and len(cs[0]) >= 2:
+                ocr_map[ch["id"]] = (str(cs[0][0]), float(cs[0][1]))
+    hints = align.get("ref_hint") or {}
     ref = {c["id"]: (c.get("align_char"), c.get("align_op")) for c in align.get("chars", [])}
     for c in align.get("coord") or []:
         if c.get("ref_char") and c["id"] not in ref:
@@ -867,6 +988,7 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
             cid = ch["id"]
             r, op = ref.get(cid, (None, None))
             r_num = _row(cid)
+            o_top, o_prob = ocr_map.get(cid, (None, None))
             out[cid] = Cell(id=cid, char=ch.get("char"), ref=r, ref_op=op, cands=cands.get(cid, []),
                             doubts=list(ch.get("doubts") or []) + ([PIN_REMAPPED_DOUBT] if remap else []),
                             evidence=dict(ch.get("evidence") or {}),
@@ -879,7 +1001,8 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
                             sub=ch.get("sub"),
                             is_jiazhu=cid in jz_ids or _jiazhu_slot_sub_raw(cid, ch.get("sub")) is not None,
                             col_jiazhu_ok=col_jz_ok,
-                            adj_high_conf=r_num >= 0 and ((r_num - 1 in col_hc_rows) or (r_num + 1 in col_hc_rows)))
+                            adj_high_conf=r_num >= 0 and ((r_num - 1 in col_hc_rows) or (r_num + 1 in col_hc_rows)),
+                            ref_hint=hints.get(cid) or None, ocr_top=o_top, ocr_prob=o_prob)
             if cid in at:
                 i = at[cid]
                 out[cid].ref_left = "".join(c for _, c in seq[max(0, i - 20):i])
