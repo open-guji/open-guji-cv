@@ -31,6 +31,14 @@ class OrderRead(BaseModel):
     char: str
     gap: float                   # 合分比第二名高出多少；只有一个候选时记 9
     same: bool = False           # 两路各自的首选是同一个字（异体不分）
+    pin: bool = False            # 这个字是人裁钉住的（`feedback/table_pins`），不是认出来的；放行时不看分
+
+    @model_serializer(mode="wrap")
+    def _drop_pin(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and not d.get("pin"):
+            d.pop("pin", None)
+        return d
 
 
 class PageTableOrder(BaseModel):

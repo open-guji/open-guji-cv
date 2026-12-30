@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import dataclasses
+import logging
 
 import numpy as np
 from pydantic import BaseModel, model_serializer
@@ -24,6 +25,7 @@ from ..products.kinds.chars import PageChars
 from ..products.kinds.table_layout import PageTableLayout
 
 
+_log = logging.getLogger(__name__)
 JUDGE = "table_one_char_v2"
 READER = "table_reader_v1"
 
@@ -39,10 +41,16 @@ class TableCharsParams(BaseModel):
     """整页是表的页，拿前后各这么多页的横线位置来对本页的（`impl/table/page_rows._as_like`）：同一张表各页栏高一样，本页的线印得太淡、漏了的照邻页补。
     0＝不借。邻页还没过 `border_detect_gate` 的当没有；点了 `table_grid_cross_band_pages` 的列式表不要开；邻页不进本页的过期判断（同 `align_ref.anchor_neighbor`）。步没开时不进参数 dump。"""
 
+    pins: bool = True
+    """认人裁钉（`feedback/table_pins`）：有钉的格切分和字照钉，没钉的格照算法。关＝全部格照算法（量算法本身的分时用）。钉是裁决内容，不进产物指纹，靠重跑本步生效。缺省开、不进参数 dump。"""
+
     @model_serializer(mode="wrap")
     def _drop_default(self, handler):
         d = handler(self)
+        if isinstance(d, dict) and self.pins:
+            d.pop("pins", None)
         if isinstance(d, dict) and not self.enabled:
+            d.pop("pins", None)
             d.pop("enabled", None)
             d.pop("judge", None)
             d.pop("reader", None)
@@ -53,7 +61,7 @@ class TableCharsParams(BaseModel):
 @register_step
 class TableCharsStep(Step):
     spec = StepSpec(
-        id="table_chars", title="表格页字框适配（合成列）", version="1.8", unit="page",
+        id="table_chars", title="表格页字框适配（合成列）", version="1.9", unit="page",
         consumes=("raw_page", "border_detect_gate_manifest"), produces=("table_char_index", "table_layout", "table_char_patch"),
         params=TableCharsParams,
         code_deps=("open_guji_cv.impl.table.table_chars", "open_guji_cv.impl.table.table_cut",
@@ -61,7 +69,7 @@ class TableCharsStep(Step):
                    "open_guji_cv.impl.table.layout", "open_guji_cv.impl.table.lanes", "open_guji_cv.impl.seg_block",
                    "open_guji_cv.impl.table.cell_layout", "open_guji_cv.impl.table.one_char",
                    "open_guji_cv.impl.table.reader", "open_guji_cv.impl.table.count", "open_guji_cv.impl.table.read_order",
-                   "open_guji_cv.impl.free.free_blocks",
+                   "open_guji_cv.impl.free.free_blocks", "open_guji_cv.impl.table.pinned", "open_guji_cv.feedback.table_pins",
                    "open_guji_cv.clustering.ids", "open_guji_cv.core.table_cols"),
     )
 
@@ -98,15 +106,24 @@ class TableCharsStep(Step):
 
     def run_page(self, ctx: RunContext, page: int) -> dict[str, BaseModel]:
         grid = self._grid(ctx, page)
-        res = None if not grid else table_page_chars(ctx.book.id, page, _gray(ctx.raw_page(page)), grid, self._cut(ctx))
+        res = None if not grid else table_page_chars(ctx.book.id, page, _gray(ctx.raw_page(page)), grid, self._cut(ctx), pins=self._pins(ctx, page))
         if res is None:
             return {"table_char_index": PageChars(page=page, columns=[]), "table_layout": PageTableLayout(page=page)}
         pc, patches, cut = res
+        for u in cut.unbound:
+            _log.warning("table_chars p%d：表格钉没绑上现格（%s，格 %s，事件 %s），这格照算法结果、旧钉不采信", page, u["why"], u["at"], u["event"])
         pc = pc.model_copy(update={"table_src": self._src(ctx, page)})
         for key, img in patches.items():
             ctx.cache.put(ctx.book.id, "table_char_patch", key, img)
         return {"table_char_index": pc,
-                "table_layout": PageTableLayout(page=page, image_size=grid.get("image_size"), tables=layout_of(grid, cut))}
+                "table_layout": PageTableLayout(page=page, image_size=grid.get("image_size"), tables=layout_of(grid, cut), unbound_pins=cut.unbound)}
+
+    def _pins(self, ctx: RunContext, page: int) -> dict:
+        """本页人裁钉住的格；`pins` 关了就是空。"""
+        if not ctx.params_for(self).pins:   # type: ignore[attr-defined]
+            return {}
+        from ..feedback.table_pins import load_pins
+        return load_pins(ctx.book.id, page)
 
     def _src(self, ctx: RunContext, page: int) -> dict:
         """重画所需的三样：原图文件 sha256、代码指纹与版本、参数（步参数＋切格参数）。"""
@@ -125,7 +142,7 @@ class TableCharsStep(Step):
         from ..core.spec import parse_key
         page = parse_key(key)[0]
         grid = self._grid(ctx, page)
-        res = None if not grid else table_page_chars(ctx.book.id, page, _gray(ctx.raw_page(page)), grid, self._cut(ctx))
+        res = None if not grid else table_page_chars(ctx.book.id, page, _gray(ctx.raw_page(page)), grid, self._cut(ctx), pins=self._pins(ctx, page))
         if res is None or key not in res[1]:
             raise FileNotFoundError(f"表格字块现算不出: {key}")
         return res[1][key]

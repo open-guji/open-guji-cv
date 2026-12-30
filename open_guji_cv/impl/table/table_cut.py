@@ -121,6 +121,7 @@ class TableCellCut:
     lines: list[dict] = field(default_factory=list)  # 短行（含空行）：{line, n 字数, kind: main|note|mixed|blank, note_from?}
     gap_solo: int = 0            # 有几处像空行、同栏没有别的格作证，没给空行号
     dropped: list = field(default_factory=list)     # [(原因, 框)]，只记被虚线规则单独删掉的框（原图右上原点），审计「一」误删用
+    pin: str = ""                # 这格被人裁钉住时的事件号（`impl/table/pinned`）；钉住的格切分和字都听钉的，不记算法的结果
 
 
 SMALL = (6, 0.5, 0.87)   # 一格至少这么多字、字身在全页的这两个倍数之间，照自己的字身重切
@@ -722,6 +723,8 @@ class TableCut:
     cells: list[TableCellCut]
     strips: dict[tuple[int, int], dict] = field(default_factory=dict)
     em: dict[int, float] = field(default_factory=dict)
+    unbound: list[dict] = field(default_factory=list)
+    """有钉但没绑上现格的（格框对不上、或这格现在没有）：`{event, at, why, iou}`；这些格回到算法结果、不采信旧钉（记进日志待查）。"""
 
 
 def cut_table_page(gray: np.ndarray, grid: dict, p: TableCutParams | None = None, ink: np.ndarray | None = None
