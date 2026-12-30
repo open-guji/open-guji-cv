@@ -263,3 +263,35 @@ def test_recall_circle_is_flagged_rec():
     b = _binar(g, 1.08)
     assert all(not c.rec for c in detect_circles(g, b, 1.08, FrameDetectParams()))
     assert [c.rec for c in detect_circles(g, b, 1.08, FrameDetectParams(circle_recall=True))] == [True]
+
+
+def test_square_open_ks_zeroes_open_end_bevels():
+    from open_guji_cv.seg.frame_detect import Frame, _square_open_ks
+    f_bot = Frame(100, 2100, 200, 2200, (18, 16, 9, 9), ends=(False, True, (1.0, 1.0, 1.0, 1.0)))
+    assert _square_open_ks(f_bot).ks == (18, 16, 0, 0)
+    f_top = Frame(100, 0, 200, 300, (10, 10, 14, 12), ends=(True, False, (1.0, 1.0, 0.0, 0.0)))
+    assert _square_open_ks(f_top).ks == (0, 0, 14, 12)
+    f_closed = Frame(100, 500, 200, 600, (12, 12, 12, 12), ends=(False, False, (0.0, 0.0, 0.0, 0.0)))
+    assert _square_open_ks(f_closed).ks == (12, 12, 12, 12)
+
+
+def test_open_pieces_supersedes_interior_fragment_only_under_exact_poly():
+    import numpy as np
+    import cv2
+    from open_guji_cv.seg.frame_detect import Frame, detect_open_pieces
+    # Draw a top-open 4-cell frame (x=100..192, y=0..380) with bottom bevels & closed bottom bar
+    b = np.zeros((500, 200), np.uint8)
+    cv2.line(b, (100, 0), (100, 366), 255, 2)
+    cv2.line(b, (192, 0), (192, 366), 255, 2)
+    cv2.line(b, (100, 366), (114, 380), 255, 2)
+    cv2.line(b, (192, 366), (178, 380), 255, 2)
+    cv2.line(b, (114, 380), (178, 380), 255, 2)
+    segs = {1: [{"y0": 0.0, "y1": 460.0, "c0": 4.0, "c1": 456.0, "h": 92.0, "cuts": [96.0, 190.0, 285.0, 380.0]}]}
+    # Simulate a bogus smaller interior fragment covering slots 2..3 (y=96..285)
+    frag = [Frame(100, 96, 192, 285, (10, 10, 10, 10), score=4.0, half=1)]
+    p_off = FrameDetectParams(seam_open=True, exact_poly_erase=False)
+    p_on = FrameDetectParams(seam_open=True, exact_poly_erase=True)
+    assert detect_open_pieces(b, 0, 194, 490, 1.0, p_off, segs, frag) == []
+    got = detect_open_pieces(b, 0, 194, 490, 1.0, p_on, segs, frag)
+    assert len(got) == 1 and got[0].open_rec == "top" and got[0].y1 >= 372
+
