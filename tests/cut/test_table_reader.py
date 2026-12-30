@@ -52,8 +52,23 @@ def test_small_gain_changes_nothing():
     box = [(10, 5, 50, 85)]
 
     def look(r, boxes):
-        return [[("聚", 0.6)] for _ in boxes]
+        return [[("聚", 0.57)] for _ in boxes]
     assert reader.recut(_cell(), 45.0, box, [[("聚", 0.55)]], look, _pairs()) == box
+
+
+def test_glued_pair_inside_a_taller_stack_is_split():
+    """一叠里只有一块是两个字粘着的（「齊」下面「悼惠」）：整叠换不成，单拆那一块。"""
+    m = np.zeros((130, 60), bool)
+    m[5:40, 10:50] = m[45:125, 10:50] = True
+
+    def look(r, boxes):
+        return [[("惠", 0.62)] if 30 <= b[3] - b[1] <= 50 else [("罳", 0.45)] for b in boxes]
+    had = [[("罳", 0.45)]]
+    r = m[5:125, 10:50]
+    got = reader._halves(r, 50.0, (0, 40, 40, 120), had[0], look)
+    assert len(got) == 2 and got[0][1] == 40 and got[1][3] == 120 and 70 <= got[0][3] <= 90
+    assert reader._halves(r, 50.0, (0, 40, 40, 120), [("聚", 0.62)], look) == []      # 已经像一个字
+    assert reader._halves(r, 80.0, (0, 40, 40, 120), had[0], look) == []     # 没高过一个字
 
 
 def test_one_character_is_not_cut_into_strokes():
@@ -192,7 +207,10 @@ def test_rule_remnant_boxed_as_one_is_dropped():
     assert reader._is_rule(b, one, [b], 50.0, 0, 195)
     assert not reader._is_rule(b, one, [b, (20, 120, 70, 170)], 50.0, 0, 195)
     assert not reader._is_rule((20, 100, 70, 110), one, [(20, 100, 70, 110)], 50.0, 0, 195)
-    assert not reader._is_rule(b, [("二", 0.95)], [b], 50.0, 0, 195)
+    assert reader._is_rule(b, [("二", 0.95)], [b], 50.0, 0, 195)             # 虚线残段常认成「二」
+    assert not reader._is_rule(b, [("王", 0.95)], [b], 50.0, 0, 195)
+    tall = (20, 178, 70, 196)                                                 # 邻格的一笔伸进来：矮、又伸出格边，认成什么都不要
+    assert reader._is_rule(tall, [("以", 0.6)], [tall, (20, 120, 70, 170)], 50.0, 0, 187)
 
 
 def _number_cell():
@@ -297,3 +315,31 @@ def test_glued_block_that_cuts_upright_is_not_turned(monkeypatch):
     monkeypatch.setattr(reader, "load_pairs", lambda _: _pairs())
     got = reader.recut_cells("x", "y", 45.0, [(up, [(10, 5, 50, 85)])])[0]
     assert len(got) == 2 and abs(min(b[3] for b in got) - 45) <= 3
+
+
+def _four(good=0.9):
+    """两行、每行两个字，左右上下都粘着；切成了上下两条横的。"""
+    m = np.zeros((100, 110), bool)
+    for x in (10, 54):
+        for y in (8, 50):
+            m[y:y + 40, x:x + 40] = True
+    m[25:30, 50:54] = m[70:75, 50:54] = m[48:50, 25:30] = m[48:50, 70:75] = True
+
+    def look(r, boxes):
+        return [[("淮", good)] if abs(b[2] - b[0] - 41) <= 4 and abs(b[3] - b[1] - 41) <= 4 else [("聚", 0.5)] for b in boxes]
+    return m, [(10, 8, 94, 48), (10, 48, 94, 90)], look
+
+
+def test_glued_lines_are_laid_out_again():
+    m, bs, look = _four()
+    got = reader.lay_out(m, 45.0, bs, dict(zip(bs, look(m, bs), strict=True)), look, _pairs())
+    assert len(got) == 4 and all(abs(b[2] - b[0] - 41) <= 4 and abs(b[3] - b[1] - 41) <= 4 for b in got)
+
+
+def test_layout_kept_when_already_read_or_not_much_better():
+    m, bs, look = _four(0.53)
+    assert reader.lay_out(m, 45.0, bs, dict(zip(bs, look(m, bs), strict=True)), look, _pairs()) == bs
+    m, bs, look = _four()
+    assert reader.lay_out(m, 45.0, bs, {b: [("南", 0.9)] for b in bs}, look, _pairs()) == bs
+    one = [(10, 8, 94, 90)]                                     # 只有一块的归 `recut`
+    assert reader.lay_out(m, 45.0, one, {one[0]: [("聚", 0.4)]}, look, _pairs()) == one

@@ -142,6 +142,7 @@ _DOUBT_TO_RISK: dict[str, str] = {
     "glyph_timeout": "risk:glyph_timeout",
     "shadow_veto": "risk:shadow_veto",
     "seal_blank_flip": "risk:seal_blank_flip",
+    "seal_channel_guard": "risk:seal_channel_guard",
     "blank_ink": "risk:blank_ink",
     "ref_lib_5b_veto": "risk:ref_lib_5b_veto",
     "symbol_review": "risk:symbol_review",
@@ -401,6 +402,12 @@ class CandidatePairClf:
     tier: Optional[int] = None
     p: Optional[float] = None
     raw_tier: Optional[str] = None
+    char: Optional[str] = None
+    pair_kind: Optional[Literal["diff", "same"]] = None
+    p_min: Optional[float] = None
+    clf: Optional[str] = None
+    contract_eligible: Optional[bool] = None
+    contract_reason: Optional[str] = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -499,6 +506,51 @@ def _is_lib_self_exemplar(cand: CandidateSnapshot, risks: frozenset[str]) -> boo
     )
 
 
+def _pair_clf_active_rivals(cand: CandidateSnapshot, target_char: str) -> frozenset[str]:
+    """Return competing characters distinct from `target_char` surfaced by this cell's channels."""
+    rivals: set[str] = set()
+    for ch in (
+        cand.lib_top,
+        cand.lib_top2,
+        cand.ref.char,
+        None if cand.coord_conflict else cand.coord,
+        cand.ctx.char,
+        cand.ctx.layered_char,
+        cand.group.solve_char,
+    ):
+        if ch and ch != target_char:
+            rivals.add(ch)
+    for ch in cand.lib_near_shape_pair:
+        if ch and ch != target_char:
+            rivals.add(ch)
+    return frozenset(rivals)
+
+
+def _pair_clf_qualifies(
+    pc: CandidatePairClf,
+    cand: CandidateSnapshot,
+    target_char: Optional[str],
+) -> bool:
+    """True iff `pc` is a tier>=3 non-context decision that passed p_min (`char`) and matches this cell's active pair."""
+    if not target_char or not _is_real_int(pc.tier) or pc.tier < 3:
+        return False
+    if len(pc.pair) != 2 or pc.pair[0] == pc.pair[1]:
+        return False
+    # `lean` is emitted even below p_min / NO_GIVE; only `char` confirms the threshold passed.
+    if not pc.char or pc.char != target_char or pc.char not in pc.pair:
+        return False
+    other = pc.pair[0] if target_char == pc.pair[1] else pc.pair[1]
+    rivals = _pair_clf_active_rivals(cand, target_char)
+    for other_pc in cand.pair_clf:
+        if other_pc.raw_tier == "context" and len(other_pc.pair) == 2 and target_char in other_pc.pair:
+            ctx_other = other_pc.pair[0] if target_char == other_pc.pair[1] else other_pc.pair[1]
+            if not rivals or ctx_other in rivals:
+                return False
+    if rivals and other not in rivals:
+        return False
+    return True
+
+
 def independent_groups(
     cand: CandidateSnapshot,
     supports: frozenset[str] = frozenset(),
@@ -548,8 +600,8 @@ def independent_groups(
         ):
             groups.add("GLYPH_LIB_IND")
 
-    # 5. 3b 字对分类器（仅 int tier >= 3 且非 bool 入 PAIR_CLF）
-    if any(_is_real_int(pc.tier) and pc.tier >= 3 and _match(pc.lean) for pc in cand.pair_clf):
+    # 5. 3b 字对分类器（仅 int tier >= 3、已过 p_min（char 非空）且命中本格混淆对入 PAIR_CLF）
+    if any(_pair_clf_qualifies(pc, cand, pc.char if char is None else char) for pc in cand.pair_clf):
         groups.add("PAIR_CLF")
 
     # 6. 字组统一求解
@@ -692,6 +744,7 @@ def _extract_candidates(
     layered_rec: Any,
     ocr_rec: Any,
     keben_counts: dict[str, int] | None,
+    pair_contracts: dict[str, Any] | None = None,
 ) -> CandidateSnapshot:
     cands = _get(gm_rec, "candidates") or ()
     lib_top: Optional[str] = None
@@ -816,6 +869,38 @@ def _extract_candidates(
         tier_int: Optional[int] = rt if _is_real_int(rt) else None
         raw_tier_s = None if rt is None else str(rt)
         rp = row.get("p")
+        raw_kind = row.get("kind")
+        pair_kind: Optional[Literal["diff", "same"]] = raw_kind if raw_kind in ("diff", "same") else None
+        raw_ch = row.get("char")
+        ch_val = str(raw_ch) if isinstance(raw_ch, str) and raw_ch else None
+        p_min_val = float(row["p_min"]) if row.get("p_min") is not None else None
+        clf_val = str(row["clf"]) if row.get("clf") else None
+        c_elig: Optional[bool] = None
+        c_reason: Optional[str] = None
+        pk_norm = "".join(sorted((p_str[0], p_str[1:]))) if len(p_str) >= 2 else p_str
+        c_obj = pair_contracts.get(pk_norm) if (pair_contracts and pk_norm in pair_contracts) else None
+        if c_obj is None and isinstance(row.get("th"), dict):
+            try:
+                from ..groups.pair_clf_contract import evaluate_pair_contract
+                c_obj = evaluate_pair_contract(pk_norm, {"tier": rt, "p_min": p_min_val, "kind": raw_kind, "th": row["th"]}, clf_val or "")
+            except Exception:
+                c_obj = None
+        if c_obj is not None:
+            ck = _get(c_obj, "kind")
+            if ck in ("diff", "same"):
+                pair_kind = ck  # type: ignore[assignment]
+            cp_min = _get(c_obj, "p_min")
+            if cp_min is not None:
+                p_min_val = float(cp_min)
+            c_clf = _get(c_obj, "clf")
+            if c_clf:
+                clf_val = str(c_clf)
+            raw_el = _get(c_obj, "eligible_standalone")
+            if raw_el is not None:
+                c_elig = bool(raw_el)
+            raw_rs = _get(c_obj, "reason")
+            if raw_rs:
+                c_reason = str(raw_rs)
         pair_rows.append(
             CandidatePairClf(
                 pair=p_str,
@@ -823,6 +908,12 @@ def _extract_candidates(
                 tier=tier_int,
                 p=float(rp) if rp is not None else None,
                 raw_tier=raw_tier_s,
+                char=ch_val,
+                pair_kind=pair_kind,
+                p_min=p_min_val,
+                clf=clf_val,
+                contract_eligible=c_elig,
+                contract_reason=c_reason,
             )
         )
 
@@ -1076,8 +1167,38 @@ def _extract_tags(
             supports.add("sup:ref_exact")
         if cand.ref.char == target_char and cand.coord == target_char and not cand.coord_conflict:
             supports.add("sup:ref_coord_agree")
-        if any(_is_real_int(pc.tier) and pc.tier >= 3 and pc.lean == target_char for pc in cand.pair_clf):
+        if any(_pair_clf_qualifies(pc, cand, target_char) for pc in cand.pair_clf):
             supports.add("sup:pair_clf_agree")
+        if (
+            not geom.occluded
+            and "occluded" not in doubts
+            and not ev.get("occluded")
+            and not any(("专名" in d or "proper" in d) for d in doubts)
+            and source.pos_status not in ("jiazhu_a", "jiazhu_b", "excluded", "damaged", "table")
+        ):
+            all_elig = [
+                pc for pc in cand.pair_clf
+                if pc.contract_eligible is True
+                and pc.pair_kind in ("diff", "same")
+                and _pair_clf_qualifies(pc, cand, pc.char)
+            ]
+            # Require unanimous agreed char across all qualifying eligible contract rows
+            if all_elig and {pc.char for pc in all_elig} == {target_char}:
+                def _has_contract_conflict(pc: CandidatePairClf) -> bool:
+                    other = pc.pair[0] if pc.char == pc.pair[1] else pc.pair[1]
+                    if cand.lib_top == other:
+                        return True
+                    if cand.ref.char and cand.ref.char not in pc.pair:
+                        return True
+                    if not cand.coord_conflict and cand.coord and cand.coord not in pc.pair:
+                        return True
+                    return False
+
+                if all(not _has_contract_conflict(pc) for pc in all_elig):
+                    if any(pc.pair_kind == "diff" for pc in all_elig):
+                        supports.add("sup:pair_clf_contract_diff")
+                    elif all(pc.pair_kind == "same" for pc in all_elig):
+                        supports.add("sup:pair_clf_contract_same")
         if (cand.ctx.char == target_char and cand.ctx.source == "context" and cand.ctx.margin is not None) or (
             cand.ctx.layered_char == target_char and cand.ctx.layered_p is not None and cand.ctx.layered_p >= _CTX_LAYERED_STRONG_P
         ):
@@ -1094,6 +1215,20 @@ def _extract_tags(
         supports.add("sup:symbol_ref_blank")
     if source.channel == "symbol_shape" or any(name == "symbol_shape" and act == "+" for name, act, _c, _ch in trail):
         supports.add("sup:symbol_shape")
+    ev_lane = ev.get("lane")
+    if (
+        admit
+        and target_char
+        and source.channel == "seal"
+        and isinstance(ev_lane, dict)
+        and ev_lane.get("lane") == "seal"
+        and not ev.get("lane_skip")
+        and source.pos_status not in ("excluded", "damaged", "table")
+        and not geom.seg_box_reasons
+        and not geom.tall_box
+        and (ev_lane.get("title_formula") is True or ev_lane.get("via") in ("coord", "align"))
+    ):
+        supports.add("sup:seal_lane_verified")
 
     # probes (strictly record-only)
     for item in ev.get("probe_ai_pin") or ():
@@ -1227,6 +1362,7 @@ def extract_cell_signals(
     same_semantic_variant: Optional[Callable[[str, str], bool]] = None,
     pair_kind_fn: Optional[Callable[[str, str], Optional[str]]] = None,
     jp_new_forms: Optional[frozenset[str]] = None,
+    pair_contracts: dict[str, Any] | None = None,
     alt_id: Optional[str] = None,
     is_page_last: bool = False,
 ) -> CellSignals:
@@ -1303,6 +1439,7 @@ def extract_cell_signals(
         layered_rec=layered_rec,
         ocr_rec=ocr_rec,
         keben_counts=keben_counts,
+        pair_contracts=pair_contracts,
     )
 
     rec_char = _get(rec, "char")
@@ -1336,6 +1473,8 @@ def extract_cell_signals(
         if ch:
             cand_chars.add(ch)
     for pc in cand.pair_clf:
+        if pc.char:
+            cand_chars.add(pc.char)
         if pc.lean:
             cand_chars.add(pc.lean)
 
@@ -1432,6 +1571,7 @@ def build_page_signals(
     same_semantic_variant: Optional[Callable[[str, str], bool]] = None,
     pair_kind_fn: Optional[Callable[[str, str], Optional[str]]] = None,
     jp_new_forms: Optional[frozenset[str]] = None,
+    pair_contracts: dict[str, Any] | None = None,
 ) -> list[CellSignals]:
     """只读构建一整页的 `list[CellSignals]`（按列/格顺序），绝不修改任何输入对象。"""
     cstate_map: dict[str, Any] = {}
@@ -1478,6 +1618,7 @@ def build_page_signals(
                     same_semantic_variant=same_semantic_variant,
                     pair_kind_fn=pair_kind_fn,
                     jp_new_forms=jp_new_forms,
+                    pair_contracts=pair_contracts,
                     alt_id=aid,
                     is_page_last=(i == last_idx),
                 )

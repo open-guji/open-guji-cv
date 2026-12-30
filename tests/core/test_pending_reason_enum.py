@@ -186,3 +186,28 @@ def test_square_placeholder_is_missing_ref():
     c = R.Cell(id="995ejelvk0:69:52:6:22", char="倐", ref="□", cands=[["倐", 0.967]], doubts=["lib_miss"])
     assert not c.has_ref
     assert R.classify(c, R.Context(lib_own=lambda ch: 0)) == "ref_lacuna"
+
+
+def test_pending_reasons_v2_cv():
+    c_agree = _cell(id="v:1:1:1", char=None, ref=None, ref_hint="𡘋", ocr_top="𡘋", ocr_prob=0.97)
+    c_diff = _cell(id="v:2:1:2", char=None, ref=None, ref_hint="刊", ocr_top="刋", ocr_prob=0.91)
+    c_noref_hi = _cell(id="v:3:1:3", char=None, ref=None, ocr_top="𠓆", ocr_prob=0.98)
+    c_tall = _cell(id="v:4:1:4", char=None, ref=None, ocr_top="𠨶", ocr_prob=0.88, evidence={"decision_trace": {"reason": "hold:tall_box"}})
+    c_seal = _cell(id="v:5:1:5", char="甲", ref="甲", evidence={"decision_trace": {"reason": "hold:seal_channel_guard"}})
+    c_sym = _cell(id="v:6:1:6", char=None, ref=None, evidence={"decision_trace": {"reason": "hold:symbol_review"}})
+    c_nf = _cell(id="v:7:1:7", char="甲", ref="甲", evidence={"decision_trace": {"reason": "hold:near_form_risk"}})
+    c_ctx = _cell(id="v:8:1:8", char="甲", ref="甲", evidence={"decision_trace": {"reason": "hold:context_vs_ref"}})
+    c_lm = _cell(id="v:9:1:9", char="甲", ref="乙", doubts=["lib_miss"], ocr_top="乙", ocr_prob=0.96)
+    x = R.build_context([c_agree, c_diff, c_noref_hi, c_tall, c_seal, c_sym, c_nf, c_ctx, c_lm])
+    assert [R.classify(c, x) for c in (c_agree, c_diff, c_noref_hi, c_tall, c_seal, c_sym, c_nf, c_ctx)] == [
+        "ref_hint_ocr_agree", "ref_hint_ocr_diff", "no_ref_high_ocr", "hold_tall_box",
+        "hold_seal_guard", "symbol_cell", "near_form_guard", "ref_final_diff",
+    ]
+    assert R.kind_of("ref_hint_ocr_agree", c_agree, x) == "ocr_high"
+    assert R.kind_of("ref_hint_ocr_diff", c_diff, x) == "diff"
+    assert R.kind_of("no_ref_high_ocr", c_noref_hi, x) == "ext_b"
+    assert R.kind_of("hold_tall_box", c_tall, x) == "ext_b"
+    assert R.kind_of("ref_final_diff", c_ctx, x) == "ctx_vs_ref"
+    assert R.kind_of("lib_missing", c_lm, x) == "ocr_high"
+    assert {"ref_hint_ocr_agree", "ref_hint_ocr_diff", "no_ref_high_ocr", "hold_tall_box", "hold_seal_guard", "hold_no_support"} <= R.final_reasons_set()
+

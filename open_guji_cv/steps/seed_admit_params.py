@@ -623,6 +623,14 @@ class SeedAdmitParams(BaseModel):
     清单的 `clf` 必须等于 `groups.pair_clf` 现用权重指纹，否则拒跑。空＝关（不进参数 dump，行为不变）。"""
     pair_clf_admit_fingerprint: str = ""
     """名单＋权重的指纹，由校验器填，进 params_hash。"""
+    pair_clf_contract: str = ""
+    """异体字对分类器的**模型内契约放行**（2026-12-30，#3075 P1 接线，缺省关）：分类器模型路径（同 `glyph_match.stages.pair.model`，
+    相对路径先找数据目录，如 `models/pair_clf_wyg/pair_clf.json`）。放行引擎从模型里每对的 `th`（`kind`、`nested` 按册外层留出）读出
+    契约（`groups/pair_clf_contract.py`），传给 `apply_policy_page(pair_contracts=…)`：异义对外层给字 ≥30 格且零错、异形对外层错率 ≤3% 的对，
+    分类器给的字就是独立证据，直接放（`admit:pair_clf_contract_diff|same`），不用再过 ind_n≥2；不符合契约的对（没有 `th`、`context`、
+    档<3）一概不放。模型里没有 `th` 时一格也不放，与关着逐格相同。空＝关（不进参数 dump，行为不变）。"""
+    pair_clf_contract_fingerprint: str = ""
+    """模型文件指纹，由校验器填，进 params_hash。"""
     lane_shape_first: str = ""
     """witness3／coord_fallback 照刻形（2026-11-20，形近字线，缺省关）：形近字对归属表路径（同 `pair_form`，相对路径先找数据目录）。
     表里 `attr: shape` 且 `variant: true` 的对（同字异形，如 寇𡨥、奧奥）：①库否决（`lane_lib_veto`）要否的格，要放的字与库首位恰是这样一对 →
@@ -1876,6 +1884,12 @@ class SeedAdmitParams(BaseModel):
             if self.pair_form != "-":
                 object.__setattr__(self, "pair_form", _resolve_data_path(self.pair_form))
             object.__setattr__(self, "pair_form_fingerprint", _pf_fp(self.pair_form) if self.pair_form != "-" else "all-shape")
+        if self.pair_clf_contract and not self.pair_clf_contract_fingerprint:
+            from ..groups import pair_clf as _pc
+            object.__setattr__(self, "pair_clf_contract", _resolve_data_path(self.pair_clf_contract))
+            if not __import__("pathlib").Path(self.pair_clf_contract).is_file():
+                raise ValueError(f"pair_clf_contract 读不到分类器模型 {self.pair_clf_contract}：开着这个参数却读不到，拒跑（不静默当成没开）")
+            object.__setattr__(self, "pair_clf_contract_fingerprint", _pc.fingerprint(self.pair_clf_contract))
         if self.pair_clf_admit and not self.pair_clf_admit_fingerprint:
             from ..groups import pair_clf_admit as _pca
             object.__setattr__(self, "pair_clf_admit", _resolve_data_path(self.pair_clf_admit))

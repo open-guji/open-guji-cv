@@ -59,6 +59,17 @@ def test_one_misread_char_does_not_undo_it():
     assert _read(new, said) == "七年恭侯□元年二"
 
 
+def test_count_in_the_middle_is_not_read_into_the_sentence():
+    """「元光四年｜九｜侯梧元年」：居中的年数和两边一样大、排在一行里，也不读进句子。拿出来句子不更通的（「十一年」的「一」）不动。"""
+    line, text = [(800 - 100 * i, 0, 880 - 100 * i, 80) for i in range(9)], "元光四年九侯梧元年"
+    said = dict(zip(line, text, strict=True))
+    rows = [ro.Row(line, "h")]
+    new, gain = ro.reorder(rows, said, 880, 80, _pairs("元光四年侯梧元年"))
+    assert _read([r for r in new if r.big], said) == "九" and _read([r for r in new if not r.big], said) == "元光四年侯梧元年" and gain > 0
+    said = dict(zip(line, "元光四年九月侯薨", strict=False))
+    assert ro.reorder([ro.Row(line[:8], "h")], said, 880, 80, _pairs("元光四年九月侯薨"))[1] == 0
+
+
 class _Rec:
     def __init__(self, i, box):
         self.id, self.bbox_page = i, box

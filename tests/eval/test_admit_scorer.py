@@ -187,7 +187,7 @@ def test_feature_vector_schema_and_finite_values():
             lib_cand_count_self=10,
             ref=CandidateRef(char="天"),
             ctx=CandidateCtx(layered_char="天", layered_p=float("nan")),
-            pair_clf=(CandidatePairClf(pair="天夫", lean="天", tier=3, p=float("inf")),),
+            pair_clf=(CandidatePairClf(pair="天夫", lean="天", char="天", tier=3, p=float("inf")),),
         )
     )
     vec = extract_feature_vector(sig)

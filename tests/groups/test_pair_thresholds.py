@@ -112,6 +112,8 @@ def test_config_layers_and_record(tmp_path):
     assert off["p_min"] == PT.NO_GIVE and off["tier"] == 2
     pin = PT.rethreshold_pair(rec, X, y, f, "diff", {**PT.defaults(), "p_min": 0.97})
     assert pin["p_min"] == 0.97 and pin["th"]["pinned"] and pin["tier"] == 3
+    pin_loose = PT.rethreshold_pair(rec, X, y, f, "diff", {**PT.defaults(), "p_min": 0.80})
+    assert pin_loose["p_min"] == 0.80 and pin_loose["th"]["pinned"] and pin_loose["tier"] == 2
     for bad in ({"x": {}}, {"kinds": {"foo": {}}}, {"pairs": {"甲": {}}}, {"default": {"p_min": 0.9}},
                 {"pairs": {"甲乙": {"rate_same": 1.5}}}, {"default": {"min_per_form": 1}}):
         with pytest.raises(ValueError):

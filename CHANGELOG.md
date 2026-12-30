@@ -5,6 +5,17 @@
 
 ## [未发版]
 
+## [0.12.59] - 2026-12-30
+
+> **要配新底库 `b55`**（`variants.pairkind.tsv`、`shape_pairs.json`、`v2.json`、`corpus-registry.json` 在 v0.12.58 之后又改了，形近字线）。含 #3075（形近字组与印章解耦 P0–P3，`char_decide`、`cell_state`、`group_decision` 起过期）、`seed_admit.pair_clf_contract`（P1 接线）、`seed_admit.prior_admit`（旧放行同格同字不退审）。后两项缺省关。**指纹变更：`char_decide`、`cell_state`、`group_decision`、`table_chars`、`table_order` 起过期**（随统一重跑；table_* 是 CV2 表格线的改动）。
+
+- PATCH（CV4 12-30，#3075 P1 接线；缺省关、产物逐字节同，开了才起 `char_decide` 过期）：`seed_admit` 新参数 `pair_clf_contract`（分类器模型路径，如 `models/pair_clf_wyg/pair_clf.json`，缺省空＝关、不进参数 dump），开着时 `_final_gate` 把模型里每对 `th.kind`/`th.nested` 读成契约传给 `apply_policy_page(pair_contracts=…)`，让 `admit:pair_clf_contract_diff|same` 真的能触发（此前没人传 `pair_contracts`、`judge()` 行也不带 `th`，0 格走契约）。模型里没有 `th`（现行 `pair_clf_wyg`）时一格也不放。要先按 `scripts/build_pair_clf.py --per-pair-thresholds` 重建模型才有格可放。测试：`tests/groups/test_pair_clf_contract.py`。
+- PATCH（CV4 12-30，形近字组与印章解耦 P0–P3；**指纹变更：`char_decide`、`cell_state`、`group_decision` 起过期**，`compat` 模式与 `pair_clf.judge`/`stages_sha` 不变）：① P0：`cell_signals` 的 `CandidatePairClf` 保留 `char`/`kind`，`_pair_clf_qualifies()` 收紧 `PAIR_CLF` 与 `sup:pair_clf_agree`（要求过 `p_min` 且命中活跃混淆对、排除无关对及纯语境对掩蔽）；`pair_thresholds` 钉死更松 `p_min` 时降档为 `2`；`guard_variant_tie` 降为 `SOFT_RISK` 并入 `_text_only_guard_soft`（同步 `admit_scorer._HARD_OR_LOCKED_RISK_TAGS`）。② P1：新增纯标准库 `groups/pair_clf_contract.py` 与 `pair_clf_admit.load_from_model()`，以模型内嵌按册外层留出契约分轨（`diff` 零错、`same` ≤1.5% 且标 `variant_policy=True`、禁 `context`），强制写 `evidence.pair_form` 防 `lib_backfill` 自复制及 `evidence.pair_clf_admit` 支持整批撤回。③ P2：已过 `lane_seal`（`title_formula` 或 `via in ("coord", "align")`）的格发射 `sup:seal_lane_verified` 豁免 `risk:occluded`，不透明污损继续硬拦；补齐 `_DOUBT_TO_RISK["seal_channel_guard"]`。④ P3：`eval/decide_stats.py` 分层输出 `pair_clf_admit_{diff,same,legacy}_cells`，并更新 `doc/4-定字/策略引擎.md`。
+- MINOR（CV2 12-30，表格格的人裁钉：核对好的格重跑一遍结果一样；**指纹变更：`table_chars`（1.9）、`table_order`（1.2）起过期**，缺省关、没有书开）：新 `feedback/table_pins.py`（一格一条 `kind=note`、`payload.v=table_cell` 的人裁事件，批次 `TP-*`，按格框绑格）、`impl/table/pinned.py`（钉住的格换成钉的字框、短行、读序、小注）；`table_chars` 新参数 `pins`（缺省开）、`table_layout` 的格带 `pin`、页带 `unbound_pins`；`table_order` 钉住的格不再重定读序，`reads[].pin`；`scripts/table_judge/pins_from_gold.py` 金标→钉。设计 5.25。
+- PATCH（CV2 12-29，表格第十九轮：一格里几行字粘成一片的，重排再认；**指纹变更：`table_chars`、`table_order` 起过期**，缺省关、没有书开）：諸侯年表一格十几个字挤成几行、上下左右全粘着的，不管原来的框，按「几行、每行几个字」整格重排，挑认得最像的（`reader.lay_out`）。11 冊最密的 28 页救 13 格、坏 0。设计 5.24。
+- PATCH（CV2 12-29，表格第十七、十八轮：居中的年数不插进句子、贴着格边的「一」不当残线抹掉、切字快四分之一；**指纹变更：`table_chars`、`table_order` 起过期**，缺省关、没有书开）：侯表格里居中的年数，单拎出来句子念得不更差的，另起一处（`read_order.reorder`），史記、漢書 20,633 格次序错 137→125，救 12 坏 0；「十一」的「一」贴着下边线，不再当断线抹掉（`lanes._strokes_over`），12 冊丢字 7→2；同一块墨只认一次（`reader._embed`），每页 26.8→20.0 秒，结果不变。设计 5.22、5.23。
+- PATCH（CV2 12-29，表格第十六轮：写得比全页小的格、格边的残线、一叠里粘着的两个字；**指纹变更：`table_chars`、`table_order` 起过期**，缺省关、没有书开）：一格的字明显比全页小的，照这格自己的字身重切（`table_cut._smaller`）；矮又伸出格边的、紧贴格边认成「一」「二」「三」「卜」又上下没有字的，不当字（`reader._is_rule`）；一叠里只有一块是两个字粘着的，单拆那一块（`reader._halves`）；数数时取数越界、整页没结果的修好。设计 5.21。
+
 ## [0.12.58] - 2026-12-29
 
 > **`v0.12.57` 标签误打在 `v0.12.56` 的提交上，作废，不要用；本版即原计划的 0.12.57 内容。** 紧接 `v0.12.56`，**要配新底库 `b54`**（`v0.12.56` 说要的 b54 一直没出，就按本版提交出，`v0.12.56` 不要配它；`variants.pairkind.tsv`、`shape_pairs.json`、`v2.json`、`never_group.json` 又改了：形近字线 𮤚/隱隐、傅𫝊、懐懷、既旣、康熙05 等补登）。**指纹变更：`char_decide`、`group_decision`、`glyph_near`、`glyph_vis`、`glyph_analyzer`、`glyph_final`、`table_chars`、`table_order` 起过期**（随三史统一重跑；表格两步缺省关、没有书开）。含：印章通道护栏放宽（CV0）、`engine` 第二轮优化 #3061/#3046（CV4）、表格 6–15 轮（CV2）、形近字补登、`unknown-param-stop`（GM）。

@@ -43,7 +43,7 @@ def test_open_set_is_known_guard_but_hard_blocked():
 
 def test_near_form_reason_for_open_set():
     from open_guji_cv.steps.char_decide_reasons import _near_form
-    c = NS(evidence={"guard": "open_set"}, has_ref=False)
+    c = NS(evidence={"guard": "open_set"}, has_ref=False, dt_reason="")
     assert _near_form(c, None)
 
 

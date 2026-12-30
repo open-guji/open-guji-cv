@@ -60,6 +60,14 @@ class TableCell(BaseModel):
     weak: bool = False           # 上沿或下沿的线看得不清
     lines: list[TableLine] = Field(default_factory=list)     # 格内短行，含空行；空格是 []
     gap_solo: int = 0            # 有几处隔得像空行、同栏没有别的格作证，没当空行，待看
+    pin: str = ""                # 这格被人裁钉住时的事件号（`feedback/table_pins`）；钉住的格字框、短行都是钉的；没钉不写
+
+    @model_serializer(mode="wrap")
+    def _drop_pin(self, handler):
+        d = handler(self)
+        if isinstance(d, dict) and not d.get("pin"):
+            d.pop("pin", None)
+        return d
 
 
 class TableBlock(BaseModel):
@@ -75,10 +83,15 @@ class PageTableLayout(BaseModel):
     page: int
     image_size: list[int] | None = None      # 原图 [宽, 高]
     tables: list[TableBlock] = Field(default_factory=list)
+    unbound_pins: list[dict] = Field(default_factory=list)
+    """人裁钉了、但没绑上现格的（`{event, at, why}`；格框对不上现在的线、或这格现在没有）。这些格照算法结果、不采信旧钉，
+    下游放行要把它们退回待审：线（格）本身和人认定的对不上，只有人能判。"""
 
     @model_serializer(mode="wrap")
     def _drop_empty(self, handler):
         d = handler(self)
+        if isinstance(d, dict) and not d.get("unbound_pins"):
+            d.pop("unbound_pins", None)
         if isinstance(d, dict) and not d.get("tables"):
             d.pop("tables", None)
             d.pop("image_size", None)

@@ -36,6 +36,8 @@ guji-manager `doc/01-粗校/待审原因/near_form_guard/流程.md` 第二节；
 
 from __future__ import annotations
 
+import functools
+
 
 from pydantic import BaseModel
 
@@ -455,7 +457,7 @@ class SeedAdmitStep(Step):
         # note_fingerprint / exclusions_fingerprint（都只认文件名 + 内容哈希）。
         path_params=("db_path", "variants", "note_lexicon", "exclusions", "shadow_model",
                      "group_flow_freq", "group_flow_tables", "group_flow_models", "group_flow_rr_shape", "group_flow_wu_shape", "group_flow_hou_shape", "group_flow_part_shape", "group_flow_pair_shape", "group_flow_pair_shapes", "group_flow_book_knn", "group_flow_near_knn",
-                     "stroke_veto", "pair_form", "lane_shape_first", "pair_clf_admit"),
+                     "stroke_veto", "pair_form", "lane_shape_first", "pair_clf_admit", "pair_clf_contract"),
     )
 
     def book_params(self, p: "SeedAdmitParams", ctx: RunContext) -> "SeedAdmitParams":
@@ -485,6 +487,11 @@ class SeedAdmitStep(Step):
             stamp_page(ctx, page, out[ADMIT_STEP_ACTIVE], glyph_db=str(ctx.params_for(self).db_path))   # 与放行用同一个字形库
         except Exception as e:      # noqa: BLE001 —— 写不出原因不拦放行；留 None，manager 回退反推
             ctx.log(f"seed_admit p{page}: pending_reason 没写出（{type(e).__name__}: {e}）")
+        # 书仓可选覆写钩子（零开关）：须排在 table_hold／exclusion／final_gate／stamp_page 之后，
+        # 才能看见最终 pending_reason 且绝对绕不开表格／排除／人裁／AI 否决锁定
+        from .book_override import apply_book_override
+        if apply_book_override(ctx, page, out[ADMIT_STEP_ACTIVE].columns):
+            _recount(ctx, page, out[ADMIT_STEP_ACTIVE])
         return out
 
     def _final_gate(self, ctx: RunContext, page: int, res) -> None:
@@ -524,6 +531,7 @@ class SeedAdmitStep(Step):
                 origins=sig_ctx.get("origins"),
                 keben_counts=sig_ctx.get("counts"),
                 untracked=untracked,
+                pair_contracts=_pair_contracts(getattr(p, "pair_clf_contract", "")),
             )
             if pn.get("policy_untracked"):
                 ctx.log(f"seed_admit p{page}: ⚠ compat 模式发现 untracked={pn['policy_untracked']}")
@@ -925,6 +933,20 @@ class SeedAdmitStep(Step):
                            mmap_raw=mmap_raw, n_auto=n_auto, n_code_fix=n_code_fix,
                            n_code_mismatch=n_code_mismatch, n_excluded=n_excluded, n_review=n_review,
                            os_claims=os_claims, out=out, patch_missing=patch_missing)
+
+
+@functools.lru_cache(maxsize=4)
+def _pair_contracts_cached(path: str, mtime: float) -> dict:
+    from ..groups.pair_clf_contract import load_contract
+    return dict(load_contract(path))
+
+
+def _pair_contracts(path: str):
+    """`pair_clf_contract` 开着时：读分类器模型里的契约（`th.nested`），→ {对键: PairContract}（含不合格的对，原因进证据）；关着→None。"""
+    if not path:
+        return None
+    import os
+    return _pair_contracts_cached(path, os.stat(path).st_mtime)
 
 
 def _recount(ctx: RunContext, page: int, res: "PageAdmit") -> None:

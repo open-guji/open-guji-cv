@@ -91,7 +91,6 @@ _HARD_OR_LOCKED_RISK_TAGS: frozenset[str] = frozenset({
     "risk:alt_noref",
     "risk:model_marks",
     "risk:near_agree",
-    "risk:guard_variant_tie",
     "risk:merged_cell",
     "risk:solo_self_exemplar",
     "risk:coord_conflict",
