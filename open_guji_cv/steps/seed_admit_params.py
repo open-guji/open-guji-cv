@@ -623,6 +623,13 @@ class SeedAdmitParams(BaseModel):
     清单的 `clf` 必须等于 `groups.pair_clf` 现用权重指纹，否则拒跑。空＝关（不进参数 dump，行为不变）。"""
     pair_clf_admit_fingerprint: str = ""
     """名单＋权重的指纹，由校验器填，进 params_hash。"""
+    prior_admit: str = ""
+    """旧放行同格同字不退审（2026-12-30，用户 12-29 同意，缺省关）：旧放行表目录（相对路径先找数据目录，如 `feedback/prior_admit`），
+    里面每册一份 `<册>.jsonl`，格式与放行条件见 `steps/seed_admit_prior.py`。旧包里已放行、这次重切后同一格（格号同、框 IoU≥0.7）同一个字的格，
+    收尾后放回，不因规矩变严退审；人裁／种子／夹注半格／遮挡／排除／护栏格不放回。空＝关（不进参数 dump，行为不变）。路径不进指纹，
+    内容靠 `prior_admit_tag` 把关。"""
+    prior_admit_tag: str = ""
+    """旧放行表的来源标签（旧主包标签），进 params_hash；开着 `prior_admit` 时必填。"""
     pair_clf_contract: str = ""
     """异体字对分类器的**模型内契约放行**（2026-12-30，#3075 P1 接线，缺省关）：分类器模型路径（同 `glyph_match.stages.pair.model`，
     相对路径先找数据目录，如 `models/pair_clf_wyg/pair_clf.json`）。放行引擎从模型里每对的 `th`（`kind`、`nested` 按册外层留出）读出
@@ -1884,6 +1891,11 @@ class SeedAdmitParams(BaseModel):
             if self.pair_form != "-":
                 object.__setattr__(self, "pair_form", _resolve_data_path(self.pair_form))
             object.__setattr__(self, "pair_form_fingerprint", _pf_fp(self.pair_form) if self.pair_form != "-" else "all-shape")
+        if self.prior_admit:
+            if not self.prior_admit_tag:
+                raise ValueError("prior_admit 开着必须同时给 prior_admit_tag（旧主包标签），否则表一换指纹不变")
+            if not str(self.prior_admit).startswith("/"):
+                object.__setattr__(self, "prior_admit", _resolve_data_path(self.prior_admit))
         if self.pair_clf_contract and not self.pair_clf_contract_fingerprint:
             from ..groups import pair_clf as _pc
             object.__setattr__(self, "pair_clf_contract", _resolve_data_path(self.pair_clf_contract))
