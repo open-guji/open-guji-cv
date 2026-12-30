@@ -44,6 +44,7 @@ class FrameStripParams(BaseModel):
     split_thin: float = 0.05       # 断开的框：边片的平均线粗（面积／长）至多这么多（×s）
     fringe_grow: int = 2           # 抹后向外吞抗锯齿灰边的圈数（0＝不吞）
     keep_min: float = 0.3      # 抹完剩下的墨至少占原来的几成，否则整格不抹
+    solo_edge_bar: bool = False  # 是否单独抹贴外缘的孤立极细满高竖线（康熙书名框 |韻／|正；缺省关以保单条直线归列图条带层）
 
 
 _DBG: list | None = None     # 调试：不为 None 时往里记候选块与判据（只给离线分析用）
@@ -208,15 +209,29 @@ def frame_strip_mask(gray: np.ndarray, p: FrameStripParams) -> np.ndarray:
     cm = np.isin(lab, list(cand))
     rest = (ink > 0) & ~cm
     dist = cv2.distanceTransform((~rest).astype(np.uint8), cv2.DIST_L2, 3) if rest.any() else None
+    rad = cv2.distanceTransform(ink, cv2.DIST_L2, 3)
+    c_sq = max(2, int(round(p.square_corner * s)))
     for i, (is_strong, _) in cand.items():
         m = lab == i
-        if dist is None or float(dist[m].min()) >= p.gap * s:
+        if dist is None:
             out |= m
+            continue
+        d_m = dist[m]
+        d_min = float(d_m.min())
+        if d_min >= p.gap * s:
+            out |= m
+            continue
+        # 强框片（细线 U／L／八角外框，不碰 ≥3 个角、长边 ≥0.70×s）：偶有一点字锋靠近（<8% 像素且 dist_min>=2.0px）也照剥（KX 03:37:2:9a ⌊韻⌋）
+        if is_strong and d_min >= 2.0 and float((d_m >= p.gap * s).mean()) >= 0.92:
+            x, y, cw, ch, _ = (int(v) for v in st[i])
+            if max(cw, ch) >= 0.70 * s and float(rad[m].max()) <= p.bent_thick * s / 2:
+                n_cor = sum(bool(m[ys, xs].any()) for ys in (slice(0, c_sq), slice(h - c_sq, h)) for xs in (slice(0, c_sq), slice(w - c_sq, w)))
+                if n_cor < p.square_corners:
+                    out |= m
     # 框证据：至少一块「拐了弯」的框片（宽高都 ≥ bend×s，贴着横竖各一条边——八角的角、L／U 形外框）才抹；
-    # 直条（线、虚线、小碎片）只抹离拐弯片 ≤ link×s 的。单条直线（书名框中间格的竖边归列图条带层；字自己的刂、亅、底横）
-    # 和只有上下两横的「二」「三」都不算框。
+    # 满宽／满高细线削角帽（cw≥0.75w 或 ch≥0.75h）弯折深度放宽到 0.12×s（KX 03:11:4:7b ⌜說⌝、03:43:1:18b ⌜字⌝）；
+    # 直条（线、虚线、小碎片）只抹离拐弯片 ≤ link×s 的。
     bent = np.zeros((h, w), bool)
-    rad = cv2.distanceTransform(ink, cv2.DIST_L2, 3)
     for i in cand:
         x, y, cw, ch, _ = (int(v) for v in st[i])
         if not (lab[y:y + ch, x:x + cw] == i)[out[y:y + ch, x:x + cw]].any():
@@ -225,19 +240,19 @@ def frame_strip_mask(gray: np.ndarray, p: FrameStripParams) -> np.ndarray:
         yy, xx = yy + y, xx + x
         dx = np.minimum(xx, w - 1 - xx)          # 离左右边多远
         dy = np.minimum(yy, h - 1 - yy)          # 离上下边多远
-        # 拐弯＝既有贴左右边的墨伸到离上下边 ≥ bend×s 处（竖边），又有贴上下边的墨伸到离左右边 ≥ bend×s 处（横边）
         cm_i = lab == i
-        c = max(2, int(round(p.square_corner * s)))
-        if sum(bool(cm_i[ys, xs].any()) for ys in (slice(0, c), slice(h - c, h)) for xs in (slice(0, c), slice(w - c, w))) >= p.square_corners:
+        if sum(bool(cm_i[ys, xs].any()) for ys in (slice(0, c_sq), slice(h - c_sq, h)) for xs in (slice(0, c_sq), slice(w - c_sq, w))) >= p.square_corners:
             continue        # 框片碰到字块 ≥3 个角＝方框，是字自己的外框（國、圖、囘、門），书名框的角是削掉的、一块最多碰一两个
         if float(rad[lab == i].max()) > p.bent_thick * s / 2:     # 粗的是字的笔画不是框线
             continue
-        if ((dx < b) & (dy >= p.bend * s)).any() and ((dy < b) & (dx >= p.bend * s)).any():
+        full_cap = (cw >= 0.75 * w and ch >= 0.12 * s) or (ch >= 0.75 * h and cw >= 0.12 * s)
+        bend_need = 0.12 * s if full_cap else p.bend * s
+        if min(cw, ch) >= bend_need and ((dx < b) & (dy >= bend_need)).any() and ((dy < b) & (dx >= bend_need)).any():
             bent |= lab == i
     if _DBG is not None:
         _DBG.append(("bent", sorted(int(i) for i in cand if bent[lab == i].any()), "out", sorted(int(i) for i in cand if out[lab == i].any())))
     if not bent.any():
-        bent = _split_frame_evidence(lab, st, cand, out, rad, s, b, cz, p, ink.shape)     # 断成几段的框：一条横边＋一条竖边（或一块角）
+        bent = _split_frame_evidence(lab, st, cand, out, rad, s, b, cz, p, ink.shape)     # 断成几段的框：一条横边＋一条竖边（或一块角，或孤立贴外缘极细满高竖线）
     if not bent.any():
         return np.zeros((h, w), bool)
     near = cv2.distanceTransform((~bent).astype(np.uint8), cv2.DIST_L2, 3)
@@ -267,17 +282,17 @@ def _on_framed_side(m: np.ndarray, bent: np.ndarray, b: int) -> bool:
 
 def _split_frame_evidence(lab, st, cand, out, rad, s, b, cz, p, shape) -> np.ndarray:
     """框断成几段（印得断断续续、被切掉一截）时没有「一块拐弯片」，退一步：候选里**同时**有细而长的横边（贴上／下边带）
-    和细而长的竖边（贴左／右边带），或有一块贴角的细片（八角削角、框角），就认作框，这些片都算拐弯片。
-    只有横边（二、三、字底横）或只有竖边（单竖线归列图条带层）不算；片须是细线（半径 ≤ bent_thick×s/2）、不碰 ≥3 个角、
-    横竖各 ≥ split_len×s 长。"""
+    和细而长的竖边（贴左／右边带），或有一块真正弯折的贴角细片（min(cw,ch)≥0.08s，避免把「三」的扁平笔锋当角），
+    就认作框；当 `p.solo_edge_bar=True` 时，贴外缘孤立极细长竖线（ch≥0.70h、cw≤0.065s、mean_t≤0.05s、x≤2 或 x+cw≥w-2）亦认作框线。"""
     h, w = shape
-    hs, vs, cs = [], [], []
+    hs, vs, cs, solo_v = [], [], [], []
+    rad_cap = max(p.bent_thick * s / 2, 3.0)
     for i in cand:
         x, y, cw, ch, _ = (int(v) for v in st[i])
         m = lab == i
         if not out[m].any():
             continue
-        if float(rad[m].max()) > p.bent_thick * s / 2:
+        if float(rad[m].max()) > rad_cap:
             continue
         c = max(2, int(round(p.square_corner * s)))
         if sum(bool(m[ys, xs].any()) for ys in (slice(0, c), slice(h - c, h)) for xs in (slice(0, c), slice(w - c, w))) >= p.square_corners:
@@ -289,13 +304,15 @@ def _split_frame_evidence(lab, st, cand, out, rad, s, b, cz, p, shape) -> np.nda
             hs.append(i)
         elif mean_t <= p.split_thin * s and cw <= 0.2 * s and ch >= p.split_len * s and (inL or inR):
             vs.append(i)
-        elif (x + cw <= cz or x >= w - cz) and (y + ch <= cz or y >= h - cz) and max(cw, ch) >= 0.1 * s:
+            if p.solo_edge_bar and ch >= 0.70 * h and cw <= 0.065 * s and mean_t <= 0.05 * s and (x <= 2 or x + cw >= w - 2):
+                solo_v.append(i)
+        elif (x + cw <= cz or x >= w - cz) and (y + ch <= cz or y >= h - cz) and max(cw, ch) >= 0.1 * s and min(cw, ch) >= 0.08 * s:
             cs.append(i)
     if _DBG is not None:
-        _DBG.append(("split", hs, vs, cs))
-    if not ((hs and vs) or cs):
+        _DBG.append(("split", hs, vs, cs, solo_v))
+    if not ((hs and vs) or cs or solo_v):
         return np.zeros((h, w), bool)
-    return np.isin(lab, hs + vs + cs)
+    return np.isin(lab, (hs + vs + cs) if ((hs and vs) or cs) else solo_v)
 
 
 def frame_strip(gray: np.ndarray, p: FrameStripParams) -> np.ndarray:
