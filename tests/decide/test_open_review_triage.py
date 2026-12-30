@@ -188,7 +188,7 @@ def test_triage_cell_all_buckets_and_b1_clean_flag():
             r_b1_gap,
             gm_rec={
                 "candidates": [["甲", 0.95], ["由", 0.94]],
-                "stage": {"pair": [{"pair": "甲由", "lean": "甲", "tier": 3}]},
+                "stage": {"pair": [{"pair": "甲由", "lean": "甲", "char": "甲", "tier": 3}]},
             },
         ),
         current_char="甲",
