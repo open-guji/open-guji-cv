@@ -84,3 +84,35 @@ def check(table: dict, clf_path: str | Path | None) -> None:
     now = pair_clf.fingerprint(clf_path)
     if table["clf"] != now:
         raise ValueError(f"pair_clf_admit 名单记的权重指纹是 {table['clf']}，现用 pair_clf.json 是 {now}：权重换了，各对要重新过关、重写名单")
+
+
+def load_from_model(clf_path: str | Path) -> dict:
+    """从 `pair_clf.json` 内嵌的按册外层留出契约（`th.nested`）生成放行表（无硬编码 7 对白名单）。
+
+    返回与 `load()` 兼容的结构外加 `contracts` 映射，按 `kind`（`diff` 零错 / `same` ≤1.5% 异形策略 / 禁 `context`）分轨。
+    """
+    from . import pair_clf_contract as _pcc
+
+    contracts = _pcc.load_contract(clf_path)
+    clf = next((c.clf for c in contracts.values() if c.clf), "")
+    pairs: dict[str, dict] = {}
+    total = 0
+    for pk, c in contracts.items():
+        if not c.eligible_standalone:
+            continue
+        total += c.nested_give
+        pairs[pk] = {
+            "*": {
+                "tier": int(c.tier) if isinstance(c.tier, int) else TIER,
+                "min_p": c.p_min,
+                "kind": c.kind,
+                "contract": c.reason,
+            }
+        }
+    return {
+        "clf": clf,
+        "combined_ok": bool(clf and pairs),
+        "combined_n": total,
+        "pairs": pairs,
+        "contracts": contracts,
+    }

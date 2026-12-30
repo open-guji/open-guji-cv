@@ -403,6 +403,10 @@ class CandidatePairClf:
     raw_tier: Optional[str] = None
     char: Optional[str] = None
     pair_kind: Optional[Literal["diff", "same"]] = None
+    p_min: Optional[float] = None
+    clf: Optional[str] = None
+    contract_eligible: Optional[bool] = None
+    contract_reason: Optional[str] = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -739,6 +743,7 @@ def _extract_candidates(
     layered_rec: Any,
     ocr_rec: Any,
     keben_counts: dict[str, int] | None,
+    pair_contracts: dict[str, Any] | None = None,
 ) -> CandidateSnapshot:
     cands = _get(gm_rec, "candidates") or ()
     lib_top: Optional[str] = None
@@ -867,6 +872,34 @@ def _extract_candidates(
         pair_kind: Optional[Literal["diff", "same"]] = raw_kind if raw_kind in ("diff", "same") else None
         raw_ch = row.get("char")
         ch_val = str(raw_ch) if isinstance(raw_ch, str) and raw_ch else None
+        p_min_val = float(row["p_min"]) if row.get("p_min") is not None else None
+        clf_val = str(row["clf"]) if row.get("clf") else None
+        c_elig: Optional[bool] = None
+        c_reason: Optional[str] = None
+        pk_norm = "".join(sorted((p_str[0], p_str[1:]))) if len(p_str) >= 2 else p_str
+        c_obj = pair_contracts.get(pk_norm) if (pair_contracts and pk_norm in pair_contracts) else None
+        if c_obj is None and isinstance(row.get("th"), dict):
+            try:
+                from ..groups.pair_clf_contract import evaluate_pair_contract
+                c_obj = evaluate_pair_contract(pk_norm, {"tier": rt, "p_min": p_min_val, "kind": raw_kind, "th": row["th"]}, clf_val or "")
+            except Exception:
+                c_obj = None
+        if c_obj is not None:
+            ck = _get(c_obj, "kind")
+            if ck in ("diff", "same"):
+                pair_kind = ck  # type: ignore[assignment]
+            cp_min = _get(c_obj, "p_min")
+            if cp_min is not None:
+                p_min_val = float(cp_min)
+            c_clf = _get(c_obj, "clf")
+            if c_clf:
+                clf_val = str(c_clf)
+            raw_el = _get(c_obj, "eligible_standalone")
+            if raw_el is not None:
+                c_elig = bool(raw_el)
+            raw_rs = _get(c_obj, "reason")
+            if raw_rs:
+                c_reason = str(raw_rs)
         pair_rows.append(
             CandidatePairClf(
                 pair=p_str,
@@ -876,6 +909,10 @@ def _extract_candidates(
                 raw_tier=raw_tier_s,
                 char=ch_val,
                 pair_kind=pair_kind,
+                p_min=p_min_val,
+                clf=clf_val,
+                contract_eligible=c_elig,
+                contract_reason=c_reason,
             )
         )
 
@@ -1129,8 +1166,38 @@ def _extract_tags(
             supports.add("sup:ref_exact")
         if cand.ref.char == target_char and cand.coord == target_char and not cand.coord_conflict:
             supports.add("sup:ref_coord_agree")
-        if any(_is_real_int(pc.tier) and pc.tier >= 3 and pc.lean == target_char for pc in cand.pair_clf):
+        if any(_pair_clf_qualifies(pc, cand, target_char) for pc in cand.pair_clf):
             supports.add("sup:pair_clf_agree")
+        if (
+            not geom.occluded
+            and "occluded" not in doubts
+            and not ev.get("occluded")
+            and not any(("专名" in d or "proper" in d) for d in doubts)
+            and source.pos_status not in ("jiazhu_a", "jiazhu_b", "excluded", "damaged", "table")
+        ):
+            all_elig = [
+                pc for pc in cand.pair_clf
+                if pc.contract_eligible is True
+                and pc.pair_kind in ("diff", "same")
+                and _pair_clf_qualifies(pc, cand, pc.char)
+            ]
+            # Require unanimous agreed char across all qualifying eligible contract rows
+            if all_elig and {pc.char for pc in all_elig} == {target_char}:
+                def _has_contract_conflict(pc: CandidatePairClf) -> bool:
+                    other = pc.pair[0] if pc.char == pc.pair[1] else pc.pair[1]
+                    if cand.lib_top == other:
+                        return True
+                    if cand.ref.char and cand.ref.char not in pc.pair:
+                        return True
+                    if not cand.coord_conflict and cand.coord and cand.coord not in pc.pair:
+                        return True
+                    return False
+
+                if all(not _has_contract_conflict(pc) for pc in all_elig):
+                    if any(pc.pair_kind == "diff" for pc in all_elig):
+                        supports.add("sup:pair_clf_contract_diff")
+                    elif all(pc.pair_kind == "same" for pc in all_elig):
+                        supports.add("sup:pair_clf_contract_same")
         if (cand.ctx.char == target_char and cand.ctx.source == "context" and cand.ctx.margin is not None) or (
             cand.ctx.layered_char == target_char and cand.ctx.layered_p is not None and cand.ctx.layered_p >= _CTX_LAYERED_STRONG_P
         ):
@@ -1280,6 +1347,7 @@ def extract_cell_signals(
     same_semantic_variant: Optional[Callable[[str, str], bool]] = None,
     pair_kind_fn: Optional[Callable[[str, str], Optional[str]]] = None,
     jp_new_forms: Optional[frozenset[str]] = None,
+    pair_contracts: dict[str, Any] | None = None,
     alt_id: Optional[str] = None,
     is_page_last: bool = False,
 ) -> CellSignals:
@@ -1356,6 +1424,7 @@ def extract_cell_signals(
         layered_rec=layered_rec,
         ocr_rec=ocr_rec,
         keben_counts=keben_counts,
+        pair_contracts=pair_contracts,
     )
 
     rec_char = _get(rec, "char")
@@ -1487,6 +1556,7 @@ def build_page_signals(
     same_semantic_variant: Optional[Callable[[str, str], bool]] = None,
     pair_kind_fn: Optional[Callable[[str, str], Optional[str]]] = None,
     jp_new_forms: Optional[frozenset[str]] = None,
+    pair_contracts: dict[str, Any] | None = None,
 ) -> list[CellSignals]:
     """只读构建一整页的 `list[CellSignals]`（按列/格顺序），绝不修改任何输入对象。"""
     cstate_map: dict[str, Any] = {}
@@ -1533,6 +1603,7 @@ def build_page_signals(
                     same_semantic_variant=same_semantic_variant,
                     pair_kind_fn=pair_kind_fn,
                     jp_new_forms=jp_new_forms,
+                    pair_contracts=pair_contracts,
                     alt_id=aid,
                     is_page_last=(i == last_idx),
                 )

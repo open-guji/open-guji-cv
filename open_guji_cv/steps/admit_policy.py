@@ -640,13 +640,27 @@ def _evaluate_engine(
             probes=probes,
         )
 
-    if not base_admit and rc not in ("user", "member") and not trail_plus_supports:
+    contract_pc_reason: Optional[str] = None
+    if pick.char and not base_admit and rc not in ("user", "member"):
+        if "sup:pair_clf_contract_diff" in sig.supports and any(
+            pc.contract_eligible is True and pc.pair_kind == "diff" and pc.char == pick.char
+            for pc in sig.candidates.pair_clf
+        ):
+            contract_pc_reason = "admit:pair_clf_contract_diff"
+        elif "sup:pair_clf_contract_same" in sig.supports and any(
+            pc.contract_eligible is True and pc.pair_kind == "same" and pc.char == pick.char
+            for pc in sig.candidates.pair_clf
+        ):
+            contract_pc_reason = "admit:pair_clf_contract_same"
+
+    if not base_admit and rc not in ("user", "member") and not trail_plus_supports and contract_pc_reason is None:
         # Strict 0->1 promotion guard: passive signal-tag supports (e.g. sup:pair_clf_agree)
         # cannot unilaterally promote a pending cell at ind_n < 2.
         has_positive = ind_n >= 2
     else:
         has_positive = bool(
             trail_plus_supports
+            or contract_pc_reason is not None
             or ind_n >= 2
             or "sup:user_pin" in sig.supports
             or "sup:member_pin" in sig.supports
@@ -658,11 +672,18 @@ def _evaluate_engine(
             or base_admit
         )
     if pick.char and has_positive:
-        reason = "admit:user_pin" if rc == "user" else ("admit:dual_independent" if ind_n >= 2 else "admit:support")
+        if rc == "user":
+            reason, out_ch = "admit:user_pin", (pick.channel or sig.source.channel)
+        elif ind_n >= 2:
+            reason, out_ch = "admit:dual_independent", (pick.channel or sig.source.channel)
+        elif contract_pc_reason is not None and not trail_plus_supports and not base_admit:
+            reason, out_ch = contract_pc_reason, "pair_clf"
+        else:
+            reason, out_ch = "admit:support", (pick.channel or sig.source.channel)
         return DecisionResult(
             admit=True,
             char=pick.char,
-            channel=pick.channel or sig.source.channel,
+            channel=out_ch,
             reason_code=reason,
             triggered_rules=tuple(triggered),
             overridden_risks=tuple(overridden),
@@ -863,6 +884,7 @@ def apply_policy_page(
     same_semantic_variant: Optional[Callable[[str, str], bool]] = None,
     pair_kind_fn: Optional[Callable[[str, str], Optional[str]]] = None,
     jp_new_forms: Optional[frozenset[str]] = None,
+    pair_contracts: Optional[dict[str, Any]] = None,
     scorecard: Optional[CalibratedScorecard] = None,
     untracked: int = 0,
 ) -> Counter:
@@ -908,6 +930,7 @@ def apply_policy_page(
         same_semantic_variant=eff_same_sem,
         pair_kind_fn=eff_pair_kind,
         jp_new_forms=eff_jp_new,
+        pair_contracts=pair_contracts,
     )
     recs = [r for col in (res.columns or []) for r in (col.chars or [])]
 
@@ -949,11 +972,52 @@ def apply_policy_page(
 
         if eff_mode == "engine":
             before = (bool(rec.admit), rec.char, rec.channel)
+            prev_char = rec.char
             new_char = engine_res.char if engine_res.admit else rec.char
             after = (bool(engine_res.admit), new_char, engine_res.channel)
             if after != before:
                 rec.admit, rec.char, rec.channel = after
                 cnt["policy_changed"] += 1
+            if (
+                engine_res.admit
+                and engine_res.reason_code in ("admit:pair_clf_contract_diff", "admit:pair_clf_contract_same")
+                and new_char
+            ):
+                match_pc = next(
+                    (
+                        pc for pc in sig.candidates.pair_clf
+                        if pc.contract_eligible is True and pc.char == new_char
+                        and (
+                            (engine_res.reason_code == "admit:pair_clf_contract_diff" and pc.pair_kind == "diff")
+                            or (engine_res.reason_code == "admit:pair_clf_contract_same" and pc.pair_kind == "same")
+                        )
+                    ),
+                    None,
+                )
+                if match_pc is not None:
+                    ev_pc = dict(rec.evidence or {})
+                    ev_pc["pair_clf_admit"] = {
+                        "clf": match_pc.clf or "",
+                        "pair": match_pc.pair,
+                        "tier": match_pc.tier,
+                        "p": match_pc.p,
+                        "char": new_char,
+                        "kind": match_pc.pair_kind,
+                        "contract": match_pc.contract_reason or "",
+                        **({"variant_policy": True} if match_pc.pair_kind == "same" else {}),
+                    }
+                    # 防自我复制：lib_backfill.select 认 evidence.pair_form，不把分类器放行格回灌字形库
+                    ev_pc["pair_form"] = {
+                        "from": prev_char,
+                        "to": new_char,
+                        "pair": match_pc.pair,
+                        "tier": match_pc.tier,
+                        "p": match_pc.p,
+                        "rank": None,
+                        "via": "pair_clf_contract",
+                    }
+                    rec.evidence = ev_pc
+                    cnt[f"policy_{engine_res.reason_code[6:]}"] += 1
             if compat_res.admit and not engine_res.admit and engine_res.reason_code.startswith("hold:"):
                 _hid = engine_res.reason_code[5:]
                 _cur_d = list(rec.doubts or ())
