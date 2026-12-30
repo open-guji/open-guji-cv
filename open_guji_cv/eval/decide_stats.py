@@ -131,8 +131,23 @@ def decide_stats(vol_dir: str | Path, ai_cells: set | None = None) -> dict[tuple
         out[("decide_final", "ruling_unknown_level_cells")] = Stat(unk_hum, "cells", len(adm))
         ai_adm = sum(1 for r in adm if ruling_class_of_rec(r) == "ai")
         out[("decide_final", "ai_pin_admit_cells")] = Stat(ai_adm, "cells", len(adm))
-        pc_adm = sum(1 for r in adm if r.get("channel") == "pair_clf" or (r.get("evidence") or {}).get("pair_clf_admit"))
-        out[("decide_final", "pair_clf_admit_cells")] = Stat(pc_adm, "cells", len(adm))
+        pc_adm_recs = [r for r in adm if r.get("channel") == "pair_clf" or (r.get("evidence") or {}).get("pair_clf_admit")]
+        out[("decide_final", "pair_clf_admit_cells")] = Stat(len(pc_adm_recs), "cells", len(adm))
+        pc_diff = 0
+        pc_same = 0
+        pc_legacy = 0
+        for r in pc_adm_recs:
+            ev_pca = (r.get("evidence") or {}).get("pair_clf_admit") or {}
+            kind = ev_pca.get("kind") if isinstance(ev_pca, dict) else None
+            if kind == "diff":
+                pc_diff += 1
+            elif kind == "same" or (isinstance(ev_pca, dict) and ev_pca.get("variant_policy")):
+                pc_same += 1
+            else:
+                pc_legacy += 1
+        out[("decide_final", "pair_clf_admit_diff_cells")] = Stat(pc_diff, "cells", len(adm))
+        out[("decide_final", "pair_clf_admit_same_cells")] = Stat(pc_same, "cells", len(adm))
+        out[("decide_final", "pair_clf_admit_legacy_cells")] = Stat(pc_legacy, "cells", len(adm))
         alt_cols = sum(len(page.get("alt_cols") or ()) for page in pages)
         out[("decide_final", "alt_col_count")] = Stat(alt_cols, "cols", len(pages))
         # 非 match_ref 且非用户亲裁的放行格占比（已知错放集中区，常驻监控）
