@@ -397,6 +397,7 @@ _DUMP_DROP: tuple = (
     (lambda p: not p.group_flow_near_knn, ("group_flow_near_knn",)),
     (lambda p: not p.pair_form, ("pair_form", "pair_form_fingerprint")),
     (lambda p: not p.pair_clf_admit, ("pair_clf_admit", "pair_clf_admit_fingerprint")),
+    (lambda p: not p.prior_admit, ("prior_admit", "prior_admit_tag")),
     (lambda p: not p.pair_clf_contract, ("pair_clf_contract", "pair_clf_contract_fingerprint")),
     (lambda p: not p.lane_shape_first, ("lane_shape_first", "lane_shape_first_fingerprint")),
     (lambda p: not p.stroke_veto, ("stroke_veto", "stroke_veto_fingerprint")),
