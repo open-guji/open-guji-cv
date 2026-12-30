@@ -373,7 +373,7 @@ def test_real_data_polish_rules():
         evidence={
             "trail_base": [True, "土", "match_ref"],
             "trail": [["near_agree", "-", "土", None]],
-            "ledger": {"v": 2, "ref": ["土", "equal"], "pair": [{"pair": "士土", "lean": "土", "tier": 3}]},
+            "ledger": {"v": 2, "ref": ["土", "equal"], "pair": [{"pair": "士土", "lean": "土", "char": "土", "tier": 3}]},
         },
     )
     na_res = AP.decide_admit(CS.extract_cell_signals(na_machine), mode="engine", current_admit=False, current_char="土")
@@ -505,13 +505,14 @@ def test_bug_d_pair_clf_admit_no_unilateral_promotion():
     """Bug #D (P0): 被动 sup:pair_clf_agree 在 ind=1 且未进 plus_gates 时绝不单方面 0→1 翻正。"""
     # 1. ref 反对 (傅 vs 傳)、coord 反对 (几 vs 凡)、或无 ref (宋) -> ind=1 必拦截，且 pair_clf_admit 仍在 triggered_rules
     cases = [
-        ("qtw071:1:1:1", "傳", {"pair": "傅傳", "lean": "傳", "tier": 3, "p": 0.99}, {"align_char": "傅"}, None),
-        ("hhs22:1:1:2", "凡", {"pair": "几凡", "lean": "凡", "tier": 3, "p": 0.99}, None, "几"),
-        ("hs40:1:1:3", "宋", {"pair": "宋宗", "lean": "宋", "tier": 3, "p": 0.99}, None, None),
+        ("qtw071:1:1:1", "傳", {"pair": "傅傳", "lean": "傳", "char": "傳", "tier": 3, "p": 0.99}, {"align_char": "傅"}, None),
+        ("hhs22:1:1:2", "凡", {"pair": "几凡", "lean": "凡", "char": "凡", "tier": 3, "p": 0.99}, None, "几"),
+        ("hs40:1:1:3", "宋", {"pair": "宋宗", "lean": "宋", "char": "宋", "tier": 3, "p": 0.99}, None, None),
     ]
     for cid, ch, pair_row, align_rec, coord in cases:
         rec = AdmitRec(id=cid, slot=1, admit=False, char=ch, channel=None, provenance="align")
-        gm = {"candidates": [[ch, 0.91], ["乙", 0.90]], "verdict": "unsure", "stage": {"pair": [pair_row]}}
+        opp = "宗" if ch == "宋" else "乙"
+        gm = {"candidates": [[ch, 0.91], [opp, 0.90]], "verdict": "unsure", "stage": {"pair": [pair_row]}}
         sig = CS.extract_cell_signals(rec, gm_rec=gm, align_rec=align_rec, coord_char=coord)
         assert "sup:pair_clf_agree" in sig.supports
         assert sig.groups_for(ch) == frozenset({"PAIR_CLF"})
@@ -520,9 +521,16 @@ def test_bug_d_pair_clf_admit_no_unilateral_promotion():
         assert res.reason_code == "hold:no_support"
         assert "pair_clf_admit" in res.triggered_rules
 
+    # Unrelated pair (宋宗 when only rival is 乙) must not grant PAIR_CLF or sup:pair_clf_agree
+    rec_irrel = AdmitRec(id="hs40:1:1:3b", slot=3, admit=False, char="宋", channel=None, provenance="align")
+    gm_irrel = {"candidates": [["宋", 0.91], ["乙", 0.90]], "verdict": "unsure", "stage": {"pair": [{"pair": "宋宗", "lean": "宋", "char": "宋", "tier": 3, "p": 0.99}]}}
+    sig_irrel = CS.extract_cell_signals(rec_irrel, gm_rec=gm_irrel)
+    assert "sup:pair_clf_agree" not in sig_irrel.supports
+    assert "PAIR_CLF" not in sig_irrel.groups_for("宋")
+
     # 2. PAIR_CLF + TEXT_REF (ind=2) 或 PAIR_CLF + GLYPH_LIB_IND (ind=2) -> 正常双独立放行
     rec_ref_pair = AdmitRec(id="qtw071:1:1:4", slot=4, admit=False, char="傳", channel=None, provenance="align")
-    gm_pair = {"stage": {"pair": [{"pair": "傅傳", "lean": "傳", "tier": 3, "p": 0.99}]}}
+    gm_pair = {"stage": {"pair": [{"pair": "傅傳", "lean": "傳", "char": "傳", "tier": 3, "p": 0.99}]}}
     sig_dual_ref = CS.extract_cell_signals(rec_ref_pair, gm_rec=gm_pair, align_rec={"align_char": "傳"})
     assert sig_dual_ref.groups_for("傳") == frozenset({"PAIR_CLF", "TEXT_REF"})
     res_dual_ref = AP.decide_admit(sig_dual_ref, mode="engine", current_admit=False, current_char="傳")
@@ -533,7 +541,7 @@ def test_bug_d_pair_clf_admit_no_unilateral_promotion():
         "candidates": [["傳", 0.95], ["傅", 0.90]],
         "verdict": "same",
         "cand_id": "h1",
-        "stage": {"pair": [{"pair": "傅傳", "lean": "傳", "tier": 3, "p": 0.99}]},
+        "stage": {"pair": [{"pair": "傅傳", "lean": "傳", "char": "傳", "tier": 3, "p": 0.99}]},
     }
     sig_dual_lib = CS.extract_cell_signals(rec_ref_pair, gm_rec=gm_dual_lib, origins={"h1": "human"})
     assert sig_dual_lib.groups_for("傳") == frozenset({"PAIR_CLF", "GLYPH_LIB_IND"})
@@ -937,7 +945,7 @@ def test_policy_rules_align_with_doubt_to_risk_and_scorer_partitions():
 
 
 def test_soft_variant_tie_not_hard_vetoed_while_guard_variant_tie_is():
-    """_variant_tie_pass 软降级不再触发 rail_block='hold:guard_variant_tie'，而 guard='variant_tie' 仍触发。"""
+    """P0 后 variant_tie 与 guard_variant_tie 均已归为 SOFT_RISK，不再触发硬护栏 rail_block。"""
     card = AP.load_shadow_scorecard("bundled")
 
     r_soft = AdmitRec(
@@ -960,7 +968,7 @@ def test_soft_variant_tie_not_hard_vetoed_while_guard_variant_tie_is():
     AP.apply_policy_page(page, mode="compat", scorecard=card)
 
     assert r_soft.evidence["decision_trace"]["scorer"]["rail"] is None
-    assert r_guard.evidence["decision_trace"]["scorer"]["rail"] == "hold:guard_variant_tie"
+    assert r_guard.evidence["decision_trace"]["scorer"]["rail"] is None
 
 
 def test_default_variant_and_jp_callbacks_and_final_gate_ctx_wiring(monkeypatch):
@@ -1174,7 +1182,8 @@ def test_engine_preserves_held_char_and_blocks_text_only_guard_overrides():
     assert r_occ.admit is False
     assert r_occ.char is None
 
-    # 2. 护栏:variant_tie triggers HARD_VETO even when lib_verdict == "same"
+    # 2. 护栏:variant_tie 已降为 SOFT_RISK，但在纯文本+AI 或无关/无 char PAIR_CLF 下仍拦截；
+    #    仅在命中活跃混淆对且过门槛（char 非空）的 PAIR_CLF + TEXT_REF 等非纯文本双独立下可解锁。
     r_gvt = AdmitRec(
         id="tbook:1:1:1",
         slot=1,
@@ -1191,6 +1200,28 @@ def test_engine_preserves_held_char_and_blocks_text_only_guard_overrides():
     res_gvt = AP.decide_admit(sig_gvt, mode="engine", current_admit=False, current_char="真")
     assert res_gvt.admit is False
     assert res_gvt.reason_code == "hold:guard_variant_tie"
+
+    gm_gvt_bad_pc = {
+        **gm_gvt,
+        "stage": {"pair": [{"pair": "真直", "lean": "真", "char": "真", "tier": 3, "p": 0.99}]},
+    }
+    res_gvt_bad_pc = AP.decide_admit(
+        CS.extract_cell_signals(r_gvt, gm_rec=gm_gvt_bad_pc, align_rec=align_gvt, origins={}),
+        mode="engine", current_admit=False, current_char="真",
+    )
+    assert res_gvt_bad_pc.admit is False
+    assert res_gvt_bad_pc.reason_code == "hold:guard_variant_tie"
+
+    gm_gvt_ok_pc = {
+        **gm_gvt,
+        "stage": {"pair": [{"pair": "真眞", "lean": "真", "char": "真", "tier": 3, "p": 0.99}]},
+    }
+    res_gvt_ok_pc = AP.decide_admit(
+        CS.extract_cell_signals(r_gvt, gm_rec=gm_gvt_ok_pc, align_rec=align_gvt, origins={}),
+        mode="engine", current_admit=False, current_char="真",
+    )
+    assert res_gvt_ok_pc.admit is True
+    assert "guard_variant_tie" in res_gvt_ok_pc.overridden_risks
 
     # 3. Pure text+AI (ind_groups == {AI_JUDGMENT, TEXT_REF}) cannot override variant_tie/ref_ctx_variant_form/match_ref_nm_gap
     for doubt, top, alt, c1, c2 in (

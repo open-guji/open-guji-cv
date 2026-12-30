@@ -129,10 +129,38 @@ def test_dedup_rule_5_pair_clf_tier_filter():
     )
     assert "PAIR_CLF" not in CS.independent_groups(c_bool, frozenset(), frozenset(), char="會")
 
+    c_no_char = CS.CandidateSnapshot(
+        pair_clf=(CS.CandidatePairClf(pair="曾會", lean="會", tier=3, raw_tier="3", char=None),)
+    )
+    assert "PAIR_CLF" not in CS.independent_groups(c_no_char, frozenset(), frozenset(), char="會")
+
     c_ok = CS.CandidateSnapshot(
-        pair_clf=(CS.CandidatePairClf(pair="曾會", lean="會", tier=3, raw_tier="3"),)
+        pair_clf=(CS.CandidatePairClf(pair="曾會", lean="會", tier=3, raw_tier="3", char="會"),)
     )
     assert CS.independent_groups(c_ok, frozenset(), frozenset(), char="會") == frozenset({"PAIR_CLF"})
+
+    # Irrelevant pair (日目) on a 日/曰 cell must not fabricate a PAIR_CLF vote
+    c_irrel = CS.CandidateSnapshot(
+        lib_top="日",
+        lib_top2="曰",
+        ref=CS.CandidateRef(char="日"),
+        pair_clf=(
+            CS.CandidatePairClf(pair="日曰", lean=None, tier=None, raw_tier="context"),
+            CS.CandidatePairClf(pair="日目", lean="日", tier=3, raw_tier="3", char="日"),
+        ),
+    )
+    assert "PAIR_CLF" not in CS.independent_groups(c_irrel, frozenset(), frozenset(), char="日")
+
+    # Unrelated context pair (傳𫝊) must not mask a relevant tier=3 pair (傅傳) when active rival is 傅
+    c_other_ctx = CS.CandidateSnapshot(
+        lib_top="傅",
+        lib_top2="傳",
+        pair_clf=(
+            CS.CandidatePairClf(pair="傳𫝊", lean=None, tier=None, raw_tier="context"),
+            CS.CandidatePairClf(pair="傅傳", lean="傳", tier=3, raw_tier="3", char="傳"),
+        ),
+    )
+    assert "PAIR_CLF" in CS.independent_groups(c_other_ctx, frozenset(), frozenset(), char="傳")
 
 
 def test_frozen_hashable_and_extract_readonly():
@@ -170,7 +198,7 @@ def test_frozen_hashable_and_extract_readonly():
                         "candidates": [["為", 0.95], ["爲", 0.90]],
                         "verdict": "same",
                         "cand_id": "h1",
-                        "stage": {"pair": [{"pair": "為爲", "lean": "為", "tier": 3, "p": 0.98}]},
+                        "stage": {"pair": [{"pair": "為爲", "lean": "為", "char": "為", "tier": 3, "p": 0.98}]},
                     }
                 ],
             }

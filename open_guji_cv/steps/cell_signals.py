@@ -401,6 +401,8 @@ class CandidatePairClf:
     tier: Optional[int] = None
     p: Optional[float] = None
     raw_tier: Optional[str] = None
+    char: Optional[str] = None
+    pair_kind: Optional[Literal["diff", "same"]] = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -499,6 +501,51 @@ def _is_lib_self_exemplar(cand: CandidateSnapshot, risks: frozenset[str]) -> boo
     )
 
 
+def _pair_clf_active_rivals(cand: CandidateSnapshot, target_char: str) -> frozenset[str]:
+    """Return competing characters distinct from `target_char` surfaced by this cell's channels."""
+    rivals: set[str] = set()
+    for ch in (
+        cand.lib_top,
+        cand.lib_top2,
+        cand.ref.char,
+        None if cand.coord_conflict else cand.coord,
+        cand.ctx.char,
+        cand.ctx.layered_char,
+        cand.group.solve_char,
+    ):
+        if ch and ch != target_char:
+            rivals.add(ch)
+    for ch in cand.lib_near_shape_pair:
+        if ch and ch != target_char:
+            rivals.add(ch)
+    return frozenset(rivals)
+
+
+def _pair_clf_qualifies(
+    pc: CandidatePairClf,
+    cand: CandidateSnapshot,
+    target_char: Optional[str],
+) -> bool:
+    """True iff `pc` is a tier>=3 non-context decision that passed p_min (`char`) and matches this cell's active pair."""
+    if not target_char or not _is_real_int(pc.tier) or pc.tier < 3:
+        return False
+    if len(pc.pair) != 2 or pc.pair[0] == pc.pair[1]:
+        return False
+    # `lean` is emitted even below p_min / NO_GIVE; only `char` confirms the threshold passed.
+    if not pc.char or pc.char != target_char or pc.char not in pc.pair:
+        return False
+    other = pc.pair[0] if target_char == pc.pair[1] else pc.pair[1]
+    rivals = _pair_clf_active_rivals(cand, target_char)
+    for other_pc in cand.pair_clf:
+        if other_pc.raw_tier == "context" and len(other_pc.pair) == 2 and target_char in other_pc.pair:
+            ctx_other = other_pc.pair[0] if target_char == other_pc.pair[1] else other_pc.pair[1]
+            if not rivals or ctx_other in rivals:
+                return False
+    if rivals and other not in rivals:
+        return False
+    return True
+
+
 def independent_groups(
     cand: CandidateSnapshot,
     supports: frozenset[str] = frozenset(),
@@ -548,8 +595,8 @@ def independent_groups(
         ):
             groups.add("GLYPH_LIB_IND")
 
-    # 5. 3b 字对分类器（仅 int tier >= 3 且非 bool 入 PAIR_CLF）
-    if any(_is_real_int(pc.tier) and pc.tier >= 3 and _match(pc.lean) for pc in cand.pair_clf):
+    # 5. 3b 字对分类器（仅 int tier >= 3、已过 p_min（char 非空）且命中本格混淆对入 PAIR_CLF）
+    if any(_pair_clf_qualifies(pc, cand, pc.char if char is None else char) for pc in cand.pair_clf):
         groups.add("PAIR_CLF")
 
     # 6. 字组统一求解
@@ -816,6 +863,10 @@ def _extract_candidates(
         tier_int: Optional[int] = rt if _is_real_int(rt) else None
         raw_tier_s = None if rt is None else str(rt)
         rp = row.get("p")
+        raw_kind = row.get("kind")
+        pair_kind: Optional[Literal["diff", "same"]] = raw_kind if raw_kind in ("diff", "same") else None
+        raw_ch = row.get("char")
+        ch_val = str(raw_ch) if isinstance(raw_ch, str) and raw_ch else None
         pair_rows.append(
             CandidatePairClf(
                 pair=p_str,
@@ -823,6 +874,8 @@ def _extract_candidates(
                 tier=tier_int,
                 p=float(rp) if rp is not None else None,
                 raw_tier=raw_tier_s,
+                char=ch_val,
+                pair_kind=pair_kind,
             )
         )
 
@@ -1336,6 +1389,8 @@ def extract_cell_signals(
         if ch:
             cand_chars.add(ch)
     for pc in cand.pair_clf:
+        if pc.char:
+            cand_chars.add(pc.char)
         if pc.lean:
             cand_chars.add(pc.lean)
 

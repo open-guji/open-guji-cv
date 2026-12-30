@@ -206,10 +206,16 @@ def rethreshold_pair(rec: dict, X: np.ndarray, y: np.ndarray, fold: np.ndarray, 
     ok = math.isfinite(t) and nest["give"] and not (kind == "same" and rate > float(prm["stop_same"]))
     final = bool(ok) and nest["give"] >= PC.FINAL_MIN_GIVE and (
         nest["give_err"] == 0 if kind == "diff" else rate <= float(prm["rate_same"]))
+    unpinned_p_min = (
+        min(round(1.0 / (1.0 + math.exp(-t)), 6), NO_GIVE)
+        if math.isfinite(t) else NO_GIVE
+    )
     if prm.get("p_min") is not None:
+        pinned_p = min(float(prm["p_min"]), NO_GIVE)
         th["pinned"] = True
-        rec["p_min"] = min(float(prm["p_min"]), NO_GIVE)
-        rec["tier"] = 3 if final else 2
+        rec["p_min"] = pinned_p
+        # 钉死门槛只有在「不比留出验证过的门槛更松」时才能沿用终判档；放宽门槛须重做留出验收。
+        rec["tier"] = 3 if (final and pinned_p >= unpinned_p_min) else 2
         rec["th"] = th
         return rec
     if not ok:
@@ -217,7 +223,7 @@ def rethreshold_pair(rec: dict, X: np.ndarray, y: np.ndarray, fold: np.ndarray, 
                      else "留出错率超过停用线")
         rec.update(p_min=NO_GIVE, tier=2, th=th)
         return rec
-    rec["p_min"] = min(round(1.0 / (1.0 + math.exp(-t)), 6), NO_GIVE)
+    rec["p_min"] = unpinned_p_min
     rec["tier"] = 3 if final else 2
     rec["th"] = th
     return rec
