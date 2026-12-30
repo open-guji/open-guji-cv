@@ -98,16 +98,30 @@ def _patch(m: np.ndarray, b: Box) -> np.ndarray | None:
     return None if k is None or k.shape != (64, 64) else (k > 0).astype(np.uint8)
 
 
+_SEEN: dict[tuple[str, bytes], np.ndarray] = {}      # 认过的字块 → 特征：同一块墨在几步里反复认，占三成多
+
+
+def _embed(name: str, net, ks: list[np.ndarray]) -> np.ndarray:
+    from ...clustering.sim_cnn import embed
+    keys = [(name, k.tobytes()) for k in ks]
+    new = {q: i for i, q in enumerate(keys) if q not in _SEEN}
+    if len(_SEEN) + len(new) > 20000:
+        _SEEN.clear()
+        new = {q: i for i, q in enumerate(keys)}
+    if new:
+        _SEEN.update(zip(new, embed(net, [ks[i] for i in new.values()], 64), strict=True))
+    return np.stack([_SEEN[q] for q in keys])
+
+
 def read(name: str, views: list[tuple[np.ndarray, Box]], raw: bool = False) -> list[Read]:
     """`(格图, 框)` 一批 → 每框最像的 `TOP` 个字（异体归一；`raw`：写原来的字形）。空框、认不了的给空表。"""
-    from ...clustering.sim_cnn import embed
     out: list[Read] = [[] for _ in views]
     ks = [_patch(m, b) for m, b in views]
     ix = [i for i, k in enumerate(ks) if k is not None]
     if not ix:
         return out
     net, vec, start, chars = _load(name)
-    e = embed(net, [ks[i] for i in ix], 64)
+    e = _embed(name, net, [ks[i] for i in ix])
     for a in range(0, len(ix), 256):
         s = np.maximum.reduceat(e[a:a + 256] @ vec.T, start, axis=1)
         few = np.argpartition(-s, 8, axis=1)[:, :8]
@@ -121,14 +135,13 @@ def read(name: str, views: list[tuple[np.ndarray, Box]], raw: bool = False) -> l
 
 def like(name: str, views: list[tuple[np.ndarray, Box]], chars: list[str]) -> np.ndarray:
     """每框像 `chars` 里每个字（异体归一）各多少。认不了的给 0。"""
-    from ...clustering.sim_cnn import embed
     ks = [_patch(m, b) for m, b in views]
     ix = [i for i, k in enumerate(ks) if k is not None]
     out = np.zeros((len(views), len(chars)), np.float32)
     if ix:
         net, vec, start, known = _load(name)
         ends = [*start[1:], len(vec)]
-        e = embed(net, [ks[i] for i in ix], 64)
+        e = _embed(name, net, [ks[i] for i in ix])
         for j, c in enumerate(chars):
             own = [e @ vec[a:b].T for a, b, k in zip(start, ends, known, strict=True) if norm(k) == c]
             if own:

@@ -101,11 +101,13 @@ class Line:
         return (self.u0 + self.u1) / 2
 
 
-def _strokes_over(i: int, x, y, w, h, area, em: float) -> np.ndarray:
-    """第 i 块是「二」「三」的末笔时，它上面的那几笔；不是，空的。末笔够粗（格线细得多）、一个字宽，上面不远处正中有一道更短的横，
-    同一高度左右没有别的横段（虚线才有）。"""
+def _strokes_over(i: int, x, y, w, h, area, em: float, width: int, low: bool) -> np.ndarray:
+    """第 i 块贴着格边、但是字的一笔时，回它和谁是一处的（那几块）；不是，空的。先要够粗（格线细得多）、一个字宽，同一高度左右没有别的横段（虚线才有），
+    再看：上面不远处正中有一道更短的横（「二」「三」的末笔）；上面不远处是一个字（「十一」）；左右挨着字、和字的中段一样高（横写的「十一年」）；
+    单独居中（年数「一」）。`low`：在格的下半，或者本来就没当残段；上半的只认左右挨着字的。"""
+    none = np.zeros(0, int)
     if not (0.55 * em <= w[i] <= 1.6 * em and area[i] >= STROKE * em * w[i]):
-        return np.zeros(0, int)
+        return none
     flat = (h <= FLAT * em) & (w >= 3 * h)
     flat[0] = flat[i] = False
     cx = x + w / 2
@@ -114,7 +116,22 @@ def _strokes_over(i: int, x, y, w, h, area, em: float) -> np.ndarray:
         return bool((flat & (np.arange(len(x)) != k) & (np.abs(y + h / 2 - y[k] - h[k] / 2) <= 0.1 * em) & (np.maximum(x, x[k]) - np.minimum(x + w, x[k] + w[k]) <= 0.5 * em)).any())
     gap = y[i] - (y + h)
     up = flat & (area >= STROKE * em * w) & (w >= 0.3 * em) & (w <= w[i]) & (np.abs(cx - cx[i]) <= 0.25 * w[i]) & (gap > 0) & (gap <= 0.8 * em)
-    return np.zeros(0, int) if side(i) else np.array([k for k in np.flatnonzero(up) if not side(k)], int)
+    if side(i):
+        return none
+    if low and (got := np.array([k for k in np.flatnonzero(up) if not side(k)], int)).size:
+        return got
+    body = ~flat & (h >= 0.5 * em)
+    body[0] = body[i] = False
+    # 「十一」「二十一」的「一」：正上方不远处是一个差不多宽的字
+    above = body & (w >= 0.6 * w[i]) & (w <= 1.5 * w[i]) & (np.abs(cx - cx[i]) <= 0.25 * w[i]) & (gap > 0) & (gap <= 0.8 * em)
+    # 横写的「十一年」的「一」：左右挨着的字，中段和它一样高
+    at = (y[i] + h[i] / 2 - y) / np.maximum(h, 1)
+    beside = body & (at > 0.2) & (at < 0.8) & (np.maximum(x, x[i]) - np.minimum(x + w, x[i] + w[i]) <= 0.8 * em) & (np.maximum(x, x[i]) >= np.minimum(x + w, x[i] + w[i]))
+    if beside.any() or low and above.any():
+        return np.flatnonzero(beside | above & low)
+    # 单独居中的年数「一」：粗，同一高度整格再没有别的横段
+    row = flat & (np.arange(len(x)) != i) & (np.abs(y + h / 2 - y[i] - h[i] / 2) <= 0.15 * em)
+    return np.array([i]) if low and abs(cx[i] - width / 2) <= 0.35 * em and area[i] >= 0.08 * em * w[i] and not row.any() else none
 
 
 def drop_remnants(U: np.ndarray, em: float, top: int, bot: int, width: int, band: int, thin: int) -> np.ndarray:
@@ -134,8 +151,8 @@ def drop_remnants(U: np.ndarray, em: float, top: int, bot: int, width: int, band
         ya, yb = (y[i] + h[i], y[i] + h[i] + int(SPECK * em)) if mid - top < bot - mid else (max(0, y[i] - int(SPECK * em)), y[i])
         keep[i] = bool(np.isin(lab[ya:yb, x[i]:x[i] + w[i]], np.flatnonzero(keep)).any())
     for i in range(1, n):                                    # 「二」「三」的末笔贴着下边、头一笔贴着上边，不是线
-        if h[i] <= 1.5 * FLAT * em and w[i] >= 3 * h[i] and (keep[i] or y[i] + h[i] / 2 > (top + bot) / 2):
-            over = _strokes_over(i, x, y, w, h, area, em)
+        if h[i] <= 1.5 * FLAT * em and w[i] >= 3 * h[i]:
+            over = _strokes_over(i, x, y, w, h, area, em, width, bool(keep[i] or y[i] + h[i] / 2 > (top + bot) / 2))
             if len(over):
                 keep[i] = keep[over] = True
     big = [i for i in range(1, n) if keep[i] and max(w[i], h[i]) >= SPECK * em]

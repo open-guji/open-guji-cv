@@ -146,3 +146,18 @@ def test_drop_remnants_keeps_first_stroke_of_two():
         return drop_remnants(u, EM, 5, 125, 390, 14, 9)[24:34, 110:165].all()
     assert cell() and cell(tilt=int(0.25 * EM) - 12)
     assert not cell(long=False) and not cell(side=True)
+
+
+def test_drop_remnants_keeps_one_near_the_edge():
+    """贴着下边的「一」：上面是一个字（「十一」）、左右挨着字（横写）、单独居中的，留着；细的、同高还有横段的、偏在一边的，是残线。"""
+    def cell(body=None, side=False, t=8, x=157):
+        u = np.zeros((300, 400), bool)
+        if body:
+            y0, x0 = body
+            u[y0:y0 + 70, x0 + 30:x0 + 42] = u[y0 + 30:y0 + 42, x0:x0 + 75] = True     # 一个「十」
+        u[272:272 + t, x:x + 80] = True
+        if side:
+            u[273:279, x + 100:x + 160] = True
+        return drop_remnants(u, EM, 5, 295, 390, 14, 9)[272:272 + t, x:x + 80].all()
+    assert cell((170, 40), x=38) and cell((225, 130), x=230) and cell()
+    assert not cell(t=3) and not cell(side=True) and not cell(x=40)
