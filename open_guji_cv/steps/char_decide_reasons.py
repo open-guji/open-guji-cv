@@ -376,7 +376,7 @@ def build_context(cells: list[Cell], **kw) -> Context:
             ctx.col_diff.setdefault(_col(c.id), set()).add(_row(c.id))
         if _is_paired_jiazhu_sub(c, ctx):
             continue
-        if not c.has_ref and not c.ref_by_design and not c.gap_fill and not (c.recheck and not c.char and not c.cands and not c.doubts):
+        if not c.has_ref and not c.ref_by_design and not c.gap_fill and not (c.recheck and not c.char and not c.cands and not c.doubts) and not _ref_hint_ocr_agree(c) and not _no_ref_high_ocr(c):
             if c.ref is None or not ref_missing(c.ref):
                 ctx.page_noref[_page(c.id)] += 1
                 ctx.col_noref[_col(c.id)] += 1
@@ -578,12 +578,14 @@ RULES: dict[str, Callable[[Cell, Context], bool]] = {
     "hold_seal_guard": lambda c, x: c.dt_reason == "hold:seal_channel_guard",
     "seg_page_unaligned": lambda c, x: c.page_kind is None and not c.ref_by_design and not c.gap_fill
         and not (c.recheck and not c.char and not c.cands and not c.doubts)
+        and not _ref_hint_ocr_agree(c) and not _no_ref_high_ocr(c)
         and not _is_paired_jiazhu_sub(c, x) and not _is_coherent_high_conf(c, x) and (
         (not c.has_ref and not ref_missing(c.ref) and x.page_noref[_page(c.id)] >= PAGE_MIN)
         or (c.has_ref and c.char != c.ref and not c.group and (c.col_agree is None or c.col_agree < COL_AGREE_MAX)
             and x.page_weak[_page(c.id)] >= PAGE_MIN)),
     "seg_col_unaligned": lambda c, x: not c.ref and not c.ref_by_design and not c.gap_fill
         and not (c.recheck and not c.char and not c.cands and not c.doubts)
+        and not _ref_hint_ocr_agree(c) and not _no_ref_high_ocr(c)
         and not _is_paired_jiazhu_sub(c, x) and not _is_coherent_high_conf(c, x)
         and x.col_noref[_col(c.id)] >= COL_MIN,
     "hard_pair": _hard_pair,
