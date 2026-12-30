@@ -315,3 +315,31 @@ def test_glued_block_that_cuts_upright_is_not_turned(monkeypatch):
     monkeypatch.setattr(reader, "load_pairs", lambda _: _pairs())
     got = reader.recut_cells("x", "y", 45.0, [(up, [(10, 5, 50, 85)])])[0]
     assert len(got) == 2 and abs(min(b[3] for b in got) - 45) <= 3
+
+
+def _four(good=0.9):
+    """两行、每行两个字，左右上下都粘着；切成了上下两条横的。"""
+    m = np.zeros((100, 110), bool)
+    for x in (10, 54):
+        for y in (8, 50):
+            m[y:y + 40, x:x + 40] = True
+    m[25:30, 50:54] = m[70:75, 50:54] = m[48:50, 25:30] = m[48:50, 70:75] = True
+
+    def look(r, boxes):
+        return [[("淮", good)] if abs(b[2] - b[0] - 41) <= 4 and abs(b[3] - b[1] - 41) <= 4 else [("聚", 0.5)] for b in boxes]
+    return m, [(10, 8, 94, 48), (10, 48, 94, 90)], look
+
+
+def test_glued_lines_are_laid_out_again():
+    m, bs, look = _four()
+    got = reader.lay_out(m, 45.0, bs, dict(zip(bs, look(m, bs), strict=True)), look, _pairs())
+    assert len(got) == 4 and all(abs(b[2] - b[0] - 41) <= 4 and abs(b[3] - b[1] - 41) <= 4 for b in got)
+
+
+def test_layout_kept_when_already_read_or_not_much_better():
+    m, bs, look = _four(0.53)
+    assert reader.lay_out(m, 45.0, bs, dict(zip(bs, look(m, bs), strict=True)), look, _pairs()) == bs
+    m, bs, look = _four()
+    assert reader.lay_out(m, 45.0, bs, {b: [("南", 0.9)] for b in bs}, look, _pairs()) == bs
+    one = [(10, 8, 94, 90)]                                     # 只有一块的归 `recut`
+    assert reader.lay_out(m, 45.0, one, {one[0]: [("聚", 0.4)]}, look, _pairs()) == one
