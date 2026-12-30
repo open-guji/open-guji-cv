@@ -114,3 +114,25 @@ def test_load_from_model_and_policy_anti_self_copy(tmp_path):
     r_occ = SimpleNamespace(id="bk:1:1:6", slot=6, sub=None, admit=False, char="傳", channel=None, provenance="align", doubts=["occluded"], evidence={})
     sig_occ = cs.extract_cell_signals(r_occ, gm_rec=gm_diff["columns"][0]["chars"][0], pair_contracts=contracts)
     assert "sup:pair_clf_contract_diff" not in sig_occ.supports
+
+
+def test_seed_admit_pair_clf_contract_wiring(tmp_path):
+    """#3075 P1 接线：`seed_admit.pair_clf_contract` 指到模型文件 → 校验器填指纹、`_pair_contracts` 读出契约；空＝关、不进参数 dump。"""
+    from open_guji_cv.steps.seed_admit import _pair_contracts
+    from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
+    model = {"version": 3, "sim_model": "test12345678", "context": ["日曰"],
+             "pairs": {pcc.pair_key("傅", "傳"): _entry("diff", give=40, give_err=0)}}
+    mp = tmp_path / "pair_clf.json"
+    mp.write_text(json.dumps(model, ensure_ascii=False), encoding="utf-8")
+    assert _pair_contracts("") is None
+    cs = _pair_contracts(str(mp))
+    assert cs[pcc.pair_key("傅", "傳")].eligible_standalone is True
+    assert cs[pcc.pair_key("日", "曰")].eligible_standalone is False
+    p_off = SeedAdmitParams(db_path="x")
+    assert p_off.pair_clf_contract == "" and "pair_clf_contract" not in p_off.model_dump()
+    p_on = SeedAdmitParams(db_path="x", pair_clf_contract=str(mp))
+    assert p_on.pair_clf_contract_fingerprint and p_on.pair_clf_contract_fingerprint != "none"
+    assert "pair_clf_contract_fingerprint" in p_on.model_dump()
+    import pytest
+    with pytest.raises(ValueError):
+        SeedAdmitParams(db_path="x", pair_clf_contract=str(tmp_path / "nope.json"))
