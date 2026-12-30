@@ -18,3 +18,15 @@ def test_accepts_genuine_unmerge():
     assert _unmerge_trial_ok((0, 0, 0, 4), (0, 0, 0, 3), 144.0, 130.0)
     # 坏格／劈字严格变少时放行
     assert _unmerge_trial_ok((1, 1, 0, 4), (0, 0, 0, 4), 144.0, 150.0)
+
+
+def test_end_cell_with_ink_not_droppable():
+    """`layout_unmerge` 去端线不许丢有字的端格（汉书 37:64:7「官」、52:88:3「責」被吞），空白端格仍可丢。"""
+    import numpy as np
+    from open_guji_cv.steps.row_segment import _end_cell_inked
+    img = np.full((600, 200), 255, np.uint8)
+    img[40:120, 60:140] = 0                    # 首格里有一个字
+    lines = [30.0, 150.0, 300.0, 450.0, 580.0]
+    assert _end_cell_inked(img, lines, 0)       # 去首线会丢掉有字的首格
+    assert not _end_cell_inked(img, lines, len(lines) - 1)   # 尾格空白，可丢
+    assert not _end_cell_inked(img, [160.0, 300.0, 450.0], 0)    # 首格（160–300）空白
