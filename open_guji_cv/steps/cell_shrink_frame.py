@@ -1162,6 +1162,8 @@ def frame_stage(ctx: RunContext, page: int, img: np.ndarray, cc: ColumnCells, pa
         # 框内格已按轮廓抹线，跳过逐格 frame_strip（避免伤字）；只框首、框尾那格（框帽、框底常落在字中、没进轮廓掩膜）再跑一遍兜底
         def _end_cell(inst):
             f = getattr(inst, "in_frame", None)
+            if p.frame_detect is None or p.frame_detect.exact_poly_erase:
+                return False
             return p.frame_detect.end_fallback and bool(f) and f["kind"] == "shuming" and f["pos"] in (0, f["n"] - 1)
         def _strip(inst, pt):
             if pt is None or (id(inst) in in_frame_idx and not _end_cell(inst)):

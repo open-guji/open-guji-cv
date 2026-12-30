@@ -62,6 +62,7 @@ class FrameDetectParams(BaseModel):
     ring_read: bool = False    # 圈格抹圈后，在封闭词表（一…九、十、增，含十＋个位数的叠写）里读圈内的字，记 in_frame["ring"]（seg.ring_read）。缺省关，关时不进 dump
     ring_min_score: float = 0.5   # 圈内读字：最佳模板相关系数下限，不到不记
     ring_allow_tens: bool = False  # 圈内读字：词表加「个位数＋十」的叠写（二十、三十…）
+    exact_poly_erase: bool = False  # 整框八角轮廓环带抹线：严格保护框内（dist_in>in_band）全部笔画、仅沿真八角线与窄外晕用无膨胀距离变换抹细框与斜角（不伤字笔画），并关闭框首框尾逐格 frame_strip 兜底；缺省关
 
     @model_serializer(mode="wrap")
     def _drop_ring_if_off(self, handler):
@@ -70,6 +71,8 @@ class FrameDetectParams(BaseModel):
         if isinstance(d, dict) and not self.ring_read:
             for k in ("ring_read", "ring_min_score", "ring_allow_tens"):
                 d.pop(k, None)
+        if isinstance(d, dict) and not self.exact_poly_erase:
+            d.pop("exact_poly_erase", None)
         if isinstance(d, dict) and not self.manual_cols:
             d.pop("manual_cols", None)
         if isinstance(d, dict) and not self.geometry:
@@ -815,7 +818,57 @@ def erase_mask(b: np.ndarray, frames: list[Frame], circles: list[Circle], k: flo
     if thin is not None:
         thr = max(p.thin_max * k, p.thin_rel * float(np.median(lts))) if lts else p.thin_max * k
         out &= thin <= thr
+    if p.exact_poly_erase and frames:
+        # 整框八角轮廓环带抹线：严格不碰框内（dist_in > in_band）像素，仅在轮廓环带内用无膨胀距离变换
+        # 连通泛洪抹除框线与四斜角（厚笔画保持完整），外晕窄带（dist_out <= out_band）一并清净。
+        pe = np.zeros(b.shape, bool)
+        for f in frames:
+            pe |= poly_erase_mask(b, f.outline(), k)
+        if not circles:
+            return pe
+        # circles 仍沿用原圆环抹线逻辑，只替换 frames 部分
+        circ_kill = erase_mask(b, [], circles, k, p.model_copy(update={"exact_poly_erase": False}), thin)
+        return pe | circ_kill
     return out
+
+
+def poly_erase_mask(b: np.ndarray, poly_pts: np.ndarray, k: float) -> np.ndarray:
+    """按整框八角轮廓（`poly_pts`, Nx2 列图坐标）生成抹线掩膜（bool）。
+
+    - 严格保护框内区域（`dist_in > max(2.8, 3.6*k)`）：绝不抹任何一像素，避免误伤字笔画；
+    - 窄外晕（`0 < dist_out <= max(4.5, 6.0*k)`）：清掉贴外缘的框线墨迹；
+    - 轮廓环带（含四个斜角交界）：以原始距离变换（不做 5×5 膨胀，免得斜角被误判为粗笔画）
+      量本框自身线粗 `f_rad`，只沿贴着八角线的细墨连通泛洪，遇到伸入的粗字笔画自动停下。
+    """
+    import cv2
+    H, W = b.shape
+    if H < 4 or W < 4 or len(poly_pts) < 3:
+        return np.zeros((H, W), bool)
+    poly_i = np.round(poly_pts).astype(np.int32)
+    inside = np.zeros((H, W), np.uint8)
+    cv2.fillPoly(inside, [poly_i], 255)
+    dist_in = cv2.distanceTransform(inside, cv2.DIST_L2, 3)
+    dist_out = cv2.distanceTransform(255 - inside, cv2.DIST_L2, 3)
+
+    in_band = max(3.2, 3.6 * k)
+    out_band = max(4.5, 6.0 * k)
+    ring = ((dist_in <= in_band) & (inside > 0)) | ((dist_out <= out_band) & (inside == 0))
+
+    ink = (b > 0).astype(np.uint8)
+    dt_ink = cv2.distanceTransform(ink, cv2.DIST_L2, 3)
+    edge_sample = (ink > 0) & (dist_in <= max(2.8, 3.0 * k)) & (dist_out <= max(2.5, 3.0 * k))
+    f_rad = float(np.median(dt_ink[edge_sample])) if int(edge_sample.sum()) >= 20 else 1.5 * k
+    stroke_rad_thr = max(f_rad * 1.45 + 0.6, 2.4 * k)
+    thick_ink = (ink > 0) & (dt_ink >= stroke_rad_thr)
+
+    seed = (ink > 0) & (dist_in <= max(2.6, 2.8 * k)) & (dist_out <= max(2.8, 3.2 * k))
+    allowed = (ink > 0) & ring & ~thick_ink
+    _, lab = cv2.connectedComponents(allowed.astype(np.uint8), connectivity=8)
+    seed_labs = np.unique(lab[seed])
+    seed_labs = seed_labs[seed_labs > 0]
+    flood_kill = np.isin(lab, seed_labs)
+    out_halo_kill = (ink > 0) & (inside == 0) & (dist_out <= out_band)
+    return flood_kill | out_halo_kill
 
 
 def detect_column(img: np.ndarray, x_lo: float, x_hi: float, y_lo: float, y_hi: float,
