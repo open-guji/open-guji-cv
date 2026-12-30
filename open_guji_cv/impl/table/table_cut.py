@@ -123,6 +123,8 @@ class TableCellCut:
     dropped: list = field(default_factory=list)     # [(原因, 框)]，只记被虚线规则单独删掉的框（原图右上原点），审计「一」误删用
 
 
+SMALL = (6, 0.5, 0.87)   # 一格至少这么多字、字身在全页的这两个倍数之间，照自己的字身重切
+WORSE = 0.03             # 重切以后平均像字的程度掉过这么多，还用原来的
 EM_ROUNDS, EM_OK = 3, 0.08   # 字身最多重估几轮；差不到这么多就不再重切
 
 
@@ -784,6 +786,8 @@ def cut_table(gray: np.ndarray, grid: dict, p: TableCutParams | None = None, ink
             if not main or abs(main / em - 1) <= EM_OK:
                 break
             em = main
+        if p.judge and (low := _smaller(ws, em)):                    # 有的格字比全页小一截（写得挤），照自己的字身重切
+            _recut_small(low, float(np.median([_own_size(w) for w in low])), p, W)
         _merge_cross([w.rec for w in ws], p, W, [{i: max(em, ln.em) for i, ln in enumerate(w.ci.lines, 1)} for w in ws], ws)
         _drop_vline_stubs([w.rec for w in ws], p, W)
         for w in ws:                                                 # 字被并到别格、当竖线丢掉以后空出来的短行，不占号
@@ -798,6 +802,38 @@ def cut_table(gray: np.ndarray, grid: dict, p: TableCutParams | None = None, ink
     if p.signals:
         _half_signals(cells, full, W, p)
     return out
+
+
+def _own_size(w: _Work) -> float:
+    """一格里字的大小：各字框长边的中位数。"""
+    return float(np.median([max(ch.box[2] - ch.box[0], ch.box[3] - ch.box[1]) for ch in w.rec.chars]))
+
+
+def _smaller(ws: list[_Work], em: float) -> list[_Work]:
+    """字比全页的字身小一截的格（字数够多才算得准）。"""
+    return [w for w in ws if len(w.rec.chars) >= SMALL[0] and SMALL[1] * em < _own_size(w) < SMALL[2] * em]
+
+
+def _looks(ws: list[_Work], name: str) -> list[float]:
+    """各格切出来的框平均多像一个字。"""
+    views = [(w.sub > 0, (ch.box[0] - w.X0, ch.box[1] - w.Y0, ch.box[2] - w.X0, ch.box[3] - w.Y0)) for w in ws for ch in w.rec.chars]
+    got, k, out = [r[0][1] if r else 0.0 for r in read_chars(name, views)], 0, []
+    for w in ws:
+        n = len(w.rec.chars)
+        out.append(sum(got[k:k + n]) / n if n else 0.0)
+        k += n
+    return out
+
+
+def _recut_small(ws: list[_Work], em: float, p: TableCutParams, W: int) -> None:
+    """照 `em` 重切这几格；切出来的框明显更不像字的，那一格还用原来的。"""
+    old, was = [(w.rec.chars, w.ci) for w in ws], _looks(ws, p.reader) if p.reader else None
+    _cut_lines(ws, em, p, W)
+    if was is None:
+        return
+    for w, (chars, ci), a, b in zip(ws, old, was, _looks(ws, p.reader), strict=True):
+        if b < a - WORSE:
+            w.rec.chars, w.ci = chars, ci
 
 
 def _line_sizes(ws: list[_Work]) -> list[dict[int, list[tuple[float, float]]]]:

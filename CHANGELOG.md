@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（CV2 12-29，表格第十六轮：写得比全页小的格、格边的残线、一叠里粘着的两个字；**指纹变更：`table_chars`、`table_order` 起过期**，缺省关、没有书开）：一格的字明显比全页小的，照这格自己的字身重切（`table_cut._smaller`）；矮又伸出格边的、紧贴格边认成「一」「二」「三」「卜」又上下没有字的，不当字（`reader._is_rule`）；一叠里只有一块是两个字粘着的，单拆那一块（`reader._halves`）；数数时取数越界、整页没结果的修好。设计 5.21。
+
 ## [0.12.58] - 2026-12-29
 
 > **`v0.12.57` 标签误打在 `v0.12.56` 的提交上，作废，不要用；本版即原计划的 0.12.57 内容。** 紧接 `v0.12.56`，**要配新底库 `b54`**（`v0.12.56` 说要的 b54 一直没出，就按本版提交出，`v0.12.56` 不要配它；`variants.pairkind.tsv`、`shape_pairs.json`、`v2.json`、`never_group.json` 又改了：形近字线 𮤚/隱隐、傅𫝊、懐懷、既旣、康熙05 等补登）。**指纹变更：`char_decide`、`group_decision`、`glyph_near`、`glyph_vis`、`glyph_analyzer`、`glyph_final`、`table_chars`、`table_order` 起过期**（随三史统一重跑；表格两步缺省关、没有书开）。含：印章通道护栏放宽（CV0）、`engine` 第二轮优化 #3061/#3046（CV4）、表格 6–15 轮（CV2）、形近字补登、`unknown-param-stop`（GM）。

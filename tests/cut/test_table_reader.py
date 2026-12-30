@@ -52,8 +52,23 @@ def test_small_gain_changes_nothing():
     box = [(10, 5, 50, 85)]
 
     def look(r, boxes):
-        return [[("聚", 0.6)] for _ in boxes]
+        return [[("聚", 0.57)] for _ in boxes]
     assert reader.recut(_cell(), 45.0, box, [[("聚", 0.55)]], look, _pairs()) == box
+
+
+def test_glued_pair_inside_a_taller_stack_is_split():
+    """一叠里只有一块是两个字粘着的（「齊」下面「悼惠」）：整叠换不成，单拆那一块。"""
+    m = np.zeros((130, 60), bool)
+    m[5:40, 10:50] = m[45:125, 10:50] = True
+
+    def look(r, boxes):
+        return [[("惠", 0.62)] if 30 <= b[3] - b[1] <= 50 else [("罳", 0.45)] for b in boxes]
+    had = [[("罳", 0.45)]]
+    r = m[5:125, 10:50]
+    got = reader._halves(r, 50.0, (0, 40, 40, 120), had[0], look)
+    assert len(got) == 2 and got[0][1] == 40 and got[1][3] == 120 and 70 <= got[0][3] <= 90
+    assert reader._halves(r, 50.0, (0, 40, 40, 120), [("聚", 0.62)], look) == []      # 已经像一个字
+    assert reader._halves(r, 80.0, (0, 40, 40, 120), had[0], look) == []     # 没高过一个字
 
 
 def test_one_character_is_not_cut_into_strokes():
@@ -192,7 +207,10 @@ def test_rule_remnant_boxed_as_one_is_dropped():
     assert reader._is_rule(b, one, [b], 50.0, 0, 195)
     assert not reader._is_rule(b, one, [b, (20, 120, 70, 170)], 50.0, 0, 195)
     assert not reader._is_rule((20, 100, 70, 110), one, [(20, 100, 70, 110)], 50.0, 0, 195)
-    assert not reader._is_rule(b, [("二", 0.95)], [b], 50.0, 0, 195)
+    assert reader._is_rule(b, [("二", 0.95)], [b], 50.0, 0, 195)             # 虚线残段常认成「二」
+    assert not reader._is_rule(b, [("王", 0.95)], [b], 50.0, 0, 195)
+    tall = (20, 178, 70, 196)                                                 # 邻格的一笔伸进来：矮、又伸出格边，认成什么都不要
+    assert reader._is_rule(tall, [("以", 0.6)], [tall, (20, 120, 70, 170)], 50.0, 0, 187)
 
 
 def _number_cell():
