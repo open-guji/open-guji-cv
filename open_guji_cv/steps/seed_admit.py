@@ -449,7 +449,9 @@ class SeedAdmitStep(Step):
                    # 2026-11-24 书级放行通道钩子（缺省 None；全唐文书仓覆盖）。指纹靠 code_equiv.SPLITS 不变
                    "open_guji_cv.impl.keben.admit_lanes",
                    # 2026-12-30 #3075 P1 接线／旧放行不退审：缺省关（参数空）时逐字节同，但 import 了就得进指纹
-                   "open_guji_cv.groups.pair_clf_contract", "open_guji_cv.steps.seed_admit_prior"),
+                   "open_guji_cv.groups.pair_clf_contract", "open_guji_cv.steps.seed_admit_prior",
+                   # 12-30 别的线 edddbe05d 新加的 import（book_override），测试要求进指纹
+                   "open_guji_cv.steps.book_override"),
         # 册配置 `iron_gate:` 开不开进指纹——同 glyph_match 的 norm_stroke 那条口子，
         # 不然开关翻了、产物没过期（书级布尔量，不是 Params 字段，走这条路）。
         # `codepoints:` 同理（2026-09-27 加，`ref_lib_variant_guard` 的可信边判据读它）。
