@@ -487,6 +487,11 @@ class SeedAdmitStep(Step):
             stamp_page(ctx, page, out[ADMIT_STEP_ACTIVE], glyph_db=str(ctx.params_for(self).db_path))   # 与放行用同一个字形库
         except Exception as e:      # noqa: BLE001 —— 写不出原因不拦放行；留 None，manager 回退反推
             ctx.log(f"seed_admit p{page}: pending_reason 没写出（{type(e).__name__}: {e}）")
+        # 书仓可选覆写钩子（零开关）：须排在 table_hold／exclusion／final_gate／stamp_page 之后，
+        # 才能看见最终 pending_reason 且绝对绕不开表格／排除／人裁／AI 否决锁定
+        from .book_override import apply_book_override
+        if apply_book_override(ctx, page, out[ADMIT_STEP_ACTIVE].columns):
+            _recount(ctx, page, out[ADMIT_STEP_ACTIVE])
         return out
 
     def _final_gate(self, ctx: RunContext, page: int, res) -> None:

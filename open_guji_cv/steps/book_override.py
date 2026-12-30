@@ -54,12 +54,12 @@ def _load_override(path: Path) -> tuple[str, ModuleType] | None:
 
 
 def _is_locked(rec, *, evict_rv, human_skip, ai_veto, os_claims) -> bool:
-    if getattr(rec, "admit", False):
+    if getattr(rec, "admit", False) or getattr(rec, "excluded", False):
         return True
     cid = rec.id
     if (evict_rv and cid in evict_rv) or (human_skip and cid in human_skip) or (ai_veto and cid in ai_veto) or (os_claims and cid in os_claims):
         return True
-    if getattr(rec, "channel", None) in LOCKED_CHANNELS:
+    if getattr(rec, "channel", None) in (LOCKED_CHANNELS | {"excluded"}):
         return True
     doubts = set(getattr(rec, "doubts", None) or ())
     if doubts & LOCKED_DOUBTS:
@@ -80,6 +80,27 @@ def _opt_dump(ctx, kind: str, page: int) -> dict | None:
     if pr is None:
         return None
     return pr.model_dump(mode="json") if hasattr(pr, "model_dump") else (pr if isinstance(pr, dict) else None)
+
+
+def _align_map(ctx, page: int) -> dict[str, tuple[str, str]]:
+    ar = _opt_dump(ctx, "align_ref", page) or {}
+    out: dict[str, tuple[str, str]] = {}
+    for c in ar.get("chars") or []:
+        if c.get("align_char"):
+            out[c["id"]] = (str(c["align_char"]), str(c.get("align_op") or ""))
+    for c in ar.get("coord") or []:
+        if c.get("ref_char") and c["id"] not in out:
+            out[c["id"]] = (str(c["ref_char"]), "coord")
+    return out
+
+
+def _gm_map(ctx, page: int) -> dict[str, dict]:
+    gm = _opt_dump(ctx, "glyph_match", page) or {}
+    out: dict[str, dict] = {}
+    for col in gm.get("columns") or []:
+        for ch in col.get("chars") or []:
+            out[ch["id"]] = ch
+    return out
 
 
 def _ocr_map(ctx, page: int) -> dict[str, list]:
@@ -138,8 +159,10 @@ def apply_book_override(
         return 0
     sha12, mod = loaded
 
-    amap = amap or {}
-    mmap = mmap or {}
+    if amap is None:
+        amap = _align_map(ctx, page)
+    if mmap is None:
+        mmap = _gm_map(ctx, page)
     mmap_raw = mmap_raw or {}
     if ocr_by_id is None:
         ocr_by_id = _ocr_map(ctx, page)
@@ -173,11 +196,14 @@ def apply_book_override(
                     norm_lib.append([str(c.get("char") or c.get("c")), float(c.get("coverage") if c.get("coverage") is not None else (c.get("score") or 0))])
                 elif hasattr(c, "char"):
                     norm_lib.append([str(c.char), float(getattr(c, "coverage", getattr(c, "score", 0.0)) or 0.0)])
+            ev = dict(rec.evidence or {})
+            reason = str(getattr(rec, "pending_reason", None) or ev.get("pending_reason") or "")
             candidates.append({
                 "id": cid,
                 "char": rec.char or "",
+                "reason": reason,
                 "doubts": list(rec.doubts or ()),
-                "evidence": dict(rec.evidence or {}),
+                "evidence": ev,
                 "ref": ref_ch or "",
                 "ref_op": ref_op or "",
                 "ref_hint": hint_by_id.get(cid) or "",
@@ -213,6 +239,10 @@ def apply_book_override(
         rec.char = ch
         rec.channel = "book_override"
         rec.provenance = "book_override"
+        if hasattr(rec, "pending_reason"):
+            rec.pending_reason = None
+        if hasattr(rec, "pending_reason_detail"):
+            rec.pending_reason_detail = None
         rec.evidence = {
             **(rec.evidence or {}),
             "book_override": {"rule": rule, "sha": sha12, **({"note": note} if note else {})},
