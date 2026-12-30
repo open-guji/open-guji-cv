@@ -54,14 +54,22 @@ def _extent(a: np.ndarray) -> int:
 
 
 def pair_in_cell(ink: np.ndarray, x0: float, y0: float, x1: float, y1: float, *,
-                 gap_min: float = GAP_MIN, span: tuple[float, float] = SPAN) -> dict | None:
-    """格框（图像坐标，左上原点）里是不是并排两个小字。是 → 量值字典（`strict` 标是否过严格档），否 → None。"""
+                 gap_min: float = GAP_MIN, span: tuple[float, float] = SPAN,
+                 strip_divider: bool = False) -> dict | None:
+    """格框（图像坐标，左上原点）里是不是并排两个小字。是 → 量值字典（`strict` 标是否过严格档），否 → None。
+    `strip_divider=True` 时先抹掉满高细竖界行（col_cov≥0.72，如康熙殿本每列正中细界行），再找左右两簇白缝。"""
     sub = ink[int(y0):int(y1), int(x0):int(x1)]
     h, w = sub.shape
     if h < 20 or w < 20:
         return None
     m = int(w * 0.03)
     sub = sub[:, m:w - m]
+    if strip_divider:
+        col_cov = sub.mean(axis=0)
+        div = col_cov >= 0.72
+        if div.any():
+            sub = sub.copy()
+            sub[:, div] = False
     colp = sub.sum(axis=0)
     if colp.sum() == 0:
         return None
