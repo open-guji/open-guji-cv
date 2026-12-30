@@ -46,6 +46,7 @@ _GEOM_SUPPORT_EXEMPT: dict[str, str] = {
     "jiazhu_uneven": "sup:jiazhu_three_agree",
     "small_box": "sup:bar_ref_same",
     "noref_bar": "sup:lone_yi_juan",
+    "occluded": "sup:seal_lane_verified",
 }
 
 

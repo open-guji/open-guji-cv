@@ -142,6 +142,7 @@ _DOUBT_TO_RISK: dict[str, str] = {
     "glyph_timeout": "risk:glyph_timeout",
     "shadow_veto": "risk:shadow_veto",
     "seal_blank_flip": "risk:seal_blank_flip",
+    "seal_channel_guard": "risk:seal_channel_guard",
     "blank_ink": "risk:blank_ink",
     "ref_lib_5b_veto": "risk:ref_lib_5b_veto",
     "symbol_review": "risk:symbol_review",
@@ -1214,6 +1215,20 @@ def _extract_tags(
         supports.add("sup:symbol_ref_blank")
     if source.channel == "symbol_shape" or any(name == "symbol_shape" and act == "+" for name, act, _c, _ch in trail):
         supports.add("sup:symbol_shape")
+    ev_lane = ev.get("lane")
+    if (
+        admit
+        and target_char
+        and source.channel == "seal"
+        and isinstance(ev_lane, dict)
+        and ev_lane.get("lane") == "seal"
+        and not ev.get("lane_skip")
+        and source.pos_status not in ("excluded", "damaged", "table")
+        and not geom.seg_box_reasons
+        and not geom.tall_box
+        and (ev_lane.get("title_formula") is True or ev_lane.get("via") in ("coord", "align"))
+    ):
+        supports.add("sup:seal_lane_verified")
 
     # probes (strictly record-only)
     for item in ev.get("probe_ai_pin") or ():
