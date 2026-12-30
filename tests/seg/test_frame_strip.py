@@ -86,3 +86,32 @@ def test_bar_plus_vertical_inside_char_not_taken_for_frame():
     cv2.line(g, (20, 30), (60, 30), 0, 3)
     cv2.line(g, (40, 20), (40, 70), 0, 3)
     assert not frame_strip_mask(g, P).any()
+
+
+def test_solo_edge_bar_opt_in_only():
+    """贴外缘孤立极细满高竖线（康熙书名框 |韻／|正）：缺省关，开 solo_edge_bar=True 后抹掉且不伤字。"""
+    g = _glyph()
+    g[2:78, 0:3] = 0
+    assert not frame_strip_mask(g, P).any()
+    m = frame_strip_mask(g, FrameStripParams(solo_edge_bar=True))
+    assert m[40, 0:3].all() and not m[40, 40]
+
+
+def test_flat_top_stroke_offset_not_bent():
+    """偏离顶边 ≥0.12s 但自身极扁（ch=3px，如 引 左上短横）不是拐弯框帽，不误抹。"""
+    g = np.full((72, 59), 255, np.uint8)
+    g[8:11, 0:15] = 0                    # 左上短横（自身高 3px）
+    g[0:71, 49:59] = 0                   # 右竖
+    cv2.line(g, (20, 25), (38, 60), 0, 4)
+    assert not frame_strip_mask(g, P).any()
+
+
+def test_flat_corner_serif_not_split_frame():
+    """顶边一扁平笔锋（如 三 右上短尖 8×4，min(cw,ch)<0.08s）不当削角框证据，不误抹「三」。"""
+    g = np.full((64, 70), 255, np.uint8)
+    g[0:4, 56:64] = 0                    # 8×4 扁平笔锋
+    g[3:7, 9:37] = 0                     # 上横
+    g[32:36, 18:52] = 0                  # 中横
+    g[61:64, 0:53] = 0                   # 底横
+    assert not frame_strip_mask(g, P).any()
+

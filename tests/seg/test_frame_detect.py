@@ -89,6 +89,58 @@ def test_wide_gray_column_refuses_ruled():
     assert wide_gray_column(np.zeros((100, 100), np.uint8), m, 50, 100, 5) is None
 
 
+def test_exact_poly_erase_omitted_when_false():
+    d = FrameDetectParams(circle=False).model_dump()
+    assert "exact_poly_erase" not in d
+    d2 = FrameDetectParams(circle=False, exact_poly_erase=True).model_dump()
+    assert d2["exact_poly_erase"] is True
+
+
+@pytest.mark.parametrize("colw", [150, 190, 260])
+def test_exact_poly_erase_clears_bevels_and_keeps_interior(colw):
+    g, (x0, y0, x1, y1) = _col(colw)
+    k = colw / 190
+    s = lambda v: int(round(v * k))  # noqa: E731
+    # 在框首加一个类似「言」顶点的粗横点，验证紧靠框帽也不误伤
+    top_dot_y = y0 + s(13)
+    cx = int((x0 + x1) / 2)
+    cv2.line(g, (cx - s(8), top_dot_y), (cx + s(8), top_dot_y), 0, max(2, s(5)))
+
+    p = FrameDetectParams(circle=False, exact_poly_erase=True)
+    d = detect_column(g, 0, colw, 0, g.shape[0], p)
+    assert len(d.frames) == 1
+    # 框内三横与「言」顶点全部保留
+    for i in range(3):
+        cy = y0 + s(47 + 94 * i)
+        for dy in (-18, 0, 18):
+            assert not d.kill[int(cy + s(dy)), cx]
+    assert not d.kill[top_dot_y, cx]
+    # 顶边、底边、左右边、左上斜角（按真实框线坐标核验，因 detect_shuming 返回的 f.y0 会向外偏 2–4px）均有抹除
+    assert d.kill[max(0, y0 - 2):y0 + 3, cx].any()
+    assert d.kill[y1 - 2:y1 + 3, cx].any()
+    assert d.kill[int((y0 + y1) / 2), max(0, x0 - 2):x0 + 3].any()
+    assert d.kill[int((y0 + y1) / 2), x1 - 2:x1 + 3].any()
+    c_mid = s(6)
+    assert d.kill[y0 + c_mid - 3:y0 + c_mid + 4, x0 + c_mid - 3:x0 + c_mid + 4].any()
+
+
+def test_short_octagon_1px_corner_break_caught():
+    """单格八角框底角断开 2px 时，exact_poly_erase + recall_dash 下仍能作为整框检出且不伤框内字。"""
+    g, (x0, y0, x1, _y1) = _col(190, n=1)
+    y1 = y0 + 94
+    # 在右下角与中缝底部打断 3px，模拟扫描断角导致 mcorner 返回 False
+    g[y1 - 12:y1 - 8, x1 - 4:x1 + 4] = 255
+    g[y1 - 3:y1 + 3, x1 - 16:x1 - 10] = 255
+    p = FrameDetectParams(circle=False, recall=True, recall_dash=0.6, exact_poly_erase=True)
+    d = detect_column(g, 0, 190, 0, g.shape[0], p)
+    assert len(d.frames) == 1
+    assert abs(d.frames[0].y0 - y0) < 8 and abs(d.frames[0].y1 - y1) < 8
+    cx = int((x0 + x1) / 2)
+    assert not d.kill[y0 + 47, cx]
+
+
+
+
 def test_luma_page_independent_of_step(tmp_path):
     """没写 ink 的册 luma_page 就是 raw_page（只测接口存在且行为退化正确）。"""
     from open_guji_cv.core.step import RunContext
