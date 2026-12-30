@@ -1,11 +1,11 @@
 {
- "version": 1,
+ "version": 2,
  "source": "guji-manager review/pending_reasons.yaml（python -m guji_manager.review.pending_reason --json 精简）",
  "renamed": {
   "ref_replaced": "ref_ocr_diff",
   "ref_mismatch": "ref_final_diff",
   "group_form_open": "variant_form_open",
-  "recheck": "unknown"
+  "recheck": "recheck_audit"
  },
  "reasons": {
   "seg_page_unaligned": {
@@ -72,6 +72,14 @@
    "reviewer": "human",
    "priority": 12
   },
+  "hold_seal_guard": {
+   "code": "D03",
+   "category": "occlusion",
+   "route": "algo",
+   "owner": "CV4",
+   "reviewer": "llm_then_human",
+   "priority": 17
+  },
   "hard_pair": {
    "code": "H01",
    "category": "hard_pair",
@@ -134,7 +142,7 @@
    "route": "llm",
    "owner": "CV4",
    "reviewer": "llm_then_human",
-   "priority": 56
+   "priority": 60
   },
   "variant_pair": {
    "code": "V01",
@@ -142,7 +150,7 @@
    "route": "human",
    "owner": "CV4",
    "reviewer": "human",
-   "priority": 55
+   "priority": 59
   },
   "lib_tie_pair": {
    "code": "V03",
@@ -182,7 +190,7 @@
    "route": "llm",
    "owner": "CV3",
    "reviewer": "llm_then_human",
-   "priority": 58
+   "priority": 62
   },
   "lib_sparse_agree": {
    "code": "L03",
@@ -190,7 +198,7 @@
    "route": "human",
    "owner": "CV3",
    "reviewer": "human",
-   "priority": 57
+   "priority": 61
   },
   "lib_unrecognized": {
    "code": "L04",
@@ -198,7 +206,7 @@
    "route": "algo",
    "owner": "CV3",
    "reviewer": "llm_then_human",
-   "priority": 61
+   "priority": 65
   },
   "garble_gate": {
    "code": "L05",
@@ -207,6 +215,22 @@
    "owner": "CV4",
    "reviewer": "llm_then_human",
    "priority": 52
+  },
+  "hold_tall_box": {
+   "code": "L07",
+   "category": "glyph_lib",
+   "route": "algo",
+   "owner": "CV4",
+   "reviewer": "llm_then_human",
+   "priority": 56
+  },
+  "hold_no_support": {
+   "code": "L08",
+   "category": "glyph_lib",
+   "route": "llm",
+   "owner": "CV4",
+   "reviewer": "llm_then_human",
+   "priority": 67
   },
   "glyph_pending": {
    "code": "R03",
@@ -224,13 +248,37 @@
    "reviewer": "llm_then_human",
    "priority": 50
   },
+  "ref_hint_ocr_agree": {
+   "code": "R06",
+   "category": "reference",
+   "route": "algo",
+   "owner": "CV4",
+   "reviewer": "none",
+   "priority": 53
+  },
+  "ref_hint_ocr_diff": {
+   "code": "R07",
+   "category": "reference",
+   "route": "llm",
+   "owner": "CV4",
+   "reviewer": "llm_then_human",
+   "priority": 54
+  },
+  "no_ref_high_ocr": {
+   "code": "R08",
+   "category": "reference",
+   "route": "algo",
+   "owner": "CV4",
+   "reviewer": "llm_then_human",
+   "priority": 55
+  },
   "ref_gap": {
    "code": "R02",
    "category": "reference",
    "route": "llm",
    "owner": "CV4",
    "reviewer": "llm_then_human",
-   "priority": 53
+   "priority": 57
   },
   "ref_simplified": {
    "code": "R05",
@@ -238,7 +286,7 @@
    "route": "human",
    "owner": "CV4",
    "reviewer": "human",
-   "priority": 54
+   "priority": 58
   },
   "ref_none_solo": {
    "code": "R04",
@@ -246,7 +294,7 @@
    "route": "llm",
    "owner": "CV4",
    "reviewer": "llm_then_human",
-   "priority": 59
+   "priority": 63
   },
   "table_unreviewed": {
    "code": "T01",
@@ -262,7 +310,7 @@
    "route": "llm",
    "owner": "CV4",
    "reviewer": "llm_then_human",
-   "priority": 60
+   "priority": 64
   },
   "ref_final_diff": {
    "code": "P02",
@@ -270,7 +318,7 @@
    "route": "llm",
    "owner": "CV4",
    "reviewer": "llm_then_human",
-   "priority": 62
+   "priority": 66
   },
   "excl_page_changed": {
    "code": "X08",
@@ -319,6 +367,22 @@
    "owner": "CV3",
    "reviewer": "human",
    "priority": 14
+  },
+  "recheck_blank_open": {
+   "code": "X09",
+   "category": "review",
+   "route": "human",
+   "owner": "GM2",
+   "reviewer": "human",
+   "priority": 994
+  },
+  "recheck_audit": {
+   "code": "X10",
+   "category": "review",
+   "route": "algo",
+   "owner": "GM2",
+   "reviewer": "llm_then_human",
+   "priority": 995
   },
   "reader_report": {
    "code": "X05",

@@ -48,8 +48,11 @@ def canonical_step(name: str) -> str:
 #: 切分类（S）、遮挡类（D，P3b 4c 独立后改由 4c 状态给）、字形库 L02／L04、复审 X02–X03 仍由 manager 判，cv 不写（留 None）。
 #: 说明见 `doc/4-定字/pending_reason.md`；判法在 `steps/char_decide_reasons.py`；与 manager 导出的对账测试：`tests/core/test_pending_reason_enum.py`。
 FINAL_PENDING_REASONS: tuple[str, ...] = (
+    "hold_seal_guard",
     "hard_pair", "group_abstain", "group_conflict", "group_demoted", "group_ref_dissent", "group_weak", "group_unconfirmed",
-    "near_form_guard", "variant_pair", "lib_tie_pair", "variant_form_open", "lib_missing", "garble_gate", "glyph_pending", "ref_lacuna",
+    "near_form_guard", "variant_pair", "lib_tie_pair", "variant_form_open", "lib_missing", "garble_gate",
+    "hold_tall_box", "hold_no_support",
+    "glyph_pending", "ref_lacuna", "ref_hint_ocr_agree", "ref_hint_ocr_diff", "no_ref_high_ocr",
     "ref_gap", "ref_simplified", "ref_none_solo", "ref_ocr_diff", "ref_final_diff", "ruling_conflict", "stage_missing",
     "ai_pin_alone",
 )
