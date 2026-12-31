@@ -264,6 +264,7 @@ POLICY_RULES: tuple[PolicyRule, ...] = (
     _r("agree_admit", PolicyAction.SUPPORT, RuleLayer.CHANNEL, 423),
     _r("symbol_ref_blank_admit", PolicyAction.SUPPORT, RuleLayer.SPECIAL, 424, legacy_gate="", signal_tag="sup:symbol_ref_blank", note="○ 符号放行（+ 步）"),
     _r("symbol_shape_admit", PolicyAction.SUPPORT, RuleLayer.SPECIAL, 425, legacy_gate="", signal_tag="sup:symbol_shape", note="○ 符号放行（+ 步）"),
+    _r("lib_ocr_high_agree", PolicyAction.SUPPORT, RuleLayer.CHANNEL, 426, legacy_gate="", signal_tag="sup:lib_ocr_high_agree", note="双路视觉高把握一致放行（lib==ocr, cov>=0.97, gap>=0.03, ocr>=0.98，零风险且非混用/异义对）"),
     _r("pair_form", PolicyAction.SUPPORT, RuleLayer.RECODE, 430, exempt=_U, mutates_char=True),
     _r("codepoint", PolicyAction.SUPPORT, RuleLayer.RECODE, 431, exempt=_U, mutates_char=True),
 
@@ -757,7 +758,28 @@ def _evaluate_engine(
         ):
             contract_pc_reason = "admit:pair_clf_contract_same"
 
-    if not base_admit and rc not in ("user", "member") and not trail_plus_supports and contract_pc_reason is None:
+    _c = sig.candidates
+    lib_ocr_high_agree = bool(
+        pick.char
+        and not base_admit
+        and not mixed
+        and not sig.risks
+        and rc not in ("user", "member")
+        and _c.lib_top == pick.char
+        and _c.ocr_top1 == pick.char
+        and (_c.lib_top_cov or 0.0) >= 0.97
+        and (_c.lib_gap or 0.0) >= 0.03
+        and (_c.ocr_top1_prob or 0.0) >= 0.98
+        and not _c.jp_new_form_conflict
+        and not _c.group.in_never_match_family
+        and not _c.group.pure_meaning_pair
+        and not _c.group.registered_tie_pair
+        and _c.ref_lib_pair_kind != "C"
+    )
+    if lib_ocr_high_agree and "lib_ocr_high_agree" not in triggered:
+        triggered.append("lib_ocr_high_agree")
+
+    if not base_admit and rc not in ("user", "member") and not trail_plus_supports and contract_pc_reason is None and not lib_ocr_high_agree:
         # Strict 0->1 promotion guard: passive signal-tag supports (e.g. sup:pair_clf_agree)
         # cannot unilaterally promote a pending cell at ind_n < 2.
         has_positive = ind_soft >= 2
@@ -765,6 +787,7 @@ def _evaluate_engine(
         has_positive = bool(
             trail_plus_supports
             or contract_pc_reason is not None
+            or lib_ocr_high_agree
             or ind_soft >= 2
             or "sup:user_pin" in sig.supports
             or "sup:member_pin" in sig.supports
@@ -784,6 +807,8 @@ def _evaluate_engine(
             reason, out_ch = "admit:ctx_override", (pick.channel or sig.source.channel)
         elif contract_pc_reason is not None and not trail_plus_supports and not base_admit:
             reason, out_ch = contract_pc_reason, "pair_clf"
+        elif lib_ocr_high_agree and not trail_plus_supports and not base_admit:
+            reason, out_ch = "admit:lib_ocr_high_agree", "lib_ocr"
         else:
             reason, out_ch = "admit:support", (pick.channel or sig.source.channel)
         return DecisionResult(
