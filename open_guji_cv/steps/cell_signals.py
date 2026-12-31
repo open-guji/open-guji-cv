@@ -941,7 +941,7 @@ def _extract_candidates(
     # ocr
     ocr_top1: Optional[str] = None
     ocr_top1_prob: Optional[float] = None
-    topk = _get(ocr_rec, "topk") or ()
+    topk = _get(ocr_rec, "topk") or _get(ocr_rec, "cands") or ()
     if isinstance(topk, (list, tuple)) and topk and isinstance(topk[0], (list, tuple)) and len(topk[0]) >= 2:
         ocr_top1 = topk[0][0]
         ocr_top1_prob = float(topk[0][1])
