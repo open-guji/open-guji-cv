@@ -64,19 +64,33 @@ def pos_check(anchor_box: Sequence[float] | None, cur_idx: Mapping[str, Any]) ->
     ab = _norm_box(anchor_box)
     if ab is None:
         return ("none", None, 0.0)
+    ax0, ay0, ax1, ay1 = ab
+    a_area = (ax1 - ax0) * (ay1 - ay0)
     scored: list[tuple[float, str]] = []
     n_new_in_old = 0
     n_old_in_new = 0
     for k, val in cur_idx.items():
         raw_b = val[0] if isinstance(val, (tuple, list)) and val and isinstance(val[0], (tuple, list)) else val
-        bb = _norm_box(raw_b)
-        if bb is None:
+        if not raw_b or len(raw_b) != 4:
             continue
-        iou = _iou(ab, bb)
+        bx0 = float(raw_b[0])
+        by0 = float(raw_b[1])
+        bx1 = float(raw_b[2])
+        by1 = float(raw_b[3])
+        if bx1 <= bx0 or by1 <= by0:
+            continue
+        if bx1 <= ax0 or ax1 <= bx0 or by1 <= ay0 or ay1 <= by0:
+            continue
+        ix = (ax1 if ax1 < bx1 else bx1) - (ax0 if ax0 > bx0 else bx0)
+        iy = (ay1 if ay1 < by1 else by1) - (ay0 if ay0 > by0 else by0)
+        inter = ix * iy
+        b_area = (bx1 - bx0) * (by1 - by0)
+        union = a_area + b_area - inter
+        iou = inter / union if union > 0 else 0.0
         scored.append((iou, str(k)))
-        if _inside(bb, ab) >= POS_CONTAIN:
+        if b_area > 0 and (inter / b_area) >= POS_CONTAIN:
             n_new_in_old += 1
-        if _inside(ab, bb) >= POS_CONTAIN:
+        if a_area > 0 and (inter / a_area) >= POS_CONTAIN:
             n_old_in_new += 1
     if not scored:
         return ("mismatch", None, 0.0)
