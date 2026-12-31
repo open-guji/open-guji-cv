@@ -843,11 +843,12 @@ def erase_mask(b: np.ndarray, frames: list[Frame], circles: list[Circle], k: flo
         thr = max(p.thin_max * k, p.thin_rel * float(np.median(lts))) if lts else p.thin_max * k
         out &= thin <= thr
     if p.exact_poly_erase and frames:
-        # 整框八角轮廓环带抹线：严格不碰框内（dist_in > in_band）像素，仅在轮廓环带内用无膨胀距离变换
-        # 连通泛洪抹除框线与四斜角（厚笔画保持完整），外晕窄带（dist_out <= out_band）一并清净。
+        # 整框八角轮廓环带抹线：先把封口上下边吸附到真实细横线中心（±5px，消掉膨胀探测造成的 2–3px 偏移残边），
+        # 再严格不碰框内（dist_in > in_band）像素，仅在轮廓环带内用无膨胀距离变换连通泛洪抹除框线与四斜角。
         pe = np.zeros(b.shape, bool)
         for f in frames:
-            pe |= poly_erase_mask(b, f.outline(), k)
+            sf = _snap_frame_y(b, f, k)
+            pe |= poly_erase_mask(b, sf.outline(), k)
         if not circles:
             return pe
         # circles 仍沿用原圆环抹线逻辑，只替换 frames 部分
@@ -856,10 +857,53 @@ def erase_mask(b: np.ndarray, frames: list[Frame], circles: list[Circle], k: flo
     return out
 
 
+def _snap_frame_y(b: np.ndarray, f: Frame, k: float) -> Frame:
+    """将封口上下边（ks 之和 > 0）吸附到 ±5px 内最强细横线中心（厚度 <= 7k，覆盖 >= 0.55）。
+    开口端（如 bottom_open/top_open，ks 归零）或找不到细横线时保持原值不动。"""
+    H, W = b.shape
+    sc = lambda v: max(1, int(round(v * k)))    # noqa: E731
+    win = sc(5)
+    max_t = max(6, sc(7))
+    ny0, ny1 = f.y0, f.y1
+
+    def _snap_one(yy: int, ka: int, kb: int, is_top: bool) -> int:
+        if ka + kb <= 0:
+            return yy
+        xa, xb = max(0, f.x0 + max(ka, kb)), min(W, f.x1 - max(ka, kb))
+        if xb - xa < max(8, sc(16)):
+            return yy
+        lo, hi = max(0, yy - win), min(H, yy + win + 1)
+        span = xb - xa
+        covs = [(int((b[r, xa:xb] > 0).sum()), r) for r in range(lo, hi)]
+        if not covs:
+            return yy
+        best_c, best_r = max(covs)
+        if best_c < 0.55 * span:
+            return yy
+        ra = rb = best_r
+        while ra - 1 >= max(0, best_r - max_t) and int((b[ra - 1, xa:xb] > 0).sum()) >= 0.45 * span:
+            ra -= 1
+        while rb + 1 < min(H, best_r + max_t + 1) and int((b[rb + 1, xa:xb] > 0).sum()) >= 0.45 * span:
+            rb += 1
+        if rb - ra + 1 > max_t:
+            return yy
+        # 顶边取条带中心（不越出原 y0 太多）；底边同理
+        ctr = int(round((ra + rb) / 2.0))
+        return ctr
+
+    ny0 = _snap_one(f.y0, f.ks[0], f.ks[1], True)
+    ny1 = _snap_one(f.y1, f.ks[2], f.ks[3], False)
+    if ny1 - ny0 < max(12, sc(20)):
+        return f
+    if ny0 == f.y0 and ny1 == f.y1:
+        return f
+    return dataclasses.replace(f, y0=ny0, y1=ny1)
+
+
 def poly_erase_mask(b: np.ndarray, poly_pts: np.ndarray, k: float) -> np.ndarray:
     """按整框八角轮廓（`poly_pts`, Nx2 列图坐标）生成抹线掩膜（bool）。
 
-    - 严格保护框内区域（`dist_in > max(2.8, 3.6*k)`）：绝不抹任何一像素，避免误伤字笔画；
+    - 严格保护框内区域（`dist_in > max(3.6, 4.2*k)`）：绝不抹任何一像素，避免误伤字笔画；
     - 窄外晕（`0 < dist_out <= max(4.5, 6.0*k)`）：清掉贴外缘的框线墨迹；
     - 轮廓环带（含四个斜角交界）：以原始距离变换（不做 5×5 膨胀，免得斜角被误判为粗笔画）
       量本框自身线粗 `f_rad`，只沿贴着八角线的细墨连通泛洪，遇到伸入的粗字笔画自动停下。
@@ -874,18 +918,19 @@ def poly_erase_mask(b: np.ndarray, poly_pts: np.ndarray, k: float) -> np.ndarray
     dist_in = cv2.distanceTransform(inside, cv2.DIST_L2, 3)
     dist_out = cv2.distanceTransform(255 - inside, cv2.DIST_L2, 3)
 
-    in_band = max(3.2, 3.6 * k)
+    # distanceTransform 在边界像素本身值为 1.0，4.2*k 可完整覆盖吸附中心上下各 ~3px 的细横线
+    in_band = max(3.6, 4.2 * k)
     out_band = max(4.5, 6.0 * k)
     ring = ((dist_in <= in_band) & (inside > 0)) | ((dist_out <= out_band) & (inside == 0))
 
     ink = (b > 0).astype(np.uint8)
     dt_ink = cv2.distanceTransform(ink, cv2.DIST_L2, 3)
-    edge_sample = (ink > 0) & (dist_in <= max(2.8, 3.0 * k)) & (dist_out <= max(2.5, 3.0 * k))
+    edge_sample = (ink > 0) & (dist_in <= max(3.0, 3.4 * k)) & (dist_out <= max(2.8, 3.2 * k))
     f_rad = float(np.median(dt_ink[edge_sample])) if int(edge_sample.sum()) >= 20 else 1.5 * k
     stroke_rad_thr = max(f_rad * 1.45 + 0.6, 2.4 * k)
     thick_ink = (ink > 0) & (dt_ink >= stroke_rad_thr)
 
-    seed = (ink > 0) & (dist_in <= max(2.6, 2.8 * k)) & (dist_out <= max(2.8, 3.2 * k))
+    seed = (ink > 0) & (dist_in <= max(2.8, 3.2 * k)) & (dist_out <= max(2.8, 3.2 * k))
     allowed = (ink > 0) & ring & ~thick_ink
     _, lab = cv2.connectedComponents(allowed.astype(np.uint8), connectivity=8)
     seed_labs = np.unique(lab[seed])
