@@ -88,5 +88,5 @@ Step `group_decision`，产物 kind `group_decision`（`products/kinds/group_dec
 - **4a 补位**：`align_ref.page_fill`／`title_whole_match`／`anchor_neighbor`（缺省关，见 [步骤与产物.md](步骤与产物.md)）；逐列本整页错一列单独记原因。
 - **评测口径（12-14）**：decide-bench 按本书码位表规范化金标字与产物字再比；旧基线（含 [基线-2026-11-28.md](基线-2026-11-28.md)）不可直比。
 - **放行标准与证据口径**（12-16 Sheldon 定：翻转格全点、合并证据 ≤0.2%、按通道 ≥30 格零错）：[放行标准.md](放行标准.md)。
-- **声明式策略引擎（`v0.12.56` 起缺省 `engine` 模式，12-29 CV4）**：`admit_policy.DEFAULT_MODE = "engine"`（支持 `GUJI_ADMIT_POLICY_MODE=compat|engine_tight` 秒级回退），含 4 层求值、`decision_trace` / `policy_audit` 查准遥测、`#3046` 过期 `trail` 风险清理与 `ref_lib_diff`、`#3061` 混合通道 `+` 支持与强 `ref_lib` `coord_conflict` 豁免，详见 [策略引擎.md](策略引擎.md)。
-- **仍未做**：收尾置信度（`子步.md` P4）；通道总表；按通道的放行抽查金标；可训练评分器 `v3-char` 硬闸试点条件见 [策略引擎.md](策略引擎.md)。
+- **声明式策略引擎（`v0.12.56` 起缺省 `engine` 模式；2026-12-31 PR #3086 升级为 5 层正交架构）**：`admit_policy.DEFAULT_MODE = "engine"`（支持 `GUJI_ADMIT_POLICY_MODE=compat|engine_tight` 秒级回退），含 `L0`–`L4` 分层裁决、默认开启的 **L2 清晰视觉身份**（`clear_vis_var` / `clear_vis_gap`；`clear_vis_diff` 保持 `PROBE_ONLY` 扩样，7 书 22 册 67 万金标格实测零语义错）、`decision_trace` / `policy_audit` 查准遥测、`#3046` 过期 `trail` 风险清理与 `ref_lib_diff`、`#3061` 混合通道 `+` 支持与强 `ref_lib` `coord_conflict` 豁免，详见 [策略引擎.md](策略引擎.md)。
+- **仍未做**：收尾置信度（`子步.md` P4）；通道总表；按通道的放行抽查金标；轨 C `clear_vis_diff` 扩样至 `≥30` 格零错后再议转正；可训练评分器 `v3-char` 硬闸试点条件见 [策略引擎.md](策略引擎.md)。
