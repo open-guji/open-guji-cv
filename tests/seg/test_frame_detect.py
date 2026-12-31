@@ -295,3 +295,25 @@ def test_open_pieces_supersedes_interior_fragment_only_under_exact_poly():
     got = detect_open_pieces(b, 0, 194, 490, 1.0, p_on, segs, frag)
     assert len(got) == 1 and got[0].open_rec == "top" and got[0].y1 >= 372
 
+
+def test_snap_frame_y_clears_offset_bar_keeps_interior():
+    import numpy as np
+    import cv2
+    from open_guji_cv.seg.frame_detect import Frame, erase_mask
+    # Draw octagon with 3px-thick top bar at y=23..25 and bottom bar at y=117..119, interior stroke at y=45..52
+    b = np.zeros((150, 150), np.uint8)
+    cv2.rectangle(b, (20, 23), (120, 25), 255, -1)
+    cv2.rectangle(b, (20, 117), (120, 119), 255, -1)
+    cv2.rectangle(b, (20, 23), (22, 119), 255, -1)
+    cv2.rectangle(b, (118, 23), (120, 119), 255, -1)
+    # Thick interior stroke
+    cv2.rectangle(b, (40, 48), (100, 56), 255, -1)
+    # Frame declared 3px ABOVE true top bar (y0=20) and 3px BELOW true bottom bar (y1=122)
+    f = Frame(20, 20, 120, 122, (12, 12, 12, 12))
+    kill = erase_mask(b, [f], [], 1.0, FrameDetectParams(exact_poly_erase=True))
+    # True top/bottom bars completely cleared
+    assert kill[23:26, 36:104].all()
+    assert kill[117:120, 36:104].all()
+    # Interior stroke 100% untouched
+    assert not kill[48:57, 40:101].any()
+
