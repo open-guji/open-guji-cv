@@ -401,6 +401,65 @@ def pick_char(
     return PickResult(char=None, channel=None, provenance=prov, pick_reason="none")
 
 
+#: 文意（context_layered）越过参校本／机器首选的门槛（2026-12-31 用户定「文意置信够高可越过参校本」）。
+#: 依据：汉书 51 册人裁格校准（2,744 格，真字在字组内 1,573 格）——p≥0.999 文意字 411/411 对；
+#: 文意与整理本同字且 p≥0.99 为 99%（含字形库不同意者 97.6%）；文意独自越过整理本在 p≥0.995 只有 86%，故定 0.999。
+CTX_OVERRIDE_P = 0.999
+CTX_AGREE_REF_P = 0.99
+
+
+@dataclass(frozen=True, slots=True)
+class CtxOverride:
+    """文意高置信越过的记录：`agree_ref`＝文意与整理本同字；`over_ref`＝文意独自越过整理本。"""
+
+    kind: str
+    char: str
+    from_char: Optional[str]
+    p: float
+
+
+def ctx_override(
+    sig: CellSignals,
+    pick: PickResult,
+    *,
+    pair_kind_fn: Optional[Callable[[str, str], Optional[str]]] = None,
+    cur_admit: bool = False,
+) -> Optional[CtxOverride]:
+    """形近字格上，文意模型把握够高时可越过整理本／机器首选。
+
+    只在以下全部成立时返回：非人裁／成员票；文意字 L 与当前选字同在文意字组内（模型确实比较过这两个字）；
+    两字不是异体对（异体对文意判不了哪个刻形）；已放行的格不改字（只救待审，已放行字与文意相反的由 `ctx_oppose` 管）；有整理本，且 L 与整理本同字并 p≥`CTX_AGREE_REF_P`，
+    或 L 与整理本不同字并 p≥`CTX_OVERRIDE_P`。
+    只改「选哪个字」与「软风险能否被抵消」，LOCKED／HARD_VETO／COMBO 照常拦。
+    """
+    if sig.source.ruling_class in ("user", "member"):
+        return None
+    cand = sig.candidates
+    lay, p = cand.ctx.layered_char, cand.ctx.layered_p
+    if not lay or p is None or not pick.char:
+        return None
+    if cur_admit and lay != pick.char:
+        return None
+    grp = cand.ctx.layered_group
+    if not grp or lay not in grp or pick.char not in grp:
+        return None
+    ref = cand.ref.char
+    if not ref or (ref != lay and ref not in grp):
+        return None
+    if lay != pick.char and pair_kind_fn is not None:
+        try:
+            if pair_kind_fn(pick.char, lay) == "V":
+                return None
+        except Exception:
+            return None
+    frm = pick.char if lay != pick.char else None
+    if ref == lay and p >= CTX_AGREE_REF_P:
+        return CtxOverride("agree_ref", lay, frm, float(p))
+    if ref != lay and p >= CTX_OVERRIDE_P:
+        return CtxOverride("over_ref", lay, frm, float(p))
+    return None
+
+
 def _replay_trail_from_signals(
     sig: CellSignals,
     legacy_rules: dict[str, Any],
@@ -453,6 +512,7 @@ def _evaluate_engine(
     *,
     current_admit: bool = False,
     legacy_overrides: Optional[dict[str, str]] = None,
+    ctx_ovr: Optional[CtxOverride] = None,
 ) -> DecisionResult:
     """严格 4 层求值：LOCKED_HOLD → HARD_VETO → COMBO_RULE → SOFT_RISK vs SUPPORT。"""
     _locked_gates = frozenset(
@@ -481,8 +541,14 @@ def _evaluate_engine(
             return True
         return bool(rule.legacy_gate and rule.legacy_gate in pass_overrides)
 
-    ind_groups = independent_groups(sig.candidates, sig.supports, sig.risks, char=pick.char)
+    _sup = sig.supports
+    if ctx_ovr is not None and ctx_ovr.from_char:
+        # 改选了字：原选字上的 AI／人钉标签不属于新字，只认新字自己的文意与整理本
+        _sup = _sup - {"sup:ai_pin", "sup:ctx_agree", "sup:user_pin", "sup:member_pin"}
+    ind_groups = independent_groups(sig.candidates, _sup, sig.risks, char=pick.char)
     ind_n = independent_count(ind_groups)
+    # 文意高置信（越过参校本）在软风险层与放行层按「两路独立」算；LOCKED／HARD_VETO／COMBO 仍看真实独立数
+    ind_soft = max(ind_n, 2) if ctx_ovr is not None else ind_n
     rc = sig.source.ruling_class
     probes = tuple(sorted(sig.probes))
 
@@ -603,9 +669,9 @@ def _evaluate_engine(
     for rule in soft_rules:
         if _rule_hit(rule, sig, minus_gates, plus_gates):
             triggered.append(rule.id)
-            can_ind_override = ind_n >= 2 and not (
+            can_ind_override = ind_soft >= 2 and not (
                 text_only_ind and (
-                    (rule.id == "near_form_risk" and not base_admit and lib_opposes_pick)
+                    (rule.id == "near_form_risk" and not base_admit and lib_opposes_pick and ctx_ovr is None)
                     or rule.id in _text_only_guard_soft
                 )
             )
@@ -657,12 +723,12 @@ def _evaluate_engine(
     if not base_admit and rc not in ("user", "member") and not trail_plus_supports and contract_pc_reason is None:
         # Strict 0->1 promotion guard: passive signal-tag supports (e.g. sup:pair_clf_agree)
         # cannot unilaterally promote a pending cell at ind_n < 2.
-        has_positive = ind_n >= 2
+        has_positive = ind_soft >= 2
     else:
         has_positive = bool(
             trail_plus_supports
             or contract_pc_reason is not None
-            or ind_n >= 2
+            or ind_soft >= 2
             or "sup:user_pin" in sig.supports
             or "sup:member_pin" in sig.supports
             or (base_admit and "sup:lib_human_same" in sig.supports)
@@ -677,6 +743,8 @@ def _evaluate_engine(
             reason, out_ch = "admit:user_pin", (pick.channel or sig.source.channel)
         elif ind_n >= 2:
             reason, out_ch = "admit:dual_independent", (pick.channel or sig.source.channel)
+        elif ctx_ovr is not None:
+            reason, out_ch = "admit:ctx_override", (pick.channel or sig.source.channel)
         elif contract_pc_reason is not None and not trail_plus_supports and not base_admit:
             reason, out_ch = contract_pc_reason, "pair_clf"
         else:
@@ -711,6 +779,7 @@ def decide_admit(
     current_admit: bool = False,
     current_char: Optional[str] = None,
     current_channel: Optional[str] = None,
+    ctx_ovr: Optional[CtxOverride] = None,
 ) -> DecisionResult:
     """放行接口：`mode="compat"|"compat_trail"|"shadow"` 严格重放 trail；`mode="engine_tight"` 只落 `1→0` 收紧；`mode="engine"` 启用完整 4 层声明式求值。"""
     eff_pick = pick or pick_char(
@@ -726,6 +795,7 @@ def decide_admit(
             rules,
             current_admit=current_admit,
             legacy_overrides=legacy_overrides,
+            ctx_ovr=ctx_ovr,
         )
 
     # compat / compat_trail / shadow / engine_tight base replay: 100% 等价 admit_score.replay
@@ -953,13 +1023,21 @@ def apply_policy_page(
             current_char=rec.char,
             current_channel=rec.channel,
         )
+        ctx_ovr = ctx_override(sig, pick, pair_kind_fn=eff_pair_kind, cur_admit=bool(rec.admit)) if eff_mode == "engine" else None
+        engine_pick = pick
+        if ctx_ovr is not None and ctx_ovr.from_char:
+            engine_pick = PickResult(
+                char=ctx_ovr.char, channel="context", provenance="context",
+                pick_reason="ctx_override_" + ctx_ovr.kind,
+            )
         engine_res = decide_admit(
             sig,
             rules,
-            pick=pick,
+            pick=engine_pick,
             legacy_overrides=legacy_overrides,
             mode="engine",
             current_admit=bool(rec.admit),
+            ctx_ovr=ctx_ovr,
         )
         agree = compat_res.admit == engine_res.admit
         if agree:
@@ -1025,6 +1103,16 @@ def apply_policy_page(
                 if _hid and _hid not in _cur_d:
                     _cur_d.append(_hid)
                     rec.doubts = _cur_d
+            if ctx_ovr is not None and engine_res.admit and engine_res.reason_code != "admit:user_pin":
+                ev_co = dict(rec.evidence or {})
+                ev_co["ctx_override"] = {
+                    "kind": ctx_ovr.kind, "char": ctx_ovr.char, "from": ctx_ovr.from_char,
+                    "p": round(ctx_ovr.p, 5), "reason": engine_res.reason_code,
+                }
+                rec.evidence = ev_co
+                cnt[f"policy_ctx_override_{ctx_ovr.kind}"] += 1
+                if ctx_ovr.from_char and new_char == ctx_ovr.char:
+                    rec.provenance = "context"
             target_admit = bool(engine_res.admit)
         elif eff_mode == "engine_tight":
             if compat_res.admit and not engine_res.admit:
@@ -1064,7 +1152,7 @@ def apply_policy_page(
         scorer_disagree = sc_trace is not None and (sc_trace.admit != target_admit)
 
         if _should_write_trace(sig, bool(compat_res.admit), bool(engine_res.admit)) or scorer_disagree:
-            ind_groups = independent_groups(sig.candidates, sig.supports, sig.risks, char=pick.char)
+            ind_groups = independent_groups(sig.candidates, sig.supports, sig.risks, char=engine_pick.char)
             hits = list(
                 engine_res.triggered_rules
                 if eff_mode in ("engine", "engine_tight")
@@ -1078,8 +1166,10 @@ def apply_policy_page(
                 "ind": sorted(ind_groups),
                 "ind_n": independent_count(ind_groups),
                 "hits": hits,
-                "pick": pick.char,
+                "pick": engine_pick.char,
             }
+            if ctx_ovr is not None:
+                trace["ctx_override"] = {"kind": ctx_ovr.kind, "from": ctx_ovr.from_char, "p": round(ctx_ovr.p, 5)}
             if (not engine_res.admit or not compat_res.admit) and engine_res.reason_code:
                 trace["reason"] = engine_res.reason_code
             if sc_trace is not None:

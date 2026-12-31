@@ -845,7 +845,13 @@ def _extract_candidates(
     raw_lay_p = _get(layered_rec, "p")
     lay_p = float(raw_lay_p) if raw_lay_p is not None else None
     raw_lay_group = _get(layered_rec, "group") or ()
-    lay_group = tuple(str(x) for x in raw_lay_group) if isinstance(raw_lay_group, (list, tuple)) else ()
+    if isinstance(raw_lay_group, (list, tuple)):
+        lay_group = tuple(str(x) for x in raw_lay_group)
+    elif isinstance(raw_lay_group, str):
+        # context_layered 写的是字组串（如 "日曰"），按字拆开；此前被当成非序列丢成 ()
+        lay_group = tuple(raw_lay_group)
+    else:
+        lay_group = ()
     ctx_snap = CandidateCtx(
         char=ctx_char,
         source=ctx_source,

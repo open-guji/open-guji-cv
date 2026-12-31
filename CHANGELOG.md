@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（CV4 12-31，汉书形近字组退化修复，用户 12-31 06:38Z 定「文意模型置信够高可越过参校本」；**指纹变更：`char_decide`、`cell_state`、`group_decision` 起过期**，`compat` 模式不变）：① `admit_policy` 新 `ctx_override`：形近字待审格上，`context_layered` 的字与当前选字同在文意字组内、非异体对时，与整理本同字且 p≥0.99（`agree_ref`）或文意单独越过整理本且 p≥0.999（`over_ref`），改选文意字（通道 `context`）并让 `near_form_risk`／`witness3_near_pair_hold` 等软风险按两路独立被抵消；已放行格、人裁／成员票、LOCKED／HARD_VETO／COMBO 不动，放行码 `admit:dual_independent`／`admit:ctx_override`，痕迹 `evidence.ctx_override`。门槛由汉书 51 册人裁格校准（p≥0.999 为 411/411 对）。汉书 v0.12.61 候选包 01–51 册离线重放：待审 10,721→8,613（救回 2,108，其中日／曰 1,959；99.6% 与旧包放行字一致）。② `cell_signals`：`context_layered.group` 是字符串（如 `日曰`），此前被当成非序列丢成空，现按字拆开。新测试 `tests/decide/test_ctx_override.py`。
+
 ## [0.12.61] - 2026-12-30
 
 > 底库不变，仍配 `b55`。`v0.12.60` 标签误漏了本条修复（见 0.12.60 更正），本版补上；其余与 `v0.12.60` 相同。
