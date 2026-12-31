@@ -797,3 +797,22 @@ def test_v2_dual_dimension_schema_separates_variant_v_from_identity_c(tmp_path: 
         _force_pure_python=True,
     )
     assert cv["schema_version"] == "v2"
+
+
+def test_schema_v3_adds_ctx_oppose_feature():
+    """v3＝v2＋文意对别的字的把握：目标字不是文意字时 `ctx_layered_p_oppose`＝文意字的 p，是文意字时为 0。"""
+    from open_guji_cv.products.kinds.recog import AdmitRec
+    from open_guji_cv.steps import cell_signals as CS
+    from open_guji_cv.steps.admit_scorer import (
+        FEATURE_SCHEMA_VERSION_V3, FEATURE_SPECS_V2, FEATURE_SPECS_V3, extract_feature_vector_for)
+    assert FEATURE_SCHEMA_VERSION_V3 == "v3"
+    assert [s.name for s in FEATURE_SPECS_V3[:len(FEATURE_SPECS_V2)]] == [s.name for s in FEATURE_SPECS_V2]
+    spec = {s.name: s for s in FEATURE_SPECS_V3}["ctx_layered_p_oppose"]
+    assert spec.sign == -1
+    rec = AdmitRec(id="01:112:7:11", slot=11, sub="b", admit=False, char="日", channel=None)
+    sig = CS.extract_cell_signals(rec, layered_rec={"char": "曰", "p": 0.97, "group": "日曰"})
+    v_for_L = extract_feature_vector_for(sig, "v3", char="曰")
+    v_for_other = extract_feature_vector_for(sig, "v3", char="日")
+    assert v_for_L["ctx_layered_p_oppose"] == 0.0 and v_for_L["ctx_layered_p"] == 0.97
+    assert abs(v_for_other["ctx_layered_p_oppose"] - 0.97) < 1e-9 and v_for_other["ctx_layered_p"] == 0.0
+    assert set(v_for_L) == {s.name for s in FEATURE_SPECS_V3}
