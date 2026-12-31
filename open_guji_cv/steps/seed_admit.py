@@ -551,6 +551,8 @@ class SeedAdmitStep(Step):
                 ctx=ctx_layered,
                 ctx_decide=ctx_decide,
                 origins=sig_ctx.get("origins"),
+                ocr=_dump(ctx, "glyph_ocr", page),
+                rare=_dump(ctx, "rare_candidates", page),
                 keben_counts=sig_ctx.get("counts"),
                 untracked=untracked,
                 pair_contracts=_pair_contracts(getattr(p, "pair_clf_contract", "")),

@@ -452,6 +452,11 @@ class CandidateSnapshot:
     group: CandidateGroup = field(default_factory=CandidateGroup)
     ocr_top1: Optional[str] = None
     ocr_top1_prob: Optional[float] = None
+    lib_is_borrowed: bool = False
+    r5_top1: Optional[str] = None
+    r5_top1_score: Optional[float] = None
+    ref_lib_count: Optional[int] = None
+    shadow_veto_pick: Optional[str] = None
     lib_top_pair_kind: Optional[Literal["V", "C"]] = None
     lib_top_same_variant: Optional[bool] = None
     ref_lib_pair_kind: Optional[Literal["V", "C"]] = None
@@ -745,6 +750,7 @@ def _extract_candidates(
     ocr_rec: Any,
     keben_counts: dict[str, int] | None,
     pair_contracts: dict[str, Any] | None = None,
+    rare_rec: Any = None,
 ) -> CandidateSnapshot:
     cands = _get(gm_rec, "candidates") or ()
     lib_top: Optional[str] = None
@@ -946,6 +952,34 @@ def _extract_candidates(
         ocr_top1 = topk[0][0]
         ocr_top1_prob = float(topk[0][1])
 
+    # 5b rare_candidates (second visual channel across books without glyph_ocr)
+    r5_top1: Optional[str] = None
+    r5_top1_score: Optional[float] = None
+    r5_cands = _get(rare_rec, "candidates") or _get(rare_rec, "cands") or ()
+    if isinstance(r5_cands, (list, tuple)) and r5_cands:
+        rc0 = r5_cands[0]
+        if isinstance(rc0, dict):
+            r5_top1 = rc0.get("char") or None
+            raw_s = rc0.get("score") if rc0.get("score") is not None else rc0.get("prob")
+            if raw_s is not None:
+                r5_top1_score = float(raw_s)
+        elif isinstance(rc0, (list, tuple)) and len(rc0) >= 2:
+            r5_top1 = rc0[0] or None
+            if rc0[1] is not None:
+                r5_top1_score = float(rc0[1])
+
+    lib_via = str(_get(gm_rec, "via") or "")
+    lib_is_borrowed = lib_via.startswith("borrowed:")
+    sv_ev = ev.get("shadow_veto") if isinstance(ev.get("shadow_veto"), dict) else None
+    shadow_veto_pick = str(sv_ev["pick"]) if (sv_ev and sv_ev.get("pick")) else None
+
+    eff_ref_for_cnt = ref_snap.char or (None if eff_coord_conflict else eff_coord)
+    ref_lib_count: Optional[int] = (
+        int(keben_counts.get(eff_ref_for_cnt, 0))
+        if (keben_counts is not None and eff_ref_for_cnt)
+        else None
+    )
+
     raw_wmax = _get(gm_rec, "wmax")
     count_self = int(keben_counts.get(lib_top, 0)) if (keben_counts is not None and lib_top) else None
     count_opp_min: Optional[int] = None
@@ -980,6 +1014,11 @@ def _extract_candidates(
         group=group_snap,
         ocr_top1=ocr_top1,
         ocr_top1_prob=ocr_top1_prob,
+        lib_is_borrowed=lib_is_borrowed,
+        r5_top1=r5_top1,
+        r5_top1_score=r5_top1_score,
+        ref_lib_count=ref_lib_count,
+        shadow_veto_pick=shadow_veto_pick,
     )
 
 
@@ -1364,6 +1403,7 @@ def extract_cell_signals(
     coord_conflict: bool = False,
     layered_rec: Any = None,
     ocr_rec: Any = None,
+    rare_rec: Any = None,
     keben_counts: dict[str, int] | None = None,
     same_semantic_variant: Optional[Callable[[str, str], bool]] = None,
     pair_kind_fn: Optional[Callable[[str, str], Optional[str]]] = None,
@@ -1444,6 +1484,7 @@ def extract_cell_signals(
         coord_conflict=coord_conflict,
         layered_rec=layered_rec,
         ocr_rec=ocr_rec,
+        rare_rec=rare_rec,
         keben_counts=keben_counts,
         pair_contracts=pair_contracts,
     )
@@ -1573,6 +1614,7 @@ def build_page_signals(
     ctx_decide: Any = None,
     origins: dict[str, str] | None = None,
     ocr: Any = None,
+    rare: Any = None,
     keben_counts: dict[str, int] | None = None,
     same_semantic_variant: Optional[Callable[[str, str], bool]] = None,
     pair_kind_fn: Optional[Callable[[str, str], Optional[str]]] = None,
@@ -1591,6 +1633,7 @@ def build_page_signals(
     ctx_map = _index_col_chars(ctx)
     ctx_decide_map = _index_col_chars(ctx_decide)
     ocr_map = _index_col_chars(ocr)
+    rare_map = _index_col_chars(rare)
     alt_map = _alt_cols_map(_get(page_admit, "alt_cols"))
 
     out: list[CellSignals] = []
@@ -1620,6 +1663,7 @@ def build_page_signals(
                     coord_conflict=(cid in coord_conflict),
                     layered_rec=auto_layered_rec,
                     ocr_rec=ocr_map.get(cid),
+                    rare_rec=rare_map.get(cid),
                     keben_counts=keben_counts,
                     same_semantic_variant=same_semantic_variant,
                     pair_kind_fn=pair_kind_fn,
