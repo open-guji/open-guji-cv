@@ -406,6 +406,32 @@ def pick_char(
 #: 文意与整理本同字且 p≥0.99 为 99%（含字形库不同意者 97.6%）；文意独自越过整理本在 p≥0.995 只有 86%，故定 0.999。
 CTX_OVERRIDE_P = 0.999
 CTX_AGREE_REF_P = 0.99
+#: 混用字（日曰、己已巳…）不看参校本，只按文意：文意字 p≥此值即放（汉书人裁格校准：混用组 p≥0.99 为 396/397 对，
+#: 其中与整理本不同字者 7/7；2026-12-31 用户定「混用字不看参校本，至少殆知阁是错的」）。
+CTX_MIXED_P = 0.99
+
+
+@lru_cache(maxsize=1)
+def default_mixed_groups() -> tuple[frozenset[str], ...]:
+    """混用字组（`config/near_groups/wenyi.json` 里 wenyi_kind=mixed、global 层）的成员字集合；读不到＝空。"""
+    try:
+        from ..groups.wenyi import active_mixed_groups
+        return tuple(active_mixed_groups().values())
+    except Exception:
+        return ()
+
+
+def mixed_group_of(sig: "CellSignals", char: Optional[str], mixed_groups) -> Optional[frozenset[str]]:
+    """这格若是混用字格（选字落在混用组里，且文意／整理本／字形库里还出现了同组另一字），返回那个组，否则 None。"""
+    if not char or not mixed_groups:
+        return None
+    cand = sig.candidates
+    seen = {c for c in (cand.ctx.layered_char, cand.ref.char, cand.lib_top) if c}
+    seen |= set(cand.ctx.layered_group or ())
+    for g in mixed_groups:
+        if char in g and (seen & g) - {char}:
+            return g
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -424,6 +450,7 @@ def ctx_override(
     *,
     pair_kind_fn: Optional[Callable[[str, str], Optional[str]]] = None,
     cur_admit: bool = False,
+    mixed_groups=None,
 ) -> Optional[CtxOverride]:
     """形近字格上，文意模型把握够高时可越过整理本／机器首选。
 
@@ -442,6 +469,12 @@ def ctx_override(
         return None
     grp = cand.ctx.layered_group
     if not grp or lay not in grp or pick.char not in grp:
+        return None
+    mg = mixed_group_of(sig, pick.char, mixed_groups)
+    if mg is not None and lay in mg:
+        # 混用字：不看参校本，只按文意
+        if p >= CTX_MIXED_P:
+            return CtxOverride("mixed", lay, pick.char if lay != pick.char else None, float(p))
         return None
     ref = cand.ref.char
     if not ref or (ref != lay and ref not in grp):
@@ -513,6 +546,7 @@ def _evaluate_engine(
     current_admit: bool = False,
     legacy_overrides: Optional[dict[str, str]] = None,
     ctx_ovr: Optional[CtxOverride] = None,
+    mixed: bool = False,
 ) -> DecisionResult:
     """严格 4 层求值：LOCKED_HOLD → HARD_VETO → COMBO_RULE → SOFT_RISK vs SUPPORT。"""
     _locked_gates = frozenset(
@@ -546,6 +580,9 @@ def _evaluate_engine(
         # 改选了字：原选字上的 AI／人钉标签不属于新字，只认新字自己的文意与整理本
         _sup = _sup - {"sup:ai_pin", "sup:ctx_agree", "sup:user_pin", "sup:member_pin"}
     ind_groups = independent_groups(sig.candidates, _sup, sig.risks, char=pick.char)
+    if mixed:
+        # 混用字不看参校本：整理本（含 coord、注疏词表）不算独立证据
+        ind_groups = ind_groups - {"TEXT_REF"}
     ind_n = independent_count(ind_groups)
     # 文意高置信（越过参校本）在软风险层与放行层按「两路独立」算；LOCKED／HARD_VETO／COMBO 仍看真实独立数
     ind_soft = max(ind_n, 2) if ctx_ovr is not None else ind_n
@@ -780,6 +817,7 @@ def decide_admit(
     current_char: Optional[str] = None,
     current_channel: Optional[str] = None,
     ctx_ovr: Optional[CtxOverride] = None,
+    mixed: bool = False,
 ) -> DecisionResult:
     """放行接口：`mode="compat"|"compat_trail"|"shadow"` 严格重放 trail；`mode="engine_tight"` 只落 `1→0` 收紧；`mode="engine"` 启用完整 4 层声明式求值。"""
     eff_pick = pick or pick_char(
@@ -796,6 +834,7 @@ def decide_admit(
             current_admit=current_admit,
             legacy_overrides=legacy_overrides,
             ctx_ovr=ctx_ovr,
+            mixed=mixed,
         )
 
     # compat / compat_trail / shadow / engine_tight base replay: 100% 等价 admit_score.replay
@@ -958,6 +997,7 @@ def apply_policy_page(
     pair_contracts: Optional[dict[str, Any]] = None,
     scorecard: Optional[CalibratedScorecard] = None,
     untracked: int = 0,
+    mixed_groups: Optional[tuple] = None,
 ) -> Counter:
     """在 `_final_gate` 末尾按 `mode` 跑策略引擎并按需写入紧凑 `evidence.decision_trace`。
 
@@ -988,6 +1028,7 @@ def apply_policy_page(
     eff_same_sem = default_same_semantic_variant() if same_semantic_variant is None else same_semantic_variant
     eff_pair_kind = default_pair_kind() if pair_kind_fn is None else pair_kind_fn
     eff_jp_new = default_jp_new_forms() if jp_new_forms is None else jp_new_forms
+    eff_mixed = default_mixed_groups() if mixed_groups is None else mixed_groups
     signals = build_page_signals(
         res,
         cstate=cstate,
@@ -1023,7 +1064,10 @@ def apply_policy_page(
             current_char=rec.char,
             current_channel=rec.channel,
         )
-        ctx_ovr = ctx_override(sig, pick, pair_kind_fn=eff_pair_kind, cur_admit=bool(rec.admit)) if eff_mode == "engine" else None
+        ctx_ovr = (
+            ctx_override(sig, pick, pair_kind_fn=eff_pair_kind, cur_admit=bool(rec.admit), mixed_groups=eff_mixed)
+            if eff_mode == "engine" else None
+        )
         engine_pick = pick
         if ctx_ovr is not None and ctx_ovr.from_char:
             engine_pick = PickResult(
@@ -1038,6 +1082,7 @@ def apply_policy_page(
             mode="engine",
             current_admit=bool(rec.admit),
             ctx_ovr=ctx_ovr,
+            mixed=(eff_mode == "engine" and mixed_group_of(sig, engine_pick.char, eff_mixed) is not None),
         )
         agree = compat_res.admit == engine_res.admit
         if agree:

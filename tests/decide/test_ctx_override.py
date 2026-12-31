@@ -92,3 +92,34 @@ def test_hard_veto_still_wins_over_ctx_override():
         new_pick = AP.PickResult(char=o.char, channel="context", provenance="context")
         res = AP.decide_admit(sig, mode="engine", pick=new_pick, current_admit=False, ctx_ovr=o)
         assert res.admit is False
+
+
+_MIXED = (frozenset("日曰"), frozenset("己已巳"))
+
+
+def test_mixed_group_ignores_ref_entirely():
+    """混用字不看参校本：整理本空／与文意相反，文意 p≥0.99 都放；p<0.99 即使整理本同意也不放。"""
+    pick = AP.PickResult(char="日", channel="ref_lib", provenance="match")
+    for ref in ("曰", "日", None):
+        rec, sig = _sig(ref=ref or "", lay_p=0.9931)
+        if ref is None:
+            sig = CS.extract_cell_signals(rec, gm_rec={"candidates": [["日", 0.96], ["曰", 0.9]], "verdict": "unsure"},
+                                          layered_rec={"char": "曰", "p": 0.9931, "group": "日曰"})
+        o = AP.ctx_override(sig, pick, pair_kind_fn=_pk, mixed_groups=_MIXED)
+        assert o is not None and o.kind == "mixed" and o.char == "曰", ref
+        new_pick = AP.PickResult(char=o.char, channel="context", provenance="context")
+        res = AP.decide_admit(sig, mode="engine", pick=new_pick, current_admit=False, ctx_ovr=o, mixed=True)
+        assert res.admit is True and res.char == "曰", ref
+    _, sig_lo = _sig(lay_p=0.95)
+    assert AP.ctx_override(sig_lo, pick, pair_kind_fn=_pk, mixed_groups=_MIXED) is None
+    # 整理本同意、文意 p 不够：混用字里整理本不再算一路独立证据
+    pick_yue = AP.PickResult(char="曰", channel="match_ref", provenance="match")
+    res = AP.decide_admit(sig_lo, mode="engine", pick=pick_yue, current_admit=False, mixed=True)
+    assert res.admit is False
+
+
+def test_mixed_group_of_needs_group_member_in_cell():
+    _, sig = _sig()
+    assert AP.mixed_group_of(sig, "日", _MIXED) == frozenset("日曰")
+    assert AP.mixed_group_of(sig, "木", _MIXED) is None
+    assert AP.mixed_group_of(sig, "日", ()) is None
