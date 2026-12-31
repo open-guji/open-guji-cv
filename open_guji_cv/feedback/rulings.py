@@ -662,6 +662,9 @@ def same_frame(old: dict, new: dict) -> bool:
     return sum(1 for u in common if _iou(old[u], new[u]) >= FRAME_IOU) >= FRAME_SHARE * len(common)
 
 
+_LEDGER_BOOK_CACHE: dict[str, tuple[int, int, dict, dict]] = {}
+
+
 class UidLedger:
     """字格身份账只读读取器（CV0 T3 2026-11-24；写入、对照、发号都在 guji-manager `guji uid …`，格式见 manager
     `doc/参考/字格身份账.md`）。文件 `<feedback>/uid/<册>.jsonl`，只追加，一行一页一次切分：
@@ -680,10 +683,18 @@ class UidLedger:
     def _book_rows(self, book: str) -> dict:
         if book not in self._books:
             import json
-            d: dict = {}
-            last: dict = {}
             p = self.path(book)
             if p is not None and p.exists():
+                key = str(p.resolve())
+                st = p.stat()
+                sig = (st.st_mtime_ns, st.st_size)
+                cached = _LEDGER_BOOK_CACHE.get(key)
+                if cached is not None and cached[0] == sig[0] and cached[1] == sig[1]:
+                    self._books[book] = cached[2]
+                    self._last_boxes[book] = cached[3]
+                    return self._books[book]
+                d: dict = {}
+                last: dict = {}
                 for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
                     if not line.strip():
                         continue
@@ -700,8 +711,12 @@ class UidLedger:
                     got = [(u, b) for k, u in d[(pg, sha)].items() if (b := ledger_box(boxes.get(k))) is not None]
                     if got and not row.get("view"):        # 备选切法视图行不算现行格网
                         last[pg] = got
-            self._books[book] = d
-            self._last_boxes[book] = last
+                _LEDGER_BOOK_CACHE[key] = (sig[0], sig[1], d, last)
+                self._books[book] = d
+                self._last_boxes[book] = last
+            else:
+                self._books[book] = {}
+                self._last_boxes[book] = {}
         return self._books[book]
 
     def has_page(self, book: str, page: int) -> bool:
