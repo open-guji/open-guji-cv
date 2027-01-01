@@ -37,10 +37,45 @@ def _row_key(x) -> bytes:
 _ROW_KEEP = 600_000
 
 
-def _rows_paths(d: Path, model_sha: str, batch: int) -> tuple[Path, Path]:
-    import torch
-    tag = hashlib.sha1(f"{model_sha}|{torch.__version__}|{batch}".encode()).hexdigest()[:16]
-    return d / "rows" / f"{tag}.keys.npy", d / "rows" / f"{tag}.emb.npy"
+_ENV_TAG: str | None = None
+
+
+def _cpu_isa() -> str:
+    """CPU 指令集指纹：厂商、family、model 号和 flags（不含主频等会变的字）。读不到就是 "?"。"""
+    try:
+        txt = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        import platform
+        return f"?{platform.machine()}"
+    want = ("vendor_id", "cpu family", "model", "flags", "Features", "CPU implementer", "CPU part")
+    got: dict[str, str] = {}
+    for line in txt.splitlines():
+        k, _, v = line.partition(":")
+        k = k.strip()
+        if k in want and k not in got:
+            got[k] = " ".join(sorted(v.split())) if k in ("flags", "Features") else v.strip()
+    return hashlib.sha1(repr(sorted(got.items())).encode()).hexdigest()[:12]
+
+
+def env_tag() -> str:
+    """嵌入结果取决于的环境（2027-01-01，CV3 复核）：`sim_cnn.py` 的只认代码哈希（网络结构、`embed` 改了，权重不变也要换）、
+    torch 版本、CPU 指令集。整表键和逐行缓存的 tag 都带它；跨机共用时同一 tag 才可换用。"""
+    global _ENV_TAG
+    if _ENV_TAG is None:
+        import torch
+
+        from ..core.engine import code_only_text
+        from . import sim_cnn
+        src = code_only_text(Path(sim_cnn.__file__).read_text(encoding="utf-8"))
+        code = hashlib.sha256(src.encode("utf-8")).hexdigest()[:16]
+        _ENV_TAG = f"{code}|{torch.__version__}|{_cpu_isa()}"
+    return _ENV_TAG
+
+
+def _rows_path(d: Path, model_sha: str, batch: int) -> Path:
+    """逐行缓存：一个 `.npz`（keys S20＋emb float32），键和向量在同一个文件里，原子替换，不会配错对。"""
+    tag = hashlib.sha1(f"v2|{model_sha}|{env_tag()}|{batch}".encode()).hexdigest()[:16]
+    return d / "rows" / f"{tag}.npz"
 
 
 #: 整批现算分给几个进程（2027-01-01，提速）：执行机每单新容器、逐行缓存全空，整库约 7 万张单线程现算 400–640 秒，
@@ -103,14 +138,14 @@ def _embed_full_chunks(net, patches: list, keys: list[bytes], d: Path, model_sha
     与同批其它行是什么、排第几都无关。所以缺的行补别的行凑满 `batch` 张算出来的，与它在整库按 512 张一批现算时逐位相同。
     （批大小不同则不保证：1–8 张一批末位会差 1e-7，所以这里只认整批，尾批由调用方照原样现算。）"""
     import os
-    kf, ef = _rows_paths(d, model_sha, batch)
+    rf = _rows_path(d, model_sha, batch)
     store: dict[bytes, int] = {}
     K = E = None
     try:
-        if kf.is_file() and ef.is_file():
-            K = np.load(kf)
-            E = np.load(ef)
-            if E.ndim != 2 or E.shape[1] != 128 or len(K) != len(E):
+        if rf.is_file():
+            with np.load(rf, allow_pickle=False) as z:
+                K, E = z["keys"], z["emb"]
+            if E.ndim != 2 or E.shape[1] != 128 or E.dtype != np.float32 or len(K) != len(E) or K.dtype != np.dtype("S20"):
                 K = E = None
             else:
                 # 按定宽 20 字节取键：`bytes(K[i])` 会去掉末尾的 0 字节（numpy S 型），sha1 末位是 0 的行（约 1/256）永远对不上、每次重算
@@ -156,12 +191,13 @@ def _embed_full_chunks(net, patches: list, keys: list[bytes], d: Path, model_sha
                 room = max(0, _ROW_KEEP - len(keep))
                 sel = np.sort(np.concatenate([keep, others[len(others) - room:] if room else others[:0]]))
                 newK, newE = newK[sel], newE[sel]
-            kf.parent.mkdir(parents=True, exist_ok=True)
-            for f, arr in ((ef, newE), (kf, newK)):
-                tmp = f.with_suffix(f".{os.getpid()}.tmp")
-                with open(tmp, "wb") as fh:
-                    np.save(fh, arr)
-                os.replace(tmp, f)
+            rf.parent.mkdir(parents=True, exist_ok=True)
+            tmp = rf.with_suffix(f".{os.getpid()}.tmp")
+            with open(tmp, "wb") as fh:
+                np.savez(fh, keys=newK, emb=newE)
+            os.replace(tmp, rf)
+            for q in rf.parent.glob("*.npy"):          # 旧版两文件格式（keys.npy／emb.npy，tag 不带代码与 CPU）不再读
+                q.unlink(missing_ok=True)
         except Exception:  # noqa: BLE001 —— 存不下只是下次再算
             pass
     return out
@@ -185,11 +221,10 @@ def embed_lib_cached(net, model_path: str, patches: list, batch: int = 512) -> n
         perf.count("lib_emb.no_cache_dir" if d is None else "lib_emb.empty")
         return embed(net, patches, batch)
     try:
-        import torch
         msha = model_sha256(model_path)
         keys = [_row_key(x) for x in patches]
         h = hashlib.sha256()
-        h.update(f"v1|{msha}|{torch.__version__}|{len(patches)}|{batch}".encode())
+        h.update(f"v2|{msha}|{env_tag()}|{len(patches)}|{batch}".encode())
         for x in patches:
             a = np.ascontiguousarray(x)
             h.update(a.dtype.str.encode()); h.update(repr(a.shape).encode()); h.update(hashlib.sha1(a.tobytes()).digest())

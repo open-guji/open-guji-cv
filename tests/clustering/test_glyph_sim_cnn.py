@@ -228,3 +228,30 @@ def test_lib_embedding_parallel_batches_bitwise(weights, tmp_path, monkeypatch):
         assert S._emb_procs(5) == 1
     finally:
         torch.set_num_threads(old)
+
+
+def test_lib_embedding_cache_keyed_by_code_and_cpu(weights, tmp_path, monkeypatch):
+    """缓存键带嵌入代码哈希、torch 版本、CPU 指令集（2027-01-01，CV3 复核）：任一变了，整表和逐行缓存都不命中；
+    逐行缓存是单个 .npz（键与向量同一个文件）。"""
+    from open_guji_cv.clustering import lib_emb_cache as S
+    from open_guji_cv.clustering import sim_cnn as SC
+    monkeypatch.setenv("GUJI_LIB_EMB_PROCS", "1")          # 现算留在本进程，才数得到 embed 调用
+    monkeypatch.setenv("GUJI_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("GUJI_LIB_EMB_CACHE", raising=False)
+    path = str(weights)
+    net = SC.load_net(path)
+    B = 16
+    lib = [_glyph(i) for i in range(B * 2)]
+    S.embed_lib_cached(net, path, lib, batch=B)
+    rows = tmp_path / "cache" / "glyph_embs" / "rows"
+    assert [q.suffix for q in rows.iterdir()] == [".npz"]
+    assert "|" in S.env_tag() and S._cpu_isa() != ""
+    real = S.embed
+    calls = []
+    monkeypatch.setattr(S, "embed", lambda n, ps, batch=512: calls.append(len(ps)) or real(n, ps, batch))
+    S.embed_lib_cached(net, path, lib, batch=B)
+    assert calls == []                                   # 同环境：命中
+    monkeypatch.setattr(S, "_ENV_TAG", "other-code|x|y")   # 换了嵌入代码（或 torch／CPU）
+    got = S.embed_lib_cached(net, path, lib, batch=B)
+    assert calls and np.array_equal(got, real(net, lib, B))
+    assert len(list(rows.glob("*.npz"))) == 2
