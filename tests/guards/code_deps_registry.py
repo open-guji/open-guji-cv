@@ -55,9 +55,15 @@ NOT_IN_FP: dict[tuple[str, str], str] = {
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.varpitch"):
         "只在 col_varpitch 开时为候选池生成列内变距格网候选（缺省 False＝关，参数不进 dump，故关时产物逐字节不变，已登 code_equiv）；"
         "开着时参数 dump 带 varpitch_rev（seg.varpitch.VARPITCH_REV），改判据须升这个号才让开了的书判过期",
+    ("open_guji_cv.steps.border_detect", "open_guji_cv.seg.rule_cover"):
+        "核人钉界行过没过期（2027-01-01）：只在这一页写了 vline_overrides 时调，没写的书产物逐字节不变，已登 code_equiv；"
+        "写了的书参数 dump 带 vline_override_rev（seg.rule_cover.VLINE_OVERRIDE_REV），改判据须升这个号",
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.tail_frame"):
         "末格框线列重排（tail_frame_regrid，2026-12-29，缺省开）：只在末格只剩版框线、其余全满而格位表说末格有字的列起作用；没写键的书不进参数 dump、"
         "不判过期（同 blank_column_grid）；显式写 true 的书 dump 带 tail_frame_rev（seg.tail_frame.TAIL_FRAME_REV），改判据须升这个号",
+    ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.ruled_blank"):
+        "空表格页记空（ruled_blank，2026-12-31，缺省开）：只在同页 ≥3 列墨占比都极低、整列只有横格线时起作用；没写键的书不进参数 dump、不判过期；"
+        "显式写 true 的书 dump 带 ruled_blank_rev（seg.ruled_blank.RULED_BLANK_REV），改判据须升这个号",
     ("open_guji_cv.steps.column_warp", "open_guji_cv.seg.head_extend"):
         "只在 head_extend>0 时把抬头列窗口上界再上提（cv ae3122a，WYG 汉书02线 P0-B，缺省 0＝关，参数缺省被 pop 出 dump，故关时产物逐字节不变，已登 code_equiv）；"
         "开着时参数 dump 带 head_extend_rev（seg.head_extend.HEAD_EXTEND_REV，cv d114f75），改上提判据须升这个号才让开了的书判过期",

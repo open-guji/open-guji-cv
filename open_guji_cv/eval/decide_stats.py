@@ -148,6 +148,26 @@ def decide_stats(vol_dir: str | Path, ai_cells: set | None = None) -> dict[tuple
         out[("decide_final", "pair_clf_admit_diff_cells")] = Stat(pc_diff, "cells", len(adm))
         out[("decide_final", "pair_clf_admit_same_cells")] = Stat(pc_same, "cells", len(adm))
         out[("decide_final", "pair_clf_admit_legacy_cells")] = Stat(pc_legacy, "cells", len(adm))
+        cv_var = sum(1 for r in adm if r.get("channel") == "clear_vis_var")
+        cv_gap = sum(1 for r in adm if r.get("channel") == "clear_vis_gap")
+        out[("decide_final", "clear_vis_var_cells")] = Stat(cv_var, "cells", len(adm))
+        out[("decide_final", "clear_vis_gap_cells")] = Stat(cv_gap, "cells", len(adm))
+        co_mixed = co_agree = co_over = 0
+        for r in adm:
+            ev_co = (r.get("evidence") or {}).get("ctx_override")
+            if isinstance(ev_co, dict):
+                k = ev_co.get("kind")
+                if k == "mixed":
+                    co_mixed += 1
+                elif k == "agree_ref":
+                    co_agree += 1
+                elif k == "over_ref":
+                    co_over += 1
+        out[("decide_final", "ctx_override_mixed_cells")] = Stat(co_mixed, "cells", len(adm))
+        out[("decide_final", "ctx_override_agree_ref_cells")] = Stat(co_agree, "cells", len(adm))
+        out[("decide_final", "ctx_override_over_ref_cells")] = Stat(co_over, "cells", len(adm))
+        bo_adm = sum(1 for r in adm if r.get("channel") == "book_override" or (r.get("evidence") or {}).get("book_override"))
+        out[("decide_final", "book_override_admit_cells")] = Stat(bo_adm, "cells", len(adm))
         alt_cols = sum(len(page.get("alt_cols") or ()) for page in pages)
         out[("decide_final", "alt_col_count")] = Stat(alt_cols, "cols", len(pages))
         # 非 match_ref 且非用户亲裁的放行格占比（已知错放集中区，常驻监控）

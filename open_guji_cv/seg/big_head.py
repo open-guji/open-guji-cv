@@ -16,6 +16,9 @@ KX 对账 v03 整册 88 页：v1 并 498 个、v2 并 372 个，原型 392 个�
 v5（2026-12-07，KX 接手）：`pair_runs` 兜底放宽——瘦高一笔的字头（丨 亅 丫 卜 丩）、字整个落在一格里另一格整宽空白（一 二 亠），
 只在 ≤6 格的短串整宽格里放宽，挡住界行折痕、偏一侧的单行夹注、上下叠的小字。书仓 988mhdsvsz `经验/金标/` 的 v03 金标（外部切分配准，
 中心落格算对）：v4 并 391、对 361；v5 并 406、对 372，准 92%。
+v10（2026-12-31，SCADA「框错」康熙 05 册 80 格）：`thick_pairs` 按笔画粗细再兜一道——上下两部分中间有白缝的字头（㫐、㫟、翜、冫、亓）
+没有一块墨跨中缝，前面两道都认不出；小注笔画宽 ≤0.047 格高、字头中位 0.075，相邻两格都是粗笔就是一个字头。
+收尾两件：`tidy_halves` 去掉只剩界行残段的空半格、把压在单行小字上的缝挪回来；`claim_head_gaps` 把字头框与邻格之间没人要的墨分掉。
 """
 from __future__ import annotations
 
@@ -24,7 +27,7 @@ import math
 import numpy as np
 
 #: 判据（`detect_heads`、`assign_heads`）一改就升这个号：开了 `row_segment.big_head` 的书进参数指纹、判过期，没开的书不受影响。
-BIG_HEAD_REV = 9
+BIG_HEAD_REV = 10
 
 
 # ── v2（2026-12-07，KX 整册对账：v1 两两配对 76%、原型 88%）：先在整列找大字，再对到格 ──────────────────────
@@ -346,3 +349,164 @@ def pair_runs(ink: np.ndarray, spans: list[tuple[float, float, bool]], used: set
         i = j + 1
     out.sort(key=lambda g: g[0][0])
     return out
+
+
+#: 笔画宽÷格高 ≥ 此值＝字头大字的笔画（康熙 05 册：小字 99% ≤0.047；字头 5% 分位 0.044、中位 0.075）
+THICK_STROKE = 0.065
+
+
+def is_thick(patch: np.ndarray, period: float, strip_rules, stroke_width) -> bool:
+    """这块墨图（True＝墨）是不是字头大字的粗笔画。版框横线先去掉；墨太矮的不算。
+    `strip_rules`／`stroke_width`＝`jiazhu_split` 的同名量法，由调用方传进来（seg 层不能反过来引 impl）。"""
+    b = strip_rules(patch.astype(np.uint8)).astype(bool)
+    ys = np.flatnonzero(b.any(axis=1))
+    if ys.size == 0 or ys[-1] - ys[0] + 1 < 0.2 * period:
+        return False
+    w = stroke_width(np.where(b, 0, 255).astype(np.uint8), 128)
+    return w is not None and w >= THICK_STROKE * period
+
+
+def thick_pairs(ink: np.ndarray, rows: list[tuple[float, float, str]], x_lo: int, x_hi: int, period: float,
+                strip_rules, stroke_width, *, max_rows: float = 2.4, pad: int = 3) -> list[tuple[list[int], int, int]]:
+    """前几道没认出的字头：`rows`＝自上而下每个格位的 (y0, y1, 状态)，状态 "ink"／"blank"／"used"（已并进大字）。
+
+    恰好相邻两个格位都是粗笔画 → 并；格位里原来切成夹注半格、單行小注的（削的上半、冫的点）也算，粗细按整格位量。
+    只有一格粗笔、墨又连着伸进下一个空白格位 ≥0.12 格高的，也并（字脚落在列末那一格，厃的长撇）。
+    三格以上连着粗笔说不清谁跟谁，留给人看。返回 [(格位下标表, 新 y0, 新 y1)]。"""
+    def _patch(i):
+        return ink[int(rows[i][0]):int(rows[i][1]), x_lo:x_hi]
+
+    n = len(rows)
+    thick = [rows[i][2] == "ink" and rows[i][1] - rows[i][0] <= 1.5 * period and is_thick(_patch(i), period, strip_rules, stroke_width) for i in range(n)]
+    out: list[tuple[list[int], int, int]] = []
+    i = 0
+    while i < n:
+        if not thick[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < n and thick[j + 1] and abs(rows[j + 1][0] - rows[j][1]) <= 0.1 * period:
+            j += 1
+        idx = None
+        if j == i + 1:
+            idx = [i, j]
+        elif j == i and i + 1 < n and rows[i + 1][2] == "blank":
+            nxt = strip_rules(_patch(i + 1).astype(np.uint8)).any(axis=1)
+            run = int(np.argmin(nxt)) if not nxt.all() else len(nxt)
+            if run >= 0.12 * period:
+                idx = [i, i + 1]
+        if idx is not None:
+            y0, y1 = int(rows[idx[0]][0]), int(rows[idx[1]][1])
+            ys = np.flatnonzero(strip_rules(ink[y0:y1, x_lo:x_hi].astype(np.uint8)).any(axis=1))
+            if ys.size and y1 - y0 <= max_rows * period + 1:
+                out.append((idx, max(y0, y0 + int(ys[0]) - pad), min(y1, y0 + int(ys[-1]) + 1 + pad)))
+        i = j + 1
+    return out
+
+
+#: 夹注半格正中（左 20% 到右 25% 之间）的墨不到这么多＝空半格，只有界行、书名框的残段（康熙 05 册 41 页 1.6 万个半格：
+#: 空的 15 个全是 0，真字最少 92）
+HALF_CORE_INK = 12
+SEAM_OFF = 0.12       # 缝离本列中位缝超过这么多列宽，才查它是不是压在单独一行的小字上
+
+
+def half_core_ink(ink: np.ndarray, x0: float, x1: float, y0: float, y1: float) -> int:
+    w = x1 - x0
+    return int(ink[int(y0):int(y1), int(x0 + 0.20 * w):int(x0 + 0.75 * w)].sum())
+
+
+def tidy_halves(cells: list, ink: np.ndarray, x_lo: float, x_hi: float) -> list:
+    """夹注两半里有一半是空的：去掉空的那半；缝压在只有一行的小字上（翳、者被劈开）时，先把缝挪回本列中位缝。返回新表（没改的格原对象）。"""
+    import dataclasses
+
+    by: dict[int, dict[str, object]] = {}
+    for c in cells:
+        if c.sub in ("a", "b") and c.gap_center is not None:
+            by.setdefault(int(c.slot), {})[c.sub] = c
+    pairs = {s: d for s, d in by.items() if len(d) == 2}
+    if not pairs:
+        return cells
+    xm = float(np.median([d["a"].gap_center for d in pairs.values()]))
+    swap: dict[int, object] = {}
+    for d in pairs.values():
+        a, b = d["a"], d["b"]
+        core = {k: half_core_ink(ink, c.x0, c.x1, c.y0, c.y1) for k, c in d.items()}
+        if len(pairs) >= 4 and abs(a.gap_center - xm) > SEAM_OFF * (x_hi - x_lo):
+            y0, y1 = min(a.y0, b.y0), max(a.y1, b.y1)
+            at_med = {"a": half_core_ink(ink, xm, x_hi, y0, y1), "b": half_core_ink(ink, x_lo, xm, y0, y1)}
+            empty = min(at_med, key=at_med.get)
+            if at_med[empty] < HALF_CORE_INK <= max(at_med.values()):
+                swap[id(d[empty])] = None
+                keep = b if empty == "a" else a
+                swap[id(keep)] = dataclasses.replace(keep, x0=x_lo if keep is b else xm, x1=xm if keep is b else x_hi, gap_center=xm)
+                continue
+        if min(core.values()) < HALF_CORE_INK <= max(core.values()):
+            swap[id(d[min(core, key=core.get)])] = None
+    if not swap:
+        return cells
+    return [swap.get(id(c), c) for c in cells if swap.get(id(c), c) is not None]
+
+
+def _reach(rows: np.ndarray, slack: int = 1) -> int:
+    """从头数连着有墨的行数（容 `slack` 行白）；头一行就没墨＝0。"""
+    end = miss = 0
+    for k, v in enumerate(rows):
+        if v:
+            end, miss = k + 1, 0
+        else:
+            miss += 1
+            if miss > slack or k == 0:
+                break
+    return end
+
+
+def claim_head_gaps(cells: list, heads: set[int], ink: np.ndarray, period: float, *, pad: int = 2) -> list:
+    """字头框按墨收过边，它与上下邻格之间常空出一条没人要的带：带里连着邻格的墨归邻格（荒、又的字脚），
+    剩下离字头近的宽横归字头（元、囟断开的头一横，圈注的上弧）。`heads`＝字头格的 id 表。返回新表（没改的格原对象）。"""
+    import cv2
+    import dataclasses
+
+    live = [c for c in cells if c.kind != "blank"]
+    swap: dict[int, object] = {}
+    for h0 in [c for c in live if id(c) in heads]:
+        h = swap.get(id(h0), h0)
+        w = h.x1 - h.x0
+        ups = [c for c in live if c is not h0 and c.y1 <= h0.y0 + 1 and h0.y0 - c.y1 <= 1.2 * period]
+        edge = max((c.y1 for c in ups), default=h0.y0 - 0.6 * period)
+        new_edge = edge
+        for c in ups:
+            if c.y1 < edge - 0.3 * period or h.y0 - c.y1 < 3:
+                continue
+            cur = swap.get(id(c), c)
+            a, b = int(cur.x0) + 3, int(cur.x1) - 3
+            y = int(round(cur.y1))
+            if not ink[max(0, y - 2):y, a:b].any():
+                continue
+            n = _reach(ink[y:int(h.y0), a:b].any(axis=1))
+            if 0 < n <= 0.45 * period:
+                y1 = float(min(h.y0, y + n + pad))
+                swap[id(c)] = dataclasses.replace(cur, y1=y1, seam_bottom=None)
+                new_edge = max(new_edge, y1)
+        t, u = int(max(0, new_edge)), int(h.y0)
+        if u - t >= 3 and ink[u:u + 2, int(h.x0) + 3:int(h.x1) - 3].any():       # 连着字头往上长的（圈注的上弧）
+            n = _reach(ink[t:u, int(h.x0) + 3:int(h.x1) - 3].any(axis=1)[::-1])
+            if 0 < n <= 0.45 * period and h.y1 - (u - n) <= 2.4 * period:
+                h = dataclasses.replace(h, y0=float(max(t, u - n - pad)), seam_top=None)
+                u = int(h.y0)
+        if u - t >= 4:
+            sub = np.ascontiguousarray(ink[t:u, int(h.x0) + 3:int(h.x1) - 3].astype(np.uint8))
+            k, _l, st, _c = cv2.connectedComponentsWithStats(sub, connectivity=8)
+            # 平均厚度 ≥0.055 格高才是笔画；列首的版框细线只有 0.03
+            tops = [int(st[i][1]) for i in range(1, k) if 0.3 * w <= st[i][2] <= 0.9 * w and st[i][4] >= 0.055 * period * st[i][2]]
+            if tops and h.y1 - (t + min(tops)) <= 2.4 * period:
+                h = dataclasses.replace(h, y0=float(max(t, t + min(tops) - pad)), seam_top=None)
+        downs = [c for c in live if c is not h0 and c.y0 >= h0.y1 - 1 and c.y0 - h0.y1 <= period]
+        lim = int(min((c.y0 for c in downs), default=min(ink.shape[0], h.y1 + 0.3 * period)))
+        y = int(round(h.y1))
+        if lim - y >= 3 and ink[max(0, y - 2):y, int(h.x0) + 3:int(h.x1) - 3].any():
+            n = _reach(ink[y:lim, int(h.x0) + 3:int(h.x1) - 3].any(axis=1))
+            if n and h.y1 + n - h.y0 <= 2.4 * period:
+                h = dataclasses.replace(h, y1=float(min(lim, y + n + pad)), seam_bottom=None)
+        if h is not h0:
+            swap[id(h0)] = h
+    return [swap.get(id(c), c) for c in cells] if swap else cells

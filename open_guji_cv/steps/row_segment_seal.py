@@ -53,6 +53,21 @@ def _stroke_mask(ink):
 
 
 
+#: 「整块笔画」：最大连通块面积 ≥ 这么多倍 period²（「史」0.30；印泥斑点粘成的团 ≤ 0.10）
+BIG_STROKE = 0.15
+#: 表的段尾那格算「图上没有字」：连不成笔画，且墨占比低于此（汉书 01:38:1 只剩印泥斑点 0.04；细笔画的字也有 0.1 上下）
+TAIL_EMPTY_INK = 0.06
+
+
+def _big_stroke(ink, period: float) -> bool:
+    """这一格（二值）墨里有没有字的整块笔画：最大连通块够大。"""
+    import cv2
+    if not ink.any():
+        return False
+    _n, _lab, st, _c = cv2.connectedComponentsWithStats(ink.astype("uint8"), connectivity=8)
+    return float(st[1:, cv2.CC_STAT_AREA].max()) >= BIG_STROKE * period * period
+
+
 def _blank_frame_junk(img, cells, occ: set, content_x, ink_threshold: int, period: float, in_seal=None,
                       seal_gaps: bool = False) -> int:
     """表说该空、又在表的首字之前或末字之后（列端那一段表空格；表说整列空就是整列）的非空格（字、單行小注、雙行小注的半格都算），
@@ -79,9 +94,25 @@ def _blank_frame_junk(img, cells, occ: set, content_x, ink_threshold: int, perio
         near[d:] |= frame[:-d]
         near[:-d] |= frame[d:]
     order = sorted(cells, key=lambda c: c.y0)
+    # 表的末段整段低了一格（段尾那格图上没有墨、段首上面那格有整块笔画）：段首上面那格是真字，印泥斑点里也不记空
+    # （汉书 01:38:1「史部一」，表说 13–15、图上 12–14，「史」压在印泥里被记空）
+    def _no_char(c) -> bool:
+        a, b = max(0, int(c.y0)), min(h, int(c.y1))
+        return not stroke[a:b].any() and (b <= a or float(ink[a:b].mean()) < TAIL_EMPTY_INK)
+
+    head_up = None
+    if body and hi - 1 in occ:
+        k = hi
+        while k - 1 in occ:
+            k -= 1
+        last = [c for c in cells if c.slot == hi]
+        if k - 1 >= 1 and last and all(c.kind == "blank" or _no_char(c) for c in last):
+            head_up = k - 1
     n = 0
     for c in order:
         if c.kind == "blank" or c.slot in occ:
+            continue
+        if c.slot == head_up and _big_stroke(ink[max(0, int(c.y0)):min(h, int(c.y1))], period):
             continue
         if lo <= c.slot <= hi:
             if seal_gaps and in_seal is not None and in_seal(c):

@@ -10,6 +10,8 @@ def test_default_not_in_params_dump():
     """缺省空：不进参数 dump，没配的书产物指纹不变。"""
     assert "vline_overrides" not in BorderDetectParams().model_dump()
     assert BorderDetectParams(vline_overrides={63: [0.0, 100.0]}).model_dump()["vline_overrides"] == {63: [0.0, 100.0]}
+    assert "vline_override_rev" not in BorderDetectParams().model_dump()              # 没钉的书指纹不动
+    assert BorderDetectParams(vline_overrides={63: [0.0, 100.0]}).model_dump()["vline_override_rev"] == 1
 
 
 def _res(xs):

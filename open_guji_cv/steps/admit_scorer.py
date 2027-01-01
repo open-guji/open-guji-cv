@@ -35,7 +35,10 @@ from .cell_signals import (
 
 FEATURE_SCHEMA_VERSION = "v1"
 FEATURE_SCHEMA_VERSION_V2 = "v2"
-SUPPORTED_SCHEMA_VERSIONS: frozenset[str] = frozenset({FEATURE_SCHEMA_VERSION, FEATURE_SCHEMA_VERSION_V2})
+FEATURE_SCHEMA_VERSION_V3 = "v3"
+SUPPORTED_SCHEMA_VERSIONS: frozenset[str] = frozenset(
+    {FEATURE_SCHEMA_VERSION, FEATURE_SCHEMA_VERSION_V2, FEATURE_SCHEMA_VERSION_V3}
+)
 SCORECARD_FORMAT = "admit-scorer/1"
 
 _LIB_STRONG_GAP = 0.03
@@ -194,9 +197,17 @@ FEATURE_SPECS_V2_EXTRA: tuple[FeatureSpec, ...] = (
 
 FEATURE_SPECS_V2: tuple[FeatureSpec, ...] = FEATURE_SPECS + FEATURE_SPECS_V2_EXTRA
 
+FEATURE_SPECS_V3_EXTRA: tuple[FeatureSpec, ...] = (
+    # --- v3（2026-12-31）：文意对「别的字」的把握也是特征，形近字／混用字这一路由它和整理本、字形库一起定 ---
+    FeatureSpec("ctx_layered_p_oppose", -1, "context_risk",
+                "Layered context probability of the chosen group char when it is NOT the target char (opposes target), [0, 1]"),
+)
+FEATURE_SPECS_V3: tuple[FeatureSpec, ...] = FEATURE_SPECS_V2 + FEATURE_SPECS_V3_EXTRA
+
 _SCHEMA_SPECS: dict[str, tuple[FeatureSpec, ...]] = {
     FEATURE_SCHEMA_VERSION: FEATURE_SPECS,
     FEATURE_SCHEMA_VERSION_V2: FEATURE_SPECS_V2,
+    FEATURE_SCHEMA_VERSION_V3: FEATURE_SPECS_V3,
 }
 _FEATURE_SIGNS: dict[str, int] = {spec.name: spec.sign for spec in FEATURE_SPECS}
 _FEATURE_SIGNS_V2: dict[str, int] = {spec.name: spec.sign for spec in FEATURE_SPECS_V2}
@@ -544,6 +555,25 @@ def extract_feature_vector_v2(
     return vec
 
 
+def extract_feature_vector_v3(
+    sig: CellSignals,
+    *,
+    char: Optional[str] = None,
+) -> dict[str, float]:
+    """v3 extractor: all v2 features + 文意对别的字的把握（`ctx_layered_p_oppose`）。"""
+    vec = extract_feature_vector_v2(sig, char=char)
+    cand = sig.candidates
+    target = _resolve_target_char(sig, char)
+    lay, p = cand.ctx.layered_char, cand.ctx.layered_p
+    oppose = 0.0
+    if target and lay and p is not None and lay != target:
+        grp = cand.ctx.layered_group
+        if not grp or target in grp:
+            oppose = _finite_clamp(p, 0.0, 1.0)
+    vec["ctx_layered_p_oppose"] = float(oppose)
+    return vec
+
+
 def extract_feature_vector_for(
     sig: CellSignals,
     schema_version: str = FEATURE_SCHEMA_VERSION,
@@ -555,6 +585,8 @@ def extract_feature_vector_for(
         return extract_feature_vector(sig, char=char)
     if schema_version == FEATURE_SCHEMA_VERSION_V2:
         return extract_feature_vector_v2(sig, char=char)
+    if schema_version == FEATURE_SCHEMA_VERSION_V3:
+        return extract_feature_vector_v3(sig, char=char)
     raise ValueError(
         f"Unsupported schema_version {schema_version!r}; expected one of {sorted(SUPPORTED_SCHEMA_VERSIONS)}"
     )

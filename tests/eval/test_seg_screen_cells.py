@@ -238,3 +238,30 @@ def test_empty_end_short_exempt():
     assert not _empty_end_short(cc, o2, {(2, None)})            # 不是末格
     assert not _empty_end_short(cc, {**o3, "kind": "tall"}, {(3, None)})
     assert not _empty_end_short(cc, o3, None)
+
+
+def test_align_drift_shape_alike_neighbours_need_odd_heights():
+    """两三个形近字挨着、格高正常：不报；同样的格态，格高一高一矮（线挪了位）：照报（2026-12-31，漢書）。"""
+    st = "OObbOOOOOOOOObOO"
+    ok = [(i + 1, 1.0) for i in range(len(st))]
+    assert ss.align_drift(st) == ["pair"]
+    assert ss.align_drift(st, heights=ok) == []
+    odd = list(ok)
+    odd[2], odd[3] = (3, 0.7), (4, 1.3)
+    assert ss.align_drift(st, heights=odd) == ["pair"]
+    assert ss.align_drift("nnnnOOOO", heights=ok[:8]) == ["pair"]        # 连着 4 行对不上：照报
+    assert ss.align_drift("bnObOO", heights=ok[:6]) == ["split"]         # 没配到参校字的劈：格高正常也报
+    assert ss.align_drift("OOObbbbbOO", heights=ok[:10]) == ["pair", "run"]
+
+
+def test_drift_states_seal_covered_cells_are_not_evidence():
+    from types import SimpleNamespace as NS
+    col = NS(chars=[NS(id=f"01:2:3:{i}", evidence={"occluded": {"density": 0.3}} if i < 4 else {}) for i in range(1, 7)])
+    assert ss.drift_states(col, "bnBbnO") == "ooBbnO"                    # 只改没放行的；印外的 b／n 照旧
+
+
+def test_cell_heights_follow_cell_order_and_flag_missing():
+    from types import SimpleNamespace as NS
+    adm = NS(chars=[NS(id="01:2:3:1"), NS(id="01:2:3:2a"), NS(id="01:2:3:2b"), NS(id="01:2:3:9")])
+    cc = NS(cells=[NS(slot=1, sub=None, y0=0, y1=100), NS(slot=2, sub="a", y0=100, y1=200), NS(slot=2, sub="b", y0=100, y1=150)])
+    assert ss.cell_heights(adm, cc) == [(1, 1.0), (2, 1.0), (2, 0.5), (9, 0.0)]

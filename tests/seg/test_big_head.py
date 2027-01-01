@@ -1,7 +1,7 @@
 """seg/big_head：字头大字（占 2 小字行×整列宽、不落小字格网）的探测与对格（2026-12-07，康熙字典）。"""
 import numpy as np
 
-from open_guji_cv.seg.big_head import assign_heads, detect_heads, pair_runs
+from open_guji_cv.seg.big_head import assign_heads, claim_head_gaps, detect_heads, pair_runs, thick_pairs, tidy_halves
 
 W, P = 190, 94
 
@@ -184,3 +184,129 @@ def test_v9_assign_needs_a_full_width_char_cell():
 def test_v9_without_seam_ink_jiazhu_halves_stay_hard():
     spans = [(0, 94, True), (94, 188, None), (94, 188, None)]
     assert assign_heads([(10, 180)], spans, P) == []
+
+
+# ── v10：按笔画粗细兜底（上下断开的字头，康熙 05 册，2026-12-31）─────────────
+def _bars(g, y0, y1, t, x0=30, x1=160, step=None):
+    """若干道横画，笔画宽 t。"""
+    for y in range(y0, y1, step or 3 * t):
+        g[y:y + t, x0:x1] = True
+
+
+def _tp(g, rows):
+    from open_guji_cv.impl.keben.jiazhu_split import strip_edge_rules, stroke_width
+    return thick_pairs(g, rows, 6, W - 6, P, strip_edge_rules, stroke_width)
+
+
+def _three(top_t, bot_t):
+    g = _col(500)
+    _bars(g, 112, 170, top_t)
+    _bars(g, 200, 262, bot_t)
+    return g, [(0, 94, "used"), (94, 188, "ink"), (188, 282, "ink"), (282, 376, "used")]
+
+
+def test_thick_pair_merges_split_head():
+    g, rows = _three(10, 10)
+    out = _tp(g, rows)
+    assert [o[0] for o in out] == [[1, 2]]
+    assert out[0][1] <= 112 and out[0][2] >= 250
+
+
+def test_thin_or_mixed_strokes_are_not_merged():
+    for t in ((3, 3), (10, 3), (3, 10)):
+        g, rows = _three(*t)
+        assert _tp(g, rows) == []
+
+
+def test_three_thick_cells_left_for_review():
+    g = _col(500)
+    for k in range(3):
+        _bars(g, 100 + 94 * k, 160 + 94 * k, 10)
+    rows = [(94 * k, 94 * k + 94, "ink" if 1 <= k <= 3 else "used") for k in range(5)]
+    assert _tp(g, rows) == []
+
+
+def test_thick_cell_joins_blank_cell_only_when_stroke_reaches_in():
+    g = _col(500)
+    _bars(g, 210, 270, 10)
+    rows = [(94, 188, "used"), (188, 282, "ink"), (282, 376, "blank")]
+    assert _tp(g, rows) == []
+    g[240:300, 30:42] = True                             # 长撇伸进下一格 18 行
+    assert [o[0] for o in _tp(g, rows)] == [[1, 2]]
+
+
+# ── 并大字之后剩下的并排两小字 ─────────────
+def test_split_thin_pair_and_reading_order():
+    from open_guji_cv.impl.keben.row_boundaries import Cell, RowBoundaryResult
+    from open_guji_cv.steps.row_segment import _tidy_big_head
+
+    g = np.full((94 * 4, W), 255, np.uint8)
+    for x in (12, 108):                                  # 第 2 格：并排两小字（细笔）
+        for y in range(94 + 20, 94 + 78, 15):
+            g[y:y + 3, x:x + 70] = 0
+        g[94 + 20:94 + 80, x + 33:x + 36] = 0
+    _bars(g, 5, 80, 10)
+    g[5:80] = np.where(g[5:80] == 1, 0, g[5:80])         # 第 1 格：粗笔大字
+    cells = [Cell(slot=1, y0=0, y1=94, x0=0, x1=W, kind="char", order=1), Cell(slot=2, y0=94, y1=188, x0=0, x1=W, kind="char", order=2)]
+    for k, o in ((3, 3), (4, 4)):
+        cells += [Cell(slot=k, y0=94 * (k - 1), y1=94 * k, x0=95, x1=W, kind="jiazhu_a", order=o, gap_center=95.0),
+                  Cell(slot=k, y0=94 * (k - 1), y1=94 * k, x0=0, x1=95, kind="jiazhu_b", order=o + 2, gap_center=95.0)]
+    r = RowBoundaryResult(boundaries=[0, 94, 188, 282, 376], blank_intervals=[], valleys=[], period=94, cells=cells, content_x=(0, W))
+    got = _tidy_big_head(r, g, 94)
+    assert [(c.slot, c.sub) for c in got.cells] == [(1, None), (2, "a"), (3, "a"), (4, "a"), (2, "b"), (3, "b"), (4, "b")]
+    assert [c.order for c in got.cells] == list(range(1, 8)) and all(c.ink_ratio > 0 for c in got.cells[1:2])
+    assert _tidy_big_head(got, g, 94) is got
+
+
+def _cell(slot, y0, y1, kind="char", x0=0.0, x1=float(W), cx=None):
+    from open_guji_cv.impl.keben.row_boundaries import Cell
+    return Cell(slot=slot, y0=y0, y1=y1, x0=x0, x1=x1, kind=kind, gap_center=cx)
+
+
+def _pairs(g, n=5):
+    out = []
+    for k in range(n):
+        y = 94 * k
+        g[y + 20:y + 80, 40:50] = g[y + 20:y + 80, 140:150] = True
+        out += [_cell(k + 1, y, y + 94, "jiazhu_a", 95.0, W, 95.0), _cell(k + 1, y, y + 94, "jiazhu_b", 0.0, 95.0, 95.0)]
+    return out
+
+
+def test_tidy_drops_half_with_only_rule_fragments():
+    g = _col()
+    cells = _pairs(g)
+    g[94:188, 95:] = False
+    g[94:188, 184:187] = True                            # 第 2 格右半只剩界行残段
+    got = tidy_halves(cells, g, 0, W)
+    assert [(c.slot, c.sub) for c in got if c.slot == 2] == [(2, "b")] and len(got) == len(cells) - 1
+    assert tidy_halves(got, g, 0, W) is got
+
+
+def test_tidy_moves_seam_off_a_lone_small_char():
+    g = _col()
+    cells = _pairs(g)
+    g[94:188] = False
+    g[94 + 20:94 + 80, 20:80:8] = True                   # 第 2 格只有左行一个字，缝却落在 45
+    cells = [c if c.slot != 2 else _cell(2, c.y0, c.y1, c.kind, 45.0 if c.sub == "a" else 0.0, W if c.sub == "a" else 45.0, 45.0) for c in cells]
+    got = [c for c in tidy_halves(cells, g, 0, W) if c.slot == 2]
+    assert [(c.sub, c.x0, c.x1) for c in got] == [("b", 0, 95.0)]
+
+
+def test_gap_ink_goes_to_neighbour_foot_and_detached_top_bar():
+    g = _col(500)
+    g[20:110, 60:120] = True                             # 上邻小字，字脚伸到 110，格界在 94
+    _bars(g, 200, 340, 10)
+    up, head = _cell(1, 0.0, 94.0), _cell(2, 197.0, 345.0)
+    g[150:160, 40:150] = True                            # 字头断开的头一横
+    a, b = claim_head_gaps([up, head], {id(head)}, g, P)
+    assert 110 <= a.y1 <= 114 and 145 <= b.y0 <= 150
+    same = [_cell(1, 0.0, 115.0), _cell(2, 145.0, 345.0)]
+    assert claim_head_gaps(same, {id(same[1])}, g, P) is same
+
+
+def test_gap_frame_line_above_first_head_is_not_claimed():
+    g = _col(500)
+    g[20:23, 30:160] = True                              # 列首版框细线
+    _bars(g, 60, 200, 10)
+    cells = [_cell(1, 57.0, 200.0)]
+    assert claim_head_gaps(cells, {id(cells[0])}, g, P)[0].y0 == 57.0

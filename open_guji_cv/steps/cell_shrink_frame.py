@@ -1238,8 +1238,8 @@ def apply_frame_detect(ctx: RunContext, page: int, img: np.ndarray, cc: ColumnCe
     for gi, fi in enumerate(sorted(range(len(det.frames)), key=lambda i: (bool(det.frames[i].open_rec or det.frames[i].dash), det.frames[i].y0, det.frames[i].x0))):
         f = det.frames[fi]
         members = [inst for inst, _ in pairs if f.contains(*center(inst))]
-        if f.dash and len(members) < 2:
-            continue      # 虚线放宽找出的单格框，目视约七成是假框（字笔画拼的），不收
+        if f.dash and not f.strong_1c and len(members) < 2:
+            continue      # 虚线放宽找出的单格框，目视约七成是假框（字笔画拼的），不收（strong_1c 八边齐全强八角框除外）
         if members and all((int(i.idx) + 1) in jiazhu_pos for i in members):
             extra: dict = {}
             poly = _geom([(float(x), float(y)) for x, y in f.outline()]) if fp.geometry else None

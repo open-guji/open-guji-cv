@@ -26,6 +26,7 @@
 - 折线（格的 `seam_top`／`seam_bottom`、切点候选 `y`）：内存里每 x 一个 y（从 `content_x[0]` 起），产物 JSON 里存游程 `{"n", "runs": [[x, y], …]}`（2026-11-27 起，无损；旧产物的逐 x 表照读），直接读 JSON 用 `products.kinds.cells.seam_ys()` 展开。
 - 切分代码分层（`seg/` 原语、`impl/` 版式、书仓 `code/`）：[../参考/切分代码结构.md](../参考/切分代码结构.md)。
 - 相关设计：[row_boundaries_design](../design/row_boundaries_design.md)、[step3_touching_and_jiazhu](../design/step3_touching_and_jiazhu.md)、[peak_line_search](../design/peak_line_search.md)、[YOLO 列字数先验](../design/19-yolo-release列字数先验与全书评测-总设计.md)。
+- 结构评估与改法建议（候选池＋统一裁判，建议稿）：[../design/切分结构评估-2026-12-31.md](../design/切分结构评估-2026-12-31.md)。
 - 研发过程与负结果：[../经验/切分四步-研发记录.md](../经验/切分四步-研发记录.md)。
 
 ## 出口闸（2026-11-25）

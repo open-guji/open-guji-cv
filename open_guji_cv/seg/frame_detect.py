@@ -105,6 +105,7 @@ class Frame:
     dash: bool = False                 # `recall_dash` 那一遍（虚线／点线框）才找到的（同时 weak）；多格框才收，下游当「更弱」的框
     open_rec: str = ""                 # 按行段首尾位置补找的开口片（`seam_open`＋`open_recall`）：'top'＝上口开（接着上一行）、'bottom'＝下口开（接着下一行），另一端封口
     ends: tuple[bool, bool, tuple[float, float, float, float]] | None = None   # （上口开, 下口开, 上左／上右／下左／下右竖边覆盖率）：`seam_open` 开时才量，见 `frame_open_ends`
+    strong_1c: bool = False            # `exact_poly_erase` 下八边齐全的强单格八角框（如 註／漢），不因 `dash=True` 被下游 `len(members)<2` 误丢
 
     def outline(self) -> np.ndarray:
         a, b, c, d = self.ks
@@ -268,6 +269,8 @@ def detect_open_pieces(b: np.ndarray, x_lo: int, x_hi: int, cb: int, k: float, p
     def covered(half, ya, yb):
         for f in existing:
             if f.half == half and min(f.y1, yb) - max(f.y0, ya) > 0.3 * min(f.y1 - f.y0, yb - ya):
+                if p.exact_poly_erase and (yb - ya) >= 1.5 * (f.y1 - f.y0) and ya <= f.y0 + sc(12) and yb >= f.y1 - sc(12):
+                    continue
                 return True
         return False
 
@@ -558,13 +561,15 @@ def detect_shuming(b: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, cb
                         sm, so = (sr, sl) if hi_ == 0 else (sl, sr)
                         short = y1 - y0 < 1.3 * pitch
                         force = False
+                        strong_1c = False
                         if p.recall_dash > 0:         # 虚线放宽：中缝覆盖率落在放宽区间的只收多格框（单格短框证据太少，字笔画易拼出假框）
                             if ms[i] < p.recall_mid_cov_loose and short:
                                 continue
                             if top[y0] >= 0.9 and bot[i] >= 0.9 and min(tl[y0], tr[y0], bl[y1], br[y1]) >= 0.8 and y1 - y0 >= 1.3 * pitch:
                                 force = True          # 上下边与四角都强，中缝角断开不拦
                             elif p.exact_poly_erase and top[y0] >= 0.85 and bot[i] >= 0.85 and min(tl[y0], tr[y0], bl[y1], br[y1]) >= 0.70 and ms[i] >= 0.85 and so >= 0.40:
-                                force = True          # exact_poly_erase 下八边齐全的单格强八角框（如 註/紀），底角 1px 断开不拦（65 格基准 0 误报）
+                                force = True          # exact_poly_erase 下八边齐全的单格强八角框（如 註/漢），底角 1px 断开不拦（二轮实证 7/7 真框）
+                                strong_1c = True
                         if _DBG and _DBG[0] <= y0 <= _DBG[1] and _DBG[2] <= y1 <= _DBG[3] and _DBG[4] <= x0 <= _DBG[5]:
                             _eb = force or y1 >= cb - sc(25) or mcorner(y1, True, xl, hi_)
                             _et = force or y0 <= y_lo + sc(25) or mcorner(y0, False, xl, hi_)
@@ -595,7 +600,7 @@ def detect_shuming(b: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, cb
                         if not eb and y1 < cb - sc(45) and S.vcov(xl, y1 + sc(8), y1 + sc(40)) >= 0.6:
                             if not any(top[yy] >= 0.75 and mcorner(yy, False, xl, hi_) for yy in range(y1 + sc(6), min(H - sc(30), y1 + sc(36)), 2)):
                                 tent = True
-                        found.append((tot, x0, int(y0), x1, y1, kk, not tent, hi_))
+                        found.append((tot, x0, int(y0), x1, y1, kk, not tent, hi_, strong_1c))
                         if _DBG_FOUND is not None:
                             _DBG_FOUND.append((round(tot, 2), x0, int(y0), x1, y1, hi_, not tent))
                         if not tent:
@@ -629,13 +634,30 @@ def detect_shuming(b: np.ndarray, x_lo: int, x_hi: int, y_lo: int, y_hi: int, cb
             ovl = min(f[4], kk[4]) - max(f[2], kk[2])
             if ovl >= 0.6 * min(f[4] - f[2], kk[4] - kk[2]) and abs(f[2] - kk[2]) < sc(60) and abs(f[4] - kk[4]) < sc(60) and kk[0] - f[0] >= 0.3:
                 drop.add(i)
-    frames = [Frame(x0=kk[1], y0=kk[2], x1=kk[3], y1=kk[4], ks=kk[5], score=round(kk[0], 2), half=kk[7])
+    frames = [Frame(x0=kk[1], y0=kk[2], x1=kk[3], y1=kk[4], ks=kk[5], score=round(kk[0], 2), half=kk[7], strong_1c=bool(kk[8]))
               for i, kk in enumerate(keep) if i not in drop]
     if p.split_inner:
         frames = [g for fr in frames for g in _split_inner(fr, S, corner, pitch, ins, p)]
     if p.seam_open:
         frames = [dataclasses.replace(f, ends=frame_open_ends(b, f, k, cb, y_lo, p.open_thr)) for f in frames]
+        if p.exact_poly_erase:
+            frames = [_square_open_ks(f) for f in frames]
     return frames
+
+
+def _square_open_ks(f: Frame) -> Frame:
+    """开口端（直通版框线、无斜角，如 03:71:8:24a 漢）把对应两端斜角归零为直角，避免轮廓抹线切偏。"""
+    if not f.ends:
+        return f
+    top_o, bot_o, _ = f.ends
+    if not (top_o or bot_o):
+        return f
+    a, b, c, d = f.ks
+    if top_o:
+        a = b = 0
+    if bot_o:
+        c = d = 0
+    return dataclasses.replace(f, ks=(a, b, c, d))
 
 
 def _split_inner(fr: Frame, S: "_Scorer", corner, pitch: float, ins: int, p: FrameDetectParams) -> list[Frame]:
@@ -821,11 +843,12 @@ def erase_mask(b: np.ndarray, frames: list[Frame], circles: list[Circle], k: flo
         thr = max(p.thin_max * k, p.thin_rel * float(np.median(lts))) if lts else p.thin_max * k
         out &= thin <= thr
     if p.exact_poly_erase and frames:
-        # 整框八角轮廓环带抹线：严格不碰框内（dist_in > in_band）像素，仅在轮廓环带内用无膨胀距离变换
-        # 连通泛洪抹除框线与四斜角（厚笔画保持完整），外晕窄带（dist_out <= out_band）一并清净。
+        # 整框八角轮廓环带抹线：先把封口上下边吸附到真实细横线中心（±5px，消掉膨胀探测造成的 2–3px 偏移残边），
+        # 再严格不碰框内（dist_in > in_band）像素，仅在轮廓环带内用无膨胀距离变换连通泛洪抹除框线与四斜角。
         pe = np.zeros(b.shape, bool)
         for f in frames:
-            pe |= poly_erase_mask(b, f.outline(), k)
+            sf = _snap_frame_y(b, f, k)
+            pe |= poly_erase_mask(b, sf.outline(), k)
         if not circles:
             return pe
         # circles 仍沿用原圆环抹线逻辑，只替换 frames 部分
@@ -834,10 +857,53 @@ def erase_mask(b: np.ndarray, frames: list[Frame], circles: list[Circle], k: flo
     return out
 
 
+def _snap_frame_y(b: np.ndarray, f: Frame, k: float) -> Frame:
+    """将封口上下边（ks 之和 > 0）吸附到 ±5px 内最强细横线中心（厚度 <= 7k，覆盖 >= 0.55）。
+    开口端（如 bottom_open/top_open，ks 归零）或找不到细横线时保持原值不动。"""
+    H, W = b.shape
+    sc = lambda v: max(1, int(round(v * k)))    # noqa: E731
+    win = sc(5)
+    max_t = max(6, sc(7))
+    ny0, ny1 = f.y0, f.y1
+
+    def _snap_one(yy: int, ka: int, kb: int, is_top: bool) -> int:
+        if ka + kb <= 0:
+            return yy
+        xa, xb = max(0, f.x0 + max(ka, kb)), min(W, f.x1 - max(ka, kb))
+        if xb - xa < max(8, sc(16)):
+            return yy
+        lo, hi = max(0, yy - win), min(H, yy + win + 1)
+        span = xb - xa
+        covs = [(int((b[r, xa:xb] > 0).sum()), r) for r in range(lo, hi)]
+        if not covs:
+            return yy
+        best_c, best_r = max(covs)
+        if best_c < 0.55 * span:
+            return yy
+        ra = rb = best_r
+        while ra - 1 >= max(0, best_r - max_t) and int((b[ra - 1, xa:xb] > 0).sum()) >= 0.45 * span:
+            ra -= 1
+        while rb + 1 < min(H, best_r + max_t + 1) and int((b[rb + 1, xa:xb] > 0).sum()) >= 0.45 * span:
+            rb += 1
+        if rb - ra + 1 > max_t:
+            return yy
+        # 顶边取条带中心（不越出原 y0 太多）；底边同理
+        ctr = int(round((ra + rb) / 2.0))
+        return ctr
+
+    ny0 = _snap_one(f.y0, f.ks[0], f.ks[1], True)
+    ny1 = _snap_one(f.y1, f.ks[2], f.ks[3], False)
+    if ny1 - ny0 < max(12, sc(20)):
+        return f
+    if ny0 == f.y0 and ny1 == f.y1:
+        return f
+    return dataclasses.replace(f, y0=ny0, y1=ny1)
+
+
 def poly_erase_mask(b: np.ndarray, poly_pts: np.ndarray, k: float) -> np.ndarray:
     """按整框八角轮廓（`poly_pts`, Nx2 列图坐标）生成抹线掩膜（bool）。
 
-    - 严格保护框内区域（`dist_in > max(2.8, 3.6*k)`）：绝不抹任何一像素，避免误伤字笔画；
+    - 严格保护框内区域（`dist_in > max(3.6, 4.2*k)`）：绝不抹任何一像素，避免误伤字笔画；
     - 窄外晕（`0 < dist_out <= max(4.5, 6.0*k)`）：清掉贴外缘的框线墨迹；
     - 轮廓环带（含四个斜角交界）：以原始距离变换（不做 5×5 膨胀，免得斜角被误判为粗笔画）
       量本框自身线粗 `f_rad`，只沿贴着八角线的细墨连通泛洪，遇到伸入的粗字笔画自动停下。
@@ -852,18 +918,19 @@ def poly_erase_mask(b: np.ndarray, poly_pts: np.ndarray, k: float) -> np.ndarray
     dist_in = cv2.distanceTransform(inside, cv2.DIST_L2, 3)
     dist_out = cv2.distanceTransform(255 - inside, cv2.DIST_L2, 3)
 
-    in_band = max(3.2, 3.6 * k)
+    # distanceTransform 在边界像素本身值为 1.0，4.2*k 可完整覆盖吸附中心上下各 ~3px 的细横线
+    in_band = max(3.6, 4.2 * k)
     out_band = max(4.5, 6.0 * k)
     ring = ((dist_in <= in_band) & (inside > 0)) | ((dist_out <= out_band) & (inside == 0))
 
     ink = (b > 0).astype(np.uint8)
     dt_ink = cv2.distanceTransform(ink, cv2.DIST_L2, 3)
-    edge_sample = (ink > 0) & (dist_in <= max(2.8, 3.0 * k)) & (dist_out <= max(2.5, 3.0 * k))
+    edge_sample = (ink > 0) & (dist_in <= max(3.0, 3.4 * k)) & (dist_out <= max(2.8, 3.2 * k))
     f_rad = float(np.median(dt_ink[edge_sample])) if int(edge_sample.sum()) >= 20 else 1.5 * k
     stroke_rad_thr = max(f_rad * 1.45 + 0.6, 2.4 * k)
     thick_ink = (ink > 0) & (dt_ink >= stroke_rad_thr)
 
-    seed = (ink > 0) & (dist_in <= max(2.6, 2.8 * k)) & (dist_out <= max(2.8, 3.2 * k))
+    seed = (ink > 0) & (dist_in <= max(2.8, 3.2 * k)) & (dist_out <= max(2.8, 3.2 * k))
     allowed = (ink > 0) & ring & ~thick_ink
     _, lab = cv2.connectedComponents(allowed.astype(np.uint8), connectivity=8)
     seed_labs = np.unique(lab[seed])
@@ -904,7 +971,21 @@ def detect_column(img: np.ndarray, x_lo: float, x_hi: float, y_lo: float, y_hi: 
             def _ends(f):
                 t, bt, v = frame_open_ends(b, f, k, cb, int(max(0, y_lo - 10 * k)), p.open_thr)
                 return (t or f.open_rec == "top", bt or f.open_rec == "bottom", v)      # 补找时已按开口端验过竖边直通，开合按构造记
-            det.frames = det.frames + [dataclasses.replace(f, ends=_ends(f)) for f in extra]
+            extra = [dataclasses.replace(f, ends=_ends(f)) for f in extra]
+            if p.exact_poly_erase:
+                pad_s = max(1, int(round(12 * k)))
+                det.frames = [
+                    f for f in det.frames
+                    if not any(
+                        e.half == f.half
+                        and (e.y1 - e.y0) >= 1.5 * (f.y1 - f.y0)
+                        and e.y0 <= f.y0 + pad_s
+                        and e.y1 >= f.y1 - pad_s
+                        for e in extra
+                    )
+                ]
+                extra = [_square_open_ks(f) for f in extra]
+            det.frames = det.frames + extra
     if p.circle:
         det.circles = detect_circles(g, b, k, p)
     if det.frames or det.circles:
