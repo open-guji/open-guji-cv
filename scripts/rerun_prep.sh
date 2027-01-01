@@ -199,6 +199,22 @@ if [ "$GITMODE" = 1 ] && [ -d "$WS/config/corpus-pack" ]; then
     fi
   fi
 fi
+# 旧 cv（没有 workspace.git_marker，如 v0.10.59）不认 git 模式：借底库（corpus-base）、借字形库、钉语料都要 .central.json，没有就报「没迁到中心库」。
+# 兜底：本机给书仓放 .central.json（进 .git/info/exclude，不提交），并把数据目录 $DDIR/$WSID 指向书仓本身——旧 cv 读数据目录就读到书仓里的册 yaml、配置、钉子。
+# 数据目录里若已有旧的真目录（切 git 前的残留）先改名让开，不删；不放过这种残留，否则旧 cv 会读到过期数据。
+if [ "$GITMODE" = 1 ] && [ -n "$WSID" ] && ! "$PY" -c "from open_guji_cv.core.workspace import git_marker" 2>/dev/null; then
+  if [ -e "$DDIR/$WSID" ] && [ ! -L "$DDIR/$WSID" ]; then
+    mv "$DDIR/$WSID" "$DDIR/$WSID.pre-git.$$" && echo "旧数据目录 $DDIR/$WSID 已改名 $WSID.pre-git.$$（git 模式以书仓为准）"
+  fi
+  mkdir -p "$DDIR" && ln -sfn "$(cd "$WS" && pwd -P)" "$DDIR/$WSID"
+  if [ ! -e "$WS/.central.json" ]; then
+    printf '{"ws": "%s", "branch": "%s"}\n' "$WSID" "${GUJI_DATA_BRANCH:-main}" > "$WS/.central.json"
+    if [ -d "$WS/.git" ] && ! grep -qx '/.central.json' "$WS/.git/info/exclude" 2>/dev/null; then
+      mkdir -p "$WS/.git/info" && echo '/.central.json' >> "$WS/.git/info/exclude"
+    fi
+  fi
+  echo "git 模式 + 旧 cv（无 git_marker）：数据目录 $DDIR/$WSID → 书仓，放本机 .central.json"
+fi
 # 文意 L2／L3 自检（2026-10-31，A24 查「ctx_l2 没挂上、裁定 no_api_key」）：venv 有没有 anthropic，密钥有没有，L2 小头落没落
 if "$PY" -c "import anthropic" 2>/dev/null; then echo "自检 anthropic：可导入"
 else echo "⚠️ 自检 anthropic：装不上（llm 依赖缺）；有密钥时 L3 会按无密钥弃权，试着补装"
