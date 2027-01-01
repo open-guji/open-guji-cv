@@ -53,6 +53,17 @@ def _load_override(path: Path) -> tuple[str, ModuleType] | None:
     return sha12, mod
 
 
+def override_fingerprint(ws_root: str | Path | None) -> str:
+    """Return `sha256[:12]` of `<ws_root>/admit_override.py`, or `""` if absent (read-only helper)."""
+    if not ws_root:
+        return ""
+    p = Path(ws_root) / OVERRIDE_FILENAME
+    try:
+        return hashlib.sha256(p.read_bytes()).hexdigest()[:12] if p.is_file() else ""
+    except OSError:
+        return ""
+
+
 def _is_locked(rec, *, evict_rv, human_skip, ai_veto, os_claims) -> bool:
     if getattr(rec, "admit", False) or getattr(rec, "excluded", False):
         return True
