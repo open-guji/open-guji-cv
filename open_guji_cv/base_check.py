@@ -70,6 +70,9 @@ def predicted_sizes(ctx, page: int) -> dict[int, tuple[int, int]]:
     from .steps.column_warp import ColumnWarpStep
     step = ColumnWarpStep()
     p = ctx.params_for(step)
+    gate = ctx.product("border_detect_gate_manifest", page)
+    if getattr(gate, "page_type_policy", None) == "skip":
+        return {}      # 同 `ColumnWarpStep.run_page`：闸 1 判这页无正文栏格，产物就是空列表；不跳就把现算的列全当「多出来的」（CV0 01-01，全上古 001 八页误拦）
     _gray, _borders, wins = step._windows(ctx, page)
     out: dict[int, tuple[int, int]] = {}
     for w in wins:
