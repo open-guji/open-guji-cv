@@ -434,6 +434,7 @@ def _same_content(a: Event, b: Event) -> bool:
 
 #: `EventLog.read_cached` 的解析结果：批次文件路径 → [(大小, mtime_ns), 事件列表, 过闸结果]。
 #: 过闸结果 `(册 yaml 目录, {册: 当时的 (source_rev, source_rev_compat)}, 采信的事件, 丢掉的条数)`，见 `_gate_cached`。
+_NO_EVENTS: list = []   # 只读，见 `EventLog._read_cached`
 _READ_CACHE: dict[str, list] = {}
 
 #: `EventLog._decision_events` 的缓存：feedback 根 → (各决定文件签名, {<safe_batch>.jsonl: [Event]})。
@@ -532,6 +533,9 @@ class EventLog:
         """本地全部决定还原成 `Event`，按 `<safe_batch>.jsonl` 分组。按各决定文件的 (大小, mtime_ns) 缓存；返回共享对象，只读。"""
         if not self._uses_decisions:
             return {}
+        ps = getattr(self, "_pass", None)
+        if ps is not None and "dec" in ps:
+            return ps["dec"]          # `cached_parts` 一遍之内决定文件只核一次（以前每批核两次，汉书 112 批）
         from ..core.decision_rows import decision_events_by_file_name, decision_files, decision_files_sig
         sig = decision_files_sig(self.root)            # 每个文件只 stat 一次、不建 Path（2026-12-17）
         key = str(self.root)
@@ -541,12 +545,17 @@ class EventLog:
             grouped = decision_events_by_file_name(self.root, files) if files else {}
             hit = (sig, {name: [Event.model_validate(e) for _f, e in evs] for name, evs in grouped.items()})
             _DECISION_CACHE[key] = hit
+        if ps is not None:
+            ps["dec"], ps["dsig"] = hit[1], hit[0]
         return hit[1]
 
     def _decision_sig(self) -> tuple:
         if not self._uses_decisions:
             return ()
         self._decision_events()
+        ps = getattr(self, "_pass", None)
+        if ps is not None and "dsig" in ps:
+            return ps["dsig"]
         hit = _DECISION_CACHE.get(str(self.root))
         return hit[0] if hit else ()
 
@@ -803,7 +812,7 @@ class EventLog:
             fsig = None
         dsig = self._decision_sig()
         if fsig is None and (not self._uses_decisions or f"{self.safe_batch_name(batch)}.jsonl" not in self._decision_events()):
-            return []
+            return _NO_EVENTS     # 共享的空表（只读）：`cached_parts` 的调用方拿列表身份当「没变」的记号
         key, sig = str(path), (fsig, dsig)
         hit = _READ_CACHE.get(key)
         if hit is None or hit[0] != sig:
@@ -819,6 +828,11 @@ class EventLog:
         有一册变了（换图源刚切了 yaml）就整批重判。rev 本身按 yaml 的 (mtime, 大小) 缓存，问一遍只 stat。
         `allow_u=True` 时缓存键另含 `allow_u` 与各册身份账签名（见 `RevGate.sig`）；关时签名形状不变。"""
         gate = self._rev_gate(books_dir)
+        ps = getattr(self, "_pass", None)
+        if ps is not None:
+            gs = ps["gsig"].setdefault((str(gate.books_dir), gate.allow_u), {})
+            _sig0 = gate.sig
+            gate.sig = lambda b: gs[b] if b in gs else gs.setdefault(b, _sig0(b))   # 本实例专用，判完即弃
         memo = hit[2]
         if gate.allow_u:
             hit_ok = (memo is not None and len(memo) == 5 and memo[0] == gate.books_dir
@@ -842,10 +856,20 @@ class EventLog:
 
     def iter_all_cached(self) -> Iterator[Event]:
         """`iter_all()` 的缓存版，规矩同 `read_cached()`：只读。"""
+        for part in self.cached_parts():
+            yield from part
+
+    def cached_parts(self) -> list[list[Event]]:
+        """逐批的过闸结果（`_read_cached`，**共享对象**，只读）。文件与各册 rev 都没变时，同一批每次给回同一个列表对象，
+        调用方可以拿列表的身份当「这批没变」的记号（`bindings._book_events`，CV0 2027-01-01）。"""
         from ..core.event_files import sibling_books_dir
         books_dir = sibling_books_dir(self.events_dir)      # 一遍只找一次（每批都一样）
-        for b in self.batches():
-            yield from self._read_cached(b, books_dir)
+        # 一遍之内：决定文件签名、各册判据（册 yaml rev、身份账签名）各只核一次，不再每批重核（CV0 2027-01-01）
+        self._pass = {"gsig": {}}
+        try:
+            return [self._read_cached(b, books_dir) for b in self.batches()]
+        finally:
+            self._pass = None
 
     def latest_seq(self, batch: str) -> int:
         evs = self.read(batch, raw=True)
