@@ -225,6 +225,17 @@ def embed_lib_cached(net, model_path: str, patches: list, batch: int = 512) -> n
             q.unlink(missing_ok=True)
     except Exception:  # noqa: BLE001
         perf.count("lib_emb.save_error")
+    try:  # 探针（perf/lib-emb-sha，不合 dev）：两机逐位比对用
+        import torch as _t
+        _cpu = open("/proc/cpuinfo").read()
+        _mn = next((l.split(":", 1)[1].strip() for l in _cpu.splitlines() if l.startswith("model name")), "?")
+        _fl = next((l.split(":", 1)[1].strip() for l in _cpu.splitlines() if l.startswith("flags")), "")
+        perf.count("lib_emb.sha:" + hashlib.sha1(np.ascontiguousarray(E).tobytes()).hexdigest()[:16])
+        perf.count("lib_emb.cpu:" + _mn[:60])
+        perf.count("lib_emb.isa:" + hashlib.sha1(_fl.encode()).hexdigest()[:12])
+        perf.count("lib_emb.torch:" + _t.__version__)
+    except Exception:  # noqa: BLE001
+        perf.count("lib_emb.probe_error")
     return E
 
 
