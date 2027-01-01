@@ -446,6 +446,11 @@ def _self_payload(step: Step, book: BookSpec, ph: str) -> dict:
     tok = step_pin_token(step.spec.id, book)
     if tok:
         payload["corpus"] = tok
+    # 书仓放行钩子 `admit_override.py`（2027-01-01）：只给 char_decide、且书仓有这个文件的册加键，没有的册指纹逐位不变。
+    from .admit_override_token import PAYLOAD_KEY, step_token
+    ov = step_token(step.spec.id)
+    if ov:
+        payload[PAYLOAD_KEY] = ov
     return payload
 
 
@@ -846,6 +851,20 @@ class Engine:
                 out.append(hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:24])
         return out
 
+    def _override_legacy_fp(self, step: Step, page: int) -> str | None:
+        """没有 `admit_override` 键的旧口径指纹；书仓脚本不在 `admit_override_token.LEGACY_SHAS` 里时 None（照常过期）。"""
+        from .admit_override_token import PAYLOAD_KEY, legacy_ok
+        if not legacy_ok(step.spec.id):
+            return None
+        ups = self.upstream_shas(step, page)
+        if ups is None:
+            return None
+        p = self._params(step)
+        payload = {**_self_payload(step, self.book, fp_params_hash(step, p)), "upstream": ups,
+                   **_page_tokens(step, self.book, page, p)}
+        payload.pop(PAYLOAD_KEY, None)
+        return _hash24(payload)
+
     def fp_match(self, step: Step, page: int, entry: ManifestEntry | None, fp: str | None) -> str | None:
         """条目指纹对不对得上：`"new"`＝新口径相符；`"legacy"`＝旧口径相符（过渡，算新鲜，跑批时就地改写）；None＝都不符。"""
         if entry is None or fp is None:
@@ -855,7 +874,10 @@ class Engine:
         lfp = self.legacy_fingerprint(step, page)
         if lfp is not None and entry.fingerprint == lfp:
             return "legacy"
-        return "legacy" if entry.fingerprint in self._seed_path_legacy_fps(step, page) else None
+        if entry.fingerprint in self._seed_path_legacy_fps(step, page):
+            return "legacy"
+        ofp = self._override_legacy_fp(step, page)
+        return "legacy" if ofp is not None and entry.fingerprint == ofp else None
 
     def _upgrade_entry(self, step: Step, page: int, entry: ManifestEntry, fp: str) -> None:
         """旧口径相符的条目就地改写成新口径指纹（产物、其余字段都不动）。"""
