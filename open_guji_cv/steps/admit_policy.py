@@ -10,8 +10,8 @@
 - 模式开关 `policy_mode()` 读取 `GUJI_ADMIT_POLICY_MODE`（`off|shadow|compat|engine_tight|engine`，缺省 `"engine"`）：
   - `"off"`：完全跳过，产物不写 `decision_trace`；
   - `"shadow"` / `"compat"`：与 `admit_score.final_gate` 100% 逐格等价，仅在有 trail / probes / risks / 分歧 / 未放行的格写紧凑 `evidence.decision_trace`；
-  - `"engine_tight"`：启用 4 层声明式策略裁决，仅落 `1→0` 收紧，`0→1` 候选记 `policy_suppressed_0_to_1` 与 `decision_trace` 备审；
-  - `"engine"`（缺省）：启用完整 4 层声明式策略裁决（`LOCKED_HOLD` → `HARD_VETO` → `COMBO_RULE` → `SOFT_RISK` vs `SUPPORT`，含 `0→1` 放宽）；已完成 `replace_align` 降为探针、早期通道疑问不误拦已放行格与 `engine` 拦截原因/兜底 `pending_reason` 修复；设 `GUJI_ADMIT_POLICY_MODE=compat` 或 `engine_tight` 可一键回退。
+  - `"engine_tight"`：启用 5 层正交策略裁决，仅落 `1→0` 收紧，`0→1` 候选记 `policy_suppressed_0_to_1` 与 `decision_trace` 备审；
+  - `"engine"`（缺省）：启用完整 5 层正交策略裁决（`L0 LOCKED_HOLD` → `L1 HARD_VETO` → `L2 clear_visual_identity` → `L3 COMBO_RULE / SOFT_RISK vs SUPPORT` → `L4 输出与附注`，含 `0→1` 放宽）；已完成 `replace_align` 降为探针、早期通道疑问不误拦已放行格与 `engine` 拦截原因/兜底 `pending_reason` 修复；设 `GUJI_ADMIT_POLICY_MODE=compat` 或 `engine_tight` 可一键回退。
 """
 from __future__ import annotations
 
@@ -884,7 +884,7 @@ def _evaluate_engine(
     mixed: bool = False,
     clear_vis: Optional[ClearVisualHit] = None,
 ) -> DecisionResult:
-    """严格 4 层求值：LOCKED_HOLD → HARD_VETO → COMBO_RULE → SOFT_RISK vs SUPPORT。"""
+    """严格 5 层正交求值：L0 LOCKED_HOLD → L1 HARD_VETO → L2 clear_visual_identity → L3 COMBO_RULE / SOFT_RISK vs SUPPORT → L4 输出。"""
     _locked_gates = frozenset(
         r.legacy_gate for r in rules if r.action == PolicyAction.LOCKED_HOLD and r.legacy_gate
     ) | frozenset(r.id for r in rules if r.action == PolicyAction.LOCKED_HOLD)
@@ -1193,7 +1193,7 @@ def decide_admit(
     mixed: bool = False,
     clear_vis: Optional[ClearVisualHit] = None,
 ) -> DecisionResult:
-    """放行接口：`mode="compat"|"compat_trail"|"shadow"` 严格重放 trail；`mode="engine_tight"` 只落 `1→0` 收紧；`mode="engine"` 启用完整 4 层声明式求值。"""
+    """放行接口：`mode="compat"|"compat_trail"|"shadow"` 严格重放 trail；`mode="engine_tight"` 只落 `1→0` 收紧；`mode="engine"` 启用完整 5 层正交求值。"""
     eff_pick = pick or pick_char(
         sig,
         current_char=current_char,
@@ -1383,7 +1383,7 @@ def apply_policy_page(
     - `off`：立即返回空 Counter，不碰产物；
     - `shadow` / `compat`：绝不改变 `rec.admit`/`rec.char`/`rec.channel`（100% 与 `admit_score.final_gate` 等价）；
     - `engine_tight`：仅落 `1→0` 收紧（`compat=True → engine=False`），抑制 `0→1` 放宽并计入 `policy_suppressed_0_to_1`；
-    - `engine`：按 4 层声明式策略结果完整写回 `rec.admit`/`rec.char`/`rec.channel`；
+    - `engine`：按 5 层正交策略结果完整写回 `rec.admit`/`rec.char`/`rec.channel`；
     - 可选 shadow `CalibratedScorecard`（显式传 `scorecard` 或设置 `GUJI_ADMIT_SCORER_PATH`）：只读打分，绝不改放行结果；
     - 仅在 `trail` / `probes` / `risks` 非空、`compat != shadow`、`not admit` 或 shadow scorer 与当前决策存在分歧时写 `evidence.decision_trace`。
     """
