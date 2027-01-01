@@ -188,6 +188,17 @@ locate_book_yaml() {  # 用法：locate_book_yaml <工作区> <册>；设 GITMOD
 }
 # <<< locate_book_yaml
 locate_book_yaml "$WS" "$VOL" || exit 1
+# git 模式书仓的语料清单在 config/corpus-pack/，旧 cv 的 pack_root 只认 <书仓>/corpus-pack/：在本机建软链（加进本地 exclude，不进书仓）
+if [ "$GITMODE" = 1 ] && [ -d "$WS/config/corpus-pack" ]; then
+  if [ -L "$WS/corpus-pack" ]; then :
+  elif [ -e "$WS/corpus-pack" ]; then echo "⚠️ $WS/corpus-pack 已有真实内容，不建软链（请核是不是旧目录）" >&2
+  else
+    ln -s config/corpus-pack "$WS/corpus-pack" && echo "git 模式：建软链 corpus-pack → config/corpus-pack（本机）"
+    if [ -d "$WS/.git" ] && ! grep -qx '/corpus-pack' "$WS/.git/info/exclude" 2>/dev/null; then
+      mkdir -p "$WS/.git/info" && echo '/corpus-pack' >> "$WS/.git/info/exclude"
+    fi
+  fi
+fi
 # 文意 L2／L3 自检（2026-10-31，A24 查「ctx_l2 没挂上、裁定 no_api_key」）：venv 有没有 anthropic，密钥有没有，L2 小头落没落
 if "$PY" -c "import anthropic" 2>/dev/null; then echo "自检 anthropic：可导入"
 else echo "⚠️ 自检 anthropic：装不上（llm 依赖缺）；有密钥时 L3 会按无密钥弃权，试着补装"

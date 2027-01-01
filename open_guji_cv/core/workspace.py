@@ -137,6 +137,32 @@ def central_marker(ws: Path | None = None) -> dict | None:
     return m
 
 
+def git_marker(ws: Path | None = None) -> dict | None:
+    """git 模式书仓（``workspace.yaml`` 顶格 ``storage: git``）没有 ``.central.json``，数据就在书仓里；
+    但借来的共享层（组配置、底库、码表、借字形库）仍按工作区号从中心库拉到 ``borrowed_root``。
+    返回 ``{ws, branch}``（ws 取 workspace.yaml 的 ``id``）；不是 git 模式返回 None。"""
+    import re
+    ws = ws if ws is not None else workspace_root()
+    if ws is None:
+        return None
+    try:
+        txt = (Path(ws) / "workspace.yaml").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    if not re.search(r"^storage:[ \t]*git\b", txt, re.M):
+        return None
+    m = re.search(r"^id:[ \t]*['\"]?([A-Za-z0-9._-]+)", txt, re.M)
+    if not m:
+        return None
+    return {"ws": m.group(1), "branch": os.environ.get("GUJI_DATA_BRANCH") or "main", "git": True}
+
+
+def borrow_marker(ws: Path | None = None) -> dict | None:
+    """借共享层用的工作区身份：迁到中心库的用 ``.central.json``，git 模式书仓用 ``git_marker``。
+    只管「借」；数据根 ``data_root`` 仍只认 ``.central.json``（git 模式数据根就是书仓自己）。"""
+    return central_marker(ws) or git_marker(ws)
+
+
 def active_branch(ws: Path | None = None) -> str:
     """当前工作区读写的中心库分支：``GUJI_DATA_BRANCH`` > 标记里的 > main。"""
     m = central_marker(ws)
@@ -173,7 +199,7 @@ def resolve_borrow(entry: str, ws: Path) -> Path:
     迁过的工作区写中心库工作区名（``siku-zongmu``、``glyphlib-qkp-v1``）→ 借库只读副本；
     写路径的（旧布局，绝对或相对工作区根）照旧当路径。"""
     ws = Path(ws)
-    m = central_marker(ws)
+    m = borrow_marker(ws)
     if m and _CENTRAL_NAME.match(entry) and not (ws / entry).exists():
         return borrowed_root(entry, str(m.get("branch") or "main")) / "output" / "glyph_store"
     p = Path(entry).expanduser()

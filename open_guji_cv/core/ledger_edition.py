@@ -30,8 +30,8 @@ def book_key(vol: str) -> str | None:
     if bid:
         return str(bid)
     try:
-        from .workspace import central_marker
-        m = central_marker() or {}
+        from .workspace import borrow_marker
+        m = borrow_marker() or {}
     except Exception:            # noqa: BLE001
         m = {}
     return str(m["ws"]) if m.get("ws") else None
