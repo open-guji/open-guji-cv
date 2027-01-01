@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util  # noqa: F401  下面函数里 `import importlib` 后用 importlib.util.find_spec，靠这里先载入子模块
 import inspect
+import os
 import numpy as np
 from types import SimpleNamespace
 from typing import Literal
@@ -27,6 +28,7 @@ from ..seg.profile import frame_only_edge_cells as _frame_only_edge_cells, end_b
 from ..impl.keben.row_grid import fit_page_grids
 from ..seg.end_ink import END_FRAME_MARGIN, end_ink_rows
 from ..impl.keben import boundary_net as _bnet
+from ..seg import arbiter as _arb    # 不进 code_deps：只在 `arbiter` 开着或记影子时调，改判据升 ARBITER_REV 让开了的书判过期
 from ..seg import big_head as _big_head    # 不进 code_deps：只在 `big_head` 开着时调，改它由 big_head_rev 让开了的书判过期
 from ..impl.keben.row_boundaries import slot_mask_from_occupied, _thin_bar, ROW_SPLIT_FLAG, YI_LISTEND_MAX_W, YI_LISTEND_MID
 from .row_segment_params import (  # noqa: E402,F401  —— 向后兼容 re-export
@@ -1300,6 +1302,8 @@ class _ColumnCut:
                 self._pick()
                 self._mend()
                 self._veto_tall()
+            if self.pg.p.arbiter or self.pg.trace is not None:
+                self._arbitrate()
             self._adopt()
         if not self._fallback():
             return
@@ -1877,6 +1881,76 @@ class _ColumnCut:
                         and (tall_max_ >= 2.0 or (self.scores[i_off][0] <= self.scores[self.best][0]
                                                   and self.scores[i_off][3] <= self.scores[self.best][3])):
                     self.best = i_off
+
+    def _more_grids(self) -> list[tuple]:
+        """统一裁判另要的候选：不用整理本的两种、按闸抬头、少一格、多一格 → [(结果, 抬头级数, 顶部余量, 有字格位, 来历, 格数)]。"""
+        pg = self.pg
+        n, gc, occ = self.n_body_col, self.gc, self.cands[0][3]
+        have = {c[4] for c in self.cands}
+        out = []
+        if "layout_off" not in have:
+            out.append((self._try(n, (self.gate_raised, gc.top_slack, {}, None, None)), self.gate_raised, gc.top_slack, occ, "layout_off", n))
+        if self.gate_raised:
+            out.append((self._try(n, (0, gc.top_slack, {}, None, None)), 0, gc.top_slack, occ, "layout_off（不抬头）", n))
+        if self.n_raised_col == 0 and n > 2 and max(occ, default=0) <= n:
+            occ_f = {s for s in occ if s < n}
+            if len(occ) - len(occ_f) <= 1:
+                out.append((self._try(n - 1, (0, self.top_slack) + self._lkw(self.lay, occ_f, n - 1, 0)), 0, self.top_slack, occ_f, "minus_one", n - 1))
+        if n < (pg.n_body or 0) + 1:
+            out.append((self._try(n + 1, (0, gc.top_slack, {}, None, None)), 0, gc.top_slack, occ, "layout_off（多一格）", n + 1))
+        out = [c for c in out if c[0] is not None]
+        for c in out:                                       # 列端的框线、碎墨记空，同现有候选（见 `_weigh`）
+            self._junk(c[0], c[3], gc.content_x, INK_THRESHOLD, pg.gate.period, self.in_seal if c[3] else self.in_seal_j, pg._seal_impl.GAP_SLOTS_EMPTY)
+        return out
+
+    def _arbitrate(self) -> None:
+        """统一裁判（`seg/arbiter`）：现有候选加 `_more_grids`，一个代价挑。先精修再打分：粗分最好的几套带折线与判官重切后再比。
+
+        `arbiter` 关着只记影子（`pg.trace`），不动任何会进产物的东西。大印压着列首的列弃权（印泥会当成墨）。"""
+        pg = self.pg
+        legacy = self.best
+        base_occ = self.cands[0][3]
+        pool = [(*c[:5], self.n_body_col) for c in self.cands] + self._more_grids()
+        ink = _arb.Ink(self.img, pg.gate.period, INK_THRESHOLD)
+        rough = [_arb.cost(ink, c[0].cells, base_occ)[0] for c in pool]
+        order = sorted(range(len(pool)), key=lambda i: (rough[i], i))
+        kept = list(self.bnet_flags)
+        done, fine, seen = {}, {}, set()
+        for i in [legacy, *order]:                       # 现行选的先精修；它已经够好就不比了（精修要跑字主网，贵）
+            key = tuple((c_.slot, c_.kind, c_.sub, round(c_.y0), round(c_.y1)) for c_ in pool[i][0].cells)
+            if key in seen or len(done) > _arb.FINALISTS:
+                continue
+            seen.add(key)
+            done[i] = self._finalize(pool[i][0]).cells
+            fine[i] = _arb.cost(ink, done[i], base_occ)
+            if i == legacy and fine[i][0] <= _arb.GOOD_ENOUGH:
+                break
+        self.bnet_flags[:] = kept
+        pick = min(fine, key=lambda i: (fine[i][0], i))
+        if fine[legacy][0] - fine[pick][0] < _arb.MARGIN:
+            pick = legacy
+        if self.stained:
+            pick = legacy
+        if pg.trace is not None:
+            pg.trace.append({"col": self.gc.col, "rev": _arb.ARBITER_REV, "legacy": legacy, "pick": pick, "stained": bool(self.stained),
+                             "occ": sorted(base_occ), "period": pg.gate.period,
+                             "cands": [{"why": c[4], "n": c[5], "raised": c[1], "rough": rough[i], "score": list(self.scores[i]) if i < len(self.scores) else None,
+                                        **({"cost": fine[i][0], "parts": {k: v for k, v in fine[i][1].items() if v},
+                                            "cells": [[c_.slot, c_.kind, c_.y0, c_.y1, c_.sub] for c_ in done[i]]} if i in fine else {})}
+                                       for i, c in enumerate(pool)]})
+        if not pg.p.arbiter or pick == legacy:
+            return
+        res, n_r, t_s, occ, why, n = pool[pick]
+        if pick >= len(self.cands):
+            self.cands.append((res, n_r, t_s, occ, "layout_off" if why.startswith("layout_off") else why))
+            self.junk.append(0)
+            self.scores.append(self._score(self.cands[-1]))
+            pick = len(self.cands) - 1
+        self.best = pick
+        if n != self.n_body_col:
+            self.n_body_col = n
+            self.base = dict(self.base, n_body_slots=n)
+        self.prior_flags.append(f"{_arb.FLAG}：{pool[legacy][4] or '原表'} {fine[legacy][0]} → {why or '原表'} {min(v[0] for v in fine.values())}")
 
     def _adopt(self) -> None:
         """采用中选的候选，记旗。"""
@@ -2499,7 +2573,9 @@ class RowSegmentStep(Step):
             grids = fit_page_grids(grid_cols, gate.period, INK_THRESHOLD)
         out: list[ColumnCells] = []
         alt_out: list[ColumnCells] = []
+        trace = [] if os.environ.get("GUJI_ROW_TRACE") else None      # 统一裁判的影子记录：只写旁车，不进产物
         pg = SimpleNamespace(
+            trace=trace,
             NONUNIFORM_LAM=NONUNIFORM_LAM, RB=RB, _dense_rows=_dense_rows, _edge_fo_hook=_edge_fo_hook,
             _forced_jz_net_veto=_forced_jz_net_veto, _jiazhu_seam_snap=_jiazhu_seam_snap, _legacy_qtw=_legacy_qtw,
             _seal_impl=_seal_impl, _sig=_sig, _step_impl=_step_impl, _straight_seam_ink=_straight_seam_ink,
@@ -2512,6 +2588,8 @@ class RowSegmentStep(Step):
             segment_column=segment_column, step_notes=step_notes, wins=wins)
         for gc in gate.columns:
             _ColumnCut(pg, gc).run()
+        if trace:
+            _arb.write_trace(os.environ["GUJI_ROW_TRACE"], ctx.book.id, page, trace)
         pc = PageCells(page=page, period=gate.period, ref_w=gate.ref_w, columns=out)
         replaced: set[int] = set()
 

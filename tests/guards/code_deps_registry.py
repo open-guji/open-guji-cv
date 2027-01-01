@@ -52,6 +52,9 @@ NOT_IN_FP: dict[tuple[str, str], str] = {
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.big_head"):
         "只在 big_head 开时把字典字头大字的相邻两格并成一格（cv#2726，GM1，缺省 False＝关，参数不进 dump，故关时产物逐字节不变，已登 code_equiv）；"
         "开着时参数 dump 带 big_head_rev（seg.big_head.BIG_HEAD_REV），改并格判据须升这个号才让开了的书判过期",
+    ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.arbiter"):
+        "只在 arbiter 开时用一个代价替现行改判挑格网（缺省 False＝关，参数不进 dump），或设了 GUJI_ROW_TRACE 时把它会选哪套记到旁车；两种都不开时不调，产物逐字节不变，已登 code_equiv；"
+        "开着时参数 dump 带 arbiter_rev（seg.arbiter.ARBITER_REV），改判据或权重须升这个号才让开了的书判过期",
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.varpitch"):
         "只在 col_varpitch 开时为候选池生成列内变距格网候选（缺省 False＝关，参数不进 dump，故关时产物逐字节不变，已登 code_equiv）；"
         "开着时参数 dump 带 varpitch_rev（seg.varpitch.VARPITCH_REV），改判据须升这个号才让开了的书判过期",
