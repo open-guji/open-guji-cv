@@ -464,6 +464,9 @@ def ctx_override(
     """
     if sig.source.ruling_class in ("user", "member"):
         return None
+    # 251,164 格审计（三大规则真实准确率审计-2026-12-26）：收紧后的 pair_clf_oppose 查准率 100% (1/1, 0 误报)
+    if "risk:pair_clf_oppose" in sig.risks:
+        return None
     cand = sig.candidates
     lay, p = cand.ctx.layered_char, cand.ctx.layered_p
     if not lay or p is None or not pick.char:
@@ -710,6 +713,13 @@ def clear_visual_identity(
     lib_top = c.lib_top
     if not lib_top or c.lib_is_borrowed or c.lib_guard is not None:
         return None
+    # 多书审计（库来源level污染审计-2026-12-26）：("human","ai")=65,503 行、active 撤回=363 行；
+    # 但 maijing/hanshu/sgz 中 auto 占 39%~81%、skzm 旧包 missing 占 96%，故只拦 ai/voided，不误杀 auto/missing。
+    if c.lib_origin in ("ai", "voided"):
+        return None
+    # 史记 11-19 抽查 verdict=="diff" 11/11 为坏格（与 lib_backfill.select 口径一致）
+    if c.lib_verdict == "diff":
+        return None
     if c.lib_img_self and ((c.lib_top_cand_id and c.lib_top_cand_id in c.lib_img_self)
                            or (c.lib_matched_id and c.lib_matched_id in c.lib_img_self)):
         return None
@@ -718,6 +728,10 @@ def clear_visual_identity(
     if c.lib_gap is None or c.lib_gap < CLEAR_VIS_GAP_MIN:
         return None
     if c.lib_wmax is None or c.lib_wmax > CLEAR_VIS_WMAX_VAR:
+        return None
+
+    # 收紧后的 pair_clf_oppose（251,164 格查准率 100%, 1/1, 0 误报）不得被 L2 短路绕过
+    if "risk:pair_clf_oppose" in sig.risks:
         return None
 
     # shadow_veto 反对 lib_top 时严禁绕过；仅当 shadow_veto 反对旧错字、赞成 lib_top 时放行
