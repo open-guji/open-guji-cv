@@ -72,6 +72,51 @@ def env_tag() -> str:
     return _ENV_TAG
 
 
+#: 跨执行机共用（2027-01-01 方案「整库嵌入缓存跨执行机共用」）：pipeline 自己不联网，由 manager 注册取法与推法
+#: （同 `core.derived.FETCHER` 的做法）。`REMOTE_GET(name, dest) -> bool`：把别的机器存的 `<name>`（逐行缓存文件名，
+#: tag 已含权重、嵌入代码、torch、CPU 指令集、批大小）取到 `dest`，取不到、核不过返回 False。
+#: `REMOTE_PUT(name, path, rows) -> None`：把本机这份推上去。两者都可以不注册（照旧只用本机缓存）；出错一律不挡。
+REMOTE_GET = None
+REMOTE_PUT = None
+#: 本次新算的行占全部行的比例不到这个就不推（免得每单都整份重推）
+_PUSH_MIN_NEW = 0.01
+
+
+def _remote_fetch(rf: Path) -> None:
+    """本机没有逐行缓存文件时，试着从别的机器取一份（取回后照本机文件一样核形状，不对就丢掉）。"""
+    if REMOTE_GET is None or rf.is_file():
+        return
+    from ..core import perf
+    try:
+        rf.parent.mkdir(parents=True, exist_ok=True)
+        tmp = rf.with_suffix(".remote.tmp")
+        if REMOTE_GET(rf.name, tmp) and tmp.is_file():
+            with np.load(tmp, allow_pickle=False) as z:
+                K, E = z["keys"], z["emb"]
+            if E.ndim == 2 and E.shape[1] == 128 and E.dtype == np.float32 and K.dtype == np.dtype("S20") and len(K) == len(E):
+                tmp.replace(rf)
+                perf.count("lib_emb.remote_hit")
+                perf.count("lib_emb.remote_rows", len(K))
+                return
+            perf.count("lib_emb.remote_bad")
+        else:
+            perf.count("lib_emb.remote_miss")
+        tmp.unlink(missing_ok=True)
+    except Exception:  # noqa: BLE001 —— 取不到就本机现算
+        perf.count("lib_emb.remote_error")
+
+
+def _remote_push(rf: Path, rows: int, new: int) -> None:
+    if REMOTE_PUT is None or not rf.is_file() or new < max(1, _PUSH_MIN_NEW * rows):
+        return
+    from ..core import perf
+    try:
+        REMOTE_PUT(rf.name, rf, rows)
+        perf.count("lib_emb.remote_put")
+    except Exception:  # noqa: BLE001
+        perf.count("lib_emb.remote_put_error")
+
+
 def _rows_path(d: Path, model_sha: str, batch: int) -> Path:
     """逐行缓存：一个 `.npz`（keys S20＋emb float32），键和向量在同一个文件里，原子替换，不会配错对。"""
     tag = hashlib.sha1(f"v2|{model_sha}|{env_tag()}|{batch}".encode()).hexdigest()[:16]
@@ -139,6 +184,7 @@ def _embed_full_chunks(net, patches: list, keys: list[bytes], d: Path, model_sha
     （批大小不同则不保证：1–8 张一批末位会差 1e-7，所以这里只认整批，尾批由调用方照原样现算。）"""
     import os
     rf = _rows_path(d, model_sha, batch)
+    _remote_fetch(rf)
     store: dict[bytes, int] = {}
     K = E = None
     try:
@@ -196,6 +242,7 @@ def _embed_full_chunks(net, patches: list, keys: list[bytes], d: Path, model_sha
             with open(tmp, "wb") as fh:
                 np.savez(fh, keys=newK, emb=newE)
             os.replace(tmp, rf)
+            _remote_push(rf, len(newK), len(miss))
             for q in rf.parent.glob("*.npy"):          # 旧版两文件格式（keys.npy／emb.npy，tag 不带代码与 CPU）不再读
                 q.unlink(missing_ok=True)
         except Exception:  # noqa: BLE001 —— 存不下只是下次再算
