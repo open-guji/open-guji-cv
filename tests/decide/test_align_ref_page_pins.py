@@ -221,6 +221,18 @@ def test_pin_map_row_offset_shifts_lines_and_window(tmp_path):
     assert "行偏移 -1" in pm.note
 
 
+def test_pin_map_extra_column_from_next_leaf_needs_its_text(tmp_path):
+    """拆页多带进邻叶一整列：字对得上顺延那一行才对；页边裁剩半列、认出乱字的仍算过了半叶。"""
+    body, corpus = _grid(tmp_path)
+    lines, _ = C.ref_lines(corpus)
+    for off, li in ((0, 16), (-1, 15)):
+        extra = lines[li].text
+        assert A._pin_map([(9, extra)], lines, 8, off, over_leaf=True).col_line == {9: li}
+        assert A._pin_map([(9, extra)], lines, 8, off).past_leaf == [9]                      # 缺省不认
+        pm = A._pin_map([(9, extra[:3] + "龘龘龘龘")], lines, 8, off, over_leaf=True)
+        assert not pm.col_line and pm.past_leaf == [9]
+
+
 def test_pinned_page_with_row_offset_aligns_shifted_leaf(tmp_path, monkeypatch):
     """整理本这一半叶的行界与页差一行：页上第 c 列是整理本 8+c 行；不带 row_offset 对不上，带了整页对上。"""
     body, corpus = _grid(tmp_path)

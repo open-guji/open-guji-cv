@@ -2378,10 +2378,12 @@ def _locate(carriers, lines, starts, text: str, corpus: str, grid: bool):
     return (pm, "") if pm.base is not None else (None, pm.note)
 
 
-def _pin_map(carriers, lines, base: int, row_offset: int = 0):
+def _pin_map(carriers, lines, base: int, row_offset: int = 0, over_leaf: bool = False):
     """页钉位 → `PageMap`：第 c 列对半叶头后第 c−1+`row_offset` 行（逐列本空列也留一行），不出本半叶
     （`row_offset≠0` 时半叶的行区间随之整体挪 `row_offset` 行，可跨到邻半叶）。
-    每列仍过 `map_columns` 同一道保险：这一列明显更像别的行就不认。"""
+    每列仍过 `map_columns` 同一道保险：这一列明显更像别的行就不认。
+    `over_leaf`（`coord_col_shift`）：拆页多带进邻叶一列的页，那一列按顺延的行看字，字对上了就照它对；
+    对不上的（页边裁剩半列、版心）仍记 `past_leaf`。"""
     from . import align_ref_coord as C
     heads = [i for i, ln in enumerate(lines) if ln.leaf_start]
     nxt = next((h for h in heads if h > base), len(lines)) + row_offset
@@ -2390,12 +2392,15 @@ def _pin_map(carriers, lines, base: int, row_offset: int = 0):
         li = base + col - 1 + row_offset
         if li < 0:
             continue
-        if li >= nxt:
+        if li >= nxt and not (over_leaf and li < len(lines)):
             out.past_leaf.append(col)
             continue
         own = C.line_sim(c, lines[li])
         other = max((C.line_sim(c, lines[l2]) for l2 in range(max(0, base - 9), min(len(lines), base + 18))
                      if l2 != li), default=0)
+        if li >= nxt and not (own >= C.COORD_OVER_LEAF_SIM and own >= 2 * other):
+            out.past_leaf.append(col)
+            continue
         if other >= own + 3 and other >= 2 * max(own, 1):
             continue
         out.col_line[col] = li
@@ -2624,7 +2629,7 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
     carrier, cols, carriers = _page_carriers(match, ocr, rare)
     grid = bool(lines) and any(ln.leaf_start for ln in lines[:50])
     if pin_line is not None and grid:
-        pm, why = _pin_map(carriers, lines, pin_line, pin_row_offset), ""
+        pm, why = _pin_map(carriers, lines, pin_line, pin_row_offset, over_leaf=col_shift), ""
         res.coord_note = pm.note
     else:
         pm, why = _locate(carriers, lines, starts, text, corpus, grid)
@@ -2640,7 +2645,7 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
         shift, nv = C.leaf_col_shift(carriers, lines, pm.base + pin_row_offset)
         if shift and col_shift and nv >= C.COORD_SHIFT_ADOPT_COLS:    # 够多列的字一致：照图挪过来对（人钉的偏移换图后会过期）
             k = pin_row_offset + shift
-            pm = _pin_map(carriers, lines, pm.base, k)
+            pm = _pin_map(carriers, lines, pm.base, k, over_leaf=True)
             res.coord_note = (pm.note + "；" if pin_line is not None else "") + f"整页错一列：{nv} 列的字要对整理本第 c{k:+d} 行，已照此对位" + (
                 f"（钉的行偏移 {pin_row_offset:+d} 已过期）" if pin_row_offset else "（疑拆页偏移）")
         elif shift and not pin_row_offset:                 # 整页错一列（多半拆页偏移）：不按错位硬配，整页退回并记专门原因
