@@ -29,6 +29,27 @@ RULE_FRAC = 0.95
 #: 重排后平均格高与页格高之比的合理范围
 PITCH_RANGE = (0.82, 1.15)
 
+#: `bar_only`：连着这么多行墨宽占到这个数算粗条；粗条上方这么多格高以内是那道细虚线；再往上墨宽低过这个数当霉点
+BAR_ROWS, BAR_FULL, BAR_LINE_GAP, BAR_SPECK = 3, 0.9, 0.28, 0.03
+
+
+def bar_only(gray: np.ndarray, span, content_x, period: float, ink_threshold: int = 128) -> bool:
+    """末格 `span` 里只有「细虚线＋粗条」两道版框：往下找到第一条满宽的粗条，条上沿 `BAR_LINE_GAP` 格高以内容得下那道虚线，
+    再往上到格顶一点墨都没有。细线断成虚线时每行墨宽只有三五成，`seg/profile.frame_only_edge_cells` 当它是字
+    （三國志 05:196:5、11:69:7，三史 6 万列里约 10 列，看图全是少分一格）。末字是「一」的不会中：它离粗条远。"""
+    x0, x1 = (int(content_x[0]), int(content_x[1])) if content_x else (0, gray.shape[1])
+    pad = max(2, int(0.07 * period))
+    y0 = max(0, int(span[0]) + 3)
+    row = (gray[y0:int(span[1] + 0.5 * period), max(0, x0 + pad):x1 - pad] < ink_threshold)
+    if row.shape[0] < BAR_ROWS or row.shape[1] < 10:
+        return False
+    row = row.mean(axis=1)
+    full = np.convolve(row >= BAR_FULL, np.ones(BAR_ROWS, int), "valid") == BAR_ROWS
+    if not full.any():
+        return False
+    up = int(np.argmax(full) - BAR_LINE_GAP * period)
+    return not (row[:max(up, 0)] > BAR_SPECK).any()
+
 
 def eligible(cells, tail_idx: int, occ, n_body: int) -> bool:
     """末格（按 y 排的最后一格）是框线格、其余格都有字、正文格号 1…N 齐全，且格位表说恰是 1…N 都有字（没有抬头）。

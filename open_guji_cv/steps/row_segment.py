@@ -2081,7 +2081,8 @@ class _ColumnCut:
             cs_tf = sorted(self.r.cells, key=lambda c_: c_.y0)
             bot_tf = self.r.bottom_bar_y if self.r.bottom_bar_y is not None else self.gc.border_bottom
             tail_hit = lambda ys_: max(_frame_only_edge_cells(g_tf, ys_, self.gc.content_x, self.gc.border_top, bot_tf, gate.period, INK_THRESHOLD,
-                                                              near_frac=p.frame_edge_near, rules=True), default=-1) == len(ys_) - 1
+                                                              near_frac=p.frame_edge_near, rules=True), default=-1) == len(ys_) - 1 \
+                or _tf.bar_only(g_tf, ys_[-1], self.gc.content_x, gate.period, INK_THRESHOLD)
             if tail_hit([(c_.y0, c_.y1) for c_ in cs_tf]) and _tf.eligible(self.r.cells, len(cs_tf) - 1, self.occ_tab, self.n_body_col):
                 b_tf = _tf.propose(g_tf, self.r.cells, gate.period, self.gc.content_x)
                 if b_tf is not None and tail_hit(list(zip(b_tf, b_tf[1:]))):      # 末格还是框线：末字墨止于这格上沿，再排一次
