@@ -1303,6 +1303,12 @@ def _ghost_u_jump_pass(ctx: RunContext, page: int, out: list,
     return n
 
 
+def _group_members(gid: str) -> frozenset:
+    from ..groups.registry import FLOW_GROUPS
+    g = FLOW_GROUPS.get(gid)
+    return frozenset(g.members) if g is not None else frozenset()
+
+
 def near_agree_pass(ctx: RunContext, page: int, out: list, p: SeedAdmitParams) -> int:
     """3b 近字组量形结论冲突闸（只降级，`SeedAdmitParams.near_agree_veto`，缺省开）。→ 降级格数。已放行、非人裁的格，放行字 c 在 3b `glyph_near`
     某近字组（`near_agree_groups`，缺省 ts＝土士）的候选里（`sims`），而该组**量形解法**（`near_agree_solvers`，缺省 bars＝上下横长比，
@@ -1331,7 +1337,9 @@ def near_agree_pass(ctx: RunContext, page: int, out: list, p: SeedAdmitParams) -
                 continue
             for mo in nr.methods or []:
                 ev = mo.evidence or {}
-                if "error" in ev or rec.char not in (mo.sims or {}):          # 放行字不在这个组的候选里：不是同组另一个字
+                # 3b 组外弃权（`why: out_of_group`）时 sims 空、解法留痕还在：本闸照旧按组员看，不因弃权少拦
+                among = mo.sims or (_group_members(nr.group) if ev.get("why") == "out_of_group" else {})
+                if "error" in ev or rec.char not in among:          # 放行字不在这个组的候选里：不是同组另一个字
                     continue
                 hit = next((s for s in (ev.get("solvers") or []) if len(s) >= 4 and s[3] == "agree" and s[0] in solvers and s[1]
                             and s[1] != rec.char and sem(s[1]) != sem(rec.char)), None)

@@ -39,6 +39,15 @@ def test_abstain_conflict_and_alt_cols_untouched():
     assert n == 0 and a.admit and b.admit and c.admit            # 3b 弃权／平局不算 agree；备选切法列 3b 没算，不判
 
 
+def test_out_of_group_abstain_still_vetoes():
+    """3b 组外弃权（3a 首位不在组里，sims 空）：解法留痕还在，放行字是组员时照旧拦；不是组员的不动。"""
+    a, b = _rec("b:1:1:7", "土"), _rec("b:1:1:8", "十")
+    nrs = [_nr("b:1:1:7", "ts", "士", sims={}), _nr("b:1:1:8", "ts", "士", sims={})]
+    for nr in nrs:
+        nr.methods[0].evidence.update(char=None, why="out_of_group")
+    assert near_agree_pass(_ctx(nrs), 1, [NS(col=1, chars=[a, b])], P) == 1 and not a.admit and b.admit
+
+
 def test_ids_solver_and_other_groups_not_counted():
     """ids（结构码）解法、未列的组（ss）不判：土／十 放对而 3b 说错的格不能退。"""
     a, b = _rec("b:1:1:7", "土"), _rec("b:1:1:8", "十")

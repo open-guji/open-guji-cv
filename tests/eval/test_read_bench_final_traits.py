@@ -124,7 +124,7 @@ def test_traits_run_and_score(tmp_path):
     m = r.metrics
     assert m["列端 n"] == 3 and m["卡·字 n"] == 1 and m["卡·cut 正例 n"] == 1 and m["卡·blank 正例 n"] == 1
     assert m["金标·border n"] == 2 and m["金标·residue n"] == 2 and "金标·residue 亮格中污点" in m
-    assert len(r.items) == 10
+    assert len(r.items) == 8          # 卡层 cut、blank 正例只计数，不进逐条对错（小图量不出）
     with pytest.raises(ValueError, match="不认的参数"):
         RB.traits_run(BenchCtx(RB.SIKU, ["01"], ctx.work, ctx.res, params={"bogus": 1}))
     rt = BenchCtx(RB.SIKU, ["01"], ctx.work, ctx.res, params={"cell_traits": {"residue_touch": True}})
