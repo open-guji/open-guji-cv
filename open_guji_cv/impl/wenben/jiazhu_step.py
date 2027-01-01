@@ -210,6 +210,24 @@ def _seg_end_fallback(ink: np.ndarray, top: int, end: int, cx: int, L: int, peri
     return e2
 
 
+#: 段下沿比该有的 L 格多出这么多格，才疑心把下面左右结构的正文字（「列」）当成了夹注
+GRID_END_OVER = 0.5
+
+
+def _seg_end_grid(ink: np.ndarray, by_slot: dict, s0: int, L: int, top: int, end: int, period: float) -> int | None:
+    """段下第一个正文字是左右结构（「列」，中间的缝正对着夹注缝）时，`_seg_end` 会把它并进夹注段（汉书 36:26:7）。
+    段比 L 格长出半格以上、而格网里下一格的顶附近（±0.12 格）正好有白行且位置对得上 L 格时，段到那里为止。"""
+    nxt = [c for c in by_slot.get(s0 + L, ()) if c.kind == "char"]
+    if not nxt or end - top <= (L + GRID_END_OVER) * period:
+        return None
+    y = min(c.y0 for c in nxt)
+    if abs(y - (top + L * period)) > 0.35 * period:
+        return None
+    a, b = max(0, int(y - 0.12 * period)), min(len(ink), int(y + 0.12 * period) + 1)
+    white = np.nonzero(~ink[a:b].any(axis=1))[0]
+    return None if not len(white) else a + int(white[np.argmin(np.abs(white + a - y))])
+
+
 def _char_runs(full: np.ndarray, y_top: int, merge: float, min_h: float) -> list[list[int]]:
     """整列横向投影从 y_top 往下的一段段墨：间隔短于 merge 的并起来，矮于 min_h 的扔掉（单位：行）。"""
     runs: list[list[int]] = []
@@ -475,6 +493,10 @@ def _restep(cells: list, col_gray: np.ndarray, content_x: tuple[float, float], p
             if e2 is not None:
                 flags.append(f"jiazhu_end_gap：段 {s0} 下沿按白行改到 y={e2}（原 {end}）")
                 end = e2
+        yg = _seg_end_grid(ink, by_slot, s0, L, top, end, period)
+        if yg is not None:
+            flags.append(f"jiazhu_end_grid：段 {s0} 下沿多出半格以上，按格网下一格的顶改到 y={yg}（原 {end}）")
+            end = yg
         if end - top > MAX_SEG_RATIO * L * period:
             return None, [f"jiazhu_step：段 {s0} 图上比 {L} 格长（Δ<0），退回"]
         plan.append((s0, L, top, end, cx, m_a, m_b))

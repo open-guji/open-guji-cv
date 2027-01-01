@@ -944,7 +944,8 @@ def refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
     orig = None
     if title_dp:
         spec = parse_ref(ref_line)
-        if width and spec and len(spec) == 1 and _noise_cell_refit(rc, ink, spec[0], width):
+        if width and spec and len(spec) == 1 and (_noise_cell_refit(rc, ink, spec[0], width)
+                                                 or _stain_cell_refit(rc, ink, spec[0], width)):
             return True
         if (spec and len(spec) == 1 and TITLE_DP_MIN_N <= spec[0] <= TITLE_DP_MAX_N and rc.items
                 and any(it.kind != "char" for it in rc.items)
@@ -1018,6 +1019,67 @@ def _noise_cell_refit(rc: RosterColumn, ink: np.ndarray, n: int, width: float) -
     return True
 
 
+#: 大印盖着的题名列：圆形开运算（直径 STAIN_OPEN × 列宽）后还剩的墨算笔画芯，印泥斑点基本没有芯。
+#: 一块的墨 ÷ 芯 ≥ STAIN_RATIO、且芯不到各块中位的 STAIN_CORE 倍＝整块印泥；按芯的带重切，带界放宽 STAIN_PAD × 列宽（补回被削的笔尖）。
+STAIN_OPEN, STAIN_RATIO, STAIN_CORE, STAIN_PAD, STAIN_GAP = 0.047, 4.0, 0.5, 0.05, 0.08
+
+
+def _stain_cell_refit(rc: RosterColumn, ink: np.ndarray, n: int, width: float) -> bool:
+    """题名列里有一块全是印泥（点子密、连成片，`_noise_cell_refit` 的去斑去不干净）：占掉一个名额，末两字就并成一块
+    （汉书 46、47、48、49、51、52 册 p2 第 3 列「漢蘭臺令史班固撰」，首块是印、「固撰」并一块）。按笔画芯的带重切成 n 块；
+    带多于 n、要劈的带不够高、或劈出的块没有芯，都不动。「一」这种墨少的字墨全是芯，不会当成印泥。"""
+    if not (TITLE_DP_MIN_N <= n <= TITLE_DP_MAX_N and len(rc.items) >= 3 and all(it.kind == "char" for it in rc.items)):
+        return False
+    raw = _strip_rules(ink)
+    k = max(3, int(round(STAIN_OPEN * width)) | 1)
+    r = k // 2
+    yy, xx = np.ogrid[-r:r + 1, -r:r + 1]
+    core = ndi.binary_opening(raw, structure=yy * yy + xx * xx <= r * r + r // 2)
+
+    def stains(spans: list[tuple[int, int]]) -> list[bool]:
+        cs = [int(core[a:b].sum()) for a, b in spans]
+        med = float(np.median(cs))
+        return [c < STAIN_CORE * med and int(raw[a:b].sum()) >= STAIN_RATIO * max(c, 1) for c, (a, b) in zip(cs, spans)]
+    if not any(stains([(int(it.y0), int(it.y1)) for it in rc.items])):
+        return False
+    bands = [(a, b) for a, b in _bands(core, max(1, int(STAIN_GAP * width)))]
+    bands = [bd for bd, st in zip(bands, stains(bands)) if not st and core[bd[0]:bd[1]].sum() >= STAIN_SMALL * width * width]
+    if not bands or len(bands) > n:
+        return False
+    hmed = float(np.median([b - a for a, b in bands]))
+    if sum(b - a >= 1.35 * hmed for a, b in bands) < n - len(bands):       # 缺的字要能从并在一起的高带里劈出来
+        return False
+    fit = _fit_count(core, [_tight_item(core, a, b) for a, b in bands], n)  # type: ignore[misc]
+    if fit is None or len(fit) != n:
+        return False
+    pad = int(STAIN_PAD * width)
+    lim = [0] + [(p.y1 + q.y0) // 2 for p, q in zip(fit, fit[1:])] + [raw.shape[0]]
+    for it, lo, hi in zip(fit, lim, lim[1:]):
+        it.y0, it.y1 = max(lo, it.y0 - pad), min(hi, it.y1 + pad)
+        it.x0, it.x1 = max(0, it.x0 - pad), min(raw.shape[1], it.x1 + pad)
+    rc.items = fit
+    _mark_refit(rc)
+    return True
+
+
+#: 列顶斜着的上版框残段（高过 `_strip_rules` 的 8 行，没抹掉）：高 ≤ TOP_RULE_H em、宽 ≥ TOP_RULE_ASPECT × 高、与下一块隔 ≥ TOP_RULE_GAP em。
+TOP_RULE_H, TOP_RULE_ASPECT, TOP_RULE_GAP = 0.25, 3.0, 0.5
+
+
+def _drop_top_rule(rc: RosterColumn, ref_line: str, em: float | None) -> bool:
+    """列里比整理本多一块、第一块是贴着列顶的扁横条（上版框残段）时丢掉它（汉书 01:61:3「列傳第十四」）。首字是一二三的列不碰。"""
+    its = sorted(rc.items, key=lambda it: it.y0)
+    first = re.sub(r"[\s　]", "", ref_line)[:1]
+    if not em or len(its) < 3 or first in set("一二三") | _FLAT_FREE:
+        return False
+    a, b = its[0], its[1]
+    h = a.y1 - a.y0
+    if not (a.y0 <= TOP_RULE_GAP * em and h <= TOP_RULE_H * em and a.x1 - a.x0 >= TOP_RULE_ASPECT * h and b.y0 - a.y1 >= TOP_RULE_GAP * em):
+        return False
+    rc.items = its[1:]
+    return True
+
+
 def _refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
                   chen_row: float | None = None, em: float | None = None, frag_fix: bool = False,
                   dense_refit: bool = False, title_dp: bool = False, title_dp_guard: bool = False) -> bool:
@@ -1036,6 +1098,10 @@ def _refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
     if not rc.items:
         return False
     ink = _strip_rules(ink)
+    if len(spec) == 1 and len(rc.items) == spec[0] + 1 and _drop_top_rule(rc, ref_line, em):
+        if len(rc.items) == spec[0] and not any(it.dense_guess for it in rc.items):
+            _mark_refit(rc)
+            return True
     top = min(it.y0 for it in rc.items)
     bottom = max(it.y1 for it in rc.items)
     all_char = all(it.kind == "char" for it in rc.items)
@@ -1069,9 +1135,12 @@ def _refit_column(rc: RosterColumn, ink: np.ndarray, ref_line: str,
             # 等分会把后面每条线都切偏；字距匀的列（07:2:7，按块凑会劈错块，两版只差 1 条）等分本来就对（2026-11-06，A22 转来）
             seg = [t for t in (_tight_item(ink, it.y0, it.y1) for it in rc.items) if t is not None]
             fit = _fit_count(ink, seg, spec[0]) if len(seg) == len(rc.items) else None
-            if fit is not None and (got is None or _cuts_in_blocks(fit, seg) + FIT_MARGIN <= _cuts_in_blocks(got, seg)):
+            # 「按段字距匀切」猜出来的块（dense_guess）不是看墨切出来的，等分的线压在它腰上不算切坏字
+            # （汉书 01:74:5「前漢書卷六十九」：前漢書卷粘成一带被猜成五块，等分切对了反而因为压着猜的块落选，書劈两格、六十并一格）
+            geo = [t for t, it in zip(seg, rc.items) if not it.dense_guess] if len(seg) == len(rc.items) else seg
+            if fit is not None and (got is None or _cuts_in_blocks(fit, geo) + FIT_MARGIN <= _cuts_in_blocks(got, geo)):
                 got = fit
-            elif (title_dp and fit is not None and got is not None and _cuts_in_blocks(fit, seg) <= _cuts_in_blocks(got, seg)
+            elif (title_dp and fit is not None and got is not None and _cuts_in_blocks(fit, geo) <= _cuts_in_blocks(got, geo)
                   and _h_outliers(fit) < _h_outliers(got)):
                 got = fit       # 题名列：等分版有超高／过矮格（臺劈两格、固撰并一格），按块凑的版没有，就用按块凑的（汉书 35 p64 职名行「漢蘭臺令史班固撰」）
         if title_dp and all_char and got is not None:
