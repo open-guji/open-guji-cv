@@ -200,8 +200,8 @@ def _sha_cached(p: Path) -> str:
 
 def _book_id(ws: Path) -> str:
     """工作区对应的书：中心库工作区名（``.central.json`` 的 ``ws``），没迁的用目录名。"""
-    from .workspace import central_marker
-    m = central_marker(Path(ws)) or {}
+    from .workspace import borrow_marker
+    m = borrow_marker(Path(ws)) or {}
     return str(m.get("ws") or Path(ws).name)
 
 

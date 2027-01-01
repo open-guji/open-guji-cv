@@ -173,8 +173,8 @@ def glyph_sources(book, ws: Path | None = None) -> dict:
         scope = str(x.get("scope") or "all") if isinstance(x, dict) else "all"
         pin = x.get("pin") if isinstance(x, dict) else None
         if pin:
-            from .workspace import borrowed_root, central_marker
-            br = str((central_marker(ws) or {}).get("branch") or "main")
+            from .workspace import borrow_marker, borrowed_root
+            br = str((borrow_marker(ws) or {}).get("branch") or "main")
             d = borrowed_root(f"{e}@g{pin}", br) / "output" / "glyph_store"
         else:
             d = resolve_borrow(e, ws)

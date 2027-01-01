@@ -188,6 +188,39 @@ locate_book_yaml() {  # 用法：locate_book_yaml <工作区> <册>；设 GITMOD
 }
 # <<< locate_book_yaml
 locate_book_yaml "$WS" "$VOL" || exit 1
+# git 模式书仓的语料清单在 config/corpus-pack/，旧 cv 的 pack_root 只认 <书仓>/corpus-pack/：在本机建软链（加进本地 exclude，不进书仓）
+if [ "$GITMODE" = 1 ] && [ -d "$WS/config/corpus-pack" ]; then
+  if [ -L "$WS/corpus-pack" ]; then :
+  elif [ -e "$WS/corpus-pack" ]; then echo "⚠️ $WS/corpus-pack 已有真实内容，不建软链（请核是不是旧目录）" >&2
+  else
+    ln -s config/corpus-pack "$WS/corpus-pack" && echo "git 模式：建软链 corpus-pack → config/corpus-pack（本机）"
+    if [ -d "$WS/.git" ] && ! grep -qx '/corpus-pack' "$WS/.git/info/exclude" 2>/dev/null; then
+      mkdir -p "$WS/.git/info" && echo '/corpus-pack' >> "$WS/.git/info/exclude"
+    fi
+  fi
+fi
+# 旧 cv（没有 workspace.git_marker，如 v0.10.59）不认 git 模式：借底库（corpus-base）、借字形库、钉语料都要 .central.json，没有就报「没迁到中心库」。
+# 兜底：本机给书仓放 .central.json（进 .git/info/exclude，不提交），并把数据目录 $DDIR/$WSID 指向书仓本身——旧 cv 读数据目录就读到书仓里的册 yaml、配置、钉子。
+# 数据目录里若已有旧的真目录（切 git 前的残留）先改名让开，不删；不放过这种残留，否则旧 cv 会读到过期数据。
+if [ "$GITMODE" = 1 ] && [ -n "$WSID" ] && ! "$PY" -c "from open_guji_cv.core.workspace import git_marker" 2>/dev/null; then
+  if [ -e "$DDIR/$WSID" ] && [ ! -L "$DDIR/$WSID" ]; then
+    mv "$DDIR/$WSID" "$DDIR/$WSID.pre-git.$$" && echo "旧数据目录 $DDIR/$WSID 已改名 $WSID.pre-git.$$（git 模式以书仓为准）"
+  fi
+  mkdir -p "$DDIR" && ln -sfn "$(cd "$WS" && pwd -P)" "$DDIR/$WSID"
+  if [ ! -e "$WS/.central.json" ]; then
+    printf '{"ws": "%s", "branch": "%s", "git_fallback": true}\n' "$WSID" "${GUJI_DATA_BRANCH:-main}" > "$WS/.central.json"
+    if [ -d "$WS/.git" ] && ! grep -qx '/.central.json' "$WS/.git/info/exclude" 2>/dev/null; then
+      mkdir -p "$WS/.git/info" && echo '/.central.json' >> "$WS/.git/info/exclude"
+    fi
+  fi
+  echo "git 模式 + 旧 cv（无 git_marker）：数据目录 $DDIR/$WSID → 书仓，放本机 .central.json"
+fi
+# 反过来：本机上次给旧 cv 放的兜底（.central.json 带 git_fallback）——这次装的 cv 认 git 模式了，就撤掉，免得标记／软链成了过期的第二份真源
+if [ "$GITMODE" = 1 ] && [ -f "$WS/.central.json" ] && grep -q '"git_fallback"' "$WS/.central.json" \
+   && "$PY" -c "from open_guji_cv.core.workspace import git_marker" 2>/dev/null; then
+  rm -f "$WS/.central.json"; [ -L "$DDIR/$WSID" ] && rm -f "$DDIR/$WSID"
+  echo "git 模式 + 新 cv：撤掉上次给旧 cv 放的兜底（.central.json 与数据目录软链）"
+fi
 # 文意 L2／L3 自检（2026-10-31，A24 查「ctx_l2 没挂上、裁定 no_api_key」）：venv 有没有 anthropic，密钥有没有，L2 小头落没落
 if "$PY" -c "import anthropic" 2>/dev/null; then echo "自检 anthropic：可导入"
 else echo "⚠️ 自检 anthropic：装不上（llm 依赖缺）；有密钥时 L3 会按无密钥弃权，试着补装"

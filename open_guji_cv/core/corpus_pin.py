@@ -130,9 +130,13 @@ def pack_root(ws: Path) -> Path:
     ws = Path(ws)
     old = ws / PACK_DIR
     d = data_root(ws)
-    if d is None or d == ws:
+    if d is None:
         return old
     new = d / "config" / PACK_DIR
+    if d == ws:
+        # 没迁的工作区照旧 <工作区>/corpus-pack/；git 模式书仓的清单在 <书仓>/config/corpus-pack/（数据目录同布局）
+        from .workspace import git_marker
+        return new if git_marker(ws) and new.is_dir() and not old.is_dir() else old
     if not new.is_dir() and old.is_dir():
         return old
     return new
@@ -148,8 +152,8 @@ BASE_DIR = "config/corpus-base"
 def base_root(ws: Path) -> Path | None:
     """本机的底库清单目录：``corpus-base`` 工作区自己 → 它的数据目录；别的迁过的工作区 →
     ``db pull`` 拉的只读副本（``core.workspace.borrowed_root``）；没迁的工作区 → None（不能用底库）。"""
-    from .workspace import borrowed_root, central_marker, data_root
-    m = central_marker(Path(ws))
+    from .workspace import borrow_marker, borrowed_root, data_root
+    m = borrow_marker(Path(ws))
     if not m:
         return None
     if m.get("ws") == BASE_WS:
