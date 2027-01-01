@@ -12,6 +12,7 @@ import re
 from ..core.workspace import feedback_root
 from ..feedback.bindings import _iou, page_state
 from ..feedback.rulings import UidLedger
+from ..feedback.uid_carry import page_umap_or_carried
 from ..products.alt_view import alt_cols_of
 from ..products.alt_id import alt_ids_of
 from ..utils.cellkey import SUB_RE
@@ -51,7 +52,7 @@ def lift_umap(ctx, page: int) -> tuple[dict[str, int], set[str] | None]:
     book = ctx.book.id
     state = "+".join(x or "" for x in page_state(book, page, ctx.store))
     ledger = UidLedger(feedback_root())
-    umap = dict(ledger.lookup(book, page, state))
+    umap = dict(page_umap_or_carried(book, page, state, ctx.store, ledger))
     try:
         raw = getattr(ctx, "_ctx", ctx).product("cells", page)      # 带 alt_columns 的原件（`AltView` 给的是换好列的副本）
     except Exception:  # noqa: BLE001
