@@ -429,6 +429,8 @@ ALT_NOJZ_FLAG = "alt_nojz：不认雙行小注的备选（列里认出的小注�
 #: `short_cell_retry`：框高比格数少这么多个字高以上才重试；重试后不许出比这个字高数更高的格（防并字）
 SHORT_RETRY_ROWS_SLACK = 0.2
 SHORT_RETRY_TALL = 1.45
+#: 满列比整理本多切一格、按少一格重切成功的列旗（汉书 37:97:7「莽」、15:16:1「傷」）
+FULL_MINUS_ONE_FLAG = "full_minus_one"
 COL_SLOTS_FLAG = "col_slots：正文格数按逐列字数表"
 COL_SLOTS_UNFIT_FLAG = "col_slots_unfit：逐列字数表的格数切不出来，照册的格数切"
 COL_SLOTS_REJECT_FLAG = "col_slots_rejected：逐列字数表说多一格，图上没有叠着两个字的格，没套"
@@ -1039,6 +1041,74 @@ def _left_solo_runs(r, img, thr: int) -> list[tuple[int, int]]:
     return runs
 
 
+def _minus_one_better(img, old: list, new: list, period: float) -> tuple[bool, tuple[int, int, int], tuple[int, int, int]]:
+    """满列按少一格重切（`new`）是不是真比原来（`old`）好：劈字不多、穿字严格变少、没有一格挤着两字、没有过高的格。
+    另返回两边的（劈字, 穿字, 挤字）。"""
+    def m(cells):
+        return (_split_chars(img, cells, period, INK_THRESHOLD), _cut_rows(img, cells, INK_THRESHOLD),
+                len(_merged_cuts(img, cells, period, INK_THRESHOLD)))
+    was, now = m(old), m(new)
+    tall = max(c.y1 - c.y0 for c in new) > SHORT_RETRY_TALL * period
+    return now[0] <= was[0] and now[1] < was[1] and not now[2] and not tall, was, now
+
+
+#: 格里（不算从上下邻格探进来的笔画）的墨不到 DOT_INK × period²、且都聚在边长 DOT_SIDE × period 的小方块里：只是个黑点，不是字（字里最少墨的「丶」也有 0.03 以上）
+DOT_INK, DOT_SIDE = 0.012, 0.12
+#: 首格上沿外、同一块笔画伸出去多少才外延（倍 period）：下限 0.3 只管真丢了一截的（差十几 px 的取字块那一步自己会补，抽 96 列有 3 列是这种），上限免得并进上面别的东西
+TOP_GROW_MIN, TOP_GROW_MAX = 0.3, 0.7
+TOP_GROW_GAP = 0.08          # 笔画断开不超过这么多（倍 period）还算同一个字
+
+
+def _tidy_ends(r, gray, period: float):
+    """选定格网后的两处小修（2027-01-01，CV2）：
+
+    - 整宽 char 格里只有一个小黑点（表说该有字、图上是字间空格里的污点，汉书 20:76:8）→ 记空；
+    - 列里第一个字的笔画伸出它那格的上沿（整列只有一个字、格网没有别的字可对，汉书 13:19:4「度」只框住下半）→ 上沿外延到墨顶。
+      只在上面没有别的格、伸出去的是同一块连着的笔画、且墨顶没贴着列图上端（版框残段）时动。
+
+    没有要改的原样返回同一个对象。"""
+    import cv2
+    import dataclasses
+
+    live = sorted((c for c in r.cells if c.kind != "blank"), key=lambda c: c.y0)
+    if not live:
+        return r
+    h, w = gray.shape[:2]
+    upd: dict[int, object] = {}
+    for c in live:
+        if c.kind != "char" or c.sub is not None or c.ink_ratio > 0.05:
+            continue
+        y0, y1, x0, x1 = max(0, int(c.y0)), min(h, int(c.y1)), max(0, int(c.x0)), min(w, int(c.x1))
+        ink = gray[y0:y1, x0:x1] < INK_THRESHOLD
+        if not ink.any():
+            continue
+        n, _lab, st, _c = cv2.connectedComponentsWithStats(ink.astype("uint8"), connectivity=8)
+        inner = [st[i] for i in range(1, n) if st[i, 1] > 0 and st[i, 1] + st[i, 3] < ink.shape[0]]      # 贴着格上下沿的是邻字探进来的笔画
+        if not inner or sum(int(b[4]) for b in inner) > DOT_INK * period * period or max(st[1:, 3]) > 0.3 * (y1 - y0):
+            continue
+        if (max(b[0] + b[2] for b in inner) - min(b[0] for b in inner) <= DOT_SIDE * period
+                and max(b[1] + b[3] for b in inner) - min(b[1] for b in inner) <= DOT_SIDE * period):
+            upd[id(c)] = dataclasses.replace(c, kind="blank")
+    first = live[0]
+    if first.kind == "char" and first.sub is None and id(first) not in upd and not any(c.y0 < first.y0 for c in r.cells):
+        y0, y1, x0, x1 = int(first.y0), min(h, int(first.y1)), max(0, int(first.x0)), min(w, int(first.x1))
+        lo = max(0, int(y0 - TOP_GROW_MAX * period))
+        if y0 > lo and y1 > y0:
+            _n, lab, st, _c = cv2.connectedComponentsWithStats((gray[lo:y1, x0:x1] < INK_THRESHOLD).astype("uint8"), connectivity=8)
+            cut = y0 - lo
+            cross = [i for i in np.intersect1d(lab[max(0, cut - 1)], lab[cut]) if i and st[i, 1] < cut and st[i, 3] >= 0.3 * period]
+            if cross:
+                top = lo + int(min(st[i, 1] for i in cross))
+                rows = (gray[lo:top, x0:x1] < INK_THRESHOLD).any(axis=1)      # 紧挨着的散笔（「度」头上那一点）一起收进来
+                while top > lo and rows[max(0, top - lo - int(TOP_GROW_GAP * period)):top - lo].any():
+                    top = lo + int(np.nonzero(rows[:top - lo])[0][-1])
+                if y0 - top >= TOP_GROW_MIN * period and top > lo and top >= 0.05 * period:
+                    upd[id(first)] = dataclasses.replace(first, y0=float(max(0, top - 2)))
+    if not upd:
+        return r
+    return dataclasses.replace(r, cells=[upd.get(id(c), c) for c in r.cells])
+
+
 def _tidy_big_head(r, gray, period: float, head_slots=()):
     """字头大字并完之后，剩下的整宽 char 格里形状是并排两小字、笔画又细的（`jiazhu_split.thin_pair_seam`）拆成夹注 a/b 两半。
 
@@ -1482,6 +1552,7 @@ class RowSegmentStep(Step):
             lay_kw: dict = {}
             forced_jz = book_forced_jz.get((page, gc.col))
             forced_main = book_forced_main.get((page, gc.col))
+            fake_raise = False
             lay_alt = None     # 闸版格网（抬头级数听闸、表只管格的有无），见下
             gate_raised = n_raised_col
             occ: set = set()   # 版式先验占了的格位（lay 为 None 时不用）
@@ -1492,6 +1563,7 @@ class RowSegmentStep(Step):
                     lay = _reraise(lay, hr_verdict)
                 occ = set(lay["slots"])
                 want = int(lay.get("raised", 0))
+                fake_raise = _gate_raise_conflicts(want, n_raised_col, occ, _raise_box_real(wins, gc.col, gate.period))
                 if want != n_raised_col:
                     lay_alt = (n_raised_col, gc.top_slack, {s for s in occ if s > 0 or s >= -n_raised_col})
                 n_raised_col = want
@@ -1754,7 +1826,8 @@ class RowSegmentStep(Step):
                 if lay_alt is not None:
                     n_r2, t_s2, occ2 = lay_alt
                     r2 = _seg(n_body_col, (n_r2, t_s2) + _lkw(lay, occ2, n_body_col, n_r2))
-                    if r2 is not None:
+                    # 抬头格是空的（表首字本来就低一格，闸版只在上头多留一格空白）照旧参选
+                    if r2 is not None and not (fake_raise and any(c_.slot < 0 and c_.kind != "blank" for c_ in r2.cells)):
                         cands.append((r2, n_r2, t_s2, occ2, f"layout_raise_gate：抬头按闸 {n_r2} 格（表 {int(lay.get('raised', 0))} 格）"))
                 # 闸认出了抬头框、表记得更低：表的字整体挪到闸的级数再切一张（见 `layout_raise_box`）
                 # 只认表的首字顶格（1 号格）的列：抬头列的首字一定在抬头格上，表首字前还空着格的是低起列，重编只会把空格挪进抬头位
@@ -2083,6 +2156,28 @@ class RowSegmentStep(Step):
                     r, r_explore, n_body_col = r_k, r_k_explore, n_body_col - dk
                     judged = bool(bf_k)
                     base = dict(base, n_body_slots=n_body_col)
+            # 满列却比整理本多切一格：一个字被上下劈成两格，别的格全有字，打分看不出（「莽」「傷」「不」「之」上下不相连，不算劈连通体）。
+            # 整理本常漏录校语（○宋祁曰…），少一格未必真，所以按少一格重切后逐项看图：不多劈字、穿字严格变少、没有挤着两字的高格才换
+            if (lay is not None and occ_tab and lay_cuts is None and slot_override is None and auto_slots is None and not human_col
+                    and hr_verdict is None and not col_resolved and n_raised_col == 0 and r_explore is not None
+                    and (occ_tab == set(range(1, n_body_col))
+                         or (n_body_col > n_body and occ_tab == set(range(1, n_body_col + 1))))      # 照表加出来的一格
+                    and len({c_.slot for c_ in r.cells}) == n_body_col and all(c_.kind != "blank" for c_ in r.cells)
+                    and not any(pg_ == page and c_ == gc.col for (pg_, c_, _s) in book_pins)):
+                occ_f = occ_tab - {n_body_col}
+                r_f = _seg(n_body_col - 1, (0, top_slack) + _lkw(lay, occ_f, n_body_col - 1, 0))
+                f_explore = getattr(r_f, "_explore", None)
+                r_f = None if r_f is None else _finalize(r_f)
+                bf_f = list(bnet_flags)
+                bnet_flags.clear()
+                if r_f is not None:
+                    better_, was_, now_ = _minus_one_better(img, r.cells, r_f.cells, gate.period)
+                    if better_:
+                        prior_flags = list(prior_flags) + bf_f + [
+                            f"{FULL_MINUS_ONE_FLAG}：整理本说 {len(occ_tab)} 格、图上切满 {n_body_col} 格，劈字／穿字 "
+                            f"{was_[0]}/{was_[1]}→{now_[0]}/{now_[1]}，改按 {n_body_col - 1} 格切"]
+                        r, r_explore, n_body_col, judged = r_f, f_explore, n_body_col - 1, bool(bf_f)
+                        base = dict(base, n_body_slots=n_body_col)
             if step_notes is not None and lay is not None and not human_col and step_notes.get(gc.col):
                 r_pre = r
                 r, fl_ = _step_impl.apply(r, img, gc.content_x or (0.0, float(img.shape[1])), gate.period,
@@ -2148,6 +2243,8 @@ class RowSegmentStep(Step):
                 if p.big_head and not human_col:
                     r, big_heads = _merge_big_heads(r, img, p, gate.period)
                     r = _tidy_big_head(r, img if img.ndim == 2 else img.mean(axis=2), gate.period, set(big_heads))
+                if not human_col:
+                    r = _tidy_ends(r, img if img.ndim == 2 else img.mean(axis=2), gate.period)
                 cells = []
                 for c in r.cells:
                     pos = _slot_to_pos(c.slot, n_raised_col)
@@ -2895,6 +2992,12 @@ def _raise_box_real(wins, col: int, period: float) -> bool:
     if not tops:
         return False
     return tops[len(tops) // 2] - rec.top_y >= 0.5 * float(period)
+
+
+def _gate_raise_conflicts(table_raised: int, gate_raised: int, occ: set, box_real: bool) -> bool:
+    """闸说抬头、表说不抬头、表首字又在 1 号格，而列窗并没有真高出版框（`_raise_box_real`）：抬头格里若有字就跟表冲突。
+    不拦的话首字被当抬头，后面凭空多一格，总有一个字被劈开（汉书 22:133:2「篇」、31:10:8「奪」、12:33:1「緯」、12:55:8「變」、53:4:4「曹」）。"""
+    return table_raised == 0 and gate_raised > 0 and min(occ or {0}) == 1 and not box_real
 
 
 def _reraise(lay: dict, n_raised: int) -> dict:

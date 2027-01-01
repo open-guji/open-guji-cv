@@ -648,6 +648,9 @@ class BorderDetectParams(BaseModel):
             d.pop("edge_half_first", None)
         if isinstance(d, dict) and not self.vline_overrides:
             d.pop("vline_overrides", None)
+        elif isinstance(d, dict):    # 写了人钉界行才有：改过期判据（seg/rule_cover）就升 VLINE_OVERRIDE_REV，只让这些书判过期
+            from ..seg.rule_cover import VLINE_OVERRIDE_REV
+            d["vline_override_rev"] = VLINE_OVERRIDE_REV
         if isinstance(d, dict) and not self.hline_hints:
             d.pop("hline_hints", None)
         if isinstance(d, dict) and self.bend_w80_med is None:
@@ -885,9 +888,21 @@ class BorderDetectStep(Step):
             res.verticals, _n_out = fix_bend_outliers(res.verticals, list(res.verticals_straight), res.top,
                                                       res.bottom, (gray < max(p.ink_threshold, 140)).astype(np.uint8),
                                                       float(p.bend_outlier_px), list(res.vline_filled) if res.vline_filled else None)
+        stale_pin = ""
         if page in p.vline_overrides:
-            _apply_vline_override(res, p.vline_overrides[page], page=page, **({"chord_slope": True} if p.vline_track else {}),
+            import copy as _copy
+            from ..seg.rule_cover import override_is_stale      # 页图重拆过、人钉界行还是旧图坐标的页，不用钉子
+            pinned = _copy.copy(res)
+            _apply_vline_override(pinned, p.vline_overrides[page], page=page, **({"chord_slope": True} if p.vline_track else {}),
                                   robust_slope=True)
+            _stale, _cp, _ca = False, 0.0, 0.0
+            if res.top is not None and res.bottom is not None:
+                _stale, _cp, _ca = override_is_stale(gray, list(res.verticals), list(pinned.verticals),
+                                                     float(res.top.y_at(W / 2.0)), float(res.bottom.y_at(W / 2.0)), p.ink_threshold)
+            if _stale:
+                stale_pin = f"vline_override_stale：人钉界行底下没有印出的细线（占比 {_cp:.2f}，自动探到的 {_ca:.2f}），多半是页图重拆过，本页改用自动探到的界行，钉子请按新图重量"
+            else:
+                res = pinned
         # 人裁逐列抬头（`lookup.resolved_head_raise`）：补 Step1 漏认的抬头框／去掉认错的。本页没有裁决时不动
         from ..feedback.lookup import resolved_head_raise
         hr_verdicts = {c: n for (pg, c), n in resolved_head_raise(ctx.book.id).items() if pg == page}
@@ -961,6 +976,8 @@ class BorderDetectStep(Step):
                 flags.append("head_raise_clipped：抬头框内框落在页图顶之外，已丢弃（head_raise_clip；多半是旧上框下的人裁抬头与 hline_hints.top 对不上）")
             if outer_fixed:
                 flags.append(f"grid_outer_fix：外框线已重定（{outer_fixed}）")
+            if stale_pin and c.col == 1:
+                flags.append(stale_pin)
             if recentered:
                 flags.append(f"col_ink_recenter：界行抓到字笔画、列窗偏离字列（页分 {recentered['offset_before']}），已按字墨重定 {recentered['n_moved']} 条界行")
             if free_switched:
