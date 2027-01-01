@@ -410,8 +410,9 @@ def _uid_map(p, ctx, page: int) -> dict | None:
     if not st.has_u():
         return None
     from ..feedback.rulings import page_cells_sha
+    from ..feedback.uid_carry import page_umap_or_carried
     sha = page_cells_sha(ctx.book.id, page, ctx.store)
-    return st.uid_ledger().lookup(ctx.book.id, page, sha) or None
+    return page_umap_or_carried(ctx.book.id, page, sha, ctx.store, st.uid_ledger()) or None
 
 
 _U_MISS_WARNED: set = set()
@@ -616,8 +617,9 @@ def _wenyi_umap(ctx, page: int) -> dict | None:
     if ctx is None:
         return None
     from ..feedback.rulings import page_cells_sha
+    from ..feedback.uid_carry import page_umap_or_carried
     sha = page_cells_sha(ctx.book.id, page, ctx.store)
-    return _vis_cache().store_.uid_ledger().lookup(ctx.book.id, page, sha) or None
+    return page_umap_or_carried(ctx.book.id, page, sha, ctx.store, _vis_cache().store_.uid_ledger()) or None
 
 
 _WENYI_BLOCK = frozenset({"near_form", "occluded", "excluded", "glyph_timeout", "llm_lowconf"})

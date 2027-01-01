@@ -132,7 +132,7 @@ def _algo_hash() -> str:
         import hashlib
         h = hashlib.sha256()
         here = Path(__file__).parent
-        for n in ("bindings.py", "anchor.py", "anchor_backfill.py"):
+        for n in ("bindings.py", "anchor.py", "anchor_backfill.py", "uid_carry.py"):
             try:
                 h.update((here / n).read_bytes())
             except OSError:
@@ -586,11 +586,12 @@ def _old_u_by_cell(old_boxes: list, cur_idx: dict) -> dict[tuple, set]:
     return out
 
 
-def _u_check(rows: list, events: list, umap: dict, cur_idx: dict, old_boxes: list, page_in_ledger: bool) -> None:
+def _u_check(rows: list, events: list, umap: dict, cur_idx: dict, old_boxes: list, page_in_ledger: bool,
+             carried: bool = False) -> None:
     """按框（或格号）绑上的裁定，票上的 u 与那一格的 u 不同 → 不采信、转待审（CV0 12-28，脉经 1:11 u969）。
 
     格的 u 先取现行账 `umap`；这格账里没有，再用旧一版切分的框反查（`old_boxes`，须同一张图）。两条都查不出时：
-    整页都不在账里而这页以前进过账（`page_in_ledger` 且 `umap` 空）→ 也转待审（`why="u_unverifiable"`，补账后自己恢复）；
+    现行切分不在账里而这页以前进过账（`page_in_ledger`，且 `umap` 空或是按位置认来的 `carried`）→ 也转待审（`why="u_unverifiable"`，补账后自己恢复）；
     其余照旧绑，行上记 `u_check="unverified"`，由 `seed_admit` 写进产物。只核人裁（AI 钉照旧只报 `rebound_u_mismatch`），
     只在 `u_prefer`（按 u 认）的读口跑。"""
     from .events import is_user_ruling
@@ -619,32 +620,44 @@ def _u_check(rows: list, events: list, umap: dict, cur_idx: dict, old_boxes: lis
             have = old.get(cell)
         if have and u not in have:
             r.update(status="review", why="u_conflict", warn="rebound_u_mismatch", ticket_u=u, cell_u=sorted(have))
-        elif not have and not umap and page_in_ledger:
+        elif not have and (carried or not umap) and page_in_ledger:
             r.update(status="review", why="u_unverifiable", ticket_u=u)
         elif not have or len(have) > 1:
             r["u_check"] = "unverified"
 
 
-def _ledger_old(book: str, page: int) -> tuple[bool, list]:
-    """(这页以前进过账没有, 这页账里最后一版带框记录)。读不出按没账算。"""
+def _ledger_old(book: str, page: int, store) -> tuple[bool, list]:
+    """(这页以前进过账没有, 这页账里最后一版带框记录)。读不出按没账算。框换成产物的页坐标（账里是左上原点，
+    产物是右上原点；2027-01-01 之前直接比，左右是反的）；取不到页宽就不给框。"""
     try:
         from ..core.workspace import feedback_root
         from .rulings import UidLedger
+        from .uid_carry import page_width, to_page_frame
         led = UidLedger(feedback_root())
-        return led.has_page(book, page), led.last_boxes(book, page)
+        old = led.last_boxes(book, page)
+        w = page_width(book, page, store) if old else None
+        return led.has_page(book, page), to_page_frame(old, w) if w else []
     except Exception:
         return False, []
 
 
-def page_umap(book: str, page: int, events: list, cells_sha: str | None) -> dict[str, int]:
+class CarriedUmap(dict):
+    """按位置从旧账认来的 `{格号: u}`（`uid_carry`）：现行切分还没入账，只含认得准的格。"""
+
+
+def page_umap(book: str, page: int, events: list, cells_sha: str | None, store=None) -> dict[str, int]:
     """本页现行切分的 {格号: u}（字格身份账 `<feedback>/uid/<册>.jsonl`，按 (页, cells_sha) 查）。
-    本页没有带 `anchor.u` 的事件、没账、账里没有这次切分 → {}（行为与不认 u 时完全一样）。"""
+    账里没有这次切分、又给了 `store` → 按位置从这页最后一版账认（`CarriedUmap`，格子只挪了一点的 u 不变）。
+    本页没有带 `anchor.u` 的事件、没账、认不出 → {}（行为与不认 u 时完全一样）。"""
     if not cells_sha or not any(isinstance((e.target.anchor or {}).get("u"), int) for e in events):
         return {}
     try:
         from ..core.workspace import feedback_root
         from .rulings import UidLedger
-        return dict(UidLedger(feedback_root()).lookup(book, page, cells_sha))
+        from .uid_carry import carried_umap
+        led = UidLedger(feedback_root())
+        got = led.lookup(book, page, cells_sha)
+        return dict(got) if got or store is None else CarriedUmap(carried_umap(book, page, store, led))
     except Exception:
         return {}
 
@@ -768,6 +781,8 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
                 if bc != uc_all:
                     row["warn"] = "rebound_u_mismatch"
                     p_st = "mismatch"
+                elif p_st == "mismatch":
+                    p_st = "drift"            # 编号和框指同一格，只是挪得多（不到一半重合）：不算对不上
             row["pos_status"] = p_st
             row["pos_iou"] = p_iou
             rows.append(row)
@@ -880,9 +895,11 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
                     continue
         d1 = _fp_diff(evid, _patch(*best)) if _fp_wants(evid) else None
         if d1 is not None:
-            # 有当时的图指纹：相同/近似才认，其余回待审（几何只负责找候选格）
+            # 有当时的图指纹：相同/近似才认，其余回待审（几何只负责找候选格）。AI 钉的编号与框指同一格的，切线挪了几个像素
+            # 指纹就变，不因此重审（人裁上面已按编号绑；用户 2027-01-01）
             row["fp_diff"] = round(d1, 1)
-            row["status"] = same if (d1 <= FP_TOL and inside <= 1) else "review"
+            row["status"] = same if inside <= 1 and (d1 <= FP_TOL or (_lv == "ai" and p_st in ("same", "drift")
+                                                                     and _u_cell(ev, u_inv, cur_idx) == best)) else "review"
             rows.append(row)
             continue
         if best_iou >= IOU_SAME:
@@ -928,8 +945,8 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
                 r["status"], r["why"], r["warn"], r["u_bound"] = "review", "shift_u_mismatch", "rebound_u_mismatch", ukey
 
     if u_prefer and umap is not None and any(isinstance((e.target.anchor or {}).get("u"), int) for e in events):
-        in_ledger, old_boxes = _ledger_old(book, page)
-        _u_check(rows, events, umap, cur_idx, old_boxes, in_ledger)
+        in_ledger, old_boxes = _ledger_old(book, page, store)
+        _u_check(rows, events, umap, cur_idx, old_boxes, in_ledger, carried=isinstance(umap, CarriedUmap))
 
     if strict:
         _col_shift_gate(rows)
@@ -946,6 +963,11 @@ def compute_page(book: str, page: int, events: list, store=None, cache=None, gly
             e_ = ev_by_id.get(r["event"])
             lv_ = event_level(e_) if e_ is not None else None
             rc_ = ruling_class_of_event(e_) if e_ is not None else None
+            if (lv_ == "ai" or rc_ == "ai") and ps == "drift" and r.get("bound") and r.get("anchor") != "u":
+                uc = _u_cell(e_, u_inv, cur_idx)
+                if uc is not None and r["bound"] == f"{book}:{page}:{uc[0]}:{uc[1]}{uc[2]}":
+                    r.setdefault("warn", "pos_drift")      # 编号与框指同一格，格子只挪了一点：不重审（用户 2027-01-01）
+                    continue
             if lv_ == "ai" or rc_ == "ai":
                 r["status"] = "review"
                 r["why"] = f"pos_{ps}"
@@ -1062,13 +1084,13 @@ def page_bindings(book: str, page: int, events: list, store=None, cache=None, gl
     if backfill is None:
         from .anchor_backfill import load_backfill
         backfill = load_backfill(book)
-    umap = page_umap(book, page, events, cells_sha) if by_u else None   # None＝没开按 u 认；{}＝开了、本页没账
+    umap = page_umap(book, page, events, cells_sha, store) if by_u else None   # None＝没开按 u 认；{}＝开了、本页没账
     sig = _sig(events, return_events, backfill)
     u_prefer = by_u == "prefer"
     if umap:
         sig += ("|up" if u_prefer else "") + f"|u:{len(umap)}:{hash(tuple(sorted(umap.items()))) & 0xffffffff:x}"
     if by_u:                  # 旧框反查用的账行变了也要重算
-        old = _ledger_old(book, page)[1]
+        old = _ledger_old(book, page, store)[1]
         if old:
             sig += f"|old:{len(old)}:{hash(tuple(sorted(old))) & 0xffffffff:x}"
     if not refresh and f.exists():
