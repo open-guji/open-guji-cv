@@ -1911,7 +1911,8 @@ class _ColumnCut:
         legacy = self.best
         base_occ = self.cands[0][3]
         pool = [(*c[:5], self.n_body_col) for c in self.cands] + self._more_grids()
-        ink = _arb.Ink(self.img, pg.gate.period, INK_THRESHOLD)
+        ink = _arb.Ink(self.img, pg.gate.period, INK_THRESHOLD,
+                       judge=lambda ys: _bnet.score(_arb.JUDGE_NET, self.img, ys, pg.gate.period))
         rough = [_arb.cost(ink, c[0].cells, base_occ)[0] for c in pool]
         order = sorted(range(len(pool)), key=lambda i: (rough[i], i))
         kept = list(self.bnet_flags)
@@ -1921,10 +1922,17 @@ class _ColumnCut:
             if key in seen or len(done) > _arb.FINALISTS:
                 continue
             seen.add(key)
-            done[i] = self._finalize(pool[i][0]).cells
-            fine[i] = _arb.cost(ink, done[i], base_occ)
+            done[i] = self._finalize(pool[i][0])
+            fine[i] = _arb.cost(ink, done[i].cells, base_occ)
             if i == legacy and fine[i][0] <= _arb.GOOD_ENOUGH:
                 break
+        for i in [i for i in done if i != legacy]:       # 各有好坏的按段拼，拼出来的照样精修、照样比
+            mix = self._stitched(ink, pool[legacy], done[legacy], pool[i], done[i], base_occ)
+            if mix is not None:
+                pool.append(mix)
+                rough.append(_arb.cost(ink, mix[0].cells, base_occ)[0])
+                done[len(pool) - 1] = self._finalize(mix[0])
+                fine[len(pool) - 1] = _arb.cost(ink, done[len(pool) - 1].cells, base_occ)
         self.bnet_flags[:] = kept
         pick = min(fine, key=lambda i: (fine[i][0], i))
         if fine[legacy][0] - fine[pick][0] < _arb.MARGIN:
@@ -1936,7 +1944,7 @@ class _ColumnCut:
                              "occ": sorted(base_occ), "period": pg.gate.period,
                              "cands": [{"why": c[4], "n": c[5], "raised": c[1], "rough": rough[i], "score": list(self.scores[i]) if i < len(self.scores) else None,
                                         **({"cost": fine[i][0], "parts": {k: v for k, v in fine[i][1].items() if v},
-                                            "cells": [[c_.slot, c_.kind, c_.y0, c_.y1, c_.sub] for c_ in done[i]]} if i in fine else {})}
+                                            "cells": [[c_.slot, c_.kind, c_.y0, c_.y1, c_.sub] for c_ in done[i].cells]} if i in fine else {})}
                                        for i, c in enumerate(pool)]})
         if not pg.p.arbiter or pick == legacy:
             return
@@ -1951,6 +1959,20 @@ class _ColumnCut:
             self.n_body_col = n
             self.base = dict(self.base, n_body_slots=n)
         self.prior_flags.append(f"{_arb.FLAG}：{pool[legacy][4] or '原表'} {fine[legacy][0]} → {why or '原表'} {min(v[0] for v in fine.values())}")
+
+    def _stitched(self, ink, a: tuple, fa, b: tuple, fb, occ: set) -> tuple | None:
+        """候选 `a`、`b`（精修后 `fa`、`fb`）按段拼成一套新候选；格数或抬头不同、没得拼、切不出来都返回 None。"""
+        ex = getattr(a[0], "_explore", None)
+        if ex is None or a[5] != b[5] or a[1] != b[1]:
+            return None
+        lines = _arb.stitch(ink, (fa.boundaries, fa.cells), (fb.boundaries, fb.cells), occ)
+        res = self._try(ex[0], ex[1], bounds=lines) if lines is not None else None
+        if res is None:
+            return None
+        j = getattr(a[0], "_junk", None)
+        if j is not None:
+            self._junk(res, *j)
+        return (res, *a[1:4], f"{a[4]}＋分段", a[5])
 
     def _adopt(self) -> None:
         """采用中选的候选，记旗。"""

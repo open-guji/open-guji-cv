@@ -83,3 +83,37 @@ def test_last_char_sticking_out_of_last_cell_is_split():
     g[:500] = _img()
     f = arb.measure(arb.Ink(g, P), _cells([0, 100, 200, 300, 400, 460]))
     assert f["split"] >= 0.4
+
+
+def test_judge_tells_a_foot_over_the_line_from_a_cut_char():
+    """连通块看着一样深的两刀，判官说是字间的不算。"""
+    ink = arb.Ink(_img(), P, judge=lambda ys: [0.0 if y == 260 else 1.0 for y in ys])
+    assert arb.measure(ink, _cells([0, 100, 200, 250, 400, 500]))["split"] == 0
+    assert arb.measure(ink, _cells([0, 100, 200, 260, 400, 500]))["split"] == 0.5
+
+
+def _grid(b, **k):
+    return [float(y) for y in b], _cells(b, **k)
+
+
+def test_stitch_takes_the_better_side_of_each_joint():
+    occ = {1, 2, 3, 4, 5}
+    a, b = _grid([0, 150, 200, 300, 400, 500]), _grid([0, 100, 200, 300, 350, 500])
+    assert arb.stitch(_ink(), a, b, occ) == arb.stitch(_ink(), b, a, occ) == [0, 100, 200, 300, 400, 500]
+
+
+def test_stitch_gives_up_when_nothing_to_mix():
+    occ = {1, 2, 3, 4, 5}
+    good, one, four = _grid([0, 100, 200, 300, 400, 500]), _grid([0, 150, 200, 300, 350, 500]), _grid([0, 125, 250, 375, 500])
+    assert arb.stitch(_ink(), good, one, occ) is None          # 全是一边的好
+    assert arb.stitch(_ink(), good, four, occ) is None         # 格数不同
+
+
+def test_frame_bar_is_not_a_char():
+    """列尾的版框横线：格外的不算丢字，框进一格的算空字格。"""
+    g = np.full((600, 100), 255, np.uint8)
+    g[:500] = _img()
+    g[530:565] = 0
+    ink = arb.Ink(g, P)
+    assert arb.measure(ink, _cells([0, 100, 200, 300, 400, 500]))["lost"] == 0
+    assert arb.measure(ink, _cells([0, 100, 200, 300, 400, 500, 600]))["empty"] == 1
