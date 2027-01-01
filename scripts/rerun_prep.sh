@@ -164,10 +164,30 @@ echo "WS=$WS"
 export GUJI_PULL_EXCLUDE=${GUJI_PULL_EXCLUDE-run}
 if [ $RESET = 1 ]; then t db-pull $G db pull -w "$WS" --force; else t db-pull $G db pull -w "$WS"; fi
 # 数据目录里的册配置（db pull 落的）。各书的册号会重名（vol01），按工作区自己的 .central.json 里的 ws id 找，不能取第一个
-WSID=$(sed -n 's/.*"ws": *"\([^"]*\)".*/\1/p' "$WS/.central.json" 2>/dev/null | head -n 1)
+# >>> locate_book_yaml
+# 找册 yaml 与 ws id。D1 模式：.central.json 的 ws＋数据目录 $DDIR/<ws>/books/<册>.yaml。
+# git 模式（workspace.yaml 顶格 storage: git，书仓为真源）：数据就在书仓里，没有 .central.json，也没有数据目录——
+# 按 D1 的找法 `ls $DDIR/*/books/<册>.yaml` 找不到会静默退出 2（2027-01-01 #33248 陈书 03 册，cc-B-31 准备段）；git 书绝不退回读旧数据目录。
 # 数据目录按分支分（GUJI_DATA_BRANCH=exp/GUJI-…，目录名里 / 换成 __），不能写死 main（12-01 GUJI-780：实验分支单 prep 找不到册 yaml）
-DDIR="${GUJI_DATA_HOME:-$HOME/.guji-data}/$(printf '%s' "${GUJI_DATA_BRANCH:-main}" | sed 's#/#__#g')"
-Y=$(ls "$DDIR"/${WSID:-*}/books/"$VOL".yaml | head -n 1)
+locate_book_yaml() {  # 用法：locate_book_yaml <工作区> <册>；设 GITMODE、WSID、DDIR、Y
+  local ws=$1 vol=$2
+  GITMODE=0
+  WSID=$(sed -n 's/.*"ws": *"\([^"]*\)".*/\1/p' "$ws/.central.json" 2>/dev/null | head -n 1 || true)
+  DDIR="${GUJI_DATA_HOME:-$HOME/.guji-data}/$(printf '%s' "${GUJI_DATA_BRANCH:-main}" | sed 's#/#__#g')"
+  if grep -qE '^storage:[[:space:]]*git\b' "$ws/workspace.yaml" 2>/dev/null; then
+    GITMODE=1
+    WSID=$(sed -n "s/^id:[[:space:]]*['\"]\{0,1\}\([A-Za-z0-9._-]*\).*/\1/p" "$ws/workspace.yaml" | head -n 1 || true)
+    Y="$ws/books/$vol.yaml"
+  else
+    Y=$(ls "$DDIR"/${WSID:-*}/books/"$vol".yaml 2>/dev/null | head -n 1 || true)
+  fi
+  if [ -z "$Y" ] || [ ! -f "$Y" ]; then
+    echo "⚠️ 找不到册 $vol 的册 yaml（$([ $GITMODE = 1 ] && echo "git 模式：$ws/books/" || echo "$DDIR/${WSID:-*}/books/")）：拉库没把它落下来，或册号不对" >&2
+    return 1
+  fi
+}
+# <<< locate_book_yaml
+locate_book_yaml "$WS" "$VOL" || exit 1
 # 文意 L2／L3 自检（2026-10-31，A24 查「ctx_l2 没挂上、裁定 no_api_key」）：venv 有没有 anthropic，密钥有没有，L2 小头落没落
 if "$PY" -c "import anthropic" 2>/dev/null; then echo "自检 anthropic：可导入"
 else echo "⚠️ 自检 anthropic：装不上（llm 依赖缺）；有密钥时 L3 会按无密钥弃权，试着补装"
@@ -175,7 +195,7 @@ else echo "⚠️ 自检 anthropic：装不上（llm 依赖缺）；有密钥时
   else echo "  补装失败，请看环境" >&2; fi
 fi
 echo "自检 GUJI_ANTHROPIC_API_KEY：$([ -n "${GUJI_ANTHROPIC_API_KEY:-}" ] && echo 已设 || echo 未设)"
-echo "自检 l2model（数据目录 config/groups/l2model）：$(ls "$DDIR"/${WSID:-*}/config/groups/l2model/ 2>/dev/null | tr '\n' ' ' || true)"
+echo "自检 l2model（数据目录 config/groups/l2model）：$(if [ $GITMODE = 1 ]; then ls "$WS"/config/groups/l2model/ 2>/dev/null; else ls "$DDIR"/${WSID:-*}/config/groups/l2model/ 2>/dev/null; fi | tr '\n' ' ' || true)"
 # 册配置分层后（config/book_defaults.yaml），corpus／glyph_pin／cv_version 可能不在册 yaml 里而在基础配置里。
 eff() { "$PY" -c "import sys;from pathlib import Path;from open_guji_cv.core.book_config import effective_book_dict;d=effective_book_dict(Path(sys.argv[1]));v=d.get(sys.argv[2]);print('' if v is None else v)" "$Y" "$1"; }
 # 改值（2026-11-03）：装的 cv 认运行覆盖（core/book_config.py）就不动册 yaml，改值记进 GUJI_BOOK_OVERRIDE（JSON，
@@ -213,7 +233,7 @@ if [ -n "$GP" ]; then
   t 建字形库g$GP $G glyph-db pin-build -w "$WS" --pin "$GP"
   # 实验分支上钉版库建在该分支的数据目录（cv core/workspace._branch_local），不在 $WS/output（12-01 GUJI-780 #20235：只读打开不存在的库报 unable to open database file）
   GDB="$WS/output/glyph-g$GP.db"
-  [ "${GUJI_DATA_BRANCH:-main}" != main ] && [ -n "$WSID" ] && GDB="$DDIR/$WSID/output/glyph-g$GP.db"
+  [ "${GUJI_DATA_BRANCH:-main}" != main ] && [ $GITMODE = 0 ] && [ -n "$WSID" ] && GDB="$DDIR/$WSID/output/glyph-g$GP.db"
   python3 - "$GDB" <<'PY'
 import sqlite3, sys
 c = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
