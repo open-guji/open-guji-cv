@@ -138,3 +138,65 @@ def apply(ctx, page, candidates, info):
     for r in recs[1:10]:
         assert r.admit is False, f"{r.id} should stay locked/rejected"
     assert recs[10].admit is True and recs[10].char == "壬"
+
+
+class _ProdCtx(_Ctx):
+    """真 RunContext 的读口：`product(kind, page)`，缺了抛 FileNotFoundError（没有 `optional_product`）。"""
+
+    def __init__(self, prods: dict):
+        super().__init__()
+        self.prods = prods
+
+    def product(self, kind: str, page: int):
+        if kind not in self.prods:
+            raise FileNotFoundError(kind)
+        return self.prods[kind]
+
+
+_ECHO = """
+SEEN = {}
+def apply(ctx, page, candidates, info):
+    SEEN.update({c["id"]: c for c in candidates})
+    return {c["id"]: {"char": c["ref"], "rule": "r"} for c in candidates if c["ref"] and c["ocr"] and c["ref"] == c["ocr"][0][0]}
+"""
+
+
+def test_runcontext_has_the_reader_the_hook_uses():
+    """2027-01-01：钩子原先调 `ctx.optional_product`，RunContext 没有这个方法，候选字全是空的、康熙规则一格也不触发。"""
+    from open_guji_cv.core.step import RunContext
+    assert callable(getattr(RunContext, "product", None))
+
+
+def test_inputs_read_from_products(tmp_path: Path):
+    hook = tmp_path / "admit_override.py"
+    hook.write_text(_ECHO, encoding="utf-8")
+    i, j = "05:1:1:1", "05:1:1:2"
+    ctx = _ProdCtx({
+        "align_ref": {"chars": [{"id": i, "align_char": "舂", "align_op": "replace"}], "coord": [{"id": j, "ref_char": "秋"}],
+                      "ref_hint": {j: "春"}},
+        "glyph_match": {"columns": [{"chars": [{"id": i, "candidates": [["春", 0.9], ["舂", 0.8]]}]}]},
+        "glyph_ocr": {"columns": [{"chars": [{"id": i, "cands": [["舂", 0.99]]}]}]},
+        "char_index": {"columns": [{"chars": [{"id": i, "bbox_page": [100.0, 20.0, 287.0, 104.0]}]}]},
+    })
+    a, b = _Rec(id=i), _Rec(id=j)
+    assert apply_book_override(ctx, 1, [_Col([a, b])], override_path=hook) == 1
+    assert (a.admit, a.char, b.admit) == (True, "舂", False)
+    from open_guji_cv.steps import book_override as BO
+    seen = BO._load_override(hook)[1].SEEN
+    assert seen[i]["lib"] == [["春", 0.9], ["舂", 0.8]] and seen[i]["box"] == [100, 20, 187, 84]
+    assert (seen[j]["ref"], seen[j]["ref_op"], seen[j]["ref_hint"]) == ("秋", "coord", "春")
+
+
+def test_missing_optional_product_gives_empty_inputs(tmp_path: Path):
+    hook = tmp_path / "admit_override.py"
+    hook.write_text(_ECHO, encoding="utf-8")
+    assert apply_book_override(_ProdCtx({}), 1, [_Col([_Rec(id="05:1:1:1")])], override_path=hook) == 0
+
+
+def test_ai_veto_and_open_set_marks_as_written_are_locked(tmp_path: Path):
+    """AI 否决与开集按产物里真写的记号锁：`ai_not_a_char`（_ai_veto_pass）、`evidence.guard=open_set`（open_set_pass）。"""
+    hook = tmp_path / "admit_override.py"
+    hook.write_text('def apply(ctx, page, cs, info):\n    return {c["id"]: {"char": "甲", "rule": "r"} for c in cs}\n', encoding="utf-8")
+    recs = [_Rec(id="1", doubts=["vision_flag", "ai_not_a_char"]), _Rec(id="2", evidence={"guard": "open_set"}), _Rec(id="3")]
+    assert apply_book_override(_Ctx(), 1, [_Col(recs)], override_path=hook) == 1
+    assert [r.admit for r in recs] == [False, False, True]

@@ -22,10 +22,12 @@ import importlib.util
 from pathlib import Path
 from types import ModuleType
 
-OVERRIDE_FILENAME = "admit_override.py"
+from ..core.admit_override_token import OVERRIDE_FILENAME, override_fingerprint  # noqa: F401 —— 指纹键在 core，引擎也用
+
 LOCKED_CHANNELS = frozenset({"human", "vis_ruling", "ai_veto", "human_skip", "table_hold", "open_set"})
-LOCKED_DOUBTS = frozenset({"human_unbound", "table_hold", "ai_veto", "human_skip", "evict_review"})
-LOCKED_EV_KEYS = ("table_hold", "human_unbound", "vis_ruling", "ai_veto", "human_skip", "evict_review")
+#: AI 否决在产物里记的是 `ai_not_a_char`（`seed_admit_lanes._ai_veto_pass`），开集记在 `evidence.guard`（`decide.open_set_pass`）
+LOCKED_DOUBTS = frozenset({"human_unbound", "table_hold", "ai_veto", "ai_not_a_char", "human_skip", "evict_review"})
+LOCKED_EV_KEYS = ("table_hold", "human_unbound", "vis_ruling", "ai_veto", "ai_not_a_char", "human_skip", "evict_review")
 PLACEHOLDERS = frozenset({"", "□", "〓", "?", "？", "\ufffd"})
 
 _CACHE: dict[tuple[str, int, int], tuple[str, ModuleType]] = {}
@@ -53,17 +55,6 @@ def _load_override(path: Path) -> tuple[str, ModuleType] | None:
     return sha12, mod
 
 
-def override_fingerprint(ws_root: str | Path | None) -> str:
-    """Return `sha256[:12]` of `<ws_root>/admit_override.py`, or `""` if absent (read-only helper)."""
-    if not ws_root:
-        return ""
-    p = Path(ws_root) / OVERRIDE_FILENAME
-    try:
-        return hashlib.sha256(p.read_bytes()).hexdigest()[:12] if p.is_file() else ""
-    except OSError:
-        return ""
-
-
 def _is_locked(rec, *, evict_rv, human_skip, ai_veto, os_claims) -> bool:
     if getattr(rec, "admit", False) or getattr(rec, "excluded", False):
         return True
@@ -76,18 +67,17 @@ def _is_locked(rec, *, evict_rv, human_skip, ai_veto, os_claims) -> bool:
     if doubts & LOCKED_DOUBTS:
         return True
     ev = getattr(rec, "evidence", None) or {}
-    if any(ev.get(k) for k in LOCKED_EV_KEYS):
+    if ev.get("guard") == "open_set" or any(ev.get(k) for k in LOCKED_EV_KEYS):
         return True
     return False
 
 
 def _opt_dump(ctx, kind: str, page: int) -> dict | None:
-    if ctx is None or not hasattr(ctx, "optional_product"):
+    """可选上游产物 → dict；缺了给 None（如没开 `glyph_ocr` 的书）。"""
+    if ctx is None or not hasattr(ctx, "product"):
         return None
-    try:
-        pr = ctx.optional_product(kind, page)
-    except Exception:
-        return None
+    from .decide import _opt
+    pr = _opt(ctx, kind, page)
     if pr is None:
         return None
     return pr.model_dump(mode="json") if hasattr(pr, "model_dump") else (pr if isinstance(pr, dict) else None)
@@ -131,13 +121,15 @@ def _hint_map(ctx, page: int) -> dict[str, str]:
 
 
 def _box_map(ctx, page: int) -> dict[str, list[int]]:
-    ci = _opt_dump(ctx, "char_index", page) or _opt_dump(ctx, "cell_shrink", page) or {}
+    """{格 id: [x, y, w, h]}：`char_index` 的 `bbox_page`（原图坐标、右上原点的 x0,y0,x1,y1）换成左角加宽高。"""
+    ci = _opt_dump(ctx, "char_index", page) or {}
     out: dict[str, list[int]] = {}
     for col in ci.get("columns") or []:
         for ch in col.get("chars") or []:
-            bx = ch.get("box") or ch.get("bbox")
+            bx = ch.get("bbox_page")
             if bx and len(bx) == 4:
-                out[ch["id"]] = [int(v) for v in bx]
+                x0, y0, x1, y1 = (float(v) for v in bx)
+                out[ch["id"]] = [round(x0), round(y0), round(x1 - x0), round(y1 - y0)]
     return out
 
 
