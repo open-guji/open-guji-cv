@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, field_validator, model_serializer, model_
 
 from ..core.book import _expand_pages
 from ..seg import big_head as _big_head
+from ..seg.arbiter import ARBITER_REV
 from ..seg.cut_select import ckpt_fingerprint, scale_suffix
 
 
@@ -109,7 +110,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "roster_em": (),
     "roster_title_anchor": (), "cover_tpl_dp": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
     "layout_title_fit": (), "jiazhu_dense_rows": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
-    "jiazhu_half_a": (), "nested_note_split": (), "layout_off_pages": (), "big_head": (), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
+    "jiazhu_half_a": (), "nested_note_split": (), "layout_off_pages": (), "big_head": (), "arbiter": (), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
     "col_slots": ("col_slots_fingerprint", "col_slots_version"), "head_frag_fold": (),
     "layout_off_tol": (), "layout_off_always": (),
     "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "snap_cut": (),
@@ -464,6 +465,9 @@ class RowSegmentParams(BaseModel):
     #: 书级开关；False＝关（缺省，不进参数哈希，关时产物逐字节不变）。
     #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只康熙字典（大字头并格）用；别的书没有大字头，开了会把正常大字并格；放康熙字典书层。**
     big_head: bool = False
+    #: **统一裁判**（2026-12-31 CV2，`seg/arbiter`；影子阶段，任何书、组都先不开）：有整理本格位的列，所有候选格网用一个代价挑，
+    #: 盖过现行那串改判。关着不进 dump。量法与过关条件见 `doc/design/切分结构评估-2026-12-31.md`。
+    arbiter: bool = False
     #: **列端吸收／补格 Rule A**（2026-12-28，WYG 晋书钉归因 `sim.py`；`seg/end_absorb.plan_end_cell_fix`）：
     #: 对无抬头、非空全为整宽 `char` 的纯正文列，首末格框外连续墨 e ∈ [0.25h, 1.3h] 时，
     #: 若 h+e+3 ≤ 1.45×字距则吸收延框；否则若 e ≥ 0.5×字距则在首格前／末格后补一格（高约 1 字距）。
@@ -690,6 +694,8 @@ class RowSegmentParams(BaseModel):
             # 不进 code_deps（keben 步的 code_deps 不许含 impl.wenben，test_wenben_impl）：开着时才把修订号记进 dump，DP 出法一改只让开了的书判过期
             import importlib
             d["cover_tpl_rev"] = importlib.import_module("open_guji_cv.impl.wenben.tpl_dp").REV
+        if self.arbiter:
+            d["arbiter_rev"] = ARBITER_REV              # 判据或权重一改，只让开了的书判过期
         if self.big_head:
             d["big_head_rev"] = _big_head.BIG_HEAD_REV   # 并格判据一改，只让开了的书判过期
         if self.col_varpitch:

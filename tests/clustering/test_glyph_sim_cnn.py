@@ -228,3 +228,74 @@ def test_lib_embedding_parallel_batches_bitwise(weights, tmp_path, monkeypatch):
         assert S._emb_procs(5) == 1
     finally:
         torch.set_num_threads(old)
+
+
+def test_lib_embedding_cache_keyed_by_code_and_cpu(weights, tmp_path, monkeypatch):
+    """缓存键带嵌入代码哈希、torch 版本、CPU 指令集（2027-01-01，CV3 复核）：任一变了，整表和逐行缓存都不命中；
+    逐行缓存是单个 .npz（键与向量同一个文件）。"""
+    from open_guji_cv.clustering import lib_emb_cache as S
+    from open_guji_cv.clustering import sim_cnn as SC
+    monkeypatch.setenv("GUJI_LIB_EMB_PROCS", "1")          # 现算留在本进程，才数得到 embed 调用
+    monkeypatch.setenv("GUJI_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("GUJI_LIB_EMB_CACHE", raising=False)
+    path = str(weights)
+    net = SC.load_net(path)
+    B = 16
+    lib = [_glyph(i) for i in range(B * 2)]
+    S.embed_lib_cached(net, path, lib, batch=B)
+    rows = tmp_path / "cache" / "glyph_embs" / "rows"
+    assert [q.suffix for q in rows.iterdir()] == [".npz"]
+    assert "|" in S.env_tag() and S._cpu_isa() != ""
+    real = S.embed
+    calls = []
+    monkeypatch.setattr(S, "embed", lambda n, ps, batch=512: calls.append(len(ps)) or real(n, ps, batch))
+    S.embed_lib_cached(net, path, lib, batch=B)
+    assert calls == []                                   # 同环境：命中
+    monkeypatch.setattr(S, "_ENV_TAG", "other-code|x|y")   # 换了嵌入代码（或 torch／CPU）
+    got = S.embed_lib_cached(net, path, lib, batch=B)
+    assert calls and np.array_equal(got, real(net, lib, B))
+    assert len(list(rows.glob("*.npz"))) == 2
+
+
+def test_lib_embedding_remote_share_hooks(weights, tmp_path, monkeypatch):
+    """跨机共用的取法／推法（manager 注册）：A 机算完推上去，B 机（空缓存）取回后不再现算、逐位相同；
+    取回的文件坏了就丢掉照常现算；新行太少不推。"""
+    import shutil
+
+    from open_guji_cv.clustering import lib_emb_cache as S
+    from open_guji_cv.clustering import sim_cnn as SC
+    monkeypatch.setenv("GUJI_LIB_EMB_PROCS", "1")
+    monkeypatch.delenv("GUJI_LIB_EMB_CACHE", raising=False)
+    path = str(weights)
+    net = SC.load_net(path)
+    B = 16
+    lib = [_glyph(i) for i in range(B * 3)]
+    remote = tmp_path / "remote"
+    remote.mkdir()
+    puts = []
+
+    def put(name, p, rows):
+        puts.append((name, rows))
+        shutil.copyfile(p, remote / name)
+
+    def get(name, dest):
+        src = remote / name
+        if not src.is_file():
+            return False
+        shutil.copyfile(src, dest)
+        return True
+    monkeypatch.setattr(S, "REMOTE_GET", get)
+    monkeypatch.setattr(S, "REMOTE_PUT", put)
+    monkeypatch.setenv("GUJI_CACHE_DIR", str(tmp_path / "a"))
+    want = S.embed_lib_cached(net, path, lib, batch=B)
+    assert len(puts) == 1 and puts[0][1] == B * 3
+    monkeypatch.setenv("GUJI_CACHE_DIR", str(tmp_path / "b"))           # 另一台：空缓存
+    real = S.embed
+    calls = []
+    monkeypatch.setattr(S, "embed", lambda n, ps, batch=512: calls.append(len(ps)) or real(n, ps, batch))
+    got = S.embed_lib_cached(net, path, lib, batch=B)
+    assert calls == [] and np.array_equal(got.view(np.uint32), want.view(np.uint32)) and len(puts) == 1
+    (remote / puts[0][0]).write_bytes(b"broken")                        # 坏文件：丢掉、照常现算
+    monkeypatch.setenv("GUJI_CACHE_DIR", str(tmp_path / "c"))
+    got = S.embed_lib_cached(net, path, lib, batch=B)
+    assert calls and np.array_equal(got, want)
