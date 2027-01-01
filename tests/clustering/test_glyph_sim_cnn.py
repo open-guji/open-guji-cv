@@ -202,3 +202,29 @@ def test_lib_embedding_row_cache_keys_ending_in_zero(weights, tmp_path, monkeypa
     monkeypatch.setattr(S, "embed", lambda n, ps, batch=512: calls.append(len(ps)) or real(n, ps, batch))
     got = S.embed_lib_cached(net, path, pool[16:] + pool[:16], batch=B)    # 整表键变了，逐行应全中
     assert calls == [] and np.array_equal(got, real(net, pool[16:] + pool[:16], B))
+
+
+def test_lib_embedding_parallel_batches_bitwise(weights, tmp_path, monkeypatch):
+    """整批现算分给多个子进程（2027-01-01）：与串行逐位相同；主进程多线程时不 fork、照旧串行。"""
+    import torch
+
+    from open_guji_cv.clustering import lib_emb_cache as S
+    from open_guji_cv.clustering import sim_cnn as SC
+    monkeypatch.delenv("GUJI_LIB_EMB_CACHE", raising=False)
+    net = SC.load_net(str(weights))
+    B = 16
+    lib = [_glyph(i) for i in range(B * 5 + 3)]
+    want = SC.embed(net, lib, B)
+    old = torch.get_num_threads()
+    torch.set_num_threads(1)
+    try:
+        for procs in ("1", "3"):
+            monkeypatch.setenv("GUJI_CACHE_DIR", str(tmp_path / f"c{procs}"))
+            monkeypatch.setenv("GUJI_LIB_EMB_PROCS", procs)
+            assert S._emb_procs(5) == int(procs)
+            got = S.embed_lib_cached(net, str(weights), lib, batch=B)
+            assert got.dtype == np.float32 and np.array_equal(got.view(np.uint32), want.view(np.uint32)), procs
+        torch.set_num_threads(2)
+        assert S._emb_procs(5) == 1
+    finally:
+        torch.set_num_threads(old)

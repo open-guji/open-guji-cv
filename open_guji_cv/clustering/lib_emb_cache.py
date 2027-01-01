@@ -43,6 +43,59 @@ def _rows_paths(d: Path, model_sha: str, batch: int) -> tuple[Path, Path]:
     return d / "rows" / f"{tag}.keys.npy", d / "rows" / f"{tag}.emb.npy"
 
 
+#: 整批现算分给几个进程（2027-01-01，提速）：执行机每单新容器、逐行缓存全空，整库约 7 万张单线程现算 400–640 秒，
+#: 其余核空等。每批仍是同一串 `batch` 张、同样 1 线程算（子进程 fork 自主进程，线程数、权重、torch 全同），
+#: 每行嵌入只取决于它所在那一批（见下），所以结果与串行逐位相同。`GUJI_LIB_EMB_PROCS` 指定进程数（1＝照旧串行）。
+_FORK_JOB: tuple | None = None
+
+
+def _emb_procs(n_groups: int) -> int:
+    import os
+    if n_groups < 2 or not hasattr(os, "fork"):
+        return 1
+    import torch
+    if torch.get_num_threads() != 1:       # 主进程开着多线程：fork 后 OpenMP 线程池可能卡死，也不缺核，照旧串行
+        return 1
+    v = os.environ.get("GUJI_LIB_EMB_PROCS")
+    if v is not None:
+        try:
+            return max(1, min(int(v), n_groups))
+        except ValueError:
+            return 1
+    try:
+        n = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        n = os.cpu_count() or 1
+    return max(1, min(n, 4, n_groups))
+
+
+def _emb_one(k: int) -> np.ndarray:
+    net, patches, fills, batch = _FORK_JOB
+    return embed(net, [patches[i] for i in fills[k]], batch)
+
+
+def _embed_groups(net, patches: list, fills: list[list[int]], batch: int) -> list[np.ndarray]:
+    """按 ``fills``（每批的行号表）逐批 `embed`，返回每批的结果；批多、能 fork 时分给几个子进程并行，结果与串行逐位相同。"""
+    global _FORK_JOB
+    procs = _emb_procs(len(fills))
+    if procs > 1:
+        import multiprocessing as mp
+        from ..core import perf
+        _FORK_JOB = (net, patches, fills, batch)
+        # 限时：串行约 6 ms／行，给到串行用时的 3 倍；fork 时别的线程正拿着锁之类卡住了就放弃、照旧串行现算
+        limit = 60 + 0.02 * batch * len(fills)
+        try:
+            with mp.get_context("fork").Pool(procs) as pool:
+                res = pool.map_async(_emb_one, range(len(fills)), chunksize=1).get(timeout=limit)
+            perf.count("lib_emb.procs", procs)
+            return res
+        except Exception:  # noqa: BLE001 —— 并行不成（含超时）就串行现算
+            perf.count("lib_emb.procs_error")
+        finally:
+            _FORK_JOB = None
+    return [embed(net, [patches[i] for i in f], batch) for f in fills]
+
+
 def _embed_full_chunks(net, patches: list, keys: list[bytes], d: Path, model_sha: str, batch: int) -> np.ndarray:
     """前 len(patches) 行（都落在整 `batch` 张的批里）按行取缓存，缺的凑成整 `batch` 张一批现算。
 
@@ -78,16 +131,17 @@ def _embed_full_chunks(net, patches: list, keys: list[bytes], d: Path, model_sha
     perf.count("lib_emb.rows_hit", len(keys) - len(miss))
     perf.count("lib_emb.rows_miss", len(miss))
     if miss:
-        new_rows = []
+        groups = []
         for s0 in range(0, len(miss), batch):
             idx = miss[s0:s0 + batch]
-            fill = [patches[i] for i in idx]
+            fill = list(idx)
             pad = batch - len(fill)
             if pad:                                    # 凑满整批：补的行算了也不用
-                fill += [patches[i % len(patches)] for i in range(pad)]
-            e = embed(net, fill, batch)[:len(idx)]
+                fill += [i % len(patches) for i in range(pad)]
+            groups.append((idx, fill))
+        new_rows = [e[:len(idx)] for (idx, _), e in zip(groups, _embed_groups(net, patches, [g[1] for g in groups], batch))]
+        for (idx, _), e in zip(groups, new_rows):
             out[idx] = e
-            new_rows.append(e)
         try:
             newK = np.array([keys[i] for i in miss], dtype="S20")
             newE = np.concatenate(new_rows).astype(np.float32)
