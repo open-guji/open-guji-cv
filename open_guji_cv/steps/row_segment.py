@@ -1507,6 +1507,7 @@ class _ColumnCut:
             **({"nested_note": True} if p.nested_note_split and p.jiazhu_net else {}),
             **({"forced_jz_net_veto": True} if _forced_jz_net_veto else {}),
             **({"jiazhu_seam_snap": _jiazhu_seam_snap} if _jiazhu_seam_snap else {}),
+            **({"jiazhu_forced_settle": True} if p.jiazhu_forced_settle and "jiazhu_forced_settle" in pg._sig else {}),
             **({"jiazhu_seam_prior": p.jiazhu_seam_median} if p.jiazhu_seam_median else {}),
             **({"jiazhu_cut_w": p.jiazhu_cut_cost} if "jiazhu_cut_w" in inspect.signature(segment_column).parameters else {}),
             **({"trim_tail": bool(final)} if "trim_tail" in inspect.signature(segment_column).parameters else {}),
