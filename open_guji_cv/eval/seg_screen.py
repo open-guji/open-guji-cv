@@ -873,7 +873,45 @@ def jiazhu_ref_mismatch(adm_col, states: str) -> bool:
     return (max(bad.values()) >= JZ_REF_BAD) and (min(bad.values()) <= JZ_REF_GOOD)
 
 
-def align_drift(states: str, text: str = "", run: int = DRIFT_RUN) -> list[str]:
+DRIFT_SHAPE_ROWS = 3       # 「形近字挨着」：一段连着对不上的格最多跨这么多行
+DRIFT_SHAPE_H = (0.85, 1.18)   # 且这段里每格高 ÷ 本列格高中位都在这个范围（劈、并、线挪位都会让挨着的格一高一矮）
+
+
+def drift_states(adm_col, states: str) -> str:
+    """对位串错用的格态：大印盖着（`evidence.occluded`）又没放行、对不上的格（b／n）改记 o。
+
+    印章墨压在字上，字形匹配前 3 名全是乱的，对不上说明不了格位错没错；真错位时印外的格照样是 b／n。
+    汉书 53 册 v0.12.61：251 列里 151 列只因这个报（多在卷首钤印页），切分都对（2026-12-31）。
+    只给 `align_drift` 用；字内落缝（`inner_gap`）仍看原格态。"""
+    return "".join("o" if s in "bn" and (x.evidence or {}).get("occluded") else s
+                   for x, s in zip(adm_col.chars, states))
+
+
+def cell_heights(adm_col, col_cells) -> list[tuple[int, float]]:
+    """按 `cell_states` 的格序给出 (格号, 格高 ÷ 本列格高中位)；格框找不到的记 0（当不正常）。"""
+    from ..utils.cellkey import split_slot
+    h = {(int(c.slot), c.sub or ""): float(c.y1 - c.y0) for c in col_cells.cells}
+    out = []
+    for x in adm_col.chars:
+        sn = split_slot(str(x.id).split(":")[3]) if str(x.id).count(":") >= 3 else None
+        out.append((int(sn[0]), h.get((int(sn[0]), sn[1] or ""), 0.0)) if sn else (0, 0.0))
+    med = float(np.median([v for _s, v in out if v > 0] or [0.0]))
+    return [(s, v / med if med > 0 else 0.0) for s, v in out]
+
+
+def _shape_only(states: str, heights: list[tuple[int, float]]) -> bool:
+    """连着对不上的每一段都不过 `DRIFT_SHAPE_ROWS` 行、段里格高都正常 → 是几个形近字挨着，不是劈／并。"""
+    import re
+    lo, hi = DRIFT_SHAPE_H
+    for m in re.finditer("[bn]{2,}", states):
+        seg = heights[m.start():m.end()]
+        if len({s for s, _v in seg}) > DRIFT_SHAPE_ROWS or any(not lo <= v <= hi for _s, v in seg):
+            return False
+    return True
+
+
+def align_drift(states: str, text: str = "", run: int = DRIFT_RUN,
+                heights: "list[tuple[int, float]] | None" = None) -> list[str]:
     """一列格态串（`cell_states`）里的整列错位迹象（整列一个参校字都没配到、又放行过半的长列没有对位可言，不报，12-29 三史看图。
     12-29 还试过「run 里多半已放行就不算」：三史 25 列里 23 列是误报，但会漏史記 20:108:3 那种硬放行的真劈，没用）：
     - split：没配到参校字的格（n）挨着没放行的对不上格（b）——一个参校字跨两格（劈）；
@@ -884,7 +922,9 @@ def align_drift(states: str, text: str = "", run: int = DRIFT_RUN) -> list[str]:
     切分线 33 列仍报 23 列；r59 非钉子列 172→87，其中同页 ≥ DRIFT_PAGE 列的 12 列降成提示（见 seg_screen_run）；
     殿本 vol01／12／28／43 共 5,851 列 3→1。
     SJ 建议的「劈和并同时出现才报」「全 n／N 列不报」各会漏 12／2 列真错，没用；单格形近字误认（OOObbbOOO）
-    与真劈并在格态上分不开，剩下的误报要靠看图。"""
+    与真劈并在格态上分不开，剩下的误报要靠看图。
+    `heights`（`cell_heights`，12-31）：只有 pair、每段对不上的格不过 3 行、格高又都正常的不报。汉书 53 册去掉 31 列，
+    逐列看图切分全对；真错（20:85:8 户二并进夹注、01:74:5 格线错半格）格高都不正常，照报。"""
     import re
     if any(t in text for t in DRIFT_SKIP_TEXT):
         return []
@@ -897,6 +937,8 @@ def align_drift(states: str, text: str = "", run: int = DRIFT_RUN) -> list[str]:
         hits.append("pair")
     if any(len(m.group(0)) >= run and "b" in m.group(0) for m in re.finditer("[Bbn]+", states)):
         hits.append("run")
+    if hits == ["pair"] and heights is not None and len(heights) == len(states) and _shape_only(states, heights):
+        return []
     return hits
 
 

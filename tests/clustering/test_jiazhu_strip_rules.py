@@ -148,3 +148,40 @@ def test_half_line_compares_with_own_side_of_wide_gutter():
     ink[40:46, 6:90] = True                   # 「一」
     ink |= line
     assert _line_is_stroke(ink, line, 92.0)
+
+
+# ── Step3 认下的夹注格、图块上量不出中缝（康熙 05 末行，2026-12-31）─────────────
+def _kx_tail_column(jz: bool):
+    """24 格列的末格：右「玉」左「之」，底横离版框约 0.4 格、并起来够满宽。返回末格 a 半（或整格）的下沿。"""
+    from open_guji_cv.clustering.extractor import CharExtractor
+    from open_guji_cv.steps.cell_shrink_params import STRATEGY
+    n, ch, w = 6, 100, 200
+    img = np.full((n * ch + 20, w), 255, np.uint8)
+    for k in range(n):
+        y = k * ch
+        for x in (15, 110):                              # 两行小字：竖笔＋上中下三横
+            img[y + 12:y + 46, x + 32:x + 40] = 0
+            for d in (12, 32, 60):
+                img[y + d:y + d + 5, x:x + 80] = 0
+    cells = []
+    for k in range(n):
+        d = {"index": k, "y_top": k * ch, "y_bottom": (k + 1) * ch, "type": "char", "is_punct": False}
+        if jz:
+            d.update(jiazhu_cx=100.0, jiazhu_subs=["a", "b"], jiazhu_tail_a=False)
+        cells.append(d)
+    grid = {"image_size": [w, img.shape[0]], "chars_per_line": n,
+            "grid": {"shear": 0.0, "period": w, "cell_h": ch, "head_raise_rows": 0, "frame_top": 0, "frame_bottom": n * ch,
+                     "jiazhu_authority": "step3", "frame_bar_strategy": "side_gap", "end_dash_row": True, "frame_band_dense": True,
+                     "frame_line_tail_all": True, "tail_one_abs": True},
+            "columns": [{"index": 1, "left_x": 0, "right_x": w, "cell_left_x": 0, "cell_right_x": w, "cells": cells}]}
+    got = [i for i, _ in CharExtractor(padding_ratio=0.08, strategy=STRATEGY, frame_guard=True).extract_page(img, grid, "t", "1") if i.idx == n - 1]
+    return max(i.bbox[3] for i in got), (n - 1) * ch
+
+
+def test_step3_jiazhu_tail_keeps_bottom_strokes_far_from_frame(monkeypatch):
+    from open_guji_cv.clustering import extractor as E
+    monkeypatch.setattr(E, "_jiazhu_gap_center", lambda *_a, **_k: None)      # 图块上量不出中缝
+    bottom, top = _kx_tail_column(jz=True)
+    assert bottom >= top + 64                            # 底横（行 60–64）还在
+    monkeypatch.setattr(E, "FRAME_LINE_JZ_STEP3_REACH", 1e9)
+    assert _kx_tail_column(jz=True)[0] < top + 60        # 不限远近时底横被当框线剥掉（本条要防的事）

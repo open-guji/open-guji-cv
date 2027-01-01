@@ -630,6 +630,7 @@ FIELD_GROUPS: dict[str, tuple[tuple[str, str], ...]] = {
         ("row_segment", "blank_column_grid"),
         ("row_segment", "col_varpitch"),
         ("row_segment", "tail_frame_regrid"),
+        ("row_segment", "ruled_blank"),
         ("row_segment", "jiazhu_seam_median"),
         ("row_segment", "cut_repair"),
         ("row_segment", "end_cell_fix"),

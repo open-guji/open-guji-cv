@@ -483,6 +483,10 @@ class RowSegmentParams(BaseModel):
     #: 格数不变，按首末墨重排，劈字＋格高不匀不许变多；排不出更好的只打旗 `tail_frame_left`。
     #: 缺省开；没写键的书、写 false 的书不进参数哈希（不过期），书层显式写 true 才进哈希并带 `tail_frame_rev`。
     tail_frame_regrid: bool = True
+    #: 空表格页（2026-12-31，SCADA 汉书对位串错，`seg/ruled_blank.py`）：整页只有画好的横格、没有字，横格线被切成一串「一」
+    #: （汉书 11:175 全页 53 个假字）。横格线穿过界行连到邻列、字的横画出不了本列，据此把这种列整列记空。同页 ≥3 列才查。
+    #: 缺省开；没写键的书不进指纹、不判过期。
+    ruled_blank: bool = True
     #: **切点修整串一键开**（2026-11-18 A22 统一优化 U2）：史記 r76–r80 定下、脉经照抄的五个切点开关一组开，
     #: 没单写的项取 `CUT_REPAIR` 里的值（单写了的照单写的）。2026-11-30 起缺省开（CV2 切字开关盘点）；书层写 false 关，开关本身不进参数哈希（展开的各项进）。
     cut_repair: bool = True
@@ -710,6 +714,11 @@ class RowSegmentParams(BaseModel):
             d["tail_frame_rev"] = TAIL_FRAME_REV
         elif self.tail_frame_regrid or hashing:      # 同 blank_column_grid：缺省开、没写键不过期；写 false 的普通 dump 留着
             d.pop("tail_frame_regrid", None)
+        if "ruled_blank" in self.model_fields_set and self.ruled_blank:
+            from ..seg.ruled_blank import RULED_BLANK_REV
+            d["ruled_blank_rev"] = RULED_BLANK_REV
+        elif self.ruled_blank or hashing:            # 同 tail_frame_regrid
+            d.pop("ruled_blank", None)
         if self.stroke_moves or hashing:
             d.pop("stroke_moves", None)       # 指纹走按页键（core/stroke_moves.token）；写 false 的普通 dump 留着，重建时不落回缺省开
         if self.jiazhu_net == "jiazhu_net_v3" or hashing:

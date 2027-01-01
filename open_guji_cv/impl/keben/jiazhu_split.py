@@ -779,6 +779,23 @@ def stroke_width(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -> float
     return 2.0 * a / max(per, 1.0)
 
 
+THIN_STROKE = 0.055   # 笔画宽÷格高：康熙 05 册小字 99% ≤0.047，字头大字 95% ≥0.044、中位 0.075
+
+
+def thin_pair_seam(patch: np.ndarray, period: float, ink_threshold: int = INK_THRESHOLD) -> float | None:
+    """字典类（字头大字占两格）里没量出缝的整宽格：形状是并排两小字（`wide_pair_like`）、笔画又细 → 返回缝中心，否则 None。
+
+    这类书里占一格高的整宽字只有居中的单行小字（古文），宽度不到半列；几乎占满列宽的细笔格只能是两个小字
+    （康熙 05 册 74:7:1「江｜曰」、117:5:24「玉｜之」：字外的书名框线让单格判据量不出缝）。"""
+    if period <= 0 or not wide_pair_like(patch, ink_threshold):
+        return None
+    w = stroke_width(patch, ink_threshold)
+    if w is None or w > THIN_STROKE * period:
+        return None
+    cx = forced_split_center(patch, ink_threshold)
+    return cx if cx is not None and split_balanced(patch, cx, ink_threshold) else None
+
+
 def whole_char_cells(runs: dict[int, float], tail_a: set[int], patches: dict[int, np.ndarray],
                      ink_threshold: int = INK_THRESHOLD, body: set[int] | None = None,
                      wide_aspect: float = 0.0) -> set[int]:
