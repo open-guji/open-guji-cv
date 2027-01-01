@@ -41,9 +41,13 @@ def test_configured_pair_admitted_as_target(tmp_path, monkeypatch, top, variant)
 
 @pytest.mark.parametrize("top,variant", PAIRS)
 def test_unconfigured_book_unchanged(tmp_path, monkeypatch, top, variant):
-    # 只看 codepoint_semantic 本身：晚晩 是 wan 组的纯异体强边，本测试没跑字组，edge_pair 补字组缝会另外放它（A24 V01 11-06）
+    # 只看 codepoint_semantic 本身：晚晩 是 wan 组的纯异体强边，本测试没跑字组，edge_pair 补字组缝会另外放它（A24 V01 11-06）；
+    # 內内 2026-12-31（#3084）补登 V 后，未配码位表时会被现役 variant_tie / ref_only_form 护栏拦截（同属未放行）。
     r = _run(tmp_path, monkeypatch, top=top, align=variant, codepoints={}, params={"edge_pair_group_seam": False})
-    assert not r.admit and "context_vs_ref" in r.doubts
+    if (top, variant) == ("内", "內"):
+        assert not r.admit and ({"context_vs_ref", "variant_tie", "ref_only_form"} & set(r.doubts))
+    else:
+        assert not r.admit and "context_vs_ref" in r.doubts
 
 
 def test_other_char_still_blocked(tmp_path, monkeypatch):
