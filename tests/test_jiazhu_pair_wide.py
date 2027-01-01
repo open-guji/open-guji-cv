@@ -69,3 +69,23 @@ def test_split_balanced_one_sided_ink():
     one = np.full((200, 200), 255, np.uint8)
     one[20:180, 5:190] = 0                  # 整宽字
     assert not js.split_balanced(one, 38)   # 缝在 19%：左侧只有 ~18% 的墨
+
+
+def _note_pair(t, h=94, w=190):
+    """并排两小字，笔画宽 t；右字外有书名框。"""
+    p = np.full((h, w), 255, np.uint8)
+    for x in (12, 108):
+        for y in range(20, 78, 3 * t + 6):
+            p[y:y + t, x:x + 70] = 0
+        p[20:80, x + 33:x + 33 + t] = 0
+    return p
+
+
+def test_thin_pair_seam_finds_two_small_chars():
+    from open_guji_cv.impl.keben.jiazhu_split import thin_pair_seam
+    cx = thin_pair_seam(_note_pair(3), 94)
+    assert cx is not None and 82 <= cx <= 108
+    assert thin_pair_seam(_note_pair(9), 94) is None      # 粗笔画＝字头大字，不拆
+    solo = np.full((94, 190), 255, np.uint8)
+    solo[20:75, 70:120:9] = 0                              # 居中单行小字
+    assert thin_pair_seam(solo, 94) is None

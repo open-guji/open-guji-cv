@@ -1750,6 +1750,10 @@ FRAME_LINE_DASHES = 3
 FRAME_LINE_TOL = 0.04
 INNER_REACH = 0.04          # inner_reach_edges：列端剥框线只认离整页内线字侧边沿这么多格高以内的线行
 FRAME_LINE_JZ_REACH = 0.12  # 夹注格（cell_shrink.jiazhu_strip_rules）列端只认离版框这么多格高以内的线
+#: Step3 认下的雙行夹注格、图块上却量不出中缝（康熙的书名框竖线、墨点把缝填了）：列端只认离版框这么多格高以内的线。
+#: 双边框内框细线离框约 0.18 格；书名框的底边、「玉」「集」的底横离框 0.35–0.55 格，不限就连着字脚一起抹掉
+#: （康熙 05 册末行 24a／24b 共 24 格，用户 2026-12-30 点框错）
+FRAME_LINE_JZ_STEP3_REACH = 0.25
 FRAME_LINE_FAINT_COV = 0.1
 FRAME_LINE_FAINT_SPAN = 0.6
 FRAME_LINE_PAGE_ZONE = 0.8   # 全页线位在版框往内这么多格高里找（双边框内框离版框可到半格，vol06 p112）
@@ -4007,6 +4011,8 @@ class CharExtractor:
                     fy = frame_in_bot if idx == tail_cell else frame_in_top
                     if paired:      # 夹注格只认贴着版框的线：两行小字并排的横画离框总有一段
                         reach = min(float(reach or 1e9), FRAME_LINE_JZ_REACH)
+                    elif cell.get("jiazhu_cx") is not None and not cell.get("jiazhu_tail_a"):
+                        reach = min(float(reach or 1e9), FRAME_LINE_JZ_STEP3_REACH)
                     f_reach = None if not reach else (float(fy) - (sy0 + y0), float(reach) * cell_h_ref)
                     # 整页拟出了内框细线（cell_shrink inner_frame_local）：只认线字侧边沿 INNER_REACH 格高以内的线行。
                     # 线早已抹白，再往上认出来的「线」是字脚——列尾「人」的右捺尾平平一长条，被当框线剥掉（006:118:9:22）

@@ -249,9 +249,11 @@ def screen_book(book: str, pages: set[int] | None, seal_blank: bool, rows: dict[
             st = ss.cell_states(adm_by_col[cc.col], ref_p, glyph_top) if cc.col in adm_by_col else ""
             cover = "cover_tpl" in cc.flags     # 卷首页题列（P0-D cover_tpl_dp）：一字一格按字形模板落，列尾常有版心／印章噪点、参校本卷首叶与本页题署不同，漏切tail 与对位串错两项不查（汉书38:2:2、40:2:1 P1）
             if not cover and not pinned and st and not ss.jiazhu_ref_mismatch(adm_by_col[cc.col], st):   # 对位串错只读产物，不要列图；钉子列只比格号；夹注整体对不上参校（参校无师古注）不算串错
-                dr = ss.align_drift(st, "".join(x.char or "" for x in adm_by_col[cc.col].chars))
+                sd = ss.drift_states(adm_by_col[cc.col], st)      # 印盖着没放行的格不当证据
+                dr = ss.align_drift(sd, "".join(x.char or "" for x in adm_by_col[cc.col].chars),
+                                    heights=ss.cell_heights(adm_by_col[cc.col], cc))
                 if dr:
-                    drift_page.append([book, page, cc.col, ",".join(dr), st])
+                    drift_page.append([book, page, cc.col, ",".join(dr), sd])
             gray = _img(ctx, book, "column_image", column_key(page, cc.col))
             if gray is None:
                 c["no_column_image"] += 1     # 没有列图：下面全部看图类检查（半格宽／格高离群／劈字／漏切块…）整列跳过，必须让上层知道（全唐文 12-10 漏查并格）

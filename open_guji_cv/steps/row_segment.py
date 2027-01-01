@@ -914,6 +914,49 @@ def _blank_grid(RB, gc, n_slots: int, width: int):
                                 cells=cells, content_x=cx)
 
 
+def _apply_ruled_blank(pc: PageCells, ctx, page: int, skip: set[int]) -> PageCells:
+    """空表格页（`ruled_blank`，判据见 `seg/ruled_blank`）：只有横格线的列整列记空。人钉的列（`skip`）与职名列不动。
+
+    先看各列墨占比，疑似列不够就返回，不读原图——绝大多数页到此为止。"""
+    from ..seg import ruled_blank as _ruled
+
+    cols = []
+    for c in pc.columns:
+        inks = [float(z.ink_ratio) for z in c.cells if z.kind != "blank"]
+        if not c.ok or c.col in skip or "roster" in c.flags or not inks or any(not z.quad_page for z in c.cells):
+            continue
+        cols.append((c, inks))
+    if sum(max(i) <= _ruled.INK_MAX for _, i in cols) < _ruled.MIN_COLS:
+        return pc
+    gray = ctx.raw_page(page)
+    if gray.ndim == 3:
+        gray = gray.mean(axis=2)
+    width = gray.shape[1]
+    spec = []
+    for c, inks in cols:
+        xs = [width - 1 - q[0] for z in c.cells for q in z.quad_page]      # quad_page 是右上原点
+        ys = [q[1] for z in c.cells for q in z.quad_page]
+        spec.append({"col": c.col, "box": (min(xs), min(ys), max(xs), max(ys)), "ink": inks})
+    hit = set(_ruled.ruled_blank_cols(gray, spec, float(pc.ref_w or 0), float(pc.period or 0), INK_THRESHOLD))
+    if not hit:
+        return pc
+    out = []
+    for c in pc.columns:
+        if c.col not in hit:
+            out.append(c)
+            continue
+        cells, seen = [], set()
+        for z in c.cells:
+            if z.slot in seen:                # 夹注 a/b 两半并成一个空格
+                continue
+            seen.add(z.slot)
+            x0, x1 = c.content_x or (z.x0, z.x1)
+            cells.append(z.model_copy(update={"kind": "blank", "sub": None, "gap_center": None, "x0": float(x0), "x1": float(x1),
+                                              "order": len(cells) + 1, "flags": [], "suspect_jiazhu_body": False}))
+        out.append(c.model_copy(update={"cells": cells, "flags": [*c.flags, f"{_ruled.FLAG}：整列只有横格线（空表格页），记空"]}))
+    return pc.model_copy(update={"columns": out})
+
+
 LEFT_SOLO_MIN_RUN = 4        # 连续这么多格号只有 b 半有字才算左行单行段
 LEFT_SOLO_B_CC = 250         # b 半最大连通体下限（同 jiazhu_split.ROW_B_CC：真笔画）
 LEFT_SOLO_A_CC = 120         # a 半最大连通体上限：再大就是真有字
@@ -996,6 +1039,64 @@ def _left_solo_runs(r, img, thr: int) -> list[tuple[int, int]]:
     return runs
 
 
+def _tidy_big_head(r, gray, period: float, head_slots=()):
+    """字头大字并完之后，剩下的整宽 char 格里形状是并排两小字、笔画又细的（`jiazhu_split.thin_pair_seam`）拆成夹注 a/b 两半。
+
+    放在并大字之后：圈注「六」的下半截也扁、也两块，但它先被大字收走了。再去掉空半格、把字头框与邻格之间没人要的墨分掉
+    （`seg/big_head.tidy_halves`／`claim_head_gaps`）。没有要改的原样返回；改了的列按格号重排读序（连续的夹注格先右行、后左行）。"""
+    import dataclasses
+
+    from ..impl.keben import jiazhu_split
+
+    w_full = max((c.x1 - c.x0 for c in r.cells if c.kind != "blank"), default=0)
+    seams: dict[int, float] = {}
+    for c in r.cells:
+        if c.kind == "char" and c.sub is None and c.y1 - c.y0 <= 1.3 * period and c.x1 - c.x0 >= 0.9 * w_full:
+            cx = jiazhu_split.thin_pair_seam(gray[int(c.y0):int(c.y1), int(c.x0):int(c.x1)], period)
+            if cx is not None:
+                seams[id(c)] = float(int(c.x0)) + cx
+    by: dict[int, list] = {}
+    for c in r.cells:
+        if id(c) in seams:
+            g = seams[id(c)]
+            halves = [("jiazhu_a", g, c.x1), ("jiazhu_b", c.x0, g)]
+            by.setdefault(int(c.slot), []).extend(
+                dataclasses.replace(c, kind=k, x0=float(a), x1=float(b), gap_center=g,
+                                    ink_ratio=round(_box_ink_ratio(gray, a, c.y0, b, c.y1, INK_THRESHOLD), 4)) for k, a, b in halves)
+        else:
+            by.setdefault(int(c.slot), []).append(c)
+    cells = [c for s in sorted(by) for c in by[s]]
+    live = [c for c in cells if c.kind != "blank"]
+    if not live:
+        return r
+    ink = gray < INK_THRESHOLD
+    x_lo, x_hi = float(min(c.x0 for c in live)), float(max(c.x1 for c in live))
+    new = _big_head.tidy_halves(cells, ink, x_lo, x_hi)
+    heads = {id(c) for c in new if c.kind == "char" and c.x1 - c.x0 >= 0.9 * w_full
+             and (int(c.slot) in head_slots      # 圈注的圈线细，量粗细不过关，但已经并成大字了
+                  or c.y1 - c.y0 >= 1.3 * period and _big_head.is_thick(ink[int(c.y0):int(c.y1), int(c.x0) + 6:int(c.x1) - 6], period,
+                                                                       jiazhu_split.strip_edge_rules, jiazhu_split.stroke_width))}
+    new = _big_head.claim_head_gaps(new, heads, ink, period)
+    if not seams and new is cells:
+        return r
+    by = {}
+    for c in new:
+        by.setdefault(int(c.slot), []).append(c)
+    out, run, prev = [], [], None
+
+    def _flush():
+        out.extend([c for c in run if c.sub != "b"] + [c for c in run if c.sub == "b"])
+        run.clear()
+    for s in sorted(by):
+        pair = any(c.sub in ("a", "b") for c in by[s])
+        if run and not (pair and s == (1 if prev == -1 else prev + 1)):      # 格号没有 0；并进大字的格号是缺的，段到此断开
+            _flush()
+        (run if pair else out).extend(by[s])
+        prev = s
+    _flush()
+    return dataclasses.replace(r, cells=[dataclasses.replace(c, order=k + 1) for k, c in enumerate(out)])
+
+
 def _merge_big_heads(r, img, p, period: float):
     """字头大字并格（`seg/big_head`）：先在整列找大字（笔画横跨中缝、去括线、去居中小字），再把它覆盖的整宽 char 格并成一格。
 
@@ -1004,6 +1105,8 @@ def _merge_big_heads(r, img, p, period: float):
     被并掉的格的切点候选一并去掉。没有可并的格原样返回（同一个对象）。
     """
     import dataclasses
+
+    from ..impl.keben import jiazhu_split
 
     gray = img if img.ndim == 2 else img.mean(axis=2)
     live = sorted((c for c in r.cells if c.kind != "blank"), key=lambda c: (c.y0, c.x0))
@@ -1046,6 +1149,17 @@ def _merge_big_heads(r, img, p, period: float):
     used2 = {i for i, c in enumerate(live2) if id(c) in used_ids}
     groups += [([live2[i] for i in idx], y0, y1)
                for idx, y0, y1 in _big_head.pair_runs(ink, spans2, used2, x_lo, x_hi, period, blank=blank_idx)]
+    # v10：按笔画粗细再兜一道，以格位为单位（一格位里的夹注半格一起算）
+    taken = {id(c) for g in groups for c in g[0]}
+    by_slot: dict[int, list] = {}
+    for c in live2:
+        by_slot.setdefault(int(c.slot), []).append(c)
+    slot_cells = sorted(by_slot.values(), key=lambda cs: min(c.y0 for c in cs))
+    rows = [(min(c.y0 for c in cs), max(c.y1 for c in cs),
+             "used" if any(id(c) in taken for c in cs) else "blank" if all(c.kind == "blank" for c in cs) else "ink") for cs in slot_cells]
+    groups += [([c for i in idx for c in slot_cells[i]], y0, y1)
+               for idx, y0, y1 in _big_head.thick_pairs(ink, rows, x_lo, x_hi, period,
+                                                       jiazhu_split.strip_edge_rules, jiazhu_split.stroke_width)]
     groups.sort(key=lambda g: g[0][0].y0)
     if not groups:
         return r, []
@@ -1055,8 +1169,11 @@ def _merge_big_heads(r, img, p, period: float):
     for cs, y0, y1 in groups:
         top, bot = cs[0], cs[-1]
         # 并出的格沿用有字的那一格（v5 起可能一头是空白格）的格号、读序、kind；v9 起组里可能有夹注 a/b 半格，优先取整宽字格
-        base = next((c for c in cs if c.kind not in ("blank", "jiazhu_a", "jiazhu_b")), None) or next(c for c in cs if c.kind != "blank")
-        merged = dataclasses.replace(base, y0=float(y0), y1=float(y1), seam_top=top.seam_top, seam_bottom=bot.seam_bottom,
+        base = (next((c for c in cs if c.kind == "char"), None) or next((c for c in cs if c.kind == "jiazhu_solo"), None)
+                or next(c for c in cs if c.kind != "blank"))
+        shape = {} if base.kind == "char" else {"kind": "char", "gap_center": None, "x0": float(min(c.x0 for c in live)),
+                                                "x1": float(max(c.x1 for c in live))}
+        merged = dataclasses.replace(base, **shape, y0=float(y0), y1=float(y1), seam_top=top.seam_top, seam_bottom=bot.seam_bottom,
                                      ink_ratio=round(max(c.ink_ratio for c in cs), 4))
         swap[id(base)] = merged
         for c in cs:
@@ -2030,6 +2147,7 @@ class RowSegmentStep(Step):
                 big_heads: list[int] = []            # 并格后的字头大字格号（`big_head`）
                 if p.big_head and not human_col:
                     r, big_heads = _merge_big_heads(r, img, p, gate.period)
+                    r = _tidy_big_head(r, img if img.ndim == 2 else img.mean(axis=2), gate.period, set(big_heads))
                 cells = []
                 for c in r.cells:
                     pos = _slot_to_pos(c.slot, n_raised_col)
@@ -2177,6 +2295,8 @@ class RowSegmentStep(Step):
                 pairs = [t for t in pairs if t[0] not in manual and t[2] not in manual]
             pc = _apply_straddle(pc, pairs)
         pc = _apply_end_absorb(pc, ctx, p, page, wins, set(manual))
+        if p.ruled_blank:
+            pc = _replace(_apply_ruled_blank(pc, ctx, page, set(manual)))
         pc = _replace(_apply_manual_cells(pc, manual, gate, wins, geoms=_page_manual_geom(ctx.book.id, page) if manual else None,
                                           img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=INK_THRESHOLD,
                                           nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=False,
