@@ -962,6 +962,33 @@ def _apply_ruled_blank(pc: PageCells, ctx, page: int, skip: set[int]) -> PageCel
     return pc.model_copy(update={"columns": out})
 
 
+def _check_col_shift(layout: dict, ctx, p, page: int, gate, n: int) -> tuple[dict, str]:
+    """整页错一列的格位表挪回来（`layout_col_check`，判据见 `seg/col_shift`）。返回（这一页用的表，说明）；不用挪时原样返回。"""
+    from ..seg import col_shift as cs
+    from .row_segment_pagemap import page_shifts
+    got = page_shifts(ctx.book.id, page, layout, _pm_pins(p) if p.page_map == "pins" else "",
+                      include_detail=p.use_dzg_runs_spec)
+    if got is None:
+        return layout, ""
+    k0, at = got
+    rows = {k: at(k) for k in sorted({-1, 0, 1, k0})}
+    if not any(cs.differs(rows[k], rows[k0]) for k in rows if k != k0):
+        return layout, ""                     # 挪不挪都一样（整页满行正文），不读图
+    mks = {}
+    for gc in gate.columns:
+        if gc.admitted and gc.border_bottom:
+            img = ctx.image("column_image", column_key(page, gc.col))
+            x0, x1 = gc.content_x or (0, img.shape[1])
+            mk = cs.marks(img, x0, x1, gc.border_top or 0, gc.border_bottom, n, INK_THRESHOLD)
+            if mk is not None:
+                mks[gc.col] = mk
+    k, why = cs.pick(mks, rows, k0)
+    if k == k0:
+        return layout, ""
+    return ({**{key: r for key, r in layout.items() if key[0] != page}, **{(page, c): r for c, r in rows[k].items()}},
+            f"{cs.FLAG}：格位表列号 {k0:+d}→{k:+d}（{why}）")
+
+
 LEFT_SOLO_MIN_RUN = 4        # 连续这么多格号只有 b 半有字才算左行单行段
 LEFT_SOLO_B_CC = 250         # b 半最大连通体下限（同 jiazhu_split.ROW_B_CC：真笔画）
 LEFT_SOLO_A_CC = 120         # a 半最大连通体上限：再大就是真有字
@@ -2561,6 +2588,9 @@ class RowSegmentStep(Step):
             raise ValueError(f"layout_prior 表 {_layout_path(p.layout_prior)} 里没有 {ctx.book.id}："
                              "先跑 scripts/dzg_import.py map 与 scripts/dzg_layout.py 补这一册；"
                              "确实不要先验的书在书 yaml 写 params.row_segment.layout_prior: \"\"")
+        col_shift_note = ""
+        if p.layout_col_check and p.page_map != "off" and layout:
+            layout, col_shift_note = _check_col_shift(layout, ctx, p, page, gate, n_body)
         # 书级钩子（2026-11-10 搬出共用 Step）：雙行小注（`impl/keben/jiazhu_step`）、大印下剔印泥（`impl/keben/seal_ink`）。
         # 缺省实现什么都不做；史記书仓 code/ 覆盖。
         import importlib
@@ -2612,6 +2642,8 @@ class RowSegmentStep(Step):
             _ColumnCut(pg, gc).run()
         if trace:
             _arb.write_trace(os.environ["GUJI_ROW_TRACE"], ctx.book.id, page, trace)
+        if col_shift_note:
+            out = [c.model_copy(update={"flags": [*c.flags, col_shift_note]}) for c in out]
         pc = PageCells(page=page, period=gate.period, ref_w=gate.ref_w, columns=out)
         replaced: set[int] = set()
 

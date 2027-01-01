@@ -642,6 +642,11 @@ class AlignRefParams(BaseModel):
     """钉位后现役对位 `equal` 字数占载体串的比例低于这个，判「钉了也对不上」（版式不是满行的
     表页、考證页、半叶头钉错），退回未锚定、note 写明；不拿一个对不上的窗口硬出标签。"""
 
+    coord_col_shift: bool = True
+    """整页错一列时照图挪过来对（2027-01-01，SCADA 三史，同 `row_segment.layout_col_check`）：≥ `COORD_SHIFT_ADOPT_COLS` 列的字
+    一致说该对整理本隔壁一行，就按挪过的行对位，note 记「整页错一列」；钉位的 `row_offset` 换图后过期的也这样核。
+    此前整页各列全退回、没有整理本可用。票数不够的仍旧整页退回。缺省开、不进指纹（只有原先整页退回的页会变）；写 false 关。"""
+
     anchor_merge_gap: int = 0
     """锚定时把相距不超过这么多字的票簇并成一个（2026-10-30，A31 北行 bxgb p45）。0＝关（缺省，不进参数哈希）。
 
@@ -826,6 +831,8 @@ class AlignRefParams(BaseModel):
         if isinstance(d, dict) and not self.page_pins:
             for k in ("page_pins", "page_pins_fingerprint", "pin_min_equal_frac"):
                 d.pop(k, None)
+        if isinstance(d, dict) and self.coord_col_shift:
+            d.pop("coord_col_shift", None)
         if isinstance(d, dict) and not self.anchor_merge_gap:
             d.pop("anchor_merge_gap", None)
         if isinstance(d, dict):
@@ -1485,6 +1492,7 @@ class AlignRefStep(Step):
                          title_formula=p.coord_title_formula,
                          pin_line=(page_pin(p, ctx.book.id, page) or (None, None))[1],
                          pin_row_offset=page_pin_row_offset(p, ctx.book.id, page),
+                         col_shift=p.coord_col_shift,
                          relaxed=p.coord_relaxed, dp=p.coord_dp, title_trust=p.coord_title_trust,
                          dp_flat=p.coord_dp_flat,
                          **({"circle_ext": True} if p.coord_circle_ext else {}),
@@ -2513,6 +2521,7 @@ def _choose_alt(res: PageAlignRef, book: str, page: int, match, ocr, rare, cells
                  p.corpus, title_formula=p.coord_title_formula,
                  pin_line=(page_pin(p, book, page) or (None, None))[1],
                  pin_row_offset=page_pin_row_offset(p, book, page),
+                 col_shift=p.coord_col_shift,
                  relaxed=p.coord_relaxed, dp=p.coord_dp, title_trust=p.coord_title_trust,
                  dp_flat=p.coord_dp_flat,
                  **({"circle_ext": True} if p.coord_circle_ext else {}),
@@ -2596,7 +2605,7 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
                  shift_needs_pair: bool = False, pair_no_sub: bool = False,
                  pair_only: bool = False, drop_bad: bool = False, blank_ink: bool = False, consensus_not_same: bool = False,
                  circle_ext: bool = False, ref_hint: bool = False, dp_skip_cost: float = 0.0,
-                 line_guard: bool = False, pin_row_offset: int = 0) -> None:
+                 line_guard: bool = False, pin_row_offset: int = 0, col_shift: bool = True) -> None:
     """在 `res`（现役对位的产物）上补坐标对位：`coord` / `coord_cols` /
     `coord_fallback` / `coord_note`。现役 `chars` 一个字不动。
 
@@ -2627,9 +2636,14 @@ def attach_coord(res: PageAlignRef, book: str, page: int, match, ocr, rare,
     if pm is None:
         res.coord_note = why
         return
-    if grid and pm.base is not None and lines[pm.base].leaf_start and not pin_row_offset:
-        shift, nv = C.leaf_col_shift(carriers, lines, pm.base)
-        if shift:                 # 整页错一列（多半拆页偏移）：不按错位硬配，整页退回并记专门原因
+    if grid and pm.base is not None and lines[pm.base].leaf_start and (col_shift or not pin_row_offset):
+        shift, nv = C.leaf_col_shift(carriers, lines, pm.base + pin_row_offset)
+        if shift and col_shift and nv >= C.COORD_SHIFT_ADOPT_COLS:    # 够多列的字一致：照图挪过来对（人钉的偏移换图后会过期）
+            k = pin_row_offset + shift
+            pm = _pin_map(carriers, lines, pm.base, k)
+            res.coord_note = (pm.note + "；" if pin_line is not None else "") + f"整页错一列：{nv} 列的字要对整理本第 c{k:+d} 行，已照此对位" + (
+                f"（钉的行偏移 {pin_row_offset:+d} 已过期）" if pin_row_offset else "（疑拆页偏移）")
+        elif shift and not pin_row_offset:                 # 整页错一列（多半拆页偏移）：不按错位硬配，整页退回并记专门原因
             pm.col_line.clear()
             pm.col_shift = shift
             res.coord_note = ((res.coord_note + "；") if res.coord_note else "") + (
