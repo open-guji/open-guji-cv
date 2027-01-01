@@ -157,6 +157,29 @@ def embed_lib_cached(net, model_path: str, patches: list, batch: int = 512) -> n
             q.unlink(missing_ok=True)
     except Exception:  # noqa: BLE001
         pass
+    try:  # 探针（perf/lib-emb-sha48，不合 dev）：同 tag 两机逐位比对用；tag 口径同 dev 的 env_tag()
+        import torch as _t
+        from ..core import perf
+        from ..core.engine import code_only_text
+        from . import sim_cnn as _sc
+        _code = hashlib.sha256(code_only_text(Path(_sc.__file__).read_text(encoding="utf-8")).encode("utf-8")).hexdigest()[:16]
+        _txt = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace")
+        _got = {}
+        for _l in _txt.splitlines():
+            _k, _, _v = _l.partition(":")
+            _k = _k.strip()
+            if _k in ("vendor_id", "cpu family", "model", "flags", "Features", "CPU implementer", "CPU part") and _k not in _got:
+                _got[_k] = " ".join(sorted(_v.split())) if _k in ("flags", "Features") else _v.strip()
+        _isa = hashlib.sha1(repr(sorted(_got.items())).encode()).hexdigest()[:12]
+        _mn = next((_l.split(":", 1)[1].strip() for _l in _txt.splitlines() if _l.startswith("model name")), "?")
+        perf.count("lib_emb.tag:" + hashlib.sha1(f"{_code}|{_t.__version__}|{_isa}".encode()).hexdigest()[:12])
+        perf.count("lib_emb.isa:" + _isa)
+        perf.count("lib_emb.cpu:" + _mn[:60])
+        perf.count("lib_emb.torch:" + _t.__version__)
+        perf.count("lib_emb.rows:" + str(len(E)))
+        perf.count("lib_emb.sha:" + hashlib.sha1(np.ascontiguousarray(E, dtype=np.float32).tobytes()).hexdigest()[:16])
+    except Exception:  # noqa: BLE001
+        pass
     return E
 
 
