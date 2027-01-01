@@ -208,12 +208,18 @@ if [ "$GITMODE" = 1 ] && [ -n "$WSID" ] && ! "$PY" -c "from open_guji_cv.core.wo
   fi
   mkdir -p "$DDIR" && ln -sfn "$(cd "$WS" && pwd -P)" "$DDIR/$WSID"
   if [ ! -e "$WS/.central.json" ]; then
-    printf '{"ws": "%s", "branch": "%s"}\n' "$WSID" "${GUJI_DATA_BRANCH:-main}" > "$WS/.central.json"
+    printf '{"ws": "%s", "branch": "%s", "git_fallback": true}\n' "$WSID" "${GUJI_DATA_BRANCH:-main}" > "$WS/.central.json"
     if [ -d "$WS/.git" ] && ! grep -qx '/.central.json' "$WS/.git/info/exclude" 2>/dev/null; then
       mkdir -p "$WS/.git/info" && echo '/.central.json' >> "$WS/.git/info/exclude"
     fi
   fi
   echo "git 模式 + 旧 cv（无 git_marker）：数据目录 $DDIR/$WSID → 书仓，放本机 .central.json"
+fi
+# 反过来：本机上次给旧 cv 放的兜底（.central.json 带 git_fallback）——这次装的 cv 认 git 模式了，就撤掉，免得标记／软链成了过期的第二份真源
+if [ "$GITMODE" = 1 ] && [ -f "$WS/.central.json" ] && grep -q '"git_fallback"' "$WS/.central.json" \
+   && "$PY" -c "from open_guji_cv.core.workspace import git_marker" 2>/dev/null; then
+  rm -f "$WS/.central.json"; [ -L "$DDIR/$WSID" ] && rm -f "$DDIR/$WSID"
+  echo "git 模式 + 新 cv：撤掉上次给旧 cv 放的兜底（.central.json 与数据目录软链）"
 fi
 # 文意 L2／L3 自检（2026-10-31，A24 查「ctx_l2 没挂上、裁定 no_api_key」）：venv 有没有 anthropic，密钥有没有，L2 小头落没落
 if "$PY" -c "import anthropic" 2>/dev/null; then echo "自检 anthropic：可导入"

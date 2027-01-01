@@ -50,3 +50,14 @@ def test_base_root_git_mode_borrows_corpus_base(tmp_path, monkeypatch):
     ws = _repo(tmp_path)
     assert cp.base_root(ws) == W.borrowed_root(cp.BASE_WS, "main") / cp.BASE_DIR
     assert cp.base_root(_repo(tmp_path / "x", git=False)) is None
+
+
+def test_git_fallback_marker_is_ignored_by_new_cv(tmp_path):
+    """rerun_prep.sh 给旧 cv 放的 .central.json（带 git_fallback）：新 cv 不当作迁到中心库，数据根仍是书仓。"""
+    ws = _repo(tmp_path)
+    (ws / ".central.json").write_text(json.dumps({"ws": "988g65z4zr", "branch": "main", "git_fallback": True}))
+    assert W.central_marker(ws) is None
+    assert W.data_root(ws) == ws
+    assert W.git_marker(ws) is not None
+    (ws / ".central.json").write_text(json.dumps({"ws": "988g65z4zr", "branch": "main"}))   # 真的迁过的标记照旧认
+    assert W.central_marker(ws) is not None

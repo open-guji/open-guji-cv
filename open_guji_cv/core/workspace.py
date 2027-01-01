@@ -131,6 +131,9 @@ def central_marker(ws: Path | None = None) -> dict | None:
     if not f.is_file():
         return None
     m = json.loads(f.read_text(encoding="utf-8"))
+    if m.get("git_fallback"):
+        # rerun_prep.sh 给不认 git 模式的旧 cv 放的本机标记：新 cv 自己认 storage: git（git_marker），不能当成迁到中心库
+        return None
     over = os.environ.get("GUJI_DATA_BRANCH")
     if over:
         m = {**m, "branch": over}
