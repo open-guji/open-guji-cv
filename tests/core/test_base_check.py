@@ -41,6 +41,28 @@ def test_predicted_sizes_matches_warp_column_shape():
     assert (m.out_w, m.out_h) == (img.shape[1], img.shape[0])
 
 
+def test_predicted_sizes_skip_page_has_no_columns():
+    """闸 1 判 skip 的页（封面、书签、无正文）column_warp 产出空列表，预检也该预测 0 列，不报「多出来的列」。"""
+    from open_guji_cv.steps.column_warp import ColumnWarpStep
+
+    class _Ctx:
+        def params_for(self, step):
+            return step.Params() if hasattr(step, "Params") else NS(ruled_warp=False)
+
+        def product(self, kind, page):
+            assert kind == "border_detect_gate_manifest"
+            return NS(page_type_policy="skip")
+
+    called = []
+    orig = ColumnWarpStep._windows
+    ColumnWarpStep._windows = lambda self, ctx, page: called.append(page) or orig(self, ctx, page)
+    try:
+        assert base_check.predicted_sizes(_Ctx(), 7) == {}
+    finally:
+        ColumnWarpStep._windows = orig
+    assert called == []
+
+
 def test_slice_steps_keeps_everything_before_from_step_but_not_downstream():
     pl = _Pl({"a": [], "side": [], "b": ["a"], "gate_up": ["a"], "c": ["b"], "d": ["c"], "e": ["d"]})
     ups = base_check.upstream_closure(pl, "d")                     # a b c

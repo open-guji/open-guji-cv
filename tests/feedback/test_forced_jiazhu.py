@@ -53,6 +53,44 @@ def test_forced_split_center_picks_the_valley_near_the_middle():
     assert jz.forced_split_center(np.full((50, 50), 255, np.uint8)) is None    # 没墨量不出
 
 
+def _pair_patch(frame: bool = False) -> np.ndarray:
+    """左「古」右「師」样：右边的字是左右两部，部首缝干净、在 0.65 附近；两字之间有一撇横过正中（2027-01-01 漢書 36:100:4:21）。"""
+    g = np.full((120, 200), 255, np.uint8)
+    g[20:90, 15:80] = 0                       # 左字
+    g[80:86, 80:100] = 0                      # 左字的捺伸过来
+    g[78:84, 100:112] = 0                     # 右字的撇迎上去
+    g[20:90, 112:126] = 0                     # 右字左部
+    g[20:90, 134:185] = 0                     # 右字右部
+    if frame:
+        g[110:118, :] = 0                     # 版框横线
+    return g
+
+
+def test_settle_forced_center_leaves_radical_gap_of_a_left_right_char():
+    for frame in (False, True):
+        p = _pair_patch(frame)
+        old = jz.forced_split_center(p)
+        assert 126 <= old <= 134                                  # 前提：只挑墨最少的线，落进右字的部首缝
+        assert 80 <= jz.settle_forced_center(p, old) <= 112       # 挪回两字之间
+
+
+def test_settle_forced_center_keeps_a_good_seam_and_blank():
+    p = np.full((120, 200), 255, np.uint8)
+    p[20:90, 15:60] = 0                       # 窄字挨宽字，缝净、偏左：不动
+    p[20:90, 75:185] = 0
+    cx = jz.forced_split_center(p)
+    assert jz.settle_forced_center(p, cx) == cx
+    assert jz.settle_forced_center(np.full((50, 50), 255, np.uint8), 20.0) == 20.0
+
+
+def test_forced_settle_param_default_on_without_changing_fingerprint():
+    from open_guji_cv.steps.row_segment import RowSegmentParams
+    a, off, on = RowSegmentParams(), RowSegmentParams(jiazhu_forced_settle=False), RowSegmentParams(jiazhu_forced_settle=True)
+    assert a.jiazhu_forced_settle and "jiazhu_forced_settle" not in a.model_dump()
+    assert type(off)(**off.model_dump()).jiazhu_forced_settle is False
+    assert on.model_dump()["jiazhu_forced_settle_rev"] == jz.FORCED_SETTLE_REV
+
+
 def test_forced_jiazhu_splits_the_cell_otherwise_it_stays_a_char():
     img = _column(thin_seam_slots=(8,))
     base = fit_mod.segment_column(img, period=SLOT_H, n_body_slots=N_SLOTS, ref_w=COL_W)

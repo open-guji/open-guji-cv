@@ -248,6 +248,70 @@ def forced_split_center(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -
     return float(best[0] + best[-1] + 1) / 2.0
 
 
+#: `settle_forced_center` 改判据就加一（书层显式开着的书随它过期）
+FORCED_SETTLE_REV = 1
+FORCED_SETTLE_PULL = 2.4     # 离正中 d 倍墨宽，代价加 2.4·d²（偏到 0.15 倍＝多压 5% 墨高的墨）
+FORCED_SETTLE_MOVE = 0.05    # 新旧缝差不到这么多（倍格宽）不动
+FORCED_SETTLE_GAIN = 0.04    # 代价至少便宜这么多才挪
+FORCED_SETTLE_GAIN_CLEAN = 0.02   # 新缝落在空缝里、原缝压着墨：便宜这么多就挪
+FORCED_SETTLE_WIDER = 3           # 两条都是空缝、新缝宽出这么多倍：不更贵就挪（漢書 39:84:4:21「師」的部首缝 4 像素，字间 17 像素）
+
+
+def _char_ink(binary: np.ndarray) -> np.ndarray:
+    """去掉竖界行、版框横线和它的断段后的字墨（只给量中缝用）。"""
+    h, w = binary.shape
+    n, lab, st, _c = cv2.connectedComponentsWithStats(np.ascontiguousarray(binary.astype(np.uint8)), connectivity=8)
+    keep = np.zeros(n, bool)
+    for i in range(1, n):
+        x, y, cw, ch, a = (int(v) for v in st[i])
+        keep[i] = not (a < 12
+                       or (ch >= 0.9 * h and cw < 0.16 * w)                                      # 竖界行
+                       or (cw >= 0.55 * w and ch < 0.16 * h)                                     # 版框横线
+                       or (ch < 0.14 * h and (y <= 1 or y + ch >= h - 1) and cw > 0.12 * w)      # 横线断段贴格边
+                       or (cw < 0.06 * w and ch > 0.35 * h and (x < 0.08 * w or x + cw > 0.92 * w)))  # 界行残段
+    return keep[lab]
+
+
+def settle_forced_center(patch: np.ndarray, cx: float, ink_threshold: int = INK_THRESHOLD) -> float:
+    """`forced_split_center` 给的缝 `cx` 再核一遍（`row_segment.jiazhu_forced_settle`，2027-01-01 三史 SCADA「夹注半格宽」）。
+
+    那边只挑墨最少的一条线、不管离正中多远，两行小字笔锋互探时常落进左右结构字的部首缝（「師」「故」「根」被劈成两半）；
+    格里带着版框横线时量得更偏。这里去掉框线再量，每条线的代价＝压着的墨高占比＋离正中远近，明显更便宜才挪，否则原样返回。"""
+    m = _char_ink(_binary(patch, ink_threshold) > 0)
+    w = m.shape[1]
+    xs = np.flatnonzero(m.any(axis=0))
+    if len(xs) < 10:
+        return cx
+    x0, x1 = int(xs[0]), int(xs[-1]) + 1
+    span = x1 - x0
+    col = m.sum(axis=0)
+    ys = np.flatnonzero(m.any(axis=1))
+    cost = col / float(ys[-1] - ys[0] + 1) + FORCED_SETTLE_PULL * ((np.arange(w) + 0.5 - (x0 + x1) / 2.0) / span) ** 2
+    lo, hi = int(x0 + span * FORCED_BAND[0]), int(np.ceil(x0 + span * FORCED_BAND[1]))
+    k = lo + int(cost[lo:hi].argmin())
+
+    def gap(x: int) -> tuple[int, int]:      # x 所在空缝的 [左, 右)；压着墨的就是它自己，宽记 0
+        a = b = x
+        if col[x]:
+            return x, x
+        while a - 1 >= lo and col[a - 1] == 0:
+            a -= 1
+        while b < hi and col[b] == 0:
+            b += 1
+        return a, b
+    a, b = gap(k)
+    new = (a + b) / 2.0 if b > a else k + 0.5          # 落在空缝里取空缝正中
+    i = int(min(max(cx, 0), w - 1))
+    ga, gb = gap(i)
+    gain = FORCED_SETTLE_GAIN
+    if b > a and gb == ga:
+        gain = FORCED_SETTLE_GAIN_CLEAN
+    elif b - a >= FORCED_SETTLE_WIDER * (gb - ga) > 0:
+        gain = 0.0
+    worse = not lo <= i < hi or cost[i] - cost[k] > gain
+    return new if worse and abs(new - cx) > FORCED_SETTLE_MOVE * w else cx
+
+
 SPLIT_MIN_MASS = 0.20   # `split_balanced`：缝两侧各自的墨量至少占总墨这个比例
 
 

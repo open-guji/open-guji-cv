@@ -249,11 +249,11 @@ def _with_retired(params: BaseModel, d: dict) -> dict:
 
 
 def params_hash(params: BaseModel, soft: tuple[str, ...] = (),
-                path: tuple[str, ...] = ()) -> str:
+                path: tuple[str, ...] = (), *, seed_paths: bool = False) -> str:
     """参数指纹。`soft`（`StepSpec.soft_params`）、`path`（`StepSpec.path_params`）里的
     字段剔掉不算；两者都空的步与 2026-09-25 之前逐位相同。`context={"hash": True}` 让参数类分清
     「算指纹」与「重建参数用的 dump」（seed_admit 改过缺省的键只在算指纹时按旧缺省去，见 `_DUMP_DROP_HASH`）。"""
-    d = _with_retired(params, params.model_dump(mode="json", context={"hash": True}))
+    d = _with_retired(params, params.model_dump(mode="json", context={"hash": True, "seed_paths": seed_paths}))
     for k in (*soft, *path):
         d.pop(k, None)
     return hashlib.sha256(json.dumps(d, sort_keys=True,
@@ -461,11 +461,32 @@ def _cover_extra(step: Step, book: BookSpec, page: int, params: BaseModel | None
     return {"page_kinds.cover": True} if isinstance(v, (list, tuple)) and _page_in(v, page) else None
 
 
-def fp_params_hash(step: Step, params: BaseModel) -> str:
+def fp_params_hash(step: Step, params: BaseModel, *, seed_paths: bool = False) -> str:
     """进指纹的参数哈希：按页字段（`core/page_params.PAGE_PARAMS`）按空算，改走按页键 `pages`。
     本步按页字段都空的册与 `params_hash` 逐位相同。"""
     from .page_params import core_params
-    return params_hash(core_params(step.spec.id, params), step.spec.soft_params, step.spec.path_params)
+    return params_hash(core_params(step.spec.id, params), step.spec.soft_params, step.spec.path_params,
+                       seed_paths=seed_paths)
+
+
+def _data_root_swaps(book: BookSpec | None = None) -> list[tuple[str, str]]:
+    """`(现数据根, 另一种布局的数据根)`：迁到中心库的（数据目录）↔ git 书仓（工作区本身），两个方向都给。
+    只给旧口径认等价用（`Engine._seed_path_legacy_fps`），问不到就空。"""
+    try:
+        from .workspace import central_data_dir, data_root, workspace_root
+        ws = workspace_root()
+        dr = data_root(ws) if ws is not None else None
+        if ws is None or dr is None:
+            return []
+        import re
+        m = re.search(r"^id:[ \t]*['\"]?([A-Za-z0-9._-]+)", (Path(ws) / "workspace.yaml").read_text(encoding="utf-8"), re.M)
+        if not m:
+            return []
+        cd = central_data_dir(m.group(1), os.environ.get("GUJI_DATA_BRANCH") or "main")
+        alts = {str(cd), str(ws)} - {str(dr)}
+        return [(str(dr), a) for a in sorted(alts)]
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def has_legacy_form(step: Step, book: BookSpec, params: BaseModel | None) -> bool:
@@ -801,6 +822,30 @@ class Engine:
                    **_page_tokens(step, self.book, page, p, legacy=True)}
         return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:24]
 
+    def _seed_path_legacy_fps(self, step: Step, page: int) -> list[str]:
+        """步提供 `legacy_param_variants` 时（group_decision：`seed` 路径口径，2027-01-01 前本机文件路径进参数哈希）的候选指纹。
+        候选：路径原样，和把数据根换回另一种布局（中心库数据目录 ↔ git 书仓）各一份；各配新、旧两种按页口径。"""
+        variants = getattr(step, "legacy_param_variants", None)
+        if variants is None:
+            return []
+        p = self._params(step)
+        cands = variants(p, _data_root_swaps(self.book))
+        if not cands:
+            return []
+        ups = self.upstream_shas(step, page)
+        if ups is None:
+            return []
+        forms = [False, True] if has_legacy_form(step, self.book, p) else [False]
+        out = []
+        for q in cands:
+            ph = params_hash(q, step.spec.soft_params, step.spec.path_params, seed_paths=True)
+            fph = fp_params_hash(step, q, seed_paths=True) if has_legacy_form(step, self.book, q) else ph
+            for legacy in forms:
+                payload = {**_self_payload(step, self.book, ph if legacy else fph), "upstream": ups,
+                           **_page_tokens(step, self.book, page, q, legacy=legacy)}
+                out.append(hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:24])
+        return out
+
     def fp_match(self, step: Step, page: int, entry: ManifestEntry | None, fp: str | None) -> str | None:
         """条目指纹对不对得上：`"new"`＝新口径相符；`"legacy"`＝旧口径相符（过渡，算新鲜，跑批时就地改写）；None＝都不符。"""
         if entry is None or fp is None:
@@ -808,7 +853,9 @@ class Engine:
         if entry.fingerprint == fp:
             return "new"
         lfp = self.legacy_fingerprint(step, page)
-        return "legacy" if lfp is not None and entry.fingerprint == lfp else None
+        if lfp is not None and entry.fingerprint == lfp:
+            return "legacy"
+        return "legacy" if entry.fingerprint in self._seed_path_legacy_fps(step, page) else None
 
     def _upgrade_entry(self, step: Step, page: int, entry: ManifestEntry, fp: str) -> None:
         """旧口径相符的条目就地改写成新口径指纹（产物、其余字段都不动）。"""

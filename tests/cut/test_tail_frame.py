@@ -108,3 +108,18 @@ def test_param_default_on_without_changing_fingerprint():
 def test_align_drift_skips_long_released_column_without_reference():
     assert ss.align_drift("NNNNNNNNNnnNNNNNNNnNNNNnN") == []         # 漢書 13:17:7：切对，整列没配到参校字
     assert ss.align_drift("nnnNnn") == ["pair"]                       # 短列（题名）照报
+
+
+def test_bar_only_sees_dashed_line_above_thick_bar():
+    """版框印成「断成虚线的细线＋粗条」：细线每行墨宽只有五成，也认得是版框；格里有字、末字是「一」的不认。"""
+    def col(y_ink=None, w=0.8):
+        g = np.full((400, 200), 255, np.uint8)
+        g[330:336, 20:180:2] = 0                    # 细虚线
+        g[350:380] = 0                              # 粗条
+        if y_ink is not None:
+            g[y_ink:y_ink + 12, int(100 - 100 * w):int(100 + 100 * w)] = 0
+        return g
+    cell, x = (300.0, 400.0), (0, 200)
+    assert tf.bar_only(col(), cell, x, 100.0)
+    assert not tf.bar_only(col(305), (260.0, 400.0), x, 100.0)                       # 粗条上方还有一横：可能是「一」
+    assert not tf.bar_only(np.full((400, 200), 255, np.uint8), cell, x, 100.0)       # 没有粗条

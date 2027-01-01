@@ -64,11 +64,52 @@ class GroupDecisionParams(BaseModel):
     缺省关；**只在开时进参数指纹**，没开的书逐位不变。"""
 
     @model_serializer(mode="wrap")
-    def _drop_alt_off(self, handler):
+    def _drop_alt_off(self, handler, info):
         d = handler(self)
         if isinstance(d, dict) and d.get("alt_columns"):      # 缺省开（12-21）：缺省不进 dump
             d.pop("alt_columns", None)
+        ctx = info.context or {}
+        if isinstance(d, dict) and ctx.get("hash") and not ctx.get("seed_paths") and isinstance(d.get("seed"), dict):
+            d["seed"] = strip_seed_paths(d["seed"])
         return d
+
+
+def seed_path_keys() -> frozenset[str]:
+    """`seed` 里是本机文件路径的键：seed_admit 的 `path_params` 与 `seed_fields()` 的交集（文意表、小头、刻形模型…）。"""
+    return frozenset(STEPS["seed_admit"].spec.path_params) & frozenset(seed_fields())
+
+
+def strip_seed_paths(seed: dict) -> dict:
+    """算指纹用：去掉 `seed` 里有值的路径键（CV0 2027-01-01）。这些文件的**内容**哈希已在 `seed.group_flow_fingerprint`
+    （字频、文意表、L2 小头、各刻形模型、近邻库），路径再进指纹只会让数据根一换（中心库数据目录 ↔ git 书仓、执行机
+    HOME 不同）就整册判过期：全上古文 001 #33254 迁 git 后 group_decision 全册「参数变了：seed」。空值照留，没配这些
+    文件的书指纹逐位不变；配了的书旧条目按 `legacy_seed_params` 认等价。"""
+    keys = seed_path_keys()
+    return {k: v for k, v in seed.items() if not (k in keys and v)}
+
+
+def legacy_seed_params(p: "GroupDecisionParams", roots: list[tuple[str, str]] = ()) -> list["GroupDecisionParams"]:
+    """旧口径（路径进指纹）的候选参数：原样一份，再按 `roots`（`(现根, 旧根)`）把路径前缀换回旧根各一份。
+    给 `Engine.legacy_fingerprint` 认旧条目用：旧口径相符＝只差路径口径，算新鲜。没有路径值的返回空。"""
+    seed = p.seed or {}
+    keys = [k for k in seed_path_keys() if seed.get(k)]
+    if not keys:
+        return []
+    out = [p]
+
+    def _swap(v, a, b):
+        if isinstance(v, str):
+            return b + v[len(a):] if v.startswith(a) else v
+        if isinstance(v, dict):
+            return {k: _swap(x, a, b) for k, x in v.items()}
+        return v
+    for a, b in roots:
+        if not a or not b or a == b:
+            continue
+        s2 = {k: (_swap(v, a, b) if k in keys else v) for k, v in seed.items()}
+        if s2 != seed:
+            out.append(p.model_copy(update={"seed": s2}))
+    return out
 
 
 def near_snapshot(ctx: RunContext, page: int, p) -> dict[str, list[dict]]:
@@ -174,6 +215,10 @@ class GroupDecisionStep(Step):
                    "open_guji_cv.products.kinds.group_decision"),
         enabled_by="enabled",
     )
+
+    def legacy_param_variants(self, p: GroupDecisionParams, roots: list[tuple[str, str]]) -> list[GroupDecisionParams]:
+        """旧口径（`seed` 路径进指纹）的候选参数，`Engine._seed_path_legacy_fps` 认旧条目用；见 `legacy_seed_params`。"""
+        return legacy_seed_params(p, roots)
 
     def book_params(self, p: GroupDecisionParams, ctx: RunContext) -> GroupDecisionParams:
         if not p.enabled:

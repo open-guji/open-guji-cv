@@ -491,6 +491,14 @@ class RowSegmentParams(BaseModel):
     #: （汉书 11:175 全页 53 个假字）。横格线穿过界行连到邻列、字的横画出不了本列，据此把这种列整列记空。同页 ≥3 列才查。
     #: 缺省开；没写键的书不进指纹、不判过期。
     ruled_blank: bool = True
+    #: 图和整理本错开一列（2027-01-01，SCADA 三史「夹注并成正文格」，`seg/col_shift.py`）：切字前看整页，格位表挪一列明显更对得上图
+    #: 就挪过来用（列旗 `layout_col_shift`）；人钉的 `row_offset` 换图后过了期的也一样核。看不出来（整页满行正文）不动。
+    #: 缺省开；没写键的书不进指纹、不判过期。
+    layout_col_check: bool = True
+    #: 量不出净缝的夹注格，中缝再核一遍（2027-01-01，SCADA 三史「夹注半格宽」，`impl/keben/jiazhu_split.settle_forced_center`）：
+    #: 去掉版框横线、离正中越远代价越大，免得缝落进左右结构字的部首缝（「師」「故」劈成两半）。明显更好才挪。
+    #: 缺省开；没写键的书不进指纹、不判过期。
+    jiazhu_forced_settle: bool = True
     #: **切点修整串一键开**（2026-11-18 A22 统一优化 U2）：史記 r76–r80 定下、脉经照抄的五个切点开关一组开，
     #: 没单写的项取 `CUT_REPAIR` 里的值（单写了的照单写的）。2026-11-30 起缺省开（CV2 切字开关盘点）；书层写 false 关，开关本身不进参数哈希（展开的各项进）。
     cut_repair: bool = True
@@ -725,6 +733,16 @@ class RowSegmentParams(BaseModel):
             d["ruled_blank_rev"] = RULED_BLANK_REV
         elif self.ruled_blank or hashing:            # 同 tail_frame_regrid
             d.pop("ruled_blank", None)
+        if "layout_col_check" in self.model_fields_set and self.layout_col_check:
+            from ..seg.col_shift import COL_SHIFT_REV
+            d["layout_col_check_rev"] = COL_SHIFT_REV
+        elif self.layout_col_check or hashing:       # 同 tail_frame_regrid
+            d.pop("layout_col_check", None)
+        if "jiazhu_forced_settle" in self.model_fields_set and self.jiazhu_forced_settle:
+            from ..impl.keben.jiazhu_split import FORCED_SETTLE_REV
+            d["jiazhu_forced_settle_rev"] = FORCED_SETTLE_REV
+        elif self.jiazhu_forced_settle or hashing:   # 同 tail_frame_regrid
+            d.pop("jiazhu_forced_settle", None)
         if self.stroke_moves or hashing:
             d.pop("stroke_moves", None)       # 指纹走按页键（core/stroke_moves.token）；写 false 的普通 dump 留着，重建时不落回缺省开
         if self.jiazhu_net == "jiazhu_net_v3" or hashing:

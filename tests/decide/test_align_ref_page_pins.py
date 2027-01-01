@@ -92,9 +92,9 @@ def _page(ctx, body_leaf, garbage):
     write_product(ctx, "row_segment", PAGE, cells=PageCells(page=PAGE, period=100.0, ref_w=100.0, columns=cols_c))
 
 
-def _run(ctx, corpus, pins):
+def _run(ctx, corpus, pins, **kw):
     from open_guji_cv.core.step import RunContext
-    p = AlignRefParams(corpus=corpus, coord="on", page_pins=pins)
+    p = AlignRefParams(corpus=corpus, coord="on", page_pins=pins, **kw)
     return AlignRefStep().run_page(
         RunContext(ctx.book, ctx.store, ctx.cache, params={"align_ref": p}, log=lambda s: None), PAGE)["align_ref"]
 
@@ -162,10 +162,36 @@ def test_pinned_page_off_by_one_column_falls_back_with_shift_reason(tmp_path, mo
     ctx = make_ctx(tmp_path, make_book(BOOK), monkeypatch=monkeypatch)
     _page(ctx, shifted, garbage=False)
     name = _pins(tmp_path, monkeypatch, [{"book": BOOK, "page": PAGE, "head": HEADS[1]}])
-    out = _run(ctx, corpus, name)
+    out = _run(ctx, corpus, name, coord_col_shift=False)
     assert out.coord_cols == []
     assert out.coord_fallback == {str(c): C.COORD_COL_SHIFT for c in range(1, 8)}
     assert "整页错一列" in out.coord_note and "c+1" in out.coord_note
+    # 缺省（coord_col_shift，2027-01-01）：7 列的字一致说错一列，就照图挪过来对，note 照样写明
+    out = _run(ctx, corpus, name)
+    assert out.coord_cols == list(range(1, 8)) and not out.coord_fallback
+    assert {c.ref_char for c in out.coord if c.col == 1} == set(body[9])
+    assert "整页错一列" in out.coord_note and "c+1" in out.coord_note and "疑拆页偏移" in out.coord_note
+    # 只有 3 列有字：票数不够照挪，仍整页退回等人看
+    _page(ctx, shifted[:3], garbage=False)
+    out = _run(ctx, corpus, name)
+    assert out.coord_cols == [] and set(out.coord_fallback.values()) == {C.COORD_COL_SHIFT}
+
+
+def test_stale_row_offset_is_corrected_by_page_text(tmp_path, monkeypatch):
+    """页图重拆后，以前钉的 `row_offset` 成了错的（漢書 23:5–7、三國志 03:151）：整页的字都说不用挪，就不挪。"""
+    body, corpus = _grid(tmp_path)
+    ctx = make_ctx(tmp_path, make_book(BOOK), monkeypatch=monkeypatch)
+    _page(ctx, body[8:16], garbage=False)
+    name = _pins(tmp_path, monkeypatch, [{"book": BOOK, "page": PAGE, "head": HEADS[1], "row_offset": 1}])
+    assert _run(ctx, corpus, name, coord_col_shift=False).coord_cols == []
+    out = _run(ctx, corpus, name)
+    assert out.coord_cols == list(range(1, 9)) and "行偏移 +1 已过期" in out.coord_note
+
+
+def test_col_shift_param_default_on_without_changing_fingerprint():
+    assert "coord_col_shift" not in AlignRefParams().model_dump()
+    off = AlignRefParams(coord_col_shift=False)
+    assert AlignRefParams(**off.model_dump()).coord_col_shift is False
 
 
 # ── row_offset（钉位行可选整数：识别第 c 列对半叶头后第 c−1+row_offset 行，2026-12-17 汉书23 p5/p6/p7）──
@@ -193,6 +219,18 @@ def test_pin_map_row_offset_shifts_lines_and_window(tmp_path):
     pm = A._pin_map([(c, "龘龘龘龘") for c in range(1, 10)], lines, 8, -1)
     assert pm.col_line == {c: 8 + c - 2 for c in range(1, 9)} and pm.past_leaf == [9]
     assert "行偏移 -1" in pm.note
+
+
+def test_pin_map_extra_column_from_next_leaf_needs_its_text(tmp_path):
+    """拆页多带进邻叶一整列：字对得上顺延那一行才对；页边裁剩半列、认出乱字的仍算过了半叶。"""
+    body, corpus = _grid(tmp_path)
+    lines, _ = C.ref_lines(corpus)
+    for off, li in ((0, 16), (-1, 15)):
+        extra = lines[li].text
+        assert A._pin_map([(9, extra)], lines, 8, off, over_leaf=True).col_line == {9: li}
+        assert A._pin_map([(9, extra)], lines, 8, off).past_leaf == [9]                      # 缺省不认
+        pm = A._pin_map([(9, extra[:3] + "龘龘龘龘")], lines, 8, off, over_leaf=True)
+        assert not pm.col_line and pm.past_leaf == [9]
 
 
 def test_pinned_page_with_row_offset_aligns_shifted_leaf(tmp_path, monkeypatch):

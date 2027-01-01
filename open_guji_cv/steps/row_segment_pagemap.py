@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -161,6 +162,54 @@ def shifted_pin_rows(recs: dict, rid: str, side: int, k: int, book: str, page: i
             rows.append({"vol": book, "page": page, "col": j + 1,
                          "dzg": f"{hit[0]}h{hit[1]['no'] // ncol}", **lay})
     return rows
+
+
+_RECS_MEMO: dict[tuple, dict] = {}
+
+
+def _dz_records() -> dict:
+    """daizhige 源的 id→记录（文件次序），按文件名、大小、时间记一份。"""
+    from ..utils.daizhige import load_records, source_files
+    files = source_files(_dz_dir())
+    key = tuple((str(f), f.stat().st_mtime_ns, f.stat().st_size) for f in files)
+    if key not in _RECS_MEMO:
+        recs = {r["id"]: r for f in files for r in load_records(f)}
+        _RECS_MEMO.clear()
+        _RECS_MEMO[key] = recs
+    return _RECS_MEMO[key]
+
+
+def page_shifts(book: str, page: int, layout: dict, pins_path: str = "", include_detail: bool = False):
+    """这一页现在挪了几列、以及挪 k 列时的格位表行：`(k, 函数 k→{列: 行})`（`seg/col_shift` 看图核用）。
+
+    `pins` 档从钉位取半叶头与 `row_offset`；别的档看表行的 `dzg`。表行被人改过（`page_map_overrides`）、
+    出自好几个半叶、或与重新算的不一样的页给 None——不是原样配出来的，不去动它。"""
+    from ..utils.daizhige import LAYOUT_FIELDS, NCOL
+    ncol = PINS_NCOL if pins_path else NCOL
+    cur = {c: r for (pg, c), r in layout.items() if pg == page}
+    if not cur or not has_source():
+        return None
+    if pins_path:
+        pin = next((r for r in reversed(_pin_lines(pins_path, book)) if r["page"] == page), None)
+        if pin is None or not pin.get("head"):
+            return None
+        rid, _leaf, side = pin["head"].split()
+        side, k0 = int(side[1:]), pin.get("row_offset", 0)
+        k0 = k0 if isinstance(k0, int) and not isinstance(k0, bool) else 0
+    else:
+        heads = {str(r.get("dzg") or "") for r in cur.values()}
+        m = re.fullmatch(r"(.+)h(\d+)", next(iter(heads))) if len(heads) == 1 else None
+        if m is None:
+            return None
+        rid, side, k0 = m[1], int(m[2]), 0
+    recs = _dz_records()
+
+    def at(k: int) -> dict[int, dict]:
+        return {r["col"]: r for r in shifted_pin_rows(recs, rid, side, k, book, page, ncol, include_detail=include_detail)}
+    base = at(k0)
+    if base.keys() != cur.keys() or any(base[c].get(f) != cur[c].get(f) for c in cur for f in LAYOUT_FIELDS):
+        return None
+    return k0, at
 
 
 def build_from_pins(book: str, pins_path: str, include_detail: bool = False) -> list[dict]:

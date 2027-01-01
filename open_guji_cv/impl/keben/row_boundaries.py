@@ -1949,6 +1949,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     nested_note: bool = False,
                     forced_jz_net_veto: bool = False,
                     jiazhu_seam_snap: float = 0.0,
+                    jiazhu_forced_settle: bool = False,
                     jiazhu_cut_w: float = 0.25,
                     grid_adjust=None,
                     jiazhu_heads=None,
@@ -2329,11 +2330,14 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
 
         def _forced(pos) -> bool:
             return bool(forced_jiazhu) and _pos_to_slot(pos, n_raised) in forced_jiazhu and pos not in veto_forced
+        def _fc(pos):
+            c_ = jiazhu_split.forced_split_center(jzp[pos], ink_threshold)
+            return jiazhu_split.settle_forced_center(jzp[pos], c_, ink_threshold) if jiazhu_forced_settle and c_ is not None else c_
         # 人指认的雙行小注：不看判据，从中间拆（见 `forced_jiazhu` 说明）。**必须在 `adopt_run_tails`
         # 之前并进 runs**：紧随其后的奇数字末行（右半单字）才会被当段尾收成 `jiazhu_a`，而不是自成單行小注。
         for pos in sorted(nonblank):
             if _forced(pos) and pos not in runs:
-                cx_forced = jiazhu_split.forced_split_center(jzp[pos], ink_threshold)
+                cx_forced = _fc(pos)
                 if cx_forced is not None and (jiazhu_pair_ok is None
                                               or jiazhu_pair_ok(jzp[pos], ink_threshold, forced=True)):
                     runs[pos] = cx_forced
@@ -2344,7 +2348,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             jz_big = _jznet.second_opinion(
                 jz_p, runs, measured={p_: r_[0] for p_, r_ in entries if r_ is not None},
                 keep={pos for pos in nonblank if _forced(pos)},
-                split_center=lambda pos: jiazhu_split.forced_split_center(jzp[pos], ink_threshold))
+                split_center=_fc)
         if jiazhu_pair_wide_aspect > 0 and jz_big:
             # 分类器判大字、墨框却扁到不像一个字（宽高比 ≥ 阈值）的格不听它的：两个小字并排（全唐文 115:5:1「賀｜桓」末行）
             jz_big -= {q for q in jz_big if q in jzp

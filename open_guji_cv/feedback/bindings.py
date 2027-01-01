@@ -449,6 +449,35 @@ def _return_trigger_events(book: str, log, evs: list | None = None) -> dict[int,
     return out
 
 
+_EVENTS_MEMO: dict = {}
+
+
+def _book_events(book: str, log) -> tuple[dict[int, list], dict[int, list]]:
+    """`(_verdict_events, _return_trigger_events)`，同一批事件文件、同一份删钉记档时直接用上一份（CV0 2027-01-01）。
+
+    `book_bindings` 每页要调约 1.6 次（`rebind_library_shapes`、`lookup.human_chars`…），以前每次都把全部事件
+    重排一遍、逐条判 `counts_as_pin`，汉书 1.5 万条事件每次约 0.1–0.2 s，执行机上 char_decide 里
+    `rebind_library_shapes` 12-30 起计 8.8 计算小时。两组结果只由事件内容（逐条纯函数）、删钉记档与 `~u` 抄件决定：
+    `EventLog.cached_parts()` 在文件与各册 rev 都没变时给回同一批列表对象，拿它们的身份和删钉集合当键，
+    键一样结果必然一样。测试替身没有 `cached_parts` 的照旧现算。返回的是共享对象，只读。"""
+    parts_fn = getattr(log, "cached_parts", None)
+    if parts_fn is None:
+        evs_all = _sorted_events(log)
+        return _verdict_events(book, log, evs_all), _return_trigger_events(book, log, evs_all)
+    parts = parts_fn()
+    gone = removed_pin_events(_log_root(log))
+    key = (book, str(getattr(log, "events_dir", "")))
+    sig = (tuple(id(p) for p in parts), gone)
+    hit = _EVENTS_MEMO.get(key)
+    if hit is not None and hit[0] == sig:
+        return hit[2], hit[3]
+    evs_all = sorted((e for p in parts for e in p), key=lambda e: (e.ts, e.batch, e.seq))   # 同 `_sorted_events`
+    by_page = _verdict_events(book, log, evs_all)
+    by_ret = _return_trigger_events(book, log, evs_all)
+    _EVENTS_MEMO[key] = (sig, parts, by_page, by_ret)   # 存 parts 本身：列表活着，它们的 id 就不会被别的对象复用
+    return by_page, by_ret
+
+
 def _patch_renderer(book: str, store, cache):
     """缓存里没有的字块图现切一张（经 `RunContext.materialize`，与跑批同一条路、同一个戳）。
 
@@ -1081,9 +1110,7 @@ def book_bindings(book: str, log=None, store=None, refresh: bool = False,
     store = store or ProductStore()
     log = log or EventLog()
     from .anchor_backfill import load_backfill
-    evs_all = _sorted_events(log)       # 两种分组共用一遍读与排序
-    by_page = _verdict_events(book, log, evs_all)
-    by_page_returns = _return_trigger_events(book, log, evs_all)
+    by_page, by_page_returns = _book_events(book, log)
     backfill = load_backfill(book)
     # 同一次跑批里 Step7 每页都要读一遍全书绑定：事件与 Step3、字块产物都没变时直接用上一份（2 分钟内）
     all_pages = sorted(set(by_page) | set(by_page_returns))

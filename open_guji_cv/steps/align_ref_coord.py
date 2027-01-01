@@ -323,6 +323,8 @@ COORD_PAST_LEAF = "整理本这半叶没有这一列"
 COORD_COL_SHIFT = "页图与整理本半叶错一列（疑拆页偏移）"
 COORD_SHIFT_MIN_SIM = 3       # 一列「投票」给某个错位：该错位下字对重合数至少这么多
 COORD_SHIFT_MIN_COLS = 3      # 整页错列至少要这么多列投同一个错位
+COORD_SHIFT_ADOPT_COLS = 5    # 这么多列投同一个错位才照着挪（`coord_col_shift`），不到的整页退回等人看
+COORD_OVER_LEAF_SIM = 6       # 出了本半叶的列，与顺延那一行至少这么多字对重合才认（一行 21 字全对是 20）
 COORD_SHIFT_FRAC = 0.8        # 且占投票列的这么多（不错位的列基本不投票）
 
 

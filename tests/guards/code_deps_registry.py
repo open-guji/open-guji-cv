@@ -64,6 +64,9 @@ NOT_IN_FP: dict[tuple[str, str], str] = {
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.tail_frame"):
         "末格框线列重排（tail_frame_regrid，2026-12-29，缺省开）：只在末格只剩版框线、其余全满而格位表说末格有字的列起作用；没写键的书不进参数 dump、"
         "不判过期（同 blank_column_grid）；显式写 true 的书 dump 带 tail_frame_rev（seg.tail_frame.TAIL_FRAME_REV），改判据须升这个号",
+    ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.col_shift"):
+        "整页错一列时格位表挪回来（layout_col_check，2027-01-01，缺省开）：只在挪一列明显更对得上图的页起作用（三史 8896 页里要挪的 5 页）；没写键的书不进参数 dump、不判过期；"
+        "显式写 true 的书 dump 带 layout_col_check_rev（seg.col_shift.COL_SHIFT_REV），改判据须升这个号",
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.ruled_blank"):
         "空表格页记空（ruled_blank，2026-12-31，缺省开）：只在同页 ≥3 列墨占比都极低、整列只有横格线时起作用；没写键的书不进参数 dump、不判过期；"
         "显式写 true 的书 dump 带 ruled_blank_rev（seg.ruled_blank.RULED_BLANK_REV），改判据须升这个号",

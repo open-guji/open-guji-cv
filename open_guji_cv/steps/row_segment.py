@@ -962,6 +962,33 @@ def _apply_ruled_blank(pc: PageCells, ctx, page: int, skip: set[int]) -> PageCel
     return pc.model_copy(update={"columns": out})
 
 
+def _check_col_shift(layout: dict, ctx, p, page: int, gate, n: int) -> tuple[dict, str]:
+    """整页错一列的格位表挪回来（`layout_col_check`，判据见 `seg/col_shift`）。返回（这一页用的表，说明）；不用挪时原样返回。"""
+    from ..seg import col_shift as cs
+    from .row_segment_pagemap import page_shifts
+    got = page_shifts(ctx.book.id, page, layout, _pm_pins(p) if p.page_map == "pins" else "",
+                      include_detail=p.use_dzg_runs_spec)
+    if got is None:
+        return layout, ""
+    k0, at = got
+    rows = {k: at(k) for k in sorted({-1, 0, 1, k0})}
+    if not any(cs.differs(rows[k], rows[k0]) for k in rows if k != k0):
+        return layout, ""                     # 挪不挪都一样（整页满行正文），不读图
+    mks = {}
+    for gc in gate.columns:
+        if gc.admitted and gc.border_bottom:
+            img = ctx.image("column_image", column_key(page, gc.col))
+            x0, x1 = gc.content_x or (0, img.shape[1])
+            mk = cs.marks(img, x0, x1, gc.border_top or 0, gc.border_bottom, n, INK_THRESHOLD)
+            if mk is not None:
+                mks[gc.col] = mk
+    k, why = cs.pick(mks, rows, k0)
+    if k == k0:
+        return layout, ""
+    return ({**{key: r for key, r in layout.items() if key[0] != page}, **{(page, c): r for c, r in rows[k].items()}},
+            f"{cs.FLAG}：格位表列号 {k0:+d}→{k:+d}（{why}）")
+
+
 LEFT_SOLO_MIN_RUN = 4        # 连续这么多格号只有 b 半有字才算左行单行段
 LEFT_SOLO_B_CC = 250         # b 半最大连通体下限（同 jiazhu_split.ROW_B_CC：真笔画）
 LEFT_SOLO_A_CC = 120         # a 半最大连通体上限：再大就是真有字
@@ -1480,6 +1507,7 @@ class _ColumnCut:
             **({"nested_note": True} if p.nested_note_split and p.jiazhu_net else {}),
             **({"forced_jz_net_veto": True} if _forced_jz_net_veto else {}),
             **({"jiazhu_seam_snap": _jiazhu_seam_snap} if _jiazhu_seam_snap else {}),
+            **({"jiazhu_forced_settle": True} if p.jiazhu_forced_settle and "jiazhu_forced_settle" in pg._sig else {}),
             **({"jiazhu_seam_prior": p.jiazhu_seam_median} if p.jiazhu_seam_median else {}),
             **({"jiazhu_cut_w": p.jiazhu_cut_cost} if "jiazhu_cut_w" in inspect.signature(segment_column).parameters else {}),
             **({"trim_tail": bool(final)} if "trim_tail" in inspect.signature(segment_column).parameters else {}),
@@ -1911,7 +1939,8 @@ class _ColumnCut:
         legacy = self.best
         base_occ = self.cands[0][3]
         pool = [(*c[:5], self.n_body_col) for c in self.cands] + self._more_grids()
-        ink = _arb.Ink(self.img, pg.gate.period, INK_THRESHOLD)
+        ink = _arb.Ink(self.img, pg.gate.period, INK_THRESHOLD,
+                       judge=lambda ys: _bnet.score(_arb.JUDGE_NET, self.img, ys, pg.gate.period))
         rough = [_arb.cost(ink, c[0].cells, base_occ)[0] for c in pool]
         order = sorted(range(len(pool)), key=lambda i: (rough[i], i))
         kept = list(self.bnet_flags)
@@ -1921,10 +1950,17 @@ class _ColumnCut:
             if key in seen or len(done) > _arb.FINALISTS:
                 continue
             seen.add(key)
-            done[i] = self._finalize(pool[i][0]).cells
-            fine[i] = _arb.cost(ink, done[i], base_occ)
+            done[i] = self._finalize(pool[i][0])
+            fine[i] = _arb.cost(ink, done[i].cells, base_occ)
             if i == legacy and fine[i][0] <= _arb.GOOD_ENOUGH:
                 break
+        for i in [i for i in done if i != legacy]:       # 各有好坏的按段拼，拼出来的照样精修、照样比
+            mix = self._stitched(ink, pool[legacy], done[legacy], pool[i], done[i], base_occ)
+            if mix is not None:
+                pool.append(mix)
+                rough.append(_arb.cost(ink, mix[0].cells, base_occ)[0])
+                done[len(pool) - 1] = self._finalize(mix[0])
+                fine[len(pool) - 1] = _arb.cost(ink, done[len(pool) - 1].cells, base_occ)
         self.bnet_flags[:] = kept
         pick = min(fine, key=lambda i: (fine[i][0], i))
         if fine[legacy][0] - fine[pick][0] < _arb.MARGIN:
@@ -1936,7 +1972,7 @@ class _ColumnCut:
                              "occ": sorted(base_occ), "period": pg.gate.period,
                              "cands": [{"why": c[4], "n": c[5], "raised": c[1], "rough": rough[i], "score": list(self.scores[i]) if i < len(self.scores) else None,
                                         **({"cost": fine[i][0], "parts": {k: v for k, v in fine[i][1].items() if v},
-                                            "cells": [[c_.slot, c_.kind, c_.y0, c_.y1, c_.sub] for c_ in done[i]]} if i in fine else {})}
+                                            "cells": [[c_.slot, c_.kind, c_.y0, c_.y1, c_.sub] for c_ in done[i].cells]} if i in fine else {})}
                                        for i, c in enumerate(pool)]})
         if not pg.p.arbiter or pick == legacy:
             return
@@ -1951,6 +1987,20 @@ class _ColumnCut:
             self.n_body_col = n
             self.base = dict(self.base, n_body_slots=n)
         self.prior_flags.append(f"{_arb.FLAG}：{pool[legacy][4] or '原表'} {fine[legacy][0]} → {why or '原表'} {min(v[0] for v in fine.values())}")
+
+    def _stitched(self, ink, a: tuple, fa, b: tuple, fb, occ: set) -> tuple | None:
+        """候选 `a`、`b`（精修后 `fa`、`fb`）按段拼成一套新候选；格数或抬头不同、没得拼、切不出来都返回 None。"""
+        ex = getattr(a[0], "_explore", None)
+        if ex is None or a[5] != b[5] or a[1] != b[1]:
+            return None
+        lines = _arb.stitch(ink, (fa.boundaries, fa.cells), (fb.boundaries, fb.cells), occ)
+        res = self._try(ex[0], ex[1], bounds=lines) if lines is not None else None
+        if res is None:
+            return None
+        j = getattr(a[0], "_junk", None)
+        if j is not None:
+            self._junk(res, *j)
+        return (res, *a[1:4], f"{a[4]}＋分段", a[5])
 
     def _adopt(self) -> None:
         """采用中选的候选，记旗。"""
@@ -2031,7 +2081,8 @@ class _ColumnCut:
             cs_tf = sorted(self.r.cells, key=lambda c_: c_.y0)
             bot_tf = self.r.bottom_bar_y if self.r.bottom_bar_y is not None else self.gc.border_bottom
             tail_hit = lambda ys_: max(_frame_only_edge_cells(g_tf, ys_, self.gc.content_x, self.gc.border_top, bot_tf, gate.period, INK_THRESHOLD,
-                                                              near_frac=p.frame_edge_near, rules=True), default=-1) == len(ys_) - 1
+                                                              near_frac=p.frame_edge_near, rules=True), default=-1) == len(ys_) - 1 \
+                or _tf.bar_only(g_tf, ys_[-1], self.gc.content_x, gate.period, INK_THRESHOLD)
             if tail_hit([(c_.y0, c_.y1) for c_ in cs_tf]) and _tf.eligible(self.r.cells, len(cs_tf) - 1, self.occ_tab, self.n_body_col):
                 b_tf = _tf.propose(g_tf, self.r.cells, gate.period, self.gc.content_x)
                 if b_tf is not None and tail_hit(list(zip(b_tf, b_tf[1:]))):      # 末格还是框线：末字墨止于这格上沿，再排一次
@@ -2539,6 +2590,9 @@ class RowSegmentStep(Step):
             raise ValueError(f"layout_prior 表 {_layout_path(p.layout_prior)} 里没有 {ctx.book.id}："
                              "先跑 scripts/dzg_import.py map 与 scripts/dzg_layout.py 补这一册；"
                              "确实不要先验的书在书 yaml 写 params.row_segment.layout_prior: \"\"")
+        col_shift_note = ""
+        if p.layout_col_check and p.page_map != "off" and layout:
+            layout, col_shift_note = _check_col_shift(layout, ctx, p, page, gate, n_body)
         # 书级钩子（2026-11-10 搬出共用 Step）：雙行小注（`impl/keben/jiazhu_step`）、大印下剔印泥（`impl/keben/seal_ink`）。
         # 缺省实现什么都不做；史記书仓 code/ 覆盖。
         import importlib
@@ -2590,6 +2644,8 @@ class RowSegmentStep(Step):
             _ColumnCut(pg, gc).run()
         if trace:
             _arb.write_trace(os.environ["GUJI_ROW_TRACE"], ctx.book.id, page, trace)
+        if col_shift_note:
+            out = [c.model_copy(update={"flags": [*c.flags, col_shift_note]}) for c in out]
         pc = PageCells(page=page, period=gate.period, ref_w=gate.ref_w, columns=out)
         replaced: set[int] = set()
 
