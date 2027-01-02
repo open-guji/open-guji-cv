@@ -41,11 +41,27 @@ page_layout:
 | 列级 col_kind table／roster／banxin／body | column_gate.table_cols／row_segment.roster_cols／border_detect.col_kind_pages |
 | 自由版式的 cols、pitch、blocks、splits、tree、align、box、cut off | layout_hints |
 
-旧写法加载时不改写；新旧同页同项不同报错。这些字段都按页进指纹（`core/page_params.py`；layout_hints 见 `engine.PER_PAGE_BOOK_DEPS`），页号写法不影响指纹。
+**旧写法删了**（用户 2027-01-02 定）：`page_kinds`、`layout_hints`、`chars_per_line_pages`、`params` 里手写的按页字段（上表右列），读配置时在任何一层（含运行覆盖）报错，提示 `guji-cv book migrate`。只有迁移读改写前的册时设 `GUJI_ALLOW_OLD_PAGE_SYNTAX=1`（过渡期读方也可临时设，新旧都读）。**更旧的 cv 读到 page_layout 不报错、当没写**，所以一册迁写法前，读它的 cv 都要先是认 page_layout 的版本。
+
+右列这些字段仍是各步的参数（page_layout 编译的目标），都按页进指纹（`core/page_params.py`；layout_hints 见 `engine.PER_PAGE_BOOK_DEPS`），页号写法不影响指纹。
+
+## 迁移顺序（CV0、GM 01-02 对齐）
+
+1. cv 发认 page_layout 且旧写法报错的版本；manager 用 ≥ a842bc05 的 dev（读页型经 `page_kinds_of`，探测、登记在 page_layout 册上写新写法）。
+2. 收单、land-web、执行机等读书仓 yaml 的都升到这版，临时设 `GUJI_ALLOW_OLD_PAGE_SYNTAX=1`（新旧都读）。
+3. 确认没有旧版还在读，Ops 给每本书设最低 cv 版本后，逐书 `guji-cv book migrate`（书仓和中心库两边），layout_hints 的册先 fp-migrate。
+4. 全迁完撤掉兼容开关。
+
+643 册离线干跑（01-02）：612 册前后指纹全同（33 册记了旧口径哈希）；6 册要 `--fill-cols`；25 册 layout_hints（字貫 24、幼學 1）要先 fp-migrate。
 
 ## 查看与核对
 
-- `guji-cv book migrate <册> [--apply]`：把这册旧写法改写成 page_layout；改写前后合并出的各步参数、版式、layout_hints、按页字数逐项比，不同就不写；`--apply` 先留原件 `<册>.yaml.bak-page_layout`、写后读回，不同就还原。yaml 注释会丢。有 layout_hints 的册真写要加 `--fp-migrated`（见下）。
+- `guji-cv book migrate <册> [--apply]`：把这册旧写法改写成 page_layout。干跑先比：改写前后合并出的各步参数、版式、layout_hints、按页字数逐项比，受影响各步新旧两种口径指纹逐页比；不同就不写。`--apply` 用 ruamel 往返写回（注释、排版不动），写后读回，不同就还原（`--keep-bak` 留原件）。
+  - `--cv-version X`：同时把 cv_version 改成 X（认 page_layout 的版本）。
+  - `--offline`：云端没有中心库数据时比对（语料钉不校验；参数带语料指纹的步报错，不记假哈希）。
+  - `--fill-cols`：按页列数只写在部分步的册（643 册里 6 册），补成五步同值；补上的步不记旧口径哈希。
+  - 旧产物：按页字段的字面写法会变（"3-51" 编成展开的页号），12-22 前旧口径的指纹会对不上。migrate 记 `legacy_params_hash: {步: [改写后, 改写前]}`，`Engine.legacy_fingerprint` 在整表哈希正好等于改写后那个时换回改写前的；参数另改过就不换，照常过期。
+  - 有 layout_hints 的册真写要加 `--fp-migrated`（见下）。
 - `guji-cv book show <册> --page N`：这一页每项的值和来自哪层（旧写法也翻过来），有产物时带自动页型（`page_layout.classify`）。
 - `python scripts/page_layout_roundtrip.py <书仓>…`：旧写法 → page_layout → 各步参数来回逐字段比。
 - `python scripts/page_layout_fp_check.py <书仓>/books/<册>.yaml`：一册改写成 page_layout 后比各步指纹。
