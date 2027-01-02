@@ -139,6 +139,11 @@ class StepSpec:
     为真时 `Engine.fingerprint` 按页加键 `ref_profile`＝`RefProfile.page_token(page)`：只有声明了非 column
     的页才有这个键（未声明的册、column 页不写），所以旧书指纹逐位不变；改了某几页的形态只让这几页过期。
     不走 `book_deps`（那会把整份值写进每一页的指纹，加键即全量过期）。"""
+    page_layout_keys: tuple[str, ...] = field(default=())
+    """这一步读的 page_layout 参数名（`BookSpec.page_layout_at(页).get(...)`，2027-01-02 第 6 步）。
+
+    按页进指纹：本页（连同块、列）**写明了**这些参数的才加键 `page_layout`，没写的页、没写 page_layout 的册
+    不写键，指纹逐位不变；改了某几页只让这几页过期。同 `ref_profile_aware`，不走 `book_deps`。"""
     soft_params: tuple[str, ...] = field(default=())
     """**软参数**：参数模型里这些字段**不进指纹**（`params_hash` / `self_hash` 都剔掉），
     只把当时的值记进 manifest 条目的 `soft`，`status` 另报「漂移」、不报过期。

@@ -1,0 +1,16 @@
+# 切分快速回归的样页清单（`scripts/cut_quick_build.py` 读；书名要和 open-guji-dataset 的 cut-bench 目录名一致才接得上金标）。
+# 挑页：每部书从 cut-bench 金标页里均匀挑，再加近期出过错的页（职名列、隔空位的题署列、卷首大印页）；
+# 另加几部没有金标、没参加过调参的书，看有没有把别的书切坏。改了这里要重打包。
+books:
+  dianben: {title: 四庫總目（武英殿本）, why: 刻本，有金标, ws: /home/user/w/zmn, vols: {"01": [48, 88, 117, 129, 179, 182]}}
+  hanshu: {title: 漢書（文淵閣寫本）, why: 寫本、夹注，有金标, ws: /home/user/guji-workspace/988g89tszv-han-shu-wen-yuan-ge, vols: {"01": [65, 68, 112], "02": [17, 142]}}
+  houhanshu: {title: 後漢書（文淵閣寫本）, why: 寫本、夹注，有金标, ws: /home/user/guji-workspace/988g25ri0x-hou-han-shu-wen-yuan-ge, vols: {"01": [37, 91, 148], "10": [108, 179]}}
+  sanguozhi: {title: 三國志（文淵閣寫本）, why: 寫本、夹注，有金标；01:9 是大印页, ws: /home/user/guji-workspace/988g44mdch-san-guo-zhi-wen-yuan-ge, vols: {"01": [9, 79], "03": [128, 207]}}
+  shiji: {title: 史記（文淵閣寫本）, why: 寫本、三家注，有金标；01:40、43 職名页，36:2、42:2 大印页, ws: /home/user/w/sj, vols: {"01": [40, 43], "36": [2], "42": [2, 7, 18]}}
+  maijing: {title: 脈經, why: 刻本、无界行页，有金标, ws: /home/user/guji-workspace/mai-jing, vols: {"1": [15, 56], "2": [15, 65]}}
+  mbj: {title: 朱楓林集, why: 刻本、大字序与正文，有金标, ws: /home/user/guji-workspace/98y6h42f41-zhu-feng-lin-ji, vols: {"1": [5, 44, 61, 86, 104]}}
+  qtw: {title: 全唐文（嘉慶內府本）, why: 刻本，有金标, ws: /home/user/guji-workspace/995ejelvk0-quan-tang-wen, vols: {"046": [79], "050": [66, 68]}}
+  jinshu: {title: 晉書（文淵閣寫本）, why: 没调过参的寫本, ws: /home/user/guji-workspace/988g02jb4n-jin-shu-wen-yuan-ge, vols: {"01": [2, 3, 60]}}
+  kangxi: {title: 康熙字典（武英殿本）, why: 没调过参：大字头＋双行小字, ws: /home/user/guji-workspace/988mhdsvsz-kang-xi-zi-dian-wu-ying-dian, vols: {"05": [20, 80, 140]}}
+  quanshanggu: {title: 全上古三代秦漢三國六朝文, why: 没调过参：清末刻本、密行, ws: /home/user/guji-workspace/98y4ks162q-quan-shang-gu-wen, vols: {"001": [20, 88, 130]}}
+  beixing: {title: 北行日錄（知不足齋叢書）, why: 没调过参：整版筒子頁, ws: /home/user/guji-workspace/988g7gsqhd-bei-xing-ri-lu-zhi-bu-zu-zhai, vols: {"1": [10, 30]}}

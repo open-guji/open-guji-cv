@@ -49,6 +49,8 @@ KEY_RULES: dict[str, KeyRule] = {
     **{k: _r("册 运行", "册", _MEASURED_NOTE) for k in ("bottom_gap", "frame_height", "col_pitch",
                                                      "outer_shift", "outer_gap", "preclean", "page_split",
                                                      "dev_set", "layout_hints", "page_kinds")},
+    "page_layout": _r("组 书 册 运行", "书 册", "页面分类与版面参数（core/page_layout.py）；页号只写在册，书、组只写 presets、default"),
+    "legacy_params_hash": _r("册", "册", "改写成 page_layout 时记的旧口径参数哈希（book migrate 写），过渡用"),
     "page_switches": _r("组 书 册 运行", "书", "页级开关表（corpus 下相对路径，检测器生成；core/page_switch.py，12-17）"),
     "period_prior": _r("书 册 运行", "册", "实测字格高先验（像素）；同书各册同图源可写书层（12-17），组里不许"),
     # 钉子

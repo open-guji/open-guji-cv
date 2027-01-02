@@ -18,6 +18,7 @@
 | 开新书、找数据在哪 | [doc/参考/workspace_layout.md](../doc/参考/workspace_layout.md) |
 | 看包分层、谁能依赖谁、改动前要注意什么 | [doc/参考/module_map.md](../doc/参考/module_map.md)（守卫：`tests/guards/test_architecture.py`） |
 | 改切分代码（各套书自管、原语库、样页对比） | [doc/参考/切分代码结构.md](../doc/参考/切分代码结构.md) |
+| 改完切分代码，几分钟内看有没有切坏别的书 | [doc/2-切字/切分快速回归.md](../doc/2-切字/切分快速回归.md)（`python scripts/cut_quick.py run`，推 dev 前跑） |
 | 让某页／某列／某格按人说的切（15 种人定切分、优先级） | [doc/2-切字/切分覆盖.md](../doc/2-切字/切分覆盖.md) |
 | 改算法之前 | [doc/经验/管线手册-踩坑与负结果.md](../doc/经验/管线手册-踩坑与负结果.md)（踩坑、量法、负结果）、[doc/经验/切分四步-研发记录.md](../doc/经验/切分四步-研发记录.md)（切分四步） |
 | 各步的设计与失败案例 | [doc/design/](../doc/design/) |

@@ -1,4 +1,7 @@
-"""页型表 page_kinds（2026-11-04 页型表第 1 步）：新写法与老的三个 Step 参数逐值相同，指纹不动。"""
+"""页型表 page_kinds（2026-11-04 页型表第 1 步）：新写法与老的三个 Step 参数逐值相同，指纹不动。
+
+2027-01-02 起 page_kinds 也是旧写法（页级写法只认 page_layout）：这里测的是 `guji-cv book migrate` 读改写前的册用的翻译，
+都在 GUJI_ALLOW_OLD_PAGE_SYNTAX=1 下跑。"""
 from __future__ import annotations
 
 import dataclasses
@@ -17,6 +20,11 @@ OLD = {"border_detect_gate": {"body_pages": [88, 90], "table_pages": ["8-163"]},
        "row_segment": {"roster_pages": ["89-132"]}}
 NEW = {"body": [88, 90], "table": ["8-163"], "roster": ["89-132"]}
 BOOK = {"id": "v1", "title": "t", "raw_dir": "raw", "expected_cols": 9}
+
+
+@pytest.fixture(autouse=True)
+def _legacy(monkeypatch):
+    monkeypatch.setenv("GUJI_ALLOW_OLD_PAGE_SYNTAX", "1")
 
 
 @pytest.fixture
@@ -123,25 +131,6 @@ def test_params_provenance_labels_page_kinds(ws):
     assert bc.params_provenance(p2, {})["border_detect_gate.table_pages"][1] == "册 yaml"
 
 
-def test_old_syntax_rejected_but_override_and_escape_hatch_ok(ws, monkeypatch):
-    p = _w(ws, "v1.yaml", {**BOOK, "params": OLD})
-    monkeypatch.delenv("GUJI_ALLOW_OLD_PAGE_SYNTAX", raising=False)
-    with pytest.raises(bc.BookConfigError, match="page_kinds.body"):
-        bc.effective_book_dict(p)
-    monkeypatch.setenv("GUJI_ALLOW_OLD_PAGE_SYNTAX", "1")            # 迁移脚本核指纹要读迁移前的册
-    with pytest.warns(FutureWarning, match="page_kinds.body"):
-        assert bc.effective_book_dict(p)["params"]["border_detect_gate"]["body_pages"] == [88, 90]
-    monkeypatch.delenv("GUJI_ALLOW_OLD_PAGE_SYNTAX")
-    import warnings
-    p2 = _w(ws, "v2.yaml", {**BOOK, "id": "v2", "page_kinds": NEW})
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        bc.effective_book_dict(p2)                               # 新写法不报
-        monkeypatch.setenv(bc.OVERRIDE_ENV, json.dumps({"params": {"border_detect_gate": {"body_pages": [3]}}}))
-        bc.effective_book_dict(p2)                               # 运行覆盖里的老字段不报（实验的正当用法）
-    assert PK.old_syntax_in({"params": {"border_detect_gate": {"body_pages": []}}}) == []
-
-
 def test_no_ref_kind_maps_to_seed_admit_and_swaps_params_on_those_pages_only():
     """无参校本页（脉经 林億序／牒文，2026-11-19）：page_kinds.no_ref → seed_admit.no_ref_pages，
     这些页上叠 no_ref_params，别的页原样；都没配时不进 dump（指纹不动）。"""
@@ -196,21 +185,6 @@ def test_column_grid_kind_equals_old_params_and_fingerprint(tmp_path):
     import pytest
     with pytest.raises(ValueError):                         # 新旧两处写不同的页：报错，不猜
         make_book(page_kinds={"column_grid": [19]}, params={"border_detect": {"column_grid_pages": [20]}})
-
-
-def test_column_grid_old_syntax_still_loads_from_book_yaml(ws, monkeypatch):
-    """CV2 12-24：column_grid 的老写法在册 yaml／基础配置里照旧能读（走 effective_book_dict，不是 make_book），不报「还在用页型老写法」；新写法也读得进。"""
-    monkeypatch.delenv("GUJI_ALLOW_OLD_PAGE_SYNTAX", raising=False)
-    import warnings
-    p = _w(ws, "v1.yaml", {**BOOK, "params": {"border_detect": {"column_grid_pages": [19, "113-115"], "grid_col_pitch": 187.0}}})
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        d = bc.effective_book_dict(p)
-    assert d["params"]["border_detect"]["column_grid_pages"] == [19, "113-115"]
-    p2 = _w(ws, "v2.yaml", {**BOOK, "id": "v2", "page_kinds": {"column_grid": [19, "113-115"]}, "params": {"border_detect": {"grid_col_pitch": 187.0}}})
-    d2 = bc.effective_book_dict(p2)
-    assert d2["params"]["border_detect"]["column_grid_pages"] == [19, "113-115"]
-    assert PK.old_syntax_in({"params": {"border_detect": {"column_grid_pages": [19]}}}) == []
 
 
 def test_column_grid_coexists_with_juanti_guanxian():

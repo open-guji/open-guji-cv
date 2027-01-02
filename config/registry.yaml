@@ -43,6 +43,16 @@ entries:
     readers: [core/corpus_files.py]
     owner: CV0
     note: 底库语料表（R2 真源，按 sha 钉）
+  - path: cut-quick-pages.yaml
+    scope: 通用
+    readers: [scripts/cut_quick_build.py]
+    owner: CV2
+    note: 切分快速回归的样页清单；改了要重打包
+  - path: cut-quick.json
+    scope: 通用
+    readers: [scripts/cut_quick.py]
+    owner: CV2
+    note: 切分快速回归样本包的索引（R2 真源，按 sha 钉），由 cut_quick_build.py 生成
   - path: data_cutovers.yaml
     scope: 通用
     readers: [core/data_cutovers.py（交单预检／看板读）]

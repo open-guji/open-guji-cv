@@ -484,9 +484,136 @@ def _cmd_book_split(args) -> None:
     print("已写本机数据目录。推库：guji db push -w <工作区>")
 
 
+def _cmd_book_page(args, path, d) -> None:
+    """`guji-cv book show <册> --page N`：这一页的页类、预设和各版面参数的最终值与来源（page_layout，含旧写法翻过来的）。"""
+    from .core.book_config import layers
+    from .core.page_layout import classify, resolve_page
+    from .core.page_layout_compat import effective_spec
+    raws = [(n, ly.get("page_layout")) for n, ly in layers(path) if isinstance(ly, dict)]
+    spec = effective_spec(d, raws)
+    r = resolve_page(spec, int(args.page))
+    auto = None
+    try:                                # 有 border_detect_gate 产物就带上自动页型
+        from .core.book import load_book
+        from .products.store import ProductStore
+        raw = ProductStore().read_raw(load_book(args.book).id, "border_detect_gate", f"p{int(args.page):04d}") or {}
+        stack = [raw]
+        while stack and auto is None:
+            x = stack.pop()
+            if isinstance(x, dict):
+                auto = x.get("page_type") if isinstance(x.get("page_type"), str) else None
+                stack.extend(x.values())
+    except Exception:                   # noqa: BLE001 —— 只是展示
+        auto = None
+    cls = classify(auto, r)
+    out = {"book": args.book, "page": int(args.page), "auto_page_type": auto, **cls,
+           "cut": r.cut, "values": {k: {"value": r.values.get(k), "source": r.source.get(k)} for k in sorted(r.values)},
+           "blocks": [b.values for b in r.blocks],
+           "columns": {str(c): cr.values.get("col_kind") for c, cr in r.columns.items()}}
+    if args.json:
+        print(json.dumps(out, ensure_ascii=False, indent=1, default=str))
+        return
+    print(f"# 册 {args.book} 第 {args.page} 页：页类 {cls['class']}（{cls['class_from']}）"
+          f"，预设 {cls['preset']}（{cls['preset_from']}），{'切' if r.cut == 'on' else '不切'}"
+          + (f"；自动页型 {auto}" if auto else ""))
+    for k in sorted(r.values):
+        print(f"{k}: {json.dumps(r.values[k], ensure_ascii=False, default=str)}    # {r.source.get(k, '?')}")
+    for i, b in enumerate(r.blocks):
+        print(f"块 {i + 1}: {json.dumps(b.values, ensure_ascii=False, default=str)}")
+    for c, cr in r.columns.items():
+        print(f"列 {c}: col_kind {cr.values.get('col_kind')}")
+
+
+def _cmd_book_migrate(args) -> None:
+    """册 yaml 旧写法（page_kinds、按列页型、按页列数、layout_hints、按页字数）改写成 page_layout。
+    改写前后合并出的各步参数、layout_hints、按页字数逐字段比，不同就不写。"""
+    import os
+    import yaml
+    from .core.book import _book_yaml_path
+    from .core.book_config import effective_book_dict
+    from .core.page_layout_compat import ALLOW_OLD_ENV, old_page_syntax_in, rewrite_layer
+    os.environ[ALLOW_OLD_ENV] = "1"          # 只有迁移读得进改写前的旧写法
+    path = Path(_book_yaml_path(args.book))
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    if raw.get("page_layout"):
+        print(f"✗ {path.name} 已有 page_layout，不自动改写（手改）", file=sys.stderr); sys.exit(2)
+    new = rewrite_layer(raw, fill_cols=args.fill_cols)
+    left = old_page_syntax_in(new)
+    if left:
+        print(f"✗ {path.name} 改写后还剩旧写法 {'、'.join(left)}（多半是按页列数只写在部分步：加 --fill-cols 补成五步同值，"
+              f"这几页没写的步会按新列数重跑）", file=sys.stderr); sys.exit(2)
+    if not new.get("page_layout"):
+        print(f"{path.name}：没有页级版面字段，不用改"); return
+    from .core.page_kinds import fold_layer
+    from .core.page_layout_compat import COLS_FIELD, COLS_STEPS
+    _fp = fold_layer("册", raw).get("params") or {}
+    filled = set()
+    if args.fill_cols and any((_fp.get(s) or {}).get(COLS_FIELD) for s in COLS_STEPS):
+        filled = {s for s in COLS_STEPS if not (_fp.get(s) or {}).get(COLS_FIELD)}     # 原来没写列数、这回补上的步
+
+    def _ok_diff(ds):                  # 补上的列数本来就该不同
+        return [x for x in ds if not any(x.startswith(f"params.{s}.{COLS_FIELD}") for s in filled)]
+    if args.apply and raw.get("layout_hints") and not args.fp_migrated:
+        print("✗ 这册有 layout_hints：先在旧写法下对现有产物跑 guji-cv fp-migrate、把 manifest 存回产物包或书仓，"
+              "再加 --fp-migrated（否则现有产物整册报 block_detect 过期）", file=sys.stderr); sys.exit(2)
+    from .core.page_layout_compat import effective_diff
+    from .core.page_layout import expand
+    from .core import page_layout_migrate as plm
+    before = effective_book_dict(path)
+    if args.cv_version:
+        new["cv_version"] = args.cv_version
+    pages = sorted({p for k in new["page_layout"]["pages"] for p in expand(k)})
+    old_doc = dict(raw)
+    if args.cv_version:
+        old_doc["cv_version"] = args.cv_version              # 两边同版本比，只看改写本身
+    fpd = {}
+    ctx = plm.offline() if args.offline else __import__("contextlib").nullcontext()
+    with ctx, plm.copies(path, old_doc, new) as (po, pn):
+        diff = _ok_diff(effective_diff(effective_book_dict(po), effective_book_dict(pn)))
+    if not diff:
+        with (plm.offline() if args.offline else __import__("contextlib").nullcontext()):
+            with plm.copies(path, old_doc, new) as (po, pn):
+                lh, fpd = plm.check(po, pn, pages)
+            # 补了列数的步：不记旧口径哈希（没按新列数跑过的旧产物不该照认），指纹不同是应当的
+            lh = {k: v for k, v in lh.items() if k not in filled}
+            if filled:
+                nf = sum(1 for k in fpd if k[1] in filled)
+                print(f"  --fill-cols：{'、'.join(sorted(filled))} 补上按页列数；"
+                      + (f"{nf} 处指纹变了，这几页这几步会重跑" if nf else "这几步指纹没变（不读这张表或表等价），不会重跑"))
+            fpd = {k: v for k, v in fpd.items() if k[1] not in filled}
+            if lh:
+                new["legacy_params_hash"] = lh
+    print(f"# {path.name}：page_layout 条目 {len(new['page_layout']['pages'])}；改写前后合并参数"
+          + ("不同（不写）：" + "；".join(diff[:5]) if diff else "逐字段相同")
+          + (f"；指纹 {len(pages)} 页里不同 {len(fpd)} 处（不写）" if fpd else f"；{len(pages)} 页新旧口径指纹都相同"))
+    for k in list(fpd)[:5]:
+        print("  ", k)
+    print(yaml.safe_dump({k: new[k] for k in ("page_layout", "legacy_params_hash") if k in new},
+                         allow_unicode=True, sort_keys=False).rstrip())
+    if diff or fpd:
+        sys.exit(1)
+    if not args.apply:
+        print("（干跑；加 --apply 真写）"); return
+    from .core.page_layout_compat import write_migrated
+    bak = path.with_name(path.name + ".bak-page_layout")
+    bak.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+    path.write_text(write_migrated(path.read_text(encoding="utf-8"), new), encoding="utf-8")
+    if _ok_diff(effective_diff(before, effective_book_dict(path))) or \
+            (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) != new:
+        path.write_text(bak.read_text(encoding="utf-8"), encoding="utf-8")
+        print("✗ 写后读回不同，已还原", file=sys.stderr); sys.exit(1)
+    if not args.keep_bak:
+        bak.unlink()
+    print(f"✓ 已写 {path}（读回一致" + (f"；原件 {bak.name}）" if args.keep_bak else "）"))
+
+
 def cmd_book(args) -> None:
     if args.action == "split":
         return _cmd_book_split(args)
+    if args.action == "migrate":
+        if not args.book:
+            print("✗ migrate 要册号", file=sys.stderr); sys.exit(2)
+        return _cmd_book_migrate(args)
     if not args.book:
         print("✗ show 要册号", file=sys.stderr); sys.exit(2)
     from .core.book import _book_yaml_path
@@ -494,6 +621,8 @@ def cmd_book(args) -> None:
     from .core.book_config import params_provenance
     path = _book_yaml_path(args.book)
     d = effective_book_dict(path)
+    if getattr(args, "page", None):
+        return _cmd_book_page(args, path, d)
     src = provenance(path)
     try:                                # 管线 yaml、套书缺省的 params 也列出来（都在册配置之下）；选不出管线就只列册配置各层
         from .core.book import load_book
@@ -1591,11 +1720,20 @@ def register_subcommands(sub: argparse._SubParsersAction, plugins: bool = True) 
     p.add_argument("--json", action="store_true")
 
     p = sub.add_parser("book", help="册配置：show 看合并后的生效配置与来源层；split 把一组册相同的部分抽成基础配置")
-    p.add_argument("action", choices=["show", "split"])
-    p.add_argument("book", nargs="?", default=None, help="show：册号")
+    p.add_argument("action", choices=["show", "split", "migrate"])
+    p.add_argument("book", nargs="?", default=None, help="show／migrate：册号")
     p.add_argument("--books", default=None, help="split：册号清单，逗号分隔或 vol51-vol99 区间")
-    p.add_argument("--apply", action="store_true", help="split：真写（缺省只干跑，列计划）")
+    p.add_argument("--apply", action="store_true", help="split／migrate：真写（缺省只干跑，列计划）")
+    p.add_argument("--cv-version", default=None, help="migrate：同时把册 yaml 的 cv_version 改成这一版（旧版 cv 不认 page_layout，会当没写）")
+    p.add_argument("--offline", action="store_true", help="migrate：本机没有中心库数据时比对（语料钉不校验；参数带语料指纹的步报错）")
+    p.add_argument("--fill-cols", action="store_true",
+                   help="migrate：按页列数只写在部分步的，补成五步同值（没写的步这几页会重跑）")
+    p.add_argument("--keep-bak", action="store_true", help="migrate：留原件 <册>.yaml.bak-page_layout")
+    p.add_argument("--fp-migrated", action="store_true",
+                   help="migrate：有 layout_hints 的册，确认已在旧写法下对现有产物跑过 fp-migrate 并存回 manifest")
     p.add_argument("--effective", action="store_true", help="show：打印合并后的完整配置并标注来源层")
+    p.add_argument("--page", type=int, default=None,
+                   help="show：只看这一页的页类、预设、版面参数最终值与来源（page_layout，旧写法也翻过来）")
     p.add_argument("--json", action="store_true")
     _add_override(p)
 

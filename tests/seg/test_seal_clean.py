@@ -85,3 +85,16 @@ def test_record_only_written_when_cleaned():
     w = PageWindows(page=1, page_size=(10, 10))
     assert "seal_cleaned" not in w.model_dump()
     assert PageWindows(page=1, page_size=(10, 10), seal_cleaned="m").model_dump()["seal_cleaned"] == "m"
+
+
+def test_kept_columns_are_recorded_and_page_scoped():
+    """人点名退回原图的列：记进产物，只让那一页过期。"""
+    from open_guji_cv.core import page_params as pp
+    from open_guji_cv.steps.column_warp import ColumnWarpParams
+    w = PageWindows(page=1, page_size=(10, 10), seal_cleaned="m", seal_kept=[2])
+    assert w.cleaned(1) and not w.cleaned(2)
+    assert "seal_kept" not in PageWindows(page=1, page_size=(10, 10), seal_cleaned="m").model_dump()
+    assert "seal_keep" not in ColumnWarpParams().model_dump()
+    p = ColumnWarpParams(seal_keep={2: [], 36: [1, 3]})
+    assert pp.page_token("column_warp", p, 2) and pp.page_token("column_warp", p, 36)
+    assert pp.page_token("column_warp", p, 5) is None

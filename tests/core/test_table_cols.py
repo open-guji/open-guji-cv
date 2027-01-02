@@ -64,11 +64,10 @@ def test_params_table_cols_direct_in_book_yaml_rejected(tmp_path, monkeypatch):
     doc = {"id": "v1", "title": "t", "raw_dir": "raw", "expected_cols": 9}
     p = tmp_path / "books" / "v1.yaml"
     p.write_text(yaml.safe_dump({**doc, "params": {"column_gate": {"table_cols": {9: [1]}}}}), encoding="utf-8")
-    with pytest.raises(bc.BookConfigError, match="page_kinds.table_cols"):
+    with pytest.raises(bc.BookConfigError, match="params.column_gate.table_cols.*book migrate"):
         bc.effective_book_dict(p)
-    p.write_text(yaml.safe_dump({**doc, "page_kinds": {"table_cols": {9: ["1-2"]}}}), encoding="utf-8")
+    p.write_text(yaml.safe_dump({**doc, "page_layout": {"pages": {"9": {"columns": {"1-2": "table"}}}}}), encoding="utf-8")
     assert bc.effective_book_dict(p)["params"]["column_gate"]["table_cols"] == {9: [1, 2]}
-    assert bc.params_provenance(p, {})["column_gate.table_cols"] == ({9: [1, 2]}, "册 yaml（page_kinds）")
 
 
 def test_empty_table_cols_not_in_params_dump():

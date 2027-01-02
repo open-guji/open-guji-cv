@@ -3168,7 +3168,7 @@ class RowSegmentStep(Step):
                 rc.items = [it for it in rc.items if not in_seal(it)]
             # 大印压着、整理本字数已知的题署列：按字数一次摆齐所有字框（`seg/seal_fit`），摆不出才走下面原来的去印点
             fitted = self._seal_fit_col(ctx, p, page, gate, mapper, raw_img[gc.col], _ref_count(ref_of.get(gc.col)),
-                                        bool(wins.seal_cleaned))
+                                        wins.cleaned(gc.col))
             if fitted:
                 rc.items = [_impl("roster_segment").RosterItem(y0=a, x0=l, y1=b, x1=r) for a, l, b, r in fitted]
                 rc.flags = ["roster_seal_fit"]            # 原来那些旗说的是被换掉的切法

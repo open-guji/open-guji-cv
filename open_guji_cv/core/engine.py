@@ -391,7 +391,25 @@ def _lib_store_token(font: dict) -> str:
 FRAME_LAYER_REV = 4
 
 
-def _self_payload(step: Step, book: BookSpec, ph: str) -> dict:
+#: 按页进指纹的册字段（2027-01-02，page_layout 第 3b 步）：`layout_hints` 只取本页那一项进指纹，改一页只过期这一页。
+#: 旧口径（整表）仍认（`has_legacy_form` → `legacy_fingerprint`），旧产物照算新鲜、跑批时就地改写。
+PER_PAGE_BOOK_DEPS = frozenset({"layout_hints"})
+
+
+def _per_page_dep(key: str, book: BookSpec, page: int):
+    if key == "layout_hints":
+        from ..utils.layout_hints import parse_layout_hints
+        import dataclasses as _dc
+        h = parse_layout_hints(getattr(book, "layout_hints", None)).get(int(page))
+        return {"page": int(page), "hint": _dc.asdict(h) if h is not None else None}
+    raise KeyError(key)
+
+
+def _has_per_page_deps(step: Step, book: BookSpec) -> bool:
+    return any(k in PER_PAGE_BOOK_DEPS and getattr(book, k, None) for k in (step.spec.book_deps or ()))
+
+
+def _self_payload(step: Step, book: BookSpec, ph: str, page: int | None = None) -> dict:
     """指纹里**不含上游**的那部分：步 id、版本、参数、代码、册配置。
     `fingerprint` = 它 + 上游 sha；`self_hash` = 只有它（格级复用的判据，见 core/reuse.py）。
     键集与 2026-09-20 之前的 `fingerprint` payload 逐位相同，现有产物指纹不变。"""
@@ -402,6 +420,9 @@ def _self_payload(step: Step, book: BookSpec, ph: str) -> dict:
     # 保证现有产物的指纹逐位不变、不触发全量重跑。
     if step.spec.book_deps:
         payload["book"] = book_dep_values(step, book)
+        if page is not None and _has_per_page_deps(step, book):     # 新口径：按页册字段只放本页那一项
+            payload["book"] = {k: (_jsonable(_per_page_dep(k, book, page)) if k in PER_PAGE_BOOK_DEPS else v)
+                               for k, v in payload["book"].items()}
     # `binarized_input` 换掉的是 `ctx.raw_page` 本身，**凡是读原图的步都受影响**
     # （Step1 版框、Step2 矫正、Step3 切格、Step4 收框…），没法靠某一步的
     # `book_deps` 覆盖全，所以在这里统一进指纹。
@@ -499,6 +520,8 @@ def has_legacy_form(step: Step, book: BookSpec, params: BaseModel | None) -> boo
     from .page_params import has_page_values
     if has_page_values(step.spec.id, params):
         return True
+    if _has_per_page_deps(step, book):
+        return True
     return (step.spec.id == "border_detect" and bool(getattr(params, "bottom_bar_reslope", False))
             and bool((getattr(book, "page_kinds", None) or {}).get("cover")))
 
@@ -524,6 +547,9 @@ def _page_tokens(step: Step, book: BookSpec, page: int, params: BaseModel | None
     tok = ref_profile_token(step, book, page)
     if tok:
         out["ref_profile"] = tok
+    plt = page_layout_token(step, book, page)
+    if plt:
+        out["page_layout"] = plt
     ps = _ps_token(book, step.spec.id, page)
     if ps:
         out["page_switch"] = ps
@@ -588,6 +614,22 @@ def ref_profile_token(step: Step, book: BookSpec, page: int) -> str | None:
         return None
     prof = getattr(book, "reference_profile", None)
     return prof.page_token(page) if prof is not None else None
+
+
+def page_layout_token(step: Step, book: BookSpec, page: int) -> str | None:
+    """按页进指纹的 page_layout 参数（`StepSpec.page_layout_keys`）：本页、各块、各列写明了的那几项；都没写 → None（不写键）。"""
+    keys = getattr(step.spec, "page_layout_keys", ())
+    if not keys or not getattr(book, "page_layout_layers", ()):
+        return None
+    r = book.page_layout_at(page)
+
+    def pick(x):
+        return {k: x[k] for k in keys if x.explicit(k)}
+    got = {"page": pick(r), "blocks": [pick(b) for b in r.blocks],
+           "columns": {str(c): pick(x) for c, x in sorted(r.columns.items())}}
+    if not (got["page"] or any(got["blocks"]) or any(got["columns"].values())):
+        return None
+    return _hash24(_jsonable(got))
 
 
 def _hash24(payload: dict) -> str:
@@ -809,7 +851,7 @@ class Engine:
         if ups is None:
             return None, None, ph
         php = fp_params_hash(step, p) if has_legacy_form(step, self.book, p) else ph
-        payload = {**_self_payload(step, self.book, php), "upstream": ups, **_page_tokens(step, self.book, page, p)}
+        payload = {**_self_payload(step, self.book, php, page), "upstream": ups, **_page_tokens(step, self.book, page, p)}
         fp = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:24]
         return fp, ups, ph
 
@@ -823,6 +865,12 @@ class Engine:
         if ups is None:
             return None
         ph = params_hash(p, step.spec.soft_params, step.spec.path_params)
+        # 册配置改写成 page_layout 时（`guji-cv book migrate`）记下的「改写后整表哈希 → 改写前整表哈希」：按页字段的字面写法
+        # 变了（"3-51" 编成 [3, …, 51]），但页和值都没变；现在的整表哈希正是改写后那个，就用改写前的算旧口径，旧产物照认。
+        # 参数另外改过，整表哈希就对不上，不换（照常过期）。
+        lph = (getattr(self.book, "legacy_params_hash", None) or {}).get(step.spec.id)
+        if lph and lph[0] == ph:
+            ph = lph[1]
         payload = {**_self_payload(step, self.book, ph), "upstream": ups,
                    **_page_tokens(step, self.book, page, p, legacy=True)}
         return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:24]
@@ -1134,13 +1182,13 @@ class Engine:
             return False
         p = self._params(step)
         # 新口径（按页字段走 `pages` 键）与旧口径（整表进参数哈希）都认，同 `fp_match`；参数按条目比时 ph 是整表的
-        forms = [(ph, _page_tokens(step, self.book, page, p, legacy=True))]
+        forms = [(ph, _page_tokens(step, self.book, page, p, legacy=True), None)]
         if has_legacy_form(step, self.book, p) and ph == params_hash(p, step.spec.soft_params, step.spec.path_params):
-            forms.append((fp_params_hash(step, p), _page_tokens(step, self.book, page, p)))
+            forms.append((fp_params_hash(step, p), _page_tokens(step, self.book, page, p), page))
         else:
-            forms.append((ph, _page_tokens(step, self.book, page, p)))
-        for php, toks in forms:
-            payload = {**_self_payload(step, self.book, php), "upstream": old, **toks}
+            forms.append((ph, _page_tokens(step, self.book, page, p), page))
+        for php, toks, pg in forms:
+            payload = {**_self_payload(step, self.book, php, pg), "upstream": old, **toks}
             if hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:24] == entry.fingerprint:
                 return True
         now = book_dep_values(step, self.book)
