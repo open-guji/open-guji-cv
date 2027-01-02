@@ -2,6 +2,7 @@
 """符号圈通道（`symbol_shape`，通道 `symbol_shape`）：判形函数 `circle_shape` 与 `_symbol_shape_pass`，数据自造。"""
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace as NS
 
 import numpy as np
@@ -53,22 +54,16 @@ def test_round_max_rejects_square_keeps_ring():
     assert scs._round95(*np.nonzero(_ring())) < 1.26 <= scs._round95(*np.nonzero(_square()))
 
 
-def _open_box(n=60, top=14, bot=22, h=20, t=5):
-    """上边开口的框：top＝bot 是「凵」，top<bot 是上窄下宽的「𠙴」。"""
-    yy, xx = np.mgrid[:n, :n]
-    y, x = yy - n / 2, np.abs(xx - n / 2)
-    half = top + (bot - top) * (y + h) / (2 * h)
-    side = (np.abs(x - half) <= t / 2) & (np.abs(y) <= h)
-    return side | ((np.abs(y - h) <= t / 2) & (x <= bot + t / 2))
-
-
-@pytest.mark.parametrize("top", [22, 12])
-def test_open_box_is_not_broken_ring(top):
+@pytest.mark.parametrize("name", ["open_box_u51f5", "open_box_u20674"])
+def test_open_box_is_not_broken_ring(name):
     """「凵」「𠙴」底边两角有墨，不是断口圈（康熙 05:8:2:1、05:73:3:20a 曾放成 ○）；缺口开在上边的真圈照认。"""
-    ink = _open_box(top=top)
-    assert scs.circle_shape(ink)[0] == "broken_ring"                   # 只看环带会当成断口圈
-    assert scs.circle_shape(ink, round_max=1.26)[0] == "other"
-    assert scs.circle_shape(np.rot90(_ring(gap=60)), round_max=1.26)[0] == "broken_ring"
+    import cv2
+    img = cv2.imread(str(Path(__file__).parents[1] / "fixtures" / "symbol_shape" / f"{name}.png"), 0)
+    ink = scs._patch_ink(img)
+    kw = dict(in_band_min=0.85, center_max=0.05)
+    assert scs.circle_shape(ink, **kw)[0] == "broken_ring"             # 只看环带会当成断口圈
+    assert scs.circle_shape(ink, round_max=1.26, **kw)[0] == "other"
+    assert scs.circle_shape(np.rot90(_ring(gap=60)), round_max=1.26, **kw)[0] == "broken_ring"
 
 
 def test_round_max_off_not_in_dump():
