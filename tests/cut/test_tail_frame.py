@@ -97,13 +97,6 @@ def test_screen_reports_old_products():
     assert ss.tail_frame_short(col, {"slots": sorted(FULL)}) is None
 
 
-def test_param_default_on_without_changing_fingerprint():
-    a, off, on = RowSegmentParams(), RowSegmentParams(tail_frame_regrid=False), RowSegmentParams(tail_frame_regrid=True)
-    assert a.tail_frame_regrid is True
-    assert "tail_frame_regrid" not in a.model_dump() and "tail_frame_rev" not in a.model_dump()
-    assert type(off)(**off.model_dump()).tail_frame_regrid is False
-    assert on.model_dump()["tail_frame_rev"] == tf.TAIL_FRAME_REV
-
 
 def test_align_drift_skips_long_released_column_without_reference():
     assert ss.align_drift("NNNNNNNNNnnNNNNNNNnNNNNnN") == []         # 漢書 13:17:7：切对，整列没配到参校字

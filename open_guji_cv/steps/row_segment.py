@@ -36,7 +36,7 @@ from ..impl.keben.row_boundaries import slot_mask_from_occupied, _thin_bar, ROW_
 from .row_segment_params import (  # noqa: E402,F401  —— 向后兼容 re-export
     ALT_CUT_REV, BIG_HEAD_MAX_ROWS, BIG_HEAD_MIN_W, COL_SLOTS_SOURCE_KEYS,
     CUT_REPAIR, DEFAULT_LAYOUT, DETECT_BOTTOM_BAR, DETECT_JIAZHU,
-    INK_THRESHOLD, JIAZHU_SEAM_PRIOR, JIAZHU_SEAM_SNAP, JIAZHU_TAIL_WIDEN,
+    INK_THRESHOLD, JIAZHU_SEAM_SNAP, JIAZHU_TAIL_WIDEN,
     MIN_INK_RATIO, PERIOD_FRAME_CHECK, RAISE_TOL, SEAM_BAND, SHORT_CELL_VETO, TALL_CELL_VETO,
     RowSegmentParams, StraddleMergeParams,
     _COVER_TPL_DEFAULTS, _DROP_IF_DEFAULT, _DROP_IF_OFF, _DROP_IF_ON,
@@ -922,7 +922,7 @@ def _blank_grid(RB, gc, n_slots: int, width: int):
 
 
 def _apply_ruled_blank(pc: PageCells, ctx, page: int, skip: set[int]) -> PageCells:
-    """空表格页（`ruled_blank`，判据见 `seg/ruled_blank`）：只有横格线的列整列记空。人钉的列（`skip`）与职名列不动。
+    """空表格页（判据见 `seg/ruled_blank`）：只有横格线的列整列记空。人钉的列（`skip`）与职名列不动。
 
     先看各列墨占比，疑似列不够就返回，不读原图——绝大多数页到此为止。"""
     from ..seg import ruled_blank as _ruled
@@ -965,7 +965,7 @@ def _apply_ruled_blank(pc: PageCells, ctx, page: int, skip: set[int]) -> PageCel
 
 
 def _check_col_shift(layout: dict, ctx, p, page: int, gate, n: int) -> tuple[dict, str]:
-    """整页错一列的格位表挪回来（`layout_col_check`，判据见 `seg/col_shift`）。返回（这一页用的表，说明）；不用挪时原样返回。"""
+    """整页错一列的格位表挪回来（判据见 `seg/col_shift`）。返回（这一页用的表，说明）；不用挪时原样返回。"""
     from ..seg import col_shift as cs
     from .row_segment_pagemap import page_shifts
     got = page_shifts(ctx.book.id, page, layout, _pm_pins(p) if p.page_map == "pins" else "",
@@ -1509,8 +1509,6 @@ class _ColumnCut:
             **({"nested_note": True} if p.nested_note_split and p.jiazhu_net else {}),
             **({"forced_jz_net_veto": True} if _forced_jz_net_veto else {}),
             **({"jiazhu_seam_snap": _jiazhu_seam_snap} if _jiazhu_seam_snap else {}),
-            **({"jiazhu_forced_settle": True} if p.jiazhu_forced_settle and "jiazhu_forced_settle" in pg._sig else {}),
-            **({"jiazhu_seam_prior": p.jiazhu_seam_median} if p.jiazhu_seam_median else {}),
             **({"jiazhu_cut_w": p.jiazhu_cut_cost} if "jiazhu_cut_w" in inspect.signature(segment_column).parameters else {}),
             **({"trim_tail": bool(final)} if "trim_tail" in inspect.signature(segment_column).parameters else {}),
             **({"lam": lam} if lam is not None else
@@ -2108,7 +2106,7 @@ class _ColumnCut:
         gate, p = pg.gate, pg.p
         self.r_explore = getattr(self.r, "_explore", None)       # 主切法试切时的参数（`alt_k` 的 judge／nojudge 备选照着重切）
         self.r = self._finalize(self.r)
-        if p.tail_frame_regrid and self.occ_tab and self.lay_cuts is None and not self.human_col and self.auto_slots is None \
+        if self.occ_tab and self.lay_cuts is None and not self.human_col and self.auto_slots is None \
                 and self.slot_override is None and self.hr_verdict is None and self.r_explore is not None:
             from ..seg import tail_frame as _tf
             g_tf = self.img if self.img.ndim == 2 else self.img.mean(axis=2)
@@ -2625,7 +2623,7 @@ class RowSegmentStep(Step):
                              "先跑 scripts/dzg_import.py map 与 scripts/dzg_layout.py 补这一册；"
                              "确实不要先验的书在书 yaml 写 params.row_segment.layout_prior: \"\"")
         col_shift_note = ""
-        if p.layout_col_check and p.page_map != "off" and layout:
+        if p.page_map != "off" and layout:
             layout, col_shift_note = _check_col_shift(layout, ctx, p, page, gate, n_body)
         # 书级钩子（2026-11-10 搬出共用 Step）：雙行小注（`impl/keben/jiazhu_step`）、大印下剔印泥（`impl/keben/seal_ink`）。
         # 缺省实现什么都不做；史記书仓 code/ 覆盖。
@@ -2700,8 +2698,7 @@ class RowSegmentStep(Step):
                 pairs = [t for t in pairs if t[0] not in manual and t[2] not in manual]
             pc = _apply_straddle(pc, pairs)
         pc = _apply_end_absorb(pc, ctx, p, page, wins, set(manual))
-        if p.ruled_blank:
-            pc = _replace(_apply_ruled_blank(pc, ctx, page, set(manual)))
+        pc = _replace(_apply_ruled_blank(pc, ctx, page, set(manual)))
         pc = _replace(_apply_manual_cells(pc, manual, gate, wins, geoms=_page_manual_geom(ctx.book.id, page) if manual else None,
                                           img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=INK_THRESHOLD,
                                           nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=False,
@@ -3048,7 +3045,7 @@ class RowSegmentStep(Step):
 
     # ── 职名页分支 ────────────────────────────────────────────────────
     @staticmethod
-    def _seal_fit_col(ctx: RunContext, p: RowSegmentParams, page: int, gate: GateManifest, mapper, img, n: int):
+    def _seal_fit_col(ctx: RunContext, p: RowSegmentParams, page: int, gate: GateManifest, mapper, img, n: int, cleaned: bool):
         """大印压着的题署列按整理本字数 `n` 摆字框；不归它管（没开 arbiter、字数不明、没压大印）或摆不出时返回 None。"""
         if not p.arbiter or n < 2 or mapper is None or img is None:
             return None
@@ -3060,7 +3057,7 @@ class RowSegmentStep(Step):
             return None
         # 印的下边在列图上的位置：列图是竖直拉正过的，按页坐标的比例换过来
         bottom = (max(b[3] for b in over) - y0) / max(1.0, y1 - y0) * img.shape[0]
-        return _sfit.fit(img, n, per, lambda im: lambda ys: _bnet.score(_arb.JUDGE_NET, im, ys, per), bottom + 0.1 * per)
+        return _sfit.fit(img, n, per, lambda im: lambda ys: _bnet.score(_arb.JUDGE_NET, im, ys, per), bottom + 0.1 * per, cleaned)
 
     def _run_roster(self, ctx: RunContext, p: RowSegmentParams, page: int,
                     gate: GateManifest, wins: PageWindows, only: set[int] | None = None,
@@ -3170,7 +3167,8 @@ class RowSegmentStep(Step):
             if in_seal is not None:
                 rc.items = [it for it in rc.items if not in_seal(it)]
             # 大印压着、整理本字数已知的题署列：按字数一次摆齐所有字框（`seg/seal_fit`），摆不出才走下面原来的去印点
-            fitted = self._seal_fit_col(ctx, p, page, gate, mapper, raw_img[gc.col], _ref_count(ref_of.get(gc.col)))
+            fitted = self._seal_fit_col(ctx, p, page, gate, mapper, raw_img[gc.col], _ref_count(ref_of.get(gc.col)),
+                                        bool(wins.seal_cleaned))
             if fitted:
                 rc.items = [_impl("roster_segment").RosterItem(y0=a, x0=l, y1=b, x1=r) for a, l, b, r in fitted]
                 rc.flags = ["roster_seal_fit"]            # 原来那些旗说的是被换掉的切法

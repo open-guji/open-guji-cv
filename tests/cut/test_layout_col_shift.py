@@ -84,10 +84,3 @@ def test_step_swaps_only_this_page(tmp_path, monkeypatch):
     edited = {**layout, (5, 2): {**layout[5, 2], "slots": [1]}}
     assert pm.page_shifts("23", 5, edited, "pins.jsonl") is None
     assert rs._check_col_shift(edited, ctx, p, 5, gate, N) == (edited, "")
-
-
-def test_param_default_on_without_changing_fingerprint():
-    a, off, on = RowSegmentParams(), RowSegmentParams(layout_col_check=False), RowSegmentParams(layout_col_check=True)
-    assert a.layout_col_check and "layout_col_check" not in a.model_dump()
-    assert type(off)(**off.model_dump()).layout_col_check is False
-    assert on.model_dump()["layout_col_check_rev"] == cs.COL_SHIFT_REV

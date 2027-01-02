@@ -7,9 +7,12 @@
 
 from __future__ import annotations
 
+import zlib
+
 import numpy as np
 from pydantic import BaseModel, model_serializer
 
+from ..core.anchor import bbox_tl_to_tr
 from ..core.spec import StepSpec, column_key, parse_key
 from ..core.step import RunContext, Step, register_step
 from ..products.kinds.border_detect_gate import BorderDetectGateManifest
@@ -18,6 +21,7 @@ from ..products.kinds.columns import ColumnWindowRec, PageWindows
 from ..impl.keben.column import refine_top_by_frame
 from ..seg.profile import column_profile, denoise_column, stamp_noise_density
 from ..seg.edge_expand import expand_windows
+from ..seg.seal_clean import MODEL as SEAL_MODEL
 from ..seg.warp import ColumnWindow, page_column_windows, warp_column
 
 
@@ -124,14 +128,31 @@ class ColumnWarpStep(Step):
     spec = StepSpec(
         id="column_warp", title="2a 单列拉直（射影 + 去噪）", version="2.0", unit="column",   # 2.0：五小步拆分，只留拉直去噪；定字带归 column_band，列端抹框归 column_end
         consumes=("raw_page", "borders", "border_detect_gate_manifest"),
-        optional_consumes=("seals",), optional_consumes_when=(("seals", "edge_expand"),),   # 外扩时避开印章（edge_expand 关着不进指纹）
+        optional_consumes=("seals",), optional_consumes_when=(("seals", "edge_expand"),),   # 外扩时避开印章（edge_expand 关着不进指纹）；去印泥也读它，做没做记在产物 `seal_cleaned`
         produces=("column_windows", "column_raw"),
         params=ColumnWarpParams,
         code_deps=("open_guji_cv.seg.warp", "open_guji_cv.seg.profile", "open_guji_cv.impl.keben.column",
                    "open_guji_cv.impl.keben.border", "open_guji_cv.seg.polyline", "open_guji_cv.seg.frame_types", "open_guji_cv.seg.edge_expand"),
     )
 
+    _cleaned: tuple | None = None      # (键, 去过印的页图)：只留最近一页
+
     # ── 共用的一列计算 ────────────────────────────────────────────────
+    def _ink_page(self, ctx: RunContext, page: int, gray: np.ndarray, model: str = SEAL_MODEL) -> tuple[np.ndarray, str]:
+        """出列图用的页图：本页有压着字的大印（`stain`）就先去印泥（`seg.seal_clean`，只删墨不添墨，框外逐位不变；列窗几何仍按原图量）。
+        没有这种印、页图不是两值的，原样返回。返回 (页图, 用的模型名；没去＝空)。同一页逐列 `render` 时只算一次。"""
+        if not model or not ctx.has_product("seals", page) or not is_two_valued(gray):
+            return gray, ""
+        w = gray.shape[1]
+        boxes = [bbox_tl_to_tr(s.bbox, w) for s in ctx.product("seals", page).seals if s.kind == "stain"]   # 规范空间 ↔ 左上原点，同一个翻转
+        if not boxes:
+            return gray, ""
+        key = (ctx.book.id, page, model, tuple(boxes), zlib.crc32(gray))
+        if self._cleaned is None or self._cleaned[0] != key:
+            from ..seg import seal_clean
+            self._cleaned = (key, seal_clean.clean_page(gray, boxes, seal_clean.load(model), INK_THRESHOLD))
+        return self._cleaned[1], model
+
     def _windows(self, ctx: RunContext, page: int) -> tuple[np.ndarray, Borders, list[ColumnWindow]]:
         p: ColumnWarpParams = ctx.params_for(self)  # type: ignore[assignment]
         gray = ctx.raw_page(page)
@@ -186,10 +207,11 @@ class ColumnWarpStep(Step):
                 page=page, page_size=(int(w), int(h)),
                 vline_segments=int(borders.vline_segments), denoised=True, columns=[])}
         gray, borders, wins = self._windows(ctx, page)
+        inked, cleaned = self._ink_page(ctx, page, gray)
         recs: list[ColumnWindowRec] = []
         rebin = bool(p.rebinarize and is_two_valued(gray))     # 记进产物，下游才知道列图像素变了
         for win in wins:
-            raw, warped = self._images(ctx, gray, win)
+            raw, warped = self._images(ctx, inked, win)
             key = column_key(page, win.col)
             ctx.cache.put(ctx.book.id, "column_raw", key, raw)
             recs.append(ColumnWindowRec(
@@ -210,7 +232,7 @@ class ColumnWarpStep(Step):
         h, w = gray.shape[:2]
         return {"column_windows": PageWindows(
             page=page, page_size=(int(w), int(h)), vline_segments=int(borders.vline_segments),
-            denoised=True, columns=recs)}
+            denoised=True, seal_cleaned=cleaned, columns=recs)}
 
     def render(self, ctx: RunContext, kind_id: str, key: str) -> np.ndarray:
         page, col, _ = parse_key(key)
@@ -223,7 +245,9 @@ class ColumnWarpStep(Step):
         win = next((w for w in wins if w.col == col), None)
         if win is None:
             raise KeyError(f"第 {page} 页没有第 {col} 列")
-        raw, _ = self._images(ctx, gray, win)
+        # 产物记着当时用的去印模型：老产物没去过印，再生时也不去，格图（人裁按它绑定）才和当时一样
+        model = ctx.product("column_windows", page).seal_cleaned if ctx.has_product("column_windows", page) else SEAL_MODEL
+        raw, _ = self._images(ctx, self._ink_page(ctx, page, gray, model)[0], win)
         # 再生的列图尺寸须与产物记的 warped_size 一致（2026-11-25，CV4→CV0）：不一致说明产物是另一份配置／代码出的，
         # 下游按产物里的格坐标裁这张图就裁偏。宁可报错，不悄悄出偏图。产物缺席（还没跑过）不验。
         if ctx.has_product("column_windows", page):

@@ -78,10 +78,3 @@ def test_step_blanks_cells_but_not_pinned_columns():
 def test_normal_page_does_not_read_raw():
     pc = _pc(ink=0.15)
     assert _apply_ruled_blank(pc, NS(raw_page=None), 1, set()) is pc
-
-
-def test_param_default_on_without_changing_fingerprint():
-    a, off, on = RowSegmentParams(), RowSegmentParams(ruled_blank=False), RowSegmentParams(ruled_blank=True)
-    assert a.ruled_blank and "ruled_blank" not in a.model_dump()
-    assert type(off)(**off.model_dump()).ruled_blank is False
-    assert on.model_dump()["ruled_blank_rev"] == rb.RULED_BLANK_REV

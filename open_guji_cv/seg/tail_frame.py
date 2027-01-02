@@ -5,7 +5,7 @@
 其余是两个字并在一格（三國志 05:42:6「夔聞」）。格数对、末格又会记空，坏格／劈字／格高这几项打分都看不出来。
 
 做法：格数不变，不要末尾那条框线，正文首墨到末字墨底之间重排 N 格（变距 DP，同 `seg.varpitch`）。
-不进 `row_segment.code_deps`：改这里只该让 `TAIL_FRAME_REV` 走参数判过期。
+不进 `row_segment.code_deps`：改判据升 `seg.arbiter.ARBITER_REV`，各书从 `row_segment` 起过期。
 """
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ import numpy as np
 from . import end_absorb as ea
 from . import varpitch as vp
 
-TAIL_FRAME_REV = 1
 
 #: 列旗：重排过；认出少一格但没排出更好的（列闸据此报）
 FLAG = "tail_frame_regrid"

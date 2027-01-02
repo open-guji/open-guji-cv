@@ -248,8 +248,6 @@ def forced_split_center(patch: np.ndarray, ink_threshold: int = INK_THRESHOLD) -
     return float(best[0] + best[-1] + 1) / 2.0
 
 
-#: `settle_forced_center` 改判据就加一（书层显式开着的书随它过期）
-FORCED_SETTLE_REV = 1
 FORCED_SETTLE_PULL = 2.4     # 离正中 d 倍墨宽，代价加 2.4·d²（偏到 0.15 倍＝多压 5% 墨高的墨）
 FORCED_SETTLE_MOVE = 0.05    # 新旧缝差不到这么多（倍格宽）不动
 FORCED_SETTLE_GAIN = 0.04    # 代价至少便宜这么多才挪
@@ -273,7 +271,7 @@ def _char_ink(binary: np.ndarray) -> np.ndarray:
 
 
 def settle_forced_center(patch: np.ndarray, cx: float, ink_threshold: int = INK_THRESHOLD) -> float:
-    """`forced_split_center` 给的缝 `cx` 再核一遍（`row_segment.jiazhu_forced_settle`，2027-01-01 三史 SCADA「夹注半格宽」）。
+    """`forced_split_center` 给的缝 `cx` 再核一遍（2027-01-01 三史 SCADA「夹注半格宽」）。
 
     那边只挑墨最少的一条线、不管离正中多远，两行小字笔锋互探时常落进左右结构字的部首缝（「師」「故」「根」被劈成两半）；
     格里带着版框横线时量得更偏。这里去掉框线再量，每条线的代价＝压着的墨高占比＋离正中远近，明显更便宜才挪，否则原样返回。"""
@@ -1081,42 +1079,6 @@ def nested_find(ink: np.ndarray):
             c = min(max(h / 2.0, lo), hi - NN_CUT_MARGIN * h)
             cuts[sub] = [0.0, float(max(c, lo)), float(h)]
     return cx, cuts["a"], cuts["b"]
-
-
-def seam_prior_snap(runs: dict[int, float], tail_a: set[int], patches: dict[int, np.ndarray],
-                    ref_w: float, tol: float, ink_threshold: int = INK_THRESHOLD,
-                    max_ink_frac: float = 0.12, min_cur: float = 0.08, gain: float = 0.6) -> dict[int, float]:
-    """缝的列先验（`row_segment.jiazhu_seam_prior`，缺省关；2026-12-22 CV2，三史 JZN 清单）：同一列夹注的缝应落在差不多的位置。
-    某格的缝离本列其余格的缝中位数超过 `tol`×列距、而中位缝附近（±`tol`/2）有一条更干净的缝（墨行占比 ≤ `max_ink_frac`、不到原缝的 `gain` 倍，且原缝本身墨行占比 ≥ `min_cur`〔原缝是干净的就不动：窄字﹣宽字并排的正常宽比〕，
-    两侧墨量不失衡）时，把这格的缝挪过去。典型错：缝落在左右结构字的部首缝里（「於」「應」），字被劈成一宽一窄两格（a/b 宽比 ≈0.4）。
-    只改 `runs` 里 a/b 都发的格（`tail_a` 不动）；本列不足 4 格有缝时不动。返回新的 `{格号: 缝中心}`，没改的格原样。"""
-    cand = [p for p in runs if p not in tail_a and p in patches]
-    if len(cand) < 4 or tol <= 0 or not ref_w:
-        return runs
-    xm = float(np.median([runs[p] for p in cand]))
-    out = dict(runs)
-    for pos in cand:
-        cx = runs[pos]
-        if abs(cx - xm) <= tol * ref_w:
-            continue
-        b = _binary(patches[pos], ink_threshold)
-        h, w = b.shape
-        if h < 10:
-            continue
-        lo = max(1, int(round(xm - tol * ref_w / 2)))
-        hi = min(w - 1, int(round(xm + tol * ref_w / 2)))
-        if hi <= lo:
-            continue
-        rows_ink = lambda x: float(b[:, max(0, x - 1):x + 2].any(axis=1).mean())  # noqa: E731
-        fr = [(rows_ink(x), abs(x - xm), x) for x in range(lo, hi + 1)]
-        best_f, _d, best_x = min(fr)
-        cur_f = rows_ink(int(round(cx)))
-        if cur_f < min_cur or best_f > max_ink_frac or best_f > gain * cur_f:
-            continue
-        if not split_balanced(patches[pos], float(best_x), ink_threshold):
-            continue
-        out[pos] = float(best_x)
-    return out
 
 
 def tail_left_edge(patch: np.ndarray, cx: float, ink_threshold: int = INK_THRESHOLD, strip_rules: bool = True,

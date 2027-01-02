@@ -73,3 +73,7 @@ Step3 候选池裁判：类别无关的逐像素归属 U-Net（`open_guji_cv/uti
 同一条判断标准：不可确定性重建 → 进 Git。加载路径 `cut_select.DEFAULT_CKPT`；权重的 (mtime_ns, size) 指纹进
 `RowSegmentParams.judge_fingerprint`，**换权重 Step3 产物自动 stale**。
 
+## `seal_clean_v1/model.pt`（2.1 MB，2027-01-02 起现役，在 R2）
+
+2a 去印章底色的逐像素 U-Net（`open_guji_cv/seg/seal_clean.py`，页上有压着字的大印就用，没有开关）。`scripts/train_seal_clean.py` 训，
+零人工标注。换权重要换目录名，旧目录留着（产物按名字再生列图）。数字见 `doc/2-切字/去印章底色.md`。
