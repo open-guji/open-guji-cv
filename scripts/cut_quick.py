@@ -134,7 +134,7 @@ def run_arm(tree: Path, pack: Path, jobs: list[dict], out: Path, first: str, pro
         ws = pack / "ws" / b
         env = {**os.environ, "PYTHONPATH": str(tree), "GUJI_CV_ROOT": str(tree), "GUJI_WORKSPACE": str(ws),
                "GUJI_PRODUCTS_DIR": str(d / "prod"), "GUJI_CACHE_DIR": str(d / "cache"), "GUJI_DATA_HOME": str(pack / "datahome"),
-               "GUJI_SCRATCH_RUN": "1", "GUJI_NO_RUN_LOCK": "1", "GUJI_CORPUS_DRIFT": "warn", "GUJI_CODE_DRIFT": "warn",
+               "GUJI_SCRATCH_RUN": "1", "GUJI_NO_RUN_LOCK": "1", "GUJI_ALLOW_OLD_PAGE_SYNTAX": "1",   # 冻住的样本包还是旧页级写法 "GUJI_CORPUS_DRIFT": "warn", "GUJI_CODE_DRIFT": "warn",
                "GUJI_MODEL_DRIFT": "warn",
                "OMP_NUM_THREADS": "1", "PYTHONIOENCODING": "utf-8"}
         argv = [sys.executable, "-m", "open_guji_cv", "pipeline", PIPELINE, v, "-w", str(ws), "--from", first, "--to", "cut",
