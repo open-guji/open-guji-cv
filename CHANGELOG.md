@@ -6,6 +6,9 @@
 ## [未发版]
 
 - PATCH（CV4 2027-01-01；**指纹变更：char_decide 起过期**，已出 v0.1 的册只标过期、不重跑）：**engine 认圈号 ○ 的接回通道**。`symbol_review` 先把 ○ 一律降待审，再由 `symbol_ref_blank`／`symbol_shape` 按空位、判形接回放行；engine 把 `symbol_review` 当硬否决，接回的格又全退回待审。现在最后一步是这两个通道接回的，不再被 `symbol_review` 拦；没接回的、接回后又被别的闸降的照旧拦。量过：康熙 05 册用 engine 重跑比 compat 候选包多退 30 格 ○，抽 9 页重算，10 格 ○ 恢复放行，其余格逐格不变；汉书、后汉书、三国志现行包里同类退回的 342 格 ○ 用原始记录重放，全部放行。
+- PATCH（CV4 2027-01-01，用户「尽快把旧代码删掉」；**指纹变更：无**，已登等价）：**删掉旧放行模式，策略引擎只留 `engine`**。
+  - 删 `off` / `shadow` / `compat` / `engine_tight`、`policy_mode()`、`DEFAULT_MODE` / `VALID_MODES`、环境变量 `GUJI_ADMIT_POLICY_MODE`（设了不再起作用，要退回就钉旧版本）；`pick_char` / `decide_admit` / `apply_policy_page` 不再收 `mode`。
+  - `decision_trace` 字段不变：`compat` 直接取收尾闸 `final_gate` 的结论，不再另重放一遍。
 
 ## [0.12.67] - 2027-01-01
 
