@@ -60,6 +60,9 @@ NOT_IN_FP: dict[tuple[str, str], str] = {
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.judge_grid"):
         "只在 arbiter 开时（或设了 GUJI_ROW_TRACE 记影子时）为统一裁判生成「判官排线」候选，题署列重排也只在 arbiter 开时调；"
         "两种都不开时不调，产物逐字节不变；改这里的排法或常数须升 seg.arbiter.ARBITER_REV 才让开了的书判过期",
+    ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.seal_fit"):
+        "只在 arbiter 开时给大印压着、整理本字数已知的题署列摆字框；不开时不调，产物逐字节不变；"
+        "改这里的取墨、摆法或常数须升 seg.arbiter.ARBITER_REV 才让开了的书判过期",
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.varpitch"):
         "只在 col_varpitch 开时为候选池生成列内变距格网候选（缺省 False＝关，参数不进 dump，故关时产物逐字节不变，已登 code_equiv）；"
         "开着时参数 dump 带 varpitch_rev（seg.varpitch.VARPITCH_REV），改判据须升这个号才让开了的书判过期",
