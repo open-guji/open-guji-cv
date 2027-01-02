@@ -33,6 +33,7 @@ VOTE_SUSPECT_COV = 0.975
 SAME_SHAPE = (frozenset("己已巳"), frozenset("日曰"))
 #: 明细最多带几条（看板一格放不下更多，全量跑 `read_stats` 的人自己去产物里翻）
 DETAIL_N = 20
+STRONG_N = 500                # 强冲突要列全：manager 拿它与登记过的格对，差出来的才是新错字嫌疑
 
 
 @dataclass(frozen=True)
@@ -126,7 +127,7 @@ def _lib_vs_final(vol: Path, files, out: dict) -> None:
                     pairs.setdefault(k, Counter())[top + "→" + ch] += 1
     out[("read_3a", "top1_disagree_rate")] = Stat(_rate(dis, tops), detail={"n": tops})
     strong.sort(key=lambda r: -r[3])
-    out[("read_3a", "strong_conflict")] = Stat(len(strong), "count", detail={"cells": strong[:DETAIL_N]} if strong else None)
+    out[("read_3a", "strong_conflict")] = Stat(len(strong), "count", detail={"cells": strong[:STRONG_N]} if strong else None)
     if use_n:                        # 旧包没有 cand_id（cv 0.11 以前）就不出
         sus = sorted((k for k, b in bad_n.items() if b >= 2 and b * 2 >= use_n[k]
                       and median(covs[k]) >= VOTE_SUSPECT_COV), key=lambda k: (-bad_n[k], k))
