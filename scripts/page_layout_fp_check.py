@@ -62,14 +62,27 @@ def _no_central_pins():
     corpus_pin.corpus_token = lambda *a, **k: "pin"
 
 
+def _rest(params: dict) -> str:
+    """去掉 page_layout 会编译出的字段后的 params（json），两边应完全相同。"""
+    import json
+    from open_guji_cv.core.page_layout_compat import COL_FIELDS, COLS_FIELD, COLS_STEPS, FIELDS
+    drop = set(FIELDS) | set(COL_FIELDS) | {(s, COLS_FIELD) for s in COLS_STEPS}
+    out = {sid: {k: v for k, v in kv.items() if (sid, k) not in drop} for sid, kv in (params or {}).items() if isinstance(kv, dict)}
+    return json.dumps({k: v for k, v in out.items() if v}, sort_keys=True, ensure_ascii=False, default=str)
+
+
 def fps(yaml_path: Path, pages: list[int]) -> dict:
     book = load_book(yaml_path.stem, yaml_path.parent)
     pl = load_pipeline("guji_default", book=book)
     eng = Engine(book, pl, log=lambda s: None)
     eng.upstream_shas = lambda step, page: {"up": "0"}
-    from open_guji_cv.core.step import STEPS
-    out = {}
+    from open_guji_cv.core.page_params import PAGE_PARAMS
+    from open_guji_cv.core.step import CPL_PAGES_STEPS, STEPS
+    touch = set(PAGE_PARAMS) | set(CPL_PAGES_STEPS) | {"block_detect"}
+    out = {"__params_rest__": _rest(book.params)}
     for sid in eng._default_steps(None)[0]:
+        if sid not in touch:        # 其余步的参数不受 page_layout 影响：整表比（__params_rest__），不逐页算指纹（有的步建参数很慢）
+            continue
         st = STEPS[sid]
         for p in pages:
             out[(st.spec.id, p)] = eng.fingerprint(st, p)[0]
@@ -113,10 +126,12 @@ def main(argv=None):
         a_fp = fps(old if strip else src, pages)
         b_fp = fps(dst, pages)
     diff = [k for k in a_fp if a_fp[k] != b_fp.get(k)]
+    if "__params_rest__" in diff:
+        print("  其余参数不同")
     print(f"{src.parent.parent.name}/{src.name}：page_layout 条目 {len((new.get('page_layout') or {}).get('pages', {}))}，"
           f"步×页 {len(a_fp)}，指纹不同 {len(diff)}")
     import collections
-    print("  按步：", dict(collections.Counter(k[0] for k in diff)))
+    print("  按步：", dict(collections.Counter(k[0] if isinstance(k, tuple) else k for k in diff)))
     for k in diff[:3]:
         print("  ", k)
     return 1 if diff else 0
