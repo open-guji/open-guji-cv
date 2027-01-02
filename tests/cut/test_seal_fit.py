@@ -66,3 +66,25 @@ def test_hairline_strokes_stay_inside_the_box():
         g[930 + i:932 + i, 19 - i:21 - i] = 0
     got = sf.fit(g, len(CHARS), PER)
     assert _near(got) and got[-1][1] <= 10
+
+
+def test_seal_rim_leftovers_are_not_strokes():
+    """印框的残线（粗、断、同一段没有别的笔画）不是笔画，不占字的名额：三國志 04:9:1 曾为它丢了列首的「欽」。"""
+    g = _col()
+    g[712:805, 90:116] = 0                                     # 两字之间的一段残线
+    g[805:815, 90:116] = 0
+    assert not sf.strokes(g, PER)[0][712:890].any()
+    assert sf.strokes(g, PER)[0][615:700].any()                # 字旁边有墨的竖照留
+
+
+def test_seal_bottom_edges_are_not_strokes():
+    """印的下边框留下的两道扁横（内沿、外沿）也一样：三國志 11:3:5 曾为它们漏了「子璋」。"""
+    g = _col()
+    bottom = 1000 + 400
+    g = np.vstack([g, np.full((400, 130), 255, np.uint8)])
+    for y in (bottom - round(sf.BAND * PER), bottom - 20):
+        g[y:y + 20, 15:115] = 0
+    assert sf.strokes(g, PER)[0][1100:].any()
+    assert not sf.strokes(g, PER, bottom)[0][1100:].any()
+    got = sf.fit(g, len(CHARS), PER, seal_y1=bottom + sf.MARGIN * PER)
+    assert got is not None and [round(c[0], -1) for c in got] == [150, 270, 500, 620, 900]

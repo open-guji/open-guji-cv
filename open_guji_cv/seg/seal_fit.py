@@ -20,12 +20,14 @@ LOOSE_W = 8.0        # 漏在框外的墨（以一个字的墨量计）
 GIVE_UP = 3.0        # 每字代价高过这个就认不出（印泥糊住整列），交回原来的切法
 FAINT = 0.35         # 首框的墨不到各框中位的这么多：多半是印边残点，遮掉后不明显更差就换
 RIM = 0.5            # 墨多的残块只出在印的上边（离列顶半格内）；再往下的是字
+BAND = 1.38          # 大印下边框的厚（倍字距）
+MARGIN = 0.1         # 调用方（`RowSegmentStep._seal_fit_col`）给的印底往下多留的余量（倍字距）
 LEFT_OUT = 0.5       # 印以下的干净处，两框之间漏下这么多墨（倍各框中位）：那是一个字，字数对不上，不认
 
 
-def strokes(img: np.ndarray, per: float) -> tuple[np.ndarray, np.ndarray]:
+def strokes(img: np.ndarray, per: float, seal_y1: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
     """(像笔画的墨, 只去了长竖条的墨)，0/1。前者去掉界行与印框的长竖条、版框的横条、比笔画细或小的印泥点，拿来摆框；
-    后者笔画是全的，摆好后拿来定框的四边。"""
+    后者笔画是全的，摆好后拿来定框的四边。`seal_y1`：印的下边，贴着印框内外沿的扁横条是印框，不是笔画。"""
     import cv2
     f = per / REF_PER
     b = (img < 128).astype(np.uint8)
@@ -41,7 +43,15 @@ def strokes(img: np.ndarray, per: float) -> tuple[np.ndarray, np.ndarray]:
         keep = np.maximum(ww, hh) > 0.3 * per
         keep &= ~((hh < 0.2 * per) & ((y + hh < 0.35 * per) | (y > h - 0.6 * per)))      # 列端的版框
         keep &= ~((ww < 0.18 * per) & (hh > 0.9 * per))                                   # 界行残段
+        if seal_y1 > 0:
+            keep &= ~((hh < 0.25 * per) & (np.abs(y + hh - seal_y1) < 0.2 * per))                     # 印框下边的外沿
+            keep &= ~((hh < 0.45 * per) & (np.abs(y - (seal_y1 - BAND * per)) < 0.2 * per))          # 内沿
         keep[0] = False
+        # 宽一点的界行、印框残段（连着印泥点）：同一段高度里几乎没有别的笔画才算，「中」「引」的竖旁边总有墨
+        rows = (keep[lab]).sum(1)
+        for i in np.flatnonzero(keep & (ww < 0.25 * per) & (hh > 0.85 * per)):
+            if rows[y[i]:y[i] + hh[i]].sum() < 1.35 * s[i, cv2.CC_STAT_AREA]:
+                keep[i] = False
         return keep[lab].astype(np.uint8)
     thick, thin = opened(max(2, round(4 * f))), opened(max(2, round(3 * f)))
     return (thin if thick.sum() < 0.45 * thin.sum() else thick), b       # 这一列字本来就细：换小一号的核
@@ -122,11 +132,11 @@ def _whole(seed: np.ndarray, raw: np.ndarray, per: float, clean: int) -> np.ndar
 
 def fit(img: np.ndarray, n: int, per: float, judge_of=None, seal_y1: float = 0.0) -> list[tuple[int, int, int, int]] | None:
     """列图上 `n` 个字的贴墨框 (y0, x0, y1, x1)，从上到下；认不出返回 None。`judge_of(图)` → 那张图上的字间判官；
-    `seal_y1`：印的下边，再往下没有印泥。"""
+    `seal_y1`：印的下边再加 `MARGIN` 的余量，再往下没有印泥。"""
     if n < 2 or per <= 8:
         return None
     g = img if img.ndim == 2 else img.mean(axis=2)
-    s, raw = strokes(g, per)
+    s, raw = strokes(g, per, max(0.0, seal_y1 - MARGIN * per))
     h, w = s.shape
     a, b = int(0.04 * w), int(0.96 * w)
     judge = judge_of((1 - s) * 255) if judge_of is not None else None
