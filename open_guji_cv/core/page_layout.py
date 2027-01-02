@@ -125,7 +125,7 @@ PARAMS: dict[str, tuple[Callable[[Any], Any], str]] = {
     # 网格
     "cols": (_int_pos, "列数"),
     "pitch": (_num_pos, "列距（px）"),
-    "ruled": (_enum("none", "lines", "grid", "partial"), "界栏：无、界行、网格、局部"),
+    "ruled": (_enum("none", "lines", "grid", "partial", "irregular"), "界栏：无、界行、网格、局部、不规律（列宽不齐、常几列合一列；同 layout_hints 块的 ruled: true）"),
     "rows": (_rows, "每列字位数；variable＝不定"),
     "tiers": (_int_pos, "上下分几层（栏）"),
     # 内容

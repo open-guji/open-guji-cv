@@ -201,3 +201,134 @@ def roundtrip_diff(params: dict | None) -> tuple[list[str], list[str], dict]:
         if a != b:
             diffs.append(f"{sid}.{fld}: {a!r} → {b!r}")
     return diffs, notes, layout
+
+
+# ---------------------------------------------------------------- 自由版式 layout_hints（第 2b 步）
+
+_LH_PAGE = ("splits", "tree", "align")
+
+
+def from_layout_hints(raw) -> dict[int, dict]:
+    """`layout_hints` → {页: page_layout 条目}（逐页，已按原来的区间规则叠好）。"""
+    from ..utils.layout_hints import parse_layout_hints
+    out = {}
+    for p, h in parse_layout_hints(raw).items():
+        e: dict = {}
+        if h.type == "skip":
+            e["cut"] = "off"
+        if isinstance(h.cols, int):
+            e["cols"] = h.cols
+        if isinstance(h.pitch, (int, float)):
+            e["pitch"] = h.pitch
+        for k in _LH_PAGE:
+            v = getattr(h, k)
+            if v is not None:
+                e[k] = copy.deepcopy(v)
+        n = max(len(h.blocks), len(h.cols) if isinstance(h.cols, list) else 0,
+                len(h.pitch) if isinstance(h.pitch, list) else 0)
+        blocks = []
+        for i in range(n):
+            b: dict = {}
+            bh = h.blocks[i] if i < len(h.blocks) else None
+            if bh is not None and bh.box is not None:
+                b["box"] = list(bh.box)
+            c = bh.cols if bh is not None and bh.cols else (h.cols[i] if isinstance(h.cols, list) and i < len(h.cols) else None)
+            if c:
+                b["cols"] = c
+            pt = bh.pitch if bh is not None and bh.pitch else (h.pitch[i] if isinstance(h.pitch, list) and i < len(h.pitch) else None)
+            if pt:
+                b["pitch"] = pt
+            if bh is not None:
+                if bh.kind == "skip":
+                    b["kind"] = "skip"
+                if bh.ruled:
+                    b["ruled"] = "irregular"
+                if bh.fmt:
+                    b["fmt"] = bh.fmt
+            blocks.append(b)
+        if blocks:
+            e["blocks"] = blocks
+        out[p] = e
+    return out
+
+
+def compile_layout_hints(spec: Spec, pages: list[int]) -> dict:
+    """page_layout → `layout_hints`（逐页单页键）。只出有自由版式内容的页。"""
+    out = {}
+    for p in pages:
+        r = resolve_page(spec, p)
+        e: dict = {}
+        if r.explicit("cut") and r.cut == "off":
+            e["type"] = "skip"
+        if r.explicit("cols") and r["cols"] is not None:
+            e["cols"] = r["cols"]
+        if r.explicit("pitch") and r["pitch"] is not None:
+            e["pitch"] = r["pitch"]
+        for k in _LH_PAGE:
+            if r.explicit(k) and r[k] is not None:
+                e[k] = copy.deepcopy(r[k])
+        if r.blocks:
+            bl = []
+            for b in r.blocks:
+                d: dict = {}
+                if b.explicit("box") and b["box"] is not None:
+                    d["box"] = list(b["box"])
+                for k in ("cols", "pitch"):
+                    if b[k] is not None and b.source.get(k) != r.source.get(k):
+                        d[k] = b[k]
+                if b.cut == "off" and b.source.get("cut") != r.source.get("cut"):
+                    d["kind"] = "skip"
+                if b["ruled"] == "irregular":
+                    d["ruled"] = True
+                if b["fmt"] in ("plain", "mixed"):
+                    d["fmt"] = b["fmt"]
+                bl.append(d)
+            e["blocks"] = bl
+        if e:
+            out[p] = e
+    return out
+
+
+def layout_hints_diff(raw) -> list[str]:
+    """layout_hints → page_layout → layout_hints，逐页比行为（各块列数、列距、类型、界栏、格式、对齐组，
+    页类型、分栏、版面树、是否人圈块）。"""
+    from ..utils.layout_hints import parse_layout_hints
+    a = parse_layout_hints(raw)
+    per = from_layout_hints(raw)
+    layout = {"pages": {str(p): e for p, e in per.items()}}
+    b = parse_layout_hints(compile_layout_hints(load_spec([("册", layout)]), sorted(per)))
+    diffs = []
+    for p in sorted(set(a) | set(b)):
+        ha, hb = a.get(p), b.get(p)
+        if ha is None or hb is None:
+            diffs.append(f"第 {p} 页：一边没有")
+            continue
+        n = max(len(ha.blocks), len(hb.blocks), 8)
+        fa = (ha.type, ha.splits, ha.tree, ha.align, ha.manual_blocks, ([x.box for x in ha.blocks] if ha.manual_blocks else None),
+              [(ha.cols_for(i), ha.pitch_for(i), ha.kind_for(i), ha.ruled_for(i), ha.fmt_for(i), ha.align_for(i)) for i in range(n)])
+        fb = (hb.type, hb.splits, hb.tree, hb.align, hb.manual_blocks, ([x.box for x in hb.blocks] if hb.manual_blocks else None),
+              [(hb.cols_for(i), hb.pitch_for(i), hb.kind_for(i), hb.ruled_for(i), hb.fmt_for(i), hb.align_for(i)) for i in range(n)])
+        if fa != fb:
+            diffs.append(f"第 {p} 页：{fa} → {fb}")
+    return diffs
+
+
+# ---------------------------------------------------------------- 册级字段（Book 上按页的）
+
+def from_book_fields(raw: dict) -> dict[int, dict]:
+    """册 yaml 顶层按页字段 → {页: 条目}。现只有 `chars_per_line_pages` → `rows`。
+    顶层 `column_grid: true`、`expected_cols`、`chars_per_line` 是全册值，第 3 步接进 `page_layout.default`。"""
+    out: dict[int, dict] = {}
+    for k, v in dict(raw.get("chars_per_line_pages") or {}).items():
+        for p in _exp(k):
+            out.setdefault(p, {})["rows"] = int(v)
+    return out
+
+
+def compile_book_fields(spec: Spec, pages: list[int]) -> dict:
+    cpl = {}
+    for p in pages:
+        r = resolve_page(spec, p)
+        if r.explicit("rows") and isinstance(r["rows"], int):
+            cpl[p] = r["rows"]
+    return {"chars_per_line_pages": cpl} if cpl else {}

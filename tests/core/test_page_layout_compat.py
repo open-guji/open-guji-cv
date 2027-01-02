@@ -44,3 +44,25 @@ def test_other_params_untouched():
     layout, rest, _ = from_params(p)
     assert rest == {"row_segment": {"jiazhu_net": True}, "cell_shrink": {"ink_trim": 0.2}}
     assert compile_params(load_spec([("册", layout)])) == {"row_segment": {"roster_pages": [3]}}
+
+
+def test_layout_hints_roundtrip():
+    from open_guji_cv.core.page_layout_compat import from_layout_hints, layout_hints_diff
+    raw = {"1-3": "skip", "31": {"cols": [12, 12]}, "18": {"cols": 12},
+           "9": {"blocks": [{"box": [60, 900, 1530, 2780], "cols": 13}, {"box": [60, 180, 1530, 880], "kind": "skip"}]},
+           "40": {"blocks": [{"kind": "skip"}, {"kind": "skip"}, {}]}, "9-24": {"pitch": 115},
+           "35-36": {"pitch": [None, 143]}, "113": {"splits": [915]},
+           "29": {"tree": {"h": [1, 2], "parts": [{"cols": 16}, {"v": [2, 14], "parts": [{"cols": 2}, {"cols": 14}]}]}},
+           "50": {"blocks": [{"ruled": True, "fmt": "mixed"}], "align": [[1, 2]]}}
+    assert layout_hints_diff(raw) == []
+    per = from_layout_hints(raw)
+    assert per[2] == {"cut": "off"}
+    assert per[31]["blocks"] == [{"cols": 12}, {"cols": 12}]
+    assert per[50]["blocks"] == [{"ruled": "irregular", "fmt": "mixed"}]
+
+
+def test_chars_per_line_pages():
+    from open_guji_cv.core.page_layout_compat import compile_book_fields, from_book_fields
+    per = from_book_fields({"chars_per_line_pages": {"2-4": 14}})
+    spec = load_spec([("册", {"pages": {str(p): e for p, e in per.items()}})])
+    assert compile_book_fields(spec, sorted(per)) == {"chars_per_line_pages": {2: 14, 3: 14, 4: 14}}

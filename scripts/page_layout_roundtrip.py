@@ -15,7 +15,7 @@ import sys
 import yaml
 
 from open_guji_cv.core.page_kinds import fold_layer
-from open_guji_cv.core.page_layout_compat import roundtrip_diff
+from open_guji_cv.core.page_layout_compat import layout_hints_diff, roundtrip_diff
 
 
 def main(argv=None):
@@ -38,6 +38,9 @@ def main(argv=None):
         try:
             layer = fold_layer(f, raw)
             diffs, nt, layout = roundtrip_diff(layer.get("params") or {})
+            if raw.get("layout_hints"):
+                diffs += layout_hints_diff(raw["layout_hints"])
+                layout = layout or {"hints": True}
         except Exception as e:      # noqa: BLE001 — 报出来，不中断
             errs.append(f"{f}: {type(e).__name__}: {e}")
             continue
