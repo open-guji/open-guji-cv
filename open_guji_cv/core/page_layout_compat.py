@@ -332,3 +332,96 @@ def compile_book_fields(spec: Spec, pages: list[int]) -> dict:
         if r.explicit("rows") and isinstance(r["rows"], int):
             cpl[p] = r["rows"]
     return {"chars_per_line_pages": cpl} if cpl else {}
+
+
+# ---------------------------------------------------------------- 接入加载（第 3 步）
+
+#: 编译开关与会编译成参数的键：第 3 步只在页条目里认，写在 `default` 报错（全册页号此时还不知道）。
+_COMPILED_KEYS = frozenset({k for k, _ in FIELDS.values()} | {"cols", "rows", "pitch", "columns", "blocks",
+                                                               "splits", "tree", "align", "cut", "box"})
+_FREE_LAYOUTS = frozenset({"free"})
+
+
+def _is_free(d: dict) -> bool:
+    return d.get("layout") in _FREE_LAYOUTS or d.get("pipeline") == "keben_free"
+
+
+def fold_page_layout(d: dict, raws: list[tuple[str, object]]) -> dict:
+    """合好的册字典 `d` ＋ 各层原样的 `page_layout`（低 → 高）→ 把编译出的字段并进 `d`（返回新字典）。
+
+    旧写法不改写：`d` 里已有的字段原样留着；新写法编译出的同一字段，逐页值与旧的相同才放行，不同报错。
+    有格网版式：页类／编译开关 → `params` 各字段，`cols` → 五步 `expected_cols_pages`，`rows` → `chars_per_line_pages`，
+    `blocks` 等自由版式参数报错（第 6 步再接）。自由版式：`cols`、`pitch`、`blocks`、`splits`、`tree`、`align`、
+    `cut: off`、`box` → `layout_hints`。`page_layout` 本身留在 `d` 里给读口看，不进任何 Step 参数，不进指纹。"""
+    raws = [(n, r) for n, r in raws if r]
+    if not raws:
+        return d
+    spec = load_spec(raws)
+    for ly in spec.layers:
+        if ly.pages and ly.name not in ("册 yaml", "运行覆盖"):
+            raise ValueError(f"{ly.name}.page_layout.pages：页号只能写在册 yaml（或运行覆盖）里；书层、组层只写 presets、default")
+        bad = sorted(set(ly.default) & _COMPILED_KEYS)
+        if bad:
+            raise ValueError(f"{ly.name}.page_layout.default：{'、'.join(bad)} 会编译成按页参数，现在只能写在 pages 里")
+    pages = spec.pages_named()
+    out = copy.deepcopy(d)
+    free = _is_free(out)
+    if free:
+        comp = compile_params(spec, pages)
+        for sid in COLS_STEPS:
+            comp.get(sid, {}).pop(COLS_FIELD, None)
+        comp = {s: kv for s, kv in comp.items() if kv}
+        lh = compile_layout_hints(spec, pages)
+        if lh:
+            old = out.get("layout_hints") or {}
+            if old:
+                from ..utils.layout_hints import parse_layout_hints
+                olds = parse_layout_hints(old)
+                both = sorted(set(olds) & set(lh))
+                if both:
+                    raise ValueError(f"第 {both[0]} 页 layout_hints 和 page_layout 都写了；一页只写一处")
+            out["layout_hints"] = {**{str(k): v for k, v in old.items()}, **{str(p): v for p, v in lh.items()}}
+    else:
+        for p in pages:
+            r = resolve_page(spec, p)
+            if r.blocks or any(r.explicit(k) and r[k] is not None for k in ("pitch", "splits", "tree", "align", "box")):
+                raise ValueError(f"第 {p} 页 page_layout 写了分块类参数，有格网版式第 6 步才接；自由版式才认")
+        comp = compile_params(spec, pages)
+        bf = compile_book_fields(spec, pages)
+        if bf:
+            old = {int(k): int(v) for k, v in dict(out.get("chars_per_line_pages") or {}).items()}
+            for p, v in bf["chars_per_line_pages"].items():
+                if p in old and old[p] != v:
+                    raise ValueError(f"第 {p} 页每列字数 chars_per_line_pages 写 {old[p]}、page_layout 写 {v}")
+                old[p] = v
+            out["chars_per_line_pages"] = dict(sorted(old.items()))
+    params = out.get("params") or {}
+    for sid, kv in comp.items():
+        for fld, v in kv.items():
+            cur = (params.get(sid) or {}).get(fld)
+            if cur in (None, [], {}, ()):
+                params.setdefault(sid, {})[fld] = v
+                continue
+            a, b = _norm(sid, fld, cur), _norm(sid, fld, v)
+            merged = _union(sid, fld, cur, v)
+            if merged is None:
+                raise ValueError(f"params.{sid}.{fld}：旧写法与 page_layout 同页值不同（{a} / {b}）")
+            params[sid][fld] = merged
+    out["params"] = params
+    return out
+
+
+def _union(sid, fld, cur, new):
+    """同一字段新旧都写：页号表取并集；按页表逐页合并，同页值不同 → None。"""
+    if (sid, fld) in FIELDS:
+        return sorted(set(_exp(cur)) | set(_exp(new)))
+    a = {int(k): v for k, v in dict(cur).items()}
+    for k, v in dict(new).items():
+        k = int(k)
+        if k in a:
+            va = _norm(sid, fld, {k: a[k]})
+            vb = _norm(sid, fld, {k: v})
+            if va != vb:
+                return None
+        a[k] = v
+    return dict(sorted(a.items()))

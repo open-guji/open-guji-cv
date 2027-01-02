@@ -458,6 +458,14 @@ def effective_book_dict(book_yaml: Path, *, apply_override: bool = True) -> dict
         for _, layer in ls:
             d = merge(d, layer)
     check_no_delta(d.get("params"))
+    if any(ly.get("page_layout") for _, ly in raw_ls if isinstance(ly, dict)):
+        # 页面分类与版面参数叠加（core/page_layout.py，2027-01-02）：各层原样的 page_layout 叠好、编译进同一批字段；
+        # 没写的册这里什么都不做，指纹逐位不变
+        from .page_layout_compat import fold_page_layout
+        try:
+            d = fold_page_layout(d, [(n, ly.get("page_layout")) for n, ly in raw_ls if isinstance(ly, dict)])
+        except ValueError as e:
+            raise BookConfigError(f"{Path(book_yaml).name}：{e}") from None
     if d.get("seg_properties"):
         from .seg_properties import load_seg_properties, merge_into_params as merge_seg_props
         try:
