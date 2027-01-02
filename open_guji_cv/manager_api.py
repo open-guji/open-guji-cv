@@ -55,6 +55,9 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "load_book": ("core.book", "load_book"),
     # 页面分类 page_layout（2027-01-02）：manager 直接读册 yaml 原文的地方用它取页型表，新旧写法都认
     "page_kinds_of_layer": ("core.page_layout_compat", "kinds_of_layer"),
+    "page_layout_add_kind": ("core.page_layout_edit", "add_kind"),
+    "page_layout_remove_kind": ("core.page_layout_edit", "remove_kind"),
+    "page_layout_add_page_params": ("core.page_layout_edit", "add_page_params"),
     "BlobCache": ("datastore.client", "BlobCache"),
     # exp、snap、events、eval 等命令层（P2 第三批搬去 manager，2026-11-04）：底下逻辑仍在 cv
     "BadRequest": ("errors", "BadRequest"),

@@ -249,7 +249,8 @@ def table_cols_from_params(params: dict[str, dict] | None, kind: str = TABLE_COL
     sid, field = COL_KINDS[kind]
     v = ((params or {}).get(sid) or {}).get(field)
     if kind == BANXIN_COLS:                 # col_kind_pages 的 {页: {列号: "banxin"}} 读回 {页: [列号…]}
-        return {int(k): sorted(int(c) for c in dict(cs)) for k, cs in dict(v).items() if cs} if v else {}
+        got = {int(k): sorted(int(c) for c, kd in dict(cs).items() if kd == "banxin") for k, cs in dict(v).items() if cs} if v else {}
+        return {k: cs for k, cs in got.items() if cs}       # col_kind_pages 里标 body 的列不是版心
     return {int(k): sorted(set(_expand_cols(c))) for k, c in dict(v).items() if c} if v else {}
 
 
