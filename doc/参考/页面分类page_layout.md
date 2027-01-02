@@ -32,6 +32,7 @@ page_layout:
 | class cover／body（写明的） | border_detect_gate.cover_pages／body_pages |
 | table、juanti、guanxian on | border_detect_gate.table_pages／juanti_pages／guanxian_pages |
 | table on 且 cut on | 另把册版式换成 grid_table（表格三步随版式开）；一册里表格页要么都切要么都不切 |
+| 列级 col_kind: table | column_gate.table_cols；只在册写了 `layout: grid_table` 时按表格切，否则照旧跳过（旧写法的 13 册都是跳过） |
 | roster on、layout_table off | row_segment.roster_pages／layout_off_pages |
 | period_pull off | column_geometry.juanshou_pages |
 | column_grid on | border_detect.column_grid_pages |
