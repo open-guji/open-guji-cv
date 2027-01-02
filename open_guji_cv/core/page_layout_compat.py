@@ -29,6 +29,10 @@ FIELDS: dict[tuple[str, str], tuple[str, str]] = {
     ("column_geometry", "juanshou_pages"): ("period_pull", "off"),
     ("border_detect", "column_grid_pages"): ("column_grid", "on"),
 }
+from .decide_names import ADMIT_STEP_ACTIVE as _ADMIT
+FIELDS[(_ADMIT, "no_ref_pages")] = ("ref", "none")
+#: 这些参数各自成段写（多半整册一段，如 "1-140": {ref: none}），不和页类、预设拼进逐页条目
+_OWN_RANGE = ("ref",)
 #: 按列字段 (Step id, 参数名) → 列级 col_kind 值（None＝值本身就是 {列: kind}）。
 COL_FIELDS: dict[tuple[str, str], str | None] = {
     ("column_gate", "table_cols"): "table",
@@ -62,18 +66,22 @@ def _ranges(pages: list[int]) -> list[str]:
     return out
 
 
-def from_params(params: dict | None) -> tuple[dict, dict, list[str]]:
+def from_params(params: dict | None, fill_cols: bool = False) -> tuple[dict, dict, list[str]]:
     """→ (`page_layout` 原始写法, 剩余 params, notes)。不改入参。"""
     rest = copy.deepcopy(params or {})
     per: dict[int, dict] = {}
     cols: dict[int, dict[int, str]] = {}
     notes: list[str] = []
+    own: dict[str, dict[int, str]] = {}
     for (sid, fld), (key, val) in FIELDS.items():
         sp = rest.get(sid)
         if not isinstance(sp, dict) or sp.get(fld) in (None, [], ()):
             continue
         for p in _exp(sp.pop(fld)):
-            per.setdefault(p, {})[key] = val
+            if key in _OWN_RANGE:
+                own.setdefault(key, {})[p] = val
+            else:
+                per.setdefault(p, {})[key] = val
     for (sid, fld), kind in COL_FIELDS.items():
         sp = rest.get(sid)
         if not isinstance(sp, dict) or not sp.get(fld):
@@ -90,6 +98,12 @@ def from_params(params: dict | None) -> tuple[dict, dict, list[str]]:
     tabs = {s: (rest.get(s) or {}).get(COLS_FIELD) for s in COLS_STEPS}
     if any(tabs.values()):
         norm = {s: ({int(k): int(v) for k, v in dict(t).items()} if t else None) for s, t in tabs.items()}
+        have = {s: t for s, t in norm.items() if t}
+        same = len({tuple(sorted(t.items())) for t in have.values()}) == 1
+        if fill_cols and same and len(have) < len(COLS_STEPS):     # 只写在部分步：补成五步同值（迁移时明说才做）
+            for s in COLS_STEPS:
+                rest.setdefault(s, {})[COLS_FIELD] = dict(next(iter(have.values())))
+            norm = {s: dict(next(iter(have.values()))) for s in COLS_STEPS}
         if all(t is not None for t in norm.values()) and len({tuple(sorted(t.items())) for t in norm.values()}) == 1:
             for s in COLS_STEPS:
                 rest[s].pop(COLS_FIELD)
@@ -123,6 +137,14 @@ def from_params(params: dict | None) -> tuple[dict, dict, list[str]]:
         for r in _ranges(ps):
             pages_out[r] = copy.deepcopy(keyed[k])
     pages_out = dict(sorted(pages_out.items(), key=lambda kv: int(kv[0].split("-")[0])))
+    for key, pv in own.items():             # 自成段的参数：同值连续页一段（和逐页条目同区间就并进去）
+        for val in sorted(set(pv.values())):
+            for r in _ranges(sorted(p for p, v in pv.items() if v == val)):
+                pages_out.setdefault(r, {})[key] = val
+    pages_out = dict(sorted(pages_out.items(), key=lambda kv: (int(kv[0].split("-")[0]), -len(_exp(kv[0])))))
+    for k, e in pages_out.items():          # 只有页类或只有预设的条目写成简写（"1": cover、"3-51": roster）
+        if list(e) == ["class"] or list(e) == ["preset"]:
+            pages_out[k] = next(iter(e.values()))
     for sid in [s for s, v in rest.items() if v == {}]:
         rest.pop(sid)
     return ({"pages": pages_out} if pages_out else {}), rest, notes
@@ -487,12 +509,12 @@ def effective_spec(d: dict, raws: list[tuple[str, object]]) -> Spec:
     return load_spec(base + [(n, r) for n, r in raws if r])
 
 
-def rewrite_layer(raw: dict) -> dict:
+def rewrite_layer(raw: dict, fill_cols: bool = False) -> dict:
     """一册 yaml 的旧写法 → page_layout（能翻的都翻；没翻的原样留下）。guji-cv book migrate 用。"""
     from .page_kinds import KIND_PARAM, fold_layer
     from .page_layout import expand
     folded = fold_layer("册", raw)
-    layout, rest, _ = from_params(folded.get("params") or {})
+    layout, rest, _ = from_params(folded.get("params") or {}, fill_cols=fill_cols)
     out = {k: v for k, v in raw.items() if k not in ("page_kinds", "params", "layout_hints", "chars_per_line_pages")}
     pk_back = {}
     for kind, (sid, fld) in KIND_PARAM.items():       # 没翻的页型（no_ref）照旧写回 page_kinds
@@ -519,3 +541,62 @@ def rewrite_layer(raw: dict) -> dict:
     if pages:
         out["page_layout"] = {"pages": pages}
     return out
+
+
+def write_migrated(text: str, new: dict) -> str:
+    """把改写结果 `new`（`rewrite_layer` 之后再加 legacy_params_hash、cv_version 的整份字典）写回册 yaml 原文：
+    用 ruamel 往返读写，没动的键（连同注释、排版）照旧；删掉的旧写法键去掉，新键加在末尾。"""
+    import io
+    from ruamel.yaml import YAML
+    y = YAML()
+    y.preserve_quotes = True
+    y.width = 4096
+    data = y.load(text)
+
+    def sync(dst, src):
+        for k in [k for k in dst if k not in src]:
+            del dst[k]
+        for k, v in src.items():
+            if k in dst and isinstance(v, dict) and hasattr(dst[k], "items") and k != "page_layout":
+                sync(dst[k], v)
+            elif k not in dst or _plain(dst[k]) != v:
+                dst[k] = v
+    sync(data, new)
+    buf = io.StringIO()
+    y.dump(data, buf)
+    return buf.getvalue()
+
+
+def _plain(v):
+    import json
+    return json.loads(json.dumps(v, default=str))
+
+
+# ---------------------------------------------------------------- 旧写法只许迁移时读（2027-01-02 用户定：旧代码删掉）
+
+#: 迁移（`guji-cv book migrate`）读改写前的册配置时设这个环境变量；别的时候读到旧写法一律报错
+ALLOW_OLD_ENV = "GUJI_ALLOW_OLD_PAGE_SYNTAX"
+
+
+def old_page_syntax_in(layer) -> list[str]:
+    """一层配置里 page_layout 之前的页级写法（空值不算）：page_kinds、layout_hints、chars_per_line_pages，
+    以及 params 里手写的按页字段（cover_pages、roster_pages、table_cols、expected_cols_pages…）。"""
+    if not isinstance(layer, dict):
+        return []
+    out = [k for k in ("page_kinds", "layout_hints", "chars_per_line_pages") if layer.get(k) not in (None, {}, [])]
+    params = layer.get("params") if isinstance(layer.get("params"), dict) else {}
+    keys = set(FIELDS) | set(COL_FIELDS) | {(s, COLS_FIELD) for s in COLS_STEPS}
+    for sid, kv in params.items():
+        if isinstance(kv, dict):
+            out += [f"params.{sid}.{f}" for f in kv if (sid, f) in keys and kv[f] not in (None, [], {}, ())]
+    return out
+
+
+def reject_old_page_syntax(where: str, layer) -> None:
+    import os
+    old = old_page_syntax_in(layer)
+    if not old or os.environ.get(ALLOW_OLD_ENV) == "1":
+        return
+    raise ValueError(f"{where} 还在用 page_layout 之前的页级写法 {'、'.join(old)}；这版 cv 只认 page_layout"
+                     f"（guji-cv book migrate <册> 干跑看改写，--apply 真写；说明见 cv doc/参考/页面分类page_layout.md）")
+

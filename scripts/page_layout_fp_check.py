@@ -6,6 +6,9 @@
 """
 from __future__ import annotations
 
+import os
+os.environ.setdefault("GUJI_ALLOW_OLD_PAGE_SYNTAX", "1")      # 这两个脚本读的就是改写前的旧写法
+
 import argparse
 import copy
 import os
@@ -54,6 +57,7 @@ def fps(yaml_path: Path, pages: list[int]) -> dict:
         st = STEPS[sid]
         for p in pages:
             out[(st.spec.id, p)] = eng.fingerprint(st, p)[0]
+            out[("旧口径:" + st.spec.id, p)] = eng.legacy_fingerprint(st, p)
     return out
 
 

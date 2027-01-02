@@ -138,6 +138,7 @@ PARAMS: dict[str, tuple[Callable[[Any], Any], str]] = {
     "cut": (_enum("on", "off"), "切不切、出不出字"),
     "layout_table": (_enum("on", "off"), "用不用逐页格位表"),
     "period_pull": (_enum("on", "off"), "列宽偏离书级周期先验时回拉（卷首题名页 off）"),
+    "ref": (_enum("auto", "none"), "这页有没有参校本可对（none＝无参校本：定字不走上下文、字组通道）"),
     # 编译开关：现有各步认的「一类页」，由预设设上；一页可以同时开几样（如官衔页又走职名分支）
     "table": (_enum("on", "off"), "按表格切（第一步定格、格内切字）"),
     "roster": (_enum("on", "off"), "走职名页分支（不定字数）"),
@@ -214,8 +215,8 @@ def check_params(d: dict, where: str, *, allow: tuple[str, ...] = ()) -> dict:
 
 
 def _check_entry(d, where: str, preset_names) -> dict:
-    if isinstance(d, str):                  # "1-3": cover ＝ {class: cover}
-        d = {"class": d}
+    if isinstance(d, str):                  # "1-3": cover ＝ {class: cover}；"5-9": roster ＝ {preset: roster}（页类名优先）
+        d = {"class": d} if d in CLASSES or d not in preset_names else {"preset": d}
     d = check_params(d, where, allow=_STRUCT_KEYS)
     cls = d.get("class")
     if cls is not None and cls not in CLASSES:

@@ -145,3 +145,10 @@ def test_classify_config_beats_auto():
     assert (c["class"], c["class_from"], c["preset"], c["preset_from"]) == ("body", "自动", "toc", "配置")
     assert classify("body", resolve_page(s, 4))["class"] == "cover"
     assert classify(None)["class_from"] == "缺省"
+
+
+def test_string_shorthand_class_or_preset():
+    s = spec({"pages": {"1": "cover", "3-5": "roster"}})
+    assert resolve_page(s, 1)["class"] == "cover"
+    r = resolve_page(s, 4)
+    assert r["class"] == "body" and r["preset"] == "roster" and r["roster"] == "on"

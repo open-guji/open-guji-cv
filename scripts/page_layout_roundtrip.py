@@ -6,6 +6,9 @@
 """
 from __future__ import annotations
 
+import os
+os.environ.setdefault("GUJI_ALLOW_OLD_PAGE_SYNTAX", "1")      # 这两个脚本读的就是改写前的旧写法
+
 import argparse
 import collections
 import glob

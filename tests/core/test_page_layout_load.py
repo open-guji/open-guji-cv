@@ -24,6 +24,12 @@ def ws(tmp_path, monkeypatch):
     return tmp_path
 
 
+@pytest.fixture
+def legacy(monkeypatch):
+    """比改写前后：旧写法只有迁移时读得进来（GUJI_ALLOW_OLD_PAGE_SYNTAX=1）。"""
+    monkeypatch.setenv("GUJI_ALLOW_OLD_PAGE_SYNTAX", "1")
+
+
 def _w(ws, name, doc, sub="books"):
     p = ws / sub / name
     p.write_text(yaml.safe_dump(doc, allow_unicode=True), encoding="utf-8")
@@ -43,7 +49,7 @@ def _fps(tmp_path, book, pages):
             for p in pages}
 
 
-def test_new_layout_same_fingerprint_as_page_kinds(ws, tmp_path):
+def test_new_layout_same_fingerprint_as_page_kinds(ws, tmp_path, legacy):
     old = load_book(_w(ws, "old.yaml", {**BOOK, "id": "old", "page_kinds": OLD_KINDS}).stem, ws / "books")
     new = load_book(_w(ws, "new.yaml", {**BOOK, "id": "new", "page_layout": NEW_LAYOUT}).stem, ws / "books")
     pages = [1, 2, 8, 9, 10, 20, 21, 30, 31]
@@ -51,7 +57,7 @@ def test_new_layout_same_fingerprint_as_page_kinds(ws, tmp_path):
     assert new.page_kinds == {"cover": [1], "table": [8, 9, 10], "roster": [20, 21], "guanxian": [21]}
 
 
-def test_expected_cols_and_rows(ws, tmp_path):
+def test_expected_cols_and_rows(ws, tmp_path, legacy):
     steps = ("border_detect", "border_detect_gate", "column_geometry", "column_gate", "cut_gate")
     old = load_book(_w(ws, "old.yaml", {**BOOK, "id": "old", "chars_per_line_pages": {"5": 14},
                                         "params": {s: {"expected_cols_pages": {5: 10}} for s in steps}}).stem, ws / "books")
@@ -61,14 +67,20 @@ def test_expected_cols_and_rows(ws, tmp_path):
     assert _fps(tmp_path, old, [4, 5, 6]) == _fps(tmp_path, new, [4, 5, 6])
 
 
-def test_mixed_old_and_new_union_and_conflict(ws):
-    b = load_book(_w(ws, "a.yaml", {**BOOK, "id": "a", "page_kinds": {"cover": [1]},
-                                    "page_layout": {"pages": {"2": "cover"}}}).stem, ws / "books")
-    assert sorted(b.page_kinds["cover"]) == [1, 2]
-    with pytest.raises(bc.BookConfigError, match="同页值不同"):
-        load_book(_w(ws, "b.yaml", {**BOOK, "id": "b", "params": {s: {"expected_cols_pages": {5: 10}} for s in
-                                    ("border_detect", "border_detect_gate", "column_geometry", "column_gate", "cut_gate")},
-                                    "page_layout": {"pages": {"5": {"cols": 11}}}}).stem, ws / "books")
+def test_old_page_syntax_rejected(ws, monkeypatch):
+    for doc, what in (({"page_kinds": {"cover": [1]}}, "page_kinds"), ({"layout_hints": {"3": {"cols": 8}}}, "layout_hints"),
+                      ({"chars_per_line_pages": {"4": 14}}, "chars_per_line_pages"),
+                      ({"params": {"row_segment": {"roster_pages": [3]}}}, "params.row_segment.roster_pages"),
+                      ({"params": {"column_gate": {"expected_cols_pages": {"5": 9}}}}, "expected_cols_pages")):
+        p = _w(ws, "o1.yaml", {**BOOK, "id": "o1", **doc})
+        with pytest.raises(bc.BookConfigError, match=what + ".*book migrate"):
+            bc.effective_book_dict(p)
+    import json
+    monkeypatch.setenv(bc.OVERRIDE_ENV, json.dumps({"page_kinds": {"table": [5]}}))      # 运行覆盖里也不认
+    with pytest.raises(bc.BookConfigError, match="运行覆盖.*page_kinds"):
+        bc.effective_book_dict(_w(ws, "o2.yaml", {**BOOK, "id": "o2"}))
+    monkeypatch.setenv(bc.OVERRIDE_ENV, json.dumps({"page_layout": {"pages": {"5": {"preset": "table", "cut": "off"}}}}))
+    assert bc.effective_book_dict(_w(ws, "o3.yaml", {**BOOK, "id": "o3"}))["params"]["border_detect_gate"]["table_pages"] == [5]
 
 
 def test_pages_only_in_volume_and_no_compiled_keys_in_default(ws):
@@ -103,7 +115,7 @@ def test_free_layout_compiles_layout_hints(ws):
     assert h[1].type == "skip" and h[5].cols_for(0) == 8 and h[5].kind_for(1) == "skip" and h[5].fmt_for(0) == "mixed"
 
 
-def test_block_detect_layout_hints_per_page_fingerprint(ws, tmp_path):
+def test_block_detect_layout_hints_per_page_fingerprint(ws, tmp_path, legacy):
     """自由版式分块：layout_hints 按页进指纹，改一页只过期那一页；旧口径（整表）指纹照认。"""
     import hashlib
     import json
@@ -148,20 +160,21 @@ def test_table_preset_turns_on_table_steps(ws):
                                       "page_layout": {"pages": {"8-10": {"preset": "table", "cut": "off"}}}}).stem, ws / "books")
     assert b2.layout in (None, "grid") and b2.page_kinds == {"table": [8, 9, 10]}
     with pytest.raises(bc.BookConfigError, match="要么都切"):
-        load_book(_w(ws, "t3.yaml", {**BOOK, "id": "t3", "page_kinds": {"table": [20]},
-                                     "page_layout": {"pages": {"8": {"preset": "table"}}}}).stem, ws / "books")
+        load_book(_w(ws, "t3.yaml", {**BOOK, "id": "t3",
+                                     "page_layout": {"pages": {"8": {"preset": "table"}, "20": {"preset": "table", "cut": "off"}}}}).stem,
+                  ws / "books")
     with pytest.raises(bc.BookConfigError, match="格网版式"):
         load_book(_w(ws, "t4.yaml", {**BOOK, "id": "t4", "layout": "print",
                                      "page_layout": {"pages": {"8": {"preset": "table"}}}}).stem, ws / "books")
 
 
-def test_migrate_rewrite_same_effective(ws):
+def test_migrate_rewrite_same_effective(ws, legacy):
     from open_guji_cv.core.page_layout_compat import effective_diff, rewrite_layer
     old = {**BOOK, "id": "m1", "page_kinds": {"cover": [1, 2], "table": ["8-9"], "no_ref": ["1-20"],
                                               "roster_cols": {"5": [1, 2]}}, "chars_per_line_pages": {"4": 14}}
     a = bc.effective_book_dict(_w(ws, "m1.yaml", old))
     new = rewrite_layer(old)
-    assert new["page_layout"]["pages"] and new["page_kinds"] == {"no_ref": ["1-20"]}
+    assert new["page_layout"]["pages"]["1-20"] == {"ref": "none"} and "page_kinds" not in new
     assert "chars_per_line_pages" not in new
     b = bc.effective_book_dict(_w(ws, "m2.yaml", {**new, "id": "m2"}))
     assert effective_diff(a, b) == []
@@ -182,3 +195,24 @@ def test_page_layout_keys_token_only_pages_that_write(ws):
     assert page_layout_token(SimpleNamespace(spec=SimpleNamespace(page_layout_keys=())), b, 5) is None
     plain = load_book(_w(ws, "k2.yaml", {**BOOK, "id": "k2"}).stem, ws / "books")
     assert plain.page_layout_at(5) is None and page_layout_token(st, plain, 5) is None
+
+
+def test_migrate_legacy_params_hash_keeps_old_products_fresh(ws, legacy):
+    from open_guji_cv.core import page_layout_migrate as plm
+    from open_guji_cv.core.page_layout_compat import rewrite_layer
+    old = {**BOOK, "id": "L1", "page_kinds": {"roster": ["3-5"], "cover": ["1"]}}
+    p = _w(ws, "L1.yaml", old)
+    new = rewrite_layer(old)
+    with plm.copies(p, old, new) as (po, pn):
+        lh = plm.legacy_hashes(po, pn)
+        raw_diff = plm.compare(po, pn, [1, 3, 4, 6])
+    assert "row_segment" in lh
+    assert raw_diff and all(k[0] == "旧口径" for k in raw_diff)      # 不记哈希：旧口径会报过期
+    new["legacy_params_hash"] = lh
+    with plm.copies(p, old, new) as (po, pn):
+        assert plm.compare(po, pn, [1, 3, 4, 6]) == {}
+    # 参数另外改了：不换哈希，照常过期
+    new2 = {**new, "params": {"row_segment": {"cut_judge_scale": 0.7}}}
+    with plm.copies(p, old, new2) as (po, pn):
+        d = plm.compare(po, pn, [4])
+    assert ("旧口径", "row_segment", 4) in d and ("新口径", "row_segment", 4) in d

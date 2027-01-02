@@ -1,5 +1,9 @@
 """页型表 `page_kinds`（册配置顶层字段，2026-11-04 页型表第 1 步）。
 
+> **2027-01-02 起是旧写法**：页级写法只认 `page_layout`（`core/page_layout.py`，说明 doc/参考/页面分类page_layout.md），
+> 读配置时写了 `page_kinds` 报错。这个模块只剩两个用处：`guji-cv book migrate` 读改写前的册（`GUJI_ALLOW_OLD_PAGE_SYNTAX=1`），
+> 和各步按页参数的登记表（`KIND_PARAM` 等，page_layout 编译的目标）。下面是它当年的写法说明，留作迁移对照。
+
 册 yaml 里一张表说清「哪些页是什么页」：
 
     page_kinds:
@@ -263,46 +267,6 @@ def fold_layer(name: str, layer: dict) -> dict:
     out = {k: v for k, v in layer.items() if k != "page_kinds"}
     out["params"] = params
     return out
-
-
-#: 老写法登记：(Step id, 参数名) → 页型。`reject_old_syntax` 用。
-#: 老写法暂不报错的页型（已有册在用；中心库册配置迁完再收紧）：layout_off、column_grid（殿本 14 册＋朱楓林集 1 册，12-24 CV2 实测）。
-OLD_SYNTAX_EXEMPT = frozenset(INT_PAGE_KINDS | {"column_grid"})
-_OLD = {v: k for k, v in KIND_PARAM.items() if k not in OLD_SYNTAX_EXEMPT}
-_OLD[TABLE_COLS_PARAM] = TABLE_COLS       # 新参数也只许经 page_kinds 写（册 yaml／基础配置直接写 params 报错，运行覆盖放行）
-_OLD[ROSTER_COLS_PARAM] = ROSTER_COLS
-#: 老写法 2026-11-04 起警告，2026-11-13 起报错（扫过中心库 391 册，没有册还在用）
-OLD_SYNTAX_ERROR_FROM = "2026-11-13"
-
-
-def old_syntax_in(layer: dict) -> list[tuple[str, str]]:
-    """一层配置里还在用老写法的 [(老参数路径, 该用的 page_kinds 键)…]（空值不算）。"""
-    out = []
-    params = layer.get("params") if isinstance(layer, dict) else None
-    for (sid, field), kind in _OLD.items():
-        sub = (params or {}).get(sid) if isinstance(params, dict) else None
-        if isinstance(sub, dict) and sub.get(field):
-            out.append((f"params.{sid}.{field}", f"page_kinds.{kind}"))
-    return out
-
-
-def reject_old_syntax(book: str, name: str, layer: dict) -> None:
-    """册 yaml／基础配置里写页型老写法 → 报错（2026-11-13 起；此前只警告，见 `OLD_SYNTAX_ERROR_FROM`）。
-    运行覆盖里的不管：`--override` 做实验时随手写老字段是正当用法。
-    环境变量 `GUJI_ALLOW_OLD_PAGE_SYNTAX=1` 放行（只发 `FutureWarning`）：迁移脚本要读迁移前的老写法册核指纹，
-    手上有没迁的册也可临时用；迁移用 `python scripts/migrate_page_kinds.py <工作区>/books`。"""
-    old = old_syntax_in(layer)
-    if not old:
-        return
-    msg = (f"{book}（{name}）还在用页型老写法 {'、'.join(a for a, _ in old)}；请改写 {'、'.join(b for _, b in old)}"
-           f"（python scripts/migrate_page_kinds.py <工作区>/books 干跑看改动，装 guji-manager）")
-    import os
-    if os.environ.get("GUJI_ALLOW_OLD_PAGE_SYNTAX") == "1":
-        import warnings
-        warnings.warn(msg + "；已用 GUJI_ALLOW_OLD_PAGE_SYNTAX 放行", FutureWarning, stacklevel=3)
-        return
-    from .book_config import BookConfigError
-    raise BookConfigError(msg)
 
 
 def period_tol_applies(kinds, page_type: str | None, roster_pages, page: int, juanshou_pages=()) -> bool:

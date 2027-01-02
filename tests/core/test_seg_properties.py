@@ -303,7 +303,7 @@ def test_book_config_layer_merge_and_override(tmp_path: Path, monkeypatch):
         {
             **BASE_BOOK,
             "seg_properties": {"edition": "keben", "has_raised_head": False},
-            "page_kinds": {"roster": [3]},
+            "page_layout": {"pages": {"3": "roster"}},
         },
     )
     # volume 将 edition 改为 keben 后，不应残留 manuscript 的参数

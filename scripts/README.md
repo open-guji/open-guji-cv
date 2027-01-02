@@ -163,7 +163,7 @@
 - `migrate_column_warp_gold.py`：上游改了 Step1 之后，把 column-warp 金标**能迁的自动迁、不能迁的挑出来**。
 - `migrate_font_fingerprint_keys.py`：把用「字体 mtime」算出来的旧 `emb_*.npz` 按新 key（字体内容）改名，不重建。
 - `migrate_labels_after_resegment.py`：重切分之后把旧裁决平移到新字位，避免重复校对。
-- `migrate_page_kinds.py`：册 yaml 老的页型参数（body_pages／table_pages／roster_pages）改写成 `page_kinds`，缺省干跑、每册核逐步 params_hash 不变、不推库（2026-11-04；逻辑在 guji-manager 的 guji_manager/ops/page_kinds_migrate.py，要装 manager）。
+- `page_layout_roundtrip.py`、`page_layout_fp_check.py`：旧页级写法 → page_layout 的来回比对与指纹比对（2027-01-02）；正式迁移用 `guji-cv book migrate <册>`。（旧的 `migrate_page_kinds.py` 已删：page_kinds 本身也成了旧写法。）
 - `regold_bottom_border.py`：殿本下版框金标按口径重配：只改落在粗框条里的端点（CV1，2026-11-29）。
 - `remap_gold.py`：金标重映射：整册重跑后格几何变了，按格框 IoU 把金标搬到新格号。
 - `pins_geom_backfill.py`：给没记列图几何底的整列钉补 `input.column_basis.geom`；缺省只列清单，`--write` 才写。

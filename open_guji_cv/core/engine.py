@@ -865,6 +865,12 @@ class Engine:
         if ups is None:
             return None
         ph = params_hash(p, step.spec.soft_params, step.spec.path_params)
+        # 册配置改写成 page_layout 时（`guji-cv book migrate`）记下的「改写后整表哈希 → 改写前整表哈希」：按页字段的字面写法
+        # 变了（"3-51" 编成 [3, …, 51]），但页和值都没变；现在的整表哈希正是改写后那个，就用改写前的算旧口径，旧产物照认。
+        # 参数另外改过，整表哈希就对不上，不换（照常过期）。
+        lph = (getattr(self.book, "legacy_params_hash", None) or {}).get(step.spec.id)
+        if lph and lph[0] == ph:
+            ph = lph[1]
         payload = {**_self_payload(step, self.book, ph), "upstream": ups,
                    **_page_tokens(step, self.book, page, p, legacy=True)}
         return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:24]

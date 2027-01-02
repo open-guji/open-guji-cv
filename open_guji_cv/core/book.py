@@ -122,6 +122,9 @@ class BookSpec:
     #: 各层原样的 `page_layout`（低 → 高，[(层名, 原文)]；`core/page_layout.py`，2027-01-02）。能编译成旧字段的已编进
     #: params／layout_hints 等；这里留给读新参数（fmt、note、marks、tiers…）的步用 `page_layout_at(页)` 取。不写 = 空。
     page_layout_layers: tuple = ()
+    #: 改写成 page_layout 时记的旧口径参数哈希（yaml `legacy_params_hash: {步: [改写后, 改写前]}`，`guji-cv book migrate` 写）：
+    #: 只给 12-22 前的旧产物认新鲜用（`Engine.legacy_fingerprint`）；产物都跑过一遍（就地改写成新口径）后可以删。
+    legacy_params_hash: dict = field(default_factory=dict)
     #: 页型表（yaml 的 `page_kinds:`，2026-11-04）：`{body|table|roster: [页号…]}`，一张表说清哪些页是什么页。
     #: 读配置时翻成 `params` 里原有的三个 Step 参数（`core/page_kinds.py`），值不变、指纹不变；老写法照旧能用。
     page_kinds: dict = field(default_factory=dict)
@@ -863,6 +866,7 @@ def load_book(book_id: str, books_dir: Path | None = None) -> BookSpec:
         layout=_load_layout(d.get("layout")),
         layout_hints=_load_layout_hints(d.get("layout_hints")),
         page_layout_layers=tuple((str(n), r) for n, r in (d.get("page_layout_layers") or ())),
+        legacy_params_hash={str(k): [str(v[0]), str(v[1])] for k, v in (d.get("legacy_params_hash") or {}).items()},
         page_kinds=_page_kinds_of(d.get("params")),
         seg_properties=dict(d.get("seg_properties") or {}),
         notes=d.get("notes", ""),
