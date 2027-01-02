@@ -101,7 +101,7 @@ def find(book: str, page: int, occluded: set, events, conn: sqlite3.Connection) 
 
 
 def evict(db, rows: list[dict]) -> int:
-    from open_guji_cv.clustering.audit import evict_instance
+    from guji_manager.clustering.audit import evict_instance
     n = 0
     for r in rows:
         for it in r["instances"]:

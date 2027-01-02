@@ -142,3 +142,29 @@ def test_read_3a_and_3b_optional_stats(tmp_path):
     assert s[("read_3b", "methods_sha")].unit == "text"
     assert s[("read_3b", "methods_sha")].text == "abc123def456"
 
+
+
+def test_lib_votes_and_strong_conflict(tmp_path):
+    """刻例投票：同一刻例两次当首位、两次都与定字不符＝疑似；异体、人点过的、分低的不算强冲突。"""
+    v = tmp_path / "01"
+    gm = lambda i, top, cov, k, own=None: {"id": i, "verdict": "unsure", "candidates": [[top, cov]] + ([[own, 0.9]] if own else []), "cand_id": k}
+    _w(v, "glyph_match", 1, [gm("a", "太", 0.99, "k1", "大"), gm("b", "太", 0.98, "k1"), gm("c", "天", 0.99, "k2"),
+                             gm("d", "上", 0.90, "k3"), gm("e", "太", 0.99, "k1"), gm("f", "上", 0.99, "k4")])
+    q = lambda i, ch, channel="witness3", admit=True: {"id": i, "char": ch, "admit": admit, "channel": channel}
+    _w(v, "char_decide", 1, [q("a", "大"), q("b", "大", "human"), q("c", "天"), q("d", "去"), q("e", "人", admit=False), q("f", "上")])
+    s = read_stats(v)
+    assert s[("read_3a", "top1_disagree_rate")].value == 0.5                       # a、b 不符；c、f 符；d 分低、e 没放行不算
+    sc = s[("read_3a", "strong_conflict")]
+    assert sc.value == 1 and sc.detail["cells"] == [["a", "大", "太", 0.99]]         # b 是人点的
+    vs = s[("read_lib", "vote_suspect")]
+    assert vs.value == 1 and vs.detail["rows"] == [["k1", 2, 2, {"太→大": 2}]]
+    assert s[("read_lib", "vote_exemplars")].value == 3
+
+
+def test_lib_votes_need_cand_id_and_char_decide(tmp_path):
+    v = tmp_path / "01"
+    _w(v, "glyph_match", 1, [{"id": "a", "verdict": "same", "char": "天", "cov": 0.99}])
+    assert ("read_3a", "strong_conflict") not in read_stats(v)
+    _w(v, "char_decide", 1, [{"id": "a", "char": "天", "admit": True, "channel": "align"}])
+    s = read_stats(v)
+    assert s[("read_3a", "strong_conflict")].value == 0 and ("read_lib", "vote_suspect") not in s      # 旧包没有 cand_id

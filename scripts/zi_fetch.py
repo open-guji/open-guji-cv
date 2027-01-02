@@ -21,7 +21,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from open_guji_cv.clustering.variant_sources import ZiCache, is_han
+from guji_manager.review.variant_sources import ZiCache, is_han
 
 
 def collect(args) -> list[str]:

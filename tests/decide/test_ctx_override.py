@@ -65,11 +65,11 @@ def test_ri_yue_pending_cell_admits_with_ctx_override():
     """日曰：机器首选 日（字形库），整理本与文意都是曰，近形拦截不再把它压在待审。"""
     rec, sig = _sig(lay_p=0.9929)
     pick = AP.PickResult(char="日", channel="ref_lib", provenance="match")
-    base = AP.decide_admit(sig, mode="engine", pick=pick, current_admit=False)
+    base = AP.decide_admit(sig, pick=pick, current_admit=False)
     assert base.admit is False and base.reason_code == "hold:near_form_risk"
     o = AP.ctx_override(sig, pick, pair_kind_fn=_pk)
     new_pick = AP.PickResult(char=o.char, channel="context", provenance="context")
-    res = AP.decide_admit(sig, mode="engine", pick=new_pick, current_admit=False, ctx_ovr=o)
+    res = AP.decide_admit(sig, pick=new_pick, current_admit=False, ctx_ovr=o)
     assert res.admit is True and res.char == "曰"
     assert "near_form_risk" in res.overridden_risks
 
@@ -79,7 +79,7 @@ def test_over_ref_admits_with_reason_ctx_override():
     pick = AP.PickResult(char="日", channel="ref_lib", provenance="match")
     o = AP.ctx_override(sig, pick, pair_kind_fn=_pk)
     new_pick = AP.PickResult(char=o.char, channel="context", provenance="context")
-    res = AP.decide_admit(sig, mode="engine", pick=new_pick, current_admit=False, ctx_ovr=o)
+    res = AP.decide_admit(sig, pick=new_pick, current_admit=False, ctx_ovr=o)
     assert res.admit is True and res.char == "曰"
     assert res.reason_code == "admit:ctx_override"
 
@@ -90,7 +90,7 @@ def test_hard_veto_still_wins_over_ctx_override():
     o = AP.ctx_override(sig, pick, pair_kind_fn=_pk)
     if o is not None:
         new_pick = AP.PickResult(char=o.char, channel="context", provenance="context")
-        res = AP.decide_admit(sig, mode="engine", pick=new_pick, current_admit=False, ctx_ovr=o)
+        res = AP.decide_admit(sig, pick=new_pick, current_admit=False, ctx_ovr=o)
         assert res.admit is False
 
 
@@ -108,13 +108,13 @@ def test_mixed_group_ignores_ref_entirely():
         o = AP.ctx_override(sig, pick, pair_kind_fn=_pk, mixed_groups=_MIXED)
         assert o is not None and o.kind == "mixed" and o.char == "曰", ref
         new_pick = AP.PickResult(char=o.char, channel="context", provenance="context")
-        res = AP.decide_admit(sig, mode="engine", pick=new_pick, current_admit=False, ctx_ovr=o, mixed=True)
+        res = AP.decide_admit(sig, pick=new_pick, current_admit=False, ctx_ovr=o, mixed=True)
         assert res.admit is True and res.char == "曰", ref
     _, sig_lo = _sig(lay_p=0.95)
     assert AP.ctx_override(sig_lo, pick, pair_kind_fn=_pk, mixed_groups=_MIXED) is None
     # 整理本同意、文意 p 不够：混用字里整理本不再算一路独立证据
     pick_yue = AP.PickResult(char="曰", channel="match_ref", provenance="match")
-    res = AP.decide_admit(sig_lo, mode="engine", pick=pick_yue, current_admit=False, mixed=True)
+    res = AP.decide_admit(sig_lo, pick=pick_yue, current_admit=False, mixed=True)
     assert res.admit is False
 
 

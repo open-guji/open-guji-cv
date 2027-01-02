@@ -87,15 +87,15 @@ def test_good_path_skzm_and_shiji_preserve_l2_coverage():
     for origin in ("human", "auto", "missing"):
         for verdict in ("same", "unsure", None):
             sig = _l2_sig(cell_id=f"skzm:1:1:{origin}", lib_origin=origin, lib_verdict=verdict)
-            pick = AP.pick_char(sig, current_char="虚", mode="engine")
+            pick = AP.pick_char(sig, current_char="虚")
             cv = AP.clear_visual_identity(sig, pick, cur_admit=False)
             assert cv is not None and cv.track == "var", (origin, verdict, cv)
-            res = AP.decide_admit(sig, pick=pick, mode="engine", current_admit=False, clear_vis=cv)
+            res = AP.decide_admit(sig, pick=pick, current_admit=False, clear_vis=cv)
             assert res.admit is True and res.channel == "clear_vis_var"
 
     # V-Gap good path (missing ref, clean wmax <= 8)
     sig_gap = _l2_sig(cell_id="maijing:1:1:1", lib_top="義", ref_char=None, lib_origin="auto", lib_verdict="same", wmax=3.0)
-    pick_gap = AP.pick_char(sig_gap, current_char="義", mode="engine")
+    pick_gap = AP.pick_char(sig_gap, current_char="義")
     cv_gap = AP.clear_visual_identity(sig_gap, pick_gap, cur_admit=False)
     assert cv_gap is not None and cv_gap.track == "gap"
 
@@ -105,17 +105,17 @@ def test_bad_path_in_progress_books_block_polluted_diff_and_pair_oppose():
     # 1. Polluted AI and revoked exemplars
     for bad_origin in ("ai", "voided"):
         sig = _l2_sig(cell_id=f"hs40:1:1:{bad_origin}", lib_origin=bad_origin, lib_verdict="same")
-        pick = AP.pick_char(sig, current_char="虚", mode="engine")
+        pick = AP.pick_char(sig, current_char="虚")
         assert AP.clear_visual_identity(sig, pick, cur_admit=False) is None
 
     # 2. Shiji-confirmed bad-cell verdict=="diff"
     sig_diff = _l2_sig(cell_id="shiji:1:1:diff", lib_origin="human", lib_verdict="diff")
-    pick_diff = AP.pick_char(sig_diff, current_char="虚", mode="engine")
+    pick_diff = AP.pick_char(sig_diff, current_char="虚")
     assert AP.clear_visual_identity(sig_diff, pick_diff, cur_admit=False) is None
 
     # 3. Tightened pair_clf_oppose (05:100:8:7 style, 100% precision across 251,164 cells) blocks L2
     sig_opp = _l2_sig(cell_id="05:100:8:7", lib_origin="human", lib_verdict="same", risks=("risk:pair_clf_oppose",))
-    pick_opp = AP.pick_char(sig_opp, current_char="虚", mode="engine")
+    pick_opp = AP.pick_char(sig_opp, current_char="虚")
     assert AP.clear_visual_identity(sig_opp, pick_opp, cur_admit=False) is None
 
     # 4. Tightened pair_clf_oppose also blocks ctx_override (mixed, agree_ref, over_ref)

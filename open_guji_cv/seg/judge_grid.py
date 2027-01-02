@@ -88,16 +88,32 @@ def propose(ink, lines: list[float], cells, judge=None, reach: float = REACH) ->
     return out if any(a != b for a, b in zip(out, lines)) else None
 
 
+RUN_GAP = 0.75       # 题署列两框之间空出这么多（倍框高中位）就是真空位：两边的字各排各的
+
+
 def reline_items(items, img, judge_of, xr: tuple[float, float] | None = None) -> bool:
     """题署列（字数不定、没有格线，每字一个贴墨框）：字数不变，用同一套办法把字间的线重排，好过现在的才改 `items`（就地改上下左右界）。
 
-    整列都是单行正文字才做；线取相邻两框的正中。`judge_of(字距)` → 那个字距下的判官；`xr`：列里内容的左右界。"""
-    from types import SimpleNamespace
-
-    from . import arbiter as arb
+    整列都是单行正文字才做；隔着空位的字不一起排（職名列「臣　某某」中间空好几格：一起排会拿两三个字距当一格，
+    把一个字劈开去填，殿本總目 01:129 整页切坏），一段连着的字各算各的字距、线取相邻两框的正中。
+    `judge_of(字距)` → 那个字距下的判官；`xr`：列里内容的左右界。"""
     its = sorted(items, key=lambda i: i.y0)
     if len(its) < 3 or any(i.kind != "char" for i in its):
         return False
+    gap = RUN_GAP * float(np.median([i.y1 - i.y0 for i in its]))
+    runs = [[its[0]]]
+    for a, b in zip(its, its[1:]):
+        if b.y0 - a.y1 > gap:
+            runs.append([])
+        runs[-1].append(b)
+    return any([_reline_run(r, img, judge_of, xr) for r in runs if len(r) >= 3])
+
+
+def _reline_run(its, img, judge_of, xr) -> bool:
+    """一段连着的字（见 `reline_items`）。"""
+    from types import SimpleNamespace
+
+    from . import arbiter as arb
     mid = [(a.y1 + b.y0) / 2 for a, b in zip(its, its[1:])]
     per = float(np.median(np.diff(mid))) if len(mid) > 1 else float(its[0].y1 - its[0].y0)
     if per <= 8:
@@ -108,10 +124,14 @@ def reline_items(items, img, judge_of, xr: tuple[float, float] | None = None) ->
         return [SimpleNamespace(slot=k + 1, kind="char", sub=None, y0=a, y1=b) for k, (a, b) in enumerate(zip(ls, ls[1:]))]
     judge = judge_of(per)
     ink = arb.Ink(img, per, judge=judge)
-    now = arb.cost(ink, cells(lines), None)[0]
+
+    def worth(ls):       # 段外的字不归这一段管，不算丢字
+        total, part = arb.cost(ink, cells(ls), None)
+        return total - arb.WEIGHTS["lost"] * part["lost"]
+    now = worth(lines)
     # 题署列字距疏密不一，一处多切、隔几字一处并格时，中间的线都要挪一整格，所以放得更远
     new = propose(ink, lines, cells(lines), judge, reach=2.0) if now > arb.GOOD_ENOUGH else None
-    if new is None or now - arb.cost(ink, cells(new), None)[0] < arb.MARGIN:
+    if new is None or now - worth(new) < arb.MARGIN:
         return False
     import cv2
     g = img if img.ndim == 2 else img.mean(axis=2)

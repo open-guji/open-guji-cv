@@ -110,7 +110,7 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "roster_em": (),
     "roster_title_anchor": (), "cover_tpl_dp": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
     "layout_title_fit": (), "jiazhu_dense_rows": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
-    "jiazhu_half_a": (), "nested_note_split": (), "layout_off_pages": (), "big_head": (), "arbiter": (), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
+    "jiazhu_half_a": (), "nested_note_split": (), "layout_off_pages": (), "big_head": (), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
     "col_slots": ("col_slots_fingerprint", "col_slots_version"), "head_frag_fold": (),
     "layout_off_tol": (), "layout_off_always": (),
     "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "snap_cut": (),
@@ -124,7 +124,9 @@ _DROP_IF_ON = ("layout_tail_empty", "page_map_expect",
                # 2026-12-21 改缺省开：开着不进 dump／指纹（指纹随之变，不登 code_equiv）；写 false 才进 dump，重建参数不落回缺省开
                "no_table_raise_guard", "roster_title_dp",
                # 2026-12-26 改缺省开（CV0 定，配 seed_admit_altcut.model_ref_only_pass 沿用主切法 match_ref 放行）：开着不进 dump／指纹
-               "alt_cells_first")
+               "alt_cells_first",
+               # 2027-01-01 改缺省开：指纹靠下面无条件记的 arbiter_rev 变（各书从 row_segment 起过期）；写 false 才进 dump
+               "arbiter")
 #: 等于缺省值就去键。
 _DROP_IF_DEFAULT: dict[str, object] = {
     "jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_cut_cost": 0.0, "row_pitch": "uniform",
@@ -465,9 +467,9 @@ class RowSegmentParams(BaseModel):
     #: 书级开关；False＝关（缺省，不进参数哈希，关时产物逐字节不变）。
     #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只康熙字典（大字头并格）用；别的书没有大字头，开了会把正常大字并格；放康熙字典书层。**
     big_head: bool = False
-    #: **统一裁判**（2026-12-31 CV2，`seg/arbiter`；文淵閣组配置 @31 起开，别的组先不开）：有整理本格位的列，所有候选格网用一个代价挑，
-    #: 盖过现行那串改判。关着不进 dump。量法与过关条件见 `doc/design/切分结构评估-2026-12-31.md`。
-    arbiter: bool = False
+    #: **统一裁判**（2026-12-31 CV2，`seg/arbiter`；2027-01-01 起**缺省开**，各书不用写）：有整理本格位的列，所有候选格网用一个代价挑，
+    #: 盖过现行那串改判；题署列隔着空位的分段重排字间线。没有整理本格位的正文列照旧。写本、刻本都量过，见 `doc/design/切分结构评估-2026-12-31.md` 第八节。
+    arbiter: bool = True
     #: **列端吸收／补格 Rule A**（2026-12-28，WYG 晋书钉归因 `sim.py`；`seg/end_absorb.plan_end_cell_fix`）：
     #: 对无抬头、非空全为整宽 `char` 的纯正文列，首末格框外连续墨 e ∈ [0.25h, 1.3h] 时，
     #: 若 h+e+3 ≤ 1.45×字距则吸收延框；否则若 e ≥ 0.5×字距则在首格前／末格后补一格（高约 1 字距）。

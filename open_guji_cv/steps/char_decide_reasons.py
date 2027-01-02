@@ -798,7 +798,7 @@ def classify(c: Cell, ctx: Context) -> str:
     dt = (c.evidence or {}).get("decision_trace")
     if (
         isinstance(dt, dict)
-        and dt.get("mode") in ("engine", "engine_tight")
+        and dt.get("mode") == "engine"
         and dt.get("compat") is True
         and dt.get("shadow") is False
         and str(dt.get("reason") or "").startswith("hold:")
@@ -839,6 +839,19 @@ def _align_for_seed(alt_cols, align: dict | None) -> dict | None:
     if align.get("cell_ref_kind"):       # 格级参校成因按主切法的格号写，备选列的格不适用（`gap_fill` 不认备选列）
         out["cell_ref_kind"] = {k: v for k, v in align["cell_ref_kind"].items() if col_of(k) not in cols}
     return out
+
+
+def _gm_for_seed(alt_cols, gm: dict | None) -> dict | None:
+    """改用备选切法的列，格号对的是 glyph_match `alt_columns` 里选定那一份；这些列换成那份再读，别拿主切法同号格的比对结果当证据。
+
+    没有 `alt_columns`（旧产物）或没换列就原样返回；换了列而那份缺这一列的，这列去掉（宁缺不拿错的）。"""
+    from ..products.alt_id import DEFAULT_ALT_ID, alt_cols_map
+    amap = alt_cols_map(alt_cols)
+    if not gm or not amap or not gm.get("alt_columns"):
+        return gm
+    alt = {(int(c["col"]), c.get("alt_id") or DEFAULT_ALT_ID): c for c in gm["alt_columns"]}
+    cols = [c if int(c["col"]) not in amap else alt.get((int(c["col"]), amap[int(c["col"])])) for c in gm.get("columns") or []]
+    return {**gm, "columns": [c for c in cols if c is not None]}
 
 
 def _page_kind(ctx, page: int) -> str | None:
@@ -943,7 +956,7 @@ def page_cells(ctx, page: int, page_admit) -> dict[str, Cell]:
     """本页没放行的格（排除名单除外）→ `Cell`。读法同 manager `book_cells`，只是 `seed` 取刚算出的 `page_admit`。"""
     seed = page_admit.model_dump(mode="json") if hasattr(page_admit, "model_dump") else page_admit
     align = _align_for_seed(seed.get("alt_cols"), _dump(ctx, "align_ref", page)) or {}
-    gm = _dump(ctx, "glyph_match", page) or {}
+    gm = _gm_for_seed(seed.get("alt_cols"), _dump(ctx, "glyph_match", page)) or {}
     go = _dump(ctx, "glyph_ocr", page) or {}
     ocr_map: dict[str, tuple[str, float]] = {}
     for col in go.get("columns") or []:
@@ -1359,4 +1372,5 @@ def stamp_ledger(ctx, page: int, page_admit, *, glyph_db: str | None = None) -> 
         cell_u, event_u = page_cell_uids(ctx.book.id, page, ctx.store), event_uids()
     except AttributeError:          # 测试替身的 ctx 没有 book／store：不认 u，只按格号
         cell_u = event_u = None
-    return stamp_from_dumps(page_admit, align, _dump(ctx, "glyph_match", page), glyph_db, cell_u=cell_u, event_u=event_u)
+    gm = _gm_for_seed(getattr(page_admit, "alt_cols", None), _dump(ctx, "glyph_match", page))
+    return stamp_from_dumps(page_admit, align, gm, glyph_db, cell_u=cell_u, event_u=event_u)

@@ -28,7 +28,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from open_guji_cv.clustering.audit import evict_instance  # noqa: E402
+from guji_manager.clustering.audit import evict_instance  # noqa: E402
 from open_guji_cv.clustering.exclusions import changed_rows, load_exclusions  # noqa: E402
 from open_guji_cv.clustering.glyph_db import GlyphDB  # noqa: E402
 

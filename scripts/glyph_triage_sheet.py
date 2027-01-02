@@ -8,9 +8,9 @@ import io, json, sqlite3, sys
 import cv2, numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from open_guji_cv.core.workspace import glyph_db_path
-from open_guji_cv.clustering.glyph_selfcheck import font_renderer
+from guji_manager.clustering.glyph_selfcheck import font_renderer
 
-from open_guji_cv.clustering.glyph_selfcheck import _font_root
+from guji_manager.clustering.glyph_selfcheck import _font_root
 F = ImageFont.truetype(str(_font_root() / "iming/I.Ming-8.10.ttf"), 15)
 FS = ImageFont.truetype(str(_font_root() / "iming/I.Ming-8.10.ttf"), 12)
 c = sqlite3.connect(f"file:{glyph_db_path()}?mode=ro", uri=True)
