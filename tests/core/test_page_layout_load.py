@@ -101,3 +101,36 @@ def test_free_layout_compiles_layout_hints(ws):
     from open_guji_cv.utils.layout_hints import parse_layout_hints
     h = parse_layout_hints(b.layout_hints)
     assert h[1].type == "skip" and h[5].cols_for(0) == 8 and h[5].kind_for(1) == "skip" and h[5].fmt_for(0) == "mixed"
+
+
+def test_block_detect_layout_hints_per_page_fingerprint(ws, tmp_path):
+    """自由版式分块：layout_hints 按页进指纹，改一页只过期那一页；旧口径（整表）指纹照认。"""
+    import hashlib
+    import json
+
+    from open_guji_cv.core import engine as E
+    from open_guji_cv.core.engine import Engine
+    from open_guji_cv.core.pipeline import load_pipeline
+    from open_guji_cv.products.cache import ImageCache
+    from open_guji_cv.products.store import ProductStore
+
+    def eng(hints, name):
+        b = load_book(_w(ws, f"{name}.yaml", {**BOOK, "id": name, "layout": "free", "layout_hints": hints}).stem, ws / "books")
+        e = Engine(b, load_pipeline("guji_default", book=b), store=ProductStore(tmp_path / name),
+                   cache=ImageCache(tmp_path / "c"), log=lambda s: None)
+        e.upstream_shas = lambda step, page: {"up": "0"}
+        return e
+
+    st = STEPS["block_detect"]
+    a = eng({"1-3": "skip", "5": {"cols": 8}}, "a")
+    b = eng({"1-3": "skip", "5": {"cols": 9}}, "b")
+    assert a.fingerprint(st, 6)[0] == b.fingerprint(st, 6)[0]          # 别页不动
+    assert a.fingerprint(st, 5)[0] != b.fingerprint(st, 5)[0]
+    c = eng({"1": "skip", "2": "skip", "3": "skip", "5": {"cols": 8}}, "c")   # 写法不同、逐页相同 → 指纹相同
+    assert all(a.fingerprint(st, p)[0] == c.fingerprint(st, p)[0] for p in range(1, 7))
+    # 旧口径：整表进指纹（改动前的算法），fp_match 认作 legacy
+    p = a._params(st)
+    ph = E.params_hash(p, st.spec.soft_params, st.spec.path_params)
+    old = {**E._self_payload(st, a.book, ph), "upstream": {"up": "0"}, **E._page_tokens(st, a.book, 6, p)}
+    old_fp = hashlib.sha256(json.dumps(old, sort_keys=True).encode()).hexdigest()[:24]
+    assert a.legacy_fingerprint(st, 6) == old_fp != a.fingerprint(st, 6)[0]
