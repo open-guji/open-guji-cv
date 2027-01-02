@@ -26,9 +26,10 @@ MARGIN = 0.1         # 调用方（`RowSegmentStep._seal_fit_col`）给的印底
 LEFT_OUT = 0.5       # 印以下的干净处，两框之间漏下这么多墨（倍各框中位）：那是一个字，字数对不上，不认
 
 
-def strokes(img: np.ndarray, per: float, seal_y1: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+def strokes(img: np.ndarray, per: float, seal_y1: float = 0.0, cleaned: bool = False) -> tuple[np.ndarray, np.ndarray]:
     """(像笔画的墨, 只去了长竖条的墨)，0/1。前者去掉界行与印框的长竖条、版框的横条、比笔画细或小的印泥点，拿来摆框；
-    后者笔画是全的，摆好后拿来定框的四边。`seal_y1`：印的下边，贴着印框内外沿的扁横条是印框，不是笔画。"""
+    后者笔画是全的，摆好后拿来定框的四边。`seal_y1`：印的下边，贴着印框内外沿的扁横条是印框，不是笔画。
+    `cleaned`：列图已去过印泥（`seg.seal_clean`），剩下的基本是字，只磨掉碎点：细笔画、网点扫描的虚笔画都留着。"""
     import cv2
     f = per / REF_PER
     b = (img < 128).astype(np.uint8)
@@ -37,7 +38,7 @@ def strokes(img: np.ndarray, per: float, seal_y1: float = 0.0) -> tuple[np.ndarr
     v = cv2.morphologyEx(v, cv2.MORPH_OPEN, np.ones((int(1.9 * per), 1), np.uint8))
     b = b * (1 - cv2.dilate(v, np.ones((1, 5), np.uint8)))
 
-    def opened(k: int) -> np.ndarray:
+    def opened(k: int, b: np.ndarray = b) -> np.ndarray:
         o = cv2.morphologyEx(b, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
         _n, lab, s, _c = cv2.connectedComponentsWithStats(o, connectivity=8)
         y, ww, hh = s[:, cv2.CC_STAT_TOP], s[:, cv2.CC_STAT_WIDTH], s[:, cv2.CC_STAT_HEIGHT]
@@ -60,6 +61,8 @@ def strokes(img: np.ndarray, per: float, seal_y1: float = 0.0) -> tuple[np.ndarr
             if rows[y[i]:y[i] + hh[i]].sum() < 1.35 * s[i, cv2.CC_STAT_AREA]:
                 keep[i] = False
         return keep[lab].astype(np.uint8)
+    if cleaned:
+        return opened(max(2, round(2 * f)), cv2.morphologyEx(b, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))), b
     thick, thin = opened(max(2, round(4 * f))), opened(max(2, round(3 * f)))
     return (thin if thick.sum() < 0.45 * thin.sum() else thick), b       # 这一列字本来就细：换小一号的核
 
@@ -137,13 +140,20 @@ def _whole(seed: np.ndarray, raw: np.ndarray, per: float, clean: int) -> np.ndar
     return grown
 
 
-def fit(img: np.ndarray, n: int, per: float, judge_of=None, seal_y1: float = 0.0) -> list[tuple[int, int, int, int]] | None:
+def fit(img: np.ndarray, n: int, per: float, judge_of=None, seal_y1: float = 0.0,
+        cleaned: bool = False) -> list[tuple[int, int, int, int]] | None:
     """列图上 `n` 个字的贴墨框 (y0, x0, y1, x1)，从上到下；认不出返回 None。`judge_of(图)` → 那张图上的字间判官；
-    `seal_y1`：印的下边再加 `MARGIN` 的余量，再往下没有印泥。"""
+    `seal_y1`：印的下边再加 `MARGIN` 的余量，再往下没有印泥；`cleaned`：列图已去过印泥，磨印泥点的取墨摆不出时，
+    再用只磨碎点的取墨摆一次（见 `strokes`）。先磨后不磨：糊得厚的列去完还带渣，磨一遍框才贴字。"""
+    got = _fit(img, n, per, judge_of, seal_y1, False)
+    return _fit(img, n, per, judge_of, seal_y1, True) if got is None and cleaned else got
+
+
+def _fit(img: np.ndarray, n: int, per: float, judge_of, seal_y1: float, cleaned: bool) -> list[tuple[int, int, int, int]] | None:
     if n < 2 or per <= 8:
         return None
     g = img if img.ndim == 2 else img.mean(axis=2)
-    s, raw = strokes(g, per, max(0.0, seal_y1 - MARGIN * per))
+    s, raw = strokes(g, per, max(0.0, seal_y1 - MARGIN * per), cleaned)
     h, w = s.shape
     a, b = int(0.04 * w), int(0.96 * w)
     judge = judge_of((1 - s) * 255) if judge_of is not None else None
@@ -158,9 +168,9 @@ def fit(img: np.ndarray, n: int, per: float, judge_of=None, seal_y1: float = 0.0
     t2[:got[0][0][1]] = 0
     again = _place(t2, n, per, judge)
     # 顶上真是残块的话，腾出来的那个框该落在原来漏掉或并掉的字上；跑到列尾之外去的，是拿别处的残点顶真字。
-    # 只遮一次：再遮就轮到真字了
+    # 只遮一次：再遮就轮到真字了。去过印的列没有印边残块，首框墨少多半是细笔画的真字，要明显更好才换
     if (again is not None and (faint or rim) and again[0][-1][1] <= got[0][-1][1] + 0.3 * per
-            and again[1] <= got[1] + (1.0 if faint else -1.0)):
+            and again[1] <= got[1] + (1.0 if faint and not cleaned else -1.0)):
         t, got = t2, again
     if got[1] / n > GIVE_UP:
         return None

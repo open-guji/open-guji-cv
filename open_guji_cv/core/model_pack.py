@@ -118,6 +118,10 @@ KINDS: tuple[Kind, ...] = (
     # 目录名带版本，重训出 `_v2`，不动 `_v1`
     Kind("cellq", "repo", "models/cellq_v*/*", "global", "global",
          ("cut_gate",), "四书（史記、全唐文、朱楓林集、脉经）现行切法的干净格上合成扰动训的字框质量小 CNN"),
+    # 2a 去印章底色（`seg/seal_clean.py`，没有开关，有压字的大印就用）：印框里逐像素判字还是印泥，只删墨。
+    # 目录名带版本，重训出 `_v2`
+    Kind("seal_clean", "repo", "models/seal_clean_v*/model.pt", "global", "global",
+         ("column_warp",), "史記文淵閣本卷首、卷末印取的纯印泥叠到干净正文页上训的去印泥 U-Net（scripts/train_seal_clean.py）"),
     # 2d 小注格类型分类器（`impl/keben/jiazhu_net.py`，row_segment `jiazhu_net` 参数，缺省关）：给雙行小注段判据当第二意见。
     # 多书合训，目录名带版本，重训出 `_v4`，不动旧目录
     Kind("jiazhu_net", "repo", "models/jiazhu_net_v*/model.pt", "global", "global",

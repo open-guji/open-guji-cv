@@ -1066,6 +1066,14 @@
    "owner": "96mid1ogzk"
   },
   {
+   "kind": "seal_clean",
+   "path": "models/seal_clean_v1/model.pt",
+   "size": 2111227,
+   "sha256": "f13937c171f8397dc3f58f9653a0d28bc1428520a40d8c137edc8eed0dbfed6f",
+   "level": "global",
+   "owner": "global"
+  },
+  {
    "kind": "shadow_gate",
    "path": "models/shadow_admit/shadow_gate_v1.joblib",
    "size": 116320,

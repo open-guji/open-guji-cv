@@ -3048,7 +3048,7 @@ class RowSegmentStep(Step):
 
     # ── 职名页分支 ────────────────────────────────────────────────────
     @staticmethod
-    def _seal_fit_col(ctx: RunContext, p: RowSegmentParams, page: int, gate: GateManifest, mapper, img, n: int):
+    def _seal_fit_col(ctx: RunContext, p: RowSegmentParams, page: int, gate: GateManifest, mapper, img, n: int, cleaned: bool):
         """大印压着的题署列按整理本字数 `n` 摆字框；不归它管（没开 arbiter、字数不明、没压大印）或摆不出时返回 None。"""
         if not p.arbiter or n < 2 or mapper is None or img is None:
             return None
@@ -3060,7 +3060,7 @@ class RowSegmentStep(Step):
             return None
         # 印的下边在列图上的位置：列图是竖直拉正过的，按页坐标的比例换过来
         bottom = (max(b[3] for b in over) - y0) / max(1.0, y1 - y0) * img.shape[0]
-        return _sfit.fit(img, n, per, lambda im: lambda ys: _bnet.score(_arb.JUDGE_NET, im, ys, per), bottom + 0.1 * per)
+        return _sfit.fit(img, n, per, lambda im: lambda ys: _bnet.score(_arb.JUDGE_NET, im, ys, per), bottom + 0.1 * per, cleaned)
 
     def _run_roster(self, ctx: RunContext, p: RowSegmentParams, page: int,
                     gate: GateManifest, wins: PageWindows, only: set[int] | None = None,
@@ -3170,7 +3170,8 @@ class RowSegmentStep(Step):
             if in_seal is not None:
                 rc.items = [it for it in rc.items if not in_seal(it)]
             # 大印压着、整理本字数已知的题署列：按字数一次摆齐所有字框（`seg/seal_fit`），摆不出才走下面原来的去印点
-            fitted = self._seal_fit_col(ctx, p, page, gate, mapper, raw_img[gc.col], _ref_count(ref_of.get(gc.col)))
+            fitted = self._seal_fit_col(ctx, p, page, gate, mapper, raw_img[gc.col], _ref_count(ref_of.get(gc.col)),
+                                        bool(wins.seal_cleaned))
             if fitted:
                 rc.items = [_impl("roster_segment").RosterItem(y0=a, x0=l, y1=b, x1=r) for a, l, b, r in fitted]
                 rc.flags = ["roster_seal_fit"]            # 原来那些旗说的是被换掉的切法

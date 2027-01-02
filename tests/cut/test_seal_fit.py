@@ -104,3 +104,17 @@ def test_strokes_near_the_seal_bottom_stay():
     g[502:540, 45:85] = 0
     g[556:600, 20:110] = 0
     assert sf.strokes(g, PER, top)[0][502:540].any()
+
+
+def test_cleaned_column_keeps_thin_strokes():
+    """去过印泥的列：笔画只剩 3 像素宽也是字，不再当印泥点磨掉。"""
+    g = np.full((1100, 130), 255, np.uint8)
+    for i, (a, b) in enumerate(CHARS):
+        w = 3 if i in (0, 2) else 12
+        m = (a + b) // 2
+        for y in (a, m, b - w):
+            g[y:y + w, 20:110] = 0
+        for x in (20, 64, 110 - w):
+            g[a:b, x:x + w] = 0
+    assert not _near(sf.fit(g, len(CHARS), PER))
+    assert _near(sf.fit(g, len(CHARS), PER, cleaned=True))
