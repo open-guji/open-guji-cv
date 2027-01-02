@@ -5,6 +5,13 @@
 
 ## [未发版]
 
+## [0.12.68] - 2027-01-01
+
+> 发版说明（CV4）：PATCH，从 dev b1cd9cf9 切。
+> - **指纹变更（对 v0.12.67）：cell_state、group_decision、char_decide 起过期（随统一重跑），所有册。** 已出 v0.1 的册不因此重跑。
+> - 圈号 ○ 被判形／整理本空缺通道接回的，不再退回待审；整理本带进来的简体退待审；用备选切法的列改读对应的字形比对。
+> - 删掉旧放行模式、14 个已搬 guji-manager 的模块、66 个旧脚本；环境变量 `GUJI_ADMIT_POLICY_MODE` 不再起作用。
+
 - PATCH（CV4 2027-01-01，用户「尽快把旧代码删掉」；**指纹变更：无**）：**删掉已搬 guji-manager 的 14 个模块**（`utils/radicals`、`utils/pua_lookup`、`utils/bootstrap`、`feedback/decide_events`、`feedback/pending_cells`、`feedback/llm_queue`、`feedback/vis_queue`、`clustering/backfill_probe`、`clustering/ids_lookup`、`clustering/variant_sources`、`clustering/audit`、`clustering/glyph_ledger`、`clustering/glyph_selfcheck`、`groups/backends`）和 `manager_api` 里对应的 14 个旧名。用到它们的脚本改从 guji-manager 取。`feedback/cell_image` 还有人用，留着。去处与依据见 `doc/参考/待删模块清单.md`。
 
 - PATCH（CV4 2027-01-01；**指纹变更：char_decide 起过期**，已出 v0.1 的册只标过期、不重跑）：**engine 认圈号 ○ 的接回通道**。`symbol_review` 先把 ○ 一律降待审，再由 `symbol_ref_blank`／`symbol_shape` 按空位、判形接回放行；engine 把 `symbol_review` 当硬否决，接回的格又全退回待审。现在最后一步是这两个通道接回的，不再被 `symbol_review` 拦；没接回的、接回后又被别的闸降的照旧拦。量过：康熙 05 册用 engine 重跑比 compat 候选包多退 30 格 ○，抽 9 页重算，10 格 ○ 恢复放行，其余格逐格不变；汉书、后汉书、三国志现行包里同类退回的 342 格 ○ 用原始记录重放，全部放行。
