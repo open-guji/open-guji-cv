@@ -13,7 +13,6 @@ import cv2
 import numpy as np
 import pytest
 
-from open_guji_cv.clustering import glyph_ledger as L
 from open_guji_cv.clustering.glyph_db import GlyphDB, export_store, rebuild_from_store
 
 REPO = Path(__file__).resolve().parents[2]
@@ -87,10 +86,10 @@ def test_rekey_moves_evicts_and_keeps(lib, monkeypatch, capsys):
     ev = json.loads(c.execute("SELECT evidence FROM admissions WHERE instance_id='vol01:3:4:5'").fetchone()[0])
     assert ev["rekeyed_from"] == "vol01:3:4:4"
     # 下游按来源认 v1：只剩两个带前缀的
-    assert L._v1_sources(c) == {"v1:vol01:3:4:5", "v1:vol01:3:4:11"}
-    assert L.cell_key("vol01:3:4:5", L._v1_sources(c)) == "vol01:3:4:5"
+    v1 = {r[0] for r in c.execute("SELECT i.instance_id FROM instances i JOIN sources s ON s.source_id=i.source_id "
+                                  "WHERE s.pipeline_version='v1'")}
+    assert v1 == {"v1:vol01:3:4:5", "v1:vol01:3:4:11"}
     c.close()
-    assert L.v1_twin_ids("v2:vol01:3:4:12") == ["v1:vol01:3:4:11", "vol01:3:4:11"]
 
 
 def test_codepoint_equal_lands_book_char_instead_of_conflict(lib, monkeypatch, capsys):

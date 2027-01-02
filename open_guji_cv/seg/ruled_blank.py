@@ -7,13 +7,12 @@
 2. 整页图上断口补齐后，长 ≥ `RUN_COLS` 倍列宽的横段算横格线（只看版框往里 `EDGE` 格高以外的，版框线不算）；
 3. 疑似列的内容窗里去掉横格线、贴边竖线以后，再没有笔画大小的墨 ⇒ 空列。
 
-不进 `row_segment.code_deps`：改这里只该让 `RULED_BLANK_REV` 走参数判过期。
+不进 `row_segment.code_deps`：改判据升 `seg.arbiter.ARBITER_REV`，各书从 `row_segment` 起过期。
 """
 from __future__ import annotations
 
 import numpy as np
 
-RULED_BLANK_REV = 1
 
 #: 列旗：整列只有横格线，记空
 FLAG = "ruled_blank"

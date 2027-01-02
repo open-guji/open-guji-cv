@@ -432,3 +432,11 @@ def make_event_h(*a, **kw):
             and "level" not in p and p.get("source") not in MODEL_JUDGMENT_SOURCES):
         e.payload = {**p, "level": "human" if e.actor != "model" else "ai"}   # 去兜底前的推法（model 的人授意批读口仍认）
     return e
+
+
+def evict_instance(db, instance_id: str) -> None:
+    """从 GlyphDB 撤一例：删四表的行，没刻例的字头一并删（正式撤库走 guji_manager.clustering.audit.evict_instance）。"""
+    for t in ("admissions", "exemplars", "derived", "instances"):
+        db.conn.execute(f"DELETE FROM {t} WHERE instance_id=?", (instance_id,))
+    db.conn.execute("DELETE FROM glyphs WHERE glyph_id NOT IN (SELECT glyph_id FROM exemplars)")
+    db.conn.commit()

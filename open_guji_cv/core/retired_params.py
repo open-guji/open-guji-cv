@@ -576,3 +576,13 @@ RETIRED.update({
     "cut_gate.seam_mask": Retired(True, "never", "1.0", "0.12.50", _CG_S2C_NEVER),
 })
 
+_RS_0102 = "开关清理 2027-01-02（CV2，用户「不要搞一堆开关」）：四部刻本逐列比过没有副作用，并进主流程、恒开"
+RETIRED.update({
+    "row_segment.tail_frame_regrid": Retired(True, "never", "1.59", "0.12.70", _RS_0102),
+    "row_segment.ruled_blank": Retired(True, "never", "1.59", "0.12.70", _RS_0102),
+    "row_segment.layout_col_check": Retired(True, "never", "1.59", "0.12.70", _RS_0102),
+    "row_segment.jiazhu_forced_settle": Retired(True, "never", "1.59", "0.12.70", _RS_0102),
+    "align_ref.coord_col_shift": Retired(True, "never", "2.9", "0.12.70", "开关清理 2027-01-02（CV2）：殿本總目两册 428 页新旧对位逐页相同，并进主流程、恒开"),
+    "row_segment.jiazhu_seam_median": Retired(0.0, "never", "1.59", "0.12.70",
+                                              "开关清理 2027-01-02（CV2）：没有书开；同一种错由夹注中缝再核（`settle_forced_center`）管，连同函数一起删"),
+})

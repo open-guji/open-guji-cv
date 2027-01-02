@@ -66,7 +66,7 @@ from eval_fold import FOLD  # noqa: E402  己已巳、日曰图上分不开，�
 from eval_fold import fold as fold_char  # noqa: E402
 from open_guji_cv.clustering.confusable import NEVER_MATCH_FAMILIES  # noqa: E402
 from open_guji_cv.clustering.near_shape import NearShapeConfig  # noqa: E402
-from open_guji_cv.steps.glyph_match import (GlyphMatchParams, GlyphMatchStep,  # noqa: E402
+from open_guji_cv.steps.glyph_match import (MAX_CANDIDATES, GlyphMatchParams, GlyphMatchStep,  # noqa: E402
                                             _FontTier, _keben_subset, borrowed_ids,
                                             human_confirmed_counts)
 from open_guji_cv.steps.glyph_rules import StepState, decide  # noqa: E402
@@ -350,7 +350,7 @@ def run_matcher(rt: dict, q: dict, norm: np.ndarray, variant: str) -> dict:
             char, via = (so.char, so.via) if so.verdict == "same" else (None, via)
     os_ev = None
     if rt.get("open_set") is not None:
-        verdict, os_guard, char, cands, os_ev = rt["open_set"].settle(verdict, char, d.cov, cands, norm, p.max_candidates,
+        verdict, os_guard, char, cands, os_ev = rt["open_set"].settle(verdict, char, d.cov, cands, norm, MAX_CANDIDATES,
                                                                       absent=q.get("absent"))
         guard = os_guard or guard
     ms = (time.perf_counter() - t0) * 1000

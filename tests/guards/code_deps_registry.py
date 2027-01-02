@@ -9,12 +9,20 @@ from __future__ import annotations
 
 KEBEN = "open_guji_cv.impl.keben"   # 刻本缺省实现的包名（cv 0.7.0 起）
 
+#: 从 Step 模块纯搬家拆出去的同步零件：(Step 模块 → 零件)。零件里的 import 当作 Step 自己的 import 一起查，
+#: 不然一搬家守卫就看不见了（零件本身必须在该步 `code_deps` 里）。
+SPLIT_PARTS: dict[str, tuple[str, ...]] = {
+    "open_guji_cv.steps.glyph_match": ("open_guji_cv.steps.glyph_lib_fp", "open_guji_cv.steps.glyph_matchers"),
+}
+
 #: 不影响产物、不进指纹的 import：(Step 模块, 被 import 模块) → 理由
 NOT_IN_FP: dict[tuple[str, str], str] = {
     ("open_guji_cv.gates.border_detect_gate", "open_guji_cv.impl.table.grid"):
         "表格页格窗口线检（CV1 2026-12-22，doc/formats/table_grid.md）：`border_detect_gate.table_grid` 缺省关，关时本函数不走、参数不进 dump、"
         "manifest 无 table_grid 键，产物逐字节不变；打开时只对 `page_kinds.table` 点名页出 `table_grid`。线检算法以后改动由该页显式重跑生效"
         "（表页至今整页跳过、无下游产物），补进 code_deps 会让各册 border_detect_gate 整体过期。",
+    ("open_guji_cv.steps.cell_shrink", "open_guji_cv.feedback.free_pins"):
+        "只问「这一列有没有按列钉子」，钉了的列不按框条记空（2026-12-29）。钉子是数据、不进指纹，同 cell_cut 靠该页显式重跑生效。",
     ("open_guji_cv.steps.cell_cut", "open_guji_cv.feedback.free_pins"):
         "读 free 版式按列钉子（裁决分片 manual-cells 里 expected.layout=free，cell_cut.col_pins 缺省关）：钉子是人裁数据、同 row_segment 的 manual-cells 不进指纹，"
         "靠该页显式重跑生效；格式检查在 impl.free.free_pin（进 code_deps）。读口模块只做取数（CV2 2026-12-22）。",
@@ -53,8 +61,17 @@ NOT_IN_FP: dict[tuple[str, str], str] = {
         "只在 big_head 开时把字典字头大字的相邻两格并成一格（cv#2726，GM1，缺省 False＝关，参数不进 dump，故关时产物逐字节不变，已登 code_equiv）；"
         "开着时参数 dump 带 big_head_rev（seg.big_head.BIG_HEAD_REV），改并格判据须升这个号才让开了的书判过期",
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.arbiter"):
-        "只在 arbiter 开时用一个代价替现行改判挑格网（缺省 False＝关，参数不进 dump），或设了 GUJI_ROW_TRACE 时把它会选哪套记到旁车；两种都不开时不调，产物逐字节不变，已登 code_equiv；"
+        "arbiter 开时（2027-01-01 起缺省开）用一个代价替现行改判挑格网，或设了 GUJI_ROW_TRACE 时把它会选哪套记到旁车；"
         "开着时参数 dump 带 arbiter_rev（seg.arbiter.ARBITER_REV），改判据或权重须升这个号才让开了的书判过期",
+    ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.judge_grid"):
+        "只在 arbiter 开时（或设了 GUJI_ROW_TRACE 记影子时）为统一裁判生成「判官排线」候选，题署列重排也只在 arbiter 开时调；"
+        "两种都不开时不调，产物逐字节不变；改这里的排法或常数须升 seg.arbiter.ARBITER_REV 才让开了的书判过期",
+    ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.seal_fit"):
+        "只在 arbiter 开时给大印压着、整理本字数已知的题署列摆字框；不开时不调，产物逐字节不变；"
+        "改这里的取墨、摆法或常数须升 seg.arbiter.ARBITER_REV 才让开了的书判过期",
+    ("open_guji_cv.steps.column_warp", "open_guji_cv.seg.seal_clean"):
+        "只在页上有压着字的大印时调（没有的页逐字节不变，已登 code_equiv）；做过的页在产物 column_windows.seal_cleaned 记模型名，"
+        "列图再生按产物记的来。改算法或换权重要换模型目录名（seal_clean.MODEL），老产物不判过期、重跑才换",
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.varpitch"):
         "只在 col_varpitch 开时为候选池生成列内变距格网候选（缺省 False＝关，参数不进 dump，故关时产物逐字节不变，已登 code_equiv）；"
         "开着时参数 dump 带 varpitch_rev（seg.varpitch.VARPITCH_REV），改判据须升这个号才让开了的书判过期",
@@ -62,14 +79,14 @@ NOT_IN_FP: dict[tuple[str, str], str] = {
         "核人钉界行过没过期（2027-01-01）：只在这一页写了 vline_overrides 时调，没写的书产物逐字节不变，已登 code_equiv；"
         "写了的书参数 dump 带 vline_override_rev（seg.rule_cover.VLINE_OVERRIDE_REV），改判据须升这个号",
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.tail_frame"):
-        "末格框线列重排（tail_frame_regrid，2026-12-29，缺省开）：只在末格只剩版框线、其余全满而格位表说末格有字的列起作用；没写键的书不进参数 dump、"
-        "不判过期（同 blank_column_grid）；显式写 true 的书 dump 带 tail_frame_rev（seg.tail_frame.TAIL_FRAME_REV），改判据须升这个号",
+        "末格框线列重排（2026-12-29）：只在末格只剩版框线、其余全满而格位表说末格有字的列起作用；"
+        "改判据须升 seg.arbiter.ARBITER_REV（无条件进参数 dump），各书从 row_segment 起过期",
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.col_shift"):
-        "整页错一列时格位表挪回来（layout_col_check，2027-01-01，缺省开）：只在挪一列明显更对得上图的页起作用（三史 8896 页里要挪的 5 页）；没写键的书不进参数 dump、不判过期；"
-        "显式写 true 的书 dump 带 layout_col_check_rev（seg.col_shift.COL_SHIFT_REV），改判据须升这个号",
+        "整页错一列时格位表挪回来（2027-01-01）：只在挪一列明显更对得上图的页起作用（三史 8896 页里要挪的 5 页）；"
+        "改判据须升 seg.arbiter.ARBITER_REV，各书从 row_segment 起过期",
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.ruled_blank"):
-        "空表格页记空（ruled_blank，2026-12-31，缺省开）：只在同页 ≥3 列墨占比都极低、整列只有横格线时起作用；没写键的书不进参数 dump、不判过期；"
-        "显式写 true 的书 dump 带 ruled_blank_rev（seg.ruled_blank.RULED_BLANK_REV），改判据须升这个号",
+        "空表格页记空（2026-12-31）：只在同页 ≥3 列墨占比都极低、整列只有横格线时起作用；"
+        "改判据须升 seg.arbiter.ARBITER_REV，各书从 row_segment 起过期",
     ("open_guji_cv.steps.column_warp", "open_guji_cv.seg.head_extend"):
         "只在 head_extend>0 时把抬头列窗口上界再上提（cv ae3122a，WYG 汉书02线 P0-B，缺省 0＝关，参数缺省被 pop 出 dump，故关时产物逐字节不变，已登 code_equiv）；"
         "开着时参数 dump 带 head_extend_rev（seg.head_extend.HEAD_EXTEND_REV，cv d114f75），改上提判据须升这个号才让开了的书判过期",

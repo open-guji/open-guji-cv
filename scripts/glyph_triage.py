@@ -21,7 +21,7 @@ import json, sqlite3, sys
 import cv2, numpy as np
 import opencc
 from open_guji_cv.clustering.glyph_db import _unpng
-from open_guji_cv.clustering.glyph_selfcheck import load_findings, decisions
+from guji_manager.clustering.glyph_selfcheck import load_findings, decisions
 from open_guji_cv.clustering.candidates import RapidOcrSource
 from open_guji_cv.clustering.cnn_candidates import shared as cnn_shared
 from open_guji_cv.clustering.variants import VariantMap
@@ -32,7 +32,7 @@ sem = lambda c: vm.semantic(c) if c else c
 cc = opencc.OpenCC("s2t")
 db = glyph_db_path()
 c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-from open_guji_cv.clustering.glyph_ledger import _v1_sources  # noqa: E402
+from guji_manager.clustering.glyph_ledger import _v1_sources  # noqa: E402
 V1_IDS = _v1_sources(c)            # 仍是 idx 坐标的 v1 刻例（重键过的已是格号，不再 +1）
 meta, rows = load_findings()
 dec = decisions()

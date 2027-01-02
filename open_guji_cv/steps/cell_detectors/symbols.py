@@ -37,7 +37,8 @@ def circle_shape(ink, *, in_band_min: float = 0.90, center_max: float = 0.02,
 
     ①墨外框宽高比 0.70–1.45；②以墨质心为圆心、墨到圆心的平均半径 r 为准，环带 [0.7r,1.3r] 内的墨占全部墨 ≥ `in_band_min`（圈外无别的字或大块噪点）；
     ③圆心附近（< 0.45r）墨占比 ≤ `center_max`（空心）；④环带内 36 个角格有墨的占比 cov：≥ `ring_cov` ring，≥ `broken_cov` broken_ring。
-    `round_max`>0（方圆判据）时：闭合圈要白化外缘半径比 < round_max；断口圈仍须 in_band≥0.90、center≤0.02（放宽粗圈只给闭合圈）。"""
+    `round_max`>0（方圆判据）时：闭合圈要白化外缘半径比 < round_max；断口圈仍须 in_band≥0.90、center≤0.02（放宽粗圈只给闭合圈），
+    且墨外框四角没有墨（同闭合圈的 `corner` 门槛；开口的「凵」「𠙴」底边两角有墨，康熙 05 曾放成 ○，CV4 2027-01-01）。"""
     import numpy as np
     h, w = ink.shape
     f: dict = {"w": int(w), "h": int(h)}
@@ -67,8 +68,10 @@ def circle_shape(ink, *, in_band_min: float = 0.90, center_max: float = 0.02,
                 return "other", f
         return "ring", f
     if cov >= broken_cov:
-        if round_max > 0 and (in_band < 0.90 or center > 0.02):
-            return "other", f
+        if round_max > 0:
+            f["corner"] = round(_corner_frac(ys, xs), 3)
+            if in_band < 0.90 or center > 0.02 or f["corner"] > _CIRCLE_CORNER_MAX:
+                return "other", f
         return "broken_ring", f
     return "other", f
 

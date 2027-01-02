@@ -655,7 +655,10 @@ class CellShrinkStep(Step):
                     tight_bbox = None
             cell_type = inst.cell_type
             # 职名列的框屑 Step3 已剥掉（impl/keben/roster_segment._denoise），首格就是字，不再猜框条
-            frame_bar = "roster" not in cc.flags and _is_raised_frame_bar(slot, cell_type, bbox, cc)
+            # 人钉列（格网链 manual_cells 旗、free 链按列钉子）里的格是人定的，任何情况下不按框条记空
+            frame_bar = ("roster" not in cc.flags and "manual_cells" not in cc.flags
+                         and _is_raised_frame_bar(slot, cell_type, bbox, cc, img)
+                         and not ("free" in cc.flags and _free_pinned(ctx.book.id, page, cc.col)))
             if frame_bar:
                 cell_type, has_patch = "empty", False
             # 單行小注整格里只有书名框上沿（细、扁、撑满整格）：scratch_empty 开时记空（殿本第3册 37:2 格2）
@@ -1111,3 +1114,9 @@ def _roster_crops(book: str, page: int, cc: ColumnCells, img: np.ndarray,
             inst.tight_box = tuple(float(v) for v in tight)   # 产物 bbox 贴墨：padding 外扩会把钉框外的版框黑带框进来
         out.append((inst, patch))
     return out
+
+
+def _free_pinned(book: str, page: int, col: int) -> bool:
+    """free 链这一列有没有按列钉子（只在要按框条记空时才读裁决库）。"""
+    from ..feedback.free_pins import resolved_free_pins
+    return (page, col) in resolved_free_pins(book)

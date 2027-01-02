@@ -18,10 +18,13 @@ from ..products.kinds.recog import PageAlignRef
 
 
 def _opt(ctx: RunContext, kind: str, page: int):
-    """可选上游：缺了就 None，不炸——OCR 要引擎、上下文要语料，都可能没有。"""
+    """可选上游：缺了就 None，不炸——OCR 要引擎、上下文要语料，都可能没有。
+
+    只认「没有这份产物」（文件不在、本管线没有这一步）；产物在却读不出来（坏 JSON、不合 schema）照常报错，
+    不然这页会当成没有整理本／OCR／上下文悄悄定下去。"""
     try:
         return ctx.product(kind, page)
-    except Exception:
+    except (FileNotFoundError, KeyError):
         return None
 
 

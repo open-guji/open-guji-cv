@@ -27,7 +27,7 @@ import open_guji_cv.steps  # noqa: F401  —— 注册全部 Step
 from open_guji_cv.core.step import STEPS
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from code_deps_registry import EXISTING_GAPS, NOT_IN_FP, PENDING_CV  # noqa: E402
+from code_deps_registry import EXISTING_GAPS, NOT_IN_FP, PENDING_CV, SPLIT_PARTS  # noqa: E402
 
 #: 框架层，进指纹的是 Step 本身对它们的用法，不单列。`open_guji_cv.cv_root` 只给仓根路径（cv #2263，GUJI_CV_ROOT），
 #: 读到的 config／models 文件内容另有参数或 sha 进指纹，不按模块列（列进 NOT_IN_FP 会在 cv 未合前因「已不 import」红）
@@ -35,6 +35,12 @@ _FRAMEWORK = ("open_guji_cv.core", "open_guji_cv.products", "guji_manager.format
               "open_guji_cv.cv_root")
 
 def _imports(mod_name: str) -> set[str]:
+    """模块 import 的本仓模块；Step 拆出去的零件（`SPLIT_PARTS`）的 import 并进来。"""
+    parts = SPLIT_PARTS.get(mod_name, ())
+    return set().union(_own_imports(mod_name), *(_own_imports(p) for p in parts)) - {mod_name}
+
+
+def _own_imports(mod_name: str) -> set[str]:
     mod = importlib.import_module(mod_name)
     path = Path(inspect.getsourcefile(mod))
     pkg = mod_name if path.name == "__init__.py" else mod_name.rpartition(".")[0]
@@ -98,3 +104,9 @@ def test_not_in_fp_entries_are_live():
             print(f"⚠ 跳过 {m} → {i}：登在 PENDING_CV（{PENDING_CV[(m, i)]}），当前 cv 里还没有；cv 发版后请删这条登记")
             continue
         assert i in _imports(m), f"{m} 已不 import {i}，删掉这条 NOT_IN_FP"
+
+
+def test_split_parts_are_in_code_deps():
+    deps = {type(st).__module__: set(st.spec.code_deps) for st in STEPS.values()}
+    for m, parts in SPLIT_PARTS.items():
+        assert set(parts) <= deps[m], f"{m} 拆出去的零件没进 code_deps：{set(parts) - deps[m]}"

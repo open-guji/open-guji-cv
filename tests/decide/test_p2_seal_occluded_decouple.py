@@ -37,7 +37,7 @@ def test_verified_seal_lane_exempts_occluded_but_keeps_other_vetoes():
         sig = cs.extract_cell_signals(rec, cstate_rec=cs_occ)
         assert "risk:occluded" in sig.risks
         assert "sup:seal_lane_verified" in sig.supports
-        res = ap.decide_admit(sig, mode="engine", current_admit=True, current_char="漢", current_channel="seal")
+        res = ap.decide_admit(sig, current_admit=True, current_char="漢", current_channel="seal")
         assert res.admit is True and "occluded" in res.overridden_risks
 
     # 2. Unverified / opaque occluded cell (no lane_seal) -> still HARD_VETO hold:occluded
@@ -54,7 +54,7 @@ def test_verified_seal_lane_exempts_occluded_but_keeps_other_vetoes():
     )
     sig_raw = cs.extract_cell_signals(rec_raw, cstate_rec=cs_occ)
     assert "sup:seal_lane_verified" not in sig_raw.supports
-    res_raw = ap.decide_admit(sig_raw, mode="engine", current_admit=False, current_char="漢")
+    res_raw = ap.decide_admit(sig_raw, current_admit=False, current_char="漢")
     assert res_raw.admit is False and res_raw.reason_code == "hold:occluded"
 
     # 3. Verified lane_seal with seal_channel_guard -> still blocked by seal_channel_guard
@@ -71,7 +71,7 @@ def test_verified_seal_lane_exempts_occluded_but_keeps_other_vetoes():
     )
     res_guard = ap.decide_admit(
         cs.extract_cell_signals(rec_guard, cstate_rec=cs_occ),
-        mode="engine", current_admit=True, current_char="漢", current_channel="seal",
+        current_admit=True, current_char="漢", current_channel="seal",
     )
     assert res_guard.admit is False and res_guard.reason_code == "hold:seal_channel_guard"
 
@@ -87,5 +87,5 @@ def test_verified_seal_lane_exempts_occluded_but_keeps_other_vetoes():
         )
         sig_bad = cs.extract_cell_signals(rec_bad, cstate_rec=cs_occ)
         assert "sup:seal_lane_verified" not in sig_bad.supports
-        res_bad = ap.decide_admit(sig_bad, mode="engine", current_admit=True, current_char="漢", current_channel="seal")
+        res_bad = ap.decide_admit(sig_bad, current_admit=True, current_char="漢", current_channel="seal")
         assert res_bad.admit is False

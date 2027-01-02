@@ -110,21 +110,22 @@ _DROP_IF_OFF: dict[str, tuple[str, ...]] = {
     "roster_seal_despeckle": (), "roster_seal_despeckle_near": (), "roster_seal_trim_extra": (), "roster_top_dash": (), "roster_em": (),
     "roster_title_anchor": (), "cover_tpl_dp": (), "layout_prior": ("layout_fingerprint",), "layout_slots_grow": (), "layout_gap_cols_empty": (),
     "layout_title_fit": (), "jiazhu_dense_rows": (), "roster_cols": (), "roster_grid_slots": (), "jiazhu_single_head": (),
-    "jiazhu_half_a": (), "nested_note_split": (), "layout_off_pages": (), "big_head": (), "arbiter": (), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
+    "jiazhu_half_a": (), "nested_note_split": (), "layout_off_pages": (), "big_head": (), "alt_nojz": (), "alt_cuts": ("alt_cuts_fingerprint",),
     "col_slots": ("col_slots_fingerprint", "col_slots_version"), "head_frag_fold": (),
     "layout_off_tol": (), "layout_off_always": (),
     "boundary_net": ("boundary_net_p",), "boundary_net_swap": (), "snap_cut": (),
     "cut_gap_guard": (), "cut_free_seam": (), "cut_gap_keep_glyph": (), "cut_white_row": (),
     "cut_glyph_line": (), "adopt_rel": (), "cut_blob_settle": (), "jiazhu_edge_trim": (), "page_map_overrides": (),
     "use_dzg_runs_spec": (), "end_cell_fix": (), "col_varpitch": (),
-    "jiazhu_seam_median": (),
 }
 #: 缺省开的开关：开着不进 dump。
 _DROP_IF_ON = ("layout_tail_empty", "page_map_expect",
                # 2026-12-21 改缺省开：开着不进 dump／指纹（指纹随之变，不登 code_equiv）；写 false 才进 dump，重建参数不落回缺省开
                "no_table_raise_guard", "roster_title_dp",
                # 2026-12-26 改缺省开（CV0 定，配 seed_admit_altcut.model_ref_only_pass 沿用主切法 match_ref 放行）：开着不进 dump／指纹
-               "alt_cells_first")
+               "alt_cells_first",
+               # 2027-01-01 改缺省开：指纹靠下面无条件记的 arbiter_rev 变（各书从 row_segment 起过期）；写 false 才进 dump
+               "arbiter")
 #: 等于缺省值就去键。
 _DROP_IF_DEFAULT: dict[str, object] = {
     "jiazhu_pair_wide_aspect": 0.0, "nested_pair_gate": 0.0, "jiazhu_cut_cost": 0.0, "row_pitch": "uniform",
@@ -162,7 +163,6 @@ RAISE_TOL = 2.0                 # 格顶高出 border_top 超过这么多像素�
 DETECT_JIAZHU = True            # 认雙行小注段并拆 a/b（关了整列按正文切）
 SEAM_BAND = 20                  # 折线切分走廊半宽；0 = 关（seg/seam.py）
 DETECT_BOTTOM_BAR = True        # 列里还躺着下版框线时下界改用它（row_boundaries.find_bottom_frame_bar）
-JIAZHU_SEAM_PRIOR = 0.0         # 夹注缝列先验容差（0＝关，原缺省）
 JIAZHU_TAIL_WIDEN = 0.0         # 单字尾 a 格左缘放宽（0＝关，原缺省）
 
 
@@ -465,9 +465,9 @@ class RowSegmentParams(BaseModel):
     #: 书级开关；False＝关（缺省，不进参数哈希，关时产物逐字节不变）。
     #: **适用范围（CV2 2026-12-21，用户令「要么通用缺省开，要么放套书层并写清适用哪类书」）：只康熙字典（大字头并格）用；别的书没有大字头，开了会把正常大字并格；放康熙字典书层。**
     big_head: bool = False
-    #: **统一裁判**（2026-12-31 CV2，`seg/arbiter`；影子阶段，任何书、组都先不开）：有整理本格位的列，所有候选格网用一个代价挑，
-    #: 盖过现行那串改判。关着不进 dump。量法与过关条件见 `doc/design/切分结构评估-2026-12-31.md`。
-    arbiter: bool = False
+    #: **统一裁判**（2026-12-31 CV2，`seg/arbiter`；2027-01-01 起**缺省开**，各书不用写）：有整理本格位的列，所有候选格网用一个代价挑，
+    #: 盖过现行那串改判；题署列隔着空位的分段重排字间线。没有整理本格位的正文列照旧。写本、刻本都量过，见 `doc/design/切分结构评估-2026-12-31.md` 第八节。
+    arbiter: bool = True
     #: **列端吸收／补格 Rule A**（2026-12-28，WYG 晋书钉归因 `sim.py`；`seg/end_absorb.plan_end_cell_fix`）：
     #: 对无抬头、非空全为整宽 `char` 的纯正文列，首末格框外连续墨 e ∈ [0.25h, 1.3h] 时，
     #: 若 h+e+3 ≤ 1.45×字距则吸收延框；否则若 e ≥ 0.5×字距则在首格前／末格后补一格（高约 1 字距）。
@@ -482,23 +482,6 @@ class RowSegmentParams(BaseModel):
     #: 只改原本报错的列，其余列逐字节不变。2026-11-30 起缺省开（CV0 定；四书 cut-2d A/B 指标全同）。没写的书与写 false 的书
     #: 不进参数哈希（不过期）；书层显式写 true 才进哈希——有空栏列要重切的册写 true 让它过期。
     blank_column_grid: bool = True
-    #: **末格框线列重排**（2026-12-29，SCADA 三史字块格高离群／对位串错，`seg/tail_frame.py`）：末格只框住下版框线、其余格全满、
-    #: 格位表（整理本）却说末格有字的列，一定少分了一格——要么整列下滑丢了列首字，要么两字并一格（三史 66 列逐列看图全错）。
-    #: 格数不变，按首末墨重排，劈字＋格高不匀不许变多；排不出更好的只打旗 `tail_frame_left`。
-    #: 缺省开；没写键的书、写 false 的书不进参数哈希（不过期），书层显式写 true 才进哈希并带 `tail_frame_rev`。
-    tail_frame_regrid: bool = True
-    #: 空表格页（2026-12-31，SCADA 汉书对位串错，`seg/ruled_blank.py`）：整页只有画好的横格、没有字，横格线被切成一串「一」
-    #: （汉书 11:175 全页 53 个假字）。横格线穿过界行连到邻列、字的横画出不了本列，据此把这种列整列记空。同页 ≥3 列才查。
-    #: 缺省开；没写键的书不进指纹、不判过期。
-    ruled_blank: bool = True
-    #: 图和整理本错开一列（2027-01-01，SCADA 三史「夹注并成正文格」，`seg/col_shift.py`）：切字前看整页，格位表挪一列明显更对得上图
-    #: 就挪过来用（列旗 `layout_col_shift`）；人钉的 `row_offset` 换图后过了期的也一样核。看不出来（整页满行正文）不动。
-    #: 缺省开；没写键的书不进指纹、不判过期。
-    layout_col_check: bool = True
-    #: 量不出净缝的夹注格，中缝再核一遍（2027-01-01，SCADA 三史「夹注半格宽」，`impl/keben/jiazhu_split.settle_forced_center`）：
-    #: 去掉版框横线、离正中越远代价越大，免得缝落进左右结构字的部首缝（「師」「故」劈成两半）。明显更好才挪。
-    #: 缺省开；没写键的书不进指纹、不判过期。
-    jiazhu_forced_settle: bool = True
     #: **切点修整串一键开**（2026-11-18 A22 统一优化 U2）：史記 r76–r80 定下、脉经照抄的五个切点开关一组开，
     #: 没单写的项取 `CUT_REPAIR` 里的值（单写了的照单写的）。2026-11-30 起缺省开（CV2 切字开关盘点）；书层写 false 关，开关本身不进参数哈希（展开的各项进）。
     cut_repair: bool = True
@@ -515,11 +498,6 @@ class RowSegmentParams(BaseModel):
     #: 只在现选有坏格或穿字、且新候选四项打分 `(坏格, 劈字, 格高不匀, 穿字)` 都不比现选差（至少一项严格更好）时才替换。
     #: 缺省 `False`＝不进参数 dump、零指纹影响；开着时 dump 带 `varpitch_rev`（`VARPITCH_REV`）。
     col_varpitch: bool = False
-    #: **夹注缝按列中位缝校正**（×列距，缺省 0＝关，建议 0.1；`impl/keben/jiazhu_split.seam_prior_snap`）：某格的缝离本列中位缝超过它、
-    #: 原缝压墨、中位缝旁有更干净的缝时挪过去。治「缝落进左右结构字的部首缝」（於｜竹 切成 於左｜於右竹）。
-    #: 前身 `jiazhu_seam_prior` 12-26 因零册覆写退役（当时没有哪册开过，不是量过无效）；12-29 三史 SCADA 夹注未决里约半数是这类真错，换名接回。
-    #: 开着才进参数 dump。
-    jiazhu_seam_median: float = 0.0
     #: **不认小注的备选**（2026-11-19 脉经，GUJI-774）：主切法认出雙行小注（有 jiazhu_a/b 格）的列，另按同样格网、
     #: 不认雙行小注再切一份放进 `alt_columns`，下游照 `alt_cut` 的路按列挑。起因：脉经左右结构的大字（則何肺脉眩瞤）
     #: 中间有白缝，被认成雙行小注劈成 a/b（第 1 册 4 段、2–6 册数十段）；几何量（墨高、缝宽、连通体）和真小注重叠分不开，
@@ -723,26 +701,6 @@ class RowSegmentParams(BaseModel):
             # 写 false 的只在算指纹时去键：普通 dump 留着，重建参数时才不会落回缺省开。
             if self.blank_column_grid or hashing:
                 d.pop("blank_column_grid", None)
-        if "tail_frame_regrid" in self.model_fields_set and self.tail_frame_regrid:
-            from ..seg.tail_frame import TAIL_FRAME_REV
-            d["tail_frame_rev"] = TAIL_FRAME_REV
-        elif self.tail_frame_regrid or hashing:      # 同 blank_column_grid：缺省开、没写键不过期；写 false 的普通 dump 留着
-            d.pop("tail_frame_regrid", None)
-        if "ruled_blank" in self.model_fields_set and self.ruled_blank:
-            from ..seg.ruled_blank import RULED_BLANK_REV
-            d["ruled_blank_rev"] = RULED_BLANK_REV
-        elif self.ruled_blank or hashing:            # 同 tail_frame_regrid
-            d.pop("ruled_blank", None)
-        if "layout_col_check" in self.model_fields_set and self.layout_col_check:
-            from ..seg.col_shift import COL_SHIFT_REV
-            d["layout_col_check_rev"] = COL_SHIFT_REV
-        elif self.layout_col_check or hashing:       # 同 tail_frame_regrid
-            d.pop("layout_col_check", None)
-        if "jiazhu_forced_settle" in self.model_fields_set and self.jiazhu_forced_settle:
-            from ..impl.keben.jiazhu_split import FORCED_SETTLE_REV
-            d["jiazhu_forced_settle_rev"] = FORCED_SETTLE_REV
-        elif self.jiazhu_forced_settle or hashing:   # 同 tail_frame_regrid
-            d.pop("jiazhu_forced_settle", None)
         if self.stroke_moves or hashing:
             d.pop("stroke_moves", None)       # 指纹走按页键（core/stroke_moves.token）；写 false 的普通 dump 留着，重建时不落回缺省开
         if self.jiazhu_net == "jiazhu_net_v3" or hashing:

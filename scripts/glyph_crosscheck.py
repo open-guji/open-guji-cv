@@ -21,7 +21,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from open_guji_cv.clustering.glyph_ledger import crosscheck  # noqa: E402
+from guji_manager.clustering.glyph_ledger import crosscheck  # noqa: E402
 from open_guji_cv.core.workspace import glyph_db_path  # noqa: E402
 
 

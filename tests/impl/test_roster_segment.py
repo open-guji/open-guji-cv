@@ -136,6 +136,13 @@ def test_page_level_em_from_isolated_big_glyphs():
 
 # ── Step3 分支 / 闸3 / Step4 ──────────────────────────────────────────────
 
+@pytest.fixture
+def judge_ok(monkeypatch):
+    """字间判官（小网，要 torch 与 R2 权重）一律答「是字间」：这里测的是职名列怎么切，统一裁判照缺省开着跑，不测网的分数。"""
+    from open_guji_cv.impl.keben import boundary_net
+    monkeypatch.setattr(boundary_net, "score", lambda name, gcol, ys, period: np.ones(len(ys), np.float32))
+
+
 def _chain(tmp_path, monkeypatch, roster: bool, through: str, grid: bool = False):
     params = {"row_segment": {"roster_pages": ["1"], **({"roster_grid_slots": True} if grid else {})}} if roster else {}
     book = make_book(expected_cols=4, chars_per_line=21, params=params)
@@ -151,7 +158,7 @@ def test_roster_branch_off_by_default_keeps_fixed_slot_dp(tmp_path, monkeypatch)
     assert {cc.n_body_slots for cc in out["cells"].columns if cc.ok} <= {20, 21}
 
 
-def test_roster_branch_counts_actual_glyphs_and_gate_does_not_reject(tmp_path, monkeypatch):
+def test_roster_branch_counts_actual_glyphs_and_gate_does_not_reject(tmp_path, monkeypatch, judge_ok):
     _, out = _chain(tmp_path, monkeypatch, roster=True, through="row_segment_gate")
     cols = {cc.col: cc for cc in out["cells"].columns}
     assert {c: cc.n_body_slots for c, cc in cols.items()} == {1: 3, 2: 7, 3: 12, 4: 5}  # 合成块无墨谷之外的结构，一块一字
@@ -162,7 +169,7 @@ def test_roster_branch_counts_actual_glyphs_and_gate_does_not_reject(tmp_path, m
     assert gm.admitted and all(c.admitted and not c.reject for c in gm.columns)
 
 
-def test_roster_cells_are_cropped_by_their_own_box_in_step4(tmp_path, monkeypatch):
+def test_roster_cells_are_cropped_by_their_own_box_in_step4(tmp_path, monkeypatch, judge_ok):
     _, out = _chain(tmp_path, monkeypatch, roster=True, through="cell_shrink")
     cells = {cc.col: cc for cc in out["cells"].columns}
     for col in out["char_index"].columns:
@@ -526,7 +533,7 @@ def test_grid_slots_one_per_cell_double_line_follows_grid_and_interleaved_order(
     assert grid_slots(inter, 0, 2100, 21)[0] == [2, 3, 3, 4, 4, 5, 5, 6]
 
 
-def test_roster_grid_slots_param_numbers_by_grid(tmp_path, monkeypatch):
+def test_roster_grid_slots_param_numbers_by_grid(tmp_path, monkeypatch, judge_ok):
     _, off = _chain(tmp_path / "off", monkeypatch, roster=True, through="row_segment")
     _, on = _chain(tmp_path / "on", monkeypatch, roster=True, through="row_segment", grid=True)
     for a, b in zip(off["cells"].columns, on["cells"].columns):

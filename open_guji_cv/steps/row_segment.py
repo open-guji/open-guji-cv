@@ -28,13 +28,15 @@ from ..seg.profile import frame_only_edge_cells as _frame_only_edge_cells, end_b
 from ..impl.keben.row_grid import fit_page_grids
 from ..seg.end_ink import END_FRAME_MARGIN, end_ink_rows
 from ..impl.keben import boundary_net as _bnet
+from ..seg import judge_grid as _jgrid
+from ..seg import seal_fit as _sfit
 from ..seg import arbiter as _arb    # 不进 code_deps：只在 `arbiter` 开着或记影子时调，改判据升 ARBITER_REV 让开了的书判过期
 from ..seg import big_head as _big_head    # 不进 code_deps：只在 `big_head` 开着时调，改它由 big_head_rev 让开了的书判过期
 from ..impl.keben.row_boundaries import slot_mask_from_occupied, _thin_bar, ROW_SPLIT_FLAG, YI_LISTEND_MAX_W, YI_LISTEND_MID
 from .row_segment_params import (  # noqa: E402,F401  —— 向后兼容 re-export
     ALT_CUT_REV, BIG_HEAD_MAX_ROWS, BIG_HEAD_MIN_W, COL_SLOTS_SOURCE_KEYS,
     CUT_REPAIR, DEFAULT_LAYOUT, DETECT_BOTTOM_BAR, DETECT_JIAZHU,
-    INK_THRESHOLD, JIAZHU_SEAM_PRIOR, JIAZHU_SEAM_SNAP, JIAZHU_TAIL_WIDEN,
+    INK_THRESHOLD, JIAZHU_SEAM_SNAP, JIAZHU_TAIL_WIDEN,
     MIN_INK_RATIO, PERIOD_FRAME_CHECK, RAISE_TOL, SEAM_BAND, SHORT_CELL_VETO, TALL_CELL_VETO,
     RowSegmentParams, StraddleMergeParams,
     _COVER_TPL_DEFAULTS, _DROP_IF_DEFAULT, _DROP_IF_OFF, _DROP_IF_ON,
@@ -920,7 +922,7 @@ def _blank_grid(RB, gc, n_slots: int, width: int):
 
 
 def _apply_ruled_blank(pc: PageCells, ctx, page: int, skip: set[int]) -> PageCells:
-    """空表格页（`ruled_blank`，判据见 `seg/ruled_blank`）：只有横格线的列整列记空。人钉的列（`skip`）与职名列不动。
+    """空表格页（判据见 `seg/ruled_blank`）：只有横格线的列整列记空。人钉的列（`skip`）与职名列不动。
 
     先看各列墨占比，疑似列不够就返回，不读原图——绝大多数页到此为止。"""
     from ..seg import ruled_blank as _ruled
@@ -963,7 +965,7 @@ def _apply_ruled_blank(pc: PageCells, ctx, page: int, skip: set[int]) -> PageCel
 
 
 def _check_col_shift(layout: dict, ctx, p, page: int, gate, n: int) -> tuple[dict, str]:
-    """整页错一列的格位表挪回来（`layout_col_check`，判据见 `seg/col_shift`）。返回（这一页用的表，说明）；不用挪时原样返回。"""
+    """整页错一列的格位表挪回来（判据见 `seg/col_shift`）。返回（这一页用的表，说明）；不用挪时原样返回。"""
     from ..seg import col_shift as cs
     from .row_segment_pagemap import page_shifts
     got = page_shifts(ctx.book.id, page, layout, _pm_pins(p) if p.page_map == "pins" else "",
@@ -1507,8 +1509,6 @@ class _ColumnCut:
             **({"nested_note": True} if p.nested_note_split and p.jiazhu_net else {}),
             **({"forced_jz_net_veto": True} if _forced_jz_net_veto else {}),
             **({"jiazhu_seam_snap": _jiazhu_seam_snap} if _jiazhu_seam_snap else {}),
-            **({"jiazhu_forced_settle": True} if p.jiazhu_forced_settle and "jiazhu_forced_settle" in pg._sig else {}),
-            **({"jiazhu_seam_prior": p.jiazhu_seam_median} if p.jiazhu_seam_median else {}),
             **({"jiazhu_cut_w": p.jiazhu_cut_cost} if "jiazhu_cut_w" in inspect.signature(segment_column).parameters else {}),
             **({"trim_tail": bool(final)} if "trim_tail" in inspect.signature(segment_column).parameters else {}),
             **({"lam": lam} if lam is not None else
@@ -1754,6 +1754,7 @@ class _ColumnCut:
             self.scores = [big if "layout_shift" in c[4] else self.scores[i_] for i_, c in enumerate(self.cands)]
         self.stained = not self.inkcut and self.in_seal is not None and _under_stain(
             seals, mapper, self.gc.content_x or (0, self.img.shape[1]), self.gc.border_top, gate.period)
+        self.sealed = self.stained                       # `stained` 后面会因「按印外的字挑」改回 False，裁判要的是有没有印
 
     def _pick_under_seal(self) -> None:
         """大印压着列首的列：取等距格网（印外劈字太多时 `self.best` 留 None，交给 `_pick`）。"""
@@ -1924,6 +1925,9 @@ class _ColumnCut:
             occ_f = {s for s in occ if s < n}
             if len(occ) - len(occ_f) <= 1:
                 out.append((self._try(n - 1, (0, self.top_slack) + self._lkw(self.lay, occ_f, n - 1, 0)), 0, self.top_slack, occ_f, "minus_one", n - 1))
+            occ_m = {s - 1 for s in occ if s > 1}             # 同样少一格，少的是前面的：后面的字、夹注都往上挪一格
+            if self.lay.get("notes") and min(occ, default=0) == 1:
+                out.append((self._try(n - 1, (0, self.top_slack) + self._lkw(_shift_lay(self.lay, -1), occ_m, n - 1, 0)), 0, self.top_slack, occ_m, "minus_one（表前移）", n - 1))
         if n < (pg.n_body or 0) + 1:
             out.append((self._try(n + 1, (0, gc.top_slack, {}, None, None)), 0, gc.top_slack, occ, "layout_off（多一格）", n + 1))
         out = [c for c in out if c[0] is not None]
@@ -1934,38 +1938,52 @@ class _ColumnCut:
     def _arbitrate(self) -> None:
         """统一裁判（`seg/arbiter`）：现有候选加 `_more_grids`，一个代价挑。先精修再打分：粗分最好的几套带折线与判官重切后再比。
 
-        `arbiter` 关着只记影子（`pg.trace`），不动任何会进产物的东西。大印压着列首的列弃权（印泥会当成墨）。"""
+        `arbiter` 关着只记影子（`pg.trace`），不动任何会进产物的东西。大印压着列首的列去了印泥再量（不然印泥会当成墨）。"""
         pg = self.pg
         legacy = self.best
         base_occ = self.cands[0][3]
+        notes = len({*self.lay.get("notes", ()), *self.lay.get("half", ())} & base_occ) if self.lay else None
         pool = [(*c[:5], self.n_body_col) for c in self.cands] + self._more_grids()
-        ink = _arb.Ink(self.img, pg.gate.period, INK_THRESHOLD,
-                       judge=lambda ys: _bnet.score(_arb.JUDGE_NET, self.img, ys, pg.gate.period))
-        rough = [_arb.cost(ink, c[0].cells, base_occ)[0] for c in pool]
-        order = sorted(range(len(pool)), key=lambda i: (rough[i], i))
+        look = _despeckle(self.img, _arb.STAIN_K, INK_THRESHOLD) if self.sealed else self.img      # 大印下的列先去印泥再打分
+        ink = _arb.Ink(look, pg.gate.period, INK_THRESHOLD,
+                       judge=lambda ys: _bnet.score(_arb.JUDGE_NET, look, ys, pg.gate.period))
         kept = list(self.bnet_flags)
+        rough: list[float] = []
         done, fine, seen = {}, {}, set()
-        for i in [legacy, *order]:                       # 现行选的先精修；它已经够好就不比了（精修要跑字主网，贵）
+
+        def refine(i: int) -> bool:
             key = tuple((c_.slot, c_.kind, c_.sub, round(c_.y0), round(c_.y1)) for c_ in pool[i][0].cells)
-            if key in seen or len(done) > _arb.FINALISTS:
-                continue
+            if key in seen:
+                return False
             seen.add(key)
             done[i] = self._finalize(pool[i][0])
-            fine[i] = _arb.cost(ink, done[i].cells, base_occ)
-            if i == legacy and fine[i][0] <= _arb.GOOD_ENOUGH:
-                break
-        for i in [i for i in done if i != legacy]:       # 各有好坏的按段拼，拼出来的照样精修、照样比
-            mix = self._stitched(ink, pool[legacy], done[legacy], pool[i], done[i], base_occ)
-            if mix is not None:
-                pool.append(mix)
-                rough.append(_arb.cost(ink, mix[0].cells, base_occ)[0])
-                done[len(pool) - 1] = self._finalize(mix[0])
-                fine[len(pool) - 1] = _arb.cost(ink, done[len(pool) - 1].cells, base_occ)
+            fine[i] = _arb.cost(ink, done[i].cells, base_occ, notes)
+            return True
+
+        def add(c: tuple) -> int:
+            pool.append(c)
+            rough.append(_arb.cost(ink, c[0].cells, base_occ, notes)[0])
+            return len(pool) - 1
+        rough[:] = [_arb.cost(ink, c[0].cells, base_occ, notes)[0] for c in pool]
+        refine(legacy)                                   # 现行选的先精修；它已经够好就不比了（精修要跑字主网，贵）
+        if fine[legacy][0] > _arb.GOOD_ENOUGH:
+            heat = {}
+            for i, c in enumerate(list(pool)):           # 每套再让判官整列重排一遍线（`seg/judge_grid`）；同一套的排前排后只进一个，决赛才有不同的切法
+                new = self._relined(ink, c)
+                j = None if new is None else add(new)
+                heat[i if j is None or rough[i] <= rough[j] else j] = True
+            for i in sorted(heat, key=lambda i: (rough[i], i)):
+                if len(done) > _arb.FINALISTS or min(v[0] for v in fine.values()) <= _arb.GOOD_ENOUGH:
+                    break
+                refine(i)
+            top = min(fine, key=lambda i: (fine[i][0], i))
+            if top != legacy and fine[top][0] > _arb.GOOD_ENOUGH:       # 各有好坏的按段拼，拼出来的照样精修、照样比
+                mix = self._stitched(ink, pool[legacy], done[legacy], pool[top], done[top], base_occ, notes)
+                if mix is not None:
+                    refine(add(mix))
         self.bnet_flags[:] = kept
         pick = min(fine, key=lambda i: (fine[i][0], i))
         if fine[legacy][0] - fine[pick][0] < _arb.MARGIN:
-            pick = legacy
-        if self.stained:
             pick = legacy
         if pg.trace is not None:
             pg.trace.append({"col": self.gc.col, "rev": _arb.ARBITER_REV, "legacy": legacy, "pick": pick, "stained": bool(self.stained),
@@ -1988,12 +2006,12 @@ class _ColumnCut:
             self.base = dict(self.base, n_body_slots=n)
         self.prior_flags.append(f"{_arb.FLAG}：{pool[legacy][4] or '原表'} {fine[legacy][0]} → {why or '原表'} {min(v[0] for v in fine.values())}")
 
-    def _stitched(self, ink, a: tuple, fa, b: tuple, fb, occ: set) -> tuple | None:
+    def _stitched(self, ink, a: tuple, fa, b: tuple, fb, occ: set, notes: int | None) -> tuple | None:
         """候选 `a`、`b`（精修后 `fa`、`fb`）按段拼成一套新候选；格数或抬头不同、没得拼、切不出来都返回 None。"""
         ex = getattr(a[0], "_explore", None)
         if ex is None or a[5] != b[5] or a[1] != b[1]:
             return None
-        lines = _arb.stitch(ink, (fa.boundaries, fa.cells), (fb.boundaries, fb.cells), occ)
+        lines = _arb.stitch(ink, (fa.boundaries, fa.cells), (fb.boundaries, fb.cells), occ, notes)
         res = self._try(ex[0], ex[1], bounds=lines) if lines is not None else None
         if res is None:
             return None
@@ -2001,6 +2019,20 @@ class _ColumnCut:
         if j is not None:
             self._junk(res, *j)
         return (res, *a[1:4], f"{a[4]}＋分段", a[5])
+
+    def _relined(self, ink, c: tuple) -> tuple | None:
+        """候选 `c` 格数不变、整列重排格线，成一套新候选；没得挪、切不出来返回 None。"""
+        src = getattr(c[0], "_explore", None)
+        if src is None:
+            return None
+        lines = _jgrid.propose(ink, list(c[0].boundaries), c[0].cells, ink.judge)
+        res = self._try(*src[:2], bounds=lines) if lines is not None else None
+        if res is None:
+            return None
+        j = getattr(c[0], "_junk", None)
+        if j is not None:
+            self._junk(res, *j)
+        return (res, *c[1:4], f"{c[4]}＋判官排线", c[5])
 
     def _adopt(self) -> None:
         """采用中选的候选，记旗。"""
@@ -2074,7 +2106,7 @@ class _ColumnCut:
         gate, p = pg.gate, pg.p
         self.r_explore = getattr(self.r, "_explore", None)       # 主切法试切时的参数（`alt_k` 的 judge／nojudge 备选照着重切）
         self.r = self._finalize(self.r)
-        if p.tail_frame_regrid and self.occ_tab and self.lay_cuts is None and not self.human_col and self.auto_slots is None \
+        if self.occ_tab and self.lay_cuts is None and not self.human_col and self.auto_slots is None \
                 and self.slot_override is None and self.hr_verdict is None and self.r_explore is not None:
             from ..seg import tail_frame as _tf
             g_tf = self.img if self.img.ndim == 2 else self.img.mean(axis=2)
@@ -2591,7 +2623,7 @@ class RowSegmentStep(Step):
                              "先跑 scripts/dzg_import.py map 与 scripts/dzg_layout.py 补这一册；"
                              "确实不要先验的书在书 yaml 写 params.row_segment.layout_prior: \"\"")
         col_shift_note = ""
-        if p.layout_col_check and p.page_map != "off" and layout:
+        if p.page_map != "off" and layout:
             layout, col_shift_note = _check_col_shift(layout, ctx, p, page, gate, n_body)
         # 书级钩子（2026-11-10 搬出共用 Step）：雙行小注（`impl/keben/jiazhu_step`）、大印下剔印泥（`impl/keben/seal_ink`）。
         # 缺省实现什么都不做；史記书仓 code/ 覆盖。
@@ -2666,8 +2698,7 @@ class RowSegmentStep(Step):
                 pairs = [t for t in pairs if t[0] not in manual and t[2] not in manual]
             pc = _apply_straddle(pc, pairs)
         pc = _apply_end_absorb(pc, ctx, p, page, wins, set(manual))
-        if p.ruled_blank:
-            pc = _replace(_apply_ruled_blank(pc, ctx, page, set(manual)))
+        pc = _replace(_apply_ruled_blank(pc, ctx, page, set(manual)))
         pc = _replace(_apply_manual_cells(pc, manual, gate, wins, geoms=_page_manual_geom(ctx.book.id, page) if manual else None,
                                           img_of=lambda c_: ctx.image("column_image", column_key(page, c_)), ink_threshold=INK_THRESHOLD,
                                           nogeom=p.manual_nogeom, book=ctx.book.id, follow_window=False,
@@ -2862,6 +2893,7 @@ class RowSegmentStep(Step):
                     s[0] < max(x for x, _ in qs) and min(x for x, _ in qs) < s[2] for s in seals):
                 sealed.add(cc.col)
         pr = p
+        fit_only: set[int] = set()
         if not p.roster_seal_despeckle:
             trial: set[int] = set()
             if p.roster_title_dp and sealed:
@@ -2870,6 +2902,9 @@ class RowSegmentStep(Step):
                 # 按去印点（k=3）试切一次；去印点后切出残点格、格数≠字数、列端是印边残点的由 `_run_roster` 退回格网（原有的闸）。
                 # 格网切格数本来＝字数的列不动（几何本就没毛病，免得动了人裁过的格）。
                 trial = _sealed_title_trial(pc, sealed, refs or {})
+                if p.arbiter:       # 格数碰巧对的也可能切在字里（漢書 02:2:3「臺」）：能按字数摆出字框的才换，见下
+                    fit_only = {c for c in sealed - trial if _ref_count((refs or {}).get(c)) >= 2}
+                    trial = trial | fit_only
             cols -= sealed
             sealed = trial
             cols |= trial
@@ -2879,6 +2914,9 @@ class RowSegmentStep(Step):
             return pc
         got = {cc.col: cc for cc in self._run_roster(ctx, pr, page, gate, wins, only=cols,
                                                      despeckle=sealed).columns if cc.ok}
+        for c in fit_only & set(got):
+            if "roster_seal_fit" not in got[c].flags:
+                del got[c]
         if p.roster_title_dp:
             got = self._title_col_guard(ctx, p, page, gate, wins, pc, got, refs or {}, sealed, header_cols, hkw)
         for c in sealed & set(got):
@@ -3006,6 +3044,21 @@ class RowSegmentStep(Step):
                 rc.flags = [*rc.flags, f"guanxian_cut_uncertain:{got.why}"]
 
     # ── 职名页分支 ────────────────────────────────────────────────────
+    @staticmethod
+    def _seal_fit_col(ctx: RunContext, p: RowSegmentParams, page: int, gate: GateManifest, mapper, img, n: int, cleaned: bool):
+        """大印压着的题署列按整理本字数 `n` 摆字框；不归它管（没开 arbiter、字数不明、没压大印）或摆不出时返回 None。"""
+        if not p.arbiter or n < 2 or mapper is None or img is None:
+            return None
+        per = float(gate.period or 0)
+        x0, y0, x1, y1 = mapper.bbox_tr(0, 0, img.shape[1], img.shape[0])
+        over = [b for *b, mask in _page_seals(ctx, page, halftone=False)
+                if mask is None and min(x1, b[2]) - max(x0, b[0]) > 0.5 * (x1 - x0)]
+        if not over:
+            return None
+        # 印的下边在列图上的位置：列图是竖直拉正过的，按页坐标的比例换过来
+        bottom = (max(b[3] for b in over) - y0) / max(1.0, y1 - y0) * img.shape[0]
+        return _sfit.fit(img, n, per, lambda im: lambda ys: _bnet.score(_arb.JUDGE_NET, im, ys, per), bottom + 0.1 * per, cleaned)
+
     def _run_roster(self, ctx: RunContext, p: RowSegmentParams, page: int,
                     gate: GateManifest, wins: PageWindows, only: set[int] | None = None,
                     despeckle: set[int] | None = None, chen_fallback: bool = False,
@@ -3028,6 +3081,7 @@ class RowSegmentStep(Step):
         admitted = [gc for gc in gate.columns if gc.admitted
                     and (only is None or gc.col in only)]
         imgs = [(ctx.image("column_image", column_key(page, gc.col)), gc.content_x) for gc in admitted]
+        raw_img = {gc.col: im for gc, (im, _cx) in zip(admitted, imgs)}
         despeckle = despeckle or set()
         if despeckle:
             seals_d = _page_seals(ctx, page)
@@ -3112,13 +3166,19 @@ class RowSegmentStep(Step):
             in_seal = None if (gc.col in despeckle or keep_seal) else _in_seal(seals, mapper, col_img[gc.col], INK_THRESHOLD)
             if in_seal is not None:
                 rc.items = [it for it in rc.items if not in_seal(it)]
-            if gc.col in despeckle and p.roster_seal_trim_extra:
+            # 大印压着、整理本字数已知的题署列：按字数一次摆齐所有字框（`seg/seal_fit`），摆不出才走下面原来的去印点
+            fitted = self._seal_fit_col(ctx, p, page, gate, mapper, raw_img[gc.col], _ref_count(ref_of.get(gc.col)),
+                                        bool(wins.seal_cleaned))
+            if fitted:
+                rc.items = [_impl("roster_segment").RosterItem(y0=a, x0=l, y1=b, x1=r) for a, l, b, r in fitted]
+                rc.flags = ["roster_seal_fit"]            # 原来那些旗说的是被换掉的切法
+            if gc.col in despeckle and p.roster_seal_trim_extra and not fitted:
                 # 去印点后多切出的残点格（墨不到全列中位一半）先去掉，凑到整理本字数再过下面的闸
                 # （02/04/06 册 p2「漢太史令司馬遷撰」8 字切成 9–12 格，多的都是印泥残点）
                 extra = len(rc.items) - _ref_count(ref_of.get(gc.col))
                 if 0 < extra <= p.roster_seal_trim_extra and _ref_count(ref_of.get(gc.col)) > 0:
                     rc.items = _trim_low_ink(rc.items, col_img[gc.col], extra, INK_THRESHOLD) or rc.items
-            if gc.col in despeckle and not (_despeckled_ok(rc.items, col_img[gc.col], INK_THRESHOLD)
+            if gc.col in despeckle and not fitted and not (_despeckled_ok(rc.items, col_img[gc.col], INK_THRESHOLD)
                                              and len(rc.items) == _ref_count(ref_of.get(gc.col))
                                              and not _seal_rim_residue(rc.items, col_img[gc.col], mapper, seals,
                                                                        INK_THRESHOLD)):
@@ -3127,6 +3187,10 @@ class RowSegmentStep(Step):
                 # （02 册 p2「宋」上一格是印上边的残点，整列配字错一位；「漢太史…」切成 12 格把「史」配给了「庫」）
                 out.append(ColumnCells(ok=False, n_body_slots=0, error="去印点后切出残点格", **base))
                 continue
+            if p.arbiter and not fitted and _jgrid.reline_items(                # 题署列的字间线也听判官的（字数不变）
+                    rc.items, col_img[gc.col],
+                    lambda per, im=col_img[gc.col]: lambda ys: _bnet.score(_arb.JUDGE_NET, im, ys, per), gc.content_x):
+                rc.flags = [*rc.flags, "roster_relined"]
             # 物理位：正文字各占一位；雙行按「右行第 i 字 ↔ 左行第 i 字」配对共占一位
             pos_of: list[int] = []
             gap_of: list[float | None] = []

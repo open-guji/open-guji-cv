@@ -880,7 +880,7 @@ def test_variant_form_snapshot_enrichment_via_callbacks():
 
 
 def test_resolved_nonchar_and_shift_ok_do_not_over_trigger():
-    """CI 回归（engine_tight）：shift_ok 豁免人裁、已定 blank_ink / seal+occluded 非字不误发阻断风险。"""
+    """CI 回归：shift_ok 豁免人裁、已定 blank_ink / seal+occluded 非字不误发阻断风险。"""
     # 1. human_unbound with shift_ok stays clear; without shift_ok still triggers
     r_hu_ok = AdmitRec(
         id="tbook:1:1:2",

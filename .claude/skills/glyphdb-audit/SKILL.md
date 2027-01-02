@@ -6,7 +6,7 @@ description: 刻本字形库体检——找出同字不相像的刻例（可能�
 # 字形库体检（glyphdb-audit）
 
 进库的每个字形都是后续匹配的证据，错一个毒一片。本 skill 定期体检一本书的字形库。
-判据与实现在 `open_guji_cv/clustering/glyph_selfcheck.py`（模块注释是单一事实源），
+判据与实现在 guji-manager `guji_manager/clustering/glyph_selfcheck.py`（模块注释是单一事实源），
 裁决的消费者已迁到 guji-manager：`guji_manager/feedback/glyph_audit.py`。
 
 **数据在哪（2026-10-19 写入切换后）**：字形真源在**中心库**，本机副本在数据目录
@@ -78,7 +78,7 @@ description: 刻本字形库体检——找出同字不相像的刻例（可能�
 
 ## 旧工具（只读参考）
 
-`scripts/audit_glyph_db.py`（`clustering/audit.py`，形离群＋竞争字＋OCR 异议，出 Artifact 审查页、
+`scripts/audit_glyph_db.py`（guji-manager `clustering/audit.py`，形离群＋竞争字＋OCR 异议，出 Artifact 审查页、
 `apply` 回收）是 09 月控制台体检 tab 之前的做法，结果不带库指纹、白名单 `audit_ok.json` 不进中心库。
 新体检一律走上面的流程；确要用旧脚本，跑 `PYTHONIOENCODING=utf-8 .venv/bin/python scripts/audit_glyph_db.py run --db <工作区>/output/glyph.db --out <工作区>/output/glyphdb_audit`，
 撤库后同样 `guji db sync`，不提交进 git。

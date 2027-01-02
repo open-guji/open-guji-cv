@@ -1775,8 +1775,19 @@ def simp_tie_hit(top: str | None, ch: str | None, s2t: dict) -> bool:
     return bool(top and ch and top != ch and s2t.get(top) == ch and ch not in s2t)
 
 
+def simp_ref_hit(top: str | None, ch: str | None, s2t: dict) -> bool:
+    """`ref_simp_tie_hold` 的另一向：放行字 `ch` 是整理本带进来的简体，库首位 `top` 恰是它的繁体（阙←闕、书←書）。
+    登记为异体的对（将／將）不算，归 `_variant_tie_pass`。"""
+    from .seed_admit_pick import is_variant_pair
+    return bool(top and ch and top != ch and s2t.get(ch) == top and not is_variant_pair(top, ch))
+
+
 def _simp_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coord: dict, canon=None) -> int:
-    """`SeedAdmitParams.ref_simp_tie_hold`（缺省开）：整理本字是繁体、库首位是它的简笔俗字（万→萬、与→與）时不放。→ 退回待审的格数。"""
+    """`SeedAdmitParams.ref_simp_tie_hold`（缺省开）：整理本字与库首位是简繁一对时不放，两向都管。→ 退回待审的格数。
+
+    - 整理本字是繁体、库首位是它的简笔俗字（万→萬、与→與）：`evidence.variant_tie.kind="simp"`；
+    - 整理本字是简体、库首位是它的繁体（阙←闕，不在 126 字强简体清单里的）：`kind="simp_ref"`。只退不换字：刻本、写本真有刻成
+      「楼」「灾」「緼」的，库里没有这个形时首位就是繁体，换了反而错。"""
     from ..utils.ref_script import s2t_table
     from .seed_admit_common import _parse_follow_ref
     s2t = s2t_table()
@@ -1797,7 +1808,8 @@ def _simp_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coor
             if m is None or not cands:
                 continue
             top, top_v = cands[0]
-            if not simp_tie_hit(top, ch, s2t):
+            kind = "simp" if simp_tie_hit(top, ch, s2t) else "simp_ref" if simp_ref_hit(top, ch, s2t) else None
+            if kind is None:
                 continue
             if frozenset((top, ch)) in carved or follow.get(ch) == top or (canon is not None and canon(top) == canon(ch)):
                 continue
@@ -1805,7 +1817,7 @@ def _simp_tie_pass(p: "SeedAdmitParams", out: list, mmap: dict, amap: dict, coor
             rec.admit, rec.channel, rec.provenance = False, None, ""
             rec.doubts = list(dict.fromkeys([*(rec.doubts or []), "variant_tie"]))
             rec.evidence = {**(rec.evidence or {}), "variant_tie": {
-                "kind": "simp", "char": ch, "lib_top": top, "cov": round(float(top_v), 4),
+                "kind": kind, "char": ch, "lib_top": top, "cov": round(float(top_v), 4),
                 "channel": (rec.evidence or {}).get("demoted_from", {}).get("channel")}}
             n += 1
     return n

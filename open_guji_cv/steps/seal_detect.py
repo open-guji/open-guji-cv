@@ -96,6 +96,10 @@ TOP_BAND = 16.0
 BIG_TOP_MAX = 150
 BIG_AR_LO = 0.8
 BIG_AR_HI = 1.25
+#: 印下面的纸面噪点把密度块往下拖长、高宽比出了界（史記 36 册 p2：印到 1730、块到 2400，1.37）：块贴页顶，且版框正方形里的
+#: 墨点密度 ≥ SQUARE_MIN、是正方形以下那段的 SQUARE_OVER 倍以上，仍按大印记。整页均匀的脏底（全唐文、脈經的半页到整页长块）上下差不多，过不了
+SQUARE_MIN = 20.0
+SQUARE_OVER = 3.0
 
 
 #: 12-23 开关清理：下面三个原是 `SealDetectParams` 字段，全库无人改过，收成常量（测试要关掉小印就 monkeypatch `MIN_COVER`）。
@@ -324,6 +328,18 @@ def top_band_density(dots: np.ndarray, square, width: int) -> float:
     return n * GRID / (xl - xr)
 
 
+def square_stands_out(dots: np.ndarray, square, width: int, bottom: float) -> bool:
+    """版框正方形 `square`（右上原点）里的墨点密度（每 `GRID`² 个数）够高，且比它以下到 `bottom` 的那段高得多。"""
+    xr, ty, xl, by = square
+    if xl <= xr or by <= ty or bottom - by < GRID or len(dots) == 0:
+        return False
+    x, y = width - 1 - dots[:, 0], dots[:, 1]
+    col = (x >= xr) & (x < xl)
+    inside = (col & (y >= ty) & (y < by)).sum() / ((xl - xr) * (by - ty)) * GRID ** 2
+    below = (col & (y >= by) & (y < bottom)).sum() / ((xl - xr) * (bottom - by)) * GRID ** 2
+    return bool(inside >= SQUARE_MIN and inside >= SQUARE_OVER * below)
+
+
 FIT_Q = 1.0            # `stain_fit`：墨点坐标取的分位（百分）
 FIT_MIN_DOTS = 200     # `stain_fit`：版框正方形里至少这么多墨点才贴，否则保留正方形
 
@@ -502,13 +518,15 @@ def _detect_seals(gray: np.ndarray, p: SealDetectParams, borders=None) -> list[S
         out += [Seal(kind="stain", bbox=bbox_tl_to_tr(b, W), score=s, source="density") for b, s in stains]
     else:
         fw = square[2] - square[0]
+        bottom = getattr(getattr(borders, "bottom", None), "y_at_right", None)
+        bottom = float(bottom) if bottom is not None else float(gray.shape[0])
         big = [s for b, s in stains if b[2] - b[0] >= BIG_FRAC * fw and b[1] <= BIG_TOP_MAX
-               and BIG_AR_LO <= (b[3] - b[1]) / (b[2] - b[0]) <= BIG_AR_HI]
+               and (BIG_AR_LO <= (b[3] - b[1]) / (b[2] - b[0]) <= BIG_AR_HI
+                    or ((b[3] - b[1]) / (b[2] - b[0]) > BIG_AR_HI and square_stands_out(dots, square, W, bottom)))]
         if big and top_band_density(dots, square, W) >= TOP_BAND:   # 一页只有一方大印，位置按版框定、紧贴上边
             fit = fit_stain(dots, square, W) if p.stain_fit else None
             out.append(Seal(kind="stain", bbox=fit or square, score=max(big), source="frame"))
-        bottom = getattr(getattr(borders, "bottom", None), "y_at_right", None)
-        frame = (square[0], square[1], square[2], float(bottom) if bottom is not None else float(gray.shape[0]))
+        frame = (square[0], square[1], square[2], bottom)
         if not crisp:
             # 卷末小印印得淡、模板没过门槛（vol35 p173、vol46 p225），碎墨成了一小块密度区：按小印记，
             # 不再按大印套整个版框宽的正方形（那会把大半页正文判成遮挡）
