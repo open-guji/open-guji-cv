@@ -13,7 +13,7 @@
 全唐文本书 嗚 的刻形与字形库里 鳴 的刻例看图分不出。QTW m2 层4 有 130 格参校本作嗚、库首位鳴（123 格是 嗚呼／嗚乎／嗚咽／喑嗚），只能靠文意。
 
 ## 怎么判
-方法数组：`[ctx]`（L1 规则 → 弃权查 L2 表 → L3 裁定库；管线不在线问，未决的问留痕 `ask` 进 `feedback/llm_queue`）。配置：`config/groups/wu/` 下 `rules.yaml`、`prompt.md`。
+方法数组：`[ctx]`（L1 规则 → 弃权查 L2 表 → L3 裁定库；管线不在线问，未决的问留痕 `ask` 进 guji-manager `feedback/llm_queue`）。配置：`config/groups/wu/` 下 `rules.yaml`、`prompt.md`。
 - 嗚：嗚呼／嗚乎／嗚咽／嗚嗚／嗚哉、喑嗚。「鳴呼」一律按嗚（QTW 口径）。
 - 鳴：雞犬蟬鶴鳳馬鐘鼓琴珂＋鳴、鳴＋鳥鑾琴鐘珂條謙…、自／共／相＋鳴＋标点。两可词（悲鳴、哀鳴、鳴＋他字）不收，弃权交 L2／L3。
 - 流程：补放、复核都跑；`review_fix_strong` 文意 strong 才改已放行的字，`strong_over_ref` 才越过整理本（同 日曰、刺剌）。

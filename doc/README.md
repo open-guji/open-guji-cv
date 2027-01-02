@@ -35,7 +35,7 @@ guji-cv version --json                                                          
 | [参考/取图口径.md](参考/取图口径.md) | 按格号取格图：三套坐标都是右上原点、x→W−1−x、统一入口 `crop_cell`／`crop_cell_by_key`、常见坑 |
 | [参考/按页参数.md](参考/按页参数.md) | 页级配置（page_kinds、vline_overrides、table_cols…）按页进指纹：改一页只让那页过期；旧产物过渡与 `guji-cv fp-migrate`；逐项审查表 |
 | [参考/契约.md](参考/契约.md) | cv 与 manager 的接口：命令、`--json`、退出码、磁盘 schema |
-| [参考/待删模块清单.md](参考/待删模块清单.md) | 已搬 guji-manager、cv 里等下个 MINOR 再删的模块，删时要一并处理的测试与脚本 |
+| [参考/待删模块清单.md](参考/待删模块清单.md) | 已搬 guji-manager 的模块在那边的位置；cv 里的旧份 2027-01-01 已删 |
 | [参考/跨板块接口.md](参考/跨板块接口.md) | 第二、三、四步之间谁出什么字段、谁读、依赖方向（G1–G3）、联合挑备选、概率与置信度、坏格信号、共用测试页集（2026-11-30 定） |
 | [参考/module_map.md](参考/module_map.md) | 包分层、各包职责、层间口子、存量向上依赖、两套哈希与自由区、仓里其余目录（守卫 `tests/guards/test_architecture.py`；2026-12-04 按现状重写） |
 | [参考/切分代码结构.md](参考/切分代码结构.md) | `seg/` 原语、`impl/` 版式、书仓 `code/` |

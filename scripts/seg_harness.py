@@ -43,7 +43,7 @@ from open_guji_cv.steps.row_segment import (  # noqa: E402
     RowSegmentParams,
 )
 from open_guji_cv.impl.keben import row_boundaries as RB  # noqa: E402
-from open_guji_cv.utils.bootstrap import BOOTSTRAP_STEPS, ensure_products  # noqa: E402,F401
+from guji_manager.eval.bootstrap import BOOTSTRAP_STEPS, ensure_products  # noqa: E402,F401
 
 SHARD = "char-segmentation/touching-cuts"
 
