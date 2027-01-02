@@ -108,33 +108,40 @@ def _sym_setup(monkeypatch, rare_top=None):
     return NS(symbol_min_human=3)
 
 
+def _no_product_ctx():
+    """什么上游产物都没有的 ctx：读口按「没有这份产物」处理。"""
+    def product(kind, page):
+        raise FileNotFoundError(kind)
+    return NS(log=lambda s: None, product=product)
+
+
 def test_symbol_review(monkeypatch):
     """特殊符号设计 S3：放行成符号的格退回待审，doubts 记 symbol；库里同符号人裁够数、走库匹配才放。"""
     p = _sym_setup(monkeypatch)
     r = _rec(char="○", channel="match_solo")
-    assert sa._symbol_review_pass(NS(log=lambda s: None), 1, p, [_col(r)], {}, {}) == 1
+    assert sa._symbol_review_pass(_no_product_ctx(), 1, p, [_col(r)], {}, {}) == 1
     _assert_demoted(r, "symbol_review", "match_solo")
     assert "symbol" in r.doubts and r.evidence["symbol"] == "○"
     human = {f"b:1:1:{i}": "○" for i in range(3)}
     r2 = _rec(char="○", channel="match_solo")
-    assert sa._symbol_review_pass(NS(log=lambda s: None), 1, p, [_col(r2)], {}, human) == 0
+    assert sa._symbol_review_pass(_no_product_ctx(), 1, p, [_col(r2)], {}, human) == 0
     assert r2.admit
     r3 = _rec(char="○", channel="context")             # 人裁够数也不让上下文放行符号
-    assert sa._symbol_review_pass(NS(log=lambda s: None), 1, p, [_col(r3)], {}, human) == 1
+    assert sa._symbol_review_pass(_no_product_ctx(), 1, p, [_col(r3)], {}, human) == 1
 
 
 def test_symbol_review_context_no_vote(monkeypatch):
     """库／5-b 首选是符号、上下文却放行成别的字 → 退回待审；纯汉字格不动。"""
     p = _sym_setup(monkeypatch, rare_top="●")
     r = _rec(char="口", channel="context")
-    assert sa._symbol_review_pass(NS(log=lambda s: None), 1, p, [_col(r)], {}, {}) == 1
+    assert sa._symbol_review_pass(_no_product_ctx(), 1, p, [_col(r)], {}, {}) == 1
     assert r.evidence["symbol"] == "●"
     r2 = _rec(char="口", channel="match_ref")             # 库匹配放行的不动（库 top1 不是符号）
-    assert sa._symbol_review_pass(NS(log=lambda s: None), 1, p, [_col(r2)], {"r1": NS(char="口")}, {}) == 0
+    assert sa._symbol_review_pass(_no_product_ctx(), 1, p, [_col(r2)], {"r1": NS(char="口")}, {}) == 0
     assert r2.admit and "symbol" not in r2.doubts
     p2 = _sym_setup(monkeypatch)
     r3 = _rec(char="山", channel="context")
-    assert sa._symbol_review_pass(NS(log=lambda s: None), 1, p2, [_col(r3)], {"r1": NS(char="山")}, {}) == 0
+    assert sa._symbol_review_pass(_no_product_ctx(), 1, p2, [_col(r3)], {"r1": NS(char="山")}, {}) == 0
     assert r3.evidence == {"keep": 1}
 
 
