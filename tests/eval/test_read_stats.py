@@ -161,6 +161,10 @@ def test_lib_votes_and_strong_conflict(tmp_path):
     assert s[("read_lib", "vote_exemplars")].value == 3
     _w(v, "glyph_match", 1, [gm("a", "平", 0.97, "k1"), gm("b", "平", 0.96, "k1")])      # 分不高：多半是库里没有真字，不算标错
     assert read_stats(v)[("read_lib", "vote_suspect")].value == 0
+    _w(v, "glyph_match", 1, [gm("a", "己", 0.99, "k1"), gm("b", "己", 0.99, "k1")])
+    _w(v, "char_decide", 1, [q("a", "已"), q("b", "已")])                                  # 己已巳本来就分不开
+    s = read_stats(v)
+    assert s[("read_lib", "vote_suspect")].value == 0 and s[("read_3a", "strong_conflict")].value == 0
 
 
 def test_lib_votes_need_cand_id_and_char_decide(tmp_path):

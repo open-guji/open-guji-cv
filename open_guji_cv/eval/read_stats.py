@@ -29,6 +29,8 @@ STRONG_COV, STRONG_LEAD = 0.97, 0.03
 #: 刻例投票：不符的那几次中位分 ≥ 这个数才算疑似标错。再低的多半是库里缺真字、近形字顶上来（2027-01-01：
 #: 五部书看图认定标错的 33 个刻例，中位分 ≥0.975 的占 32；全上古文 001 看图 88 个刻例，标错的 3 个都 ≥0.975）
 VOTE_SUSPECT_COV = 0.975
+#: 字形本来就分不开、靠上下文定的组：库首位在组内换来换去不怪刻例，也不算强冲突（归形近字专线）
+SAME_SHAPE = (frozenset("己已巳"), frozenset("日曰"))
 #: 明细最多带几条（看板一格放不下更多，全量跑 `read_stats` 的人自己去产物里翻）
 DETAIL_N = 20
 
@@ -109,7 +111,7 @@ def _lib_vs_final(vol: Path, files, out: dict) -> None:
             if not q.get("admit") or not ch or not cands or cands[0][1] < VOTE_COV:
                 continue
             top, cov = cands[0][0], cands[0][1]
-            bad = top != ch and not are_variants(top, ch)
+            bad = top != ch and not are_variants(top, ch) and not any(top in g and ch in g for g in SAME_SHAPE)
             tops += 1
             dis += bad
             own = next((v for c, v in cands if c == ch), 0.0)
