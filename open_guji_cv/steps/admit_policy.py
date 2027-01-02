@@ -7,11 +7,8 @@
 - `POLICY_RULES`：100% 覆盖 `admit_rules.RISKS`（76 条，含 6 条 `LOCKED`）、`CHANNEL_HOLDS`（8 条）、`PLANNED`（6 条）；
   模块导入时断言 `LOCKED_HOLD` 不可覆盖且无豁免源，id 唯一；
 - 选字（`pick_char`）与放行（`decide_admit`）彻底解耦；
-- 模式开关 `policy_mode()` 读取 `GUJI_ADMIT_POLICY_MODE`（`off|shadow|compat|engine_tight|engine`，缺省 `"engine"`）：
-  - `"off"`：完全跳过，产物不写 `decision_trace`；
-  - `"shadow"` / `"compat"`：与 `admit_score.final_gate` 100% 逐格等价，仅在有 trail / probes / risks / 分歧 / 未放行的格写紧凑 `evidence.decision_trace`；
-  - `"engine_tight"`：启用 5 层正交策略裁决，仅落 `1→0` 收紧，`0→1` 候选记 `policy_suppressed_0_to_1` 与 `decision_trace` 备审；
-  - `"engine"`（缺省）：启用完整 5 层正交策略裁决（`L0 LOCKED_HOLD` → `L1 HARD_VETO` → `L2 clear_visual_identity` → `L3 COMBO_RULE / SOFT_RISK vs SUPPORT` → `L4 输出与附注`，含 `0→1` 放宽）；已完成 `replace_align` 降为探针、早期通道疑问不误拦已放行格与 `engine` 拦截原因/兜底 `pending_reason` 修复；设 `GUJI_ADMIT_POLICY_MODE=compat` 或 `engine_tight` 可一键回退。
+- 5 层求值：`L0 LOCKED_HOLD` → `L1 HARD_VETO` → `L2 clear_visual_identity` → `L3 COMBO_RULE / SOFT_RISK vs SUPPORT` → `L4 输出`。
+  只有这一种跑法：`off`／`shadow`／`compat`／`engine_tight` 四种过渡模式与 `GUJI_ADMIT_POLICY_MODE` 2027-01-01 删除。
 """
 from __future__ import annotations
 
@@ -24,12 +21,9 @@ from pathlib import Path
 from typing import Any, Callable, Literal, Optional
 
 from . import admit_rules as _ar
-from . import admit_score as _score
 from .admit_scorer import CalibratedScorecard, ScoreTrace, score_cell
 from .cell_signals import CellSignals, RulingClass, build_page_signals, independent_count, independent_groups
 
-VALID_MODES: frozenset[str] = frozenset({"off", "shadow", "compat", "engine_tight", "engine"})
-DEFAULT_MODE = "engine"
 DECISION_TRACE_KEY = "decision_trace"
 
 _U: frozenset[RulingClass] = frozenset({"user"})
@@ -307,16 +301,6 @@ def covered_legacy_gates(rules: tuple[PolicyRule, ...] = POLICY_RULES) -> frozen
     return frozenset(base)
 
 
-def policy_mode() -> str:
-    """读取 `GUJI_ADMIT_POLICY_MODE`（合法值 `off|shadow|compat|engine_tight|engine`，缺省 `"engine"`）。"""
-    raw = (os.environ.get("GUJI_ADMIT_POLICY_MODE") or "").strip().lower()
-    if not raw:
-        return DEFAULT_MODE
-    if raw not in VALID_MODES:
-        return DEFAULT_MODE
-    return raw
-
-
 @dataclass(frozen=True, slots=True)
 class PickResult:
     """只回答「如果放行，应该输出哪个字符」，不决定是否放行。"""
@@ -347,7 +331,6 @@ def pick_char(
     current_char: Optional[str] = None,
     current_channel: Optional[str] = None,
     current_provenance: Optional[str] = None,
-    mode: str = "compat",
 ) -> PickResult:
     """选字接口：与放行判定彻底解耦。
 
@@ -360,14 +343,7 @@ def pick_char(
         reason = "human_pin" if sig.source.ruling_class == "user" else "current"
         return PickResult(char=current_char, channel=current_channel, provenance=prov, pick_reason=reason)
 
-    if mode in ("compat", "compat_trail", "shadow") and sig.legacy_trail:
-        last_ch: Optional[str] = sig.legacy_trail_base[1] if sig.legacy_trail_base else None
-        last_chan: Optional[str] = sig.legacy_trail_base[2] if sig.legacy_trail_base else sig.source.channel
-        for _name, _act, ch, chan in sig.legacy_trail:
-            last_ch, last_chan = ch, chan
-        return PickResult(char=last_ch, channel=last_chan, provenance=prov, pick_reason="trail_last")
-
-    # engine / 无 trail 推断候选字
+    # 没给现字：从 trail 与候选里推断
     if sig.source.ruling_class == "user" and sig.legacy_trail_base and sig.legacy_trail_base[1]:
         return PickResult(char=sig.legacy_trail_base[1], channel=sig.source.channel, provenance=prov, pick_reason="human_pin")
     if sig.legacy_trail:
@@ -416,12 +392,9 @@ CTX_MIXED_P = 0.99
 
 @lru_cache(maxsize=1)
 def default_mixed_groups() -> tuple[frozenset[str], ...]:
-    """混用字组（`config/near_groups/wenyi.json` 里 wenyi_kind=mixed、global 层）的成员字集合；读不到＝空。"""
-    try:
-        from ..groups.wenyi import active_mixed_groups
-        return tuple(active_mixed_groups().values())
-    except Exception:
-        return ()
+    """混用字组（`config/near_groups/wenyi.json` 里 wenyi_kind=mixed、global 层）的成员字集合。表随包走，读不到就报错：当空表用会让混用字照参校本放行。"""
+    from ..groups.wenyi import active_mixed_groups
+    return tuple(active_mixed_groups().values())
 
 
 def mixed_group_of(sig: "CellSignals", char: Optional[str], mixed_groups) -> Optional[frozenset[str]]:
@@ -485,12 +458,8 @@ def ctx_override(
     ref = cand.ref.char
     if not ref or (ref != lay and ref not in grp):
         return None
-    if lay != pick.char and pair_kind_fn is not None:
-        try:
-            if pair_kind_fn(pick.char, lay) == "V":
-                return None
-        except Exception:
-            return None
+    if lay != pick.char and pair_kind_fn is not None and pair_kind_fn(pick.char, lay) == "V":
+        return None
     frm = pick.char if lay != pick.char else None
     if ref == lay and p >= CTX_AGREE_REF_P:
         return CtxOverride("agree_ref", lay, frm, float(p))
@@ -762,13 +731,7 @@ def clear_visual_identity(
     def _same_sem(a: str, b: str) -> bool:
         if a == b:
             return True
-        if same_semantic_variant is not None:
-            try:
-                if same_semantic_variant(a, b):
-                    return True
-            except Exception:
-                pass
-        return False
+        return bool(same_semantic_variant is not None and same_semantic_variant(a, b))
 
     # 文意强烈反对 lib_top 时退回 L3
     if c.ctx.char and c.ctx.char != lib_top and not _same_sem(c.ctx.char, lib_top):
@@ -797,19 +760,13 @@ def clear_visual_identity(
 
     pk: Optional[str] = c.ref_lib_pair_kind
     if pk is None and pair_kind_fn is not None:
-        try:
-            pk = pair_kind_fn(lib_top, eff_ref)
-        except Exception:
-            pk = None
+        pk = pair_kind_fn(lib_top, eff_ref)
     if pk == "C":
         return None
 
     is_var = pk == "V" or _same_sem(lib_top, eff_ref)
     if not is_var and are_variants_fn is not None:
-        try:
-            is_var = bool(are_variants_fn(lib_top, eff_ref))
-        except Exception:
-            is_var = False
+        is_var = bool(are_variants_fn(lib_top, eff_ref))
 
     if is_var:
         return ClearVisualHit("var", lib_top, from_char, vis2_src, eff_ref, c.ref_lib_count)
@@ -819,38 +776,13 @@ def clear_visual_identity(
         return None
     if c.ref_lib_count is None or c.ref_lib_count < CLEAR_VIS_REF_LIB_MIN:
         return None
-    if ids_subset_fn is not None:
-        try:
-            if ids_subset_fn(lib_top, eff_ref):
-                return None
-        except Exception:
-            return None
+    if ids_subset_fn is not None and ids_subset_fn(lib_top, eff_ref):
+        return None
     return ClearVisualHit("diff", lib_top, from_char, vis2_src, eff_ref, c.ref_lib_count)
 
 
-def _replay_trail_from_signals(
-    sig: CellSignals,
-    legacy_rules: dict[str, Any],
-    *,
-    fallback_admit: bool = False,
-    fallback_char: Optional[str] = None,
-    fallback_channel: Optional[str] = None,
-) -> Optional[tuple[bool, Optional[str], Optional[str]]]:
-    if not sig.legacy_trail:
-        return None
-    admit, char, channel = sig.legacy_trail_base or (fallback_admit, fallback_char, fallback_channel)
-    risks_map = legacy_rules["risks"]
-    for name, act, ch, chan in sig.legacy_trail:
-        if act == "-":
-            action = risks_map.get(name, "hold")
-            if action == "pass":
-                continue
-            admit, char, channel = False, ch, chan
-        elif act == "+":
-            admit, char, channel = True, ch, chan
-        else:
-            char, channel = ch, chan
-    return bool(admit), char, channel
+#: 排在 `symbol_review` 之后、把它降下去的圈号 ○ 接回放行的两个通道（见 `seed_admit_cell_state`）。
+_SYMBOL_RESTORE_GATES: frozenset[str] = frozenset({"symbol_ref_blank", "symbol_shape"})
 
 
 def _rule_hit(rule: PolicyRule, sig: CellSignals, minus_gates: frozenset[str], plus_gates: frozenset[str]) -> bool:
@@ -989,6 +921,8 @@ def _evaluate_engine(
                 rc in rule.exempt_sources
                 or (sup_exempt and sup_exempt in sig.supports)
                 or (rule.id == "coord_conflict" and ref_lib_strong_coord_exempt)
+                # 圈号先被 symbol_review 一律降待审，再由这两个通道按空位／判形接回来：最后一步是接回的就不再拦
+                or (rule.id == "symbol_review" and bool(plus_gates & _SYMBOL_RESTORE_GATES))
                 or (
                     rule.id == "shadow_veto"
                     and clear_vis_admit
@@ -1185,7 +1119,6 @@ def decide_admit(
     *,
     pick: Optional[PickResult] = None,
     legacy_overrides: Optional[dict[str, str]] = None,
-    mode: str = "compat",
     current_admit: bool = False,
     current_char: Optional[str] = None,
     current_channel: Optional[str] = None,
@@ -1193,87 +1126,29 @@ def decide_admit(
     mixed: bool = False,
     clear_vis: Optional[ClearVisualHit] = None,
 ) -> DecisionResult:
-    """放行接口：`mode="compat"|"compat_trail"|"shadow"` 严格重放 trail；`mode="engine_tight"` 只落 `1→0` 收紧；`mode="engine"` 启用完整 5 层正交求值。"""
-    eff_pick = pick or pick_char(
+    """放行接口：没给 `pick` 先选字，再按 5 层规则定放不放。"""
+    return _evaluate_engine(
         sig,
-        current_char=current_char,
-        current_channel=current_channel,
-        mode=mode,
-    )
-    if mode == "engine":
-        return _evaluate_engine(
-            sig,
-            eff_pick,
-            rules,
-            current_admit=current_admit,
-            legacy_overrides=legacy_overrides,
-            ctx_ovr=ctx_ovr,
-            mixed=mixed,
-            clear_vis=clear_vis,
-        )
-
-    # compat / compat_trail / shadow / engine_tight base replay: 100% 等价 admit_score.replay
-    legacy_rules = _ar.rules_for(legacy_overrides)
-    replayed = _replay_trail_from_signals(
-        sig,
-        legacy_rules,
-        fallback_admit=current_admit,
-        fallback_char=current_char,
-        fallback_channel=current_channel,
-    )
-    if replayed is not None:
-        c_admit, c_char, c_chan = replayed
-    else:
-        c_admit, c_char, c_chan = bool(current_admit), current_char, current_channel
-
-    if mode == "engine_tight":
-        eng_res = _evaluate_engine(
-            sig,
-            eff_pick,
-            rules,
-            current_admit=current_admit,
-            legacy_overrides=legacy_overrides,
-        )
-        if not c_admit and eng_res.admit:
-            return DecisionResult(
-                admit=False,
-                char=c_char,
-                channel=c_chan,
-                reason_code="hold:engine_tight_no_promote",
-                triggered_rules=eng_res.triggered_rules,
-                overridden_risks=eng_res.overridden_risks,
-                probes=eng_res.probes,
-            )
-        return eng_res
-
-    minus_gates = frozenset(name for name, act, _c, _ch in sig.legacy_trail if act == "-")
-    plus_gates = frozenset(name for name, act, _c, _ch in sig.legacy_trail if act == "+")
-    hits = tuple(
-        r.id
-        for r in sorted(rules, key=lambda x: (x.priority, x.id))
-        if _rule_hit(r, sig, minus_gates, plus_gates)
-    )
-    return DecisionResult(
-        admit=c_admit,
-        char=c_char,
-        channel=c_chan,
-        reason_code="compat_trail" if replayed is not None else "compat_base",
-        triggered_rules=hits,
-        overridden_risks=(),
-        probes=tuple(sorted(sig.probes)),
+        pick or pick_char(sig, current_char=current_char, current_channel=current_channel),
+        rules,
+        current_admit=current_admit,
+        legacy_overrides=legacy_overrides,
+        ctx_ovr=ctx_ovr,
+        mixed=mixed,
+        clear_vis=clear_vis,
     )
 
 
 _LOW_SIGNAL_PROBES: frozenset[str] = frozenset({"probe:lib_origin_no_origin", "probe:replace_align"})
 
 
-def _should_write_trace(sig: CellSignals, compat_admit: bool, shadow_admit: bool) -> bool:
+def _should_write_trace(sig: CellSignals, gate_admit: bool, engine_admit: bool) -> bool:
     return bool(
         sig.legacy_trail
         or (sig.probes - _LOW_SIGNAL_PROBES)
         or sig.risks
-        or (compat_admit != shadow_admit)
-        or (not compat_admit)
+        or (gate_admit != engine_admit)
+        or (not gate_admit)
     )
 
 
@@ -1357,7 +1232,6 @@ def apply_policy_page(
     *,
     rules: tuple[PolicyRule, ...] = POLICY_RULES,
     legacy_overrides: Optional[dict[str, str]] = None,
-    mode: Optional[str] = None,
     cstate: Any = None,
     gm: Any = None,
     align: Any = None,
@@ -1372,31 +1246,18 @@ def apply_policy_page(
     jp_new_forms: Optional[frozenset[str]] = None,
     pair_contracts: Optional[dict[str, Any]] = None,
     scorecard: Optional[CalibratedScorecard] = None,
-    untracked: int = 0,
     mixed_groups: Optional[tuple] = None,
     are_variants_fn: Optional[Callable[[str, str], bool]] = None,
     ids_subset_fn: Optional[Callable[[str, str], bool]] = None,
     family_chars: Optional[frozenset[str]] = None,
 ) -> Counter:
-    """在 `_final_gate` 末尾按 `mode` 跑策略引擎并按需写入紧凑 `evidence.decision_trace`。
+    """在 `_final_gate` 末尾跑策略引擎：结果写回 `rec.admit`/`rec.char`/`rec.channel`，按需写紧凑 `evidence.decision_trace`。
 
-    - `off`：立即返回空 Counter，不碰产物；
-    - `shadow` / `compat`：绝不改变 `rec.admit`/`rec.char`/`rec.channel`（100% 与 `admit_score.final_gate` 等价）；
-    - `engine_tight`：仅落 `1→0` 收紧（`compat=True → engine=False`），抑制 `0→1` 放宽并计入 `policy_suppressed_0_to_1`；
-    - `engine`：按 5 层正交策略结果完整写回 `rec.admit`/`rec.char`/`rec.channel`；
-    - 可选 shadow `CalibratedScorecard`（显式传 `scorecard` 或设置 `GUJI_ADMIT_SCORER_PATH`）：只读打分，绝不改放行结果；
-    - 仅在 `trail` / `probes` / `risks` 非空、`compat != shadow`、`not admit` 或 shadow scorer 与当前决策存在分歧时写 `evidence.decision_trace`。
+    - 可选 `CalibratedScorecard`（显式传 `scorecard` 或设置 `GUJI_ADMIT_SCORER_PATH`）：只读打分，绝不改放行结果；
+    - 仅在 `trail` / `probes` / `risks` 非空、引擎与收尾闸（`admit_score.final_gate`）结论不同、收尾闸没放、
+      或评分器与结论有分歧时写 `decision_trace`；其中 `compat` 是收尾闸的结论、`shadow` 是引擎的结论（字段名沿用旧产物）。
     """
-    eff_mode = (mode or policy_mode()).strip().lower()
     cnt: Counter = Counter()
-    if eff_mode == "off":
-        return cnt
-    if eff_mode not in VALID_MODES:
-        eff_mode = DEFAULT_MODE
-
-    if eff_mode == "compat" and untracked:
-        cnt["policy_untracked"] += int(untracked)
-
     eff_card = scorecard if scorecard is not None else load_default_shadow_scorecard()
     rail_rule_ids: frozenset[str] = (
         frozenset(r.id for r in rules if r.action in (PolicyAction.LOCKED_HOLD, PolicyAction.HARD_VETO))
@@ -1435,37 +1296,21 @@ def apply_policy_page(
             current_char=rec.char,
             current_channel=rec.channel,
             current_provenance=rec.provenance,
-            mode=eff_mode,
         )
-        compat_res = decide_admit(
+        gate_admit = bool(rec.admit)            # 收尾闸按规则表重放 trail 后的结论
+        clear_vis = clear_visual_identity(
             sig,
-            rules,
-            pick=pick,
-            legacy_overrides=legacy_overrides,
-            mode="compat",
-            current_admit=bool(rec.admit),
-            current_char=rec.char,
-            current_channel=rec.channel,
+            pick,
+            cur_admit=gate_admit,
+            same_semantic_variant=eff_same_sem,
+            are_variants_fn=eff_are_var,
+            pair_kind_fn=eff_pair_kind,
+            ids_subset_fn=eff_ids_sub,
+            family_chars=eff_fam,
+            mixed_groups=eff_mixed,
+            jp_new_forms=eff_jp_new,
         )
-        clear_vis = (
-            clear_visual_identity(
-                sig,
-                pick,
-                cur_admit=bool(rec.admit),
-                same_semantic_variant=eff_same_sem,
-                are_variants_fn=eff_are_var,
-                pair_kind_fn=eff_pair_kind,
-                ids_subset_fn=eff_ids_sub,
-                family_chars=eff_fam,
-                mixed_groups=eff_mixed,
-                jp_new_forms=eff_jp_new,
-            )
-            if eff_mode == "engine" else None
-        )
-        ctx_ovr = (
-            ctx_override(sig, pick, pair_kind_fn=eff_pair_kind, cur_admit=bool(rec.admit), mixed_groups=eff_mixed)
-            if eff_mode == "engine" else None
-        )
+        ctx_ovr = ctx_override(sig, pick, pair_kind_fn=eff_pair_kind, cur_admit=gate_admit, mixed_groups=eff_mixed)
         engine_pick = pick
         if ctx_ovr is not None and ctx_ovr.from_char:
             engine_pick = PickResult(
@@ -1477,123 +1322,103 @@ def apply_policy_page(
             rules,
             pick=engine_pick,
             legacy_overrides=legacy_overrides,
-            mode="engine",
-            current_admit=bool(rec.admit),
+            current_admit=gate_admit,
             ctx_ovr=ctx_ovr,
-            mixed=(eff_mode == "engine" and mixed_group_of(sig, engine_pick.char, eff_mixed) is not None),
+            mixed=mixed_group_of(sig, engine_pick.char, eff_mixed) is not None,
             clear_vis=clear_vis,
         )
-        agree = compat_res.admit == engine_res.admit
+        agree = gate_admit == engine_res.admit
         if agree:
             cnt["policy_agree"] += 1
         else:
             cnt["policy_disagree"] += 1
-            if compat_res.admit and not engine_res.admit:
+            if gate_admit and not engine_res.admit:
                 cnt["policy_1_to_0"] += 1
-            elif not compat_res.admit and engine_res.admit:
+            elif not gate_admit and engine_res.admit:
                 cnt["policy_0_to_1"] += 1
 
-        if eff_mode == "engine":
-            before = (bool(rec.admit), rec.char, rec.channel)
-            prev_char = rec.char
-            new_char = engine_res.char if engine_res.admit else rec.char
-            after = (bool(engine_res.admit), new_char, engine_res.channel)
-            if after != before:
-                rec.admit, rec.char, rec.channel = after
-                cnt["policy_changed"] += 1
-            if (
-                engine_res.admit
-                and engine_res.reason_code in ("admit:pair_clf_contract_diff", "admit:pair_clf_contract_same")
-                and new_char
-            ):
-                match_pc = next(
-                    (
-                        pc for pc in sig.candidates.pair_clf
-                        if pc.contract_eligible is True and pc.char == new_char
-                        and (
-                            (engine_res.reason_code == "admit:pair_clf_contract_diff" and pc.pair_kind == "diff")
-                            or (engine_res.reason_code == "admit:pair_clf_contract_same" and pc.pair_kind == "same")
-                        )
-                    ),
-                    None,
-                )
-                if match_pc is not None:
-                    ev_pc = dict(rec.evidence or {})
-                    ev_pc["pair_clf_admit"] = {
-                        "clf": match_pc.clf or "",
-                        "pair": match_pc.pair,
-                        "tier": match_pc.tier,
-                        "p": match_pc.p,
-                        "char": new_char,
-                        "kind": match_pc.pair_kind,
-                        "contract": match_pc.contract_reason or "",
-                        **({"variant_policy": True} if match_pc.pair_kind == "same" else {}),
-                    }
-                    # 防自我复制：lib_backfill.select 认 evidence.pair_form，不把分类器放行格回灌字形库
-                    ev_pc["pair_form"] = {
-                        "from": prev_char,
-                        "to": new_char,
-                        "pair": match_pc.pair,
-                        "tier": match_pc.tier,
-                        "p": match_pc.p,
-                        "rank": None,
-                        "via": "pair_clf_contract",
-                    }
-                    rec.evidence = ev_pc
-                    cnt[f"policy_{engine_res.reason_code[6:]}"] += 1
-            if compat_res.admit and not engine_res.admit and engine_res.reason_code.startswith("hold:"):
-                _hid = engine_res.reason_code[5:]
-                _cur_d = list(rec.doubts or ())
-                if _hid and _hid not in _cur_d:
-                    _cur_d.append(_hid)
-                    rec.doubts = _cur_d
-            if clear_vis is not None and engine_res.admit and engine_res.reason_code == f"admit:clear_vis_{clear_vis.track}":
-                ev_cv = dict(rec.evidence or {})
-                cv_meta: dict[str, Any] = {
-                    "track": clear_vis.track,
-                    "char": clear_vis.char,
-                    "from": clear_vis.from_char,
-                    "vis2": clear_vis.vis2_src,
+        before = (bool(rec.admit), rec.char, rec.channel)
+        prev_char = rec.char
+        new_char = engine_res.char if engine_res.admit else rec.char
+        after = (bool(engine_res.admit), new_char, engine_res.channel)
+        if after != before:
+            rec.admit, rec.char, rec.channel = after
+            cnt["policy_changed"] += 1
+        if (
+            engine_res.admit
+            and engine_res.reason_code in ("admit:pair_clf_contract_diff", "admit:pair_clf_contract_same")
+            and new_char
+        ):
+            match_pc = next(
+                (
+                    pc for pc in sig.candidates.pair_clf
+                    if pc.contract_eligible is True and pc.char == new_char
+                    and (
+                        (engine_res.reason_code == "admit:pair_clf_contract_diff" and pc.pair_kind == "diff")
+                        or (engine_res.reason_code == "admit:pair_clf_contract_same" and pc.pair_kind == "same")
+                    )
+                ),
+                None,
+            )
+            if match_pc is not None:
+                ev_pc = dict(rec.evidence or {})
+                ev_pc["pair_clf_admit"] = {
+                    "clf": match_pc.clf or "",
+                    "pair": match_pc.pair,
+                    "tier": match_pc.tier,
+                    "p": match_pc.p,
+                    "char": new_char,
+                    "kind": match_pc.pair_kind,
+                    "contract": match_pc.contract_reason or "",
+                    **({"variant_policy": True} if match_pc.pair_kind == "same" else {}),
                 }
-                if clear_vis.ref_char and clear_vis.ref_char != clear_vis.char:
-                    cv_meta["ref_diff"] = clear_vis.ref_char
-                if clear_vis.ref_lib_count is not None:
-                    cv_meta["ref_lib_count"] = clear_vis.ref_lib_count
-                ev_cv["clear_visual"] = cv_meta
-                rec.evidence = ev_cv
-                rec.provenance = "auto"
-                cnt[f"policy_clear_vis_{clear_vis.track}"] += 1
-            elif clear_vis is not None and not engine_res.admit:
-                cnt[f"policy_probe_clear_vis_{clear_vis.track}"] += 1
-            if ctx_ovr is not None and engine_res.admit and engine_res.reason_code != "admit:user_pin":
-                ev_co = dict(rec.evidence or {})
-                ev_co["ctx_override"] = {
-                    "kind": ctx_ovr.kind, "char": ctx_ovr.char, "from": ctx_ovr.from_char,
-                    "p": round(ctx_ovr.p, 5), "reason": engine_res.reason_code,
+                # 防自我复制：lib_backfill.select 认 evidence.pair_form，不把分类器放行格回灌字形库
+                ev_pc["pair_form"] = {
+                    "from": prev_char,
+                    "to": new_char,
+                    "pair": match_pc.pair,
+                    "tier": match_pc.tier,
+                    "p": match_pc.p,
+                    "rank": None,
+                    "via": "pair_clf_contract",
                 }
-                rec.evidence = ev_co
-                cnt[f"policy_ctx_override_{ctx_ovr.kind}"] += 1
-                if ctx_ovr.from_char and new_char == ctx_ovr.char:
-                    rec.provenance = "context"
-            target_admit = bool(engine_res.admit)
-        elif eff_mode == "engine_tight":
-            if compat_res.admit and not engine_res.admit:
-                before = (bool(rec.admit), rec.char, rec.channel)
-                after = (False, rec.char, engine_res.channel)
-                if after != before:
-                    rec.admit, rec.char, rec.channel = after
-                    cnt["policy_changed"] += 1
-                if engine_res.reason_code.startswith("hold:"):
-                    _hid = engine_res.reason_code[5:]
-                    _cur_d = list(rec.doubts or ())
-                    if _hid and _hid not in _cur_d:
-                        _cur_d.append(_hid)
-                        rec.doubts = _cur_d
-            elif not compat_res.admit and engine_res.admit:
-                cnt["policy_suppressed_0_to_1"] += 1
-            target_admit = bool(compat_res.admit and engine_res.admit)
-        else:
-            target_admit = bool(compat_res.admit)
+                rec.evidence = ev_pc
+                cnt[f"policy_{engine_res.reason_code[6:]}"] += 1
+        if gate_admit and not engine_res.admit and engine_res.reason_code.startswith("hold:"):
+            _hid = engine_res.reason_code[5:]
+            _cur_d = list(rec.doubts or ())
+            if _hid and _hid not in _cur_d:
+                _cur_d.append(_hid)
+                rec.doubts = _cur_d
+        if clear_vis is not None and engine_res.admit and engine_res.reason_code == f"admit:clear_vis_{clear_vis.track}":
+            ev_cv = dict(rec.evidence or {})
+            cv_meta: dict[str, Any] = {
+                "track": clear_vis.track,
+                "char": clear_vis.char,
+                "from": clear_vis.from_char,
+                "vis2": clear_vis.vis2_src,
+            }
+            if clear_vis.ref_char and clear_vis.ref_char != clear_vis.char:
+                cv_meta["ref_diff"] = clear_vis.ref_char
+            if clear_vis.ref_lib_count is not None:
+                cv_meta["ref_lib_count"] = clear_vis.ref_lib_count
+            ev_cv["clear_visual"] = cv_meta
+            rec.evidence = ev_cv
+            rec.provenance = "auto"
+            cnt[f"policy_clear_vis_{clear_vis.track}"] += 1
+        elif clear_vis is not None and not engine_res.admit:
+            cnt[f"policy_probe_clear_vis_{clear_vis.track}"] += 1
+        if ctx_ovr is not None and engine_res.admit and engine_res.reason_code != "admit:user_pin":
+            ev_co = dict(rec.evidence or {})
+            ev_co["ctx_override"] = {
+                "kind": ctx_ovr.kind, "char": ctx_ovr.char, "from": ctx_ovr.from_char,
+                "p": round(ctx_ovr.p, 5), "reason": engine_res.reason_code,
+            }
+            rec.evidence = ev_co
+            cnt[f"policy_ctx_override_{ctx_ovr.kind}"] += 1
+            if ctx_ovr.from_char and new_char == ctx_ovr.char:
+                rec.provenance = "context"
+        target_admit = bool(engine_res.admit)
 
         sc_trace: Optional[ScoreTrace] = None
         if eff_card is not None:
@@ -1613,21 +1438,16 @@ def apply_policy_page(
                 cnt["scorer_high_risk_admit"] += 1
         scorer_disagree = sc_trace is not None and (sc_trace.admit != target_admit)
 
-        if _should_write_trace(sig, bool(compat_res.admit), bool(engine_res.admit)) or scorer_disagree or clear_vis is not None:
+        if _should_write_trace(sig, gate_admit, bool(engine_res.admit)) or scorer_disagree or clear_vis is not None:
             ind_groups = independent_groups(sig.candidates, sig.supports, sig.risks, char=engine_pick.char)
-            hits = list(
-                engine_res.triggered_rules
-                if eff_mode in ("engine", "engine_tight")
-                else compat_res.triggered_rules
-            )
             trace: dict[str, Any] = {
-                "mode": eff_mode,
-                "compat": bool(compat_res.admit),
+                "mode": "engine",
+                "compat": gate_admit,
                 "shadow": bool(engine_res.admit),
                 "agree": bool(agree),
                 "ind": sorted(ind_groups),
                 "ind_n": independent_count(ind_groups),
-                "hits": hits,
+                "hits": list(engine_res.triggered_rules),
                 "pick": engine_res.char if (clear_vis is not None and engine_res.admit and engine_res.reason_code.startswith("admit:clear_vis_")) else engine_pick.char,
             }
             if clear_vis is not None:
@@ -1640,7 +1460,7 @@ def apply_policy_page(
                 }
             if ctx_ovr is not None:
                 trace["ctx_override"] = {"kind": ctx_ovr.kind, "from": ctx_ovr.from_char, "p": round(ctx_ovr.p, 5)}
-            if (not engine_res.admit or not compat_res.admit) and engine_res.reason_code:
+            if (not engine_res.admit or not gate_admit) and engine_res.reason_code:
                 trace["reason"] = engine_res.reason_code
             if sc_trace is not None:
                 trace["scorer"] = sc_trace.to_compact_dict()

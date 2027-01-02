@@ -50,7 +50,8 @@ class _Ctx:
         return self.imgs[i]
 
     def product(self, kind, page):
-        assert kind == "glyph_near"
+        if kind != "glyph_near":
+            raise FileNotFoundError(kind)
         if self.near is None:
             raise AssertionError("开关关着不该读 3b 产物")
         return self.near

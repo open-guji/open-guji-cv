@@ -18,6 +18,8 @@ from open_guji_cv.clustering.glyph_db import GlyphDB
 from open_guji_cv.products.cache import ImageCache
 from open_guji_cv.utils.binarized import binarize_page
 
+pytest.importorskip("guji_manager")       # 脚本撤例走 manager 的 clustering.audit
+
 REPO = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("glyph_rekey_drift", REPO / "scripts" / "glyph_rekey_drift.py")
 DRIFT = importlib.util.module_from_spec(_spec)

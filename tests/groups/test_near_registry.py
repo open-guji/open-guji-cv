@@ -556,7 +556,6 @@ def test_ref_missing_group_names_book_group_and_ref():
 def test_registered_queries_match_flow_groups_and_exclude_pairs(tmp_path):
     """SA19 迁移等价契约：near_registry 按 g.registered 过滤后的只读查询与 FLOW_GROUPS 191 组 100% 等价，且不混入 p:* 单立对。"""
     from types import SimpleNamespace
-    from open_guji_cv.feedback import llm_queue
     from open_guji_cv.groups import ids_online, ids_retrain, near_registry as NR
     from open_guji_cv.groups.registry import FLOW_GROUPS
 
@@ -584,18 +583,7 @@ def test_registered_queries_match_flow_groups_and_exclude_pairs(tmp_path):
         with pytest.raises(KeyError):
             ids_retrain._members(bad)
 
-    # llm_queue.collect：注册组返回排序成员，p:* 单立对返回空
     reg_gid = next(iter(FLOW_GROUPS))
-    page = tmp_path / "p0001.json"
-    page.write_text(json.dumps({"columns": [{"chars": [
-        {"id": "v:1:1:1", "char": "甲", "evidence": {"group": {"id": reg_gid, "solvers": [
-            {"why": llm_queue.PENDING, "ask": {"ver": "v1", "l": "左", "r": "右"}}]}} },
-        {"id": "v:1:1:2", "char": "乙", "evidence": {"group": {"id": sample_pair, "solvers": [
-            {"why": llm_queue.PENDING, "ask": {"ver": "v1", "l": "左", "r": "右"}}]}} },
-    ]}]}, ensure_ascii=False), encoding="utf-8")
-    by_group = {r["group"]: r["members"] for r in llm_queue.collect([page])}
-    assert by_group[reg_gid] == sorted(FLOW_GROUPS[reg_gid].members)
-    assert by_group[sample_pair] == []
 
     # eval_near.knn_settle：注册组生效跳过，skip_groups 里的 p:* 单立对不得当作跳过组
     spec = importlib.util.spec_from_file_location("eval_near", REPO / "scripts" / "eval_near.py")

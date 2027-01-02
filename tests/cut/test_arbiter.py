@@ -66,10 +66,12 @@ def test_right_grid_beats_wrong_ones():
         assert arb.cost(ink, _cells(wrong), occ)[0] > right
 
 
-def test_switch_off_stays_out_of_dump():
-    off, on = RowSegmentParams().model_dump(), RowSegmentParams(arbiter=True).model_dump()
-    assert "arbiter" not in off and "arbiter_rev" not in off
-    assert on["arbiter"] is True and on["arbiter_rev"] == arb.ARBITER_REV
+def test_on_by_default_and_rev_in_dump():
+    """缺省开，不用各书写；判据修订号总在 dump 里（一改各书就判过期）；写 false 的重建后还是关。"""
+    a, off = RowSegmentParams(), RowSegmentParams(arbiter=False)
+    assert a.arbiter and a.model_dump()["arbiter_rev"] == arb.ARBITER_REV
+    assert a.model_dump() == RowSegmentParams(arbiter=True).model_dump()
+    assert "arbiter_rev" not in off.model_dump() and RowSegmentParams(**off.model_dump()).arbiter is False
 
 
 def test_trace_file_is_per_page(tmp_path):

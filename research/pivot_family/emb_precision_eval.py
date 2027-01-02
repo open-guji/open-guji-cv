@@ -76,7 +76,7 @@ def main() -> int:
     from open_guji_cv.clustering import emb_pack
     from open_guji_cv.clustering.charset_spec import base_charset
     from open_guji_cv.clustering.cnn_candidates import DEFAULT_CKPT, CnnCandidates
-    from open_guji_cv.clustering.variant_sources import family_pool
+    from guji_manager.review.variant_sources import family_pool
 
     cs = tuple(base_charset("unicode-cjk-ab"))
     cnn = CnnCandidates(str(DEFAULT_CKPT))

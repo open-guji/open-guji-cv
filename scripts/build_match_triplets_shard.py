@@ -32,7 +32,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from open_guji_cv.clustering.audit import shape_audit  # noqa: E402
+from guji_manager.clustering.audit import shape_audit  # noqa: E402
 from open_guji_cv.clustering.glyph_db import GlyphDB  # noqa: E402
 from open_guji_cv.clustering.variants import VariantMap  # noqa: E402
 from scripts.audit_glyph_db import load_entries  # noqa: E402

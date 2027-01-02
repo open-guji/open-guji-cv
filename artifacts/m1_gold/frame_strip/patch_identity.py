@@ -75,7 +75,7 @@ def ensure_cells(book: str, page: int) -> str | None:
         from open_guji_cv.core.book import load_book
         from open_guji_cv.core.engine import Engine
         from open_guji_cv.core.pipeline import load_pipeline
-        from open_guji_cv.utils.bootstrap import BOOTSTRAP_STEPS
+        from guji_manager.eval.bootstrap import BOOTSTRAP_STEPS
         eng = Engine(load_book(book), load_pipeline("keben_body_v2"), store=_store(),
                      cache=_cache(), log=lambda s: None)
         eng.run(steps=list(BOOTSTRAP_STEPS) + ["cell_shrink"], pages=[int(page)])

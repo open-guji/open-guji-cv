@@ -27,6 +27,7 @@ workspace/                 一个最小的工作区（布局同 core/workspace.p
   raw/keben/{1,2,3}.png    **真扫描页**，从 data/book1 复制（四庫全書簡明目錄，
                            黑白、已剪切半页、双层版框有界行、八列二十一字）
   corpus/reference.txt     17 KB 小语料，从 corpus/ 复制
+symbol_shape/              「凵」「𠙴」两格真书影二值图（康熙 05:8:2:1、05:73:3:20a，缩到长边 160）：不许判成断口圈 ○
 colend/                    列端(Step2 上/下端版框)回归 fixture:vol02 B 批 231 端的整列 1-bit 图 + 冻结档位 + 人判
                            (≈2.5 MB,2026-10-11,Esme;见 colend/README.md)。`cut/test_colend_fixture.py` 钉行为
 inner_gap/R002_sj_r64.json  字内落缝（seg check inner_gap）回归：史記 r64 main 18 列的行墨（逐行墨宽，行程编码）、格、格态
