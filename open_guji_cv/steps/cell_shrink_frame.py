@@ -1027,17 +1027,80 @@ def _apply_end_refit(ctx: RunContext, page: int, cells: PageCells, out: list, pa
             r.flags = list(r.flags) + [f"{END_REFIT_FLAG}{why}"]
 
 
-def _is_raised_frame_bar(slot, cell_type: str, bbox, cc) -> bool:
+#: 「矮而满宽」里再认笔画（2026-12-29，字貫报列首「一」「冖」丢字；扫 34 书现行包 243 格逐格看图）：
+#: 版框线是平的、通栏、粗细匀；扁字是手写笔画。认出是字的不收。只认「是字」的证据，认不出的照旧当框线。
+GLYPH_MAX_W = 0.85     # 框宽 / 列宽：再宽就是通栏线
+GLYPH_MIN_COV = 0.9    # 框内有墨的列占比：点状框渣不算
+GLYPH_MAX_FILL = 0.45  # 框内墨占比：实心粗条不算
+GLYPH_RISE = 0.03      # 笔画中线右上斜的斜率（楷体横画；列图已拉直，框线 |斜率| < 0.02）
+GLYPH_FLAT_W = 0.68    # 平横：框更窄、且够粗、右端有顿笔、两侧没有线接出去
+GLYPH_FLAT_T = 0.055   # 平横中段墨厚 / 格高
+GLYPH_KNOT = 1.5       # 右端最厚处 / 中段墨厚
+GLYPH_HOOK = 1.5       # 两端都比中段往下垂这么多倍中段墨厚（冖）
+
+
+FRAME_SLIVER_H, FRAME_SLIVER_W, FRAME_SLIVER_TOP = 0.1, 0.9, 0.2   # 高 / 格高、宽 / 列宽、离格顶 / 格高
+
+
+def _is_flat_glyph(img, bbox, cc) -> bool:
+    """`img`（列图）在 `bbox` 里的墨是不是一笔扁字，而不是版框线。"""
+    if img is None:
+        return False
+    x0, y0, x1, y1 = (int(round(v)) for v in bbox)
+    x0, y0 = max(x0, 0), max(y0, 0)
+    gray = img if img.ndim == 2 else img[..., 0]
+    ink = gray[y0:y1, x0:x1] < 128
+    col_w = cc.content_x[1] - cc.content_x[0]
+    if ink.size == 0 or x1 - x0 > GLYPH_MAX_W * col_w or ink.mean() > GLYPH_MAX_FILL:
+        return False
+    thick = ink.sum(axis=0)
+    xs = np.flatnonzero(thick)
+    if len(xs) < 12 or len(xs) < GLYPH_MIN_COV * (x1 - x0):
+        return False
+    yc = (np.arange(ink.shape[0])[:, None] * ink).sum(axis=0)[xs] / thick[xs]
+    n, step = len(xs), max(1, len(xs) // 60)
+    slope = float(np.median([(yc[j] - yc[i]) / (xs[j] - xs[i])          # Theil–Sen：不被两端顿笔带偏
+                             for i in range(0, n, step) for j in range(i + n // 3, n, step)]))
+    if slope <= -GLYPH_RISE:
+        return True
+    lo, span = int(xs[0]), int(xs[-1] - xs[0] + 1)
+    part = lambda a, b: slice(lo + int(a * span), lo + int(b * span))
+    mid = thick[part(0.3, 0.7)]
+    t = float(np.median(mid[mid > 0])) if (mid > 0).any() else 0.0
+    if t <= 0:
+        return False
+    low = ink.shape[0] - 1 - np.argmax(ink[::-1], axis=0)               # 每列最低墨点
+    base = float(np.median(low[part(0.3, 0.7)][mid > 0]))
+    ends = [low[part(a, b)][thick[part(a, b)] > 0] for a, b in ((0.0, 0.2), (0.8, 1.0))]
+    if all(len(e) and e.max() - base >= GLYPH_HOOK * t for e in ends):
+        return True
+    if x1 - x0 > GLYPH_FLAT_W * col_w or t < GLYPH_FLAT_T * cc.period or thick[part(0.7, 1.0)].max() < GLYPH_KNOT * t:
+        return False
+    reach = int(round(0.08 * col_w))
+    for a, b in ((x0 - reach, x0 - 2), (x1 + 2, x1 + reach)):            # 两侧有线接出去 → 框线的一截
+        side = gray[y0:y1, max(a, 0):max(b, 0)] < 128
+        if side.size and side.any(axis=0).mean() >= 0.5:
+            return False
+    return True
+
+
+def _is_raised_frame_bar(slot, cell_type: str, bbox, cc, img=None) -> bool:
     if cell_type != "char" or slot is None or slot > 1 or not cc.period or not cc.content_x:
         return False
     h, w = bbox[3] - bbox[1], bbox[2] - bbox[0]
     col_w = cc.content_x[1] - cc.content_x[0]
     if not (h < FRAME_BAR_MAX_H * cc.period and w >= FRAME_BAR_MIN_W * col_w):
         return False
-    if slot < 1:
-        return True
-    cell = next((c for c in cc.cells if c.slot == 1 and not c.sub), None)
-    return cell is not None and bbox[1] - cell.y0 <= FRAME_BAR_TOP * cc.period
+    # 列顶一丝（几像素高、通栏）：上框线的残边。夹注右行的首格（1a）没有不带 sub 的格，下面的贴顶判据看不到它
+    if slot == 1 and h < FRAME_SLIVER_H * cc.period and w >= FRAME_SLIVER_W * col_w:
+        top = min((c.y0 for c in cc.cells if c.slot == 1), default=None)
+        if top is not None and bbox[1] - top <= FRAME_SLIVER_TOP * cc.period:
+            return True
+    if slot == 1:
+        cell = next((c for c in cc.cells if c.slot == 1 and not c.sub), None)
+        if cell is None or bbox[1] - cell.y0 > FRAME_BAR_TOP * cc.period:
+            return False
+    return not _is_flat_glyph(img, bbox, cc)
 
 
 

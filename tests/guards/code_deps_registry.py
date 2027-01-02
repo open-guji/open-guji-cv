@@ -15,6 +15,8 @@ NOT_IN_FP: dict[tuple[str, str], str] = {
         "表格页格窗口线检（CV1 2026-12-22，doc/formats/table_grid.md）：`border_detect_gate.table_grid` 缺省关，关时本函数不走、参数不进 dump、"
         "manifest 无 table_grid 键，产物逐字节不变；打开时只对 `page_kinds.table` 点名页出 `table_grid`。线检算法以后改动由该页显式重跑生效"
         "（表页至今整页跳过、无下游产物），补进 code_deps 会让各册 border_detect_gate 整体过期。",
+    ("open_guji_cv.steps.cell_shrink", "open_guji_cv.feedback.free_pins"):
+        "只问「这一列有没有按列钉子」，钉了的列不按框条记空（2026-12-29）。钉子是数据、不进指纹，同 cell_cut 靠该页显式重跑生效。",
     ("open_guji_cv.steps.cell_cut", "open_guji_cv.feedback.free_pins"):
         "读 free 版式按列钉子（裁决分片 manual-cells 里 expected.layout=free，cell_cut.col_pins 缺省关）：钉子是人裁数据、同 row_segment 的 manual-cells 不进指纹，"
         "靠该页显式重跑生效；格式检查在 impl.free.free_pin（进 code_deps）。读口模块只做取数（CV2 2026-12-22）。",
