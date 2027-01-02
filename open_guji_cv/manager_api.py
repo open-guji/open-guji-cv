@@ -58,8 +58,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "BadRequest": ("errors", "BadRequest"),
     "workspace_root": ("core.workspace", "workspace_root"),
     # 待收字（manager reasons.py 窗口回查私用码，2026-11-05）
-    "PuaIndex": ("utils.pua_lookup", "PuaIndex"),
-    "resolve_pua_code": ("utils.pua_lookup", "resolve_pua_code"),
     "books_dir": ("core.workspace", "books_dir"),
     "imread": ("utils.image_io", "imread"),
     # 按格号取格图（CV4 2026-12-02，doc/参考/取图口径.md）：右上原点 x→W−1−x 的唯一入口
@@ -117,10 +115,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "JudgeInput": ("groups", "JudgeInput"),
     "PatchUnavailable": ("groups", "PatchUnavailable"),
     "window_from_text": ("groups", "window_from_text"),
-    "CtxTableBackend": ("groups.backends", "CtxTableBackend"),
-    "GroupClfTableBackend": ("groups.backends", "GroupClfTableBackend"),
-    "JysRuleBackend": ("groups.backends", "JysRuleBackend"),
-    "RrImageBackend": ("groups.backends", "RrImageBackend"),
     "cands_prereq_missing": ("eval.benches.read", "rare_index_missing"),   # land 现算 cands/1 前查 CNN 权重与全字表向量索引（2026-11-29）
     "counts_as_human": ("feedback.events", "counts_as_human"),
     "counts_as_pin": ("feedback.events", "counts_as_pin"),
@@ -188,7 +182,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "NearShapeConfig": ("clustering.near_shape", "NearShapeConfig"),
     "load_matcher_from_db": ("clustering.seeding", "load_matcher_from_db"),
     # 回库前核验（lib_backfill，2026-11-18 A22）
-    "BackfillProbe": ("clustering.backfill_probe", "BackfillProbe"),
     "_keben_subset": ("steps.glyph_match", "_keben_subset"),
     "borrowed_ids": ("steps.glyph_match", "borrowed_ids"),
     "human_confirmed_counts": ("steps.glyph_match", "human_confirmed_counts"),
@@ -216,9 +209,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "read_final_store": ("products.final_read", "read_final_store"),
     "final_page_dict": ("core.decide_names", "final_page_dict"),
     "final_dir": ("core.decide_names", "final_dir"),
-    "decided_view": ("feedback.decide_events", "decided_view"),
-    "ruling_by_u": ("feedback.decide_events", "ruling_by_u"),
-    "invalidate_final": ("feedback.decide_events", "invalidate_final"),
     "PageCells": ("products.kinds.cells", "PageCells"),
     "SlotRec": ("report.slots", "SlotRec"),
     "find_api_key": ("clustering.llm_context", "find_api_key"),
@@ -249,7 +239,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "cache_root": ("core.workspace", "cache_root"),
     "parse_cells_spec": ("core.book", "parse_cells_spec"),
     "FAMILY": ("utils.ji_yi_si", "FAMILY"),
-    "fold_radicals": ("utils.radicals", "fold_radicals"),
     "edition_for": ("core.ledger_edition", "edition_for"),
     "ledger_path": ("variant_ledger", "ledger_path"),
     "are_variants": ("variants", "are_variants"),
@@ -417,9 +406,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "CTX_WIDTH": ("groups.context", "WIDTH"),
     "seed_admit_override_ok": ("steps.seed_admit", "_override_ok"),
     # 产物 → 待审格（pipeline 收尾对账待审条目用，GM4 换包按条目对账 2026-11-24）：只读产物与字块图缓存
-    "pending_cells": ("feedback.pending_cells", "pending_cells"),
-    "machine_pending": ("feedback.pending_cells", "machine_pending"),
-    "patch_reader": ("feedback.pending_cells", "patch_reader"),
     # 第一批「只有 manager 用」的模块搬进 guji-manager（12-07）：radicals、decide_events、backfill_probe、
     # pending_cells、groups.backends、pua_lookup 在 manager 有自带一份，它们要用的 cv 内部登记在这里
     "patch_key": ("feedback.anchor", "patch_key"),

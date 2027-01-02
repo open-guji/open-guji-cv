@@ -171,36 +171,3 @@ def test_pua_codes_carry_original_code_for_unmapped_only(tmp_path):
     assert runs[1]["pua_r"] == [[0, 1, "daizhige:U+EB10"]] and "pua_l" not in runs[1]
     assert "〓" in dzg.column_line(h.cols[0])       # 文本仍是〓，码位只走旁路
     assert h.unmapped == 2
-
-def test_resolve_pua_code_by_window(tmp_path):
-    """窗口回查原码位：对得上且唯一才认；同窗口两个不同码、对不上、窗口太短都给 None。"""
-    from open_guji_cv.utils.pua_lookup import PuaIndex, resolve_pua_code
-    cols = [_col(0, {"t": "text", "start": 0, "s": "天地玄黄宇宙日月盈昃辰宿"}),
-            _col(1, {"t": "text", "start": 0, "s": "寒来暑往秋收冬藏閏餘成歲"})]
-    r = _rec("0001-0001", "1-1a", cols)
-    p = tmp_path / "0001.jsonl"
-    p.write_text(json.dumps(r, ensure_ascii=False) + "\n", encoding="utf-8")
-    idx = PuaIndex.from_source([p])
-    assert resolve_pua_code(idx, "天地玄黄宇宙", "日月盈昃辰宿") == "daizhige:U+EA96"
-    assert resolve_pua_code(idx, "寒来暑往秋收", "冬藏閏餘成歲") == "daizhige:U+EB10"
-    assert resolve_pua_code(idx, "天地玄黄宇宙", "日月盈昃辰宿".replace("日月", "山水")) == "daizhige:U+EA96"  # 容差
-    assert resolve_pua_code(idx, "甲乙丙丁戊己", "庚辛壬癸子丑") is None     # 对不上
-    assert resolve_pua_code(idx, "宇", "日") is None                       # 窗口太短
-    cols2 = [_col(0, {"t": "text", "start": 0, "s": "天地玄黄宇宙日月盈昃辰宿天地玄黄宇宙日月盈昃辰宿"})]
-    p.write_text(json.dumps(_rec("0001-0001", "1-1a", cols2), ensure_ascii=False) + "\n", encoding="utf-8")
-    assert resolve_pua_code(PuaIndex.from_source([p]), "天地玄黄宇宙", "日月盈昃辰宿") is None   # 同窗口不同码：不认
-
-
-def test_resolve_pua_code_note_interleaved(tmp_path):
-    """双行小注：源里右行读完再读左行，产物常是右一字、左一字交错读；主串对不上时查交错串（A24 R01 E 类）。"""
-    from open_guji_cv.utils.pua_lookup import PuaIndex, resolve_pua_code
-    cols = [_col(0, {"t": "text", "start": 0, "s": "提要一卷"},
-                 {"t": "note", "start": 4, "r": [[0, "兩淮鹽政"]], "l": [[0, "採進本"]]},
-                 {"t": "text", "start": 8, "s": "明李某撰其書"})]
-    p = tmp_path / "0001.jsonl"
-    p.write_text(json.dumps(_rec("0001-0001", "1-1a", cols), ensure_ascii=False) + "\n", encoding="utf-8")
-    idx = PuaIndex.from_source([p])
-    # 源读序：…兩淮鹽政採進〓本明李…  产物交错：…兩採淮進鹽〓政本明李…
-    assert resolve_pua_code(idx, "一卷兩淮鹽政採進", "本明李某撰") == "daizhige:U+EA96"
-    assert resolve_pua_code(idx, "一卷兩採淮進鹽", "政本明李某撰") == "daizhige:U+EA96"
-    assert idx.alt is not None and idx.alt.stream.startswith("提要一卷兩採淮進鹽〓政本")

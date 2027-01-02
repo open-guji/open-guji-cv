@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（CV4 2027-01-01，用户「尽快把旧代码删掉」；**指纹变更：无**）：**删掉已搬 guji-manager 的 14 个模块**（`utils/radicals`、`utils/pua_lookup`、`utils/bootstrap`、`feedback/decide_events`、`feedback/pending_cells`、`feedback/llm_queue`、`feedback/vis_queue`、`clustering/backfill_probe`、`clustering/ids_lookup`、`clustering/variant_sources`、`clustering/audit`、`clustering/glyph_ledger`、`clustering/glyph_selfcheck`、`groups/backends`）和 `manager_api` 里对应的 14 个旧名。用到它们的脚本改从 guji-manager 取。`feedback/cell_image` 还有人用，留着。去处与依据见 `doc/参考/待删模块清单.md`。
+
 - PATCH（CV4 2027-01-01；**指纹变更：char_decide 起过期**，已出 v0.1 的册只标过期、不重跑）：**engine 认圈号 ○ 的接回通道**。`symbol_review` 先把 ○ 一律降待审，再由 `symbol_ref_blank`／`symbol_shape` 按空位、判形接回放行；engine 把 `symbol_review` 当硬否决，接回的格又全退回待审。现在最后一步是这两个通道接回的，不再被 `symbol_review` 拦；没接回的、接回后又被别的闸降的照旧拦。量过：康熙 05 册用 engine 重跑比 compat 候选包多退 30 格 ○，抽 9 页重算，10 格 ○ 恢复放行，其余格逐格不变；汉书、后汉书、三国志现行包里同类退回的 342 格 ○ 用原始记录重放，全部放行。
 
 ## [0.12.67] - 2027-01-01

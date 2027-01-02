@@ -58,7 +58,7 @@ def main():
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
 
-    from open_guji_cv.utils.pua_lookup import PuaIndex
+    from guji_manager.review.pua_lookup import PuaIndex
     files = sorted(glob.glob(f"{a.dzg}/[0-9][0-9][0-9][0-9].jsonl"))
     idx = PuaIndex.from_source([Path(f) for f in files])
     D, codes = idx.stream, idx.codes
@@ -127,7 +127,7 @@ def main():
     pend_items = set(pend.get("codes", []))
     ctable = json.load(open(pua / "code_table.json"))
 
-    from open_guji_cv.clustering import ids_lookup
+    from guji_manager.feedback import ids_lookup
 
     rows = []
     for code in sorted(cnt, key=lambda c: -cnt[c]):
