@@ -301,6 +301,15 @@ def layout_hints_diff(raw) -> list[str]:
     per = from_layout_hints(raw)
     layout = {"pages": {str(p): e for p, e in per.items()}}
     b = parse_layout_hints(compile_layout_hints(load_spec([("册", layout)]), sorted(per)))
+    return _hints_diff(a, b)
+
+
+def _hint_sig(h, n):
+    return (h.type, h.splits, h.tree, h.align, h.manual_blocks, ([x.box for x in h.blocks] if h.manual_blocks else None),
+            [(h.cols_for(i), h.pitch_for(i), h.kind_for(i), h.ruled_for(i), h.fmt_for(i), h.align_for(i)) for i in range(n)])
+
+
+def _hints_diff(a: dict, b: dict) -> list[str]:
     diffs = []
     for p in sorted(set(a) | set(b)):
         ha, hb = a.get(p), b.get(p)
@@ -308,13 +317,30 @@ def layout_hints_diff(raw) -> list[str]:
             diffs.append(f"第 {p} 页：一边没有")
             continue
         n = max(len(ha.blocks), len(hb.blocks), 8)
-        fa = (ha.type, ha.splits, ha.tree, ha.align, ha.manual_blocks, ([x.box for x in ha.blocks] if ha.manual_blocks else None),
-              [(ha.cols_for(i), ha.pitch_for(i), ha.kind_for(i), ha.ruled_for(i), ha.fmt_for(i), ha.align_for(i)) for i in range(n)])
-        fb = (hb.type, hb.splits, hb.tree, hb.align, hb.manual_blocks, ([x.box for x in hb.blocks] if hb.manual_blocks else None),
-              [(hb.cols_for(i), hb.pitch_for(i), hb.kind_for(i), hb.ruled_for(i), hb.fmt_for(i), hb.align_for(i)) for i in range(n)])
+        fa, fb = _hint_sig(ha, n), _hint_sig(hb, n)
         if fa != fb:
             diffs.append(f"第 {p} 页：{fa} → {fb}")
     return diffs
+
+
+def effective_diff(a: dict, b: dict) -> list[str]:
+    """两份合并后的册字典在版面上行为是否相同：各步参数（页号展开后逐字段）、版式、layout_hints（逐页）、按页字数。"""
+    from ..utils.layout_hints import parse_layout_hints
+    out = []
+    pa, pb = a.get("params") or {}, b.get("params") or {}
+    for sid, fld in sorted({(s, f) for p in (pa, pb) for s, kv in p.items() if isinstance(kv, dict) for f in kv}):
+        x, y = _norm(sid, fld, (pa.get(sid) or {}).get(fld)), _norm(sid, fld, (pb.get(sid) or {}).get(fld))
+        if x != y:
+            out.append(f"params.{sid}.{fld}: {x!r} → {y!r}")
+    if (a.get("layout") or None) != (b.get("layout") or None):
+        out.append(f"layout: {a.get('layout')!r} → {b.get('layout')!r}")
+    out += [f"layout_hints {x}" for x in _hints_diff(parse_layout_hints(a.get("layout_hints")),
+                                                     parse_layout_hints(b.get("layout_hints")))]
+    ca = {p: n for k, n in (a.get("chars_per_line_pages") or {}).items() for p in _exp(k)}
+    cb = {p: n for k, n in (b.get("chars_per_line_pages") or {}).items() for p in _exp(k)}
+    if ca != cb:
+        out.append("chars_per_line_pages 不同")
+    return out
 
 
 # ---------------------------------------------------------------- 册级字段（Book 上按页的）
@@ -458,3 +484,37 @@ def effective_spec(d: dict, raws: list[tuple[str, object]]) -> Spec:
         pages[str(p)] = {**(pages.get(str(p)) or {}), **e}
     base = [("生效（旧写法）", {"pages": pages})] if pages else []
     return load_spec(base + [(n, r) for n, r in raws if r])
+
+
+def rewrite_layer(raw: dict) -> dict:
+    """一册 yaml 的旧写法 → page_layout（能翻的都翻；没翻的原样留下）。guji-cv book migrate 用。"""
+    from .page_kinds import KIND_PARAM, fold_layer
+    from .page_layout import expand
+    folded = fold_layer("册", raw)
+    layout, rest, _ = from_params(folded.get("params") or {})
+    out = {k: v for k, v in raw.items() if k not in ("page_kinds", "params", "layout_hints", "chars_per_line_pages")}
+    pk_back = {}
+    for kind, (sid, fld) in KIND_PARAM.items():       # 没翻的页型（no_ref）照旧写回 page_kinds
+        if fld in (rest.get(sid) or {}):
+            pk_back[kind] = rest[sid].pop(fld)
+            if not rest[sid]:
+                rest.pop(sid)
+    if pk_back:
+        out["page_kinds"] = pk_back
+    if rest:
+        out["params"] = rest
+    pages = dict(layout.get("pages") or {})
+    extra = {}
+    if raw.get("layout_hints"):
+        extra = from_layout_hints(raw["layout_hints"])
+    for p, e in from_book_fields(raw).items():
+        extra.setdefault(p, {}).update(e)
+    for p, e in extra.items():
+        hit = [k for k in pages if p in expand(k)]
+        if hit:                                      # 和 page_kinds 翻出的条目撞页：单页条目叠上去（窄的盖宽的）
+            pages[str(p)] = {**(pages.get(str(p)) or {}), **e}
+        else:
+            pages[str(p)] = e
+    if pages:
+        out["page_layout"] = {"pages": pages}
+    return out

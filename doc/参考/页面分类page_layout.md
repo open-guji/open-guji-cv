@@ -44,6 +44,7 @@ page_layout:
 
 ## 查看与核对
 
+- `guji-cv book migrate <册> [--apply]`：把这册旧写法改写成 page_layout；改写前后合并出的各步参数、版式、layout_hints、按页字数逐项比，不同就不写；`--apply` 先留原件 `<册>.yaml.bak-page_layout`、写后读回，不同就还原。yaml 注释会丢。有 layout_hints 的册真写要加 `--fp-migrated`（见下）。
 - `guji-cv book show <册> --page N`：这一页每项的值和来自哪层（旧写法也翻过来），有产物时带自动页型（`page_layout.classify`）。
 - `python scripts/page_layout_roundtrip.py <书仓>…`：旧写法 → page_layout → 各步参数来回逐字段比。
 - `python scripts/page_layout_fp_check.py <书仓>/books/<册>.yaml`：一册改写成 page_layout 后比各步指纹。

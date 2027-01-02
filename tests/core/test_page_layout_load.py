@@ -153,3 +153,17 @@ def test_table_preset_turns_on_table_steps(ws):
     with pytest.raises(bc.BookConfigError, match="格网版式"):
         load_book(_w(ws, "t4.yaml", {**BOOK, "id": "t4", "layout": "print",
                                      "page_layout": {"pages": {"8": {"preset": "table"}}}}).stem, ws / "books")
+
+
+def test_migrate_rewrite_same_effective(ws):
+    from open_guji_cv.core.page_layout_compat import effective_diff, rewrite_layer
+    old = {**BOOK, "id": "m1", "page_kinds": {"cover": [1, 2], "table": ["8-9"], "no_ref": ["1-20"],
+                                              "roster_cols": {"5": [1, 2]}}, "chars_per_line_pages": {"4": 14}}
+    a = bc.effective_book_dict(_w(ws, "m1.yaml", old))
+    new = rewrite_layer(old)
+    assert new["page_layout"]["pages"] and new["page_kinds"] == {"no_ref": ["1-20"]}
+    assert "chars_per_line_pages" not in new
+    b = bc.effective_book_dict(_w(ws, "m2.yaml", {**new, "id": "m2"}))
+    assert effective_diff(a, b) == []
+    c = bc.effective_book_dict(_w(ws, "m3.yaml", {**new, "id": "m3", "page_layout": {"pages": {"8-9": {"preset": "table"}}}}))
+    assert any("layout" in x for x in effective_diff(a, c))

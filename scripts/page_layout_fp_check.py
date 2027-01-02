@@ -19,40 +19,8 @@ from open_guji_cv.core.book import load_book
 from open_guji_cv.core.engine import Engine
 from open_guji_cv.core.page_kinds import KIND_PARAM, fold_layer
 from open_guji_cv.core.page_layout import expand
-from open_guji_cv.core.page_layout_compat import from_book_fields, from_layout_hints, from_params
+from open_guji_cv.core.page_layout_compat import rewrite_layer as rewrite
 from open_guji_cv.core.pipeline import load_pipeline
-
-
-def rewrite(raw: dict) -> dict:
-    """旧写法 → page_layout（能翻的都翻）。"""
-    folded = fold_layer("册", raw)
-    layout, rest, _ = from_params(folded.get("params") or {})
-    out = {k: v for k, v in raw.items() if k not in ("page_kinds", "params", "layout_hints", "chars_per_line_pages")}
-    pk_back = {}
-    for kind, (sid, fld) in KIND_PARAM.items():       # 没翻的页型（no_ref）照旧写回 page_kinds
-        if fld in (rest.get(sid) or {}):
-            pk_back[kind] = rest[sid].pop(fld)
-            if not rest[sid]:
-                rest.pop(sid)
-    if pk_back:
-        out["page_kinds"] = pk_back
-    if rest:
-        out["params"] = rest
-    pages = dict(layout.get("pages") or {})
-    extra = {}
-    if raw.get("layout_hints"):
-        extra = from_layout_hints(raw["layout_hints"])
-    for p, e in from_book_fields(raw).items():
-        extra.setdefault(p, {}).update(e)
-    for p, e in extra.items():
-        hit = [k for k in pages if p in expand(k)]
-        if hit:                                      # 和 page_kinds 翻出的条目撞页：单页条目叠上去（窄的盖宽的）
-            pages[str(p)] = {**(pages.get(str(p)) or {}), **e}
-        else:
-            pages[str(p)] = e
-    if pages:
-        out["page_layout"] = {"pages": pages}
-    return out
 
 
 def _no_central_pins():

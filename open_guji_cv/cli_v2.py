@@ -524,9 +524,54 @@ def _cmd_book_page(args, path, d) -> None:
         print(f"列 {c}: col_kind {cr.values.get('col_kind')}")
 
 
+def _cmd_book_migrate(args) -> None:
+    """册 yaml 旧写法（page_kinds、按列页型、按页列数、layout_hints、按页字数）改写成 page_layout。
+    改写前后合并出的各步参数、layout_hints、按页字数逐字段比，不同就不写。"""
+    import yaml
+    from .core.book import _book_yaml_path
+    from .core.book_config import effective_book_dict
+    from .core.page_layout_compat import rewrite_layer
+    path = Path(_book_yaml_path(args.book))
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    if raw.get("page_layout"):
+        print(f"✗ {path.name} 已有 page_layout，不自动改写（手改）", file=sys.stderr); sys.exit(2)
+    new = rewrite_layer(raw)
+    if not new.get("page_layout"):
+        print(f"{path.name}：没有页级版面字段，不用改"); return
+    if args.apply and raw.get("layout_hints") and not args.fp_migrated:
+        print("✗ 这册有 layout_hints：先在旧写法下对现有产物跑 guji-cv fp-migrate、把 manifest 存回产物包或书仓，"
+              "再加 --fp-migrated（否则现有产物整册报 block_detect 过期）", file=sys.stderr); sys.exit(2)
+    from .core.page_layout_compat import effective_diff
+    before = effective_book_dict(path)
+    tmp = path.with_name(f".{path.stem}.migrate.yaml")
+    tmp.write_text(yaml.safe_dump(new, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    try:
+        diff = effective_diff(before, effective_book_dict(tmp))
+    finally:
+        tmp.unlink(missing_ok=True)
+    print(f"# {path.name}：page_layout 条目 {len(new['page_layout']['pages'])}；改写前后合并参数"
+          + (f"不同（不写）：" + "；".join(diff[:5]) if diff else "逐字段相同"))
+    print(yaml.safe_dump({"page_layout": new["page_layout"]}, allow_unicode=True, sort_keys=False).rstrip())
+    if diff:
+        sys.exit(1)
+    if not args.apply:
+        print("（干跑；加 --apply 真写。原文件注释会丢，先看 git diff）"); return
+    bak = path.with_name(path.name + ".bak-page_layout")
+    bak.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+    path.write_text(yaml.safe_dump(new, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    if effective_diff(before, effective_book_dict(path)):
+        path.write_text(bak.read_text(encoding="utf-8"), encoding="utf-8")
+        print("✗ 写后读回不同，已还原", file=sys.stderr); sys.exit(1)
+    print(f"✓ 已写 {path}（读回一致；原件 {bak.name}）")
+
+
 def cmd_book(args) -> None:
     if args.action == "split":
         return _cmd_book_split(args)
+    if args.action == "migrate":
+        if not args.book:
+            print("✗ migrate 要册号", file=sys.stderr); sys.exit(2)
+        return _cmd_book_migrate(args)
     if not args.book:
         print("✗ show 要册号", file=sys.stderr); sys.exit(2)
     from .core.book import _book_yaml_path
@@ -1633,10 +1678,12 @@ def register_subcommands(sub: argparse._SubParsersAction, plugins: bool = True) 
     p.add_argument("--json", action="store_true")
 
     p = sub.add_parser("book", help="册配置：show 看合并后的生效配置与来源层；split 把一组册相同的部分抽成基础配置")
-    p.add_argument("action", choices=["show", "split"])
-    p.add_argument("book", nargs="?", default=None, help="show：册号")
+    p.add_argument("action", choices=["show", "split", "migrate"])
+    p.add_argument("book", nargs="?", default=None, help="show／migrate：册号")
     p.add_argument("--books", default=None, help="split：册号清单，逗号分隔或 vol51-vol99 区间")
-    p.add_argument("--apply", action="store_true", help="split：真写（缺省只干跑，列计划）")
+    p.add_argument("--apply", action="store_true", help="split／migrate：真写（缺省只干跑，列计划）")
+    p.add_argument("--fp-migrated", action="store_true",
+                   help="migrate：有 layout_hints 的册，确认已在旧写法下对现有产物跑过 fp-migrate 并存回 manifest")
     p.add_argument("--effective", action="store_true", help="show：打印合并后的完整配置并标注来源层")
     p.add_argument("--page", type=int, default=None,
                    help="show：只看这一页的页类、预设、版面参数最终值与来源（page_layout，旧写法也翻过来）")
