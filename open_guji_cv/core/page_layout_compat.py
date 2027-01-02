@@ -425,3 +425,19 @@ def _union(sid, fld, cur, new):
                 return None
         a[k] = v
     return dict(sorted(a.items()))
+
+
+def effective_spec(d: dict, raws: list[tuple[str, object]]) -> Spec:
+    """给读口（`guji-cv book show --page`）：合好的册字典 `d` 里旧写法能翻的都翻成一层「生效（旧写法）」，
+    再叠各层原样的 page_layout（新写法编译出的同一批值会再写一遍，来源标到写它的层）。"""
+    layout, _, _ = from_params(d.get("params") or {})
+    pages = dict(layout.get("pages") or {})
+    extra = {}
+    if d.get("layout_hints") and _is_free(d):
+        extra = from_layout_hints(d["layout_hints"])
+    for p, e in from_book_fields(d).items():
+        extra.setdefault(p, {}).update(e)
+    for p, e in extra.items():
+        pages[str(p)] = {**(pages.get(str(p)) or {}), **e}
+    base = [("生效（旧写法）", {"pages": pages})] if pages else []
+    return load_spec(base + [(n, r) for n, r in raws if r])

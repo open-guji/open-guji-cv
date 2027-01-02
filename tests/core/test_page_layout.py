@@ -132,3 +132,16 @@ def test_effective_table_shape():
     t = effective_table(s, [2])
     assert t[2]["cols"] == [7, "L0.pages.2"]
     assert t[2]["class"] == ["body", "代码缺省"]
+
+
+def test_classify_config_beats_auto():
+    from open_guji_cv.core.page_layout import AUTO_TYPE_MAP, classify
+    from open_guji_cv.clustering.page_type import PAGE_TYPES
+    assert set(AUTO_TYPE_MAP) == set(PAGE_TYPES)               # 自动页型每一种都有去处
+    s = spec({"pages": {"3": {"preset": "toc"}, "4": "cover"}})
+    assert classify("uncertain") == {"class": "custom", "class_from": "自动", "preset": None, "preset_from": "自动"}
+    assert classify("roster", resolve_page(s, 9))["preset"] == "roster"
+    c = classify("roster", resolve_page(s, 3))
+    assert (c["class"], c["class_from"], c["preset"], c["preset_from"]) == ("body", "自动", "toc", "配置")
+    assert classify("body", resolve_page(s, 4))["class"] == "cover"
+    assert classify(None)["class_from"] == "缺省"

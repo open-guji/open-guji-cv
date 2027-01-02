@@ -484,6 +484,46 @@ def _cmd_book_split(args) -> None:
     print("已写本机数据目录。推库：guji db push -w <工作区>")
 
 
+def _cmd_book_page(args, path, d) -> None:
+    """`guji-cv book show <册> --page N`：这一页的页类、预设和各版面参数的最终值与来源（page_layout，含旧写法翻过来的）。"""
+    from .core.book_config import layers
+    from .core.page_layout import classify, resolve_page
+    from .core.page_layout_compat import effective_spec
+    raws = [(n, ly.get("page_layout")) for n, ly in layers(path) if isinstance(ly, dict)]
+    spec = effective_spec(d, raws)
+    r = resolve_page(spec, int(args.page))
+    auto = None
+    try:                                # 有 border_detect_gate 产物就带上自动页型
+        from .core.book import load_book
+        from .products.store import ProductStore
+        raw = ProductStore().read_raw(load_book(args.book).id, "border_detect_gate", f"p{int(args.page):04d}") or {}
+        stack = [raw]
+        while stack and auto is None:
+            x = stack.pop()
+            if isinstance(x, dict):
+                auto = x.get("page_type") if isinstance(x.get("page_type"), str) else None
+                stack.extend(x.values())
+    except Exception:                   # noqa: BLE001 —— 只是展示
+        auto = None
+    cls = classify(auto, r)
+    out = {"book": args.book, "page": int(args.page), "auto_page_type": auto, **cls,
+           "cut": r.cut, "values": {k: {"value": r.values.get(k), "source": r.source.get(k)} for k in sorted(r.values)},
+           "blocks": [b.values for b in r.blocks],
+           "columns": {str(c): cr.values.get("col_kind") for c, cr in r.columns.items()}}
+    if args.json:
+        print(json.dumps(out, ensure_ascii=False, indent=1, default=str))
+        return
+    print(f"# 册 {args.book} 第 {args.page} 页：页类 {cls['class']}（{cls['class_from']}）"
+          f"，预设 {cls['preset']}（{cls['preset_from']}），{'切' if r.cut == 'on' else '不切'}"
+          + (f"；自动页型 {auto}" if auto else ""))
+    for k in sorted(r.values):
+        print(f"{k}: {json.dumps(r.values[k], ensure_ascii=False, default=str)}    # {r.source.get(k, '?')}")
+    for i, b in enumerate(r.blocks):
+        print(f"块 {i + 1}: {json.dumps(b.values, ensure_ascii=False, default=str)}")
+    for c, cr in r.columns.items():
+        print(f"列 {c}: col_kind {cr.values.get('col_kind')}")
+
+
 def cmd_book(args) -> None:
     if args.action == "split":
         return _cmd_book_split(args)
@@ -494,6 +534,8 @@ def cmd_book(args) -> None:
     from .core.book_config import params_provenance
     path = _book_yaml_path(args.book)
     d = effective_book_dict(path)
+    if getattr(args, "page", None):
+        return _cmd_book_page(args, path, d)
     src = provenance(path)
     try:                                # 管线 yaml、套书缺省的 params 也列出来（都在册配置之下）；选不出管线就只列册配置各层
         from .core.book import load_book
@@ -1596,6 +1638,8 @@ def register_subcommands(sub: argparse._SubParsersAction, plugins: bool = True) 
     p.add_argument("--books", default=None, help="split：册号清单，逗号分隔或 vol51-vol99 区间")
     p.add_argument("--apply", action="store_true", help="split：真写（缺省只干跑，列计划）")
     p.add_argument("--effective", action="store_true", help="show：打印合并后的完整配置并标注来源层")
+    p.add_argument("--page", type=int, default=None,
+                   help="show：只看这一页的页类、预设、版面参数最终值与来源（page_layout，旧写法也翻过来）")
     p.add_argument("--json", action="store_true")
     _add_override(p)
 

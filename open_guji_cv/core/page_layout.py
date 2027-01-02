@@ -502,3 +502,32 @@ def effective_table(spec: Spec, pages: list[int]) -> dict[int, dict]:
         r = resolve_page(spec, p)
         out[p] = {k: [r.values.get(k), r.source.get(k)] for k in sorted(set(r.values) | set(r.source))}
     return out
+
+
+# ---------------------------------------------------------------- 自动页型 ⇄ 新分类（第 4 步）
+
+#: 自动页型（`clustering.page_type.PAGE_TYPES`，border_detect_gate 产物的 `page_type`）→ (页类, 预设)。
+#: 产物本身不改（改了产物 sha 会牵动下游）；读的人用 `classify` 换成新分类。
+AUTO_TYPE_MAP: dict[str, tuple[str, str | None]] = {
+    "cover": ("cover", None), "label": ("label", None), "colophon": ("colophon", None),
+    "body": ("body", "default"), "blank": ("body", "blank"), "roster": ("body", "roster"),
+    "toc": ("body", "toc"), "table": ("body", "table"), "edict": ("body", "edict"),
+    "uncertain": ("custom", None),
+}
+
+
+def classify(page_type: str | None, resolved: "Resolved | None" = None) -> dict:
+    """一页的新分类：配置里有人写了页类／预设的按配置，没写的按自动页型。
+    → {"class", "preset", "class_from": "配置"|"自动"|"缺省", "preset_from": …}。"""
+    auto_cls, auto_pre = AUTO_TYPE_MAP.get(page_type or "", (None, None))
+    out = {}
+    for key, auto in (("class", auto_cls), ("preset", auto_pre)):
+        if resolved is not None and resolved.explicit(key):
+            out[key], out[f"{key}_from"] = resolved[key], "配置"
+        elif auto is not None:
+            out[key], out[f"{key}_from"] = auto, "自动"
+        else:
+            out[key], out[f"{key}_from"] = _CODE_DEFAULT[key], "缺省"
+    if out["class"] != "body":
+        out["preset"], out["preset_from"] = None, out["class_from"]
+    return out
