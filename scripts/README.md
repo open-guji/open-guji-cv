@@ -222,13 +222,14 @@
 - `longrun_fresh_check.py`：longrun 的验证帮手：读 `guji status --json`，要求给定各步每页都 fresh。
 - `longrun_sandbox_ws.sh`：建沙箱工作区（软链指向真工作区只读部分），跑长任务不往真工作区写。
 
-## 切分工具（9）
+## 切分工具（11）
 
 - `cut_recheck.py`：出标注页／试读页之前的切分复核清单与 1 倍格图（离线，不跑 Step、不写产物）。
 - `seg_fork_drift.py`：套书分叉副本漂移检查（三套书切分可共用盘点）。
 - `seg_move.py`：切分模块化的「搬家」工具：模块原样搬进 `open_guji_cv/books/<套书>/`，改 import，算出指纹不变所需登记行。
 - `seg_pins_check.py`：推格级钉子（manual-cells）前的预检（逻辑在 `feedback/pins_check.py`）。
 - `seg_pins_retire.py`：钉子退役报告：哪些格级钉子算法不带钉子也已经能切对。
+- `cut_quick.py`：切分快速回归，12 部书冻结样页改前改后比切字和识字（`doc/2-切字/切分快速回归.md`）；`cut_quick_build.py` 打样本包。
 - `seg_samples.py`：切分样页对比：改了哪套书的切分，就在那套书的样页上跑改前改后两版逐页比产物。
 - `seg_screen.py`：切分筛查：只读本机产物与列图，列出要看图的列与页。
 - `equiv_synth_alt_columns.py`：合成页逐字节对照：同一批输入在旧／新代码下跑 3b／3c／3d／收尾，打印各产物 sha256。
