@@ -29,6 +29,7 @@ from ..impl.keben.row_grid import fit_page_grids
 from ..seg.end_ink import END_FRAME_MARGIN, end_ink_rows
 from ..impl.keben import boundary_net as _bnet
 from ..seg import judge_grid as _jgrid
+from ..seg import seal_fit as _sfit
 from ..seg import arbiter as _arb    # 不进 code_deps：只在 `arbiter` 开着或记影子时调，改判据升 ARBITER_REV 让开了的书判过期
 from ..seg import big_head as _big_head    # 不进 code_deps：只在 `big_head` 开着时调，改它由 big_head_rev 让开了的书判过期
 from ..impl.keben.row_boundaries import slot_mask_from_occupied, _thin_bar, ROW_SPLIT_FLAG, YI_LISTEND_MAX_W, YI_LISTEND_MID
@@ -2895,6 +2896,7 @@ class RowSegmentStep(Step):
                     s[0] < max(x for x, _ in qs) and min(x for x, _ in qs) < s[2] for s in seals):
                 sealed.add(cc.col)
         pr = p
+        fit_only: set[int] = set()
         if not p.roster_seal_despeckle:
             trial: set[int] = set()
             if p.roster_title_dp and sealed:
@@ -2903,6 +2905,9 @@ class RowSegmentStep(Step):
                 # 按去印点（k=3）试切一次；去印点后切出残点格、格数≠字数、列端是印边残点的由 `_run_roster` 退回格网（原有的闸）。
                 # 格网切格数本来＝字数的列不动（几何本就没毛病，免得动了人裁过的格）。
                 trial = _sealed_title_trial(pc, sealed, refs or {})
+                if p.arbiter:       # 格数碰巧对的也可能切在字里（漢書 02:2:3「臺」）：能按字数摆出字框的才换，见下
+                    fit_only = {c for c in sealed - trial if _ref_count((refs or {}).get(c)) >= 2}
+                    trial = trial | fit_only
             cols -= sealed
             sealed = trial
             cols |= trial
@@ -2912,6 +2917,9 @@ class RowSegmentStep(Step):
             return pc
         got = {cc.col: cc for cc in self._run_roster(ctx, pr, page, gate, wins, only=cols,
                                                      despeckle=sealed).columns if cc.ok}
+        for c in fit_only & set(got):
+            if "roster_seal_fit" not in got[c].flags:
+                del got[c]
         if p.roster_title_dp:
             got = self._title_col_guard(ctx, p, page, gate, wins, pc, got, refs or {}, sealed, header_cols, hkw)
         for c in sealed & set(got):
@@ -3039,6 +3047,21 @@ class RowSegmentStep(Step):
                 rc.flags = [*rc.flags, f"guanxian_cut_uncertain:{got.why}"]
 
     # ── 职名页分支 ────────────────────────────────────────────────────
+    @staticmethod
+    def _seal_fit_col(ctx: RunContext, p: RowSegmentParams, page: int, gate: GateManifest, mapper, img, n: int):
+        """大印压着的题署列按整理本字数 `n` 摆字框；不归它管（没开 arbiter、字数不明、没压大印）或摆不出时返回 None。"""
+        if not p.arbiter or n < 2 or mapper is None or img is None:
+            return None
+        per = float(gate.period or 0)
+        x0, y0, x1, y1 = mapper.bbox_tr(0, 0, img.shape[1], img.shape[0])
+        over = [b for *b, mask in _page_seals(ctx, page, halftone=False)
+                if mask is None and min(x1, b[2]) - max(x0, b[0]) > 0.5 * (x1 - x0)]
+        if not over:
+            return None
+        # 印的下边在列图上的位置：列图是竖直拉正过的，按页坐标的比例换过来
+        bottom = (max(b[3] for b in over) - y0) / max(1.0, y1 - y0) * img.shape[0]
+        return _sfit.fit(img, n, per, lambda im: lambda ys: _bnet.score(_arb.JUDGE_NET, im, ys, per), bottom + 0.1 * per)
+
     def _run_roster(self, ctx: RunContext, p: RowSegmentParams, page: int,
                     gate: GateManifest, wins: PageWindows, only: set[int] | None = None,
                     despeckle: set[int] | None = None, chen_fallback: bool = False,
@@ -3061,6 +3084,7 @@ class RowSegmentStep(Step):
         admitted = [gc for gc in gate.columns if gc.admitted
                     and (only is None or gc.col in only)]
         imgs = [(ctx.image("column_image", column_key(page, gc.col)), gc.content_x) for gc in admitted]
+        raw_img = {gc.col: im for gc, (im, _cx) in zip(admitted, imgs)}
         despeckle = despeckle or set()
         if despeckle:
             seals_d = _page_seals(ctx, page)
@@ -3145,13 +3169,18 @@ class RowSegmentStep(Step):
             in_seal = None if (gc.col in despeckle or keep_seal) else _in_seal(seals, mapper, col_img[gc.col], INK_THRESHOLD)
             if in_seal is not None:
                 rc.items = [it for it in rc.items if not in_seal(it)]
-            if gc.col in despeckle and p.roster_seal_trim_extra:
+            # 大印压着、整理本字数已知的题署列：按字数一次摆齐所有字框（`seg/seal_fit`），摆不出才走下面原来的去印点
+            fitted = self._seal_fit_col(ctx, p, page, gate, mapper, raw_img[gc.col], _ref_count(ref_of.get(gc.col)))
+            if fitted:
+                rc.items = [_impl("roster_segment").RosterItem(y0=a, x0=l, y1=b, x1=r) for a, l, b, r in fitted]
+                rc.flags = ["roster_seal_fit"]            # 原来那些旗说的是被换掉的切法
+            if gc.col in despeckle and p.roster_seal_trim_extra and not fitted:
                 # 去印点后多切出的残点格（墨不到全列中位一半）先去掉，凑到整理本字数再过下面的闸
                 # （02/04/06 册 p2「漢太史令司馬遷撰」8 字切成 9–12 格，多的都是印泥残点）
                 extra = len(rc.items) - _ref_count(ref_of.get(gc.col))
                 if 0 < extra <= p.roster_seal_trim_extra and _ref_count(ref_of.get(gc.col)) > 0:
                     rc.items = _trim_low_ink(rc.items, col_img[gc.col], extra, INK_THRESHOLD) or rc.items
-            if gc.col in despeckle and not (_despeckled_ok(rc.items, col_img[gc.col], INK_THRESHOLD)
+            if gc.col in despeckle and not fitted and not (_despeckled_ok(rc.items, col_img[gc.col], INK_THRESHOLD)
                                              and len(rc.items) == _ref_count(ref_of.get(gc.col))
                                              and not _seal_rim_residue(rc.items, col_img[gc.col], mapper, seals,
                                                                        INK_THRESHOLD)):
@@ -3160,7 +3189,7 @@ class RowSegmentStep(Step):
                 # （02 册 p2「宋」上一格是印上边的残点，整列配字错一位；「漢太史…」切成 12 格把「史」配给了「庫」）
                 out.append(ColumnCells(ok=False, n_body_slots=0, error="去印点后切出残点格", **base))
                 continue
-            if p.arbiter and _jgrid.reline_items(                # 题署列的字间线也听判官的（字数不变）
+            if p.arbiter and not fitted and _jgrid.reline_items(                # 题署列的字间线也听判官的（字数不变）
                     rc.items, col_img[gc.col],
                     lambda per, im=col_img[gc.col]: lambda ys: _bnet.score(_arb.JUDGE_NET, im, ys, per), gc.content_x):
                 rc.flags = [*rc.flags, "roster_relined"]
