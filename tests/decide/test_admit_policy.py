@@ -297,6 +297,25 @@ def test_policy_mode_env_and_off(monkeypatch):
     assert "decision_trace" not in rec.evidence
 
 
+@pytest.mark.parametrize("gate", ["symbol_ref_blank", "symbol_shape"])
+def test_symbol_review_restored_by_symbol_channel(gate):
+    """○ 先被 symbol_review 降、再被空位／判形通道接回：engine 也放行（康熙 05 册 30 格，2027-01-01）。"""
+    def _rec(trail):
+        return AdmitRec(id="b:13:5:20b", slot=20, admit=False, char="○", channel=None, provenance="match",
+                        evidence={"trail_base": [True, "○", "context"], "trail": trail})
+
+    down, up = ["symbol_review", "-", "○", None], [gate, "+", "○", gate]
+    res = AP.decide_admit(CS.extract_cell_signals(_rec([down, up])), mode="engine", current_admit=True,
+                          current_char="○", current_channel=gate)
+    assert res.admit is True and "symbol_review" in res.overridden_risks
+    # 没接回的照旧拦；接回之后又被别的闸降的也照旧拦
+    held = AP.decide_admit(CS.extract_cell_signals(_rec([down])), mode="engine", current_admit=False, current_char="○")
+    assert held.admit is False and held.reason_code == "hold:symbol_review"
+    again = AP.decide_admit(CS.extract_cell_signals(_rec([down, up, ["tall_box", "-", "○", None]])), mode="engine",
+                            current_admit=False, current_char="○")
+    assert again.admit is False
+
+
 def test_real_data_polish_rules():
     """W5-REAL-STATS 实测暴露的 5 项精确修复回归测试。"""
     # 1. group_flow "-" 步 emit risk:group_flow，由 group_flow_demote(SOFT_RISK) 拦截，不被 ind=1 放过

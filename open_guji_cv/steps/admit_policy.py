@@ -853,6 +853,10 @@ def _replay_trail_from_signals(
     return bool(admit), char, channel
 
 
+#: 排在 `symbol_review` 之后、把它降下去的圈号 ○ 接回放行的两个通道（见 `seed_admit_cell_state`）。
+_SYMBOL_RESTORE_GATES: frozenset[str] = frozenset({"symbol_ref_blank", "symbol_shape"})
+
+
 def _rule_hit(rule: PolicyRule, sig: CellSignals, minus_gates: frozenset[str], plus_gates: frozenset[str]) -> bool:
     if rule.action == PolicyAction.PROBE_ONLY:
         return bool(rule.signal_tag and rule.signal_tag in sig.probes)
@@ -989,6 +993,8 @@ def _evaluate_engine(
                 rc in rule.exempt_sources
                 or (sup_exempt and sup_exempt in sig.supports)
                 or (rule.id == "coord_conflict" and ref_lib_strong_coord_exempt)
+                # 圈号先被 symbol_review 一律降待审，再由这两个通道按空位／判形接回来：最后一步是接回的就不再拦
+                or (rule.id == "symbol_review" and bool(plus_gates & _SYMBOL_RESTORE_GATES))
                 or (
                     rule.id == "shadow_veto"
                     and clear_vis_admit
