@@ -28,27 +28,21 @@ REF_CHANNELS = frozenset({"match_ref", "match_replace", "match_ref_weak", "match
 
 @lru_cache(maxsize=1)
 def _pairs() -> tuple[frozenset, frozenset]:
-    """(同对字集合, 其中登记成异体的子集)；元素是无序字对 frozenset。读不到登记表 → 空（不拦）。"""
+    """(同对字集合, 其中登记成异体的子集)；元素是无序字对 frozenset。登记表随包走，读不到就报错：当空表用等于把字对闸关掉。"""
+    from ..groups.near_registry import load
+    from .seed_admit_lanes import simp_pairs
     allp, var = set(), set()
-    try:
-        from ..groups.near_registry import load
-        for g in load().groups.values():
-            cs = list(g.chars)
-            for i, a in enumerate(cs):
-                for b in cs[i + 1:]:
-                    t = g.pair_type(a, b)        # 按对的定性（不看组类型）；拆了小组的不同小组不算对
-                    if t:
-                        allp.add(frozenset((a, b)))
-                        if t == "variant":
-                            var.add(frozenset((a, b)))
-    except Exception:            # noqa: BLE001
-        pass
-    try:
-        from .seed_admit_lanes import simp_pairs
-        for t, s in simp_pairs():
-            allp.add(frozenset((t, s)))
-    except Exception:            # noqa: BLE001
-        pass
+    for g in load().groups.values():
+        cs = list(g.chars)
+        for i, a in enumerate(cs):
+            for b in cs[i + 1:]:
+                t = g.pair_type(a, b)        # 按对的定性（不看组类型）；拆了小组的不同小组不算对
+                if t:
+                    allp.add(frozenset((a, b)))
+                    if t == "variant":
+                        var.add(frozenset((a, b)))
+    for t, s in simp_pairs():
+        allp.add(frozenset((t, s)))
     return frozenset(allp), frozenset(var)
 
 

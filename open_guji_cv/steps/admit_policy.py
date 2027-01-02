@@ -392,12 +392,9 @@ CTX_MIXED_P = 0.99
 
 @lru_cache(maxsize=1)
 def default_mixed_groups() -> tuple[frozenset[str], ...]:
-    """混用字组（`config/near_groups/wenyi.json` 里 wenyi_kind=mixed、global 层）的成员字集合；读不到＝空。"""
-    try:
-        from ..groups.wenyi import active_mixed_groups
-        return tuple(active_mixed_groups().values())
-    except Exception:
-        return ()
+    """混用字组（`config/near_groups/wenyi.json` 里 wenyi_kind=mixed、global 层）的成员字集合。表随包走，读不到就报错：当空表用会让混用字照参校本放行。"""
+    from ..groups.wenyi import active_mixed_groups
+    return tuple(active_mixed_groups().values())
 
 
 def mixed_group_of(sig: "CellSignals", char: Optional[str], mixed_groups) -> Optional[frozenset[str]]:
@@ -461,12 +458,8 @@ def ctx_override(
     ref = cand.ref.char
     if not ref or (ref != lay and ref not in grp):
         return None
-    if lay != pick.char and pair_kind_fn is not None:
-        try:
-            if pair_kind_fn(pick.char, lay) == "V":
-                return None
-        except Exception:
-            return None
+    if lay != pick.char and pair_kind_fn is not None and pair_kind_fn(pick.char, lay) == "V":
+        return None
     frm = pick.char if lay != pick.char else None
     if ref == lay and p >= CTX_AGREE_REF_P:
         return CtxOverride("agree_ref", lay, frm, float(p))
@@ -738,13 +731,7 @@ def clear_visual_identity(
     def _same_sem(a: str, b: str) -> bool:
         if a == b:
             return True
-        if same_semantic_variant is not None:
-            try:
-                if same_semantic_variant(a, b):
-                    return True
-            except Exception:
-                pass
-        return False
+        return bool(same_semantic_variant is not None and same_semantic_variant(a, b))
 
     # 文意强烈反对 lib_top 时退回 L3
     if c.ctx.char and c.ctx.char != lib_top and not _same_sem(c.ctx.char, lib_top):
@@ -773,19 +760,13 @@ def clear_visual_identity(
 
     pk: Optional[str] = c.ref_lib_pair_kind
     if pk is None and pair_kind_fn is not None:
-        try:
-            pk = pair_kind_fn(lib_top, eff_ref)
-        except Exception:
-            pk = None
+        pk = pair_kind_fn(lib_top, eff_ref)
     if pk == "C":
         return None
 
     is_var = pk == "V" or _same_sem(lib_top, eff_ref)
     if not is_var and are_variants_fn is not None:
-        try:
-            is_var = bool(are_variants_fn(lib_top, eff_ref))
-        except Exception:
-            is_var = False
+        is_var = bool(are_variants_fn(lib_top, eff_ref))
 
     if is_var:
         return ClearVisualHit("var", lib_top, from_char, vis2_src, eff_ref, c.ref_lib_count)
@@ -795,12 +776,8 @@ def clear_visual_identity(
         return None
     if c.ref_lib_count is None or c.ref_lib_count < CLEAR_VIS_REF_LIB_MIN:
         return None
-    if ids_subset_fn is not None:
-        try:
-            if ids_subset_fn(lib_top, eff_ref):
-                return None
-        except Exception:
-            return None
+    if ids_subset_fn is not None and ids_subset_fn(lib_top, eff_ref):
+        return None
     return ClearVisualHit("diff", lib_top, from_char, vis2_src, eff_ref, c.ref_lib_count)
 
 
