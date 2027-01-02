@@ -92,6 +92,7 @@ class PageWindows(BaseModel):
     vline_segments: int = 1  # 这页竖线的段数（1＝直线，3＝三段折线页）
     denoised: bool = True  # 列图是否已去噪
     seal_cleaned: str = ""  # 拉直前去过印泥：用的模型名（`seg/seal_clean.py`）；没去为空、不落盘（没有大印的页逐字节不变）
+    seal_kept: list[int] = Field(default_factory=list)  # 去过印的页里，人点名用原图的列（`column_warp.seal_keep`）；没有不落盘
     columns: list[ColumnWindowRec] = Field(default_factory=list)  # 逐列窗口，右→左
 
     @model_serializer(mode="wrap")
@@ -99,7 +100,13 @@ class PageWindows(BaseModel):
         d = handler(self)
         if isinstance(d, dict) and not self.seal_cleaned:
             d.pop("seal_cleaned", None)
+        if isinstance(d, dict) and not self.seal_kept:
+            d.pop("seal_kept", None)
         return d
+
+    def cleaned(self, col: int) -> bool:
+        """这一列的列图去没去过印泥。"""
+        return bool(self.seal_cleaned) and col not in self.seal_kept
 
     def column(self, col: int) -> ColumnWindowRec | None:
         return next((c for c in self.columns if c.col == col), None)

@@ -564,6 +564,7 @@ FIELD_GROUPS: dict[str, tuple[tuple[str, str], ...]] = {
     "properties": _PROPERTY_COVERED_PAIRS,
     "shared_layout": SHARED_LAYOUT_PARAM_PAIRS,
     "page_declarations": (
+        ("column_warp", "seal_keep"),
         ("column_end", "strip_layers"),
         ("column_geometry", "chars_per_line"),
         ("column_geometry", "juanshou_pages"),

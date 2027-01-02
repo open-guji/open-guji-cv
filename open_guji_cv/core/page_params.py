@@ -42,6 +42,7 @@ PAGE_PARAMS: dict[str, dict[str, str]] = {
                         "period_prior_pages": "pages"},
     "column_gate": {"expected_cols_pages": "by_page", "table_cols": "by_page",
                     "period_prior_pages": "pages"},
+    "column_warp": {"seal_keep": "by_page"},
     "cut_gate": {"expected_cols_pages": "by_page", "table_cols": "by_page"},
     "row_segment": {"roster_pages": "pages", "roster_cols": "by_page", "layout_off_pages": "pages"},
     "seal_detect": {"overrides": "by_page"},
