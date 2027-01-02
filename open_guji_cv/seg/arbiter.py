@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 
 #: 判据或权重一改就加一（影子记录里带着，对不上的记录别混着比）
-ARBITER_REV = 5
+ARBITER_REV = 6
 
 #: 各项毛病的权重（手定，2027-01-01：看三史金标 120 页后定下）。切穿按深浅算（0–0.5 个字高），其余按格数算。
 WEIGHTS = {"split": 6.0, "merge": 2.0, "empty": 1.0, "dev": 3.0, "short": 1.0, "tall": 1.5, "lost": 2.0, "miss": 0.5, "count": 3.0, "notes": 1.0}

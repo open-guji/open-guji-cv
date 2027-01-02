@@ -21,6 +21,7 @@ GIVE_UP = 3.0        # 每字代价高过这个就认不出（印泥糊住整列
 FAINT = 0.35         # 首框的墨不到各框中位的这么多：多半是印边残点，遮掉后不明显更差就换
 RIM = 0.5            # 墨多的残块只出在印的上边（离列顶半格内）；再往下的是字
 BAND = 1.38          # 大印下边框的厚（倍字距）
+RIM_BAR = 0.6        # 印框横条至少这么宽（倍字距）
 MARGIN = 0.1         # 调用方（`RowSegmentStep._seal_fit_col`）给的印底往下多留的余量（倍字距）
 LEFT_OUT = 0.5       # 印以下的干净处，两框之间漏下这么多墨（倍各框中位）：那是一个字，字数对不上，不认
 
@@ -44,8 +45,14 @@ def strokes(img: np.ndarray, per: float, seal_y1: float = 0.0) -> tuple[np.ndarr
         keep &= ~((hh < 0.2 * per) & ((y + hh < 0.35 * per) | (y > h - 0.6 * per)))      # 列端的版框
         keep &= ~((ww < 0.18 * per) & (hh > 0.9 * per))                                   # 界行残段
         if seal_y1 > 0:
-            keep &= ~((hh < 0.25 * per) & (np.abs(y + hh - seal_y1) < 0.2 * per))                     # 印框下边的外沿
-            keep &= ~((hh < 0.45 * per) & (np.abs(y - (seal_y1 - BAND * per)) < 0.2 * per))          # 内沿
+            # 横贯大半列、上下半字以内没有别的笔画的才是印框；窄的、旁边有墨的是压在这里的字（「參」头上的厶、「長」的横）
+            bar = (ww > RIM_BAR * per) & (((hh < 0.25 * per) & (np.abs(y + hh - seal_y1) < 0.2 * per))                 # 外沿
+                                          | ((hh < 0.45 * per) & (np.abs(y - (seal_y1 - BAND * per)) < 0.2 * per)))    # 内沿
+            bar[0] = keep[0] = False
+            for i in np.flatnonzero(keep & bar):
+                u, v = max(0, int(y[i] - 0.5 * per)), int(y[i] + hh[i] + 0.5 * per)
+                if keep[lab[u:v]].sum() < 1.35 * s[i, cv2.CC_STAT_AREA]:
+                    keep[i] = False
         keep[0] = False
         # 宽一点的界行、印框残段（连着印泥点）：同一段高度里几乎没有别的笔画才算，「中」「引」的竖旁边总有墨
         rows = (keep[lab]).sum(1)
