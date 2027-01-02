@@ -519,7 +519,7 @@ class SeedAdmitStep(Step):
     def _final_gate(self, ctx: RunContext, page: int, res) -> None:
         """证据计分（CV0 12-23，用户 12-22 定）：所有后处理遍之后按规则表 `admit_rules` 一次定放不放。
         一期表里全是 hold＝与现行逐格相同；`untracked` 应为 0（有就是有改动没进 trail，结果仍以实际为准）。"""
-        from .admit_policy import apply_policy_page, policy_mode
+        from .admit_policy import apply_policy_page
         from .admit_rules import rules_for
         from .char_decide_reasons import _dump
         p = ctx.params_for(self)
@@ -528,39 +528,32 @@ class SeedAdmitStep(Step):
         sig_ctx = self._score_risks(ctx, page, res, p)
         recs = [r for col in (res.columns or []) for r in (col.chars or [])]
         n = _score.final_gate(recs, rules, identity=_score.all_hold(rules))
-        untracked = int(n.get("untracked", 0))
-        res.trail_untracked = untracked
+        res.trail_untracked = int(n.get("untracked", 0))
         if n:
             ctx.log(f"seed_admit p{page}: 证据计分 {dict(sorted(n.items()))}")
-        mode = policy_mode()
-        if mode != "off":
-            cstate = _dump(ctx, "cell_state", page)
-            ctx_layered = sig_ctx.get("ctx_layered")
-            if ctx_layered is None:
-                ctx_layered = _dump(ctx, "context_layered", page)
-            ctx_decide = _dump(ctx, "context_decision", page)
-            if isinstance(ctx_decide, dict) and isinstance(ctx_decide.get("context_decision"), dict):
-                ctx_decide = ctx_decide["context_decision"]
-            pn = apply_policy_page(
-                res,
-                legacy_overrides=ar,
-                mode=mode,
-                cstate=cstate,
-                gm=sig_ctx.get("gm"),
-                align=sig_ctx.get("align"),
-                ctx=ctx_layered,
-                ctx_decide=ctx_decide,
-                origins=sig_ctx.get("origins"),
-                ocr=_dump(ctx, "glyph_ocr", page),
-                rare=_dump(ctx, "rare_candidates", page),
-                keben_counts=sig_ctx.get("counts"),
-                untracked=untracked,
-                pair_contracts=_pair_contracts(getattr(p, "pair_clf_contract", "")),
-            )
-            if pn.get("policy_untracked"):
-                ctx.log(f"seed_admit p{page}: ⚠ compat 模式发现 untracked={pn['policy_untracked']}")
-            if pn.get("policy_disagree") or pn.get("policy_changed"):
-                ctx.log(f"seed_admit p{page}: 策略引擎({mode}) {dict(sorted(pn.items()))}")
+        cstate = _dump(ctx, "cell_state", page)
+        ctx_layered = sig_ctx.get("ctx_layered")
+        if ctx_layered is None:
+            ctx_layered = _dump(ctx, "context_layered", page)
+        ctx_decide = _dump(ctx, "context_decision", page)
+        if isinstance(ctx_decide, dict) and isinstance(ctx_decide.get("context_decision"), dict):
+            ctx_decide = ctx_decide["context_decision"]
+        pn = apply_policy_page(
+            res,
+            legacy_overrides=ar,
+            cstate=cstate,
+            gm=sig_ctx.get("gm"),
+            align=sig_ctx.get("align"),
+            ctx=ctx_layered,
+            ctx_decide=ctx_decide,
+            origins=sig_ctx.get("origins"),
+            ocr=_dump(ctx, "glyph_ocr", page),
+            rare=_dump(ctx, "rare_candidates", page),
+            keben_counts=sig_ctx.get("counts"),
+            pair_contracts=_pair_contracts(getattr(p, "pair_clf_contract", "")),
+        )
+        if pn.get("policy_disagree") or pn.get("policy_changed"):
+            ctx.log(f"seed_admit p{page}: 策略引擎 {dict(sorted(pn.items()))}")
 
     def _score_risks(self, ctx: RunContext, page: int, res, p) -> dict:
         """证据计分二期的风险标记（`admit_risks`）：在收尾一次定之前跑，降级记进 trail，规则表管放不放。"""

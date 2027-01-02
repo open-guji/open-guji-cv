@@ -595,7 +595,6 @@ def test_shadow_scorecard_end_to_end_with_apply_policy_page(tmp_path: Path, monk
         char="夫",
         channel="match_solo",
         provenance="match",
-        doubts=["near_form"],
         evidence={"lib_origin": "ai"},
     )
     rec_locked = AdmitRec(
@@ -615,7 +614,7 @@ def test_shadow_scorecard_end_to_end_with_apply_policy_page(tmp_path: Path, monk
     page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec_ok, rec_risky, rec_locked])])
     snap = [(r.admit, r.char, r.channel) for r in page.columns[0].chars]
 
-    cnt = AP.apply_policy_page(page, mode="compat")
+    cnt = AP.apply_policy_page(page)
     assert [(r.admit, r.char, r.channel) for r in page.columns[0].chars] == snap
     assert cnt["scorer_agree"] + cnt["scorer_disagree"] == 3
     assert cnt["scorer_high_risk_admit"] >= 1

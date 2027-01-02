@@ -798,7 +798,7 @@ def classify(c: Cell, ctx: Context) -> str:
     dt = (c.evidence or {}).get("decision_trace")
     if (
         isinstance(dt, dict)
-        and dt.get("mode") in ("engine", "engine_tight")
+        and dt.get("mode") == "engine"
         and dt.get("compat") is True
         and dt.get("shadow") is False
         and str(dt.get("reason") or "").startswith("hold:")

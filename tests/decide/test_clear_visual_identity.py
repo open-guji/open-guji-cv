@@ -77,9 +77,9 @@ def _mk_sig(
 
 
 def _eval(sig: CS.CellSignals, *, cur_char: str | None = None, cur_admit: bool = False, **kw):
-    pick = AP.pick_char(sig, current_char=cur_char, current_channel=None, mode="engine")
+    pick = AP.pick_char(sig, current_char=cur_char, current_channel=None)
     cv = AP.clear_visual_identity(sig, pick, cur_admit=cur_admit, **kw)
-    res = AP.decide_admit(sig, pick=pick, mode="engine", current_admit=cur_admit, clear_vis=cv)
+    res = AP.decide_admit(sig, pick=pick, current_admit=cur_admit, clear_vis=cv)
     return cv, res
 
 
@@ -285,7 +285,7 @@ def test_apply_policy_page_writes_clear_visual_evidence_and_keeps_diff_probe():
         {"id": "04:40:6:13b", "cands": [["甲", 0.9990]]},
     ]}]}
     cnt = AP.apply_policy_page(
-        page_res, mode="engine", gm=gm, align=ar, ocr=ocr,
+        page_res, gm=gm, align=ar, ocr=ocr,
         keben_counts={"左": 20, "乙": 20, "佐": 20, "甲": 20},
         are_variants_fn=lambda a, b: {a, b} == {"佐", "左"},
         same_semantic_variant=lambda a, b: False,

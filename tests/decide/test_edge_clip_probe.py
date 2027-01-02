@@ -243,38 +243,36 @@ def test_probe_edge_clip_disagrees():
 def test_cell_signals_and_policy_probe_only_never_changes_admit():
     """probe_edge_clip emits probe:edge_clip_suspect, writes trace, and never changes admit/char/channel."""
     for base_admit, base_char, base_chan in ((True, "甲", "match_ref"), (False, None, None)):
-        for mode in ("compat", "shadow", "engine"):
-            rec = AdmitRec(
-                id="b:1:1:9",
-                slot=9,
-                admit=base_admit,
-                char=base_char,
-                channel=base_chan,
-                evidence={"probe_edge_clip": {"side": "bottom", "drop_px": 16.0}},
-            )
-            sig = CS.extract_cell_signals(rec)
-            assert "probe:edge_clip_suspect" in sig.probes
+        rec = AdmitRec(
+            id="b:1:1:9",
+            slot=9,
+            admit=base_admit,
+            char=base_char,
+            channel=base_chan,
+            evidence={"probe_edge_clip": {"side": "bottom", "drop_px": 16.0}},
+        )
+        sig = CS.extract_cell_signals(rec)
+        assert "probe:edge_clip_suspect" in sig.probes
 
-            res = AP.decide_admit(
-                sig,
-                mode=mode,
-                current_admit=base_admit,
-                current_char=base_char,
-                current_channel=base_chan,
-            )
-            assert res.admit is base_admit
-            assert res.char == base_char
-            assert res.channel == base_chan
-            assert "edge_clip_suspect" in res.triggered_rules
+        res = AP.decide_admit(
+            sig,
+            current_admit=base_admit,
+            current_char=base_char,
+            current_channel=base_chan,
+        )
+        assert res.admit is base_admit
+        assert res.char == base_char
+        assert res.channel == base_chan
+        assert "edge_clip_suspect" in res.triggered_rules
 
-            page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])])
-            AP.apply_policy_page(page, mode=mode)
-            assert rec.admit is base_admit
-            assert rec.char == base_char
-            assert rec.channel == base_chan
-            dt = rec.evidence.get("decision_trace")
-            assert isinstance(dt, dict)
-            assert "edge_clip_suspect" in dt["hits"]
+        page = PageAdmit(page=1, columns=[ColumnAdmit(col=1, chars=[rec])])
+        AP.apply_policy_page(page)
+        assert rec.admit is base_admit
+        assert rec.char == base_char
+        assert rec.channel == base_chan
+        dt = rec.evidence.get("decision_trace")
+        assert isinstance(dt, dict)
+        assert "edge_clip_suspect" in dt["hits"]
 
 
 def test_decide_stats_probe_edge_clip_missing_and_present(tmp_path):

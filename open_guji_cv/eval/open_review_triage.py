@@ -195,13 +195,11 @@ def triage_cell(
         sig,
         current_char=current_char,
         current_channel=current_channel,
-        mode="engine",
     )
     eng = decide_admit(
         sig,
         rules,
         pick=pick,
-        mode="engine",
         current_admit=bool(current_admit),
     )
     ind_groups = independent_groups(sig.candidates, sig.supports, sig.risks, char=pick.char)

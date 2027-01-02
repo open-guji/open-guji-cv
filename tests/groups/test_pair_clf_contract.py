@@ -80,7 +80,7 @@ def test_load_from_model_and_policy_anti_self_copy(tmp_path):
     r_diff = SimpleNamespace(id="bk:1:1:1", slot=1, sub=None, admit=False, char="傳", channel=None, provenance="align", doubts=[], evidence={})
     gm_diff = {"columns": [{"col": 1, "chars": [{"id": "bk:1:1:1", "candidates": [["傳", 0.91], ["傅", 0.90]], "verdict": "unsure", "stage": {"pair": [{"pair": "傅傳", "lean": "傳", "char": "傳", "tier": 3, "p": 0.99}]}}]}]}
     page_diff = SimpleNamespace(page=1, alt_cols=[], columns=[SimpleNamespace(col=1, chars=[r_diff])])
-    cnt_diff = ap.apply_policy_page(page_diff, mode="engine", gm=gm_diff, pair_contracts=contracts, same_semantic_variant=lambda a, b: False)
+    cnt_diff = ap.apply_policy_page(page_diff, gm=gm_diff, pair_contracts=contracts, same_semantic_variant=lambda a, b: False)
     assert r_diff.admit is True and r_diff.channel == "pair_clf"
     assert r_diff.evidence["pair_form"]["via"] == "pair_clf_contract"
     assert r_diff.evidence["pair_clf_admit"]["kind"] == "diff"
@@ -91,7 +91,7 @@ def test_load_from_model_and_policy_anti_self_copy(tmp_path):
     r_same = SimpleNamespace(id="bk:1:1:2", slot=2, sub=None, admit=False, char="㣲", channel=None, provenance="align", doubts=[], evidence={})
     gm_same = {"columns": [{"col": 1, "chars": [{"id": "bk:1:1:2", "candidates": [["㣲", 0.91], ["微", 0.90]], "verdict": "unsure", "stage": {"pair": [{"pair": "微㣲", "lean": "㣲", "char": "㣲", "tier": 3, "p": 0.96}]}}]}]}
     page_same = SimpleNamespace(page=1, alt_cols=[], columns=[SimpleNamespace(col=1, chars=[r_same])])
-    cnt_same = ap.apply_policy_page(page_same, mode="engine", gm=gm_same, pair_contracts=contracts, same_semantic_variant=lambda a, b: {a, b} == {"微", "㣲"})
+    cnt_same = ap.apply_policy_page(page_same, gm=gm_same, pair_contracts=contracts, same_semantic_variant=lambda a, b: {a, b} == {"微", "㣲"})
     assert r_same.admit is True and r_same.channel == "pair_clf"
     assert r_same.evidence["pair_clf_admit"]["variant_policy"] is True
     assert r_same.evidence["pair_form"]["via"] == "pair_clf_contract"
