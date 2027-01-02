@@ -5,6 +5,8 @@
 
 ## [未发版]
 
+- PATCH（CV4 2027-01-01；**指纹变更：char_decide 起过期**，已出 v0.1 的册只标过期、不重跑）：**engine 认圈号 ○ 的接回通道**。`symbol_review` 先把 ○ 一律降待审，再由 `symbol_ref_blank`／`symbol_shape` 按空位、判形接回放行；engine 把 `symbol_review` 当硬否决，接回的格又全退回待审。现在最后一步是这两个通道接回的，不再被 `symbol_review` 拦；没接回的、接回后又被别的闸降的照旧拦。量过：康熙 05 册用 engine 重跑比 compat 候选包多退 30 格 ○，抽 9 页重算，10 格 ○ 恢复放行，其余格逐格不变。
+
 ## [0.12.65] - 2027-01-01
 
 > 发版说明（CV4）：PATCH，从 dev ced80b53 切。
