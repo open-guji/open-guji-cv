@@ -495,7 +495,7 @@ class SeedAdmitStep(Step):
         # 书仓可选覆写钩子（零开关）：须排在 table_hold／exclusion／final_gate／stamp_page 之后，
         # 才能看见最终 pending_reason 且绝对绕不开表格／排除／人裁／AI 否决锁定
         from .book_override import apply_book_override
-        if apply_book_override(ctx, page, out[ADMIT_STEP_ACTIVE].columns):
+        if apply_book_override(ctx, page, out[ADMIT_STEP_ACTIVE].columns, alt_cols=getattr(out[ADMIT_STEP_ACTIVE], "alt_cols", None)):
             _recount(ctx, page, out[ADMIT_STEP_ACTIVE])
         return out
 
@@ -558,9 +558,9 @@ class SeedAdmitStep(Step):
     def _score_risks(self, ctx: RunContext, page: int, res, p) -> dict:
         """证据计分二期的风险标记（`admit_risks`）：在收尾一次定之前跑，降级记进 trail，规则表管放不放。"""
         from .admit_risks import ref_only_form_pass
-        from .char_decide_reasons import _align_for_seed, _dump, _origins_for
+        from .char_decide_reasons import _align_for_seed, _dump, _gm_for_seed, _origins_for
         align = _align_for_seed(getattr(res, "alt_cols", None), _dump(ctx, "align_ref", page)) or {}
-        gm = _dump(ctx, "glyph_match", page) or {}
+        gm = _gm_for_seed(getattr(res, "alt_cols", None), _dump(ctx, "glyph_match", page)) or {}
         mids = {i for col in gm.get("columns", []) for c in col.get("chars", [])
                 for i in (c.get("matched_id"), c.get("cand_id"), (c.get("cand_ids") or [None])[0]) if i}
         origins = _origins_for(str(p.db_path), mids) if mids else {}
