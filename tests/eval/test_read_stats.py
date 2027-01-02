@@ -159,6 +159,8 @@ def test_lib_votes_and_strong_conflict(tmp_path):
     vs = s[("read_lib", "vote_suspect")]
     assert vs.value == 1 and vs.detail["rows"] == [["k1", 2, 2, {"太→大": 2}]]
     assert s[("read_lib", "vote_exemplars")].value == 3
+    _w(v, "glyph_match", 1, [gm("a", "平", 0.97, "k1"), gm("b", "平", 0.96, "k1")])      # 分不高：多半是库里没有真字，不算标错
+    assert read_stats(v)[("read_lib", "vote_suspect")].value == 0
 
 
 def test_lib_votes_need_cand_id_and_char_decide(tmp_path):
