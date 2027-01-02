@@ -87,11 +87,8 @@ vol02 一轮一个半小时，而新进的几个字形绝大多数格的判决�
 from __future__ import annotations
 
 import dataclasses
-import hashlib
 import logging
 import os
-import time
-from pathlib import Path
 from typing import Literal
 
 import numpy as np
@@ -99,12 +96,17 @@ from pydantic import BaseModel, Field, model_serializer, model_validator
 
 from ..core.spec import StepSpec
 from ..core.step import RunContext, Step, register_step
-from ..clustering.glyph_fp import not_ai_sql, unhuman_ids
+from ..clustering.glyph_fp import unhuman_ids
 from ..products.alt_id import carry_alt_id
 from ..products.kinds.chars import PageChars
 from ..clustering.match import MatchTimeout
 from ..clustering.near_shape import NearShapeConfig
 from ..products.kinds.recog import CandidateMatch, ColumnMatch, MatchRec, PageMatch
+# 库指纹在 glyph_lib_fp、匹配器外包的几层在 glyph_matchers（2027-01-01 搬出）；都在此再导出，老的 import 路径照旧能用
+from .glyph_lib_fp import (DEFAULT_DB, _CONTENT_SQL, _borrow_name, _db_stamp, _default_db,  # noqa: F401
+                           borrow_fingerprint, borrowed_ids, db_fingerprint, human_verdicts_fingerprint)
+from .glyph_matchers import (FONT_PREFIX, _attach_row_meta, _FontTier, _img_self_report, _keben_subset,  # noqa: F401
+                             _PageBatch, _with_knn_cap, _with_sim_model)
 # 判决规则（顺序、参数、判决层实现）在 glyph_rules；这几个名字在此再导出，老的 import 路径照旧能用
 from .glyph_rules import (CONSENSUS_GUARDS as _GUARDS, StepState, _family_chars,  # noqa: F401
                           consensus_same, decide, decide_variant, demote_borrowed,
@@ -123,130 +125,6 @@ def guard_partner_map(pairs) -> dict[str, frozenset[str]]:
         acc.setdefault(pr[0], set()).add(pr[1])
         acc.setdefault(pr[1], set()).add(pr[0])
     return {k: frozenset(v) for k, v in acc.items()}
-
-
-def _default_db() -> str:
-    """默认库路径。空串表示「按 workspace 解析」——不在导入时定死，
-    因为 `GUJI_WORKSPACE` 可能在导入之后才设（测试、控制台切册都会）。"""
-    from ..core.workspace import glyph_db_path
-    return str(glyph_db_path())
-
-
-# 兼容旧引用；新代码用 _default_db() 或 core.workspace.glyph_db_path()
-DEFAULT_DB = "output/glyph.db"
-
-
-def _stat_stamp(p: Path) -> str:
-    st = p.stat()
-    return f"stat:{st.st_mtime_ns}:{st.st_size}"
-
-
-def _db_stamp(path: str | Path | None, sql: str) -> str:
-    """跑一条聚合 SQL 取库内容戳；库不存在 → "nodb"，读不了（锁/损坏）→ 退回 stat 戳。"""
-    p = Path(path or _default_db())
-    if not p.exists():
-        return "nodb"
-    try:
-        import sqlite3
-        with sqlite3.connect(f"file:{p}?mode=ro", uri=True) as c:
-            row = c.execute(sql).fetchone()
-        raw = "|".join("" if v is None else str(v) for v in row)
-    except Exception:
-        raw = _stat_stamp(p)
-    return hashlib.sha256(raw.encode()).hexdigest()[:16]
-
-
-_CONTENT_SQL = """SELECT
-  (SELECT count(*) || '/' || max(rowid) || '/' || max(added_at)    FROM exemplars),
-  (SELECT count(*) || '/' || max(rowid) || '/' || max(updated_at)  FROM glyphs),
-  (SELECT count(*) || '/' || max(rowid) || '/' || max(admitted_at) FROM admissions),
-  (SELECT count(*) || '/' || max(algo_version)                     FROM derived)"""
-
-_HUMAN_SQL = """SELECT count(*), max(rowid), max(admitted_at)
-  FROM admissions WHERE provenance = 'human'""" + not_ai_sql()
-
-
-def db_fingerprint(path: str | Path | None = None) -> str:
-    """库的内容指纹（见模块头「库是外部状态」）。
-
-    只看匹配器会读到的四张表的 (条数, 最大 rowid, 最新时间戳)：加条目、撤条目、
-    撤后同秒重进（rowid 单调递增，count/时间戳都不变时它变）、改字头、重算派生
-    （`refresh_instance_patch` 会碰 `exemplars.added_at`）都会变；复制文件、VACUUM、
-    只读打开、mtime 被 touch 都不变。
-    """
-    base = _db_stamp(path, _CONTENT_SQL)
-    gp = _gold_pending_stamp(path)
-    if not gp:
-        return base              # 没有 gold_pending 标记：与改动前逐位相同，现有产物不过期
-    return hashlib.sha256(f"{base}|gp={gp}".encode()).hexdigest()[:16]
-
-
-def _gold_pending_stamp(path: str | Path | None) -> str:
-    """`evidence.gold_pending=true` 的刻例（暂不参与匹配）戳：`<条数>:<排序后实例号的短哈希>`；没有返回空串。
-
-    打标记只改 admissions.evidence，不动条数／rowid／时间戳，四张表的聚合戳看不见；不并进来，
-    打了标记 3a 还会沿用旧匹配（CV0 审，2026-12-24）。去掉标记集合变回空，指纹回到无标记的值。"""
-    p = Path(path or _default_db())
-    if not p.exists():
-        return ""
-    try:
-        import sqlite3
-
-        from ..clustering.seeding import gold_pending_ids
-        with sqlite3.connect(f"file:{p}?mode=ro", uri=True) as c:
-            ids = sorted(gold_pending_ids(c))
-    except Exception:
-        return ""
-    if not ids:
-        return ""
-    return f"{len(ids)}:{hashlib.sha256(chr(10).join(ids).encode()).hexdigest()[:12]}"
-
-
-def human_verdicts_fingerprint(path: str | Path | None = None) -> str:
-    """只看 `provenance='human'` 的准入台账——`seed_admit` 人裁通道的输入。
-
-    机器 align 进库、字头改判都不动它；人裁进库、撤裁（删行或改成
-    `human_stale_*`）、撤后重进才动。与 `db_fingerprint` 同一套实现。
-    """
-    return _db_stamp(path, _HUMAN_SQL)
-
-
-def _borrow_name(store: str) -> str:
-    """`borrowed.store`（被借字形库在本机的路径）→ 被借库的名字，不带本机路径。
-
-    中心库借库拉到 `.borrowed/<工作区>/output/glyph_store`、旧布局写的是 `<工作区仓>/output/glyph_store`，
-    都取工作区那一级的目录名；别的路径取最后一级。"""
-    parts = Path(str(store).replace("\\", "/")).parts
-    if len(parts) >= 3 and parts[-2:] == ("output", "glyph_store"):
-        return parts[-3]
-    return parts[-1] if parts else ""
-
-
-def borrowed_ids(db_path: str | Path | None) -> frozenset[str]:
-    """库里借来的实例 id（`borrowed` 表）。没这张表、读不了都当没借。"""
-    import sqlite3
-    p = Path(db_path or _default_db())
-    if not p.exists():
-        return frozenset()
-    try:
-        with sqlite3.connect(f"file:{p}?mode=ro", uri=True) as c:
-            return frozenset(r[0] for r in c.execute("SELECT instance_id FROM borrowed"))
-    except sqlite3.Error:
-        return frozenset()
-
-
-def borrow_fingerprint(db_path: str | Path | None = None) -> str:
-    """被借库的名字（排序、去重、逗号连）；没借是空串。见模块头「借来的刻例」。"""
-    import sqlite3
-    p = Path(db_path or _default_db())
-    if not p.exists():
-        return ""
-    try:
-        with sqlite3.connect(f"file:{p}?mode=ro", uri=True) as c:
-            names = {_borrow_name(r[0]) for r in c.execute("SELECT DISTINCT store FROM borrowed")}
-    except sqlite3.Error:
-        return ""
-    return ",".join(sorted(n for n in names if n))
 
 
 #: 2026-12-02 起 `GlyphMatchParams.sim_model` 的缺省（通用底座＋覆盖分平均）；关＝`False`
@@ -495,6 +373,7 @@ class GlyphMatchStep(Step):
         code_deps=("open_guji_cv.steps.glyph_signals", "open_guji_cv.clustering.match", "open_guji_cv.clustering.verify",
                    "open_guji_cv.clustering.normalize", "open_guji_cv.clustering.bar_rules", "open_guji_cv.clustering.features",
                    "open_guji_cv.steps.glyph_rules", "open_guji_cv.clustering.glyph_fp",
+                   "open_guji_cv.steps.glyph_lib_fp", "open_guji_cv.steps.glyph_matchers",
                    "open_guji_cv.feedback.cell_identity"),
         # `norm_stroke` 来自册配置且直接改归一结果——不进指纹的话改了 yaml
         # 产物还报「新鲜」（与 leaf_layout 当初同一个坑）
@@ -889,252 +768,6 @@ def _page_queries(ctx: RunContext, page: int, chars: "PageChars", reuse: dict,
                     continue
                 out.append(normalize_patch(cimg, is_punct))
     return out
-
-
-class _PageBatch:
-    """`batch_knn`：包住匹配器，按本页查询顺序每 `CHUNK` 个做一次「查询特征 × 整库特征」矩阵乘，
-    逐格判时把现成的那一行相似度递给 `GlyphMatcher.match(sims=…)`。查询按归一图内容（sha1）认，
-    认不出的（不该有）照旧逐格算。其余属性原样转给被包的匹配器。"""
-    CHUNK = 64
-
-    def __init__(self, matcher, norms: list[np.ndarray]):
-        self._m = matcher
-        self._norms = norms
-        self._idx: dict[bytes, int] = {}
-        for i, n in enumerate(norms):
-            self._idx.setdefault(self._key(n), i)
-        self._feats: dict[int, np.ndarray] = {}
-        self._c0 = -1
-        self._S: np.ndarray | None = None
-
-    @staticmethod
-    def _key(norm: np.ndarray) -> bytes:
-        return hashlib.sha1(repr((norm.shape, norm.dtype.str)).encode() + norm.tobytes()).digest()
-
-    def __getattr__(self, name):
-        return getattr(self._m, name)
-
-    def _feat(self, i: int) -> np.ndarray:
-        f = self._feats.get(i)
-        if f is None:
-            f = np.asarray(self._m._feature.extract(self._norms[i][None, ...])[0], dtype=np.float32)
-            self._feats[i] = f
-        return f
-
-    def match(self, norm: np.ndarray, **kw):
-        i = self._idx.get(self._key(norm))
-        if i is None:
-            return self._m.match(norm, **kw)
-        F = self._m.library_matrix()
-        if F.ndim != 2 or not F.shape[0]:      # 库是空的（新书刻本库还没有字）：没有可合批的，逐格判
-            return self._m.match(norm, **kw)
-        c0 = i - i % self.CHUNK
-        if c0 != self._c0:
-            t0 = time.monotonic()
-            Q = np.stack([self._feat(j) for j in range(c0, min(c0 + self.CHUNK, len(self._norms)))])
-            self._S = Q @ F.T
-            self._c0 = c0
-            if kw.get("deadline") is not None:      # 这一块的矩阵乘是 64 格共用的，不算进这一格的预算
-                kw["deadline"] += time.monotonic() - t0
-        return self._m.match(norm, feat=self._feat(i), sims=self._S[i - c0], **kw)
-
-
-FONT_PREFIX = "font:"
-_SUBSETS: dict[int, tuple] = {}
-
-
-_GATED: dict = {}
-
-
-def _with_same_gate(matcher, cov: float | None, wmax: float | None):
-    """`same_cov`／`same_wmax`：缓存匹配器的浅拷贝，只换 same 档单对门槛（库表共用，不复制）。
-    不改缓存里那份——控制台单点查询共用它。按 (原匹配器, 门槛) 缓存，只留最近一份。"""
-    import copy
-    k = (id(matcher), cov, wmax)
-    hit = _GATED.get(k)
-    if hit is not None and hit[0] is matcher:
-        return hit[1]
-    g = copy.copy(matcher)
-    if cov is not None:
-        g.cov_high = float(cov)
-    if wmax is not None:
-        g.miss_wmax = float(wmax)
-    _GATED.clear()
-    _GATED[k] = (matcher, g)
-    return g
-
-
-_CAPPED: dict = {}
-
-
-def _with_knn_cap(matcher, per_char: int, per_char_top: int):
-    """`knn_per_char`：缓存匹配器的浅拷贝，只设 kNN 每字限额（同 `_with_same_gate`，不改缓存里那份）。"""
-    import copy
-    k = (id(matcher), per_char, per_char_top)
-    hit = _CAPPED.get(k)
-    if hit is not None and hit[0] is matcher:
-        return hit[1]
-    g = copy.copy(matcher)
-    g.per_char = int(per_char)
-    g.per_char_top = int(per_char_top)
-    _CAPPED.clear()
-    _CAPPED[k] = (matcher, g)
-    return g
-
-
-_SIM: dict = {}
-
-
-def _with_sim_model(matcher, cfg):
-    """`sim_model`：缓存匹配器的浅拷贝，精验换成 CNN 逐对相似度（`clustering.sim_cnn.CnnVerifier`）。
-    整库嵌入只算一次（按 (原匹配器, 配置) 缓存，只留最近一份）；不改缓存里那份。"""
-    import copy
-    from ..clustering.sim_cnn import CnnVerifier, SimModelConfig
-    c = SimModelConfig.from_any(cfg)
-    k = (id(matcher), c)
-    hit = _SIM.get(k)
-    if hit is not None and hit[0] is matcher:
-        return hit[1]
-    g = copy.copy(matcher)
-    g._verify = CnnVerifier(c, matcher._patches)
-    from ..clustering.lib_emb_cache import install
-    install(g._verify, c.path)             # 整库嵌入走盘缓存（同库同权重第二次起不重算，结果逐位相同）
-    g.verify_method = "cnn"
-    _SIM.clear()
-    _SIM[k] = (matcher, g)
-    return g
-
-
-def _attach_row_meta(matcher, p) -> None:
-    """给匹配器装上每条刻例的 (u, cell_now)（`evidence.u`／来源事件的 u／`evidence.cell_now`）；按库指纹只装一次。"""
-    key = (str(p.db_path), p.db_fingerprint)
-    if getattr(matcher, "_row_meta_key", None) == key:
-        return
-    from ..clustering.match import row_meta_from_db
-    from ..feedback.cell_identity import event_uids
-    matcher.row_meta = row_meta_from_db(p.db_path, event_uids())
-    matcher.machine_rows = _machine_rows(p.db_path)
-    matcher.img_self_kept = []
-    matcher._row_meta_key = key
-
-
-def _img_self_report(matcher, page: int) -> None:
-    """本页按图摘自证的命中：日志一行；设了环境变量 `GUJI_IMG_SELF_DUMP=<路径>` 时每条追加一行 json（回放量数／给 GM2 的清单用）。"""
-    hits = getattr(matcher, "img_self_kept", None)
-    if not hits:
-        return
-    n_ex = sum(1 for h in hits if h[2] == "excluded")
-    n_hu = sum(1 for h in hits if h[2] == "excluded_human")
-    log.info("glyph_match p%s: 按图摘自证 摘 %d 条机器刻例、%d 条用户点过的同图刻例，留 %d 条", page, n_ex, n_hu, len(hits) - n_ex - n_hu)
-    path = os.environ.get("GUJI_IMG_SELF_DUMP")
-    if path:
-        import json
-        with open(path, "a", encoding="utf-8") as fh:
-            for cell, row, tag in hits:
-                fh.write(json.dumps({"page": page, "cell": cell, "row": row, "tag": tag}, ensure_ascii=False) + "\n")
-    hits.clear()
-
-
-def _machine_rows(db_path) -> "frozenset | None":
-    """库里机器／AI 来的刻例号（来源现算 `glyph_signals.origin_of` ∈ auto／ai）；按图摘自证只摘这些（用户点过的、来源不明的不摘）。
-    读不到库／表＝None（不摘，与改前逐位相同）。"""
-    import sqlite3
-    from pathlib import Path
-
-    from .glyph_signals import origin_of
-    if not db_path or not Path(str(db_path)).exists():
-        return None
-    out = set()
-    try:
-        with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as c:
-            for iid, prov, ev in c.execute("SELECT instance_id, provenance, evidence FROM admissions"):
-                if origin_of(prov, ev) in ("auto", "ai"):
-                    out.add(str(iid))
-    except sqlite3.Error:
-        return None
-    return frozenset(out)
-
-
-def _keben_subset(matcher):
-    """整库匹配器里刻本那部分（id 不以 `font:` 起头）组成的匹配器，`font_tier` 用。
-
-    浅拷贝原匹配器（配置、护栏、近形决胜原样），只换装库的几张表；特征矩阵抽成一份连续的（殿本 1.8 万条约
-    130 MB），归一图与特征行是原匹配器那几行本身，不复制。按原匹配器对象缓存，fork 出的 worker 共用主进程建的那份。"""
-    import copy
-    hit = _SUBSETS.get(id(matcher))
-    if hit is not None and hit[0] is matcher:
-        return hit[1]
-    rows = [j for j, iid in enumerate(matcher._ids) if not str(iid).startswith("font:")]
-    sub = copy.copy(matcher)
-    sub._ids = [matcher._ids[j] for j in rows]
-    sub._chars = [matcher._chars[j] for j in rows]
-    sub._patches = [matcher._patches[j] for j in rows]
-    sub._feats = [matcher._feats[j] for j in rows]
-    sub._F = np.ascontiguousarray(matcher.library_matrix()[rows]) if rows else None
-    sub._char_set = set(sub._chars)
-    sub._rows_of = None
-    sub._cell_index = None
-    sub._cell_index_n = -1
-    n_of: dict[str, int] = {}
-    for c in sub._chars:
-        n_of[c] = n_of.get(c, 0) + 1
-    sub.n_keben = n_of
-    _SUBSETS.clear()                       # 只留最近一个库状态（同 seeding._MATCHER_CACHE）
-    _SUBSETS[id(matcher)] = (matcher, sub)
-    return sub
-
-
-class _FontTier:
-    """`font_tier`：先查刻本库，命中弱再查整库（见 `GlyphMatchParams.font_tier`）。其余属性转给整库匹配器。"""
-
-    def __init__(self, full, sub, rule: dict):
-        self._full = full
-        self._sub = sub
-        self._rule = rule
-        self._n_of = getattr(sub, "n_keben", {})          # 包了 _PageBatch 也取得到（它把属性转给被包的）
-        self.n_query = 0
-        self.n_full = 0
-
-    @staticmethod
-    def rule(cfg) -> dict | None:
-        if cfg is None or cfg is False:
-            return None
-        d = {"cov": 0.98, "margin": 0.03, "min_n": 0, "family": True, "family_fp": None}
-        if isinstance(cfg, dict):
-            unknown = set(cfg) - set(d)
-            if unknown:
-                raise ValueError(f"font_tier 不认识的键：{sorted(unknown)}")
-            d.update(cfg)
-        return d
-
-    def __getattr__(self, name):
-        return getattr(self._full, name)
-
-    def strong(self, m) -> bool:
-        """刻本库这一结果够不够用（够用就不查字体域）。"""
-        if m.guard is not None or not m.candidates:
-            return False
-        top, cov = m.candidates[0]
-        if self._rule["family"] and top in _family_chars():
-            return False
-        if self._rule["min_n"] > 0 and self._n_of.get(top, 0) < self._rule["min_n"]:
-            return False
-        if m.verdict == "same":
-            return True
-        if m.verdict != "unsure" or self._rule["cov"] is None or cov < self._rule["cov"]:
-            return False
-        nxt = next((v for c, v in m.candidates[1:] if c != top), None)
-        return cov - (nxt if nxt is not None else 0.85) >= self._rule["margin"]
-
-    def match(self, norm, **kw):
-        self.n_query += 1
-        m = self._sub.match(norm, **kw)
-        if self.strong(m):
-            return m
-        self.n_full += 1
-        kw.pop("feat", None)
-        kw.pop("sims", None)
-        return self._full.match(norm, **kw)
 
 
 def _timeout_rec(r, budget_s: float) -> MatchRec:

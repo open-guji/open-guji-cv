@@ -5,6 +5,12 @@
 
 ## [未发版]
 
+- PATCH（CV3 2027-01-01；**指纹变更：无**，已登等价）：**`steps/glyph_match.py` 拆成三个文件**（1,240→约 870 行）。库指纹与借库名单搬进 `steps/glyph_lib_fp.py`，匹配器外包的几层搬进 `steps/glyph_matchers.py`，老的 import 路径照旧能用；删掉只剩测试在用的 `_with_same_gate`。
+  - 量过：拆前拆后逐个函数的语法树全同，46 步 `code_hash` 逐一相同。守卫 `test_code_deps_coverage` 把拆出去的文件里的 import 也查上（`SPLIT_PARTS`）。
+  - 顺手改过时说明：骨架里 3d 写着「缺省关」，实际 2026-12-09 起恒开；开关登记表补 3e 试点结论。
+- PATCH（CV3 2027-01-01；**指纹变更：无**）：**识字遥测加两样常规检查**（`eval/read_stats`，manager 标 main 后写看板）。`read_3a.strong_conflict`＝库很有把握却定了别的字的格，带格号；`read_lib.vote_suspect`＝刻例投票，屡次当首位又多半与定字不符的刻例。
+  - 量过：8 册现成包上能点出已知坏例（史記「太」实为「大」、康熙「上」实为「去」）；每册 2–4 秒。
+
 ## [0.12.68] - 2027-01-01
 
 > 发版说明（CV4）：PATCH，从 dev b1cd9cf9 切。

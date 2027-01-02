@@ -5,7 +5,7 @@
 ## 两层
 
 - **匹配器层**（`Stage.MATCHER`）：`clustering.match.GlyphMatcher` 与它外面包的几层
-  （`_FontTier`、`_with_same_gate`、近形决胜）。这层规则在算法里，表里只登记**顺序、参数、实现在哪**，
+  （`_FontTier`、近形决胜）。这层规则在算法里，表里只登记**顺序、参数、实现在哪**，
   不搬代码——匹配器另有金标与负结果记录，一行没动。
 - **判决层**（`Stage.STEP`）：匹配器给出 `MatchResult` 之后，Step5-a 在格上再改判的几条
   （借库降档、共识升档、近形升档）。这层规则就是本模块的函数，`decide()` 按 `RULES` 的顺序逐条执行，

@@ -102,16 +102,3 @@ def test_count_scopes(tmp_path):
     assert human_confirmed_counts(str(db)) == {"甲": 1}
     assert human_confirmed_counts(str(db), "human+auto") == {"甲": 2, "乙": 1}
     assert human_confirmed_counts(str(db), "all") == {"甲": 3, "乙": 2}
-
-
-def test_same_gate_copy_does_not_touch_cached():
-    from open_guji_cv.steps.glyph_match import _with_same_gate
-
-    class M:
-        cov_high = 0.996
-        miss_wmax = 12.0
-    m = M()
-    g = _with_same_gate(m, 0.995, None)
-    assert g is not m and g.cov_high == 0.995 and g.miss_wmax == 12.0
-    assert m.cov_high == 0.996
-    assert _with_same_gate(m, 0.995, None) is g

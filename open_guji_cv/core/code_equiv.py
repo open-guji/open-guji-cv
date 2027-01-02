@@ -327,10 +327,13 @@ SPLITS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
         ("open_guji_cv.steps.row_segment_params", "f6be2d9ebfced1780b985a43b5243fd223254e5b4607071628b7759e5914dc84"),
         ("open_guji_cv.steps.row_segment_seal", "f07f3cad5db6551e493743a3e399d78cba4312b09decb2308bfe54aad97c2a39"),
         ("open_guji_cv.steps.row_segment_manual", "cf7bb0a8b3ced16a02d16c4b76dfd8f1eb80f4aac4c78debbafc90d861c48ab1"))),
-    # 不是拆分、是 glyph_match 新加了一个 code_dep（判决规则表 glyph_rules）：两块都还是这一版时合回 glyph_match 一项
-    "open_guji_cv.steps.glyph_match": ("fe823292dd35a88d6d8394f814c215819c784bb1d6fa87f905d12d88171edb32", (
-        ("open_guji_cv.steps.glyph_match", "fe823292dd35a88d6d8394f814c215819c784bb1d6fa87f905d12d88171edb32"),
-        ("open_guji_cv.steps.glyph_rules", "968766dcb15536599efeb17b95608c3864f82bce0bd6f89014ec01d2407d3ae9"))),
+    # 2027-01-01 纯搬家（CV3）：库指纹搬进 glyph_lib_fp、匹配器外包的几层搬进 glyph_matchers，同时删掉只剩测试在用的 `_with_same_gate`；
+    # glyph_match 照旧再导出老名字。证据：拆前拆后逐个函数比语法树全同（只差 code_deps 多列两个新模块）、46 步 code_hash 逐一相同。三块都还是这一版时合回拆前的
+    # 16b0838b…，各书不过期；之后哪块真改了照常过期。（原 2026-11-06 补 code_dep glyph_rules 的一条键同名、glyph_match 早已改过不再生效，换掉。）
+    "open_guji_cv.steps.glyph_match": ("16b0838b641572a66f4296924627a5c4f2c4caf5a1991e8dbded7cc784bc3e35", (
+        ("open_guji_cv.steps.glyph_match", "1c7b23fc1c47cb81df36f80e323ae255cb51ac7d4380ea84bdf2a4eaa4379518"),
+        ("open_guji_cv.steps.glyph_lib_fp", "8067d98015cf1af9b4475c088541f96654019a70871906b19a5dcfe21a30ad0c"),
+        ("open_guji_cv.steps.glyph_matchers", "64a227dfba0594a01d0b7c7428bd32c792fa2f34c8ffdfaae5db1f109bb2d731"))),
     # （原有一条 align_ref＋utils.han_ranges 合回 0daed9… 的登记（2026-11-06，补登记 han_ranges）：align_ref 之后早已改过、不再生效，
     #  键与下面 2026-12-01 那条同名，dict 只能留一条，2026-12-01 GM2 换掉；han_ranges 现照常单列一项。）
     # 不是拆分、是补 code_dep（cv #2345，2026-12-01）：align_ref、context_decide 起 import steps.decide（agree_unsure），
