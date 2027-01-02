@@ -600,3 +600,24 @@ def reject_old_page_syntax(where: str, layer) -> None:
     raise ValueError(f"{where} 还在用 page_layout 之前的页级写法 {'、'.join(old)}；这版 cv 只认 page_layout"
                      f"（guji-cv book migrate <册> 干跑看改写，--apply 真写；说明见 cv doc/参考/页面分类page_layout.md）")
 
+
+
+def kinds_of_layer(layer) -> dict:
+    """一层册配置原文（单个册 yaml 的字典，不合别的层）→ 页型表 `{cover|table|roster|…: [页…], table_cols: {页: [列…]}…}`，
+    同 `BookSpec.page_kinds` 的形状。page_layout 与旧写法都认（迁移过渡期 manager 直接读 yaml 原文的地方用）；
+    只认内置预设，册里用了书层自定义预设的请改读合并后的 `BookSpec.page_kinds`。"""
+    from .page_kinds import COL_KINDS, fold_layer, kinds_from_params, table_cols_from_params
+    if not isinstance(layer, dict):
+        return {}
+    params = copy.deepcopy(fold_layer("册", {k: v for k, v in layer.items() if k != "page_layout"}).get("params") or {})
+    if layer.get("page_layout"):
+        comp = compile_params(load_spec([("册 yaml", layer["page_layout"])]))
+        for sid, kv in comp.items():
+            for fld, v in kv.items():
+                params.setdefault(sid, {})[fld] = v
+    out = kinds_from_params(params)
+    for kind in COL_KINDS:
+        cols = table_cols_from_params(params, kind)
+        if cols:
+            out[kind] = cols
+    return out

@@ -53,6 +53,8 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "book_yaml_path": ("core.book", "_book_yaml_path"),
     "default_products_root": ("products.store", "default_products_root"),
     "load_book": ("core.book", "load_book"),
+    # 页面分类 page_layout（2027-01-02）：manager 直接读册 yaml 原文的地方用它取页型表，新旧写法都认
+    "page_kinds_of_layer": ("core.page_layout_compat", "kinds_of_layer"),
     "BlobCache": ("datastore.client", "BlobCache"),
     # exp、snap、events、eval 等命令层（P2 第三批搬去 manager，2026-11-04）：底下逻辑仍在 cv
     "BadRequest": ("errors", "BadRequest"),

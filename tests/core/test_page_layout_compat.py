@@ -66,3 +66,15 @@ def test_chars_per_line_pages():
     per = from_book_fields({"chars_per_line_pages": {"2-4": 14}})
     spec = load_spec([("册", {"pages": {str(p): e for p, e in per.items()}})])
     assert compile_book_fields(spec, sorted(per)) == {"chars_per_line_pages": {2: 14, 3: 14, 4: 14}}
+
+
+def test_kinds_of_layer_new_and_old():
+    import os
+    from open_guji_cv.core.page_layout_compat import kinds_of_layer
+    new = {"page_layout": {"pages": {"1": "cover", "3-5": "roster", "8": {"columns": {"2": "table"}}}}}
+    assert kinds_of_layer(new) == {"cover": [1], "roster": [3, 4, 5], "table_cols": {8: [2]}}
+    os.environ["GUJI_ALLOW_OLD_PAGE_SYNTAX"] = "1"
+    try:
+        assert kinds_of_layer({"page_kinds": {"cover": [1], "roster": ["3-5"]}}) == {"cover": [1], "roster": ["3-5"]}
+    finally:
+        os.environ.pop("GUJI_ALLOW_OLD_PAGE_SYNTAX")
