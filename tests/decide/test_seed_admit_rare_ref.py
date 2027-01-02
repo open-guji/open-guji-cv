@@ -233,6 +233,25 @@ def test_ref_simp_tie_hold_pure_and_param():
     assert "ref_simp_tie_hold" in SeedAdmitParams(ref_simp_tie_hold=False).model_dump()
 
 
+def test_ref_simp_tie_hold_other_way_simplified_ref():
+    """整理本带进来的简体、库首位恰是它的繁体、没登记异体（阙←闕）→ 退待审、不换字；登记了异体的对（将／將）归异体闸，库首位是别的字不动。"""
+    from types import SimpleNamespace as NS
+    from open_guji_cv.steps.seed_admit_lanes import _simp_tie_pass
+    from open_guji_cv.steps.seed_admit_params import SeedAdmitParams
+
+    def run(ch, top, ref=None, **kw):
+        rec = NS(id="b:1:1:1", char=ch, admit=True, channel="match_replace", provenance="match_replace", doubts=[], evidence={}, **{"pinned": None})
+        m = NS(candidates=[(top, 0.97)], char=top, verdict="unsure")
+        return _simp_tie_pass(SeedAdmitParams(**kw), [NS(chars=[rec])], {rec.id: m}, {rec.id: (ref or ch, "replace")}, {}), rec
+
+    n, rec = run("阙", "闕")
+    assert n == 1 and not rec.admit and rec.char == "阙" and rec.doubts == ["variant_tie"]
+    assert rec.evidence["variant_tie"]["kind"] == "simp_ref" and rec.evidence["variant_tie"]["lib_top"] == "闕"
+    for ch, top, ref in (("将", "將", None), ("阙", "關", None), ("阙", "阙", None), ("阙", "闕", "闕")):
+        n, rec = run(ch, top, ref)
+        assert n == 0 and rec.admit, (ch, top, ref)
+
+
 # ── 影子升级 ─────────────────────────────────────────────────────────────
 class _Stub:
     def __init__(self, table):
