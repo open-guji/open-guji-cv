@@ -167,3 +167,18 @@ def test_migrate_rewrite_same_effective(ws):
     assert effective_diff(a, b) == []
     c = bc.effective_book_dict(_w(ws, "m3.yaml", {**new, "id": "m3", "page_layout": {"pages": {"8-9": {"preset": "table"}}}}))
     assert any("layout" in x for x in effective_diff(a, c))
+
+
+def test_page_layout_keys_token_only_pages_that_write(ws):
+    from types import SimpleNamespace
+    from open_guji_cv.core.engine import page_layout_token
+    b = load_book(_w(ws, "k1.yaml", {**BOOK, "id": "k1", "page_layout": {
+        "presets": {"jz": {"fmt": "mixed", "note": {"big_min_w": 0.8}}},
+        "pages": {"5": {"preset": "jz"}, "6": {"cols": 9}, "7": {"columns": {"2": {"fmt": "plain"}}}}}}).stem, ws / "books")
+    assert b.page_layout_at(5)["fmt"] == "mixed" and b.page_layout_at(5)["note"] == {"big_min_w": 0.8}
+    st = SimpleNamespace(spec=SimpleNamespace(page_layout_keys=("fmt", "note")))
+    assert page_layout_token(st, b, 5) and page_layout_token(st, b, 7)
+    assert page_layout_token(st, b, 6) is None and page_layout_token(st, b, 1) is None
+    assert page_layout_token(SimpleNamespace(spec=SimpleNamespace(page_layout_keys=())), b, 5) is None
+    plain = load_book(_w(ws, "k2.yaml", {**BOOK, "id": "k2"}).stem, ws / "books")
+    assert plain.page_layout_at(5) is None and page_layout_token(st, plain, 5) is None

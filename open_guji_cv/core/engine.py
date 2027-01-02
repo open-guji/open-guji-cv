@@ -547,6 +547,9 @@ def _page_tokens(step: Step, book: BookSpec, page: int, params: BaseModel | None
     tok = ref_profile_token(step, book, page)
     if tok:
         out["ref_profile"] = tok
+    plt = page_layout_token(step, book, page)
+    if plt:
+        out["page_layout"] = plt
     ps = _ps_token(book, step.spec.id, page)
     if ps:
         out["page_switch"] = ps
@@ -611,6 +614,22 @@ def ref_profile_token(step: Step, book: BookSpec, page: int) -> str | None:
         return None
     prof = getattr(book, "reference_profile", None)
     return prof.page_token(page) if prof is not None else None
+
+
+def page_layout_token(step: Step, book: BookSpec, page: int) -> str | None:
+    """按页进指纹的 page_layout 参数（`StepSpec.page_layout_keys`）：本页、各块、各列写明了的那几项；都没写 → None（不写键）。"""
+    keys = getattr(step.spec, "page_layout_keys", ())
+    if not keys or not getattr(book, "page_layout_layers", ()):
+        return None
+    r = book.page_layout_at(page)
+
+    def pick(x):
+        return {k: x[k] for k in keys if x.explicit(k)}
+    got = {"page": pick(r), "blocks": [pick(b) for b in r.blocks],
+           "columns": {str(c): pick(x) for c, x in sorted(r.columns.items())}}
+    if not (got["page"] or any(got["blocks"]) or any(got["columns"].values())):
+        return None
+    return _hash24(_jsonable(got))
 
 
 def _hash24(payload: dict) -> str:

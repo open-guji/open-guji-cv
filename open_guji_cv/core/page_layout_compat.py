@@ -451,6 +451,7 @@ def fold_page_layout(d: dict, raws: list[tuple[str, object]]) -> dict:
                 raise ValueError(f"params.{sid}.{fld}：旧写法与 page_layout 同页值不同（{a} / {b}）")
             params[sid][fld] = merged
     out["params"] = params
+    out["page_layout_layers"] = [[n, copy.deepcopy(r)] for n, r in raws]     # 给读口（BookSpec.page_layout_at）；不进指纹
     return out
 
 

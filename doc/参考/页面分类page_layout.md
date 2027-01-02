@@ -50,7 +50,18 @@ page_layout:
 - `python scripts/page_layout_fp_check.py <书仓>/books/<册>.yaml`：一册改写成 page_layout 后比各步指纹。
 - **改写自由版式册的配置前**，先在旧写法下对现有产物跑一次 `guji-cv fp-migrate`，把 manifest 改成新口径并存回（CV0 01-02）：旧口径只认整表原样，改写后没迁过的产物会整册报 block_detect 过期。
 
+## 步里读新参数（第 6 步接口）
+
+fmt、tiers、note、marks、taitou 这类没有旧字段的参数不编译，步自己读：
+
+```python
+r = ctx.book.page_layout_at(page)          # 册没写 page_layout → None
+fmt = r["fmt"] if r else None              # 也看 r.blocks[i]、r.columns[c]
+```
+
+读了哪几项就在该步 `StepSpec.page_layout_keys=("fmt", "note")` 声明：本页（或其块、列）写明了这些项才进按页指纹，没写的页、没写 page_layout 的册指纹逐位不变。现在还没有步声明（怎么用来切分归切分那条线）。
+
 ## 还没做
 
-- 分块类参数（blocks、pitch…）在有格网版式里报错；fmt、tiers、note、marks 只解析、还没有步读（计划第 6 步，切分归另一条线）。
+- 分块类参数（blocks、pitch…）在有格网版式里报错。
 - 表格三步的开关还是整表进 border_detect_gate 参数：开了表格切的册闸一步会整册重跑一次（正文页产物同字节）。
