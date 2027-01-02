@@ -239,7 +239,7 @@ def test_traits_score(tmp_path):
     pred.write_text(json.dumps(rows), encoding="utf-8")
     m = R.traits_score(_ctx(tmp_path, guards=[]), pred).metrics
     assert m["border 检出"] == 100.0 and m["border 误报"] == 0.0 and m["cut 检出(参照)"] == 100.0
-    assert m["卡·误报率"] == 50.0 and m["卡·cut 检出"] == 0.0 and m["卡·误报 by_key"]["border"] == 1
+    assert m["卡·误报率"] == 50.0 and m["卡·cut 检出"] is None and m["卡·误报 by_key"]["border"] == 1
 
 
 def test_vis_score(tmp_path):

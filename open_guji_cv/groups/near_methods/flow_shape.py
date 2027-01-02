@@ -13,6 +13,10 @@
 - `evidence`：`{method: "flow_shape", group, char, why, final, solvers}`，后五键与 3a `MatchRec.stage.shape[]` 一行同键同值
   （`solvers`＝[[方法名, 字, 置信度 4 位, why]…]；`final`＝`shape_stage.final(组)` 且给了字，只是「这组字形能单独定字」的标记，
   3b 不定字，放不放归第四步按 `handling.action`）。
+- **组外弃权**（2027-01-01，CV3）：3a 首位不是这组的字时不给结论——`char: null`、`why: out_of_group`、`sims: {}`，解法原来说的字留在
+  `evidence.out={top, char}`，`solvers` 照留。组里的判法只会在组员里挑一个，没有「都不是」；触发又只看前 5 名有没有组员，
+  于是首位早已是别的字的格也被硬说成组里某字。五部书 10 册、3b 给了字且有定本文字的 32,276 个结论：真字不在组里而给了字
+  17,068→153，判对 14,273→14,242，给字准确率 44.2%→93.0%（五部书各自都升）。3a 没有首位（没候选也没字）时照旧给字。
 - 指纹：`spec_fingerprint`＝组名＋本组字形方法名＋`ids_online.fingerprint([组])`（判法参数、模板库、覆盖表、IDS 总表），不含 `path`。
   代码 `shape_stage`、`methods`、`ids_online`、`registry` 在 glyph_near `code_deps` 里。
 - 校准：没有（`calibrate` 一律 None），只当证据。
@@ -25,6 +29,17 @@ import hashlib
 from pathlib import Path
 
 import numpy as np
+
+
+OUT_OF_GROUP = "out_of_group"
+"""弃权原因：3a 首位不是这组的字（见模块头「组外弃权」）。"""
+
+
+def _top_char(cell: dict) -> str | None:
+    """这格 3a 的首位字：候选第一名；没有候选时用 3a 定的字；都没有返回 None。"""
+    cands = cell.get("candidates") or []
+    top = cands[0][0] if cands else cell.get("char")
+    return str(top) if top else None
 
 
 class FlowShape:
@@ -54,7 +69,10 @@ class FlowShape:
             v = shape_stage.judge(self.group, str(c.get("id") or ""), list(c.get("candidates") or []), lambda _c, g=g: g, self._cfg)
             ev = {"method": "flow_shape", "group": self.group, "char": v.char, "why": v.why, "final": v.final,
                   "solvers": [[n, ch, round(float(cf), 4) if cf is not None else None, w] for n, ch, cf, w in v.solvers]}
-            sims = {m: (1.0 if m == v.char else 0.0) for m in self.members} if v.char is not None else {}
+            top = _top_char(c)
+            if v.char is not None and top is not None and top not in self.members:
+                ev.update(char=None, why=OUT_OF_GROUP, final=False, out={"top": top, "char": v.char})
+            sims = {m: (1.0 if m == v.char else 0.0) for m in self.members} if ev["char"] is not None else {}
             out.append({"sims": sims, "evidence": ev})
         return out
 

@@ -15,6 +15,8 @@ NOT_IN_FP: dict[tuple[str, str], str] = {
         "表格页格窗口线检（CV1 2026-12-22，doc/formats/table_grid.md）：`border_detect_gate.table_grid` 缺省关，关时本函数不走、参数不进 dump、"
         "manifest 无 table_grid 键，产物逐字节不变；打开时只对 `page_kinds.table` 点名页出 `table_grid`。线检算法以后改动由该页显式重跑生效"
         "（表页至今整页跳过、无下游产物），补进 code_deps 会让各册 border_detect_gate 整体过期。",
+    ("open_guji_cv.steps.cell_shrink", "open_guji_cv.feedback.free_pins"):
+        "只问「这一列有没有按列钉子」，钉了的列不按框条记空（2026-12-29）。钉子是数据、不进指纹，同 cell_cut 靠该页显式重跑生效。",
     ("open_guji_cv.steps.cell_cut", "open_guji_cv.feedback.free_pins"):
         "读 free 版式按列钉子（裁决分片 manual-cells 里 expected.layout=free，cell_cut.col_pins 缺省关）：钉子是人裁数据、同 row_segment 的 manual-cells 不进指纹，"
         "靠该页显式重跑生效；格式检查在 impl.free.free_pin（进 code_deps）。读口模块只做取数（CV2 2026-12-22）。",
@@ -55,6 +57,9 @@ NOT_IN_FP: dict[tuple[str, str], str] = {
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.arbiter"):
         "只在 arbiter 开时用一个代价替现行改判挑格网（缺省 False＝关，参数不进 dump），或设了 GUJI_ROW_TRACE 时把它会选哪套记到旁车；两种都不开时不调，产物逐字节不变，已登 code_equiv；"
         "开着时参数 dump 带 arbiter_rev（seg.arbiter.ARBITER_REV），改判据或权重须升这个号才让开了的书判过期",
+    ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.judge_grid"):
+        "只在 arbiter 开时（或设了 GUJI_ROW_TRACE 记影子时）为统一裁判生成「判官排线」候选，题署列重排也只在 arbiter 开时调；"
+        "两种都不开时不调，产物逐字节不变；改这里的排法或常数须升 seg.arbiter.ARBITER_REV 才让开了的书判过期",
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.varpitch"):
         "只在 col_varpitch 开时为候选池生成列内变距格网候选（缺省 False＝关，参数不进 dump，故关时产物逐字节不变，已登 code_equiv）；"
         "开着时参数 dump 带 varpitch_rev（seg.varpitch.VARPITCH_REV），改判据须升这个号才让开了的书判过期",

@@ -111,3 +111,21 @@ def test_glyph_near_flow_shape_end_to_end(tmp_path):
     (o,) = NM.load_method("flow_shape", SPEC).score([g], "tbook", cells=[{"id": "tbook:1:1:1", "candidates": [("入", 0.90), ("人", 0.89)]}])
     assert mo.method == "flow_shape:rr" and mo.evidence == o["evidence"] and mo.sims == o["sims"]
     assert pn.models == {"flow_shape:rr": NM.method_fingerprint("flow_shape", SPEC).split("=", 1)[1]}
+
+
+@pytest.mark.parametrize("cell, out", [
+    ({"candidates": [("言", 0.98), ("人", 0.90)], "char": "言"}, True),          # 首位早已是组外的字：不给结论
+    ({"candidates": [("入", 0.98), ("言", 0.90)], "char": "言"}, False),         # 看候选第一名，不看 3a 定的字
+    ({"candidates": [], "char": "言"}, True),                                    # 没候选：看 3a 定的字
+    ({"candidates": [], "char": None}, False)])                                  # 都没有：照旧给字
+def test_out_of_group_abstains(monkeypatch, cell, out):
+    v = shape_stage.ShapeVerdict("rr", "人", "agree", True, (("rr_img", "人", 0.8, "ok"),))
+    monkeypatch.setattr(shape_stage, "judge", lambda *a, **k: v)
+    (o,) = NM.load_method("flow_shape", SPEC).score([_glyph("人")], "b", cells=[{"id": "x", **cell}])
+    ev = o["evidence"]
+    assert ev["solvers"] == [["rr_img", "人", 0.8, "ok"]]                         # 留痕不丢
+    if out:
+        assert o["sims"] == {} and ev["char"] is None and ev["why"] == "out_of_group" and ev["final"] is False
+        assert ev["out"] == {"top": "言", "char": "人"}
+    else:
+        assert o["sims"]["人"] == 1.0 and ev["char"] == "人" and ev["why"] == "agree" and "out" not in ev

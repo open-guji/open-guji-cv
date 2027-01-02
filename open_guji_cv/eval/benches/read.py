@@ -1197,6 +1197,9 @@ TRAITS_THR = 0.5                                         # 原始分 0.5≈现�
 TRAITS_CARD = {"seg": "cut", "figure": "blank", "unrec": "blank", "notchar": "blank", "damaged": "blank"}
 #: dataset 3d 人裁金标（Sheldon 11-29，每键一个子目录，v1.1 起带冻结字块图）
 TRAITS_GOLD = "cell-traits/gold"
+#: 单格小图上量不出的键：产线里 cut／merged 取切字质量模型 cellq 的分（要整页原图、邻格框）或同字参照，blank 取 3a 置信，
+#: 小图一路都没有，分恒近 0。以前照报「检出 0」，看着像判法全错（SCADA 2026-12、已知问题清单 2027-01-01），现报 None。
+TRAITS_NEED_CTX = frozenset({"cut", "merged", "blank"})
 #: A/B 可调的判法参数（`--params '{"residue_touch": true}'`，也认 `{"cell_traits": {...}}`）
 TRAITS_PARAMS = ("residue_touch",)
 
@@ -1223,9 +1226,9 @@ def traits_run(ctx: BenchCtx) -> Path:
     - 殿本 `frame-end-crop`（列端字块，Sheldon 11-04/05 看图单点：干净／带框／切笔）：border 用 img 口径（只看图），
       cut 用 ref 口径（尺子给的全册同字墨高比当参照；产线只取本页参照，偏乐观）；
     - 三书 `char-candidates` 乙层（发过待审卡、之后有人裁的格，卡上那张单格图）：人裁「切坏」→ cut、「插图／非字／残损」
-      → blank，人裁是字的格当负例。只看图（没有切线穿墨、同字参照、格高），cut 在这一路基本量不出，照实报；
-    - `cell-traits/gold`（史記、殿本，Sheldon 11-29 逐键看图点是／否）：冻结字块图只看图，量各键 ≥0.5 的检出／误报
-      （stain 靠整页墨点密度与印框，只看图量不出，不报）。"""
+      → blank，人裁是字的格当负例。只看图（没有切线穿墨、同字参照、格高、页内墨量），cut／blank 量不出，只数正例、检出报 None；
+    - `cell-traits/gold`（史記、殿本，Sheldon 11-29 逐键看图点是／否）：冻结字块图只看图，量各键 ≥0.5 的检出／误报；
+      cut／merged 量不出报 None（`TRAITS_NEED_CTX`）（stain 靠整页墨点密度与印框，只看图量不出，不报）。"""
     import cv2
 
     from ...utils.image_io import imread
@@ -1312,20 +1315,22 @@ def traits_score(ctx: BenchCtx, pred: Path) -> BenchResult:
     neg = [x for x in k if x["label"] == "char"]
     m["卡·字 n"] = len(neg)
     m["卡·误报率"] = rate(neg, lambda x: max(x["img"].values()) >= t)       # 人裁是字、3d 有键 ≥0.5
-    for key in ("cut", "blank"):
-        pos = [x for x in k if TRAITS_CARD.get(x["label"]) == key]
-        m[f"卡·{key} 正例 n"] = len(pos)
-        m[f"卡·{key} 检出"] = rate(pos, lambda x, key=key: x["img"][key] >= t)
+    for key in ("cut", "blank"):                        # 只看图量不出（TRAITS_NEED_CTX）：报 None，不报 0
+        m[f"卡·{key} 正例 n"] = sum(1 for x in k if TRAITS_CARD.get(x["label"]) == key)
+        m[f"卡·{key} 检出"] = None
     m["卡·误报 by_key"] = {key: sum(1 for x in neg if x["img"].get(key, 0) >= t) for key in sorted({kk for x in k for kk in x["img"]})}
     for x in k:
-        key = TRAITS_CARD.get(x["label"])
-        items.append({"id": x["id"], "ok": (x["img"][key] >= t) if key else max(x["img"].values()) < t, "label": x["label"]})
+        if TRAITS_CARD.get(x["label"]) is None:         # 正例（cut／blank）量不出，不进逐条对错
+            items.append({"id": x["id"], "ok": max(x["img"].values()) < t, "label": x["label"]})
     gd = [x for x in rows if x["set"] == "gold"]
     for key in sorted({x["key"] for x in gd}):
         xs = [x for x in gd if x["key"] == key]
         pos, neg = [x for x in xs if x["label"]], [x for x in xs if not x["label"]]
         hit = [x for x in xs if x["img"][key] >= t]
         m[f"金标·{key} n"] = len(xs)
+        if key in TRAITS_NEED_CTX:
+            m[f"金标·{key} 检出"] = None
+            continue
         m[f"金标·{key} 检出"] = rate(pos, lambda x, key=key: x["img"][key] >= t)
         m[f"金标·{key} 误报"] = rate(neg, lambda x, key=key: x["img"][key] >= t)
         m[f"金标·{key} 亮格"] = len(hit)
