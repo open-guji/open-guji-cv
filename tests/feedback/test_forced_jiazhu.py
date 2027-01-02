@@ -83,13 +83,6 @@ def test_settle_forced_center_keeps_a_good_seam_and_blank():
     assert jz.settle_forced_center(np.full((50, 50), 255, np.uint8), 20.0) == 20.0
 
 
-def test_forced_settle_param_default_on_without_changing_fingerprint():
-    from open_guji_cv.steps.row_segment import RowSegmentParams
-    a, off, on = RowSegmentParams(), RowSegmentParams(jiazhu_forced_settle=False), RowSegmentParams(jiazhu_forced_settle=True)
-    assert a.jiazhu_forced_settle and "jiazhu_forced_settle" not in a.model_dump()
-    assert type(off)(**off.model_dump()).jiazhu_forced_settle is False
-    assert on.model_dump()["jiazhu_forced_settle_rev"] == jz.FORCED_SETTLE_REV
-
 
 def test_forced_jiazhu_splits_the_cell_otherwise_it_stays_a_char():
     img = _column(thin_seam_slots=(8,))

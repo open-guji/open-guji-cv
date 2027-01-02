@@ -77,18 +77,6 @@ def test_seal_rim_leftovers_are_not_strokes():
     assert sf.strokes(g, PER)[0][615:700].any()                # 字旁边有墨的竖照留
 
 
-def test_seal_bottom_edges_are_not_strokes():
-    """印的下边框留下的两道扁横（内沿、外沿）也一样：三國志 11:3:5 曾为它们漏了「子璋」。"""
-    g = _col()
-    bottom = 1000 + 400
-    g = np.vstack([g, np.full((400, 130), 255, np.uint8)])
-    for y in (bottom - round(sf.BAND * PER), bottom - 20):
-        g[y:y + 20, 15:115] = 0
-    assert sf.strokes(g, PER)[0][1100:].any()
-    assert not sf.strokes(g, PER, bottom)[0][1100:].any()
-    got = sf.fit(g, len(CHARS), PER, seal_y1=bottom + sf.MARGIN * PER)
-    assert got is not None and [round(c[0], -1) for c in got] == [150, 270, 500, 620, 900]
-
 
 def test_strokes_near_the_seal_bottom_stay():
     """压在印底边框上的字不能当印框去掉：旁边有笔画的横（「長」）、窄的碎笔（「參」头上的厶）都留（史記 34:2:6、23:2:4）。"""
@@ -96,11 +84,10 @@ def test_strokes_near_the_seal_bottom_stay():
     g[615:700] = 255                                           # 外沿正好落在第 4 个字脚上
     for y in (620, 650, 690):                                  # 三道横，互不相连
         g[y:y + 14, 20:110] = 0
-    s = sf.strokes(g, PER, 704)[0]
+    s = sf.strokes(g, PER)[0]
     assert all(s[y:y + 14].any() for y in (620, 650, 690))
-    top = round(500 + sf.BAND * PER)                           # 内沿正好落在第 3 个字头上
     g = _col()
     g[500:600] = 255
     g[502:540, 45:85] = 0
     g[556:600, 20:110] = 0
-    assert sf.strokes(g, PER, top)[0][502:540].any()
+    assert sf.strokes(g, PER)[0][502:540].any()

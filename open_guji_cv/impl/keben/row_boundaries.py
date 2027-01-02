@@ -1938,7 +1938,6 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     jiazhu_cc_min: float = jiazhu_split.CC_MIN,
                     jiazhu_span_t: float = jiazhu_split.SPAN_T,
                     jiazhu_edge_trim: float = 0.0,
-                    jiazhu_seam_prior: float = 0.0,
                     jiazhu_tail_widen: float = 0.0,
                     jiazhu_pair_check: bool = False,
                     jiazhu_pair_wide_aspect: float = 0.0,
@@ -1949,7 +1948,6 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
                     nested_note: bool = False,
                     forced_jz_net_veto: bool = False,
                     jiazhu_seam_snap: float = 0.0,
-                    jiazhu_forced_settle: bool = False,
                     jiazhu_cut_w: float = 0.25,
                     grid_adjust=None,
                     jiazhu_heads=None,
@@ -2332,7 +2330,7 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             return bool(forced_jiazhu) and _pos_to_slot(pos, n_raised) in forced_jiazhu and pos not in veto_forced
         def _fc(pos):
             c_ = jiazhu_split.forced_split_center(jzp[pos], ink_threshold)
-            return jiazhu_split.settle_forced_center(jzp[pos], c_, ink_threshold) if jiazhu_forced_settle and c_ is not None else c_
+            return jiazhu_split.settle_forced_center(jzp[pos], c_, ink_threshold) if c_ is not None else c_
         # 人指认的雙行小注：不看判据，从中间拆（见 `forced_jiazhu` 说明）。**必须在 `adopt_run_tails`
         # 之前并进 runs**：紧随其后的奇数字末行（右半单字）才会被当段尾收成 `jiazhu_a`，而不是自成單行小注。
         for pos in sorted(nonblank):
@@ -2394,8 +2392,6 @@ def segment_column(col_gray: np.ndarray, period: float, n_body_slots: int = 21,
             for pos in [q for q in runs if q not in tail_a]:
                 if not jiazhu_pair_ok(jzp[pos], ink_threshold, forced=False):
                     runs.pop(pos, None)
-        if jiazhu_seam_prior > 0 and runs:   # 缝的列先验（书级开关，缺省关）：缝离本列中位缝太远、中位缝旁有更干净的缝 → 挪过去
-            runs = jiazhu_split.seam_prior_snap(runs, tail_a, jzp, ruler, jiazhu_seam_prior, ink_threshold)
         # 表说只有一半有字的夹注格：并进段（缝取段的中位数），发格时只发墨多的一半
         _ref_half = (half_a_notes or set()) | (half_b_notes or set())
         if (half_notes or _ref_half) and (runs or _ref_half):

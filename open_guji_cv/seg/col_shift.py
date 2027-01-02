@@ -7,13 +7,12 @@
 看法：每列按格数等分，量每格「有没有墨」「是不是两行小字」，和挪 −1／0／+1 列的格位各比一次。只在三条都成立时才挪：
 挪了之后整页对得上、比不挪好一截、好几列都赞成而几乎没有列反对。整页都是满行正文时各种挪法一样好，看不出来，不动。
 
-不进 `row_segment.code_deps`：改判据升 `COL_SHIFT_REV`。
+不进 `row_segment.code_deps`：改判据升 `seg.arbiter.ARBITER_REV`，各书从 `row_segment` 起过期。
 """
 from __future__ import annotations
 
 import numpy as np
 
-COL_SHIFT_REV = 1
 FLAG = "layout_col_shift"
 
 MIN_COLS = 5          # 两种挪法都有格位可比的列至少这么多
