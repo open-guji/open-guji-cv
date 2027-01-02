@@ -9,6 +9,12 @@ from __future__ import annotations
 
 KEBEN = "open_guji_cv.impl.keben"   # 刻本缺省实现的包名（cv 0.7.0 起）
 
+#: 从 Step 模块纯搬家拆出去的同步零件：(Step 模块 → 零件)。零件里的 import 当作 Step 自己的 import 一起查，
+#: 不然一搬家守卫就看不见了（零件本身必须在该步 `code_deps` 里）。
+SPLIT_PARTS: dict[str, tuple[str, ...]] = {
+    "open_guji_cv.steps.glyph_match": ("open_guji_cv.steps.glyph_lib_fp", "open_guji_cv.steps.glyph_matchers"),
+}
+
 #: 不影响产物、不进指纹的 import：(Step 模块, 被 import 模块) → 理由
 NOT_IN_FP: dict[tuple[str, str], str] = {
     ("open_guji_cv.gates.border_detect_gate", "open_guji_cv.impl.table.grid"):

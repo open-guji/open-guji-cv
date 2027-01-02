@@ -21,6 +21,14 @@ from pathlib import Path
 BRIGHT = 0.5
 
 
+#: 库首位分数到这个数才算数（再低多半是库里没有这个字，怪不到刻例头上）
+VOTE_COV = 0.93
+#: 「库很有把握却与定字不符」：首位分 ≥0.97、比定的字高出 ≥0.03（2027-01-01 查错字用的就是这一条）
+STRONG_COV, STRONG_LEAD = 0.97, 0.03
+#: 明细最多带几条（看板一格放不下更多，全量跑 `read_stats` 的人自己去产物里翻）
+DETAIL_N = 20
+
+
 @dataclass(frozen=True)
 class Stat:
     value: float | None
@@ -74,6 +82,50 @@ def _rate(a: int, b: int) -> float | None:
     return round(a / b, 6) if b else None
 
 
+def _lib_vs_final(vol: Path, files, out: dict) -> None:
+    """库首位对定字（只看放行格，异体不算不符；备选切法列取选定那份）：
+    - `read_3a.top1_disagree_rate`、`read_3a.strong_conflict`：后者是书文可能定错的格，detail 里列出；人点过的格不算；
+    - `read_lib.vote_suspect`：**刻例投票**——一个刻例当过几次库首位、其中几次与定字不符；不符 ≥2 次且过半＝疑似标错。
+      只是疑似：也可能是库里没有真字、或定字错了，撤之前要看图。"""
+    fd = [f for f in files("char_decide") if (vol / "glyph_match" / f.name).is_file()]
+    if not fd:
+        return
+    from ..variants import are_variants
+    use_n: Counter = Counter()
+    bad_n: Counter = Counter()
+    pairs: dict[str, Counter] = {}
+    tops = dis = 0
+    strong = []
+    for f in fd:
+        gm = {c.get("id"): c for c in _cells(vol / "glyph_match" / f.name, "glyph_match")}
+        for q in _cells(f, "char_decide"):
+            x, ch = gm.get(q.get("id")), q.get("char")
+            cands = (x or {}).get("candidates") or ([[x["char"], x.get("cov") or 1.0]] if x and x.get("char") else [])
+            if not q.get("admit") or not ch or not cands or cands[0][1] < VOTE_COV:
+                continue
+            top, cov = cands[0][0], cands[0][1]
+            bad = top != ch and not are_variants(top, ch)
+            tops += 1
+            dis += bad
+            own = next((v for c, v in cands if c == ch), 0.0)
+            if bad and q.get("channel") != "human" and cov >= STRONG_COV and cov - own >= STRONG_LEAD:
+                strong.append([q["id"], ch, top, round(cov, 3)])
+            k = x.get("cand_id")
+            if k:
+                use_n[k] += 1
+                if bad:
+                    bad_n[k] += 1
+                    pairs.setdefault(k, Counter())[top + "→" + ch] += 1
+    out[("read_3a", "top1_disagree_rate")] = Stat(_rate(dis, tops), detail={"n": tops})
+    strong.sort(key=lambda r: -r[3])
+    out[("read_3a", "strong_conflict")] = Stat(len(strong), "count", detail={"cells": strong[:DETAIL_N]} if strong else None)
+    if use_n:                        # 旧包没有 cand_id（cv 0.11 以前）就不出
+        sus = sorted((k for k, b in bad_n.items() if b >= 2 and b * 2 >= use_n[k]), key=lambda k: (-bad_n[k], k))
+        out[("read_lib", "vote_exemplars")] = Stat(len(use_n), "count")
+        out[("read_lib", "vote_suspect")] = Stat(len(sus), "count", detail={"rows": [
+            [k, use_n[k], bad_n[k], dict(pairs[k].most_common(3))] for k in sus[:DETAIL_N]]} if sus else None)
+
+
 def read_stats(vol_dir: str | Path, pages: list[int] | None = None) -> dict[tuple[str, str], Stat]:
     """一册的识字遥测。`vol_dir`＝`<产物根>/<册>`；`pages` 给了只算这些页。"""
     vol = Path(vol_dir)
@@ -83,6 +135,8 @@ def read_stats(vol_dir: str | Path, pages: list[int] | None = None) -> dict[tupl
         return [f for f in _pages(vol, step) if want is None or f.name in want]
 
     out: dict[tuple[str, str], Stat] = {}
+
+    _lib_vs_final(vol, files, out)
 
     # ---- 3a
     fa = files("glyph_match")
