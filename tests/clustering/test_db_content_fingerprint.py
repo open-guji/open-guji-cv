@@ -17,7 +17,7 @@ import pytest
 
 
 from open_guji_cv.clustering import glyph_db as glyph_db_mod
-from open_guji_cv.clustering.audit import evict_instance
+from helpers import evict_instance
 from open_guji_cv.clustering.glyph_db import GlyphDB
 from open_guji_cv.steps.glyph_match import db_fingerprint, human_verdicts_fingerprint
 

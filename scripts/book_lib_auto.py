@@ -64,7 +64,7 @@ def withdraw(ws: Path, batch: str, apply: bool) -> dict:
             "AND json_extract(evidence,'$.batch')=?", (batch,))]
     rep = {"withdraw": batch, "instances": len(ids), "apply": apply}
     if apply and ids:
-        from open_guji_cv.clustering.audit import evict_instance
+        from guji_manager.clustering.audit import evict_instance
         from open_guji_cv.feedback.events import EventLog, EventTarget, make_event, provenance
         db = GlyphDB(dbp)
         for iid in ids:

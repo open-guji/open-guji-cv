@@ -83,8 +83,10 @@ def _opt_dump(ctx, kind: str, page: int) -> dict | None:
     return pr.model_dump(mode="json") if hasattr(pr, "model_dump") else (pr if isinstance(pr, dict) else None)
 
 
-def _align_map(ctx, page: int) -> dict[str, tuple[str, str]]:
+def _align_map(ctx, page: int, alt_cols=None) -> dict[str, tuple[str, str]]:
+    from .char_decide_reasons import _align_for_seed
     ar = _opt_dump(ctx, "align_ref", page) or {}
+    ar = (_align_for_seed(alt_cols, ar) if alt_cols else ar) or {}
     out: dict[str, tuple[str, str]] = {}
     for c in ar.get("chars") or []:
         if c.get("align_char"):
@@ -95,8 +97,9 @@ def _align_map(ctx, page: int) -> dict[str, tuple[str, str]]:
     return out
 
 
-def _gm_map(ctx, page: int) -> dict[str, dict]:
-    gm = _opt_dump(ctx, "glyph_match", page) or {}
+def _gm_map(ctx, page: int, alt_cols=None) -> dict[str, dict]:
+    from .char_decide_reasons import _gm_for_seed
+    gm = _gm_for_seed(alt_cols, _opt_dump(ctx, "glyph_match", page)) or {}
     out: dict[str, dict] = {}
     for col in gm.get("columns") or []:
         for ch in col.get("chars") or []:
@@ -120,9 +123,10 @@ def _hint_map(ctx, page: int) -> dict[str, str]:
     return dict(ar.get("ref_hint") or {})
 
 
-def _box_map(ctx, page: int) -> dict[str, list[int]]:
+def _box_map(ctx, page: int, alt_cols=None) -> dict[str, list[int]]:
     """{格 id: [x, y, w, h]}：`char_index` 的 `bbox_page`（原图坐标、右上原点的 x0,y0,x1,y1）换成左角加宽高。"""
-    ci = _opt_dump(ctx, "char_index", page) or {}
+    from .char_decide_reasons import _gm_for_seed
+    ci = _gm_for_seed(alt_cols, _opt_dump(ctx, "char_index", page)) or {}
     out: dict[str, list[int]] = {}
     for col in ci.get("columns") or []:
         for ch in col.get("chars") or []:
@@ -140,6 +144,7 @@ def apply_book_override(
     *,
     amap: dict | None = None,
     mmap: dict | None = None,
+    alt_cols=None,
     mmap_raw: dict | None = None,
     evict_rv: dict | None = None,
     human_skip: dict | None = None,
@@ -163,16 +168,16 @@ def apply_book_override(
     sha12, mod = loaded
 
     if amap is None:
-        amap = _align_map(ctx, page)
+        amap = _align_map(ctx, page, alt_cols)
     if mmap is None:
-        mmap = _gm_map(ctx, page)
+        mmap = _gm_map(ctx, page, alt_cols)
     mmap_raw = mmap_raw or {}
     if ocr_by_id is None:
         ocr_by_id = _ocr_map(ctx, page)
     if hint_by_id is None:
         hint_by_id = _hint_map(ctx, page)
     if box_by_id is None:
-        box_by_id = _box_map(ctx, page)
+        box_by_id = _box_map(ctx, page, alt_cols)
 
     eligible_recs: dict[str, object] = {}
     candidates: list[dict] = []

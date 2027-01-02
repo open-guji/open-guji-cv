@@ -5,6 +5,27 @@
 
 ## [未发版]
 
+## [0.12.68] - 2027-01-01
+
+> 发版说明（CV4）：PATCH，从 dev b1cd9cf9 切。
+> - **指纹变更（对 v0.12.67）：cell_state、group_decision、char_decide 起过期（随统一重跑），所有册。** 已出 v0.1 的册不因此重跑。
+> - 圈号 ○ 被判形／整理本空缺通道接回的，不再退回待审；整理本带进来的简体退待审；用备选切法的列改读对应的字形比对。
+> - 删掉旧放行模式、14 个已搬 guji-manager 的模块、66 个旧脚本；环境变量 `GUJI_ADMIT_POLICY_MODE` 不再起作用。
+
+- PATCH（CV4 2027-01-01，用户「尽快把旧代码删掉」；**指纹变更：无**）：**删掉已搬 guji-manager 的 14 个模块**（`utils/radicals`、`utils/pua_lookup`、`utils/bootstrap`、`feedback/decide_events`、`feedback/pending_cells`、`feedback/llm_queue`、`feedback/vis_queue`、`clustering/backfill_probe`、`clustering/ids_lookup`、`clustering/variant_sources`、`clustering/audit`、`clustering/glyph_ledger`、`clustering/glyph_selfcheck`、`groups/backends`）和 `manager_api` 里对应的 14 个旧名。用到它们的脚本改从 guji-manager 取。`feedback/cell_image` 还有人用，留着。去处与依据见 `doc/参考/待删模块清单.md`。
+
+- PATCH（CV4 2027-01-01；**指纹变更：char_decide 起过期**，已出 v0.1 的册只标过期、不重跑）：**engine 认圈号 ○ 的接回通道**。`symbol_review` 先把 ○ 一律降待审，再由 `symbol_ref_blank`／`symbol_shape` 按空位、判形接回放行；engine 把 `symbol_review` 当硬否决，接回的格又全退回待审。现在最后一步是这两个通道接回的，不再被 `symbol_review` 拦；没接回的、接回后又被别的闸降的照旧拦。量过：康熙 05 册用 engine 重跑比 compat 候选包多退 30 格 ○，抽 9 页重算，10 格 ○ 恢复放行，其余格逐格不变；汉书、后汉书、三国志现行包里同类退回的 342 格 ○ 用原始记录重放，全部放行。
+- PATCH（CV4 2027-01-01，用户「尽快把旧代码删掉」；**指纹变更：无**，已登等价）：**删掉旧放行模式，策略引擎只留 `engine`**。
+  - 删 `off` / `shadow` / `compat` / `engine_tight`、`policy_mode()`、`DEFAULT_MODE` / `VALID_MODES`、环境变量 `GUJI_ADMIT_POLICY_MODE`（设了不再起作用，要退回就钉旧版本）；`pick_char` / `decide_admit` / `apply_policy_page` 不再收 `mode`。
+  - `decision_trace` 字段不变：`compat` 直接取收尾闸 `final_gate` 的结论，不再另重放一遍。
+- PATCH（CV4 2027-01-01，用户「尽快把旧代码删掉」；**指纹变更：无**）：删 `scripts/` 下 66 个没有代码、测试、CI、guji-manager 引用的一次性脚本（粘连切点做完的实验、旧审查页、旧迁移与探针、旧管线的 `run_pipeline.sh`／`quick_bench.sh`）。名单见该提交，找回用 `git show 8dd53b92:scripts/<名字>`。
+- PATCH（CV4 2027-01-01，体检发现；**指纹变更：char_decide 起过期**，已出 v0.1 的册只标过期、不重跑）：**改用备选切法的列，收尾读字形比对改读选定那一份**。
+  - 病根：对位早就按备选列换读（`_align_for_seed`），字形比对没换，风险闸、证据账、待审原因和书仓钩子拿的是主切法同号格的比对结果，是另一个字。
+  - 量过：脉经 2 册 30 个备选列 630 格，316 格的候选不同，39 个放行格的证据账记错字；只重放策略引擎，放行与字 0 变。风险闸那几遍没整册重跑过，合后随各书下次重跑看。
+- PATCH（CV4 2027-01-01，体检发现；**指纹变更：char_decide 起过期**，已出 v0.1 的册只标过期、不重跑）：**整理本简体字闸补漏**。`ref_simp_tie_hold` 加另一向：放行字是整理本带进来的简体、字形库首位恰是它的繁体（`ref_s2t.tsv`）、这一对又没登记异体 → 退待审。
+  - 病根：`ref_simplified_veto` 只认 126 字清单，异体闸只认登记过的对，表里其余约 2,300 对（阙闕、书書、国國）两边都漏。
+  - 量过：463 册现行包里命中 3,406 格，3,391 格在全上古文 023／024（最没把握的 33 格看图全是繁体），其余 7 种书共 15 格，看得到图的 11 格里 10 格刻的就是简笔形（楼、灾、緼），1 格看不准。所以只退待审，不自动换成繁体。
+
 ## [0.12.67] - 2027-01-01
 
 > 发版说明（CV2）：PATCH，从 dev 73beb21c 切。

@@ -28,7 +28,7 @@ sys.path.insert(0, str(REPO))
 
 import numpy as np  # noqa: E402
 
-from open_guji_cv.clustering.audit import (AuditEntry, apply_ocr,  # noqa: E402
+from guji_manager.clustering.audit import (AuditEntry, apply_ocr,  # noqa: E402
                                            evict_instance, shape_audit)
 from open_guji_cv.clustering.glyph_db import GlyphDB, _unpng  # noqa: E402
 from open_guji_cv.clustering.review.persist_js import PERSIST_JS  # noqa: E402

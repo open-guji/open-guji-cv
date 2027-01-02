@@ -954,7 +954,8 @@ class SeedAdmitParams(BaseModel):
     """库首位是整理本字的**简笔俗字**时不换成整理本字（CV4 2026-12-22，康熙 03 万→萬 3 格、与→與 1 格，KX 看图确认刻的是万／与）：
     放行字＝整理本字 `ch`（对位字／坐标字／evidence.ref），库首位 `top`≠`ch` 且 `ref_s2t.tsv`（简→繁 1:1 表）里 `top`→`ch`、`ch` 自己不在表里
     （刻本通行的简体字表里不收），库判 same 或 unsure 都算 → 退待审（doubt `variant_tie`、`evidence.variant_tie.kind="simp"`）。
-    与 `ref_simplified_veto` 方向相反、互不重叠：那边管「放行字＝整理本字且它是简体」，这边管「放行字是繁体、库首位是它的简笔形」。
+    反过来也管（CV4 2027-01-01）：放行字是整理本带进来的简体、库首位恰是表里它的繁体（阙←闕、书←書），且这一对没登记异体（登记了的归 `variant_tie_gap`）
+    → 同样退待审，`kind="simp_ref"`，不换字。`ref_simplified_veto` 先跑，只认 126 字强清单；清单外约 2,300 对原来两道闸都漏。
     不碰人裁与 group_flow；书级 `ref_carved_pairs`／`follow_ref` 里的对、书层 `codepoints` 同码的对不动。缺省开（全书通用）；写 false 退回旧行为，缺省不进 dump／指纹。
     【适用范围】所有书。依据：旧包回放 6 部书 1,000 万放行格里命中约 470 格（0.005%）。"""
     variant_tie_top_gap: float = 0.0

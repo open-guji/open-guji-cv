@@ -35,7 +35,7 @@ sys.path.insert(0, str(REPO))
 
 import cv2  # noqa: E402
 
-from open_guji_cv.clustering.audit import evict_instance  # noqa: E402
+from guji_manager.clustering.audit import evict_instance  # noqa: E402
 from open_guji_cv.clustering.canonical import encode_png, to_canonical  # noqa: E402
 from open_guji_cv.clustering.glyph_db import GlyphDB, _unpng  # noqa: E402
 from open_guji_cv.clustering.normalize import normalize_patch  # noqa: E402

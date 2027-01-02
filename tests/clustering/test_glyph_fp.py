@@ -9,7 +9,7 @@ import numpy as np
 import cv2
 
 
-from open_guji_cv.clustering.audit import evict_instance  # noqa: E402
+from helpers import evict_instance
 from open_guji_cv.clustering.glyph_db import GlyphDB  # noqa: E402
 from open_guji_cv.clustering.glyph_fp import (FONT_TABLE, font_domain_fingerprint,  # noqa: E402
                                               human_shapes_fingerprint)
