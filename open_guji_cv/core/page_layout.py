@@ -137,22 +137,28 @@ PARAMS: dict[str, tuple[Callable[[Any], Any], str]] = {
     "col_kind": (_enum("body", "banxin", "table", "roster"), "这一列是什么（列级）"),
     "cut": (_enum("on", "off"), "切不切、出不出字"),
     "layout_table": (_enum("on", "off"), "用不用逐页格位表"),
-    "period_prior": (_enum("on", "off"), "列宽回拉书级周期先验（卷首题名页 off）"),
+    "period_pull": (_enum("on", "off"), "列宽偏离书级周期先验时回拉（卷首题名页 off）"),
+    # 编译开关：现有各步认的「一类页」，由预设设上；一页可以同时开几样（如官衔页又走职名分支）
+    "table": (_enum("on", "off"), "按表格切（第一步定格、格内切字）"),
+    "roster": (_enum("on", "off"), "走职名页分支（不定字数）"),
+    "juanti": (_enum("on", "off"), "卷题页：有版框只 1–2 列有字"),
+    "guanxian": (_enum("on", "off"), "校官衔名页：无版框，列窗按墨带"),
+    "column_grid": (_enum("on", "off"), "列网格模式：等距细界行、整页逐槽验线"),
 }
 _NOTE_KEYS = {"big_min_w": _frac, "max_len": _int_pos}
 _MAP_PARAMS = frozenset({"note", "marks"})
 
-#: 通用预设（第二层）。值只是参数的缺省；`cut` 对照计划第 5 步：table 先 on（由 `page_layout` 编译层决定是否真开表格三步）。
+#: 通用预设（第二层）。值只是参数的缺省；编译成各步参数的是其中的编译开关（table、roster、juanti…），见 `page_layout_compat`。
 PRESETS: dict[str, dict] = {
     "default": {},
     "blank": {"cut": "off"},
-    "roster": {"rows": "variable"},
+    "roster": {"rows": "variable", "roster": "on"},
     "toc": {},
-    "table": {"ruled": "grid"},
+    "table": {"ruled": "grid", "table": "on"},
     "edict": {"taitou": "on"},
-    "juanshou": {"period_prior": "off"},
-    "juanti": {},
-    "guanxian": {"frame": "none"},
+    "juanshou": {"period_pull": "off"},
+    "juanti": {"juanti": "on"},
+    "guanxian": {"frame": "none", "guanxian": "on"},
 }
 
 _CODE_DEFAULT = {"class": "body", "preset": "default"}
