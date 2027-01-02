@@ -88,3 +88,30 @@ def test_note_with_only_one_half_counts_the_dropped_char():
     assert arb.measure(arb.Ink(img, P), a)["lost"] == 1
     b = SimpleNamespace(y0=-60.0, y1=70.0, x0=0, x1=50, kind="jiazhu_b", sub="b", slot=0)
     assert arb.measure(arb.Ink(img, P), a + [b])["lost"] == 0       # 左行错开半格，这个字在左行自己的格里
+
+
+def test_spaced_out_title_chars_are_left_alone():
+    """职名列「翰　林　院　臣某某」：字间隔着空位的各排各的，不拿空位当字距去劈字（殿本總目 01:129、史記 01:45 曾整列切坏）。"""
+    chars = [(0, 90, 2), (300, 390, 2), (600, 690, 2), (900, 990, 2), (1000, 1090, 1), (1100, 1190, 1)]
+    g = np.full((1200, 100), 255, np.uint8)
+    for a, b, k in chars:
+        e = np.linspace(a, b, k + 1)
+        for t, u in zip(e, e[1:]):
+            g[int(t) + 3:int(u) - 3, 15:85] = 0
+    items = [SimpleNamespace(kind="char", y0=a, y1=b, x0=15, x1=85) for a, b, _ in chars]
+    before = [(i.y0, i.y1) for i in items]
+    for judge in (None, lambda ys: [0.0] * len(ys)):
+        jg.reline_items(items, g, lambda per: judge)
+        assert [(i.y0, i.y1) for i in items] == before
+
+
+def test_split_run_next_to_a_gap_is_still_repaired():
+    """空位后面连着的一段里劈一字、并两字，照样排回来。"""
+    true = [(600, 695), (705, 795), (805, 895), (905, 995)]
+    g = np.full((1000, 100), 255, np.uint8)
+    for a, b in [(0, 90), *true]:
+        g[a:b, 15:85] = 0
+    wrong = [(0, 90), (600, 650), (650, 695), (705, 895), (905, 995)]
+    items = [SimpleNamespace(kind="char", y0=a, y1=b, x0=15, x1=85) for a, b in wrong]
+    assert jg.reline_items(items, g, lambda per: None)
+    assert [(i.y0, i.y1) for i in items] == [(0, 90), *true]
