@@ -4,10 +4,12 @@
 
 from __future__ import annotations
 
+import pytest
+
 import open_guji_cv.steps  # noqa: F401  —— 注册 Step / 产物种类
 from helpers import make_book, run_keben_chain
 from open_guji_cv.impl.wenben import roster_segment as SJ
-from test_roster_segment import W, _roster_column, _xieben_column
+from test_roster_segment import W, _roster_column, _xieben_column, judge_ok  # noqa: F401  —— judge_ok 是夹具
 
 
 def test_shiji_splits_stuck_chen_by_page_chen_row():
@@ -23,6 +25,7 @@ def _run(tmp_path, monkeypatch, **bk):
                            n_cols=4, w=500, period=100, col_n_chars={4: 3, 3: 7, 2: 12, 1: 5})
 
 
+@pytest.mark.usefixtures("judge_ok")
 def test_step_uses_wenben_module_only_for_seg_impl_books(tmp_path, monkeypatch):
     calls = []
     real = SJ.segment_roster_page
