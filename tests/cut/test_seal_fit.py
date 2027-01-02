@@ -105,3 +105,32 @@ def test_cleaned_column_keeps_thin_strokes():
             g[a:b, x:x + w] = 0
     assert not _near(sf.fit(g, len(CHARS), PER))
     assert _near(sf.fit(g, len(CHARS), PER, cleaned=True))
+
+
+def test_detached_feet_are_taken_in():
+    """字脚离字身有空（「兵」下两点、「參」的撇）：去过印的列收回框里，没去过印的照旧不收（分不清是不是印泥）。"""
+    g = _col()
+    g[375:395, 30:50] = 0                                      # 第 2 个字（270–360）下面的两点
+    g[375:395, 80:100] = 0
+    got = sf.fit(g, len(CHARS), PER, cleaned=True)
+    assert got is not None and got[1][2] >= 394 and abs(got[2][0] - 500) <= 8
+    far = _col()
+    far[425:445, 30:50] = 0                                    # 离得远的墨不归它
+    assert _near(sf.fit(far, len(CHARS), PER, cleaned=True))
+
+
+def test_piece_between_two_boxes_goes_to_the_shorter_one():
+    """两边都够得着的一截归缺了一截的那个字（史記 36:2「卷」的头，不给上面的「記」）。"""
+    out = [[100, 20, 190, 110], [212, 20, 262, 110]]
+    ink = np.zeros((300, 130), np.uint8)
+    ink[194:208, 30:100] = 1
+    sf._take_in(out, ink, PER)
+    assert out == [[100, 20, 190, 110], [194, 20, 262, 110]]
+
+
+def test_first_character_touching_the_column_top():
+    """首字顶着列图上沿：不算框线切在墨上，不能丢了它去框印下面的残字（史記 31:2「欽」）。"""
+    g = _col()[150:]
+    g[1000:] = 255
+    got = sf.fit(g, len(CHARS), PER, cleaned=True)
+    assert got is not None and got[0][0] == 0 and abs(got[0][2] - 95) <= 8

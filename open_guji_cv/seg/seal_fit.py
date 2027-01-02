@@ -20,6 +20,7 @@ LOOSE_W = 8.0        # 漏在框外的墨（以一个字的墨量计）
 GIVE_UP = 3.0        # 每字代价高过这个就认不出（印泥糊住整列），交回原来的切法
 FAINT = 0.35         # 首框的墨不到各框中位的这么多：多半是印边残点，遮掉后不明显更差就换
 RIM = 0.5            # 墨多的残块只出在印的上边（离列顶半格内）；再往下的是字
+TAKE_MIN, TAKE_GAP, TAKE_H = 0.15, 0.2, 1.1     # 收回漏在框外的笔画（倍字距）：块长边、离框、收完的框高
 LEFT_OUT = 0.5       # 印以下的干净处，两框之间漏下这么多墨（倍各框中位）：那是一个字，字数对不上，不认
 
 
@@ -74,6 +75,7 @@ def _place(s: np.ndarray, n: int, per: float, judge) -> tuple[list[tuple[int, in
         bad = JUDGE_W * (1 - np.asarray(judge(ys), float))
         jc = 0.5 * bad * ((line > 0.02).astype(float) + near)
     edge = CUT_W * line + jc
+    edge[0] = 0.0                                # 框顶就是列图的上沿：那里没有上一个字可切，顶格的字（「欽」）不受罚
     inf = 1e9
     box = np.full((hi, m), inf)                  # box[d, j]：框 (j-d, j) 的代价
     for d in range(lo, hi):
@@ -133,11 +135,12 @@ def fit(img: np.ndarray, n: int, per: float, judge_of=None, seal_y1: float = 0.0
     """列图上 `n` 个字的贴墨框 (y0, x0, y1, x1)，从上到下；认不出返回 None。`judge_of(图)` → 那张图上的字间判官；
     `seal_y1`：印的下边，再往下没有印泥；`cleaned`：列图已去过印泥，磨印泥点的取墨摆不出时，
     再用只磨碎点的取墨摆一次（见 `strokes`）。先磨后不磨：糊得厚的列去完还带渣，磨一遍框才贴字。"""
-    got = _fit(img, n, per, judge_of, seal_y1, False)
-    return _fit(img, n, per, judge_of, seal_y1, True) if got is None and cleaned else got
+    got = _fit(img, n, per, judge_of, seal_y1, False, cleaned)
+    return _fit(img, n, per, judge_of, seal_y1, True, True) if got is None and cleaned else got
 
 
-def _fit(img: np.ndarray, n: int, per: float, judge_of, seal_y1: float, cleaned: bool) -> list[tuple[int, int, int, int]] | None:
+def _fit(img: np.ndarray, n: int, per: float, judge_of, seal_y1: float, cleaned: bool,
+         cleaned_src: bool) -> list[tuple[int, int, int, int]] | None:
     if n < 2 or per <= 8:
         return None
     g = img if img.ndim == 2 else img.mean(axis=2)
@@ -188,4 +191,35 @@ def _fit(img: np.ndarray, n: int, per: float, judge_of, seal_y1: float, cleaned:
             rows = np.flatnonzero(_blobs(raw[u:v, a + c[1]:a + c[3]], 0.2 * per).any(1))
             if len(rows):
                 c[0], c[2] = min(c[0], u + int(rows[0])), max(c[2], u + int(rows[-1]) + 1)
+    if cleaned_src:
+        _take_in(out, raw[:, a:b], per)
     return [(c[0], a + c[1], c[2], a + c[3]) for c in out]
+
+
+def _take_in(out: list[list[int]], ink: np.ndarray, per: float) -> None:
+    """漏在框外的字脚、字头收回来（原地改框）：去过印的列，框外够大的墨块基本是字的笔画。「兵」的两点、「參」的撇
+    离字身有空，摆框时被当成漏墨。离得远、收进来太高、会碰到邻框的不收。"""
+    import cv2
+    _n, _lab, st, _c = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    bits = []
+    for x, y, ww, hh, _s in st[1:]:
+        if max(ww, hh) > TAKE_MIN * per and not (ww < 0.1 * per and hh > 0.7 * per):       # 界行残段不收
+            bits.append((int(y), int(x), int(y + hh), int(x + ww)))
+    for _ in range(3):
+        moved = False
+        for y0, x0, y1, x1 in bits:
+            if any(c[0] <= y0 and y1 <= c[2] for c in out):
+                continue
+            best = None
+            for k, c in enumerate(out):
+                gap = max(c[0] - y1, y0 - c[2], 0)
+                u, v = min(c[0], y0), max(c[2], y1)
+                up, dn = (out[k - 1][2] if k else 0), (out[k + 1][0] if k + 1 < len(out) else ink.shape[0])
+                if gap <= TAKE_GAP * per and v - u <= TAKE_H * per and u >= min(up, c[0]) and v <= max(dn, c[2]):
+                    best = min(best or (v - u, k), (v - u, k))
+            if best is not None:                # 两边都够得着的归收完更矮的那个：缺着一截的字
+                c = out[best[1]]
+                c[0], c[1], c[2], c[3] = min(c[0], y0), min(c[1], x0), max(c[2], y1), max(c[3], x1)
+                moved = True
+        if not moved:
+            break

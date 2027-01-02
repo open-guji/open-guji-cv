@@ -68,7 +68,7 @@ NOT_IN_FP: dict[tuple[str, str], str] = {
         "两种都不开时不调，产物逐字节不变；改这里的排法或常数须升 seg.arbiter.ARBITER_REV 才让开了的书判过期",
     ("open_guji_cv.steps.row_segment", "open_guji_cv.seg.seal_fit"):
         "只在 arbiter 开时给大印压着、整理本字数已知的题署列摆字框；不开时不调，产物逐字节不变；"
-        "改这里的取墨、摆法或常数须升 seg.arbiter.ARBITER_REV 才让开了的书判过期",
+        "改这里的取墨、摆法或常数须升 seg.arbiter.ARBITER_REV 才让开了的书判过期；只动压大印的那几页时可以不升，写进 CHANGELOG 让书点名重跑",
     ("open_guji_cv.steps.column_warp", "open_guji_cv.seg.seal_clean"):
         "只在页上有压着字的大印时调（没有的页逐字节不变，已登 code_equiv）；做过的页在产物 column_windows.seal_cleaned 记模型名，"
         "列图再生按产物记的来。改算法或换权重要换模型目录名（seal_clean.MODEL），老产物不判过期、重跑才换",

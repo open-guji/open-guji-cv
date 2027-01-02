@@ -2926,7 +2926,8 @@ class RowSegmentStep(Step):
                 # 题名列字比全页职名字身大（汉书 12 册 p2 题名列格高 200–270、全页 em 123），改按本列格高中位量
                 import statistics
                 em = statistics.median(hs)
-            if not em or not hs or not all(0.4 * em <= h <= 1.6 * em for h in hs):
+            low = 0.0 if "roster_seal_fit" in got[c].flags else 0.4      # 按整理本字数摆的框贴着墨，「一」本来就矮
+            if not em or not hs or not all(low * em <= h <= 1.6 * em for h in hs):
                 del got[c]
         out = []
         for cc in pc.columns:
