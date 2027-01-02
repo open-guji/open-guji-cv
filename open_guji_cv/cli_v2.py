@@ -538,12 +538,21 @@ def _cmd_book_migrate(args) -> None:
     if raw.get("page_layout"):
         print(f"✗ {path.name} 已有 page_layout，不自动改写（手改）", file=sys.stderr); sys.exit(2)
     new = rewrite_layer(raw, fill_cols=args.fill_cols)
-    if not new.get("page_layout"):
-        print(f"{path.name}：没有页级版面字段，不用改"); return
     left = old_page_syntax_in(new)
     if left:
         print(f"✗ {path.name} 改写后还剩旧写法 {'、'.join(left)}（多半是按页列数只写在部分步：加 --fill-cols 补成五步同值，"
               f"这几页没写的步会按新列数重跑）", file=sys.stderr); sys.exit(2)
+    if not new.get("page_layout"):
+        print(f"{path.name}：没有页级版面字段，不用改"); return
+    from .core.page_kinds import fold_layer
+    from .core.page_layout_compat import COLS_FIELD, COLS_STEPS
+    _fp = fold_layer("册", raw).get("params") or {}
+    filled = set()
+    if args.fill_cols and any((_fp.get(s) or {}).get(COLS_FIELD) for s in COLS_STEPS):
+        filled = {s for s in COLS_STEPS if not (_fp.get(s) or {}).get(COLS_FIELD)}     # 原来没写列数、这回补上的步
+
+    def _ok_diff(ds):                  # 补上的列数本来就该不同
+        return [x for x in ds if not any(x.startswith(f"params.{s}.{COLS_FIELD}") for s in filled)]
     if args.apply and raw.get("layout_hints") and not args.fp_migrated:
         print("✗ 这册有 layout_hints：先在旧写法下对现有产物跑 guji-cv fp-migrate、把 manifest 存回产物包或书仓，"
               "再加 --fp-migrated（否则现有产物整册报 block_detect 过期）", file=sys.stderr); sys.exit(2)
@@ -560,11 +569,18 @@ def _cmd_book_migrate(args) -> None:
     fpd = {}
     ctx = plm.offline() if args.offline else __import__("contextlib").nullcontext()
     with ctx, plm.copies(path, old_doc, new) as (po, pn):
-        diff = effective_diff(effective_book_dict(po), effective_book_dict(pn))
+        diff = _ok_diff(effective_diff(effective_book_dict(po), effective_book_dict(pn)))
     if not diff:
         with (plm.offline() if args.offline else __import__("contextlib").nullcontext()):
             with plm.copies(path, old_doc, new) as (po, pn):
                 lh, fpd = plm.check(po, pn, pages)
+            # 补了列数的步：不记旧口径哈希（没按新列数跑过的旧产物不该照认），指纹不同是应当的
+            lh = {k: v for k, v in lh.items() if k not in filled}
+            if filled:
+                nf = sum(1 for k in fpd if k[1] in filled)
+                print(f"  --fill-cols：{'、'.join(sorted(filled))} 补上按页列数；"
+                      + (f"{nf} 处指纹变了，这几页这几步会重跑" if nf else "这几步指纹没变（不读这张表或表等价），不会重跑"))
+            fpd = {k: v for k, v in fpd.items() if k[1] not in filled}
             if lh:
                 new["legacy_params_hash"] = lh
     print(f"# {path.name}：page_layout 条目 {len(new['page_layout']['pages'])}；改写前后合并参数"
@@ -574,11 +590,6 @@ def _cmd_book_migrate(args) -> None:
         print("  ", k)
     print(yaml.safe_dump({k: new[k] for k in ("page_layout", "legacy_params_hash") if k in new},
                          allow_unicode=True, sort_keys=False).rstrip())
-    if args.fill_cols and fpd and not diff:
-        bad = {k for k in fpd if not (k[1] in __import__("open_guji_cv.core.page_layout_compat", fromlist=["x"]).COLS_STEPS)}
-        if not bad:
-            print(f"  --fill-cols：以上 {len(fpd)} 处是原来没写列数的步补上列数，这几页这几步会重跑")
-            fpd = {}
     if diff or fpd:
         sys.exit(1)
     if not args.apply:
@@ -587,7 +598,7 @@ def _cmd_book_migrate(args) -> None:
     bak = path.with_name(path.name + ".bak-page_layout")
     bak.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
     path.write_text(write_migrated(path.read_text(encoding="utf-8"), new), encoding="utf-8")
-    if effective_diff(before, effective_book_dict(path)) or \
+    if _ok_diff(effective_diff(before, effective_book_dict(path))) or \
             (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) != new:
         path.write_text(bak.read_text(encoding="utf-8"), encoding="utf-8")
         print("✗ 写后读回不同，已还原", file=sys.stderr); sys.exit(1)
