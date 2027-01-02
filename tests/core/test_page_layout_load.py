@@ -134,3 +134,22 @@ def test_block_detect_layout_hints_per_page_fingerprint(ws, tmp_path):
     old = {**E._self_payload(st, a.book, ph), "upstream": {"up": "0"}, **E._page_tokens(st, a.book, 6, p)}
     old_fp = hashlib.sha256(json.dumps(old, sort_keys=True).encode()).hexdigest()[:24]
     assert a.legacy_fingerprint(st, 6) == old_fp != a.fingerprint(st, 6)[0]
+
+
+def test_table_preset_turns_on_table_steps(ws):
+    b = load_book(_w(ws, "t1.yaml", {**BOOK, "id": "t1", "page_layout": {"pages": {"8-10": {"preset": "table"}}}}).stem,
+                  ws / "books")
+    assert b.layout == "grid_table" and b.page_kinds == {"table": [8, 9, 10]}
+    from open_guji_cv.core.pipeline import load_pipeline
+    pl = load_pipeline("guji_default", book=b)
+    assert "table_chars" in pl.steps
+    # 写明不切：照旧整页跳过，版式不变
+    b2 = load_book(_w(ws, "t2.yaml", {**BOOK, "id": "t2",
+                                      "page_layout": {"pages": {"8-10": {"preset": "table", "cut": "off"}}}}).stem, ws / "books")
+    assert b2.layout in (None, "grid") and b2.page_kinds == {"table": [8, 9, 10]}
+    with pytest.raises(bc.BookConfigError, match="要么都切"):
+        load_book(_w(ws, "t3.yaml", {**BOOK, "id": "t3", "page_kinds": {"table": [20]},
+                                     "page_layout": {"pages": {"8": {"preset": "table"}}}}).stem, ws / "books")
+    with pytest.raises(bc.BookConfigError, match="格网版式"):
+        load_book(_w(ws, "t4.yaml", {**BOOK, "id": "t4", "layout": "print",
+                                     "page_layout": {"pages": {"8": {"preset": "table"}}}}).stem, ws / "books")

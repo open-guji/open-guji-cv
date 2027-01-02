@@ -100,6 +100,10 @@ def from_params(params: dict | None) -> tuple[dict, dict, list[str]]:
             notes.append(f"expected_cols_pages 只写在 {'、'.join(have)}（或各步不同），没翻，照旧留在 params")
     for p, cmap in cols.items():
         per.setdefault(p, {})["columns"] = {str(c): {"col_kind": k} for c, k in sorted(cmap.items())}
+    # 旧写法的表格页是整页跳过（没开表格三步）：翻成 table 预设时写明 cut: off，行为不变
+    for e in per.values():
+        if e.get("table") == "on":
+            e["cut"] = "off"
     # 挑预设
     for p, e in per.items():
         for key, pre in _PRESET_OF:
@@ -387,6 +391,19 @@ def fold_page_layout(d: dict, raws: list[tuple[str, object]]) -> dict:
             if r.blocks or any(r.explicit(k) and r[k] is not None for k in ("pitch", "splits", "tree", "align", "box")):
                 raise ValueError(f"第 {p} 页 page_layout 写了分块类参数，有格网版式第 6 步才接；自由版式才认")
         comp = compile_params(spec, pages)
+        tcut = {p: resolve_page(spec, p).cut for p in pages if resolve_page(spec, p)["table"] == "on"}
+        if tcut:
+            on = sorted(p for p, c in tcut.items() if c == "on")
+            off = sorted(p for p, c in tcut.items() if c == "off")
+            old_tab = set(_exp(((out.get("params") or {}).get("border_detect_gate") or {}).get("table_pages")))
+            if on and (off or old_tab - set(on)):
+                other = off or sorted(old_tab - set(on))
+                raise ValueError(f"表格页一册里要么都切、要么都不切：第 {on[0]} 页切、第 {other[0]} 页不切（表格三步按册开）")
+            if on:
+                lay = out.get("layout")
+                if lay not in (None, "grid", "grid_table"):
+                    raise ValueError(f"第 {on[0]} 页按表格切（table 预设），要有格网版式；这册是 {lay}")
+                out["layout"] = "grid_table"           # 表格三步（定格、格内切字、认字后定读序）随版式一起开
         bf = compile_book_fields(spec, pages)
         if bf:
             old = {int(k): int(v) for k, v in dict(out.get("chars_per_line_pages") or {}).items()}

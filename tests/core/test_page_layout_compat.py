@@ -17,7 +17,7 @@ def test_page_kinds_roundtrip_and_presets():
     pages = layout["pages"]
     assert pages["56-57"] == {"class": "cover"}
     assert pages["2"] == {"preset": "roster", "guanxian": "on"}      # 官衔页又走职名分支
-    assert pages["9"] == {"preset": "table", "roster": "on"}
+    assert pages["9"] == {"preset": "table", "roster": "on", "cut": "off"}   # 旧写法表格页整页跳过，照旧
     assert pages["3"] == {"preset": "juanshou"}
     assert pages["12"]["columns"] == {"1": {"col_kind": "table"}, "2": {"col_kind": "table"},
                                       "3": {"col_kind": "table"}, "8": {"col_kind": "banxin"}}
