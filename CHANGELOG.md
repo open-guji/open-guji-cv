@@ -11,6 +11,7 @@
 - PATCH（CV4 2027-01-01，用户「尽快把旧代码删掉」；**指纹变更：无**，已登等价）：**删掉旧放行模式，策略引擎只留 `engine`**。
   - 删 `off` / `shadow` / `compat` / `engine_tight`、`policy_mode()`、`DEFAULT_MODE` / `VALID_MODES`、环境变量 `GUJI_ADMIT_POLICY_MODE`（设了不再起作用，要退回就钉旧版本）；`pick_char` / `decide_admit` / `apply_policy_page` 不再收 `mode`。
   - `decision_trace` 字段不变：`compat` 直接取收尾闸 `final_gate` 的结论，不再另重放一遍。
+- PATCH（CV4 2027-01-01，用户「尽快把旧代码删掉」；**指纹变更：无**）：删 `scripts/` 下 66 个没有代码、测试、CI、guji-manager 引用的一次性脚本（粘连切点做完的实验、旧审查页、旧迁移与探针、旧管线的 `run_pipeline.sh`／`quick_bench.sh`）。名单见该提交，找回用 `git show 8dd53b92:scripts/<名字>`。
 
 ## [0.12.67] - 2027-01-01
 
